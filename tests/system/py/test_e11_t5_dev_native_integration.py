@@ -433,6 +433,12 @@ class MainActor:
 
     def connect(self):
         if not self.last['ui']['connected']:
+            self.until(
+                lambda row: (
+                    _unique_input_control(row, 'home.start') is not None
+                    or _unique_input_control(row, 'assistant.connection') is not None
+                )
+            )
             if _unique_input_control(self.last, 'home.start') is not None:
                 self.command('click', name='home.start')
             self.until(
@@ -464,6 +470,10 @@ class MainActor:
 
     def request(self, text='Use the current native operation and report actual outcomes.'):
         self.observe_whole()
+        if _unique_input_control(self.last, 'home.start') is not None:
+            # A restarted app waits on its Home page; the panel is one click further.
+            self.command('click', name='home.start')
+            self.until(lambda row: _unique_input_control(row, 'assistant.composer') is not None)
         required = self.last['ui']['context_consent_required']
         self.command('send_text', text=text)
         # Same fixture authorization, through the actual original context
@@ -2771,6 +2781,10 @@ def test_ordinary_measurement_picker_keeps_its_original_experiment_intent(
     action = 'experiments.load.dataFiles'
     actor.until(lambda row: _unique_input_control(row, action) is not None)
     actor.command('click', name=action)
+    # The experiment holds measured data, so replacing them is asked about before the file.
+    agree = 'datasets.replaceData.ok'
+    actor.until(lambda row: _unique_input_control(row, agree) is not None)
+    actor.command('click', name=agree)
     if boundary == 'removed':
         # Removing measured data asks first; the answer here is yes.
         asked = qml(
@@ -3097,8 +3111,8 @@ def test_native_fit_uses_current_statusbar_owner_from_structure_page(
                 'point=tab?tab.mapToItem(contentItem,0,0):null;o.rows=o.rows.concat([{'
                 'assistant_visible:assistantPanel.visible,logical_selected:assistantTo'
                 'ggle.assistantSelected,formula_correct:assistantToggle.assistantSelec'
-                'ted===(assistantPanel.shown||(Session.assistant.showingActions&&Prefe'
-                'rences.assistantShown)),normal_exposed:!!page&&page.current&&page.ena'
+                'ted===(ApplicationInfo.assistantAvailable&&assistantPanel.shown)'
+                ',normal_exposed:!!page&&page.current&&page.ena'
                 'bled&&!!tab&&tab.visible&&tab.enabled&&point.x>=0&&point.y>=0&&point.'
                 'x+tab.width<=contentItem.width&&point.y+tab.height<=contentItem.heigh'
                 't}]);};Session.assistant.actionPointerMoved.connect(o.cue);return '
@@ -3235,13 +3249,14 @@ def test_native_single_crystal_extinction_matches_current_selectors_and_direct_m
         '(function(){const m=Session.project.currentExperiment.mosaicDistributionOptions;'
         'return Array.from({length:m.count},(_,i)=>m.tokenAt(i));})()',
     )
-    assert (
-        context['extinction_type'] == 'none'
-        and context['mosaic_distribution_options'] == distributions == []
-    ), (
+    assert context['extinction_type'] == 'none' and context['mosaic_distribution_options'] == [], (
         'The ordinary none family has no applicable mosaic choices before a supported family '
         'is selected'
     )
+    # The selector knows its two names from the start; the page shows it only when one applies.
+    assert distributions == ['gaussian', 'lorentzian'] and not qml(
+        actor, 'Session.project.currentExperiment.mosaicDistribution'
+    ), 'No distribution is chosen while the family is none'
     experiment = context['id']
     choices = [token for token in expected if token != context['extinction_type']]
     actor.configure_turns([
@@ -3294,9 +3309,11 @@ def test_native_single_crystal_extinction_matches_current_selectors_and_direct_m
         for row in scalar.last['ui']['project']['parameters']
         if row['category'] == 'extinction' and row['field'] == 'crystal_radius'
     )
-    assert not radius['refinable'] and not radius['free'], (
-        'The original current-dev crystal-radius descriptor remains never fitted'
-    )
+    assert (
+        radius['fit_blocker']
+        and radius['fit_reason'] == 'a descriptor, never fitted'
+        and not radius['free']
+    ), 'The original current-dev crystal-radius descriptor remains never fitted'
     distributions = qml(
         scalar,
         '(function(){const m=Session.project.currentExperiment.mosaicDistributionOptions;'
@@ -3338,7 +3355,11 @@ def test_native_single_crystal_extinction_matches_current_selectors_and_direct_m
     actual = next(
         row for row in scalar.last['ui']['project']['parameters'] if row['path'] == radius['path']
     )
-    assert actual['value'] == 3.0 and not actual['free'] and not actual['refinable'], (
+    assert (
+        actual['value'] == 3.0
+        and not actual['free']
+        and actual['fit_reason'] == 'a descriptor, never fitted'
+    ), (
         'The actual native ordinary descriptor setter retains direct3mm without diameter '
         'halving or fitted-flag changes'
     )
@@ -3554,7 +3575,8 @@ def test_empty_create_actor_prelude_reaches_connection_before_selected_file_admi
         node
         for node in tree.body
         if isinstance(node, ast.FunctionDef)
-        and node.name == 'test_empty_current_session_uses_normal_create_load_and_current_save'
+        and node.name
+        == 'test_fresh_native_experiment_selects_real_sample_form_before_reflection_import'
     )
     calls = sorted(
         (node for node in ast.walk(target) if isinstance(node, ast.Call)),
@@ -6203,8 +6225,9 @@ def test_history_sync_keeps_main_heartbeat_stop_native_once_and_complete_disk_ro
         for row in expected.values():
             assert_canonical_disk_row(disk, row)
         actual = canonical_row_map(disk)[native['id']]
+        # No file was attached to this conversation, so its row names no input.
         assert (
-            actual.get('workEvidence') and actual.get('workInputs') and actual.get('workRuntime')
+            actual.get('workEvidence') and actual['workInputs'] == [] and actual.get('workRuntime')
         ), (
             'The latest canonical file retains the real supplement fields as well as primary '
             'native receipts'
@@ -6580,7 +6603,8 @@ def test_unsaved_native_setup_autonomous_save_uses_original_suggested_folder(
         'Required: unsaved native setup autonomous save uses original suggested folder.'
     )
     actor.append_turn([
-        tool_call('save_project', 'native-unsaved-current-save', destination='current')
+        # 'current' means the project's own folder, and this project has none yet.
+        tool_call('save_project', 'native-unsaved-current-save')
     ])
     actor.command('clear_ui_sequence')
     actor.request(
@@ -8164,6 +8188,10 @@ def test_healthy_live_session_transport_lists_but_active_and_unsettled_input_sta
     main_actor,
 ):
     actor = main_actor([[_rows_research('live-session-metadata-reference')]], hold_final=True)
+    # The header is in the window once the panel is open.
+    if _unique_input_control(actor.last, 'home.start') is not None:
+        actor.command('click', name='home.start')
+    actor.until(lambda row: _unique_input_control(row, 'assistant.connection') is not None)
     _assert_original_session_header_visibility(actor)
     _session_fixture(actor)
     actor.connect()
@@ -8704,7 +8732,7 @@ def test_short_attachment_remove_cross_follows_rendered_label_by_normal_space_wi
             'x.text==="string"&&x.text.indexOf('
         )
         + json.dumps(file.name)
-        + ')>=0);const button=Array.from(row.children).find(x=>x.fontIcon==="times");'
+        + ')>=0);const button=Array.from(row.children).find(x=>x.fontIcon==="ed:close");'
         'if(!label||!button||!button.contentItem)return null;const icon=button.contentItem;'
         'const fm=Qt.createQmlObject("import QtQuick; FontMetrics '
         '{}",contentItem);fm.font=label.font;'
@@ -9113,9 +9141,10 @@ def test_session_names_keep_semantic_prefix_strip_legacy_context_and_center_arch
     button = control_expression('assistant.session.archive.0')
     icon = qml(
         actor,
-        '(function(){const b='
-        + button
-        + ';if(!b||!b.contentItem)return null;const c=b.contentItem,p=c.mapToItem(b,0,0);'
+        '(function(){const b=' + button + ';if(!b||!b.contentItem)return null;'
+        'const find=i=>{if(i.contentWidth!==undefined&&i.horizontalAlignment!==undefined)return i;'
+        'for(const k of i.children){const f=find(k);if(f)return f;}return null;};'
+        'const c=find(b.contentItem);if(!c)return null;const p=c.mapToItem(b,0,0);'
         'return '
         '{visible:b.visible,enabled:b.enabled,width:b.width,height:b.height,x:p.x,y:p.y,cw:c.width,ch:c.height,'
         'textWidth:c.contentWidth,textHeight:c.contentHeight,horizontal:c.horizontalAlignment,vertical:c.verticalAlignment};})()',
@@ -10287,7 +10316,9 @@ def test_actual_metadata_transport_failure_settles_original_browser_waiter(main_
     release = actor.folder / 'release-original-metadata'
     fixture = _session_fixture(actor)
     settings = fixture['thread_list'].copy()
-    settings['list_hold' if operation == 'list' else 'read_hold'] = str(release)
+    # Archiving asks for nothing but the archive itself, so that is the request to hold.
+    hold = {'list': 'list_hold', 'archive_read': 'archive_hold'}.get(operation, 'read_hold')
+    settings[hold] = str(release)
     _session_configure(actor, session_fixture=settings)
     if operation == 'select_read':
         original, _current = _two_genuine_session_threads(actor)
@@ -10309,7 +10340,9 @@ def test_actual_metadata_transport_failure_settles_original_browser_waiter(main_
         else:
             actor.command('session_operation', operation='archive', thread_id=original)
     actor.until(lambda _value: qml(actor, 'Session.assistant.sessionsLoading'))
-    wanted = 'thread/list' if operation == 'list' else 'thread/read'
+    wanted = {'list': 'thread/list', 'archive_read': 'thread/archive'}.get(
+        operation, 'thread/read'
+    )
     request = _session_wire(actor, wanted)[-1]
     emitted = [
         row
@@ -11316,15 +11349,22 @@ def test_deferred_original_project_open_renews_restore_intent_and_current_projec
     )
     changes_before = qml(actor, '(' + control_expression(marker) + ').changes')
     expected_path = actor.command('inspect')['ui']['project']['path']
-    # The original actual standard button and QTest click deliver the old
-    # captured afterChanges continuation; no synthetic discarded signal.
-    delivery = actor.command('dialog_ok', name='unsavedChanges', role='discard')['reply']
-    assert (
-        delivery['pressed_changes'] > 0 and delivery['actual_dialog_name'] == 'unsavedChanges'
-    ), (
-        'The original deferred action is released by genuine input on its existing ordinary '
-        'Discard button'
-    )
+    if boundary == 'successor_project':
+        # The question was about the project that is gone, so it went with it.
+        delivery = None
+        assert not qml(actor, control_expression('unsavedChanges') + '.opened'), (
+            'No question about a replaced project stays open'
+        )
+    else:
+        # The original actual standard button and QTest click deliver the old
+        # captured afterChanges continuation; no synthetic discarded signal.
+        delivery = actor.command('dialog_ok', name='unsavedChanges', role='discard')['reply']
+        assert (
+            delivery['pressed_changes'] > 0 and delivery['actual_dialog_name'] == 'unsavedChanges'
+        ), (
+            'The original deferred action is released by genuine input on its existing ordinary '
+            'Discard button'
+        )
     snapshot = actor.command('inspect')['ui']['project']
     assert snapshot['path'] == expected_path and qml(
         actor,
@@ -11958,6 +11998,10 @@ def test_old_runtime_history_error_cannot_settle_newer_pending_browser_refresh(
     )
     try:
         _ordinary_restart_connect(restored)
+        # A restarted app waits on its Home page; the panel is one click further.
+        if _unique_input_control(restored.last, 'home.start') is not None:
+            restored.command('click', name='home.start')
+        restored.until(lambda row: _unique_input_control(row, 'assistant.sessions') is not None)
         restored.until(
             lambda value: (
                 value['ui']['connected'] and bool(_session_wire(restored, 'thread/items/list'))
@@ -13072,7 +13116,12 @@ def test_owned_archive_ignores_old_workspace_and_ui_status_without_read_dependen
                 for row in _session_wire(actor, 'thread/archive')
             )
         )
-        assert victim in {row['id'] for row in _session_wait(actor)}, (
+        # The list counts as loading until the answer is there, so it is read without waiting.
+        shown = [
+            _rows_values(actor, 'sessions', i)
+            for i in range(_rows_probe(actor, model='sessions')['count'])
+        ]
+        assert victim in {row['id'] for row in shown}, (
             'A live Archive request preserves the original row until its exact correlated '
             'native acknowledgement'
         )
@@ -15457,7 +15506,7 @@ def test_show_on_original_background_filter_choice_has_visible_row_pointer_and_p
             'purpose': (
                 'Change the flags of the exact currently offered whole background intensity group.'
             ),
-            'values': [{'path': row['path'], 'free': requested} for row in group],
+            'flags': [{'path': row['path'], 'free': requested} for row in group],
         },
     }
     actor.configure_turns([[call]])
@@ -16779,7 +16828,7 @@ def test_manual_original_assistant_toolbar_keeps_exact_visible_prefix_then_new_r
         )
     )
     pane = _original_toolbar_pane_state(actor)
-    assert pane['selected'] and pane['icon'] == 'columns', (
+    assert pane['selected'] and pane['icon'] == 'ed:sidebar-right', (
         'After the actual manual Open Assistant action, pane and toolbar icon must agree on '
         'the visible Assistant'
     )
@@ -17186,8 +17235,13 @@ def _original_disable_configured_sources(actor):
 def _common_instructions(start):
     # The common text is one file, sent whole as the base instructions; skills follow apart.
     base = start['baseInstructions']
-    assert base == (ROOT / 'data/assistant/instructions.md').read_text(encoding='utf-8'), (
+    text = (ROOT / 'data/assistant/instructions.md').read_text(encoding='utf-8')
+    before, after = text.split('{{build_commit}}')
+    assert base.startswith(before) and base.endswith(after), (
         'The runtime receives the whole common text exactly as the repository holds it'
+    )
+    assert re.fullmatch(r'[0-9a-f]{40}', base[len(before) : len(base) - len(after)]), (
+        'The one place left open in the common text names the commit of the build'
     )
     common = _SHARED_CONTROL_REGRESSION_PIN.strip()
     assert base.count(common) == 1 and common not in start.get('developerInstructions', ''), (
@@ -19129,6 +19183,9 @@ def test_current_save_retains_original_owner_error_rounded_model_graph_and_indep
 ):
     fixture = ROOT / 'tests/fixtures/assistant_save_owner_20261029'
     captured = json.loads((fixture / 'pre-save-parameters.json').read_text())
+    # The widths belong to the instrument's profile now; edi still reads their former names.
+    for row in captured:
+        row['path'] = row['path'].replace('experiment.peak.', 'experiment.instrument_profile.')
     project = tmp_path / 'actual-owner-before-save'
     shutil.copytree(fixture / 'project', project)
     actor = main_actor(
@@ -19148,7 +19205,16 @@ def test_current_save_retains_original_owner_error_rounded_model_graph_and_indep
     actor.connect()
     before = actor.command('save_readback_snapshot')['reply']
     current = {row['path']: row for row in before['current_parameters']}
-    assert set(current) == {row['path'] for row in captured} and all(
+    # Three terms came after the capture; a file without them reads them as zero and fixed.
+    later = {
+        'experiment.instrument_profile.broad_lorentz_z',
+        'experiment.instrument.calib_sample_displacement',
+        'experiment.instrument.calib_sample_transparency',
+    }
+    assert all(not current[path]['value'] and not current[path]['free'] for path in later), (
+        'A term the file does not name changes nothing'
+    )
+    assert set(current) - later == {row['path'] for row in captured} and all(
         current[row['path']]['value'] == row['value']
         and (current[row['path']]['uncertainty'] or 0) == row['uncertainty']
         and current[row['path']]['free'] == row['free']
