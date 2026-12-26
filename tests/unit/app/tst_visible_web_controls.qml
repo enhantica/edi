@@ -48,7 +48,9 @@ OnlineLoadCase {
             const available = cell.width - cell.leftPadding - cell.rightPadding;
             if (metrics.advanceWidth > available + 1) {
                 ++overflow;
-                if (cell.elide !== Text.ElideRight || !cell.truncated)
+                // ADR-0103: a name a user gave is cut in its middle, other text at its end.
+                const cut = cell.objectName.startsWith("onlineLoad.id.") ? Text.ElideMiddle : Text.ElideRight;
+                if (cell.elide !== cut || !cell.truncated)
                     problems.push({text: cell.fullText, problem: "overflow is not elided"});
                 if (!cell.shortened) {
                     problems.push({text: cell.fullText, problem: "overflow has no full-text tooltip trigger"});
