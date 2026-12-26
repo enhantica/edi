@@ -14565,8 +14565,17 @@ def test_nullable_current_account_metadata_is_not_proof_of_change_or_new_admissi
     main_actor, email
 ):
     actor = main_actor([[], []])
+    checked_again = actor.folder / 'account-checked-again'
     _session_configure(
-        actor, session_fixture={'threads': [], 'page_size': 12}, observe_context_continuity=True
+        actor,
+        session_fixture={'threads': [], 'page_size': 12},
+        observe_context_continuity=True,
+        unasked_notifications={
+            'gate': str(checked_again),
+            'events': [
+                {'method': 'account/updated', 'params': {'authMode': 'chatgpt', 'planType': None}}
+            ],
+        },
     )
     actor.connect()
     _session_request_with_original_disclosure(
@@ -14615,12 +14624,9 @@ def test_nullable_current_account_metadata_is_not_proof_of_change_or_new_admissi
             },
             'requiresOpenaiAuth': False,
         },
-        fixture_usage_notification_generation=2,
-        fixture_usage_notifications=[
-            {'method': 'account/updated', 'params': {'authMode': 'chatgpt', 'planType': None}}
-        ],
     )
-    actor.command('refresh_usage')
+    # While the account is unknown the app asks for nothing, so the runtime reports it unasked.
+    checked_again.touch()
     actor.until(lambda _value: qml(actor, identity_expression) is True)
     # Do not resubmit the attempted input: whether a blocked draft is retained
     # or refused is a separate public contract. Read-only Refresh reaches the

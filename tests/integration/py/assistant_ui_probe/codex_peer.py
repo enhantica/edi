@@ -709,6 +709,24 @@ def emit_released_question_native_probes():
         })
 
 
+def notify_unasked(events, gate):
+    # The runtime speaks here without having been asked, once the test opens the gate.
+    while not gate.exists():
+        time.sleep(0.02)
+    for event in events:
+        notify(event['method'], event['params'])
+
+
+if config.get('unasked_notifications'):
+    threading.Thread(
+        target=notify_unasked,
+        args=(
+            config['unasked_notifications']['events'],
+            Path(config['unasked_notifications']['gate']),
+        ),
+        daemon=True,
+    ).start()
+
 for line in sys.stdin:
     request = json.loads(line)
     with trace.open('a', encoding='utf-8') as output:
