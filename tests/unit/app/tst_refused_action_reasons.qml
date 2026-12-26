@@ -64,7 +64,7 @@ TestCase {
     function cleanup() {
         windows().forEach(dialog => dialog.close());
         // A field that keeps its warning shows it over the fields below, where the next row presses.
-        if (state() !== untouched || warns(used))
+        if (state() !== untouched || warning(used) !== "")
             opened = "";
         used = null;
         const running = project?.fit?.running ?? false;
@@ -183,14 +183,16 @@ TestCase {
         } else
             press(item);
     }
-    function warns(field) {
-        return (field?.refusal ?? "") !== "" && (field.warned === true || field.toolTipWarning === field.refusal);
+    // A field that is marked shows its refusal, a selector also why a ruled-out option was not taken.
+    function warning(field) {
+        const shown = field?.toolTipWarning ?? "";
+        return shown !== "" ? shown : field?.warned === true ? field.refusal ?? "" : "";
     }
     // What the user reads: the window, or the warning of the field itself.
     function said(data) {
         const field = control(data.control);
         const read = windows().filter(dialog => dialog.visible).map(dialog => dialog.message);
-        return read.length === 0 && warns(field) ? [field.refusal] : read;
+        return read.length === 0 && warning(field) !== "" ? [warning(field)] : read;
     }
 
     function rows(page) {
@@ -416,7 +418,7 @@ TestCase {
         compare(windows().filter(dialog => dialog.visible).length, 0, "A description that is written gives no reason");
     }
 
-    // The model's form factor has no limit of its own and the pattern is only calculated: Manual has no d to begin with.
+    // The model's form factor has no limit of its own and the experiment has no pattern: Manual has no d to begin with.
     function test_manual_magnetic_reflections_with_no_d_to_start_from() {
         const older = refuseAnother();
         Session.closeProject();
@@ -427,9 +429,9 @@ TestCase {
         const pattern = SettingsProof.text(copy, "experiments/d20.edi");
         const data = pattern.indexOf("loop_\n_data.two_theta");
         verify(data > 0, "The example holds a measured pattern");
-        verify(SettingsProof.write(copy, "experiments/d20.edi", pattern.slice(0, data) + "_data_range.two_theta_min 10\n_data_range.two_theta_max 90\n_data_range.two_theta_step 0.1\n"), "The pattern is only calculated");
+        verify(SettingsProof.write(copy, "experiments/d20.edi", pattern.slice(0, data)), "The experiment holds no pattern and no range");
         verify(Session.openProject(copy), "The changed example opens: " + Session.lastError);
-        opened = "nio without a measured pattern";
+        opened = "nio without a pattern";
         const row = Object.assign({}, rows("experiment").find(entry => entry.control === "magneticReflections.mode.0"), {example: opened, calculated: true});
         show(row);
         opened = "";
