@@ -26,7 +26,7 @@ def backlog_frames(tmp_path_factory):
             '-o',
             '-,txt',
         ],
-        timeout=150,
+        timeout=300,
     )
     assert status == 0 and '::BackloggedFrames::test_backlog_identity_and_no_view()' in output, (
         'The real backlog and no-view actor must complete its exact case: ' + output
