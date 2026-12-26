@@ -1221,15 +1221,14 @@ TestCase {
         }
         selectAuthoredStep(headerIndex);
         panel.show();
-        if (lamn) {
-            tryVerify(() => {
-                OnboardingProbe.advanceClock(100);
-                OnboardingProbe.incubate(app);
-                return !panel.revealing && !panel.settling && panel.shownStep === panel.firstStep + headerIndex && panel.opacity === 1;
-            }, 3000, "The original group-opening card finishes its reveal after the header is positioned");
-        } else {
+        if (!lamn)
             settleTour();
-        }
+        // The card of the step before may still be showing.
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return !panel.revealing && !panel.settling && panel.shownStep === panel.firstStep + headerIndex && panel.opacity === 1;
+        }, 5000, "The original group-opening card finishes its reveal after the header is positioned");
         verify(waitForPolish(lamn ? panel.contentItem : app), "The explicit open-group callout is laid out before the learner acts");
         verify(group.collapsed, "The explicit open-group step leaves the opening action to the learner");
         verify(Ui.rendered(group.titleArea), "The opening step exposes the actual group header");
