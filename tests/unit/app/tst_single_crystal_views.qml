@@ -7,6 +7,7 @@ import EdiChartReference 1.0
 import PatternPolishAcceptance 1.0
 import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
+import "MeasuredLoad.js" as MeasuredLoad
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "RenderedTable.js" as Render
@@ -413,6 +414,7 @@ TestCase {
     }
     function checkErrorBar(chart, layer, rows, amplitude, viewport = null) {
         // A large, isolated uncertainty in the frozen Tb data makes its bar observable in pixels.
+        tryVerify(() => layer.width > 0 && layer.height > 0, 5000, "The chart must have its size before its bars are measured");
         const index = rows.findIndex(row => row[0] === 17 && row[1] === 3 && row[2] === 3);
         verify(index >= 0, "The independent Tb input must retain the wide uncertainty reflection");
         const point = SettingsProof.points(layer)[index];
@@ -985,6 +987,13 @@ TestCase {
             Preferences.askDataLoadOptions = askOptions;
         }
     }
+    // The experiment holds measured reflections: the load waits for the answer to one question (ADR-0149).
+    function replaceReflections(experiment, file) {
+        verify(!Session.project.loadDataInto(experiment, singleCrystalFixture(file)), "Loading over measured reflections must ask first");
+        const asked = () => Probe.objectsNamed(appWindow, "datasets.replaceData").find(question => question.opened);
+        tryVerify(() => asked() !== undefined, 3000, "The question about the replaced reflections must be shown");
+        MeasuredLoad.answerOneWay(test, asked(), true);
+    }
     function test_create_single_crystal_then_load_reflections_data() {
         let cases = [];
         for (const extension of ["int", "dat"])
@@ -1141,7 +1150,7 @@ TestCase {
         verify(band !== null && band.readOnly && !band.editable && !band.parameter.fittable, "The TOF wavelength band must be a disabled informational field");
         const experiment = Session.project.currentExperiment;
         verify(!Probe.rows(Session.project.parameters).some(row => row.category === "instrument"), "A TOF single crystal must contribute no unused instrument fit parameters");
-        loadReflections(() => verify(Session.project.loadDataInto(experiment, singleCrystalFixture("multidataset.int")), "Loading a FullProf multi-dataset file must use the production load action"), []);
+        loadReflections(() => replaceReflections(experiment, "multidataset.int"), []);
         tryVerify(() => !Session.project.calculating, 10000, "Every imported dataset must finish calculation");
         const experiments = Probe.rows(Session.project.experiments).map(row => row.experiment);
         compare(experiments.length, 3, "FullProf dataset flags must create one experiment per distinct dataset");
@@ -1187,12 +1196,21 @@ TestCase {
             page: "experiment"
         });
         Session.loadWarnings.dismissAll();
-        loadReflections(() => verify(Session.project.loadDataInto(Session.project.currentExperiment, singleCrystalFixture("mixed.hkl")), "The plain .hkl file must load through the real project action"), []);
+        loadReflections(() => replaceReflections(Session.project.currentExperiment, "mixed.hkl"), []);
         tryVerify(() => !Session.project.calculating, 10000, "The valid plain reflections must calculate normally");
+        // A row of h k l = 0 0 0 would end the list, so the row without an uncertainty is 0 0 2.
         compare(Probe.rows(Session.project.currentExperiment.singleCrystalReflections).length, 2, "Plain reflection import must retain valid signed rows and skip unparsed lines");
         const messages = Probe.rows(Session.loadWarnings).filter(r => /skipped/.test(r.message));
         compare(messages.length, 1, "A plain reflection load must post exactly one skip warning");
         verify(/4/.test(messages[0].message) && /1, 2, 4, 6/.test(messages[0].message), "The plain-file summary must name the skipped count and physical lines");
+    }
+    // The report makes a table or a chart once it comes within a screen of the view (the owner, 2026-12-18): until `item`
+    // is there, the page is scrolled down by a screen.
+    function madeNearView(preview, item) {
+        if (item)
+            return true;
+        preview.contentY = Math.min(preview.contentY + preview.height, preview.contentHeight - preview.height);
+        return false;
     }
     function fittedReport(data) {
         const location = SettingsProof.copyProject(singleCrystalFixture("projects/sc-neut-cwl_tbti_isotropic-extinction"));
@@ -1299,8 +1317,8 @@ TestCase {
         let actual;
         tryVerify(() => {
             actual = Render.descendants(witness.preview).find(item => item.columns && item.columns.length === 7 && item.columns[0] === "h" && item.rowCount === expected.length);
-            return actual !== undefined;
-        }, 3000, "The live Report page must render the reflection model with its production report table");
+            return madeNearView(witness.preview, actual);
+        }, 10000, "The live Report page must render the reflection model with its production report table");
         Ui.scrollIntoView(actual);
         verify(waitForPolish(actual) && waitForRendering(actual), "The reflection report table must settle in the live viewport");
         const list = Render.descendants(actual).find(item => typeof item.positionViewAtIndex === "function" && item.count === expected.length);
@@ -1384,8 +1402,11 @@ TestCase {
         const r = 100 * expected.reduce((sum, row) => sum + Math.abs(row.intensityMeas - row.intensityCalc), 0) / expected.reduce((sum, row) => sum + Math.abs(row.intensityMeas), 0);
         const wr = 100 * Math.sqrt(expected.reduce((sum, row) => sum + Math.pow((row.intensityMeas - row.intensityCalc) / row.intensityMeasSu, 2), 0) / expected.reduce((sum, row) => sum + Math.pow(row.intensityMeas / row.intensityMeasSu, 2), 0));
         verify(matchesDisplayed(rRow.text, r) && matchesDisplayed(wrRow.text, wr), "The report's agreement percentages must match independent residual formulas");
-        const chart = Review.find(witness.preview, "report.singleCrystal");
-        verify(chart !== null, "The live Report page must draw its single-crystal chart");
+        let chart = null;
+        tryVerify(() => {
+            chart = Review.find(witness.preview, "report.singleCrystal");
+            return madeNearView(witness.preview, chart);
+        }, 10000, "The live Report page must draw its single-crystal chart");
         Ui.scrollIntoView(chart);
         verify(waitForPolish(chart) && waitForRendering(chart), "The report's single-crystal chart must reach a visible rendered frame");
         const layer = Review.find(chart, "singleCrystal.points");
