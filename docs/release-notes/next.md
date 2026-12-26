@@ -170,6 +170,10 @@
 - A fit that ended with no extinction starts the next fit from there. Until 26.20 the radius started again at 1. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Auto fit, pressed again or after another fit, keeps a fitted peak width that it cannot improve and goes on past the peak profile. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit gives the project back unchanged when the fit ends more than 2 % worse than it began, and says why. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Auto fit leaves a parameter fitted when the data show that the fit is clearly worse without it. It tries such parameters once more at the end, so it can take longer, and its report says how much each one improved the fit. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- When one stage of Auto fit makes the fit worse, that stage is undone and the next ones run; before, Auto fit stopped there. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Auto fit no longer gives up the atomic displacements when a peak width in an excluded region cannot be calculated. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Auto fit works in Pawley mode with fixed intensities: reflections that come into the range during the fit stay fixed too. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Duplicate copies the marked row. In some tables it copied another one. `desktop` `web` <!-- interfaces: desktop,web -->
 - In Python, data outside a project stay linked when the project is saved again after `save_as` or as an archive. `py` <!-- interfaces: python -->
 - An option with an empty value, such as `--output ""`, is refused. Until 26.20 `fit` then saved into the input project. `cli-py` `cli` <!-- interfaces: cli-python,cli-standalone -->
