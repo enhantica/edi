@@ -3741,11 +3741,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             record(outcome);
             return std::nullopt;
         };
-        // A rise of a fit of Pawley intensities says little about the stage: it is undone and the
-        // later stages run.
-        const auto intensities_rose = [&](const std::string& why) {
-            return why == "objective_rose" && fitted.result.intensity_columns > 0;
-        };
         // The other member of a tied FCJ pair a retry holds is held with it, under the same rule.
         const auto hold_partners = [&] {
             if (stage.name != "asymmetry" || outcome.retry_removed.empty()) return;
@@ -3853,7 +3848,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (optional && !failure.empty())
             for (const auto& path : group)
                 hold_rule.emplace(path, failure.starts_with("check_failed:") ? hold_rule_of(failure) : failure.substr(0, failure.find(':')));
-        if (failure.starts_with("engine_refusal") || intensities_rose(failure) ||
+        // A stage whose fit ended above where it began is undone, and the later stages run.
+        if (failure.starts_with("engine_refusal") || failure == "objective_rose" ||
             (optional && !failure.empty()))
             co_return undo(failure);
         if (!failure.empty()) co_return std::optional<FitSequenceReport>(co_await hand_back(failure));
@@ -3923,7 +3919,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     if (failure.empty() && strong_pair(covariance)) outcome.fits.back().reason = failure = "correlation_after_retry";
                 }
                 if (failure == "cancelled") co_return stopped(failure);
-                if (!failure.empty() && (optional || !widths.empty() || intensities_rose(failure)))
+                if (!failure.empty() &&
+                    (optional || !widths.empty() || failure == "objective_rose"))
                     co_return undo(failure);
                 if (!failure.empty())
                     co_return std::optional<FitSequenceReport>(co_await hand_back(unfinished(failure) ? failure : "reduced_set_failed:" + failure));
@@ -4280,7 +4277,15 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             if (why.empty()) co_return restore("refused", "no_eligible_parameter");
             static const std::set<std::string> told{"missing_covariance", "engine_refusal", "objective_rose",
                                                     "non_finite_objective", "correlated_accepted_parameters"};
-            co_return restore("handed_back", told.contains(why) ? why : "no_remaining_subset");
+            if (!told.contains(why)) why = "no_remaining_subset";
+            // Stages that only rose say nothing of a fit of everything: it is tried before the
+            // project is given back.
+            const bool rose = std::ranges::any_of(report.stages, [](const auto& stage) {
+                return stage.status == "undone" &&
+                       stage.reason.find("objective_rose") != std::string::npos;
+            });
+            if (rose) co_return co_await finish("handed_back", why);
+            co_return restore("handed_back", why);
         }
         // What the closing fits free again. The planned terms a kept stage held go back together before the plateau.
         // An optional term a stage held as undetermined is tried once more alone after it, with the whole model

@@ -124,7 +124,7 @@ an estimate is due; it is never fitted to be measured.
   project's own limit when that is larger: the limit can raise the budget, never cut it. The reintroduction, the plateau, the
   one fit and the refit each count as a stage. A stage of more than 20 is marked as an anomaly in the report and
   the sequence goes on. One that uses them all without meeting a stop rule ends the sequence at the last accepted stage, as
-  `handed_back` with `not_converged:<rule>`; no other fit follows, whichever stage it was. A stage fit that ends above the chi-square it started from, finished or not, is rejected as `objective_rose` instead: an unfinished fit that has already gone worse is undone, not handed back. Datasets fitted one by one have the
+  `handed_back` with `not_converged:<rule>`; no other fit follows, whichever stage it was. A stage fit that ends above the chi-square it started from, finished or not, is rejected as `objective_rose` instead: an unfinished fit that has already gone worse is undone, not handed back, and the later stages run. Datasets fitted one by one have the
   budget and the anomaly each, so a quick one does not hide a slow one: each fit gives each dataset what that dataset has
   left, never the least that any of them has. Only the ends crysta reports are told apart: a stop
   rule met, no accepted step, the limit. It detects neither a diverging fit nor a singular matrix. The report gives every
@@ -203,8 +203,7 @@ an estimate is due; it is never fitted to be measured.
     too: the fitted PbSO₄ laboratory X-ray project ends 0.2 % higher. Such a fit counts as risen only when it ends more
     than 2 % above the lowest sum the sequence has kept so far, its start included, so that small rises do not add up.
     Datasets fitted one by one each have a lowest sum of their own. When no stage was kept and the one fit ends above
-    the start within that limit, the reason is `one_fit_kept`. A stage refused only because such a fit rose is undone,
-    with `objective_rose` in its row, and the later stages run. (2026-12-26.)
+    the start within that limit, the reason is `one_fit_kept`. (2026-12-26.)
   - Datasets fitted one by one are judged over the ones the new result changes. That includes one with no fit of its own
     this time, whose term was held at another value or which the one fit puts back at its start: its sum of squares is
     calculated without fitting. A dataset nothing changed is not asked for.
@@ -291,8 +290,8 @@ an estimate is due; it is never fitted to be measured.
 - **Hand-back.** A strong pair between two accepted parameters that no held limit covers, missing covariance, a failed
   reduced-set fit, no remaining subset, a failed or unavailable check, missing prerequisites or an engine refusal stop
   the sequence at the last accepted state with a typed reason.
-  A stage whose hold-and-retry refit still fails, or whose fit the engine refuses, is the exception: it is undone
-  (status `undone`, the failure in its reason) and the later stages run. A reintroduced parameter that fails its
+  A stage whose hold-and-retry refit still fails, whose fit ends above its start or whose fit the engine refuses, is
+  the exception: it is undone (status `undone`, the failure in its reason) and the later stages run. A reintroduced parameter that fails its
   check again, or a kept one that fails one there, is held and the rest are refitted at once in the same reintroduction row, down to what was kept before, whose reason keeps the
   failed check as a stage's keeps a physical hold's. The report table names an undone trial's cause only from the
   row's record, the check its reason names or the strongest pair when the retry removed one of its members, ahead
