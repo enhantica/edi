@@ -4743,16 +4743,16 @@ Part<bool> FitSequenceRun::State::run_closing() {
     if (!any_accepted || accepted_free.empty()) {
         // Fits ran and none was kept, or none of their terms: the project is given back as it was, with why. Refused is for a
         // run that had nothing to fit, or whose every fit the engine refused.
-        const auto refusal = [](const FitSequenceStageOutcome& row) {
-            return std::ranges::any_of(row.fits, [](const auto& fit) { return fit.reason.starts_with("engine_refusal: "); });
-        };
         std::string why, first_why, engine;
         bool all_refused = true, fits_ran = false;
         for (const auto& row : report.stages) {
             if (row.status == "skipped") continue;
-            fits_ran = fits_ran || !row.fits.empty();
-            if (refusal(row)) engine = row.fits.back().reason;
-            else all_refused = false;
+            // A row without a fit only says that none was left to make.
+            for (const auto& fit : row.fits) {
+                fits_ran = true;
+                if (fit.reason.starts_with("engine_refusal: ")) engine = fit.reason;
+                else if (fit.reason.find("engine_refusal:") == std::string::npos) all_refused = false;
+            }
             if (!row.fits.empty() && !row.fits.back().reason.empty()) (row.name == "first_fit" ? first_why : why) = row.fits.back().reason;
         }
         if (why.empty()) why = first_why;
