@@ -297,6 +297,28 @@ Item {
             rowsName(folder, "scans/d20", 1);
         }
 
+        // The folder an earlier save made is gone, and the scan reads other data.
+        function test_other_data_never_takes_the_name_of_the_old() {
+            const folder = copyOf("");
+            open(folder);
+            fit();
+            save();
+            Session.closeProject();
+            nameRows(folder, "scans/d20");
+            linkedOutside(folder);
+            open(folder);
+            compare(Session.project.fit.scanFitted, 0);
+            Session.project.includeDataOnSave = "all";
+            Session.project.description = "a change to save";
+            save();
+            compare(TestFiles.fileCount(folder + "/scans/d20"), -1);
+            compare(TestFiles.fileCount(folder + "/scans/d20_2"), 3);
+            compare(Session.project.fit.scanFitted, 0);
+            Session.closeProject();
+            open(folder);
+            compare(Session.project.fit.scanFitted, 0);
+        }
+
         function test_the_results_are_known_right_after_the_save_data() {
             return [
                 {tag: "absolute folder", folder: true},

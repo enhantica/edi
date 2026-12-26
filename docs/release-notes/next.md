@@ -206,6 +206,7 @@
 - After another data folder is chosen for a fitted scan, the scan is not fitted and can be fitted at once. Before, its status was Refused until Reset fits. `desktop` <!-- interfaces: desktop -->
 - A read-only project shows its scan results when its data folder lies outside the project. `desktop` <!-- interfaces: desktop -->
 - A scan keeps its results when a save copies its linked data files into the project. `desktop` <!-- interfaces: desktop -->
+- After another data folder is chosen and saved, the results of the old one are never shown for the new files. `desktop` <!-- interfaces: desktop -->
 - The app says what became of feedback whose form was closed while it was being sent. `desktop` `web` <!-- interfaces: desktop,web -->
 - The browser asks before it deletes a recent project for good. `web` <!-- interfaces: web -->
 - Python no longer crashes when a script changes a parameter whose background point, atom or reflection a calculation, a fit or an edit has replaced; the change is refused with a message. `py` <!-- interfaces: python -->

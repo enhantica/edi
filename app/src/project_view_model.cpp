@@ -3129,12 +3129,13 @@ std::optional<QString> copy_linked_series(edi::Project& written, std::size_t i, 
 // names and `written` reads. None, or why the save cannot include it (then nothing copied stays).
 std::optional<QString> copy_scan_files(edi::Project& written, const QString& directory, const QString& source,
                                        const edi::ScanDatasets& datasets, const std::vector<Embedded>& embedded,
-                                       const QJsonObject* frames, QString& target) {
+                                       const QJsonObject* frames, const QString& taken, QString& target) {
     const QDir root(directory);
     const QString name =
         QString::fromStdString(written.experiments.empty() ? std::string("scan") : written.experiment().name.value());
     QString folder = QStringLiteral("scans/") + name;
-    for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    // Nor a name that the rows of other data still hold (`taken`): they would count as this data's.
+    for (int n = 2; root.exists(folder) || folder == taken; ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
     if (!root.mkpath(folder)) {
         return ProjectViewModel::tr("The folder %1 could not be made in the saved project").arg(folder);
     }
@@ -3236,7 +3237,8 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
     const std::string before_root = written.scan_data_root;
     QString target;
     if (!source.isEmpty() && scan_session_ != nullptr) {  // a source is only set from the scan session
-        if (const auto refusal = copy_scan_files(written, directory, source, scan_session_->datasets(), embedded, frames, target)) {
+        if (const auto refusal = copy_scan_files(written, directory, source, scan_session_->datasets(), embedded, frames,
+                                                 QString::fromStdString(scan_session_->index().other_folder), target)) {
             restore();
             return *refusal;
         }
