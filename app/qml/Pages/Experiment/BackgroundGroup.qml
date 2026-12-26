@@ -396,7 +396,7 @@ Column {
                     width: termButtons.buttonWidth
                     fontIcon: "ed:add-an-item"
                     text: qsTr("Add term")
-                    ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Add a polynomial term")
+                    ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Add a background term")
                     enabled: !group.automatic
                     onClicked: Session.reportRefusal(group.terms.append())
                 }
