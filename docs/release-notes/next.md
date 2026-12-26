@@ -169,6 +169,7 @@
 - A propagation vector written with uncertainties, such as `0.268(3),0,0`, is read. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A fit that ended with no extinction starts the next fit from there. Until 26.20 the radius started again at 1. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Auto fit, pressed again or after another fit, keeps a fitted peak width that it cannot improve and goes on past the peak profile. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Auto fit gives the project back unchanged when the fit ends more than 2 % worse than it began, and says why. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Duplicate copies the marked row. In some tables it copied another one. `desktop` `web` <!-- interfaces: desktop,web -->
 - In Python, data outside a project stay linked when the project is saved again after `save_as` or as an archive. `py` <!-- interfaces: python -->
 - An option with an empty value, such as `--output ""`, is refused. Until 26.20 `fit` then saved into the input project. `cli-py` `cli` <!-- interfaces: cli-python,cli-standalone -->
