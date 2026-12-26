@@ -417,3 +417,18 @@ function dialogButton(dialog, name) {
     };
     return dialog?.footer ? named(dialog.footer) : null;
 }
+
+function agreeToRemoval(test, project, index) {
+    // For a window without the status bar, which shows the question: the test hears it and answers it itself.
+    const asked = [];
+    const hear = (question, name) => asked.push({question: question, name: name});
+    project.oneWayAsked.connect(hear);
+    const before = project.experiments.count;
+    project.removeExperiment(index);
+    project.oneWayAsked.disconnect(hear);
+    test.compare(asked.map(one => one.name), ["experiments.removeData"],
+                 "ADR-0149: removing an experiment with measured data asks once, before anything is removed");
+    test.compare(project.experiments.count, before, "ADR-0149: the experiment stays until the question is answered");
+    project.answerOneWay(asked[0].question, true);
+    test.compare(project.experiments.count, before - 1, "The agreed removal takes exactly one experiment out of the project");
+}

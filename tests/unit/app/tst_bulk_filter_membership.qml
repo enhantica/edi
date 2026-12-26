@@ -211,7 +211,10 @@ TestCase {
             verify(SettingsProof.write(directory, "north.edi", north), "The replacement bank is an authored fixed copy with a new independent identity");
             const index = Probe.rows(project.experiments).findIndex(row => row.name === "west");
             verify(index >= 0, "The structural replacement addresses the independently named west bank");
+            const before = project.experiments.count;
             project.removeExperiment(index);
+            Ui.experimentDialog(test, appWindow, "experiments.removeData").accept();
+            tryCompare(project.experiments, "count", before - 1, 5000, "ADR-0149: the bank with measured data goes once its question is answered");
             compare(project.parameters.freeCount, freeCount, "Removing a fixed bank leaves the project's free count unchanged");
             verify(project.loadExperiments([Qt.resolvedUrl(directory + "/north.edi")]), "The public loader installs the independently authored replacement bank");
             compare(project.parameters.freeCount, freeCount, "Replacing bank membership leaves the project's total free count unchanged");
