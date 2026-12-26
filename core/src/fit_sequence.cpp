@@ -3541,9 +3541,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             FitSequenceCallbacks whole = *callbacks;
             whole.on_start = [this, &from_start](const FitPreamble& preamble) {
                 if (std::exchange(started, true)) return;
-                FitPreamble told = preamble;
-                told.pre_fit = from_start(preamble.pre_fit);
-                if (callbacks->on_start) callbacks->on_start(told);
+                FitPreamble shown = preamble;
+                shown.pre_fit = from_start(preamble.pre_fit);
+                if (callbacks->on_start) callbacks->on_start(shown);
             };
             return whole;
         };
@@ -4498,9 +4498,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             for (const auto& stage : report.stages)
                 if (stage.status == "undone" || stage.status == "rejected") why = stage.reason.substr(0, stage.reason.find_first_of(":;"));
             if (why.empty()) co_return restore("refused", "no_eligible_parameter");
-            static const std::set<std::string> told{"missing_covariance", "engine_refusal", "objective_rose",
-                                                    "non_finite_objective", "correlated_accepted_parameters"};
-            if (!told.contains(why)) why = "no_remaining_subset";
+            static const std::set<std::string> named{"missing_covariance", "engine_refusal", "objective_rose",
+                                                     "non_finite_objective", "correlated_accepted_parameters"};
+            if (!named.contains(why)) why = "no_remaining_subset";
             // Stages that only rose say nothing of a fit of everything: it is tried before the
             // project is given back.
             const bool rose = std::ranges::any_of(report.stages, [](const auto& stage) {
