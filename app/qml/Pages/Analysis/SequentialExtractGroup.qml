@@ -154,6 +154,7 @@ Column {
             objectName: "sequentialExtract.append"
             fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Add rule") : qsTr("Add")
+            ToolTip.text: buttons.wholeLabels ? "" : qsTr("Add an extraction rule")
             onClicked: Session.reportRefusal(group.rules.append())
         }
         EaElements.SideBarButton {

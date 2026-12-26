@@ -263,7 +263,7 @@ Column {
                     width: pointButtons.buttonWidth
                     fontIcon: "ed:add-an-item"
                     text: qsTr("Add point")
-                    ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Add point")
+                    ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Add a background point")
                     enabled: !group.automatic
                     onClicked: Session.reportRefusal(group.points.append())
                 }
@@ -396,7 +396,7 @@ Column {
                     width: termButtons.buttonWidth
                     fontIcon: "ed:add-an-item"
                     text: qsTr("Add term")
-                    ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Add term")
+                    ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Add a polynomial term")
                     enabled: !group.automatic
                     onClicked: Session.reportRefusal(group.terms.append())
                 }
