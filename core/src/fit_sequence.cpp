@@ -2696,9 +2696,11 @@ struct FitSequenceRun::State {
     std::vector<BankMetric> admitted_banks;  // and every dataset it changes
     // The start's, over the datasets of `fitted`.
     double start_wss_of(const FitResultBase& fitted) const;
-    // Where the kept result ended above the start by more than `share` of it: the sum, or with `each` the dataset that
-    // rose most.
-    std::optional<FitSequenceRise> rise_above_start(double share, bool each) const;
+    // Where the kept result ended above the start by more than `share` of it: the sum, or with
+    // `each` the dataset that rose most. With `less_held`, no rise is one that the terms held as
+    // undetermined account for.
+    std::optional<FitSequenceRise> rise_above_start(double share, bool each,
+                                                    bool less_held = false) const;
     // Where a fit that covers other datasets than the accepted one began, on its own parameter count.
     void note_before(const StageFit& fitted, FitSequenceStageOutcome& outcome) const;
     std::map<std::string, std::string> released_in;
@@ -2856,13 +2858,31 @@ double FitSequenceRun::State::start_wss_of(const FitResultBase& fitted) const {
     return sum;
 }
 
-std::optional<FitSequenceRise> FitSequenceRun::State::rise_above_start(double share, bool each) const {
+std::optional<FitSequenceRise> FitSequenceRun::State::rise_above_start(double share, bool each,
+                                                                       bool less_held) const {
     if (!start_record || !accepted_result) return std::nullopt;
     std::optional<FitSequenceRise> worst;
     double most = 0;
+    // What the F-test allows for the terms of `scope` held as undetermined at another value than
+    // the project's.
+    const auto held_worth = [&](const std::string& scope, double end, std::size_t points) {
+        const auto here = [&](const std::string& path) {
+            const auto owner = owner_of.find(path);
+            return scope.empty() || owner == owner_of.end() || owner->second == scope;
+        };
+        const auto held = std::ranges::count_if(report.held, [&](const auto& row) {
+            const auto start = starts.find(row.path);
+            return row.rule == "undetermined" && start != starts.end() && start->second != 0.0 &&
+                   row.value != start->second && here(row.path);
+        });
+        const double dof = static_cast<double>(points) -
+                           static_cast<double>(std::ranges::count_if(accepted_free, here));
+        return dof > 0 ? kTold * static_cast<double>(held) * end / dof : 0.0;
+    };
     const auto compare = [&](const std::string& scope, double start, double end, std::size_t n_start, std::size_t n_end) {
         if (n_start != n_end) return;  // other points: the two sums are not of one kind
-        const double limit = start * (1.0 + share) + kSumRounding * static_cast<double>(n_start);
+        double limit = start * (1.0 + share) + kSumRounding * static_cast<double>(n_start);
+        if (less_held) limit = std::max(limit, start + held_worth(scope, end, n_end));
         if (!(end > limit) || end / limit <= most) return;
         most = end / limit;
         worst = FitSequenceRise{scope, start, end, {}};
@@ -3221,7 +3241,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         // Datasets fitted together are judged by their sum, and one that paid for the others is noted.
         if (any_accepted) {
             const bool each = mode == "independent";
-            report.rise = rise_above_start(kBankAllowance, each);
+            report.rise = rise_above_start(kBankAllowance, each, true);
             if (report.rise) {
                 std::string stage;
                 for (const auto* outcome : report.in_order())
@@ -3531,8 +3551,11 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         bool sampled = accepted_result.has_value();
         const auto sample = [&] {
             if (std::exchange(sampled, true)) return;
-            // Before any relation of the sequence moved anything, and in independent mode over every dataset it will fit.
-            if (!start_record && (!ties.empty() || !report.relations_added.empty() || mode == "independent")) {
+            // Before the sequence moved any value, by a relation or by starting a term at zero,
+            // and in independent mode over every dataset it will fit.
+            if (!start_record &&
+                (!ties.empty() || !report.relations_added.empty() || mode == "independent" ||
+                 values_of(*candidate) != values_of(*origin))) {
                 Project untied(*origin);
                 auto free = accepted_free;
                 free.insert(group.begin(), group.end());
@@ -4320,8 +4343,12 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                         std::copy_if(stage.paths.begin(), stage.paths.end(), std::back_inserter(paths), [&](const auto& path) { return free.contains(path); });
                 return paths;
             };
-            // No stage's fit may have got as far as its starting record: taken from before any relation.
-            if (!start_record) untied = std::make_unique<Project>(*candidate);
+            // No stage's fit may have got as far as its starting record: taken from the project as
+            // it was given.
+            if (!start_record) {
+                untied = std::make_unique<Project>(*origin);
+                set_free(*untied, free);
+            }
             // Atoms sharing a site share one displacement here too, as in the stages' own fit.
             const auto adp = paths_of("adp");
             if (!adp.empty() && !options.keep_distinct_adp) {

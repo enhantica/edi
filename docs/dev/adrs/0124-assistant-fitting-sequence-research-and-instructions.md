@@ -336,13 +336,16 @@ an estimate is due; it is never fitted to be measured.
   parameters reaches 9.50. It ties atoms sharing a site as the ADP stage does, so the relation is
   kept whichever result is published.) When no stage was accepted, the fit is compared with the project as it was
   entered, before any relation moved a value, and so is every dataset fitted on its own: a relation that raises the
-  objective does not make a worse fit look like an improvement. (Amended 2026-12-20.)
+  objective does not make a worse fit look like an improvement. (Amended 2026-12-20.) So is a term that a first stage
+  starts at zero: the start, the lowest kept sum and each dataset's own start are those of the project before that, in
+  every stage and in the one fit. (2026-12-26.)
   It leaves out what a stage held for a physical check and the reintroduction could not free, which would fail the same
   check, and when it fails a check that names parameters itself it runs again from the same start without them. (Amended
   2026-12-20, owner: the Co₂SiO₄ D20 fit ended at χ²ᵣ 6.40 because its closing fits freed the Lorentzian Y each time.)
 - **End against start.** (2026-12-26.) The rules above may hold a term that the project had at another value, so the kept result can
   end above the start. A small rise is their price and the result stands (Co₂SiO₄ on D20 at 2 K, fitted before, ends 0.04 %
   higher with Y and one moment component held at zero). When the weighted sum of squares ends more than 2 % above the start,
+  and by more than 4 times the reduced χ² for each term held as undetermined at another value than the project had,
   the project is given back unchanged, as `handed_back` with `objective_rose`, or with the reason the run was handed back for
   already. Datasets fitted together are judged by their sum: over several stages one of them may pay more than 2 % for the
   others. Datasets fitted one by one are judged each, and one above the limit gives the whole project back. With another
