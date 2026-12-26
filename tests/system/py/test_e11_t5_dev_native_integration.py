@@ -2334,26 +2334,36 @@ def test_native_clear_keeps_the_current_blocked_but_free_parameter_policy(
     main_actor, tmp_path, show_actions
 ):
     actor = main_actor([[]], show_actions=show_actions)
-    project = tmp_path / 'blocked-free-simulation'
-    shutil.copytree(ROOT / 'tests/fixtures/excluded_display/cw', project)
-    # FIRST tests/unit/app/tst_calculation_only_fitting.qml::open(false):
-    # genuine simulation input plus a stored free scale blocked by no observations.
-    # The previous unrelated TOF tag in a CW file was not a legal native fixture.
-    record = project / 'experiments/pattern.edi'
-    text = record.read_text()
-    assert 'phase 1\n' in text and 'loop_\n_data.two_theta\n' in text, (
-        'The prior ordinary simulation fixture supplies its real scale and explicit measured loop'
-    )
-    text = text.replace('phase 1\n', 'phase 1()\n')
-    text = text.split('loop_\n_data.two_theta\n')[0] + (
-        '_data_range.two_theta_min 10\n_data_range.two_theta_m'
-        'ax 90\n_data_range.two_theta_step 0.5\n'
-    )
-    record.write_text(text)
+    # Only a load clears a free mark the fit cannot use; one that a change to the project
+    # blocks stays (ADR-0053, point 5). A powder pattern lets the cell of a single crystal be
+    # fitted: remove it and the free cell is blocked.
+    project = tmp_path / 'single-crystal-and-powder'
+    shutil.copytree(ROOT / 'tests/fixtures/fittability/projects/mixed', project)
     assert actor.command('open', path=str(project))['reply']['opened'], (
-        'The independent inactive free-term fixture loads through the ordinary owner'
+        'The project with a single crystal and a powder pattern of one structure loads'
     )
     actor.until(lambda row: not row['ui']['project']['calculating'])
+    assert qml(
+        actor,
+        '(function(){const p=Session.project,t=p.parameters;for(let i=0;i<t.count;i++){const '
+        "item=t.item(i,'parameter');if(item.path.endsWith('.cell.length_a')){item.free=true;"
+        'return item.free;}}return false;})()',
+    ), 'The powder pattern lets the cell be fitted'
+    removed = """(function(){const p=Session.project,e=p.experiments;for(let i=0;i<e.count;i++)
+        if(e.item(i,'experiment').name==='powder'){p.removeExperiment(i);return true;}
+        return false;})()"""
+    assert qml(actor, removed), 'The powder pattern is asked to go'
+    actor.until(lambda row: _unique_input_control(row, 'experiments.removeData.ok') is not None)
+    actor.command('click', name='experiments.removeData.ok')
+    actor.until(
+        lambda row: (
+            any(
+                item['free'] and item['fit_blocker'] != 0
+                for item in row['ui']['project']['parameters']
+            )
+            and not row['ui']['project']['calculating']
+        )
+    )
     original = actor.last['ui']['project']['parameters']
     blocked = next(row for row in original if row['free'] and row['fit_blocker'] != 0)
     actor.configure_turns([
