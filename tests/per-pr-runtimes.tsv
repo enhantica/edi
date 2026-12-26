@@ -246724,8 +246724,10 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_fits_a_later_gsas_point_after_saving_and_reopening[scan]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_fits_a_later_gsas_point_after_saving_and_reopening[series]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_fullprof_project_still_imports_its_gsas_data
+UNMEASURED:awaiting-ci	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[banked-counting]
 2.520	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[banked-measured]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[banked-refused]
+UNMEASURED:awaiting-ci	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[scan-counting]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[scan-first-refused]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[scan-later-refused]
 3.140	tests/system/app/test_gsas_measured_refusal.py::test_gsas_zero_count_cannot_make_dead_rows_measured[scan-measured]
