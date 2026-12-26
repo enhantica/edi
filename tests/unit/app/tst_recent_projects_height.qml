@@ -76,8 +76,8 @@ TestCase {
             const bottom = table.mapToItem(app.contentItem, 0, table.height).y;
             return bottom <= app.contentItem.height;
         }
-        // The group still moves to its place while its table is filled.
-        tryVerify(contained, 3000, "Recent projects remains within the smaller visible application");
+        // The group still moves to its place while its table is filled, for about 0.4 s.
+        tryVerify(contained, 1000, "Recent projects remains within the smaller visible application");
         const small = {viewport: table.roomColumn.height, rows: table.roomShown, height: table.height};
         for (let expansion = 0; expansion < 2; ++expansion) {
             app.height = 950;
@@ -85,8 +85,8 @@ TestCase {
                       "The live sidebar viewport grows before measuring its Recent projects table");
             tryVerify(() => table.roomShown > small.rows && table.height > small.height, 4000,
                       "Recent projects displays more rows after the actual sidebar grows");
-            tryVerify(contained, 3000,
-                      "The expanded Recent projects remains within the rendered application");
+            verify(waitForRendering(app.contentItem) && contained(),
+                   "The expanded Recent projects remains within the rendered application");
             if (expansion === 0) {
                 app.height = 650;
                 tryCompare(table.roomColumn, "height", small.viewport, 3000, "The active sidebar returns to its original viewport height");
