@@ -975,8 +975,17 @@ TestCase {
                 ? "tests/fixtures/single_crystal/mixed.hkl"
                 : "tests/fixtures/plain_data/cwl/three_columns/pattern.xye";
             const project = Session.project;
-            verify(project.loadDataInto(project.currentExperiment, Probe.repoUrl(fixture)),
-                "Placement setup starts a local load of the type taught by the lesson");
+            const measured = !project.currentExperiment.calculationOnly;
+            compare(project.loadDataInto(project.currentExperiment, Probe.repoUrl(fixture)), !measured,
+                "A load starts at once only when it replaces no measured data (ADR-0149)");
+            if (measured) {
+                tryVerify(() => {
+                    OnboardingProbe.advanceClock(100);
+                    OnboardingProbe.incubate(app);
+                    return requiredTargetItems("datasets.replaceData.ok").length === 1;
+                }, 5000, "The app asks before a load replaces measured data");
+                press(requiredTargetItems("datasets.replaceData.ok")[0], "Agree to replace the measured data");
+            }
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);
                 OnboardingProbe.incubate(app);
