@@ -10610,6 +10610,90 @@ private slots:
         QVERIFY2(second == initial, qPrintable(stagedDifference(initial, second)));
         QVERIFY(!more);
     }
+    // A description typed while a stage calculates waits in its field through the pauses between the stages. It ends no
+    // shown fit, and is written once the fit has its result, or has been stopped and taken back.
+    void visibleFitSequenceKeepsAWaitingDescription_data() {
+        QTest::addColumn<bool>("stop");
+        QTest::newRow("result") << false;
+        QTest::newRow("stopped and taken back") << true;
+    }
+    void visibleFitSequenceKeepsAWaitingDescription() {
+        QFETCH(bool, stop);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        const QString typed("Typed while the standard fit runs.");
+        QStringList before, after;
+        QString early, written;
+        bool waiting = false, stopped = false;
+        int pauses = 0, told = 0;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* tab = namedItem(window.contentItem(), "appBar.tab.project");
+            QVERIFY(tab);
+            QTest::mouseClick(&window, Qt::LeftButton, {}, sceneBox(*tab).center().toPoint());
+            QQuickItem* field = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT((field = namedItem(window.contentItem(), "project.description")) && field->isVisible() &&
+                                         !field->property("text").toString().isEmpty(), 20000);
+            auto* model = session.project();
+            auto* fit = model->fit();
+            before = stagedState(*model->assistantProject());
+            // The user reads each refusal and closes it: a shown fit waits while a window is open (ADR-0057).
+            auto* reader = new QTimer(&observer);
+            connect(reader, &QTimer::timeout, &observer, [&, view = QPointer(&window)] {
+                auto* refusal = view ? view->findChild<QObject*>("refusal.dialog") : nullptr;
+                if (!refusal || !refusal->property("opened").toBool()) return;
+                ++told;
+                QMetaObject::invokeMethod(refusal, "close");
+            });
+            reader->start(200);
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, model, fit, field] {
+                if (!fit->running()) {
+                    if (waiting && fit->stagedSequenceOpen()) ++pauses;
+                    return;
+                }
+                QTimer::singleShot(0, &observer, [&, model, fit, field] {
+                    if (!fit->running()) return;
+                    if (waiting) {
+                        // Stopped at a stage after the one it was typed in.
+                        if (stop && !stopped && pauses > 0) {
+                            stopped = true;
+                            fit->cancel();
+                        }
+                        return;
+                    }
+                    field->setProperty("text", typed);
+                    QMetaObject::invokeMethod(field, "editingFinished");
+                    waiting = model->description() != typed && field->property("text").toString() == typed;
+                });
+            });
+            connect(model, &edi_app::ProjectViewModel::descriptionChanged, &observer, [&, model, fit] {
+                if (fit->stagedSequenceOpen()) early = model->description();
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(model->description(), typed, 10000);
+            written = model->description();
+            after = stagedState(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(untied_lbco(), storage.filePath("waiting"), tools, true, out, watch, settled, 300000, {"idle", "interrupted"});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(waiting, "The description was refused during a stage and stayed in its field");
+        QVERIFY(pauses > 0);
+        QCOMPARE(told, 1);  // when the field was left, and not again at each stage
+        QVERIFY2(early.isEmpty(), "written between the stages");
+        QCOMPARE(out.size(), 1);
+        const auto answer = QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
+        QCOMPARE(stopped, stop);
+        if (stop) QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+        else QVERIFY2(out.at(0).value("status").toString() == "done" && after != before, answer.constData());
+    }
     // While a shown sequence is open its ticks are on the project: Save waits until it has adopted or taken them back.
     void visibleFitSequenceHoldsSaveUntilItEnds() {
         QTemporaryDir storage;

@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import QtTest
 
 import edi.app
@@ -16,6 +17,12 @@ Item {
     height: 900
 
     readonly property string typed: "A long description,\ntyped while the fit runs."
+
+    SignalSpy {
+        id: refusals
+        target: Session
+        signalName: "refused"
+    }
 
     TestCase {
         id: test
@@ -56,7 +63,11 @@ Item {
                 visible: true
             });
             verify(window);
-            folder = copyOf("pd-neut-cwl_lbco-hrpt");
+            refusals.clear();
+        }
+        // The project of an example with a fit running, and a description typed and left while it runs.
+        function typeDuringFit(example) {
+            folder = copyOf(example);
             open(folder);
             AppState.open(AppState.Page.Project);
             tryVerify(() => Session.project.fit.available, 30000);
@@ -74,6 +85,7 @@ Item {
             title.forceActiveFocus();
             verify(Session.project.description !== root.typed);
             compare(summary.text, root.typed);
+            compare(refusals.count, 1, "refused once, with its reason");
         }
         function cleanup() {
             const question = findChild(window, "unsavedChanges");
@@ -89,6 +101,7 @@ Item {
         }
 
         function test_the_end_of_the_fit_writes_it_and_a_save_keeps_it() {
+            typeDuringFit("pd-neut-cwl_lbco-hrpt");
             tryVerify(() => !Session.project.fit.running, 120000);
             tryCompare(Session.project, "description", root.typed, 10000);
             compare(field("project.description").text, root.typed);
@@ -100,15 +113,46 @@ Item {
         }
 
         function test_closing_during_the_fit_asks() {
+            typeDuringFit("pd-neut-cwl_lbco-hrpt");
             verify(!Session.project.modified);
             const question = findChild(window, "unsavedChanges");
             let closed = 0;
             AppState.afterChanges(() => ++closed);
             tryVerify(() => question.visible, 5000, "the question counts the waiting text");
             compare(closed, 0);
+            compare(refusals.count, 1, "and the refusal is not told again beside it");
+        }
+
+        // The assistant's own closing asks once, about the unsaved text, and not first as for a saved project.
+        function test_the_assistant_closing_offers_to_save_it() {
+            typeDuringFit("pd-neut-cwl_lbco-hrpt");
+            const question = findChild(window, "unsavedChanges");
+            AppState.afterChanges(() => {}, () => {}, false, "conversation");
+            tryVerify(() => question.visible, 5000);
+            verify(question.standardButton(Dialog.Save) !== null, "Save is offered");
+            verify(question.standardButton(Dialog.Yes) === null, "not Close project");
+        }
+
+        function test_a_stopped_fit_writes_it() {
+            typeDuringFit("pd-neut-cwl_lbco-hrpt");
+            Session.project.fit.cancel();
+            tryVerify(() => !Session.project.fit.running, 60000);
+            tryCompare(Session.project, "description", root.typed, 10000);
+            compare(refusals.count, 1);
+        }
+
+        // A dataset shown on the chart while the fit goes on may calculate; the text waits on and is not refused again.
+        function test_a_series_fit_refuses_it_once() {
+            typeDuringFit("pd-neut-tof_ncaf-wish-5bank_scan-6p");
+            verify(Session.project.fit.following);
+            AppState.open(AppState.Page.Analysis);
+            tryVerify(() => !Session.project.fit.running, 120000);
+            tryCompare(Session.project, "description", root.typed, 10000);
+            compare(refusals.count, 1);
         }
 
         function test_another_project_never_gets_it() {
+            typeDuringFit("pd-neut-cwl_lbco-hrpt");
             const other = copyOf("pd-neut-cwl_nio-d20_synthetic");
             Session.closeProject();
             compare(AppState.waitingDescription, null);

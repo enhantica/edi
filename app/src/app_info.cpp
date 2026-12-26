@@ -3697,7 +3697,9 @@ void ApplicationInfo::projectWindowClosing(const QJSValue& close) const {
 void ApplicationInfo::projectChangesQuestion(const QJSValue& action, const QJSValue& abandoned, bool setAside, const QString& closing) const {
     const auto frame = panelUsageEngine(this);
     const auto asked = assistantContextField(frame, "Session", "project");
-    const bool saved = !closing.isEmpty() && !asked.isNull() && !panelUsageTruth(panelUsageRead(frame, asked, "modified"));
+    // A description that still waits in its field is an unsaved change too, as in leavingProject.
+    const bool saved = !closing.isEmpty() && !asked.isNull() && !panelUsageTruth(panelUsageRead(frame, asked, "modified")) &&
+                       !projectFieldIs(frame, "AppState", "waitingDescription", asked);
     projectWrite(frame, "unsavedChanges", "setAside", QJSValue(setAside));
     projectWrite(frame, "unsavedChanges", "closing", QJSValue(closing));
     projectWrite(frame, "unsavedChanges", "saved", QJSValue(saved));

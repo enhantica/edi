@@ -269,9 +269,10 @@ Rectangle {
                         });
                         waiting = tab.project !== null && text !== tab.project.description ? tab.project : null;
                     }
-                    // Not while the user types on: leaving the field commits then.
+                    // Not while the user types on: leaving the field commits then. Nor while a fit goes on, the pauses between
+                    // the stages of a shown one included: undoBlocked tells of both, and readyForEdit() of neither.
                     function writeWaiting() {
-                        if (waiting !== null && waiting === tab.project && !activeFocus && tab.project.readyForEdit())
+                        if (waiting !== null && waiting === tab.project && !activeFocus && tab.project.undoBlocked === "" && tab.project.readyForEdit())
                             commit();
                     }
                     Connections {
