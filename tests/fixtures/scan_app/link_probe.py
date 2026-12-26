@@ -9,6 +9,7 @@ observers and the command line. The compiled QML and every other object come fro
 """
 
 import argparse
+import filecmp
 import hashlib
 import json
 import os
@@ -47,6 +48,25 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def same_files(one: Path, other: Path) -> bool:
+    """Whether two folders hold the same files with the same bytes, their links followed.
+
+    A build names its engine by a folder of links of its own, so two paths can hold one engine.
+    """
+    ours, theirs = (
+        {
+            (at / name).relative_to(folder): at / name
+            for at, _, names in folder.walk(follow_symlinks=True)
+            for name in names
+        }
+        for folder in (one, other)
+    )
+    return ours.keys() == theirs.keys() and all(
+        path.samefile(theirs[name]) or filecmp.cmp(path, theirs[name], shallow=False)
+        for name, path in ours.items()
+    )
+
+
 class AppBuild:
     """The compile and link commands of a finished app build, turned to the observed sources."""
 
@@ -55,6 +75,11 @@ class AppBuild:
         cache = (native / 'CMakeCache.txt').read_text(encoding='utf-8')
         self.home = re.search(r'^CMAKE_HOME_DIRECTORY:[^=]*=(.+)$', cache, re.MULTILINE)[1]
         self.sdk = Path(re.search(r'^crysta_DIR:[^=]*=(.+)$', cache, re.MULTILINE)[1]).parents[2]
+        # The engine's library as the build's own link commands name it.
+        self.engine_library = self.sdk / 'lib/libcrysta_core.a'
+        # CMake always writes this entry, and leaves it empty for the pinned GUI library.
+        gui = r'^FETCHCONTENT_SOURCE_DIR_GUI_COMPONENTS:[^=]*=(.+)$'
+        self.selected_gui = re.search(gui, cache, re.MULTILINE) is not None
         self.commands = {}
         for entry in json.loads((native / 'compile_commands.json').read_text(encoding='utf-8')):
             made = os.path.relpath(entry['output'], entry['directory'])
@@ -177,7 +202,7 @@ def link(root: Path, native: Path, output: Path, sdk: Path, engine_source: Path)
     compiled_sdk = sdk_inputs(sdk, engine_source)
     source, production = snapshot(root, output, FIXTURE)
     app = AppBuild(native, source, output)
-    if app.sdk.resolve() != sdk:
+    if not same_files(app.sdk, sdk):
         raise RuntimeError('The scan host must use the engine the app was built with')
     faults = output / 'libscan_io_faults.so'
     host, command_line = link_host(app, list(observed_object(sdk, output, FIXTURE)), faults)

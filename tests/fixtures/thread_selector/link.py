@@ -25,6 +25,7 @@ from tests.fixtures.scan_app.link_probe import (
     CORE_LIBRARY,
     MODULE_LIBRARY,
     AppBuild,
+    same_files,
     workers,
 )
 from tests.fixtures.thread_selector.build import observed_sources, write_receipt
@@ -88,7 +89,7 @@ def link(
     output.mkdir(parents=True)
     receipt = observed_sources(root, output, sdk, engine_source)
     app = AppBuild(native, output / 'source', output)
-    if app.sdk.resolve() != sdk:
+    if not same_files(app.sdk, sdk):
         raise RuntimeError('The selector app must use the engine the app was built with')
     observer = app.source / 'tests/fixtures/thread_selector/observe.cpp'
     with ThreadPoolExecutor(int(workers())) as pool:
@@ -97,11 +98,10 @@ def link(
         qml = pool.submit(qml_object, app)
         own, adapter, qml = [job.result() for job in own], adapter.result(), qml.result()
     engine = engine_objects(output / 'engine-source', output / 'engine')
-    engine_library = sdk / 'lib/libcrysta_core.a'
     libraries = {
         MODULE_LIBRARY: app.library(MODULE_LIBRARY, [qml]),
         CORE_LIBRARY: app.library(CORE_LIBRARY, [adapter]),
-        str(engine_library): app.library(engine_library, engine[:-1]),
+        str(app.engine_library): app.library(app.engine_library, engine[:-1]),
     }
     executable = output / 'edi_app'
     # The observer is no part of the engine's library: it goes in by itself.
@@ -111,7 +111,7 @@ def link(
     if handed_on:
         # The job that reads this has no app build, so it sees no selected GUI library: said only
         # of a build that took the pinned one, whose archive CMake checked.
-        if 'FETCHCONTENT_SOURCE_DIR_GUI_COMPONENTS' in (native / 'CMakeCache.txt').read_text():
+        if app.selected_gui:
             raise RuntimeError('Only an app built with the pinned GUI library is handed on')
         receipt['dependencies']['gui'] = {'selected': False}
         (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')

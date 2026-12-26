@@ -239354,6 +239354,12 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_legacy_powder_projec
 0.210	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes7-100-False]
 0.120	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes8-8-False]
 0.140	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes9-50-False]
+UNMEASURED:awaiting-ci	tests/integration/py/test_linked_app_engine.py::test_an_app_with_a_chosen_gui_library_is_not_handed_on
+UNMEASURED:awaiting-ci	tests/integration/py/test_linked_app_engine.py::test_an_equal_copy_of_the_engine_is_accepted
+UNMEASURED:awaiting-ci	tests/integration/py/test_linked_app_engine.py::test_another_engine_is_refused[header]
+UNMEASURED:awaiting-ci	tests/integration/py/test_linked_app_engine.py::test_another_engine_is_refused[library]
+UNMEASURED:awaiting-ci	tests/integration/py/test_linked_app_engine.py::test_another_engine_is_refused[one-more-file]
+UNMEASURED:awaiting-ci	tests/integration/py/test_linked_app_engine.py::test_one_engine_behind_two_folders_is_accepted_and_replaced
 0.000	tests/integration/py/test_load_menu_ownership.py::test_experiment_choosers_use_the_shared_menu_component
 0.140	tests/integration/py/test_load_menu_ownership.py::test_lint_refuses_a_second_file_loading_menu[chooser-outside-shared-menu]
 0.118	tests/integration/py/test_load_menu_ownership.py::test_lint_refuses_a_second_file_loading_menu[literal-suffixes]
