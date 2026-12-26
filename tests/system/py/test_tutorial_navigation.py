@@ -169,7 +169,7 @@ CASES = [
         for page in ('project', 'structure', 'experiment', 'analysis', 'report')
         for kind in ('appbar', 'main', 'sidebar', 'groups')
     ],
-    *[f'tour_preserves_the_set_aside_project:{ending}' for ending in ('stop', 'finish')],
+    *[f'tour_preserves_the_set_aside_project:{e}' for e in ('stop', *range(1, 12))],
     'navigation_uses_icon_buttons_with_tooltips',
     'invisible_target_has_an_explained_panel_fallback',
     'tour_visits_every_workflow_page',

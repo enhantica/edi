@@ -673,10 +673,12 @@ TestCase {
         }
     }
     function test_tour_preserves_the_set_aside_project_data() {
-        return ["stop", "finish"].map(ending => ({
-                    tag: ending,
-                    ending: ending
-                }));
+        // The tour is walked in parts, each around a saved project of its own. A part starts where the one before ended:
+        // all but the last end with Stop, the last finishes the tour. The Analysis page is slow to open: fewer steps there.
+        const ends = [1, 6, 11, 16, 21, 24, 26, 29, 32, 34, 37, tourSteps().length], rows = [{tag: "stop", from: 1, to: 1}];
+        for (let part = 1; part < ends.length; ++part)
+            rows.push({tag: String(part), from: ends[part - 1], to: ends[part]});
+        return rows;
     }
     function test_tour_preserves_the_set_aside_project(data) {
         // Accident: inspecting the interface while a saved project has unsaved work.
@@ -694,14 +696,28 @@ TestCase {
         verify(Session.project.path !== path, "The tour's LBCO example has its own backing directory");
         compare(Session.project.currentStructure.name, "lbco", "The Interface tour opens the LBCO example so workflow pages are available");
         verify(Probe.rows(Session.project.experiments).length > 0, "The tour's LBCO example includes an experiment");
-        if (data.ending === "finish") {
-            const steps = tourSteps();
-            for (let index = 1; index < steps.length; ++index)
-                next(index + 1, steps.length);
-            press(one(panel, "tutorial.discard"), "Finish the Interface tour and return to the user project");
-        } else {
-            press(one(panel, "tutorial.stop"), "Stop inspecting the interface");
+        const steps = tourSteps();
+        if (data.to === steps.length || steps.slice(data.from - 1, data.to).some(step => step.target === "mainArea.tab.correlations")) {
+            // Correlations opens only after a fit, and a user finishes the tour after its fit.
+            const fit = steps.findIndex(step => step.target === "statusBar.fit.button");
+            selectAuthoredStep(fit);
+            panel.show();
+            settleTour();
+            next(fit + 2, steps.length);
+            next(fit + 3, steps.length);
         }
+        if (data.from > 1) {
+            selectAuthoredStep(data.from - 1);
+            panel.show();
+            settleTour();
+        }
+        progress(data.from, steps.length);
+        for (let number = data.from + 1; number <= data.to; ++number)
+            next(number, steps.length);
+        if (data.to === steps.length)
+            press(one(panel, "tutorial.discard"), "Finish the Interface tour and return to the user project");
+        else
+            press(one(panel, "tutorial.stop"), "Stop inspecting the interface");
         tryCompare(panel, "visible", false, 2000, "Stop and Finish both end the Interface tour");
         verify(OnboardingProbe.isRemembered(Session.project), "Stop and Finish restore the exact user's set-aside object");
         compare(Session.project.description, "unsaved work before inspecting the interface", "The user's unsaved edits survive the whole Interface tour");
