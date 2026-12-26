@@ -289,6 +289,7 @@ nav:
           - "Crystallite size and strain": user/guides/crystallite-size-and-strain.md
           - "Surface roughness": user/guides/surface-roughness.md
           - "Rietveld, Le Bail, Pawley": user/guides/rietveld-le-bail-and-pawley.md
+          - "Auto fit": user/guides/auto-fit.md
           - "Assistant desktop":
               - Overview: user/guides/the-assistant.md
               - "The assistant during a fit": user/guides/the-assistant-during-a-fit.md
@@ -350,6 +351,7 @@ hooks:
   - tools/docs/features_projection_hook.py
   - tools/docs/notebook_frames_hook.py
   - tools/docs/example_chips_hook.py
+  - tools/docs/mermaid_hook.py
 
 plugins:
   - search

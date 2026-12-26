@@ -202,7 +202,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Rule: The items. `_surface_roughness.type` is `none`, `suortti` or `pitschke`.
 - **[0171](0171-auto-fit.md) Auto fit** (Accepted; built: yes)
     - Read when you change what Auto fit frees, in which order, what it keeps, holds or gives up, or how it ends
-    - Rule: What it promises. Auto fit is one function for the app, Python and the assistant; it ends no worse than it began within rule 26, gives up no term that the data determine, and names every term it held and why.
+    - Rule: Auto fit decides what the measured data can decide.
 
 ## Fitting
 
@@ -247,7 +247,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Rule: the staged and the plain fit judge a value by one check each, and which parameters a fit varied is read from the list that fit wrote, never derived later.
 - **[0171](0171-auto-fit.md) Auto fit** (Accepted; built: yes)
     - Read when you change what Auto fit frees, in which order, what it keeps, holds or gives up, or how it ends
-    - Rule: What it promises. Auto fit is one function for the app, Python and the assistant; it ends no worse than it began within rule 26, gives up no term that the data determine, and names every term it held and why.
+    - Rule: Auto fit decides what the measured data can decide.
 
 ## Scans and joint fits
 

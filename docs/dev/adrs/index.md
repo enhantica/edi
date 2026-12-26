@@ -180,7 +180,7 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0152](0152-a-finished-fit-is-judged-on-its-values.md) | A finished fit is judged on its values | Accepted | ✅ | High | a plain fit's result passes the staged fit's physical checks; a value that is not physical is red in its cell and named in Messages, nothing is refused |
 | [0153](0153-portable-cpp20.md) | Portable C++20 | Accepted | ✅ | High | every target is C++20, constants come from `std::numbers`, platform code stands in platform files or branches; a lint and compiles by Clang with libc++ and MSVC check each pull request |
 | [0154](0154-surface-roughness-group.md) | Surface roughness of a flat specimen | Accepted | 🟡 | High | an experiment chooses Suortti's or Pitschke's model with two fit parameters; crysta's one rule says which data can have it (constant-wavelength X-ray powder), the group shows only there, and choosing one states flat symmetric reflection |
-| [0171](0171-auto-fit.md) | Auto fit | Accepted | ✅ | Highest | what Auto fit fits and in which order, what it ties, keeps, holds and gives up, how it ends and how it is compared before a release; reasons, examples, dropped attempts and results per version in its [annex](annex/0171.md) |
+| [0171](0171-auto-fit.md) | Auto fit | Accepted | ⬜ | Highest | the short workflow of groups that Auto fit runs, by kind of experiment: profile without a structure, structure, everything; what it ties, keeps and holds, how it ends and how it is compared before a release; sources, decisions, measurements and dropped attempts in its [annex](annex/0171.md) |
 
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`

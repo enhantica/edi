@@ -21,6 +21,11 @@
 
 ## 🔄 Changed
 
+- Auto fit works in groups, as you would by hand: first the profile, then the structure, then everything together. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- With nothing ticked, Auto fit also tries extinction, surface roughness and time-of-flight absorption, and keeps only what passes its test. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- With parameters ticked, the assistant and Python run Auto fit on exactly those. It fits them twice, the second time with the scales first, and keeps the better result. `desktop` `py` <!-- interfaces: desktop,python -->
+- Auto fit names what it held, what it tried and what to check yourself. The new guide "Auto fit" explains the result. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+<!-- Add here: the measured times of Auto fit against 26.20. -->
 - The minimizer offers three descents: Fast descent (the default), Ladder and Combined. Combined replaces Auto and Fast descent and ladder. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Projects that name `auto` or `fast_descent_and_ladder` open as Combined and are saved as `combined`, which 26.20 and earlier cannot open. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In a sequential fit, Fast descent and ladder is now Combined: a point that starts from the one before runs fast descent alone and can end at other values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
@@ -176,12 +181,8 @@
 - A background point inside an excluded region keeps its value in a fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A propagation vector written with uncertainties, such as `0.268(3),0,0`, is read. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A fit that ended with no extinction starts the next fit from there. Until 26.20 the radius started again at 1. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Auto fit, pressed again or after another fit, keeps a fitted peak width that it cannot improve and goes on past the peak profile. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit gives the project back unchanged when the fit ends more than 2 % worse than it began, and says why. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
-- Auto fit leaves a parameter fitted when the data show that the fit is clearly worse without it. It tries such parameters once more at the end, so it can take longer, and its report says how much each one improved the fit. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
-- When one step of Auto fit makes the fit worse, that step is undone and the next ones run; before, Auto fit stopped there. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit no longer gives up the atomic displacements when a peak width in an excluded region cannot be calculated. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
-- Auto fit fits the parameters you selected all at once. With nothing selected it chooses them and fits them in groups, then all together, and once more from your own values when a parameter could not be fitted. The lower end that passes the checks is kept. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - For scripts that read the report of Auto fit: the column `Stage` of its text table is now `Step`, and the reason of a row whose place another fit took ends with `higher_end`, after its own reason where it had one. `py` <!-- interfaces: python -->
 - Auto fit works in Pawley mode with fixed intensities: reflections that come into the range during the fit stay fixed too. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Screen readers can now read the windows and menus of the web app. `web` <!-- interfaces: web -->

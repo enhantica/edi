@@ -126,9 +126,9 @@ project. Source comments that name this ADR for a stage, a limit or a held value
     other, the run ends on the Undo and keeps the last accepted result; the `refit` row is listed as `skipped`,
     `same_selection`, and the report and the chat say that nothing else could be tried (decision record
     2026-12-21 02:50). A sequence run without the screen ends the same way, so both keep the same result.
-  - The last trials of held parameters (ADR-0171, rule 25) are shown as the one fit is: an undone one goes back by one Undo
-    click, and the kept boxes are fitted once more by a Fit click. With free Pawley intensities that fit is left out and
-    the run ends on the Undo.
+  - The last trials of held parameters (the earlier sequence in the annex to ADR-0171) are shown as the one fit is: an
+    undone one goes back by one Undo click, and the kept boxes are fitted once more by a Fit click. With free Pawley
+    intensities that fit is left out and the run ends on the Undo.
   - The Analysis table keeps its filters through every step: they change only when the pointer chooses a category to
     reach a box. A fit's other Free boxes can then be outside the category shown.
   - The boxes, the relation buttons, Undo and Fit are the real controls: the pointer's click is the one that acts. A
