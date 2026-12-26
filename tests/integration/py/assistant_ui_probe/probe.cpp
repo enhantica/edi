@@ -3023,6 +3023,10 @@ int main(int argc,char** argv) {
         }
         // Match the original getline behavior for a final line without LF.
         if(eof && !input_buffer.isEmpty()) {execute_command(input_buffer);input_buffer.clear();}
+        // A command drains events inside this handler, where Qt puts a deleteLater() back in the
+        // queue without waking the loop. One more event lets the idle app carry it out, as it does
+        // after a handler that drains nothing.
+        QTimer::singleShot(0,&app,[]{});
         if(failed) {std::fputs("Main test stdin readiness failed\n",stderr);app.exit(88);}
         else if(eof)app.quit();
         else input_ready.setEnabled(true);
