@@ -192,6 +192,8 @@ nav:
           - "ADR-0152 A finished fit is judged on its values": dev/adrs/0152-a-finished-fit-is-judged-on-its-values.md
           - "ADR-0153 Portable C++20": dev/adrs/0153-portable-cpp20.md
           - "ADR-0154 Surface roughness of a flat specimen": dev/adrs/0154-surface-roughness-group.md
+          - "ADR-0171 Auto fit": dev/adrs/0171-auto-fit.md
+          - "Annex to ADR-0171: Auto fit in numbers": dev/adrs/annex/0171.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

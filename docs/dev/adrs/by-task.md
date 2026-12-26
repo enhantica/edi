@@ -58,7 +58,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Rule: an experiment is its file `experiments/<experiment>.edi`. Each block is a dataset or one of its detector banks. The file itself holds the dataset membership.
 - **[0144](0144-neutral-number-and-date-formats.md) Numbers and dates without the user's language** (Accepted; built: yes)
     - Read when you format, read or compare numbers, dates or keywords in C++, or add a program that uses Qt
-    - Rule: a program that makes a Qt application object calls `edi_app::use_neutral_formats()` right after it, and fixed words are compared with `edi/ascii_text.hpp`.
+    - Rule: a program that makes a Qt application object calls `edi_app::use_neutral_formats()` right after it, fixed words are compared with `edi/ascii_text.hpp`, and code in `core` and `lib` reads and writes numbers and dates without the C library's locale.
 - **[0145](0145-pattern-columns-and-csv.md) Pattern columns in .edi files and patterns as CSV** (Accepted; built: yes)
     - Read when you add a calculated column to a pattern, or change the pattern CSV export
     - Rule: a new calculated column of a pattern gets one name, `_data.<name>` in the experiment file and `<name>` in the CSV, and the CSV is written by `core/src/pattern_export.cpp` alone.
@@ -200,6 +200,9 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0154](0154-surface-roughness-group.md) Surface roughness of a flat specimen** (Accepted; built: partly)
     - Read when you change the surface roughness correction, or you show, save, report or export a fit result, which may be not physical
     - Rule: The items. `_surface_roughness.type` is `none`, `suortti` or `pitschke`.
+- **[0171](0171-auto-fit.md) Auto fit** (Accepted; built: yes)
+    - Read when you change what Auto fit frees, in which order, what it keeps, holds or gives up, or how it ends
+    - Rule: What it promises. Auto fit is one function for the app, Python and the assistant; it ends no worse than it began within rule 26, gives up no term that the data determine, and names every term it held and why.
 
 ## Fitting
 
@@ -238,10 +241,13 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Rule: which calculation methods a structure may take, the switch and what a fit can free under each come from crysta (`calc_method_options`, `set_calc_method`, the fit marks of ADR-0053), reached through one core function each; no surface lists methods or keeps its own rule. A project whose structures are all Rietveld opens, fits and saves as before.
 - **[0124](0124-assistant-fitting-sequence-research-and-instructions.md) The assistant's fitting sequence, research and instructions** (Accepted; built: partly)
     - Read when you change the stages of the standard fit, or the instructions every assistant provider receives
-    - Rule: a fit the assistant runs for the user goes through `run_fit_sequence`; a new fit kind or experiment type adds its stages to the sequence's table, never to a skill or to one provider's instructions. Every provider receives the one text in `data/assistant/instructions.md`.
+    - Rule: a fit the assistant runs for the user goes through `run_fit_sequence`; a new fit kind or experiment type adds its stages to the sequence's table (ADR-0171), never to a skill or to one provider's instructions. Every provider receives the one text in `data/assistant/instructions.md`.
 - **[0152](0152-a-finished-fit-is-judged-on-its-values.md) A finished fit is judged on its values** (Accepted; built: yes)
     - Read when you judge, show, save or read a fitted value, its uncertainty or a peak width after a fit
     - Rule: the staged and the plain fit judge a value by one check each, and which parameters a fit varied is read from the list that fit wrote, never derived later.
+- **[0171](0171-auto-fit.md) Auto fit** (Accepted; built: yes)
+    - Read when you change what Auto fit frees, in which order, what it keeps, holds or gives up, or how it ends
+    - Rule: What it promises. Auto fit is one function for the app, Python and the assistant; it ends no worse than it began within rule 26, gives up no term that the data determine, and names every term it held and why.
 
 ## Scans and joint fits
 
@@ -517,7 +523,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Rule: an assistant runtime is reached only through an `AssistantProvider`, which maps it onto edi's assistant protocol; every runtime reaches edi's tools only through edi's one catalogue, guard and dispatcher, by Codex's `dynamicTools` for ChatGPT and by edi's MCP tool server for the others. edi chooses each account's config home but never reads, copies, stores or passes the credentials inside it.
 - **[0124](0124-assistant-fitting-sequence-research-and-instructions.md) The assistant's fitting sequence, research and instructions** (Accepted; built: partly)
     - Read when you change the stages of the standard fit, or the instructions every assistant provider receives
-    - Rule: a fit the assistant runs for the user goes through `run_fit_sequence`; a new fit kind or experiment type adds its stages to the sequence's table, never to a skill or to one provider's instructions. Every provider receives the one text in `data/assistant/instructions.md`.
+    - Rule: a fit the assistant runs for the user goes through `run_fit_sequence`; a new fit kind or experiment type adds its stages to the sequence's table (ADR-0171), never to a skill or to one provider's instructions. Every provider receives the one text in `data/assistant/instructions.md`.
 
 ## Python and command line
 
