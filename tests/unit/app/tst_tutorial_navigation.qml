@@ -1255,28 +1255,44 @@ TestCase {
         const linear = value => value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
         return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b);
     }
-    function test_callout_uses_readable_opaque_accent_blue_data() {
+    // ADR-0120 point 3. It names the light border and header by their tokens; their values are the app's.
+    readonly property var amberColours: ({
+        light: {fill: "#FFF2DC", border: "#F0A030", header: "#9A6A20"},
+        dark: {fill: "#5E4522", border: "#E9A23B", header: "#C9A46A"}
+    })
+    function test_callout_uses_amber_data() {
         return ["light", "dark"].map(theme => ({
                     tag: theme,
                     theme: theme
                 }));
     }
-    function test_callout_uses_readable_opaque_accent_blue(data) {
+    function test_callout_uses_amber(data) {
         const saved = Style.Colors.theme;
         try {
             Style.Colors.theme = data.theme === "light" ? Style.Colors.LightTheme : Style.Colors.DarkTheme;
             start("interface");
             const rendered = outline(), body = rendered.shape;
             verify(waitForRendering(body), "The single callout shape is painted in the selected theme");
-            const fill = rendered.path.fillColor, border = rendered.path.strokeColor, accent = Style.Colors.themeAccent;
+            const fill = rendered.path.fillColor, border = rendered.path.strokeColor;
             compare(fill.a, 1, "The callout uses a fully opaque background in both themes");
-            for (const color of [fill, border]) {
-                verify(color.b > color.r && color.b >= color.g, "The callout's fill and border are visibly blue, not neutral grey");
-                const hueGap = Math.abs(color.hslHue - accent.hslHue);
-                verify(Math.min(hueGap, 1 - hueGap) <= 0.04, "The blue callout palette derives its hue from the application accent");
-            }
-            verify(rendered.path.strokeWidth === 1 && border.a > 0, "The accent-blue border is actually drawn");
-            verify(data.theme === "light" ? fill.hslLightness > 0.9 : fill.hslLightness < 0.5, "The light theme uses a light-blue surface and the dark theme a dark-blue tint");
+            const amber = amberColours[data.theme];
+            compare(fill, Qt.color(amber.fill), "The callout has the theme's amber background");
+            compare(border, Qt.color(amber.border), "The callout has the theme's amber border");
+            compare(one(panel, "tutorial.progress").color, Qt.color(amber.header), "The callout's header row has the theme's amber text");
+            compare(rendered.path.strokeWidth, 1, "The amber border is one pixel wide");
+        } finally {
+            Style.Colors.theme = saved;
+        }
+    }
+    function test_callout_text_is_readable_data() {
+        return test_callout_uses_amber_data();
+    }
+    function test_callout_text_is_readable(data) {
+        const saved = Style.Colors.theme;
+        try {
+            Style.Colors.theme = data.theme === "light" ? Style.Colors.LightTheme : Style.Colors.DarkTheme;
+            start("interface");
+            verify(waitForRendering(outline().shape), "The single callout shape is painted in the selected theme");
             const labels = Render.texts(panel.contentItem).filter(item => Ui.rendered(item));
             verify(labels.length > 0, "Readable contrast is checked on actual rendered callout text");
             // Read each label's real background with only that label hidden, so
@@ -1294,7 +1310,7 @@ TestCase {
                     effective *= parent.opacity;
                 const ink = Qt.rgba(label.color.r * effective + background.r * (1 - effective), label.color.g * effective + background.g * (1 - effective), label.color.b * effective + background.b * (1 - effective), 1);
                 const a = relativeLuminance(ink), b = relativeLuminance(background);
-                verify((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, "Actual callout text retains the normal-text 4.5:1 readability contrast in both themes");
+                verify((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, "Actual callout text retains the normal-text 4.5:1 readability contrast in both themes: " + JSON.stringify({text: label.text, ink: String(ink), background: String(background), ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)}));
             }
         } finally {
             Style.Colors.theme = saved;
@@ -2572,7 +2588,8 @@ TestCase {
             const labels = data.place === "callout" ? [progressLabel] : Render.texts(one(app, "statusBar.tutorial")).filter(item => item.text === progressLabel.text && /^Step \d+ of \d+$/.test(item.text));
             compare(labels.length, 1, "Each tutorial surface paints one Step N of M label");
             verify(Ui.rendered(labels[0]) && labels[0].color !== undefined, "The measured tutorial step label is actually visible and painted");
-            compare(labels[0].color, names[0].color, "Step N of M uses the unfolded group's accent colour in " + data.theme + " theme on the " + data.place);
+            // ADR-0120: the card's header row is amber. The status bar keeps the accent.
+            compare(labels[0].color, data.place === "callout" ? Qt.color(amberColours[data.theme].header) : names[0].color, "Step N of M has its surface's colour in " + data.theme + " theme on the " + data.place);
         } finally {
             Style.Colors.theme = saved;
         }
