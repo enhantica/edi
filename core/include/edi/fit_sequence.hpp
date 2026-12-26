@@ -113,6 +113,9 @@ struct FitSequenceStageOutcome {
     std::optional<double> retry_max_abs_correlation;  ///< absent when fewer than two parameters were fitted
     std::vector<std::string> residual_windows;  ///< one structured powder residual summary per bank
     std::vector<FitSequenceCellAnchor> cell_anchors;
+    /// Only for a fit at the end that frees held parameters again: how far it lowered the sum of
+    /// squares, in units of its reduced chi-square (F for one parameter); not a number when it has none.
+    std::optional<double> gain{};
     /// For showing the stage; the reports do not write them. `added`: the group it adds without what a relation sets, as
     /// at its first fit. `subsets`: for each fit of a closing one, what it frees when that is not everything its name
     /// says; empty otherwise.

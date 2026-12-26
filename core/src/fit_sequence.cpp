@@ -1308,6 +1308,38 @@ std::string undetermined(Project& fitted, const std::vector<fit_sequence_rules::
     return names;
 }
 
+// How many times its reduced chi-square one more parameter lowers a sum of squares when the data
+// tell it (ADR-0124).
+constexpr double kTold = 4.0;
+// Whether a fit gave the term a value to keep: one with an s.u., and no width coefficient below
+// zero but Caglioti's V.
+bool gave_value(Project& fitted, const std::string& path) {
+    return std::ranges::any_of(parameter_entries(fitted), [&](const auto& entry) {
+        if (entry.path != path || !entry.parameter) return false;
+        const bool below = entry.parameter->value.get() < 0 && width_term(path) &&
+                           term_of(path) != "broad_gauss_v";
+        return !below && entry.parameter->uncertainty.get().number().value_or(0.0) > 0;
+    });
+}
+
+// Those of `asked` that a fit moved by at least two of their s.u. from where `kept` holds them.
+std::set<std::string> moved(Project& kept, Project& fitted,
+                            const std::vector<std::string>& asked) {
+    std::map<std::string, double> before;
+    for (const auto& entry : parameter_entries(kept))
+        if (entry.parameter && contains(asked, entry.path))
+            before[entry.path] = entry.parameter->value.get();
+    std::set<std::string> out;
+    for (const auto& entry : parameter_entries(fitted)) {
+        const auto at = before.find(entry.path);
+        if (!entry.parameter || at == before.end()) continue;
+        const double su = entry.parameter->uncertainty.get().number().value_or(0.0);
+        if (su > 0 && std::abs(entry.parameter->value.get() - at->second) >= 2.0 * su)
+            out.insert(entry.path);
+    }
+    return out;
+}
+
 // Those of `asked` that a fit without a covariance gave no s.u.: the fit could not tell them, and the rest may be fine
 // without them. With `some`, only when others of them have one; a fit that gave none says nothing about which to hold.
 std::string without_su(Project& fitted, const std::set<std::string>& population, const std::set<std::string>& asked, bool some) {
@@ -2477,6 +2509,18 @@ struct FitSequenceRun::State {
     std::set<std::string> at_kept_value;         // an earlier-kept term a second try holds at its kept value instead
     std::map<std::string, double> held_at;       // what a fit held by a check -> the value every later fit holds it at
     std::map<std::string, std::string> refused_by_check;  // what any fit held for a physical check -> that check
+    // The end's trial of terms held as undetermined, and how far it lowered the sum of squares, in
+    // units of its reduced chi-square: not a number when the fit gave no result.
+    bool telling = false;
+    // Of the held terms one fit frees together, those it moves.
+    // How far the first fit of all held terms lowered it, when that fit ended and did not rise.
+    std::optional<double> together_drop;
+    std::set<std::string> moved_together;
+    // The parameters the F-test kept at the end, and the refit that follows: it judges them no
+    // more by their s.u., holds nothing and may not end higher, with Pawley intensities either.
+    std::set<std::string> told;
+    bool last_refit = false;
+    double drop = std::numeric_limits<double>::quiet_NaN();
     bool may_rise = false;  // the fit only puts held terms back, so its objective may end above the accepted one
     std::set<std::string> accepted_free;
     // The stage's tried list before any tie, and the directions its attempts so far freed as their own
@@ -2530,6 +2574,7 @@ struct FitSequenceRun::State {
     // `adopt` takes nothing that did not. Empty when the fit may replace the checkpoint, else why not. A reason that
     // names parameters is what the caller holds for its refit.
     std::string admission(const Trial& judged, Covariance& covariance);
+    double drop_of(const Trial& judged, const BankChange& change, double lowered) const;
     const Project* admitted = nullptr;  // the fit that passed it last
     std::vector<BankMetric> admitted_banks;  // and every dataset it changes
     // The start's, over the datasets of `fitted`.
@@ -2667,6 +2712,7 @@ struct FitSequenceRun::State {
     std::function<double()> prior_chi_square;
     std::function<bool(const Covariance&)> strong_pair;
     std::function<Part<FitSequenceStageOutcome>(std::string, std::vector<std::string>)> final_attempt;
+    std::function<Part<bool>()> tell_held;
     bool keeping_tie = false;  // the held refit after a refused FCJ release: the tie stays
     std::map<std::string, std::string> comparison_refused;  // what a check refused in a one fit that was not kept
     bool relation_kept = false;  // a stage added its relation and had nothing left to fit
@@ -2781,6 +2827,29 @@ FitSequenceRun::State::BankChange FitSequenceRun::State::bank_change(const FitRe
     return change;
 }
 
+// How far a fit lowered the sum of squares, in units of its reduced chi-square: F for one
+// parameter more. A dataset fitted on its own is judged by its own.
+double FitSequenceRun::State::drop_of(const Trial& judged, const BankChange& change,
+                                      double lowered) const {
+    const auto& first = judged.first;
+    if (mode == "independent" && first.size() == 1)
+        if (const auto owner = owner_of.find(first.front()); owner != owner_of.end()) {
+            const auto of = [&](const std::vector<BankMetric>& banks) {
+                return std::ranges::find(banks, owner->second, &BankMetric::name);
+            };
+            const auto before = of(change.before), after = of(change.after);
+            if (before != change.before.end() && after != change.after.end()) {
+                const auto free = std::ranges::count_if(judged.varied, [&](const auto& path) {
+                    const auto of_it = owner_of.find(path);
+                    return of_it != owner_of.end() && of_it->second == owner->second;
+                });
+                return (before->chi_square - after->chi_square) / after->chi_square *
+                       (static_cast<double>(after->n_points) - static_cast<double>(free));
+            }
+        }
+    return lowered / judged.fitted.result.reduced_chi_square;
+}
+
 std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& covariance) {
     admitted = nullptr;
     covariance = {};
@@ -2803,11 +2872,18 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
     }
     if (!std::isfinite(baseline) || !std::isfinite(wss))
         return unfinished.empty() ? "check_unavailable:objective" : "not_converged:" + unfinished;
+    if (telling) drop = drop_of(judged, change, baseline - wss);
+    if (telling && judged.first.size() > 1 && !together_drop) {
+        together_drop =
+            unfinished.empty() && wss <= baseline ? drop : std::numeric_limits<double>::infinity();
+        moved_together =
+            moved(judged.from, judged.candidate, {judged.first.begin(), judged.first.end()});
+    }
     // A fit of Pawley intensities can end a little above its start. It has risen only when it ends
     // more than 2 % above the lowest sum kept so far, so that small rises do not add up.
     const double rounding = 1e-12 * std::max(1.0, baseline);
     double limit = baseline + rounding;
-    if (result.intensity_columns > 0) {
+    if (result.intensity_columns > 0 && !last_refit) {
         double lowest = lowest_wss;
         if (mode == "independent") {
             lowest = 0;
@@ -2845,6 +2921,12 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
         return unknown.empty() ? "missing_covariance" : "check_failed:" + unknown;
     }
     if (!covariance.unknown_in_limit.empty()) return "check_unavailable:limit_parameter:" + covariance.unknown_in_limit;
+    // One term alone that lowers the fit this much is told by the data, wherever zero lies.
+    if (telling && judged.first.size() == 1 && drop > kTold &&
+        gave_value(judged.candidate, judged.first.front()))
+        varied.erase(judged.first.front());
+    if (last_refit)
+        for (const auto& path : told) varied.erase(path);
     if (const auto weak = undetermined(judged.candidate, covariance.pairs, varied); !weak.empty()) return "check_failed:" + weak;
     // The comparison has no drop of its own for a strong pair, as a stage has.
     if (judged.from_start && strong_pair(covariance)) return "correlation";
@@ -2978,6 +3060,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             }
             stop_at(refit.reason);
         }
+        if (any_accepted && (lower || given_status == "completed") && !cancelled())
+            co_await tell_held();
         // A Stop during the one fit or the refit after it keeps the project as it was, as a Stop in any stage does.
         if (cancelled()) co_return restore("cancelled", "cancelled");
         const std::string status = lower ? "completed" : given_status;
@@ -3868,6 +3952,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         stage_tried_initial = outcome.tried;
         stage_independents.clear();
         outcome.chi_square_before = prior_chi_square();
+        if (telling) drop = std::numeric_limits<double>::quiet_NaN();
         StageFit fitted;
         Covariance covariance;
         std::unique_ptr<Project> candidate;
@@ -3891,6 +3976,12 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         const auto places = held_at;
         for (auto held = parameters_checked(failure, fitted_now());
              !held.empty() && held.size() < fitted_now().size(); held = parameters_checked(failure, fitted_now())) {
+            if (last_refit) break;
+            // A held term tried alone that would only be held again: the kept result stays. One
+            // that takes the place of a kept term is fitted with that one held.
+            if (telling &&
+                std::ranges::any_of(held, [&](const auto& path) { return contains(group, path); }))
+                break;
             if (!outcome.undone) {
                 outcome.undone = true;
                 outcome.chi_square_trial = outcome.chi_square_after;
@@ -3916,6 +4007,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             if (const auto rule = hold_rule_of(failure); rule == "negative" || rule.starts_with("physical_check:"))
                 for (const auto& path : parameters_checked(failure, fitted_now())) refused_by_check[path] = rule;
         if (failure.empty() && strong_pair(covariance)) outcome.fits.back().reason = failure = "correlation_after_retry";
+        if (failure.empty() && telling && !(drop > kTold))
+            outcome.fits.back().reason = failure = "not_lower";
         if (failure.empty() && name == "plateau" && !outcome.undone && covariance.population != accepted_population)
             outcome.fits.back().reason = failure = "fitted_population_changed";
         outcome.reason = held_for.empty() || failure.empty() ? held_for + failure : held_for + "; " + failure;
@@ -3932,8 +4025,56 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             held_at = places;
         }
         if (failure == "cancelled") leave_last_fit_out(outcome);
+        if (telling) outcome.gain = drop;
         record(outcome);
         co_return outcome;
+    };
+    // A term is undetermined when the fit is as good without it. Its value alone, closer than two
+    // of its s.u. to zero, does not say so: the value it is held at may be further away, or zero
+    // may not be where its s.u. leads. So each term still held as undetermined is freed once more,
+    // alone, from the final result, and stays free where that lowers the fit by more than the test
+    // allows.
+    tell_held = [this]() -> Part<bool> {
+        std::vector<std::string> weak;
+        for (const auto& [path, rule] : hold_rule)
+            if (rule == "undetermined" && !accepted_free.contains(path)) weak.push_back(path);
+        telling = true;
+        // Freed all together they lower the fit at least as far as any one of them does. A fit
+        // that was refused, did not end or rose says nothing of that.
+        bool undone = false;
+        double left = std::numeric_limits<double>::infinity();
+        if (weak.size() > 2) {
+            together_drop.reset();
+            moved_together.clear();
+            const auto together = co_await final_attempt("reintroduction", weak);
+            undone = together.status != "accepted" && !together.fits.empty();
+            if (!undone && together.status == "accepted") weak.clear();
+            left = together_drop.value_or(left);
+            // Those that this fit moved come first.
+            std::ranges::stable_partition(
+                weak, [&](const auto& path) { return moved_together.contains(path); });
+        }
+        std::string why;
+        for (const auto& path : weak) {
+            if (left <= kTold || cancelled()) break;
+            const auto alone = co_await final_attempt("reintroduction", {path});
+            if (!alone.fits.empty()) undone = alone.status != "accepted";
+            if (alone.status == "accepted") {
+                left -= drop;
+                told.insert(path);
+            }
+            why = alone.reason;
+            if (!unfinished_reason(why).empty()) break;
+        }
+        telling = false;
+        // The last fit was undone: the kept parameters are fitted once more, as after a one fit.
+        if (undone && unfinished_reason(why).empty() && !cancelled()) {
+            refit_left.clear();
+            last_refit = true;
+            co_await final_attempt("refit", std::vector<std::string>());
+            last_refit = false;
+        }
+        co_return true;
     };
     one_fit = [this]() -> Part<bool> {
         FitSequenceStageOutcome outcome;
@@ -4509,11 +4650,13 @@ std::vector<std::string> fit_value_failures(Project& fitted) {
 
 std::vector<const FitSequenceStageOutcome*> FitSequenceReport::in_order() const {
     std::vector<const FitSequenceStageOutcome*> rows;
-    for (const auto& stage : stages)
-        if (stage.name != "refit") rows.push_back(&stage);
+    // The stages are in the order they ran. The refit and the last trials of the held parameters
+    // come after the one fit.
+    const auto after = std::ranges::find_if(
+        stages, [](const auto& stage) { return stage.name == "refit" || stage.gain; });
+    for (auto at = stages.begin(); at != after; ++at) rows.push_back(&*at);
     if (one_fit) rows.push_back(&*one_fit);
-    for (const auto& stage : stages)
-        if (stage.name == "refit") rows.push_back(&stage);  // it answers the one fit
+    for (auto at = after; at != stages.end(); ++at) rows.push_back(&*at);
     return rows;
 }
 
@@ -4530,9 +4673,9 @@ void cancel_fit_sequence_report(FitSequenceReport& report) {
 }
 
 bool fit_sequence_nothing_else(const FitSequenceReport& report) {
-    return !report.project_restored && std::ranges::any_of(report.stages, [](const FitSequenceStageOutcome& stage) {
-        return stage.name == "refit" && stage.status == "skipped" && stage.reason == "same_selection";
-    });
+    if (report.project_restored || report.stages.empty()) return false;
+    const auto& last = report.stages.back();
+    return last.name == "refit" && last.status == "skipped" && last.reason == "same_selection";
 }
 
 std::string fit_sequence_report_json(const FitSequenceReport& report) {
@@ -4610,6 +4753,7 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
             row.emplace_back("retry_n_free", static_cast<double>(*retry_n_free));
             row.emplace_back("retry_max_abs_correlation", optional_number(stage.retry_max_abs_correlation));
         }
+        if (stage.gain) row.emplace_back("gain", number_or_null(*stage.gain));
         rows.emplace_back(std::move(row));
     }
     json::Array fits;
@@ -4849,6 +4993,14 @@ void write_stage_row(std::ostream& out, const FitSequenceStageOutcome& stage) {
     }
     if (!stage.accepted.empty()) {
         out << "  Accepted "; write_list(out, stage.accepted); out << "\n";
+    }
+    if (stage.gain) {
+        out << "  Held parameters freed again: the sum of squares ";
+        if (std::isfinite(*stage.gain))
+            out << "fell by " << report_number(*stage.gain) << " times the reduced chi-square";
+        else
+            out << "is unknown";
+        out << "; one parameter is kept free above " << report_number(kTold) << "\n";
     }
     if (!stage.pair_first.empty())
         out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second

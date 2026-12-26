@@ -321,9 +321,22 @@ def hold_dispositions(
         )
 
 
+def split_terminal(terminal: list[dict]) -> tuple[list[dict], list[dict]]:
+    """The closing rows, and those of the held parameters freed again at the very end.
+
+    Only the fits of the end carry ``gain``; the refit after an undone one belongs to them.
+    """
+    first = next((at for at, row in enumerate(terminal) if 'gain' in row), len(terminal))
+    return terminal[:first], terminal[first:]
+
+
 def one_fit_problem(report: dict) -> str | None:
     """The one fit that replaced the stages' result must be a valid accepted fit (ADR-0124)."""
     one_fit = report.get('one_fit') if isinstance(report.get('one_fit'), dict) else {}
+    # A held parameter freed again after it can lower its result once more.
+    end = split_terminal(report.get('terminal_trials', []))[1]
+    kept = [row.get('chi_square_after') for row in end if row.get('status') == 'accepted']
+    result = kept[-1] if kept else one_fit.get('chi_square')
     accepted = set(one_fit.get('accepted') or [])
     pair = one_fit.get('pair')
     coefficient = pair.get('r') if isinstance(pair, dict) else None
@@ -333,7 +346,7 @@ def one_fit_problem(report: dict) -> str | None:
         and accepted <= set(one_fit.get('tried', []))
         and one_fit.get('stopping_rule')
         and finite(one_fit.get('chi_square'))
-        and one_fit.get('chi_square') == report.get('reduced_chi_square')
+        and result == report.get('reduced_chi_square')
     )
     if not valid:
         return 'the one fit that replaced the stages is not a valid accepted fit'
@@ -1044,10 +1057,36 @@ def closing_names(stages: list[dict], terminal: list[dict], report: dict) -> lis
     return names
 
 
+def end_trials_match(end: list[dict], held: set[str]) -> bool:
+    """Whether the fits of the end free held parameters, with a refit after an undone last one."""
+    if not end:
+        return True
+    refit = end[-1].get('name') == 'refit'
+    trials = end[:-1] if refit else end
+    last = trials[-1] if trials else {}
+    unanswered = last.get('status') == 'rejected' and 'not_converged:' not in str(
+        last.get('reason', '')
+    )
+    return refit == unanswered and all(
+        row.get('name') == ('refit' if row is end[-1] and refit else 'reintroduction')
+        and whole_scope(row)
+        and row.get('status') in {'accepted', 'rejected'}
+        and ('gain' in row) == (row.get('name') == 'reintroduction')
+        and bool(row.get('tried')) == (row.get('name') == 'reintroduction')
+        and set(row.get('tried', [])) <= held
+        for row in end
+    )
+
+
 def terminal_trials_match(
     stages: list[dict], terminal: list[dict], *, completed: bool, report: dict | None = None
 ) -> bool:
     report = report or {}
+    rows = stages + terminal + [report.get('one_fit') or {}]
+    held = {path for row in rows for path in row.get('retry_removed', [])}
+    terminal, end = split_terminal(terminal)
+    if not end_trials_match(end, held):
+        return False
     # Shown on screen, a one fit that was not kept is followed by a fit of what was.
     refit = [stage.get('name') for stage in terminal][-1:] == ['refit']
     if refit and (
@@ -1138,9 +1177,11 @@ def fits_problem(report: dict) -> str | None:
         return None
     terminal = report.get('terminal_trials', [])
     one_fit = report.get('one_fit')
-    rows = report.get('stages', []) + [row for row in terminal if row.get('name') != 'refit']
+    # The one fit comes after the closing fits, before its refit and the fits of the end.
+    closing, end = split_terminal(terminal)
+    rows = report.get('stages', []) + [row for row in closing if row.get('name') != 'refit']
     rows += [{**one_fit, 'name': 'one_fit', 'scope': ''}] if one_fit else []
-    rows += [row for row in terminal if row.get('name') == 'refit']
+    rows += [row for row in closing if row.get('name') == 'refit'] + end
     fits = report['fits']
     # A current report says its fits name their rows; only an archived one is
     # grouped by name and dataset.

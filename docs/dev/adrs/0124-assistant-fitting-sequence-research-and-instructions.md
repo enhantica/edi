@@ -223,6 +223,23 @@ an estimate is due; it is never fitted to be measured.
     the zero it started from, with both its off-diagonal terms held at zero too, leaves the atom no displacement along
     that axis, and the tensor check judges the other axes (taurine's S1 starts from a zero tensor, and its adp_33 is
     determined while adp_22 is not).
+  - Undetermined means that the data do not tell the parameter from zero, so the 2 s.u. test stands for a question a
+    fit can answer: how much worse is the fit without it? After the last closing fit of a run that ends completed, each
+    parameter still held as `undetermined` is freed once more, alone, with everything kept free. When the sum of squares
+    falls by more than 4 times the reduced χ² of the fit with it, the F-test for one parameter, it is determined and
+    stays fitted, with the value and the s.u. of that fit. A value held away from zero can fail the first test and pass
+    this one: Biso 0.085(56) held at 0.5. When the freed parameter leaves a kept one undetermined, that one is held in
+    its place, if the sum still falls by as much. Datasets fitted one by one are each judged by their own sum. A negative
+    width stays at zero, a value a check refuses stays held, and so does one that ends in a pair with |r| > 0.99. What an
+    undone stage added is not tried. (2026-12-26.)
+  - With more than two such parameters one fit with all of them free comes first. It is kept when it lowers the sum by
+    more than the same 4 and leaves each of them determined by its s.u. Otherwise its fall is the most that any of them
+    can bring: they are tried alone, first those it moved by 2 s.u. or more, until no more than 4 times the reduced χ² is
+    left to gain. A fit of all that is refused, does not end or rises sets no such limit, and each is tried. (2026-12-26.)
+  - Each of these fits is a `reintroduction` row after the one fit and its refit, with `gain`: how far it lowered the sum
+    of squares, in units of its reduced χ². It says why a value below 2 s.u. is fitted. When the last of them is undone,
+    a `refit` of the kept parameters follows, as after a one fit that was not kept. It holds nothing: what the F-test kept
+    is not judged by its s.u. again. If it ends higher it is undone too, with Pawley intensities as well. (2026-12-26.)
   - Of two undetermined parameters that only their correlation leaves so, the less determined is held: with it held,
     the other's s.u. shrinks by √(1 − r²). When both are determined, the correlation rule below decides.
   - A Lorentzian term below zero is held at zero, also while the total width stays positive.
@@ -248,7 +265,8 @@ an estimate is due; it is never fitted to be measured.
     it. A base rise or decay does too, as there is no peak with it at zero; a higher-order rise or decay coefficient
     (`_1` and up) is extra asymmetry, starts at zero and is held at zero (the owner, 2026-12-20 18:40). A hold at zero
     stands while the fit stays as good without the term (the owner, 2026-12-26). So one that does not lower the
-    objective is held at the project's value, as any term is. Neither the start nor the hold is at zero where the
+    objective is held at the project's value, as any term is. An undetermined one is
+    judged by that condition at the end (see *Determined parameters*: the F-test after the last closing fit). Neither the start nor the hold is at zero where the
     model with it at zero is not valid: where its base term alone is not positive there is no peak, and where the engine
     refuses the zero start, or the fit from zero ends above the kept objective, the coefficient is tried again from the
     project's value, as a base rise or decay starts; such a term is also held at the project's value, never at zero
