@@ -49,6 +49,16 @@ TestCase {
         repeat: true
         onTriggered: ++test.clockTicks
     }
+    // Qt runs a lone Timer on real time: the injected clock drives it only while an animation runs too.
+    property bool beating: false
+    property real beat: 0
+    NumberAnimation on beat {
+        running: test.beating || sentinel.running
+        loops: Animation.Infinite
+        duration: 1000
+        from: 0
+        to: 1
+    }
     SignalSpy { id: recipeBackgroundReset; signalName: "modelReset" }
     SignalSpy { id: recipeBackgroundInserted; signalName: "rowsInserted" }
     SignalSpy {
@@ -126,6 +136,7 @@ TestCase {
     }
     function resetContext() {
         sentinel.stop();
+        beating = false;
         lessonWalking = false;
         if (tourLogOpen)
             OnboardingProbe.finishHostLog();
@@ -182,7 +193,7 @@ TestCase {
         OnboardingProbe.advanceClock(1000);
         verify(waitForPolish(polishTarget || app), "The injected transition settles its clicked control during a fit and the whole window for ordinary inputs");
     }
-    function clickTutorialRow(row, fraction) {
+    function showTutorialRow(row) {
         const table = one(chooser, "tutorials.list");
         fuzzyCompare(table.height, Math.min(6.5 * table.tableRowHeight, chooser.listRoom), 0.1, "The Tutorials viewport shows up to six and a half rows within the available dialog room");
         function fullyVisible() {
@@ -200,22 +211,38 @@ TestCase {
         }
         verify(fullyVisible(), "The requested tutorial row is fully inside the real list viewport before its click");
         lastTutorialRowScroll = {before: before, after: table.contentY, wheels: wheels};
+    }
+    function clickTutorialRow(row, fraction) {
+        showTutorialRow(row);
         verify(waitForPolish(row), "The tutorial row finishes layout before pointer input");
         verify(Ui.exposed(row) && row.enabled, "The actual tutorial row is exposed and enabled");
         mouseClick(row, row.width * fraction, row.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+    }
+    function tagChips(row) {
+        return Render.descendants(row).filter(item => item.radius > 0 && item.border !== undefined && item.border.width > 0 && item.ink !== undefined && Render.texts(item).length > 0);
+    }
+    // The row's colours, read from the whole window: a grab of a list's row alone shows another place of the window.
+    function rowColours(row) {
+        const root = Ui.windowRoot(app), image = grabImage(root), scale = image.width / root.width, box = Geometry.rect(row, root);
+        const colours = [];
+        for (let x = 0.05; x < 1; x += 0.1)
+            for (let y = 0.1; y < 1; y += 0.2)
+                colours.push(String(image.pixel(Math.floor((box.x + x * box.width) * scale), Math.floor((box.y + y * box.height) * scale))));
+        return colours.join();
     }
     function hoverTreatment(row) {
         mouseMove(app.contentItem, 1, 1, 0);
         OnboardingProbe.advanceClock(1000);
         app.update();
         verify(waitForRendering(row), "The unhovered Examples-style row is rendered");
-        const before = grabImage(row);
+        const before = rowColours(row);
         mouseMove(row, row.width * 0.85, row.height / 2, 0);
         OnboardingProbe.advanceClock(1000);
         app.update();
-        verify(waitForRendering(row), "The actual pointer hover is rendered on the row");
-        const after = grabImage(row);
-        verify(!before.equals(after), "Pointer hover visibly highlights an actionable row");
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            return rowColours(row) !== before;
+        }, 2000, "Pointer hover visibly highlights an actionable row");
         const areas = Probe.objectsWithProperty(row, "cursorShape");
         verify(areas.some(item => item.cursorShape === Qt.PointingHandCursor && (item.containsMouse || item.hovered)), "The hovered row shows the same pointing-hand cursor as Examples");
     }
@@ -474,18 +501,26 @@ TestCase {
     }
     function plainCalloutIcon(button, state) {
         // The icon belongs to contentItem. Only its background subtree is chrome.
+        const pointed = ["hovered", "pressed"].includes(state);
+        let tinted = 0;
         for (const item of Render.descendants(button.background)) {
             let opacity = 1;
             for (let parent = item; parent; parent = parent.parent)
                 opacity *= parent.opacity;
             if (!Ui.rendered(item) || opacity <= 0)
                 continue;
-            verify(item.color === undefined || item.color.a === 0, "Callout navigation has no background fill in its " + state + " state");
+            // ADR-0120 point 3: only the pointer, a press or the keyboard focus tints a button.
+            if (pointed && item.color !== undefined && item.color.a > 0) {
+                ++tinted;
+                compare(item.color, Qt.color("#F6DEB8"), "Callout navigation has the light theme's amber tint in its " + state + " state");
+            } else
+                verify(item.color === undefined || item.color.a === 0, "Callout navigation has no background fill in its " + state + " state");
             verify(item.border === undefined || item.border.width === 0 || item.border.color.a === 0, "Callout navigation has no painted border in its " + state + " state");
             verify(item.fillColor === undefined || item.fillColor.a === 0, "Callout navigation has no shape fill in its " + state + " state");
             verify(item.strokeColor === undefined || item.strokeWidth === 0 || item.strokeColor.a === 0, "Callout navigation has no shape outline in its " + state + " state");
             verify(item.source === undefined || String(item.source) === "", "Callout navigation does not substitute an image for its forbidden background");
         }
+        compare(tinted, pointed ? 1 : 0, "The pointer and a press each tint the button: " + state);
     }
     // The tooltips of Stop, Back and Next, on a card and on the status bar's strip.
     function actionTip(action) {
@@ -500,7 +535,6 @@ TestCase {
     }
     function test_navigation_uses_icon_buttons_with_tooltips() {
         start("interface");
-        const reference = one(app, "appBar.button.preferences");
         const symbols = {
             back: "ed:back",
             next: "ed:continue",
@@ -512,9 +546,9 @@ TestCase {
             compare(button.keyIcon, symbols[action], "Tour navigation paints its close or directional chevron icon: " + action);
             compare(button.Accessible.name, action[0].toUpperCase() + action.slice(1), "Every tour icon names its exact action");
             compare(button.ToolTip.text, actionTip(action), "Every tour icon has its exact action tooltip");
-            compare(button.Accessible.role, reference.Accessible.role, "Tour icons retain the app icon button's accessible role");
-            plainCalloutIcon(button, button.enabled ? "normal" : "disabled");
-            if (button.enabled) {
+            compare(button.Accessible.role, button.clickable ? Accessible.Button : Accessible.NoRole, "Tour icons are buttons to a screen reader while they can act");
+            plainCalloutIcon(button, button.clickable ? "normal" : "disabled");
+            if (button.clickable) {
                 mouseMove(button, button.width / 2, button.height / 2, 0);
                 settleTour();
                 verify(handler(button, "QQuickHoverHandler").hovered, "The no-background witness reaches the icon's actual hovered state");
@@ -655,10 +689,12 @@ TestCase {
         }
     }
     function test_tour_preserves_the_set_aside_project_data() {
-        return ["stop", "finish"].map(ending => ({
-                    tag: ending,
-                    ending: ending
-                }));
+        // The tour is walked in parts, each around a saved project of its own. A part starts where the one before ended:
+        // all but the last end with Stop, the last finishes the tour. The Analysis page is slow to open: fewer steps there.
+        const ends = [1, 6, 11, 16, 21, 24, 26, 29, 32, 34, 37, tourSteps().length], rows = [{tag: "stop", from: 1, to: 1}];
+        for (let part = 1; part < ends.length; ++part)
+            rows.push({tag: String(part), from: ends[part - 1], to: ends[part]});
+        return rows;
     }
     function test_tour_preserves_the_set_aside_project(data) {
         // Accident: inspecting the interface while a saved project has unsaved work.
@@ -676,14 +712,28 @@ TestCase {
         verify(Session.project.path !== path, "The tour's LBCO example has its own backing directory");
         compare(Session.project.currentStructure.name, "lbco", "The Interface tour opens the LBCO example so workflow pages are available");
         verify(Probe.rows(Session.project.experiments).length > 0, "The tour's LBCO example includes an experiment");
-        if (data.ending === "finish") {
-            const steps = tourSteps();
-            for (let index = 1; index < steps.length; ++index)
-                next(index + 1, steps.length);
-            press(one(panel, "tutorial.discard"), "Finish the Interface tour and return to the user project");
-        } else {
-            press(one(panel, "tutorial.stop"), "Stop inspecting the interface");
+        const steps = tourSteps();
+        if (data.to === steps.length || steps.slice(data.from - 1, data.to).some(step => step.target === "mainArea.tab.correlations")) {
+            // Correlations opens only after a fit, and a user finishes the tour after its fit.
+            const fit = steps.findIndex(step => step.target === "statusBar.fit.button");
+            selectAuthoredStep(fit);
+            panel.show();
+            settleTour();
+            next(fit + 2, steps.length);
+            next(fit + 3, steps.length);
         }
+        if (data.from > 1) {
+            selectAuthoredStep(data.from - 1);
+            panel.show();
+            settleTour();
+        }
+        progress(data.from, steps.length);
+        for (let number = data.from + 1; number <= data.to; ++number)
+            next(number, steps.length);
+        if (data.to === steps.length)
+            press(one(panel, "tutorial.discard"), "Finish the Interface tour and return to the user project");
+        else
+            press(one(panel, "tutorial.stop"), "Stop inspecting the interface");
         tryCompare(panel, "visible", false, 2000, "Stop and Finish both end the Interface tour");
         verify(OnboardingProbe.isRemembered(Session.project), "Stop and Finish restore the exact user's set-aside object");
         compare(Session.project.description, "unsaved work before inspecting the interface", "The user's unsaved edits survive the whole Interface tour");
@@ -1203,6 +1253,52 @@ TestCase {
             }, 2000, "The actual header click reveals the same strain selector in the open group");
         }
     }
+    function inputFields(control, choices = false) {
+        // The app's choice boxes are no Controls ComboBox: their textAt tells them.
+        return Render.descendants(control).filter(item =>
+            (item instanceof TextInput || item instanceof TextEdit || item instanceof ComboBox || (choices && typeof item.textAt === "function"))
+            && item.background && Ui.rendered(item) && Ui.rendered(item.background));
+    }
+    function centredOn(surface, name) {
+        const pointer = paintedPointer(), field = Geometry.rect(surface, app.contentItem);
+        const center = Geometry.center(field);
+        const offset = pointer.horizontal ? pointer.tip.y - center.y : pointer.tip.x - center.x;
+        verify(Math.abs(offset) <= 1, "The single outline's tip aligns with the rendered input centre along the callout edge: " + JSON.stringify({target: name, field: field, tip: pointer.tip}));
+        const gap = Geometry.pointDistance(pointer.tip, field);
+        verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "The centred pointer reaches the actual input rather than a different row");
+        if (!pointer.horizontal)
+            verify(gap <= 4, "A pointer from above or below stops by the input surface rather than its title");
+    }
+    // A field in a window that an earlier step opened, measured where the whole walk of the lesson brings the learner to it.
+    function measureWalkedField(tutorial, step, control, index) {
+        if (/^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|(\.list|freeHeader)$/.test(step.target))
+            return;
+        // The atom and parameter tables have rows of their own: here the value typed before still moves their columns.
+        if (/^(atomSite|atomSiteAdp|parameters)\./.test(step.target))
+            return;
+        const named = /(^onlineLoad\.field\..*|\.(name|source|address|radiationProbe))$/.test(step.target);
+        let inputs = control === null ? [] : inputFields(control, named);
+        if (named)
+            tryVerify(() => {
+                // Its window may still be appearing.
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                inputs = inputFields(liveTarget(step.target), true);
+                return inputs.length === 1;
+            }, 5000, "A walked text or choice field shows its input: " + step.target);
+        if (inputs.length > 0) {
+            let before = "";
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(1000);
+                OnboardingProbe.incubate(app);
+                const now = JSON.stringify([Geometry.rect(inputs[0].background, app.contentItem), bodyBox()]), still = now === before;
+                before = now;
+                return still && panel.opened && !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
+            }, 5000, "The card and field of a walked step are at rest before the pointer is measured");
+            centredOn(inputs[0].background, step.target);
+        }
+        console.info("TUTORIAL_FIELD_POINTER " + JSON.stringify({id: tutorial, step: index + 1, target: step.target, field: named ? inputs.length === 1 : inputs.length > 0}));
+    }
     function test_field_pointer_aims_at_the_input_center_data() {
         return lessonRows(true);
     }
@@ -1220,9 +1316,7 @@ TestCase {
         // viewport before measuring the card's first placement.
         const steps = isolateLessonStep(data, !backgroundPosition && data.tutorial !== "lesson-3.16");
         const found = discoverStepControl(steps[data.index]);
-        const inputs = Render.descendants(found.item).filter(item =>
-            (item instanceof TextInput || item instanceof TextEdit || item instanceof ComboBox)
-            && item.background && Ui.rendered(item) && Ui.rendered(item.background));
+        const inputs = inputFields(found.item);
         if (backgroundPosition)
             compare(inputs.length, 1, "The revealed background position has one rendered editable input");
         if (!inputs.length)
@@ -1241,14 +1335,7 @@ TestCase {
         verify(waitForPolish(app), "The pointer and the actual input finish layout before geometry is measured");
         verify(Ui.rendered(surface), "The target input surface is actually visible");
         compare(authoredStep, data.index, "A placement census leaves the explicitly selected authored step unchanged");
-        const pointer = paintedPointer(), field = Geometry.rect(surface, app.contentItem);
-        const center = Geometry.center(field);
-        const offset = pointer.horizontal ? pointer.tip.y - center.y : pointer.tip.x - center.x;
-        verify(Math.abs(offset) <= 1, "The single outline's tip aligns with the rendered input centre along the callout edge: " + JSON.stringify({target: step.target, field: field, tip: pointer.tip}));
-        const gap = Geometry.pointDistance(pointer.tip, field);
-        verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "The centred pointer reaches the actual input rather than a different row");
-        if (!pointer.horizontal)
-            verify(gap <= 4, "A pointer from above or below stops by the input surface rather than its title");
+        centredOn(surface, step.target);
     }
 
     function relativeLuminance(c) {
@@ -1446,31 +1533,41 @@ TestCase {
             verify(Number(counts[1]) > 0, "The measured example displays a nonempty parameter census");
         }
     }
-    function filterControls(root) {
-        const fields = Probe.objectsWithProperty(root, "placeholderText").filter(item => Ui.rendered(item) && typeof item.selectAll === "function");
-        const combos = Probe.objectsWithProperty(root, "popup").filter(item => Ui.rendered(item) && typeof item.textAt === "function").sort((a, b) => a.mapToItem(app.contentItem, 0, 0).x - b.mapToItem(app.contentItem, 0, 0).x);
-        compare(fields.length, 1, "The shared filter bar exposes one visible search field");
-        compare(combos.length, 2, "The shared filter bar exposes category and value comboboxes");
-        let component = fields[0].parent;
+    // The shared filters (ADR-0031, ADR-0064): a selector for each property of a tutorial or example, then the search.
+    readonly property var filterProperties: ["purpose", "fittingMode", "sampleForm", "probe", "beamMode"]
+    function filterControls(root, prefix) {
+        const selectors = {};
+        for (const key of filterProperties)
+            selectors[key] = one(root, prefix + ".filter." + key);
+        const search = one(root, prefix + ".search"), combos = Object.values(selectors);
+        let component = search.parent;
         while (component && !combos.every(combo => Render.descendants(component).includes(combo)))
             component = component.parent;
-        verify(component !== null, "Search and both facet controls belong to one filter-bar component");
+        verify(component !== null, "Search and every selector belong to one filter-bar component");
         return {
-            search: fields[0],
-            category: combos[0],
-            value: combos[1],
+            search: search,
+            selectors: selectors,
             component: component
         };
     }
     function openTutorialFilters() {
-        const home = Probe.objectsWithProperty(app, "text").find(item => item.text === "Tutorials" && Ui.rendered(item) && typeof item.clicked === "function");
-        verify(home !== undefined, "Filters are reached through the actual Home Tutorials link");
+        AppState.open(AppState.Page.Home);
+        finishPages();
+        OnboardingProbe.startClock();
+        let home;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            home = Probe.objectsWithProperty(app, "text").find(item => item.text === "Tutorials" && Ui.rendered(item) && typeof item.clicked === "function");
+            return home !== undefined;
+        }, 2000, "Filters are reached through the actual Home Tutorials link");
         press(home, "Tutorials filters");
         tryCompare(chooser, "opened", true, 2000, "The Tutorials chooser opens before filter input");
-        return filterControls(chooser);
+        settleTour();
+        return filterControls(chooser, "tutorials");
     }
     function chooseFilter(combo, index) {
-        press(combo, "Open the real filter choice");
+        mouseClick(combo, combo.width / 2, combo.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+        settleTour();
         tryCompare(combo.popup, "opened", true, 2000, "The actual filter options are visible before selection");
         const label = combo.textAt(index);
         const items = Render.descendants(combo.popup.contentItem).filter(item => item.text === label && typeof item.clicked === "function" && Ui.rendered(item));
@@ -1505,10 +1602,18 @@ TestCase {
         }
         return ids.sort();
     }
+    // The labels a row shows for its tags, from the tags' register.
+    function shownTags(entry) {
+        const register = JSON.parse(OnboardingProbe.sourceText("app/examples/tags.json")).tags;
+        return entry.tags.map(tag => {
+            const family = register[tag.slice(0, tag.indexOf(":"))] || {}, value = tag.slice(tag.indexOf(":") + 1);
+            return (family[value] || family[value.replace(/[-_]/g, " ")])?.label ?? value;
+        });
+    }
     function wantedTutorials(entries, query, category = "", value = "") {
         const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
         return entries.filter(entry => {
-            const text = [entry.title, entry.description].concat(entry.tags.map(tag => tag.slice(tag.indexOf(":") + 1))).join(" ").toLowerCase();
+            const text = [entry.title, entry.description].concat(entry.tags.map(tag => tag.slice(tag.indexOf(":") + 1)), query ? shownTags(entry) : []).join(" ").toLowerCase();
             const values = entry.tags.filter(tag => tag.startsWith(category + ":")).map(tag => tag.slice(category.length + 1));
             return terms.every(term => text.includes(term)) && (!value || (value === "__unknown__" ? !values.length : values.includes(value)));
         }).map(entry => entry.id).sort();
@@ -1726,8 +1831,14 @@ TestCase {
             const rows = Probe.rows(model), at = rows.findIndex(row => row.parameter.uid === wanted.uid);
             verify(at >= 0, "The step's named parameter exists in the current filtered and sorted table");
             compare(rows.map(row => row.parameter.uid).join("|"), before.join("|"), "Resolving a named row preserves the user's current filter and sort");
-            const delegate = table.itemAtIndex(at);
-            verify(delegate !== null && Ui.rendered(delegate), "The tutorial exposes its named row without relying on a fixed index: " + JSON.stringify({step: index + 1, target: steps[index].target, row: at, of: rows.length, wanted: wanted.uid, contentY: table.contentY, height: table.height}));
+            // The table makes the rows of a new order over several frames.
+            let delegate = null;
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                delegate = table.itemAtIndex(at);
+                return delegate !== null && Ui.rendered(delegate) && !panel.settling;
+            }, 2000, "The tutorial exposes its named row without relying on a fixed index: " + JSON.stringify({step: index + 1, target: steps[index].target, row: at, of: rows.length, wanted: wanted.uid, contentY: table.contentY, height: table.height}));
             verify(Geometry.pointDistance(paintedPointer().tip, Geometry.rect(delegate, app.contentItem)) <= 4, "Every named-parameter explanation points at that parameter's actual current row");
             ++checked;
         }
@@ -1905,7 +2016,7 @@ TestCase {
         compare(Session.project.description, "unsaved before Project-first lesson", "The user's unsaved edits survive both tutorial endings");
     }
     function tutorialStrip() {
-        const status = objects(app).filter(item => item.objectName.startsWith("statusBar") && Ui.rendered(item));
+        const status = statusItems().filter(item => item.objectName.startsWith("statusBar") && Ui.rendered(item));
         const root = status.find(item => Render.texts(item).some(label => label.text === one(panel, "tutorial.progress").text));
         verify(root !== undefined, "The running tutorial has matching progress in the status bar");
         verify(!Render.texts(root).some(label => label.text === panel.title), "The status strip shows only progress, without the tutorial name");
@@ -1921,10 +2032,12 @@ TestCase {
         const a = back.x - stop.x - stop.width, b = next.x - back.x - back.width;
         verify(a >= 0 && b >= 0 && Math.abs(stop.y - next.y) <= 1, "The strip uses Stop/Back/Next order in one nonoverlapping row");
         fuzzyCompare(a, b, 1, "The status strip uses equal Stop/Back and Back/Next gaps");
-        const popupStop = Geometry.rect(one(panel, "tutorial.stop"), app.contentItem), popupBack = Geometry.rect(one(panel, "tutorial.back"), app.contentItem), popupNext = Geometry.rect(one(panel, "tutorial.next"), app.contentItem);
+        // On the last step of a tutorial with a project of its own the card closes or keeps that project (ADR-0064).
+        const ending = panel.atEnd && panel.offersKeep;
+        const popupStop = Geometry.rect(one(panel, ending ? "tutorial.discard" : "tutorial.stop"), app.contentItem), popupBack = Geometry.rect(one(panel, "tutorial.back"), app.contentItem), popupNext = Geometry.rect(one(panel, ending ? "tutorial.keep" : "tutorial.next"), app.contentItem);
         fuzzyCompare(a, popupBack.x - popupStop.x - popupStop.width, 1, "Strip and callout use the same equal navigation gap");
         fuzzyCompare(b, popupNext.x - popupBack.x - popupBack.width, 1, "Strip and callout use the same Back/Next gap");
-        const fitItems = objects(app).filter(item => item.objectName.startsWith("statusBar.fit.") && Ui.rendered(item));
+        const fitItems = statusItems().filter(item => item.objectName.startsWith("statusBar.fit.") && Ui.rendered(item));
         if (Session.project && Session.project.fit.canUndo)
             verify(fitItems.some(item => item.objectName === "statusBar.fit.outcome"), "After a real fit the placement witness includes the visible fit-status items");
         // Without data to fit the button is not shown and takes no room. ADR-0064: the strip is Step n of N, then its actions.
@@ -1950,13 +2063,14 @@ TestCase {
         return actions;
     }
     function test_status_strip_stays_fixed_and_drives_the_same_tutorial_data() {
+        // Ten steps a row: Stop ends each, on the last card in the last row.
         const rows = [];
         for (const lesson of ["interface", "lesson-2.1", "lesson-3.2"])
-            for (const ending of ["stop", "last"])
+            for (let from = 0; from < tourSteps(lesson).length; from += 10)
                 rows.push({
-                    tag: lesson + "-" + ending,
+                    tag: lesson + "-" + (from / 10 + 1),
                     lesson: lesson,
-                    ending: ending
+                    from: from
                 });
         return rows;
     }
@@ -1979,7 +2093,7 @@ TestCase {
         progress(explain + 2, steps.length);
         press(tutorialStrip().back, "Status-bar Back");
         progress(explain + 1, steps.length);
-        for (let index = 0; index < steps.length; ++index) {
+        for (let index = data.from; index < Math.min(data.from + 10, steps.length); ++index) {
             selectAuthoredStep(index);
             panel.show();
             settleTour();
@@ -1991,11 +2105,11 @@ TestCase {
             });
         }
         const progressText = one(panel, "tutorial.progress").text;
-        if (data.ending === "last")
+        if (data.from + 10 >= steps.length)
             compare(tutorialStrip().next.clickable, false, "The status Next stays disabled on the final card");
         press(tutorialStrip().stop, "End from the fixed strip");
         tryCompare(panel, "visible", false, 2000, "The strip's Stop ends the same tutorial as the callout");
-        verify(!objects(app).some(item => item.objectName.startsWith("statusBar") && Ui.rendered(item) && Render.texts(item).some(label => label.text === progressText)), "The tutorial status strip disappears after Stop and after the last step");
+        verify(!statusItems().some(item => Ui.rendered(item) && Render.texts(item).some(label => label.text === progressText)), "The tutorial status strip disappears after Stop and after the last step");
     }
     // ADR-0120: the tip lies within 2 px of the control's edge. A status-bar button is drawn up to 4 px outside its item.
     function tipReach(name) {
@@ -2045,9 +2159,8 @@ TestCase {
             fuzzyCompare(distance, gap, 2, "The nearest callout edge uses one fixed gap across every lesson step");
         });
     }
-    function selectedContext() {
-        const page = Ui.page(app);
-        return Render.descendants(page).filter(item => item.checked && (/^mainArea\..*\.tab\./.test(item.objectName) || item.objectName.startsWith("sideBar.tab."))).map(item => item.objectName).sort();
+    function selectedContext(items = Render.descendants(Ui.page(app))) {
+        return items.filter(item => item.checked && (/^mainArea\..*\.tab\./.test(item.objectName) || item.objectName.startsWith("sideBar.tab."))).map(item => item.objectName).sort();
     }
     readonly property var workflowPages: ({
         home: AppState.Page.Home,
@@ -2117,10 +2230,13 @@ TestCase {
         verify(measured > 0 && text.includes("tour-log-warning-control"), "The witness reaches real table remeasurement and proves warnings enter the actual run log");
         verify(!/(TypeError|ReferenceError):/.test(text), "No QML TypeError or ReferenceError reaches the run log during the complete tour and table remeasurement");
     }
+    function statusItems() {
+        return Array.from(Probe.visualObjectsNamed(Ui.windowRoot(app), "statusBar", true));
+    }
     function transitionState() {
-        const page = Ui.page(app), groups = Render.descendants(page).filter(item => item.objectName.startsWith("group.") && Ui.inPane(Ui.target(item)));
-        const scrolls = Render.descendants(page).filter(item => typeof item.contentY === "number" && Ui.inPane(item));
-        const progressLabels = objects(app).filter(item => item.objectName.startsWith("statusBar") && Ui.rendered(item));
+        const items = Render.descendants(Ui.page(app)), groups = items.filter(item => item.objectName.startsWith("group.") && Ui.inPane(Ui.target(item)));
+        const scrolls = items.filter(item => typeof item.contentY === "number" && Ui.inPane(item));
+        const progressLabels = statusItems().filter(item => item.objectName.startsWith("statusBar") && Ui.rendered(item));
         const progress = [];
         for (const root of progressLabels)
             for (const label of Render.texts(root))
@@ -2128,7 +2244,7 @@ TestCase {
                     progress.push(label.text);
         const at = bodyBox();
         return {
-            context: JSON.stringify([app.appBarCentralTabs.currentIndex, selectedContext(), groups.map(item => [item.objectName, item.height]), scrolls.map(item => [item.objectName, item.contentY])]),
+            context: JSON.stringify([app.appBarCentralTabs.currentIndex, selectedContext(items), groups.map(item => [item.objectName, item.height]), scrolls.map(item => [item.objectName, item.contentY])]),
             opacity: panel.visible ? panel.opacity * panel.contentItem.opacity * panel.background.opacity : 0,
             x: at.x,
             y: at.y,
@@ -2158,6 +2274,7 @@ TestCase {
                 group.collapsed = true;
             settleTour();
         }
+        beating = true;
         const trace = [transitionState()];
         if (data.index) {
             const button = one(panel, "tutorial.next"), point = Ui.clickPoint(button);
@@ -2167,8 +2284,13 @@ TestCase {
             selectAuthoredStep(0);
             panel.show();
         }
-        for (let time = 0; time < 2000; time += 16) {
-            OnboardingProbe.advanceClock(16);
+        // Every frame until the new card stands, then a frame every 100 ms: it must not move again.
+        for (let time = 0, stands = false; time < 2000;) {
+            const last = trace[trace.length - 1];
+            stands = stands || trace.length > 3 && last.opacity > 0.99 && trace.some(frame => frame.opacity <= 0.001);
+            const frame = stands ? 100 : 16;
+            time += frame;
+            OnboardingProbe.advanceClock(frame);
             app.update();
             verify(waitForRendering(app.contentItem), "Each transition sample observes an actually rendered frame");
             trace.push(transitionState());
@@ -2414,7 +2536,7 @@ TestCase {
         const strip = one(app, "statusBar.tutorial"), fit = one(app, "statusBar.fit.button");
         const stripBox = Geometry.rect(strip, app.contentItem), fitBox = Geometry.rect(fit, app.contentItem);
         verify(stripBox.x > fitBox.x + fitBox.width, "The tutorial strip is after Fit at the rightmost status-bar position");
-        const others = objects(app).filter(item => item.objectName.startsWith("statusBar.") && Ui.rendered(item) && !Render.descendants(strip).includes(item));
+        const others = statusItems().filter(item => item.objectName.startsWith("statusBar.") && Ui.rendered(item) && !Render.descendants(strip).includes(item));
         verify(others.every(item => {
             const box = Geometry.rect(item, app.contentItem);
             return box.x <= stripBox.x || box.width > stripBox.width;
@@ -2676,46 +2798,51 @@ TestCase {
         AppState.open(AppState.Page.Project);
         finishPages();
         Ui.expandGroup(test, Probe, app, "group.examples");
-        const reference = filterControls(Ui.control(Probe, app, "group.examples"));
+        const reference = filterControls(Ui.control(Probe, app, "group.examples"), "examples");
         const type = Geometry.buttonComponent(reference.component);
         verify(!["Row", "GroupRow", "RowLayout", "Item"].includes(type), "The filters share a dedicated component rather than coincidentally sharing a generic layout");
-        AppState.open(AppState.Page.Home);
-        finishPages();
         const actual = openTutorialFilters();
         compare(Geometry.buttonComponent(actual.component), type, "Examples and Tutorials instantiate the same unchanged filter-bar component");
     }
     function test_tutorial_search_filters_text_tags_and_counts() {
         const controls = openTutorialFilters(), entries = tutorialInput();
-        const queries = entries.map(entry => entry.title).concat([].concat(...entries.map(entry => entry.tags.map(tag => tag.slice(tag.indexOf(":") + 1)))), ["no-such-tutorial-unique-query", ""]);
+        const queries = Array.from(new Set(entries.map(entry => entry.title).concat([].concat(...entries.map(entry => entry.tags.map(tag => tag.slice(tag.indexOf(":") + 1)))), ["no-such-tutorial-unique-query", ""])));
+        mouseClick(controls.search, controls.search.width / 2, controls.search.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
         for (const query of queries) {
-            verify(SettingsProof.type(controls.search, query), "Search is entered through the real filter text field");
+            // An empty key press changes nothing: the user clears the field with Backspace.
+            if (query === "") {
+                controls.search.selectAll();
+                SettingsProof.key(controls.search, Qt.Key_Backspace);
+                compare(controls.search.text, "", "Backspace clears the real filter text field");
+            } else
+                verify(SettingsProof.type(controls.search, query), "Search is entered through the real filter text field");
             const expected = wantedTutorials(entries, query);
             tryCompare(one(chooser, "tutorials.list"), "count", expected.length, 2000, "Search updates the visible row count from tutorial text and tags");
             compare(JSON.stringify(filteredIds()), JSON.stringify(expected), "Search shows precisely the independent text/tag matches");
-            const all = controls.value.textAt(0).match(/(\d+)\D*$/);
-            verify(all !== null && Number(all[1]) === expected.length, "The all-values choice displays the current search count");
+            for (const key of filterProperties) {
+                const all = controls.selectors[key].textAt(0).match(/(\d+)\D*$/);
+                verify(all !== null && Number(all[1]) === expected.length, "The all-values choice displays the current search count: " + key);
+            }
         }
     }
     function test_tutorial_every_category_value_filters_rows_and_counts() {
         const controls = openTutorialFilters(), entries = tutorialInput();
         const categories = Array.from(new Set([].concat(...entries.map(entry => entry.tags.map(tag => tag.slice(0, tag.indexOf(":")))))));
         verify(categories.length > 0, "The tutorial corpus exercises at least one real tag category");
-        const covered = [];
-        for (let category = 0; category < controls.category.count; ++category) {
-            chooseFilter(controls.category, category);
-            const key = controls.category.model.text(category, "value");
-            covered.push(key);
-            for (let option = 0; option < controls.value.count; ++option) {
-                const value = controls.value.model.text(option, "value"), expected = wantedTutorials(entries, "", key, value);
-                const label = controls.value.textAt(option), count = label.match(/(\d+)\D*$/);
-                verify(count !== null && Number(count[1]) === expected.length, "Every category/value count equals independent tag membership: " + key + ":" + value);
-                chooseFilter(controls.value, option);
-                tryCompare(one(chooser, "tutorials.list"), "count", expected.length, 2000, "A selected facet narrows the actual tutorial table to the matching count");
-                compare(JSON.stringify(filteredIds()), JSON.stringify(expected), "Every facet shows exactly the tutorials with its tag, without losing their row identities");
+        for (const key of filterProperties) {
+            const selector = controls.selectors[key], values = selector.model.map(option => option.value);
+            verify(values.length > 1, "Every selector offers its values: " + key);
+            for (let option = 0; option < values.length; ++option) {
+                const value = values[option], expected = wantedTutorials(entries, "", key, value);
+                const count = selector.textAt(option).match(/(\d+)\D*$/);
+                verify(count !== null && Number(count[1]) === expected.length, "Every value's count equals independent tag membership: " + key + ":" + value);
+                chooseFilter(selector, option);
+                tryCompare(one(chooser, "tutorials.list"), "count", expected.length, 2000, "A selected value narrows the actual tutorial table to the matching count");
+                compare(JSON.stringify(filteredIds()), JSON.stringify(expected), "Every value shows exactly the tutorials with its tag, without losing their row identities");
             }
-            chooseFilter(controls.value, 0);
+            chooseFilter(selector, 0);
         }
-        verify(categories.every(category => covered.includes(category)), "Every category used by a tutorial tag is offered in the filter bar");
+        verify(filterProperties.every(key => categories.includes(key)), "Every property with a selector is used by a tutorial's tags");
     }
     function test_tutorial_rows_reuse_examples_and_table_actions_data() {
         const rows = [];
@@ -2730,6 +2857,8 @@ TestCase {
     }
     function test_tutorial_rows_reuse_examples_and_table_actions(data) {
         const recent = RecentProjects.settings.recent.slice();
+        OnboardingProbe.startClock();
+        beating = true; // The groups open and the rows show by timers.
         try {
             RecentProjects.settings.recent = ["/missing/tutorial-row-style-reference"];
             RecentProjects.refresh();
@@ -2745,12 +2874,13 @@ TestCase {
             verify(reference !== null, "The independent Examples row is instantiated");
             const rowType = Geometry.buttonComponent(reference);
             hoverTreatment(reference);
-            const chips = Render.descendants(reference).filter(item => item.radius > 0 && item.color !== undefined && item.color.a > 0 && item.color.a < 1 && Render.texts(item).length > 0);
+            const chips = tagChips(reference);
             verify(chips.length > 0, "The Examples reference includes its actual coloured tag chips");
-            const chipRadius = chips[0].radius, chipAlpha = chips[0].color.a;
+            const chip = chips[0];
             AppState.open(AppState.Page.Home);
             let links = [];
             tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
                 links = Probe.objectsWithProperty(app, "text").filter(item => item.text === "Tutorials" && Ui.rendered(item) && typeof item.clicked === "function");
                 return links.length === 1;
             }, 2000, "The row-style test waits for the actual Home Tutorials link to enter the viewport");
@@ -2762,21 +2892,25 @@ TestCase {
             // separate play button. Judge the painted affordance and rectangle.
             const plays = objects(row).filter(item => /play/.test(String(item.fontIcon || "")) || (item.objectName.startsWith("tutorials.open.") && (item.width < row.width - 1 || item.height < row.height - 1)));
             compare(plays.length, 0, "The Tutorials popup contains no separate play buttons");
+            showTutorialRow(row);
             hoverTreatment(row);
             const tutorial = scripts().find(entry => entry.id === data.tutorial), ordinal = scripts().findIndex(entry => entry.id === data.tutorial) + 1;
             const labels = Render.texts(row);
-            verify(labels.some(item => item.text === String(ordinal)), "A tutorial row includes its row number like Examples");
+            // A lesson's title carries its number: a running number beside it read as a second one.
+            verify(!labels.some(item => item.text === String(ordinal)), "A tutorial row has no running number beside its title");
             verify(labels.some(item => item.text === tutorial.title), "The tutorial row paints its title");
             const description = labels.find(item => item.text === tutorial.description);
             verify(description !== undefined && description.lineCount === 1 && description.wrapMode === Text.NoWrap, "The tutorial row paints a single-line description like Examples");
-            const badges = Render.descendants(row).filter(item => item.radius > 0 && item.color !== undefined && item.color.a > 0 && item.color.a < 1 && Render.texts(item).length > 0);
+            const badges = tagChips(row);
             verify(badges.length > 0, "Every tutorial row contains visible coloured tag chips");
             for (const badge of badges) {
-                compare(badge.radius, chipRadius, "Tutorial chips use the Examples chip shape");
-                fuzzyCompare(badge.color.a, chipAlpha, 1 / 255, "Tutorial chips use the Examples translucent colour treatment");
+                compare(badge.radius, chip.radius, "Tutorial chips use the Examples chip shape");
+                compare(badge.color.a, 1, "A chip is opaque, so its text keeps its contrast on a highlighted row");
+                compare(badge.border.width, chip.border.width, "Tutorial chips have the Examples chip border");
+                fuzzyCompare(badge.border.color.a, chip.border.color.a, 1 / 255, "Tutorial chips have the Examples soft border");
             }
             clickTutorialRow(row, data.fraction);
-            tryCompare(panel, "opened", true, 2000, "Clicking the row's number, middle or trailing space starts its tutorial");
+            tryCompare(panel, "opened", true, 2000, "Clicking the start, middle or trailing space of a row starts its tutorial");
             compare(panel.tutorial.id, data.tutorial, "Each row starts its own tutorial, not another row's script");
         } finally {
             RecentProjects.settings.recent = recent;
@@ -3050,7 +3184,7 @@ TestCase {
                 }, 15000, "The actual step names exactly one rendered current GUI element: " + data.tutorial + " / " + step.target);
             }
             if (inspect !== null)
-                inspect(step, step.target ? requiredStepItems(step.target)[0] : null, authored.steps[index]);
+                inspect(step, step.target ? requiredStepItems(step.target)[0] : null, authored.steps[index], index);
             console.info("TUTORIAL_REPLAY_STEP " + JSON.stringify({id: data.tutorial, step: index + 1, total: steps.length, target: step.target}));
             if (data.recipe) {
                 observeRecipeMenu();
@@ -3279,7 +3413,7 @@ TestCase {
                 Preferences.experimentReflectionSizes = saved;
             }
         } else {
-            walkRequiredTutorial(data, panel.steps.length - 1);
+            walkRequiredTutorial(data, panel.steps.length - 1, (step, item, authored, index) => measureWalkedField(data.tutorial, step, item, index));
         }
         compare(panel.step, panel.steps.length - 1, "Every required tutorial reaches its actual last written step");
         verify(panel.atEnd, "The real tutorial controller exposes its completion choices");
@@ -3369,8 +3503,13 @@ TestCase {
             Ui.expandGroup(test, Probe, app, "group.examples");
             root = Ui.control(Probe, app, "group.examples");
         } else {
-            const home = Probe.objectsWithProperty(app, "text").find(item => item.text === "Tutorials" && Ui.rendered(item) && typeof item.clicked === "function");
-            verify(home !== undefined, "The tutorial filters are reached through Home");
+            AppState.open(AppState.Page.Home);
+            finishPages();
+            let home;
+            tryVerify(() => {
+                home = Probe.objectsWithProperty(app, "text").find(item => item.text === "Tutorials" && Ui.rendered(item) && typeof item.clicked === "function");
+                return home !== undefined;
+            }, 2000, "The tutorial filters are reached through Home");
             press(home, "Tutorial filters");
             tryCompare(chooser, "opened", true, 2000, "The chooser is open before its layout is measured");
             root = chooser;
