@@ -238,8 +238,17 @@ def test_stage_determination_commits_equality_or_restores_the_start(tmp_path, ca
             [(4.0, None, False), (1.0, None, True)],
             [(4.0, None, False), (1.0, None, False)],
         ),
-        ('near', [(4.0, None, True), (1.0, None, True)], [(4.0, None, False), (1.0, None, False)]),
-        ('below', [(4.0, None, True)], [(4.0, None, False)]),
+        # Both terms together are not determined. At the end the constant is fitted alone with the
+        # other held at 1: the nine points have mean 7 and scatter 12, so it is 6 with variance
+        # (12 / 8) / 9, and the sum falls by 9 * (7 - 5)^2 = 36, that is 24 times 12 / 8.
+        (
+            'near',
+            [(4.0, None, True), (1.0, None, True)],
+            [(6.0, math.sqrt(1.5) / 3, True), (1.0, None, False)],
+        ),
+        # 1.875 with s.u. 1 is below twice its s.u., but the sum rises by (4 - 1.875)^2 = 4.5 times
+        # the reduced chi-square with the constant held at 4: the end frees it again and keeps it.
+        ('below', [(4.0, None, True)], [(1.875, 1.0, True)]),
         ('equal', [(4.0, None, True)], [(2.0, 1.0, True)]),
     ],
     ids=['zero', 'near', 'below', 'equal'],
@@ -275,7 +284,7 @@ def test_staged_fit_publishes_the_determined_bank_with_exact_holds(
         'The staged fit tries exactly the declared directions across both banks'
     )
     assert report['held'] == held, 'The publication report names each exact hold, reason and start'
-    kept = [anchor, *paths] if case == 'equal' else [anchor]
+    kept = [anchor] + [path for path in paths if path not in {row['path'] for row in held}]
     assert (
         report['status'] == 'completed'
         and not report['project_restored']
@@ -284,9 +293,21 @@ def test_staged_fit_publishes_the_determined_bank_with_exact_holds(
     assert background_state(project, 'anchor') == [(8.0, 1.0, True)], (
         'The independent control publishes its closed-form value and uncertainty'
     )
-    assert background_state(project) == published, (
-        'Publication fixes held coefficients at their starts and keeps the equality control Free'
+    state = background_state(project)
+    assert [free for *_, free in state] == [free for *_, free in published], (
+        'Publication fixes exactly the held coefficients'
     )
+    for (value, su, free), (published_value, published_su, _) in zip(
+        state, published, strict=True
+    ):
+        # The near case fits its constant beside a direction 1e-9 away from it.
+        tolerance = 1e-6 if case == 'near' and free else 0
+        assert value == pytest.approx(published_value, rel=tolerance, abs=0), (
+            'A held coefficient stays at its start and a kept one has its closed-form value'
+        )
+        assert su == (published_su and pytest.approx(published_su, rel=tolerance, abs=0)), (
+            'Only a fitted coefficient has an uncertainty, the closed-form one'
+        )
 
 
 def test_scan_text_table_calls_a_zero_uncertainty_undetermined(tmp_path):

@@ -100,7 +100,11 @@ void check_trace(bool narrow) {
         CAPTURE(stage.reason);
         CAPTURE(stage.pair_correlation);
         if (stage.name == "reintroduction" || stage.name == "plateau") {
-            terminal_trials.push_back(stage.name);
+            terminal_trials.push_back(stage.name + " " + stage.status);
+            if (stage.name == "reintroduction")
+                CHECK_MESSAGE((stage.tried == std::vector<std::string>{lorentz_x} &&
+                               stage.reason.ends_with("negative:" + lorentz_x)),
+                              "The late trial frees only Lorentz-X, which is negative again");
             REQUIRE_MESSAGE((stage.status == "accepted" || stage.status == "rejected"),
                             "Each terminal decision must record whether its fit was adopted");
             REQUIRE_MESSAGE((trials.size() == visited + stage.fits.size() && trials.size() > visited),
@@ -182,11 +186,15 @@ void check_trace(bool narrow) {
                              {lorentz_y}};
     CHECK_MESSAGE(profile_trials == expected_profile_trials,
                   "Each optional width is released in its own stage after the earlier profile terms");
-    const std::vector<std::string> plateau_only{"plateau"};
-    const std::vector<std::string> reintroduce_then_plateau{"reintroduction", "plateau"};
-    REQUIRE_MESSAGE((terminal_trials == plateau_only || terminal_trials == reintroduce_then_plateau),
-                    "One plateau check follows any reintroduction");
-    CHECK_MESSAGE((trials.size() == visited && trials.back().population == accepted),
+    // The narrowed range holds Lorentz-X below zero: it is tried once more, alone, after the plateau.
+    const auto expected_terminal_trials =
+        narrow ? std::vector<std::string>{"plateau accepted", "reintroduction rejected"}
+               : std::vector<std::string>{"plateau accepted"};
+    REQUIRE_MESSAGE(terminal_trials == expected_terminal_trials,
+                    "One plateau check comes first and only a held width is tried again after it");
+    // An undone trial changes nothing that was kept.
+    CHECK_MESSAGE((trials.size() == visited &&
+                   trials[visited - (narrow ? 2 : 1)].population == accepted),
                   "The plateau checks exactly the retained and surviving free directions");
 }
 }  // namespace

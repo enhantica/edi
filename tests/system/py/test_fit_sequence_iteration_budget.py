@@ -82,12 +82,17 @@ def test_stages_over_twenty_are_reported_and_do_not_stop_the_sequence(catalogue_
         'The raised-budget witness must reach the closing comparison fit'
     )
     terminal = report['terminal_trials']
-    # ADR-0124 gives the comparison its own stage, before any recovery refit.
+    # ADR-0124 gives the comparison its own stage, before its refit and the held parameters
+    # that the end frees again, in the order they ran.
+    after = next(
+        (i for i, row in enumerate(terminal) if row['name'] == 'refit' or 'gain' in row),
+        len(terminal),
+    )
     rows = [
         *report['stages'],
-        *(row for row in terminal if row['name'] != 'refit'),
+        *terminal[:after],
         {**one_fit, 'name': 'one_fit', 'scope': ''},
-        *(row for row in terminal if row['name'] == 'refit'),
+        *terminal[after:],
     ]
     fitted = [row for row in rows if row.get('stopping_rule') and row['status'] != 'skipped']
     assert fitted and all(type(row.get('iterations')) is int for row in fitted), (

@@ -33,10 +33,10 @@ def _significance(case: str, tmp_path: Path) -> dict[str, float]:
     }
 
 
-def _reduced_chi_square(case: str, tmp_path: Path, held: set[str]) -> float:
-    """A plain fit of the published model with `held` fixed at 0: the bound to reach."""
-    (tmp_path / 'reduced').mkdir()
-    project = edi.Project.load(str(_copy(case, tmp_path / 'reduced')))
+def _plain_fit(case: str, folder: Path, held: set[str]):
+    """A plain fit of the published model with `held` fixed at 0."""
+    folder.mkdir()
+    project = edi.Project.load(str(_copy(case, folder)))
     structure = project.structures['y2o3']
     for path in held:
         site, component = path.split('[', 1)[1].split('].')
@@ -45,7 +45,41 @@ def _reduced_chi_square(case: str, tmp_path: Path, held: set[str]) -> float:
         parameter.value = 0.0
     fitted = project.analysis.fit()
     assert fitted.converged
-    return fitted.reduced_chi_square
+    return fitted
+
+
+def _freed_at_the_end(report: dict) -> tuple[set[str], set[str]]:
+    """The held components the end frees together, and those it keeps when each is tried alone."""
+    late = [row for row in report['terminal_trials'] if 'gain' in row]
+    assert late and all(row['name'] == 'reintroduction' for row in late), (
+        'The trials of undetermined terms at the end are reintroductions'
+    )
+    together, *alone = (set(row['tried']) for row in late)
+    assert not any('broad_lorentz' in path for path in together), (
+        'A width held for a physical check is not tried again'
+    )
+    assert all(len(tried) == 1 and tried <= together for tried in alone), (
+        'After the fit of all held components each one is tried alone'
+    )
+    assert late[0]['status'] == 'rejected', 'Weak components freed together stay undetermined'
+    kept = {row['tried'][0] for row in late if row['status'] == 'accepted'}
+    return together, kept
+
+
+def _fit_with_kept(tmp_path: Path, report: dict, weak: set[str], kept: set[str]):
+    """The plain fit of Y2O3 with only the kept component of the weak ones free."""
+    case = 'pd-neut-cwl_y2o3-spodi'
+    # One component alone is kept when it lowers the sum of squares by more than four times the
+    # reduced chi-square. Plain fits of the published model with and without it say by how much.
+    points = report['degrees_of_freedom'] + report['n_free']
+    without = _plain_fit(case, tmp_path / 'without', weak)
+    with_kept = _plain_fit(case, tmp_path / 'with', weak - kept)
+    fall = without.reduced_chi_square * (points - len(without.values))
+    fall -= with_kept.reduced_chi_square * (points - len(with_kept.values))
+    assert len(kept) == 1 and fall > 4 * with_kept.reduced_chi_square, (
+        'The one component kept at the end is told by plain fits with and without it'
+    )
+    return with_kept
 
 
 def test_a_tensor_that_is_not_positive_definite_is_held_and_retried(tmp_path):
@@ -56,19 +90,21 @@ def test_a_tensor_that_is_not_positive_definite_is_held_and_retried(tmp_path):
 
     assert report['status'] == 'completed'
     # The weak components are those a plain fit of the published model finds under two s.u.; they
-    # are held at 0 and nothing else is.
+    # are held at 0 and nothing else is, but for the one the data tell when it is freed at the end.
     significance = _significance(case, tmp_path)
     assert len(significance) == 12
     weak = {path for path, ratio in significance.items() if ratio < 2}
+    together, kept = _freed_at_the_end(report)
+    assert together == weak, 'The end frees exactly the components the published fit leaves weak'
     held = {row['path'] for row in report['held']}
-    assert held == weak
+    assert held == weak - kept, 'All weak components but the one the data tell stay held'
     assert all(row['rule'] == 'undetermined' and row['value'] == 0 for row in report['held'])
     assert report['n_free'] == quantities['n_free']['value'] - len(held)
     # Every component is either fitted or held, so no site's tensor is lost on the way.
     fitted = {row['path'] for row in report['parameters']}
     assert set(significance) <= fitted | held
-    # The model without the weak terms, fitted directly, is the bound: the sequence reaches it.
-    reduced = _reduced_chi_square(case, tmp_path, held)
+    # The model without the held terms, fitted directly, is the bound: the sequence reaches it.
+    reduced = _fit_with_kept(tmp_path, report, weak, kept).reduced_chi_square
     assert report['reduced_chi_square'] <= reduced * (1 + 1e-4)
     adp = next(stage for stage in report['stages'] if stage['name'] == 'adp')
     assert adp['status'] == 'reduced'
@@ -129,7 +165,8 @@ CLOSING_CASES = {
     'pd-neut-cwl_lmo-echidna': {},
     'pd-neut-cwl_lamn-3t2': {'undetermined': 1},
     'pd-neut-cwl_lab6-11b-echidna_tch-fcj': {'undetermined': 1},
-    'pd-neut-tof_cecoal-polaris': {'physical_check:occupancy': 1, 'undetermined': 2},
+    # Two background terms are held as undetermined; the end keeps the one the data tell.
+    'pd-neut-tof_cecoal-polaris': {'physical_check:occupancy': 1, 'undetermined': 1},
     # Its asymmetry stage holds bank 2's rise as undetermined; the closing trial of that
     # term alone, after the plateau, frees and keeps it. Banks 3-5 have a negative base
     # rise, so their rise_alpha_1 from zero leaves no peak and the engine refuses it.
@@ -149,6 +186,21 @@ def test_every_free_parameter_is_fitted_or_held_by_a_rule(case, tmp_path):
     for row in report['held']:
         rules[row['rule']] = rules.get(row['rule'], 0) + 1
     assert rules == CLOSING_CASES[case]
+    # A term freed alone at the end stays free only when it lowers the sum of squares by more than
+    # four times the reduced chi-square, and then no rule holds it.
+    end = [row for row in report['terminal_trials'] if 'gain' in row]
+    told = {
+        row['tried'][0] for row in end if row['status'] == 'accepted' and len(row['tried']) == 1
+    }
+    assert all(row['gain'] > 4 for row in end if row['status'] == 'accepted'), (
+        'No term is kept at the end for a smaller fall of the sum of squares'
+    )
+    assert told.isdisjoint(row['path'] for row in report['held']), (
+        'A term the end kept is reported as fitted, not as held'
+    )
+    assert len(told) == (case == 'pd-neut-tof_cecoal-polaris'), (
+        'Only the background of CeCoAl has a held term that the data tell'
+    )
     assert report['n_free'] == reference - len(report['held'])
     one_fit = report['one_fit']
     if one_fit['status'] == 'accepted':
@@ -193,9 +245,10 @@ def test_a_tensor_held_in_its_stage_is_freed_again_at_the_end(tmp_path):
     assert 'structure.atom_site_aniso[O1].adp_11' in reintroduction['tried']
     assert not any('broad_lorentz' in path for path in reintroduction['tried'])
     # Both Lorentzian widths are held for the width check, and only a term held as undetermined is
-    # tried once more at the end (ADR-0124).
-    late = [row for row in report['terminal_trials'] if row['name'] == 'reintroduction'][1:]
-    assert not late, 'A width held for a physical check is not tried again'
+    # tried once more at the end (ADR-0124): first the weak tensor components together, then alone.
+    together, kept = _freed_at_the_end(report)
+    again = [row for row in report['terminal_trials'] if row['name'] == 'reintroduction'][1:]
+    assert all('gain' in row for row in again), 'A width held for a check is not tried again'
     widths = {row['path']: row['rule'] for row in report['held'] if 'broad_lorentz' in row['path']}
     assert widths == {
         f'experiment.instrument_profile.broad_lorentz_{term}': 'physical_check:width_lorentz'
@@ -204,11 +257,17 @@ def test_a_tensor_held_in_its_stage_is_freed_again_at_the_end(tmp_path):
     significance = _significance(case, tmp_path)
     weak = {path for path, ratio in significance.items() if ratio < 2}
     held = report['held']
+    assert together == weak, 'The end frees exactly the components the published fit leaves weak'
+    with_kept = _fit_with_kept(tmp_path, report, weak, kept)
     rules = {row['path']: row['rule'] for row in held if '.atom_site_aniso[' in row['path']}
-    assert rules == dict.fromkeys(weak, 'undetermined')
+    assert rules == dict.fromkeys(weak - kept, 'undetermined'), (
+        'All weak components but the one the data tell stay held'
+    )
     fitted = {row['path'] for row in report['parameters']}
     assert set(significance) <= fitted | set(rules)
-    assert report['reduced_chi_square'] <= _reduced_chi_square(case, tmp_path, weak) * (1 + 1e-4)
+    assert report['reduced_chi_square'] <= with_kept.reduced_chi_square * (1 + 1e-4), (
+        'The sequence reaches the plain fit with the same components held'
+    )
 
 
 def test_an_undetermined_tensor_diagonal_is_held_where_it_started(tmp_path):

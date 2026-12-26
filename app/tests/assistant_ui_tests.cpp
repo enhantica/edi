@@ -6839,12 +6839,15 @@ private slots:
             // An undone fit is the last thing done only when no fit can follow it with a visible change: the one that
             // used up the iterations, or a one fit whose refit would have the same boxes, which the report lists as a
             // skipped refit. A one fit that was not kept always has a refit row, so a refit left out fails here.
+            // A held parameter freed again after that refit is a click of its own: then the refit is not the last row.
             QJsonObject refit;
-            for (const auto& row : report.value("terminal_trials").toArray())
+            const auto closingRows = report.value("terminal_trials").toArray();
+            for (const auto& row : closingRows)
                 if (row.toObject().value("name") == "refit") refit = row.toObject();
             const bool oneFitUndone = report.value("one_fit").toObject().value("status") == "rejected";
             if (oneFitUndone && !exhausted) QVERIFY2(!refit.isEmpty(), "A one fit that was not kept has no refit row");
-            const bool sameBoxes = refit.value("status") == "skipped" && refit.value("reason") == "same_selection";
+            const bool sameBoxes = refit.value("status") == "skipped" && refit.value("reason") == "same_selection" &&
+                                   closingRows.last().toObject() == refit;
             if (exhausted) QVERIFY2(tableRows.last().contains(QString::fromUtf8(" · retry, ")) && tableRows.last().endsWith(" Mz held"), qPrintable(tableRows.last()));
             if (exhausted) QCOMPARE(clicks.constLast(), QString("undo"));
             else QCOMPARE(clicks.constLast(), QString(sameBoxes ? "undo" : "fit"));

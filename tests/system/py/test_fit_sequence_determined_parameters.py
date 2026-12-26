@@ -107,6 +107,25 @@ def test_undetermined_scale_without_a_neutral_setting_keeps_its_pre_stage_value(
     )
 
 
+def fit_with_the_constant_at(accepted_constant, folder):
+    """A plain fit of the width with the constant fixed."""
+    plain = edi.Project.load(determined_pattern(folder, 'kept-constant'))
+    constant = plain.experiments[0].background_terms[0].coef
+    constant.value, constant.free = accepted_constant, False
+    plain.experiments[0].instrument_profile.broad_lorentz_y.free = True
+    return plain.analysis.fit()
+
+
+def assert_authored_values(result):
+    """The pattern has no background, and the authored Lorentzian width."""
+    values = {row['path']: (row['value'], row['su']) for row in result['parameters']}
+    for path, authored in ((BACKGROUND_A, 0), (Y, LORENTZ_Y)):
+        value, su = values[path]
+        assert abs(value - authored) < 2 * su, (
+            f'{path} must end at its authored value {authored} within two s.u.: {value} ({su})'
+        )
+
+
 def test_term_kept_by_an_earlier_stage_is_held_at_its_accepted_value(tmp_path):
     _, accepted_constant = kept_constant_files()
     project = edi.Project.load(determined_pattern(tmp_path, 'kept-constant'))
@@ -134,15 +153,24 @@ def test_term_kept_by_an_earlier_stage_is_held_at_its_accepted_value(tmp_path):
     assert stages['profile']['accepted'] == [Y], (
         'The strong Lorentzian width must be kept once the constant is held'
     )
-    held = next((row for row in result['held'] if row['path'] == BACKGROUND_A), {})
-    assert held.get('rule') == 'undetermined' and held['value'] == pytest.approx(
-        accepted_constant, rel=1e-4
-    ), (
-        f'The constant must stay at its least-squares value {accepted_constant:.6g}, '
-        f'not go back to its start {KEPT_CONSTANT_START}'
+    plain = fit_with_the_constant_at(accepted_constant, tmp_path / 'plain')
+    assert at_kept_value == pytest.approx(plain.reduced_chi_square, rel=1e-4), (
+        f'The last try must hold the constant at its least-squares value {accepted_constant:.6g}, '
+        f'not at its start {KEPT_CONSTANT_START}'
     )
+    # The data were made without a background. With the width there, the constant freed once more
+    # at the end lowers the sum of squares and leaves the tails to the peaks.
+    end = [row for row in result['terminal_trials'] if 'gain' in row]
+    assert [(row['tried'], row['status']) for row in end] == [([BACKGROUND_A], 'accepted')] and (
+        end[0]['gain'] > 4
+    ), f'The end must free the held constant again and keep it. Read {end}'
+    assert not result['held'], 'Nothing stays held once the constant is fitted'
+    assert_authored_values(result)
     width = experiment.instrument_profile.broad_lorentz_y
-    assert width.free and width.value == pytest.approx(LORENTZ_Y, rel=0.2), (
+    assert width.free and experiment.background_terms[0].coef.free, (
+        'Both terms stay free in the project'
+    )
+    assert width.value == pytest.approx(LORENTZ_Y, rel=0.2), (
         f'The width must end near its authored value {LORENTZ_Y}'
     )
 

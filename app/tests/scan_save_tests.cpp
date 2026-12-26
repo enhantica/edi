@@ -2177,8 +2177,18 @@ private slots:
                            : same_boxes                 ? *std::prev(report.stages.end(), 2)
                                                         : report.stages.back();
         QCOMPARE(last.status, std::string("accepted"));
+        // A parameter freed again at the end, alone, is kept for how far it lowers the sum of squares, more than four
+        // times the reduced chi-square: it may be closer than two of its s.u. to zero.
+        std::set<std::string> told;
+        for (const auto& stage : report.stages)
+            if (stage.gain && stage.status == "accepted") {
+                QVERIFY2(*stage.gain > 4, qPrintable(QString::number(*stage.gain)));
+                if (stage.tried.size() == 1) told.insert(stage.tried.front());
+            }
         for (const auto& row : report.parameters) {
-            QVERIFY2(row.su && std::abs(row.value) >= 2 * *row.su, row.path.c_str());
+            const double su = row.su.value_or(0);
+            QVERIFY2(su > 0, row.path.c_str());
+            QVERIFY2(std::abs(row.value) >= 2 * su || told.contains(row.path), row.path.c_str());
             if (row.path.find(".broad_lorentz_") != std::string::npos) QVERIFY2(row.value > 0, row.path.c_str());
         }
         std::set<std::string> lorentzian;

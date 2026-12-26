@@ -1295,9 +1295,15 @@ def check_mixed_site_playback(report, live, trace, clicks):
     )
     fits = report['fits']
     names = [fit['stage'] for fit in fits]
-    assert {'adp', 'plateau', 'one_fit'} <= set(names) and 'reintroduction' not in names, (
-        f'The optional width drops leave no reintroduction before plateau and one fit. Read {fits}'
-    )
+    assert 'adp' in names and names[names.index('plateau') :] == [
+        'plateau',
+        'reintroduction',
+        'one_fit',
+    ], f'The held width is tried once more between the plateau and the one fit. Read {fits}'
+    late = [row for row in report['terminal_trials'] if row['name'] == 'reintroduction']
+    assert [(row['tried'], row['status']) for row in late] == [([PROFILE[1]], 'rejected')] and (
+        late[0]['reason'].endswith(f'negative:{PROFILE[1]}')
+    ), f'The late trial frees only Lorentz-Y and rejects its negative value again. Read {late}'
     assert len(clicks) == len(fits), 'Every mixed-site fit has exactly one observed Fit click'
     assert any('Ba' in tie and 'La' in tie for tie in trace['final']['relations']['enabled']), (
         'The published mixed-site checkpoint must keep the active Ba and La tie'
