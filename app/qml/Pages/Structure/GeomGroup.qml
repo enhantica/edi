@@ -17,6 +17,17 @@ Column {
 
     property StructureViewModel structure: null
 
+    // Return and leaving a field both commit. A negative or unreadable distance is refused with its reason, and the field
+    // shows the held value again.
+    function commit(field, distance) {
+        // An unchanged distance asks for nothing, so an earlier refusal is not this one's.
+        Session.project?.forgetLastError();
+        if (group.structure)
+            group.structure[distance] = field.text.trim() === "" ? NaN : Number(field.text);
+        field.text = Qt.binding(() => field.value);
+        Session.reportRefusal(Session.project?.lastError ?? "");
+    }
+
     spacing: AppSizes.groupContentSpacing
 
     Grid {
@@ -45,19 +56,9 @@ Column {
                     "units": Session.units("geom.min_bond_distance_cutoff")
                 })
 
-            // A negative or unreadable distance leaves the cutoff as it was; the field shows the held value again.
-            function commit() {
-                // An unchanged distance asks for nothing, so an earlier refusal is not this one's.
-                Session.project?.forgetLastError();
-                if (group.structure)
-                    group.structure.minBondDistance = Number(text);
-                text = Qt.binding(() => minimum.value);
-                Session.reportRefusal(Session.project?.lastError ?? "");
-            }
-
             Component.onCompleted: FieldTitles.align(minimum)
-            onAccepted: commit()
-            onEditingFinished: commit()
+            onAccepted: group.commit(minimum, "minBondDistance")
+            onEditingFinished: group.commit(minimum, "minBondDistance")
         }
         EaElements.ParamTextField {
             id: increment
@@ -78,18 +79,9 @@ Column {
 
             ToolTip.text: Session.tooltip("geom.bond_distance_inc") + "\n" + Session.description("geom.bond_distance_inc")
 
-            function commit() {
-                // An unchanged distance asks for nothing, so an earlier refusal is not this one's.
-                Session.project?.forgetLastError();
-                if (group.structure)
-                    group.structure.bondDistanceIncrement = Number(text);
-                text = Qt.binding(() => increment.value);
-                Session.reportRefusal(Session.project?.lastError ?? "");
-            }
-
             Component.onCompleted: FieldTitles.align(increment)
-            onAccepted: commit()
-            onEditingFinished: commit()
+            onAccepted: group.commit(increment, "bondDistanceIncrement")
+            onEditingFinished: group.commit(increment, "bondDistanceIncrement")
         }
     }
 

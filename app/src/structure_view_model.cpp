@@ -1530,7 +1530,9 @@ double StructureViewModel::bondDistanceIncrement() const {
 // A cutoff is a distance: a negative or non-finite one leaves it as it was.
 // The bonds then stay too: listing them again would drop the cell the user goes to next.
 void StructureViewModel::setMinBondDistance(double distance) {
-    if (!std::isfinite(distance) || distance < 0.0 || distance == minBondDistance()) {
+    const bool readable = std::isfinite(distance) && distance >= 0.0;
+    if (!readable) editor_.setLastError(tr("A bond distance must be a number, zero or larger"));
+    if (!readable || distance == minBondDistance()) {
         emit minBondDistanceChanged();
         return;
     }
@@ -1541,7 +1543,9 @@ void StructureViewModel::setMinBondDistance(double distance) {
 }
 
 void StructureViewModel::setBondDistanceIncrement(double increment) {
-    if (!std::isfinite(increment) || increment < 0.0 || increment == bondDistanceIncrement()) {
+    const bool readable = std::isfinite(increment) && increment >= 0.0;
+    if (!readable) editor_.setLastError(tr("A bond distance must be a number, zero or larger"));
+    if (!readable || increment == bondDistanceIncrement()) {
         emit bondDistanceIncrementChanged();
         return;
     }
