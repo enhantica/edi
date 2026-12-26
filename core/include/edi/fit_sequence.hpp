@@ -165,6 +165,7 @@ struct FitSequenceBlurredCell {
     std::vector<Term> terms;
     double chi_square = 0.0;                      ///< the reduced chi-square as fitted
     std::optional<double> chi_square_at_start{};  ///< and with `terms` at their start values
+    bool better_at_start = false;                 ///< that fit costs little and makes each of the lengths more certain
 };
 
 struct FitSequenceRelation {

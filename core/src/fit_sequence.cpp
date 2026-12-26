@@ -1206,20 +1206,27 @@ std::string hold_rule_of(const std::string& failure) {
     return reason.substr(0, reason.find(':', kind));
 }
 
-// The warning of a cell that some terms make much less certain; `several`: the structure is named too.
-std::string blurred_cell_words(const FitSequenceBlurredCell& blurred, bool several, const std::string& rule) {
-    std::string terms, fitted, held;
+// A term of an experiment by its name alone, with the experiment where there are several.
+std::string short_name(const std::string& name, bool several) {
+    return name.substr(name.find_last_of('.') + 1) + (several ? " of " + name.substr(0, name.find('.')) : "");
+}
+
+// The warning of a cell that some terms make much less certain, for the user.
+std::string blurred_cell_words(const FitSequenceBlurredCell& blurred, const Project& fitted) {
+    const auto structure = [](const auto& row) { return row.name.substr(0, row.name.find('.')); };
+    const std::string first = structure(blurred.lengths.front());
+    const bool one = std::ranges::all_of(blurred.lengths, [&](const auto& row) { return structure(row) == first; });
+    std::string terms, values, held;
     for (std::size_t i = 0; i < blurred.terms.size(); ++i)
-        terms += (i == 0 ? "" : i + 1 == blurred.terms.size() ? " and " : ", ") + blurred.terms[i].name;
+        terms += (i == 0 ? "" : i + 1 == blurred.terms.size() ? " and " : ", ") + short_name(blurred.terms[i].name, fitted.experiments.size() > 1);
     for (const auto& row : blurred.lengths) {
-        const std::string name = row.path.substr(row.path.find_last_of('_') + 1) + (several ? " of " + row.name.substr(0, row.name.find('.')) : "") + " is ";
-        fitted += (fitted.empty() ? "" : ", ") + name + value_su_text(row.value, row.su, rule);
-        if (blurred.chi_square_at_start && row.value_at_start && row.su_at_start) held += (held.empty() ? "" : ", ") + name + value_su_text(*row.value_at_start, *row.su_at_start, rule);
+        const std::string length = row.path.substr(row.path.find_last_of('_') + 1) + (one ? "" : " of " + structure(row));
+        values += (values.empty() ? "" : ", ") + length + " is " + value_su_text(row.value, row.su, fitted.su_rule);
+        if (blurred.better_at_start) held += (held.empty() ? "" : ", ") + value_su_text(*row.value_at_start, *row.su_at_start, fitted.su_rule);
     }
-    const bool one = blurred.terms.size() == 1;
-    return "The cell is less certain because " + terms + (one ? " is" : " are") + " fitted too: " + fitted +
-           (held.empty() ? "" : std::string("; with ") + (one ? "this term at its start value" : "these terms at their start values") + ", if " + (one ? "that is" : "those are") + " right, " + held + ", at a reduced chi-square of " + display_text("fit_result.reduced_chi_square", *blurred.chi_square_at_start) + " instead of " +
-                                                          display_text("fit_result.reduced_chi_square", blurred.chi_square)) + ".";
+    return "The cell " + (one && fitted.structures.size() > 1 ? "of " + first + " " : std::string()) + "is uncertain: " + values + " as fitted" +
+           (blurred.better_at_start ? " and " + held + " with " + terms + (blurred.terms.size() == 1 ? " at its start value." : " at their start values.")
+                                    : " together with " + terms + ".");
 }
 
 // Why a lower end was not kept, for the user.
@@ -3660,10 +3667,10 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         for (const auto& row : report.parameters)
             if (profile_or_offset(row.path) && row.su && *row.su > 0 && std::abs(row.value) < kDetermined * *row.su) {
                 report.undetermined.push_back(row.path);
-                hardly_told += (hardly_told.empty() ? "" : ", ") + row.name + " " + value_su_text(row.value, *row.su, accepted->su_rule);
+                hardly_told += (hardly_told.empty() ? "" : ", ") + short_name(row.name, accepted->experiments.size() > 1) + " " + value_su_text(row.value, *row.su, accepted->su_rule);
             }
         if (!hardly_told.empty()) report.hints.push_back("Peak shape or offset terms the data hardly tell from 0: " + hardly_told + ".");
-        if (report.blurred_cell) report.hints.push_back(blurred_cell_words(*report.blurred_cell, accepted->structures.size() > 1, accepted->su_rule));
+        if (report.blurred_cell) report.hints.push_back(blurred_cell_words(*report.blurred_cell, *accepted));
         // One that was held where the project had it is as much the result's as a fitted one; what
         // the user holds is not.
         auto judged = accepted_free;
@@ -3967,6 +3974,9 @@ void FitSequenceRun::State::look_at_cell() {
                         length.value_at_start = entry.parameter->value.get();
                         length.su_at_start = entry.parameter->uncertainty.get().number();
                     }
+            // The user reads the other cell only where it is the more certain one and costs little.
+            found.better_at_start = fitted.wss <= accepted_wss * (1.0 + kBankAllowance) &&
+                                    std::ranges::all_of(found.lengths, [](const auto& row) { return row.value_at_start && row.su_at_start && *row.su_at_start > 0 && *row.su_at_start < row.su; });
         }
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): without that fit the terms are named alone
     }
