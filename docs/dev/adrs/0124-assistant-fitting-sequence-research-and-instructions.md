@@ -235,10 +235,16 @@ an estimate is due; it is never fitted to be measured.
     more than the same 4 and leaves each of them determined by its s.u. Otherwise its fall is the most that any of them
     can bring: they are tried alone, first those it moved by 2 s.u. or more, until no more than 4 times the reduced χ² is
     left to gain. A fit of all that is refused, does not end or rises sets no such limit, and each is tried. (2026-12-26.)
+  - The fit of all also says which of them are worth a fit alone. With *d* how far they moved from where they were held and
+    *P* the inverse of their block of the covariance matrix, parameter *j* alone should gain (*Pd*)ⱼ² / *P*ⱼⱼ times the
+    reduced χ². The largest is tried first; once one is kept, the others count by what they add to it. None below 1 is
+    tried: a limit under 4, as the estimate holds only near the minimum. A parameter stays free only by the F-test of its
+    own fit. Without a usable covariance matrix all are tried in the order above. (2026-12-26.)
   - Each of these fits is a `reintroduction` row after the one fit and its refit, with `gain`: how far it lowered the sum
     of squares, in units of its reduced χ². It says why a value below 2 s.u. is fitted. When the last of them is undone,
     a `refit` of the kept parameters follows, as after a one fit that was not kept. It holds nothing: what the F-test kept
-    is not judged by its s.u. again. If it ends higher it is undone too, with Pawley intensities as well. (2026-12-26.)
+    is not judged by its s.u. again, here or in a later trial. If it ends higher it is undone too. With free Pawley intensities
+    a repeated fit rises a little, so there the refit is skipped and the report says that nothing else could be tried. (2026-12-26.)
   - Of two undetermined parameters that only their correlation leaves so, the less determined is held: with it held,
     the other's s.u. shrinks by √(1 − r²). When both are determined, the correlation rule below decides.
   - A Lorentzian term below zero is held at zero, also while the total width stays positive. It is tried once more at

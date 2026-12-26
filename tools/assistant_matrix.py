@@ -1070,7 +1070,11 @@ def end_trials_match(end: list[dict], held: set[str]) -> bool:
     return refit == unanswered and all(
         row.get('name') == ('refit' if row is end[-1] and refit else 'reintroduction')
         and whole_scope(row)
-        and row.get('status') in {'accepted', 'rejected'}
+        and (
+            row.get('status') in {'accepted', 'rejected'}
+            # With free intensities the refit would repeat the kept fit: it is skipped.
+            or (row is end[-1] and refit and row.get('reason') == 'same_selection')
+        )
         and ('gain' in row) == (row.get('name') == 'reintroduction')
         and bool(row.get('tried')) == (row.get('name') == 'reintroduction')
         and set(row.get('tried', [])) <= held

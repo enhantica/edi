@@ -1311,6 +1311,10 @@ std::string undetermined(Project& fitted, const std::vector<fit_sequence_rules::
 // How many times its reduced chi-square one more parameter lowers a sum of squares when the data
 // tell it (ADR-0124).
 constexpr double kTold = 4.0;
+// A held term is worth a fit of its own at the end when the fit of all of them says that it may
+// gain this much, in units of the reduced chi-square. Lower than kTold, as the estimate holds only
+// near the minimum.
+constexpr double kWorthTrying = 1.0;
 // Whether a fit gave the term a value to keep: one with an s.u., and no width coefficient below
 // zero but Caglioti's V.
 bool gave_value(Project& fitted, const std::string& path) {
@@ -1802,6 +1806,113 @@ Covariance covariance_of(const StageFit& fit, const std::map<std::string, std::s
     for (const auto& [owner, n] : sizes) expected += n * (n - 1) / 2;
     covariance.available = covariance.pairs.size() == expected;
     return covariance;
+}
+
+// The solution x of a x = b for a symmetric positive definite matrix, row by row in `a`; empty
+// when it is not one or is too close to singular to say anything.
+std::vector<double> solved(std::vector<double> a, std::vector<double> b) {
+    const std::size_t n = b.size();
+    for (std::size_t j = 0; j < n; ++j) {
+        const double whole = a[j * n + j];
+        for (std::size_t k = 0; k < j; ++k) a[j * n + j] -= a[j * n + k] * a[j * n + k];
+        if (!(a[j * n + j] > 1e-10 * whole)) return {};
+        a[j * n + j] = std::sqrt(a[j * n + j]);
+        for (std::size_t i = j + 1; i < n; ++i) {
+            for (std::size_t k = 0; k < j; ++k) a[i * n + j] -= a[i * n + k] * a[j * n + k];
+            a[i * n + j] /= a[j * n + j];
+        }
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t k = 0; k < i; ++k) b[i] -= a[i * n + k] * b[k];
+        b[i] /= a[i * n + i];
+    }
+    for (std::size_t i = n; i-- > 0;) {
+        for (std::size_t k = i + 1; k < n; ++k) b[i] -= a[k * n + i] * b[k];
+        b[i] /= a[i * n + i];
+    }
+    return b;
+}
+
+// What each of several terms would gain alone, told by the one fit that freed them all. Near its
+// minimum the sum of squares is d'Pd, in units of the reduced chi-square: d is how far the terms
+// are from where they were held, and P is the inverse of their block of the covariance, in which
+// the other free parameters have already followed.
+struct ExpectedGains {
+    std::vector<std::string> terms;
+    std::vector<double> precision;  // P, in units of the terms' s.u.
+    std::vector<double> slope;      // P d
+
+    // What `terms` at these places gain together while the others stay held.
+    double of(const std::vector<std::size_t>& at) const {
+        std::vector<double> block, side;
+        for (const auto i : at) {
+            side.push_back(slope[i]);
+            for (const auto j : at) block.push_back(precision[i * terms.size() + j]);
+        }
+        const auto step = solved(std::move(block), side);
+        if (step.empty()) return at.empty() ? 0.0 : std::numeric_limits<double>::infinity();
+        double gain = 0;
+        for (std::size_t i = 0; i < side.size(); ++i) gain += side[i] * step[i];
+        return gain;
+    }
+
+    // What `path` adds to those of `kept`; no limit for a term the fit did not vary itself.
+    double more(const std::string& path, const std::vector<std::string>& kept) const {
+        std::vector<std::size_t> at;
+        for (const auto& each : kept)
+            if (const auto found = std::ranges::find(terms, each); found != terms.end())
+                at.push_back(static_cast<std::size_t>(found - terms.begin()));
+        const auto found = std::ranges::find(terms, path);
+        if (found == terms.end()) return std::numeric_limits<double>::infinity();
+        const double before = of(at);
+        at.push_back(static_cast<std::size_t>(found - terms.begin()));
+        const double gain = of(at) - before;
+        return std::isfinite(gain) ? gain : std::numeric_limits<double>::infinity();
+    }
+};
+
+// `asked` as `fitted` freed them from where `held` has them; none without a usable covariance.
+std::optional<ExpectedGains> expected_gains(Project& held, Project& fitted,
+                                            const std::vector<std::string>& asked,
+                                            const Covariance& covariance) {
+    if (!covariance.available) return std::nullopt;
+    std::map<std::string, double> before;
+    for (const auto& entry : parameter_entries(held))
+        if (entry.parameter && contains(asked, entry.path))
+            before[entry.path] = entry.parameter->value.get();
+    ExpectedGains gains;
+    std::vector<double> moved_by;
+    for (const auto& entry : parameter_entries(fitted)) {
+        const auto at = before.find(entry.path);
+        if (!entry.parameter || at == before.end() || !covariance.population.contains(entry.path))
+            continue;
+        const double su = entry.parameter->uncertainty.get().number().value_or(0.0);
+        const double by = (entry.parameter->value.get() - at->second) / su;
+        if (!(su > 0) || !std::isfinite(by)) return std::nullopt;
+        gains.terms.push_back(entry.path);
+        moved_by.push_back(by);
+    }
+    const std::size_t n = gains.terms.size();
+    std::vector<double> correlation(n * n, 0.0);
+    for (std::size_t i = 0; i < n; ++i) correlation[i * n + i] = 1.0;
+    std::map<std::string, std::size_t> place;
+    for (std::size_t i = 0; i < n; ++i) place[gains.terms[i]] = i;
+    for (const auto& pair : covariance.pairs) {
+        const auto i = place.find(pair.first), j = place.find(pair.second);
+        if (i == place.end() || j == place.end()) continue;
+        correlation[i->second * n + j->second] = correlation[j->second * n + i->second] =
+            pair.correlation;
+    }
+    gains.precision.resize(n * n);
+    for (std::size_t j = 0; j < n; ++j) {
+        std::vector<double> unit(n, 0.0);
+        unit[j] = 1.0;
+        const auto column = solved(correlation, unit);
+        if (column.empty()) return std::nullopt;
+        for (std::size_t i = 0; i < n; ++i) gains.precision[i * n + j] = column[i];
+    }
+    gains.slope = solved(correlation, moved_by);
+    return gains;
 }
 
 std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOptions& options,
@@ -2516,8 +2627,9 @@ struct FitSequenceRun::State {
     // How far the first fit of all held terms lowered it, when that fit ended and did not rise.
     std::optional<double> together_drop;
     std::set<std::string> moved_together;
-    // The parameters the F-test kept at the end, and the refit that follows: it judges them no
-    // more by their s.u., holds nothing and may not end higher, with Pawley intensities either.
+    std::optional<ExpectedGains> together_gains;
+    // The parameters the F-test kept at the end: no later fit judges them by their s.u. again.
+    // `last_refit` is the refit that follows the trials; it holds nothing.
     std::set<std::string> told;
     bool last_refit = false;
     double drop = std::numeric_limits<double>::quiet_NaN();
@@ -2878,6 +2990,9 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
             unfinished.empty() && wss <= baseline ? drop : std::numeric_limits<double>::infinity();
         moved_together =
             moved(judged.from, judged.candidate, {judged.first.begin(), judged.first.end()});
+        if (std::isfinite(*together_drop))
+            together_gains = expected_gains(judged.from, judged.candidate, judged.first,
+                                            covariance_of(judged.fitted, path_of, owner_of));
     }
     // A fit of Pawley intensities can end a little above its start. It has risen only when it ends
     // more than 2 % above the lowest sum kept so far, so that small rises do not add up.
@@ -2925,7 +3040,7 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
     if (telling && judged.first.size() == 1 && drop > kTold &&
         gave_value(judged.candidate, judged.first.front()))
         varied.erase(judged.first.front());
-    if (last_refit)
+    if (telling || last_refit)
         for (const auto& path : told) varied.erase(path);
     if (const auto weak = undetermined(judged.candidate, covariance.pairs, varied); !weak.empty()) return "check_failed:" + weak;
     // The comparison has no drop of its own for a strong pair, as a stage has.
@@ -4043,6 +4158,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (weak.size() > 2) {
             together_drop.reset();
             moved_together.clear();
+            together_gains.reset();
             const auto together = co_await final_attempt("reintroduction", weak);
             undone = together.status != "accepted" && !together.fits.empty();
             if (!undone && together.status == "accepted") weak.clear();
@@ -4052,24 +4168,54 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 weak, [&](const auto& path) { return moved_together.contains(path); });
         }
         std::string why;
-        for (const auto& path : weak) {
+        std::vector<std::string> kept;
+        while (!weak.empty()) {
             if (left <= kTold || cancelled()) break;
+            // The one that may gain most comes next; when that is too little, no other is worth
+            // it.
+            auto best = weak.begin();
+            if (together_gains) {
+                double most = -1.0;
+                for (auto at = weak.begin(); at != weak.end(); ++at)
+                    if (const double gain = together_gains->more(*at, kept); gain > most) {
+                        most = gain;
+                        best = at;
+                    }
+                if (most < kWorthTrying) break;
+            }
+            const auto path = *best;
+            weak.erase(best);
             const auto alone = co_await final_attempt("reintroduction", {path});
             if (!alone.fits.empty()) undone = alone.status != "accepted";
             if (alone.status == "accepted") {
                 left -= drop;
                 told.insert(path);
+                kept.push_back(path);
+                // A kept term was held in its place: the fit of all says nothing of that.
+                if (!alone.retry_removed.empty()) together_gains.reset();
             }
             why = alone.reason;
             if (!unfinished_reason(why).empty()) break;
         }
         telling = false;
+        together_gains.reset();
         // The last fit was undone: the kept parameters are fitted once more, as after a one fit.
         if (undone && unfinished_reason(why).empty() && !cancelled()) {
-            refit_left.clear();
-            last_refit = true;
-            co_await final_attempt("refit", std::vector<std::string>());
-            last_refit = false;
+            // With free Pawley intensities a fit repeated from its own end rises a little, so it
+            // could only be undone too: nothing else is left to try.
+            if (accepted_result && accepted_result->intensity_columns > 0) {
+                FitSequenceStageOutcome same;
+                same.name = "refit";
+                same.status = "skipped";
+                same.reason = "same_selection";
+                same.chi_square_before = prior_chi_square();
+                report.stages.push_back(std::move(same));
+            } else {
+                refit_left.clear();
+                last_refit = true;
+                co_await final_attempt("refit", std::vector<std::string>());
+                last_refit = false;
+            }
         }
         co_return true;
     };
