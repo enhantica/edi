@@ -2925,7 +2925,7 @@ issue = "531"
 nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_explicit_new_project_never_reuses_current_and_preserves_original_choices_inputs_and_task[saved-off]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
+reason = "The open project is saved and closed as decided, but the assistant's answer does not name the closed project."
 expires = 2027-01-15
 issue = "531"
 
@@ -2933,7 +2933,7 @@ issue = "531"
 nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_explicit_new_project_never_reuses_current_and_preserves_original_choices_inputs_and_task[saved-on]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
+reason = "The open project is saved and closed as decided, but the assistant's answer does not name the closed project."
 expires = 2027-01-15
 issue = "531"
 
