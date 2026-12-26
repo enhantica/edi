@@ -94,3 +94,24 @@ def tour_walks(lessons):
         f'each_step_scrolls_only_to_the_nearest_visible_edge:{page}'
         for page in ('project', 'structure', 'experiment', 'analysis')
     ]
+
+
+# The seconds a row of the native navigation test gets; the named rows were measured to need more
+# than 45 s, or nearly so, on a machine that does other work too.
+TIME = {
+    'timeout': 45,
+    'limits': {
+        'TutorialNavigation::test_' + row: 120
+        for row in (
+            'each_step_scrolls_only_to_the_nearest_visible_edge:analysis',
+            *(
+                f'every_tour_step_restores_context:interface-{part}'
+                for part in (9, *range(12, 20))
+            ),
+            *(
+                f'every_tour_step_restores_context:tour-sidebar-{part}'
+                for part in (4, 7, 8, 10, 11, 14)
+            ),
+        )
+    },
+}

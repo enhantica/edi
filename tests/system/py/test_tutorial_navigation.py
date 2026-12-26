@@ -225,7 +225,7 @@ def actor_for_cases(request, tmp_path_factory, cases):
         collection = local_collection(folder / 'collection')
         env['EDI_ONLINE_SOURCES'] = 'easydiffraction=' + collection.as_uri()
     with environment(env):
-        actor = NativeActor(folder, 'tst_tutorial_navigation.qml', selected, timeout=45)
+        actor = NativeActor(folder, 'tst_tutorial_navigation.qml', selected, **step_windows.TIME)
     try:
         yield actor
     finally:
