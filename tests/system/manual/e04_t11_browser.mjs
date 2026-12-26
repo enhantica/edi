@@ -1041,16 +1041,12 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
         functionDeclaration:'function() { this.click(); }',userGesture:true});
       await frame(); await settleRenderedPage();
     };
-    const beginPicker = async (regex, menu, action, {menuLabel = /^Load\b/, discardChanges = false} = {}) => {
+    const beginPicker = async (regex, menu, action, {menuLabel = /^Load\b/} = {}) => {
       lastEvents.delete('Page.fileChooserOpened');
       const opened=event('Page.fileChooserOpened');
       if (/Open project folder/.test(regex.source)) {
         await click(/^Load project$/, 'button', 'project.load');
         await click(regex, 'menuitem', 'project.load.folder');
-        if (discardChanges) {
-          await discardUnsavedChanges();
-          await requireUnsavedChangesClosed();
-        }
       } else {
         if (menu) await click(menuLabel, 'button', menu);
         await click(regex, menu ? 'menuitem' : 'button', action);
@@ -1082,10 +1078,22 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
           group.x+group.width<=1280 && group.y+group.height<=768;})()`,
         'The selected Project page must finish moving into the real viewport before input');
     };
-    const openFolder = async (name, options) => {
+    const openFolder = async (name, {discardChanges = false} = {}) => {
       await projectPage();
-      const input=await beginPicker(/^Open project folder(?:…|\.\.\.)?$/, undefined, undefined, options);
+      const openName = async () =>
+        (await waitControlGeometry(evaluate, frame, 'project.name', {enabled:false})).text;
+      const before = discardChanges ? await openName() : null;
+      const input=await beginPicker(/^Open project folder(?:…|\.\.\.)?$/);
       await send('DOM.setFileInputFiles',{...input,files:[join(inputs,name)]});
+      // The browser picks the folder on the click; the question about unsaved changes follows.
+      if (discardChanges) {
+        await waitControlGeometry(evaluate, frame, 'unsavedChanges.title', {enabled:false});
+        await settleRenderedPage();
+        assert.equal(await openName(), before,
+          'The project with unsaved changes must stay open until the question about them is answered');
+        await discardUnsavedChanges();
+        await requireUnsavedChangesClosed();
+      }
       await waitName(name);
       await waitForOpenedAnalysis();
       await settleRenderedPage();
