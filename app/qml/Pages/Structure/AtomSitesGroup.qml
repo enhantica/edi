@@ -18,11 +18,73 @@ Column {
 
     property StructureViewModel structure: null
     readonly property AtomSiteListModel sites: structure ? structure.atomSites : null
+    AtomTypeDialog {
+        id: typeDialog
+        parent: Overlay.overlay
+        structure: group.structure
+        onChosen: (siteRow, key) => {
+            if (!group.sites.setText(siteRow, "typeSymbol", key))
+                Session.reportRefusal(Session.project.lastError);
+        }
+    }
     readonly property bool hasModeRows: structure !== null && structure.modeBased
     readonly property bool positionsFromModes: structure !== null && structure.modeFamilies.indexOf("displ") >= 0
     readonly property bool occupanciesFromModes: structure !== null && structure.modeFamilies.indexOf("occ") >= 0
 
     spacing: AppSizes.groupContentSpacing
+
+    // A type with its icon and the arrow right after it, as every selector in a table; no arrow where it is only shown.
+    component TypeLine: Row {
+        id: typeLine
+        property string type: ""
+        property string icon: ""
+        property string iconName: ""
+        property string arrowName: ""
+        property bool arrowShown: true
+        property bool hovered: false
+        readonly property real fittedWidth: implicitWidth
+        spacing: EaStyle.Sizes.fontPixelSize * 0.5
+        IconLine {
+            objectName: typeLine.iconName
+            segments: [
+                {
+                    "icon": typeLine.icon,
+                    "color": AppColors.element(typeLine.type)
+                },
+                {
+                    "text": typeLine.type
+                }
+            ]
+        }
+        EaElements.Label {
+            readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+            objectName: typeLine.arrowName
+            anchors.verticalCenter: parent.verticalCenter
+            visible: typeLine.arrowShown
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+            color: typeLine.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
+            text: resolvedIcon.text
+        }
+    }
+    FontMetrics {
+        id: typeMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+    }
+    TypeLine {
+        id: widestType
+        visible: false
+        icon: ParameterNames.categoryIcon("atom_site", "")
+        type: {
+            const types = group.structure ? group.structure.atomTypes.slice() : [];
+            // A typed type the list does not hold is shown too.
+            for (let row = 0; group.sites && table.modelRevision >= 0 && row < table.count; ++row)
+                types.push(group.sites.text(row, "typeSymbol"));
+            return types.reduce((widest, type) => typeMetrics.advanceWidth(type) > typeMetrics.advanceWidth(widest) ? type : widest, "");
+        }
+    }
 
     DataTable {
         id: table
@@ -30,11 +92,13 @@ Column {
         defaultInfoText: qsTr("No atom sites yet")
         sourceModel: group.sites
 
-        // The type's combo box as wide as its widest type, its icon and arrow (the owner, 2026-10-27).
-        // Widths from column types, not rows (ADR-0103 rule 4): the label and type are short texts, the
+        // The type's column as wide as the widest type the structure can take, with its icon and arrow (the owner,
+        // 2026-10-27), so choosing another type never moves a column.
+        // Widths from column types, not rows (ADR-0103 rule 4): the label is a short text, the
         // coordinates, occupancy and B numbers.
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-        columnKinds: ["index", "name", "short", "value", "value", "value", "short", "value", "control"]
+        readonly property real typeWidth: Math.ceil(widestType.implicitWidth + 2 * AppSizes.tableCellMargin)
+        columnKinds: ["index", "name", typeWidth, "value", "value", "value", "short", "value", "control"]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -107,97 +171,57 @@ Column {
             // is shown as it is. A typed type the list does not hold but the structure computes with (13C with
             // X-rays) is taken with Enter, as the Text tab takes it (the owner, 2026-11-25). Each entry carries its
             // element-coloured atom icon.
-            ComboCell {
-                SearchableComboBox {
-                    id: typeBox
-                    horizontalAlignment: Text.AlignLeft
-                    objectName: `atomSite.typeSymbol.${row.index}`
-                    // Set by the modes: shown, not chosen here.
-                    readOnly: group.hasModeRows
-                    inTable: true
+            // The type opens the Atom type dialog (edi ADR-0151): the element on the periodic table and the isotope or ion
+            // the linked experiments' tables hold, in place of the type list (the owner, 2026-12-20).
+            Item {
+                id: typeCell
+                height: parent ? parent.height : 0
+                TypeLine {
+                    x: AppSizes.tableCellMargin
                     anchors.verticalCenter: parent.verticalCenter
-                    searchThreshold: 0
-                    noMatchText: qsTr("No type matches")
-                    readonly property var types: group.structure ? group.structure.atomTypes : ApplicationInfo.elementSymbols
-                    model: types
-                    typedEntry: group.structure ? group.structure.typedAtomType(searchText, types) : ""
-                    onTypedAccepted: text => group.sites.setText(row.index, "typeSymbol", text)
-                    currentIndex: types.indexOf(row.typeSymbol)
-                    displayText: row.typeSymbol
-                    popup.width: Math.max(width, EaStyle.Sizes.fontPixelSize * 8)
-                    // The site's atom icon in its element's colour just before the type, as the Analysis page's parameter
-                    // names carry it (the owner, 2026-10-03 and 2026-10-06).
-                    contentItem: Item {
-                        implicitWidth: typeLine.implicitWidth
-                        clip: true
-
-                        IconLine {
-                            id: typeLine
-                            objectName: `atomSite.icon.${row.index}`
-                            // The box's own text colour: editable, or read only under modes.
-                            textColor: typeBox.foregroundColor
-                            anchors.verticalCenter: parent.verticalCenter
-                            segments: [
-                                {
-                                    "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
-                                    "color": AppColors.element(row.typeSymbol)
-                                },
-                                {
-                                    "text": row.typeSymbol
-                                }
-                            ]
-                        }
+                    type: row.typeSymbol
+                    icon: row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : ""
+                    iconName: `atomSite.icon.${row.index}`
+                    arrowName: `atomSite.typeArrow.${row.index}`
+                    arrowShown: typeMouse.enabled
+                    hovered: typeMouse.containsMouse
+                }
+                MouseArea {
+                    id: typeMouse
+                    objectName: `atomSite.typeSymbol.${row.index}`
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: !group.hasModeRows
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: {
+                        row.activated();
+                        typeDialog.openFor(row.index, row.typeSymbol);
                     }
-                    delegate: EaElements.MenuItem {
-                        id: typeEntry
-
-                        required property int index
-                        required property string modelData
-                        readonly property bool matching: typeBox.matches(modelData)
-
-                        objectName: `atomSite.typeSymbol.${row.index}.entry.${index}`
-                        width: typeEntry.parent !== null ? typeEntry.parent.width : 0
-                        height: matching ? EaStyle.Sizes.comboBoxHeight : 0
-                        opacity: matching ? 1 : 0
-                        highlighted: typeBox.highlightedIndex === index
-                        hoverEnabled: typeBox.hoverEnabled
-                        text: modelData
-                        contentItem: IconLine {
-                            segments: [
-                                {
-                                    "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
-                                    "color": AppColors.element(typeEntry.modelData)
-                                },
-                                {
-                                    "text": typeEntry.modelData
-                                }
-                            ]
-                        }
-                    }
-                    onActivated: index => ApplicationInfo.scientificSelectorChanged(index, 0, () => {
-                            currentIndex = Qt.binding(() => typeBox.types.indexOf(row.typeSymbol));
-                        })
+                }
+                EaElements.ToolTip {
+                    text: qsTr("Choose the atom type")
+                    requested: typeMouse.containsMouse && typeMouse.enabled
                 }
             }
             ParameterCell {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.fractX.${row.index}`
                 item: row.fractX
-                enabled: refinable && !group.positionsFromModes
+                active: !group.positionsFromModes
                 muteDisabledValue: group.positionsFromModes
             }
             ParameterCell {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.fractY.${row.index}`
                 item: row.fractY
-                enabled: refinable && !group.positionsFromModes
+                active: !group.positionsFromModes
                 muteDisabledValue: group.positionsFromModes
             }
             ParameterCell {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.fractZ.${row.index}`
                 item: row.fractZ
-                enabled: refinable && !group.positionsFromModes
+                active: !group.positionsFromModes
                 muteDisabledValue: group.positionsFromModes
             }
             // The Wyckoff position, chosen among the space group's: its multiplicity, letter and coordinates
@@ -240,7 +264,7 @@ Column {
                 columnAlignment: Text.AlignHCenter
                 objectName: `atomSite.occupancy.${row.index}`
                 item: row.occupancy
-                enabled: refinable && !group.occupanciesFromModes
+                active: !group.occupanciesFromModes
                 muteDisabledValue: group.occupanciesFromModes
             }
             EaComponents.ListViewButton {
@@ -250,7 +274,7 @@ Column {
                 fontIcon: "ed:fit-skipped-or-superseded"
                 background: Item {}
                 ToolTip.text: qsTr("Remove this atom site")
-                onClicked: group.sites.remove(row.index)
+                onClicked: Session.reportRefusal(group.sites.remove(row.index))
             }
         }
     }
@@ -276,7 +300,7 @@ Column {
             objectName: "atomSites.append"
             fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Append new atom site") : qsTr("Append")
-            onClicked: group.sites.append()
+            onClicked: Session.reportRefusal(group.sites.append())
         }
         EaElements.SideBarButton {
             objectName: "atomSites.duplicate"
@@ -284,7 +308,7 @@ Column {
             fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected atom site") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add an atom site first")
-            onClicked: group.sites.duplicate(Math.max(table.currentIndex, 0))
+            onClicked: Session.reportRefusal(group.sites.duplicate(table.chosenRow))
         }
     }
 }

@@ -1,8 +1,4 @@
-"""Seq42: a stale paired pin skipped every edi job in run 36848684856.
-
-Owner record 62fe8986b separates pin observation from required currency. Real
-local Git histories distinguish ancestry, retained object presence and equal trees.
-"""
+"""The pinned commit feeds builds and independent crysta qualification."""
 
 from __future__ import annotations
 
@@ -19,10 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def pin_text(sha):
-    return ''.join(
-        f'[target.{platform}.activation.env]\nCRYSTA_SDK_TAG = "build-{sha}"\n'
-        for platform in ('linux-64', 'osx-arm64')
-    )
+    return f'[activation.env]\nCRYSTA_COMMIT = "{sha}"\n'
 
 
 def currency_world(tmp_path, shape):
@@ -110,46 +103,47 @@ def test_public_currency_boundary_and_pin_reader_have_distinct_obligations(tmp_p
     assert observed.returncode == 0 and observed.stdout.strip() == pin, (
         ' seq42 changes must emit the committed pin even when freshness is red'
     )
-    assert observed.stderr.count('crysta: pinned SDK build-' + pin) == 1, (
-        ' seq42 changes keeps one effective-pin provenance observation'
-    )
     assert (tmp_path / 'outputs').read_text() == 'sha=' + pin + '\n', (
         ' seq42 the downstream build handoff carries exactly the selected pin'
     )
-    result = build.run('crysta-source.sh', '--currency')
-    green = shape in {
-        'paired-current',
-        'paired-stale',
-        'unpaired-unlanded',
-        'unpaired-ancestor',
-        'unpaired-main-pin',
-        'unpaired-squashed',
-    }
-    assert (result.returncode == 0) == green, (
-        f' final-green-only {shape}: intermediate rows report stale pins; '
-        'unread transport refuses: ' + result.stderr
+    (build.edi / 'pixi.toml').write_text(
+        f'[target.linux-64.activation.env]\nCRYSTA_SDK_TAG = "build-{pin}"\n'
+    )
+    refused = build.run('crysta-source.sh')
+    assert refused.returncode != 0 and not refused.stdout, (
+        'Retired platform tags alone cannot select a build or qualification commit'
+    )
+    assert (tmp_path / 'outputs').read_text() == 'sha=' + pin + '\n', (
+        'A refused selection must not publish a second output'
     )
 
 
 def test_workflow_keeps_currency_required_without_blocking_build_selection():
-    jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
-    currency = [job for job in jobs.values() if job.get('name') == 'pin currency']
-    assert len(currency) == 1, ' seq42 currency owns one named required job'
-    currency_id = next(key for key, job in jobs.items() if job is currency[0])
-    runs = [step['run'] for step in currency[0]['steps'] if 'run' in step]
-    assert any('crysta-source.sh --currency' in run for run in runs), (
-        ' seq42 the required job must execute the real currency boundary'
+    workflows = ROOT / '.github/workflows'
+    jobs = yaml.safe_load((workflows / 'ci.yml').read_text())['jobs']
+    pin_jobs = yaml.safe_load((workflows / 'crysta-pin.yml').read_text())['jobs']
+    pin = pin_jobs['pin']
+    select = next(step for step in pin['steps'] if step.get('id') == 'commit')
+    assert 'tools/ci/crysta_sdk.py pins pixi.toml' in select['run'], (
+        'Qualification defaults to the same committed pin as the build'
     )
-    assert not currency[0].get('if'), ' seq42 currency is unconditional on every CI event'
-    for job in jobs.values():
-        needs = job.get('needs', [])
-        assert currency_id not in (needs.split() if isinstance(needs, str) else needs), (
-            ' seq42 stale currency cannot skip another job through its dependencies'
-        )
+    for job in ('crysta-sdk', 'crysta'):
+        assert pin_jobs[job]['needs'] == 'pin' and pin_jobs[job]['with']['crysta-sha'] == (
+            '${{ needs.pin.outputs.sha }}'
+        ), 'Both qualification producers use the selected commit'
+    qualification = pin_jobs['qualification']
+    assert set(qualification['needs']) == {'pin', 'crysta-sdk', 'crysta'}, (
+        'Qualification waits for both the SDK and the suite for the selected commit'
+    )
+    assert any(
+        'tools/ci/qualification.py --commit "$SHA"' in step.get('run', '')
+        for step in qualification['steps']
+    ), 'Qualification proves outcomes at the selected commit'
     changes = jobs['changes']
-    assert not any('--currency' in step.get('run', '') for step in changes['steps']), (
-        ' seq42 changes observes its pin without imposing the freshness gate'
-    )
+    assert any(
+        step.get('id') == 'crysta-source' and 'crysta-source.sh' in step.get('run', '')
+        for step in changes['steps']
+    ), 'The build independently reads the committed pin'
     assert changes['outputs']['crysta_sha'] == '${{ steps.crysta-source.outputs.sha }}', (
-        ' seq42 downstream jobs must receive the pin reader output'
+        'Downstream build jobs receive the independent pin reader output'
     )

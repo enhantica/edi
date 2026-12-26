@@ -330,9 +330,10 @@ TEST_CASE("E09-T55 constant-wavelength project writer preserves typed axes and o
                   "constant-wavelength project writer preserves typed axes and observations");
     REQUIRE_MESSAGE(restored.experiment().peak.broad_gauss_u.has_value(),
                     "the CW writer must retain Caglioti U");
-    CHECK_MESSAGE(
-        restored.experiment().peak.broad_gauss_u->uncertainty == doctest::Approx(1.0e-40),
-        "the CW writer must retain an independently specified nonzero uncertainty");
+    const auto& caglioti_u = restored.experiment().peak.broad_gauss_u->uncertainty.get();
+    REQUIRE_MESSAGE(caglioti_u.is_known(), "The saved free Caglioti U has a numerical uncertainty");
+    CHECK_MESSAGE(caglioti_u.value() == doctest::Approx(1.0e-40),
+                  "the CW writer must retain an independently specified nonzero uncertainty");
     CHECK_MESSAGE(restored.experiment().peak.broad_gauss_u->free,
                   "the CW writer must retain an independently specified free flag");
 }
@@ -601,7 +602,9 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
     };
     const std::vector<std::pair<std::string, std::string>> refusals{
         {replace_one("_edi.schema_version 2", "_edi.schema_version 999"),
-         "unsupported _edi.schema_version '999'"},
+         "the file is from a newer version of edi (_edi.schema_version 999)"},
+        {replace_one("_edi.schema_version 2", "_edi.schema_version 0"),
+         "unsupported _edi.schema_version '0'"},
         {replace_one("_edi.schema_version 2", "_edi.schema_version 1"),
          "_peak.broad_gauss_u is not a name in experiment schema 1"},
         {replace_one("_peak.broad_gauss_u", "_instrument_profile.not_a_real_tag"), "unknown tag"},
@@ -611,7 +614,6 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
         {replace_one("_background.type line-segment", "_background.type mystery"),
          "unknown _background.type"},
         {replace_one("_data.intensity_meas_su", "_data.unmodelled_su"), "missing required column"},
-        {replace_one("18.25 1 0 1", "18.25 1 0 0"), "non-positive"},
         {replace_one("_experiment_type.sample_form powder", "_experiment_type.sample_form liquid"),
          "not a known token"},
         {replace_one("_experiment_type.radiation_probe neutron",
@@ -625,6 +627,15 @@ TEST_CASE("E09-T55 experiment schema mutations fail at their declared boundary")
         check_io_error([&] { static_cast<void>(edi::experiment_from_edi_text(source)); }, fragment,
                        "a malformed experiment schema must fail at its declared boundary");
     }
+
+    const auto padded = edi::experiment_from_edi_text(replace_one("18.25 1 0 1", "18.25 1 0 0"));
+    REQUIRE_MESSAGE(padded.data.has_value(), "the mixed uncertainty column contains observations");
+    CHECK_MESSAGE((padded.data->intensity_meas_su == std::vector<double>{0, 1, 1, 1, 1, 1}),
+                  "a supplied zero beside positive uncertainties remains on its original row");
+    const auto negative = edi::experiment_from_edi_text(replace_one("18.25 1 0 1", "18.25 1 9 -1"));
+    REQUIRE_MESSAGE(negative.data.has_value(), "the column with a negative uncertainty contains observations");
+    CHECK_MESSAGE((negative.data->intensity_meas_su == std::vector<double>{3, 1, 1, 1, 1, 1}),
+                  "a negative uncertainty becomes the square root of the intensity, its point kept (ADR-0126)");
 
     std::string ambiguous = valid;
     const std::size_t data_loop = ambiguous.find("loop_\n_data.two_theta");
@@ -782,15 +793,51 @@ TEST_CASE("E09-T55 structure schema handles optional identity and ADP branches")
         CHECK_MESSAGE(components[i]->value == doctest::Approx(isotropic[i]),
                       "the native Uani fallback must preserve the full isotropic tensor");
         if (i >= 3) {
-            CHECK_MESSAGE(!components[i]->uncertainty.has_value(),
+            CHECK_MESSAGE(components[i]->uncertainty.get().is_none(),
                           "exact zero tensor components must carry no standard uncertainty");
         } else {
-            CHECK_MESSAGE(components[i]->uncertainty.value_or(0.0) == 0.0,
+            CHECK_MESSAGE(components[i]->uncertainty.get().number().value_or(0.0) == 0.0,
                           "a bare isotropic input must not invent a nonzero tensor uncertainty");
         }
     }
     CHECK_MESSAGE(uani.atom_sites.front()->adp_iso.value == doctest::Approx(0.90),
                   "the native Uani fallback must preserve the declared isotropic equivalent");
+}
+
+TEST_CASE("structure text refuses a bad cutoff, bond rule, method, tensor row and scattering length") {
+    const std::string valid =
+        read_text(repo_root() / "tests/fixtures/c11_t4_cw_selection/structure.edi");
+    const std::string anchor = "_space_group.coord_system_code 1";
+    REQUIRE_MESSAGE(valid.find(anchor) != std::string::npos, "the fixture must keep its setting line");
+    // The messages are pins of today's wording. A single item goes after the setting line; a loop goes at
+    // the end of the text.
+    const auto with_item = [&](const std::string& item) {
+        std::string changed = valid;
+        changed.insert(changed.find(anchor) + anchor.size(), "\n" + item);
+        return changed;
+    };
+    const auto with_loop = [&](const std::string& loop) { return valid + "\n" + loop; };
+    const auto refused = [](const std::string& text, const std::string& fragment, const char* requirement) {
+        check_io_error([&] { static_cast<void>(edi::structure_from_edi_text(text)); }, fragment, requirement);
+    };
+    refused(with_item("_geom.bond_distance_inc -0.1"), "_geom.bond_distance_inc '-0.1' must be finite and >= 0",
+            "a negative bond margin must be refused");
+    refused(with_loop("loop_\n_geom_bond_rule.element_1\n_geom_bond_rule.element_2\n_geom_bond_rule.min_distance\n"
+                      "_geom_bond_rule.max_distance\n_geom_bond_rule.enabled\nCa F 1.0 3.0 maybe\n"),
+            "_geom_bond_rule.enabled is 'maybe', expected true or false",
+            "a bond rule must say true or false");
+    refused(with_item("_structure.calc_method nonsense"), "_structure.calc_method 'nonsense'",
+            "an unknown calculation method must be refused");
+    const std::string tensor_columns =
+        "loop_\n_atom_site_aniso.id\n_atom_site_aniso.adp_11\n_atom_site_aniso.adp_22\n_atom_site_aniso.adp_33\n"
+        "_atom_site_aniso.adp_12\n_atom_site_aniso.adp_13\n_atom_site_aniso.adp_23\n";
+    refused(with_loop(tensor_columns + "Zz 0.01 0.01 0.01 0 0 0\n"), "_atom_site_aniso row 'Zz' names no atom site",
+            "a tensor row must name a site of the structure");
+    refused(with_loop(tensor_columns + "Ca 0.01 0.01 0.01 0 0 0\n"),
+            "site 'Ca' has an _atom_site_aniso row but the isotropic type 'Biso'",
+            "a tensor row of an isotropic site must be refused");
+    refused(with_loop("loop_\n_scattering_length.type_symbol\n_scattering_length.length_fm\nCa long\n"),
+            "invalid number 'long'", "a scattering length must be a number");
 }
 
 TEST_CASE("E09-T55 background and measured loops reject partial plausible shapes") {
@@ -827,6 +874,129 @@ TEST_CASE("E09-T55 background and measured loops reject partial plausible shapes
                    "measured columns split across loops must fail closed");
 }
 
+TEST_CASE("experiment files with contradicting profile or background items name the item") {
+    const std::filesystem::path cases = repo_root() / "tests/fixtures/c11_t4_cw_selection/cases";
+    const std::string cwl = read_text(cases / "cwl_valid.edi");
+    const std::string tof = read_text(cases / "tof_valid.edi");
+    const auto replacing = [](std::string text, const std::string& before,
+                              const std::string& after) {
+        const std::size_t offset = text.find(before);
+        if (offset == std::string::npos) {
+            throw std::runtime_error("the fixture does not hold: " + before);
+        }
+        return text.replace(offset, before.size(), after);
+    };
+    // Which files are refused follows from the format: a profile carries only its own parameters,
+    // and a background has one type and only that type's items. The codes and texts pin today's
+    // wording.
+    const auto refuses = [](const std::string& source, const std::string& code,
+                            const std::string& fragment) {
+        CAPTURE(fragment);
+        bool raised = false;
+        try {
+            static_cast<void>(edi::experiment_from_edi_text(source));
+        } catch (const edi::ValidationError& error) {
+            raised = true;
+            const std::string message = error.what();
+            CAPTURE(message);
+            REQUIRE_MESSAGE(error.diagnostics().size() == 1, "one refusal carries one diagnostic");
+            CHECK_MESSAGE(error.diagnostics()[0].code == code, "the refusal keeps its code");
+            CHECK_MESSAGE(message.find(fragment) != std::string::npos,
+                          "the refusal names the item and what it contradicts");
+        }
+        CHECK_MESSAGE(raised, "a contradicting experiment file must be refused");
+    };
+
+    refuses(cwl + "loop_\n_instrument_profile.broad_lorentz_z\n0\n",
+            "edi.schema.peak-item-in-loop",
+            "_instrument_profile.broad_lorentz_z is a scalar item, not a loop column");
+    const std::string mixing = cwl + "_peak_profile.mixing_eta_0 0.5\n";
+    const std::string foreign_mixing =
+        "tag _peak_profile.mixing_eta_0 is not a parameter of _peak_profile.function "
+        "'cwl_tch_pseudo_voigt'";
+    refuses(mixing, "edi.domain.tag-of-other-profile", foreign_mixing);
+    // Two faults in one file: the widths are checked before the foreign items, the wavelength
+    // after them.
+    refuses(replacing(mixing, "_peak.broad_gauss_u 0.143431\n", ""),
+            "edi.schema.missing-family-tag", "requires _instrument_profile.broad_gauss_u");
+    refuses(replacing(mixing, "_instrument.setup_wavelength 1.623899\n", ""),
+            "edi.domain.tag-of-other-profile", foreign_mixing);
+
+    // Ikeda-Carpenter carries kappa where the back-to-back exponentials carry beta_1.
+    const std::string kappa = "_instrument_profile.storage_kappa 3\n";
+    refuses(tof + kappa, "edi.domain.tag-of-other-profile",
+            "tag _instrument_profile.storage_kappa is not a parameter of _peak_profile.function "
+            "'tof_jorgensen'");
+    const std::string ikeda =
+        replacing(tof, "_peak.type tof-jorgensen\n", "_peak.type tof_ikeda_carpenter\n");
+    refuses(ikeda + kappa, "edi.schema.missing-family-tag",
+            "'tof_ikeda_carpenter' requires _instrument_profile.broad_lorentz_gamma_0");
+    const std::string ikeda_lorentz = ikeda +
+                                      "_peak.broad_lorentz_gamma_0 1\n"
+                                      "_peak.broad_lorentz_gamma_1 0\n"
+                                      "_peak.broad_lorentz_gamma_2 0\n";
+    refuses(ikeda_lorentz + kappa, "edi.domain.tag-of-other-profile",
+            "tag _instrument_profile.decay_beta_1 is not a parameter of _peak_profile.function "
+            "'tof_ikeda_carpenter'");
+    refuses(replacing(ikeda_lorentz, "_peak.decay_beta_1 0.0099\n", ""),
+            "edi.schema.missing-family-tag",
+            "'tof_ikeda_carpenter' requires _instrument_profile.storage_kappa");
+
+    const std::size_t begin = cwl.find("_background.type line-segment");
+    const std::size_t end = cwl.find("loop_\n_data.two_theta");
+    REQUIRE_MESSAGE((begin != std::string::npos && end != std::string::npos && begin < end),
+                    "the fixture must hold its background before its measured data");
+    const auto with_background = [&](const std::string& background) {
+        return cwl.substr(0, begin) + background + cwl.substr(end);
+    };
+    const std::string terms =
+        "loop_\n_background.id\n_background.order\n_background.coef\n1 0 5\n";
+    refuses(cwl + "_background.type line-segment\n", "edi.schema.background-declared-twice",
+            "_background.type is declared 2 times");
+    refuses(cwl + "loop_\n_background.origin\n50\n", "edi.schema.background-scalar-in-loop",
+            "_background.origin is a scalar item, not a loop column");
+    refuses(with_background("_background.type line-segment\nloop_\n_background.position\n10\n"
+                            "loop_\n_background.intensity\n169\n"),
+            "edi.schema.background-loop-twice",
+            "the background points are declared in more than one loop");
+    refuses(with_background("_background.type polynomial\n_background.origin 50\n"
+                            "loop_\n_background.order\n0\nloop_\n_background.coef\n5\n"),
+            "edi.schema.background-loop-twice",
+            "the background terms are declared in more than one loop");
+    refuses(with_background("_background.origin 50\n"), "edi.schema.missing-background-selector",
+            "background fields require an explicit _background.type selector");
+    refuses(with_background("_background.type line-segment\n" + terms),
+            "edi.domain.background-fields-of-other-type",
+            "line-segment background cannot contain polynomial or Chebyshev fields");
+    refuses(cwl + "_background.x_min 10\n", "edi.domain.background-fields-of-other-type",
+            "line-segment background cannot contain polynomial or Chebyshev fields");
+    refuses(with_background("_background.type chebyshev\n_background.order 0\n"
+                            "_background.coef 5\n"),
+            "edi.schema.background-not-a-loop", "chebyshev background must be a loop");
+    refuses(with_background("_background.type polynomial\n_background.origin 50\n"
+                            "loop_\n_background.order\n0\n"),
+            "edi.schema.background-loop-incomplete",
+            "polynomial background requires a loop declaring both");
+    refuses(with_background("_background.type polynomial\n_background.x_min 10\n" + terms),
+            "edi.domain.background-fields-of-other-type",
+            "polynomial background cannot declare the Chebyshev domain");
+    refuses(with_background("_background.type chebyshev\n_background.origin 50\n" + terms),
+            "edi.domain.background-fields-of-other-type",
+            "chebyshev background cannot declare the polynomial _background.origin");
+    // Only an automatic estimate may leave these constants out (ADR-0040).
+    refuses(with_background("_background.type polynomial\n" + terms),
+            "edi.schema.missing-background-constant",
+            "polynomial background requires _background.origin");
+    refuses(with_background("_background.type chebyshev\n_background.x_min 10\n" + terms),
+            "edi.schema.missing-background-constant",
+            "chebyshev background requires _background.x_max");
+
+    const edi::BraggPdExperiment without_points =
+        edi::experiment_from_edi_text(with_background("_background.type line-segment\n"));
+    CHECK_MESSAGE(without_points.background.empty(),
+                  "a line-segment background without a loop is a background without points");
+}
+
 TEST_CASE("E09-T55 TOF writer covers absorption") {
     const std::filesystem::path fixtures = repo_root() / "tests/fixtures/c11_t4_cw_selection";
     edi::Project project = populated_project(
@@ -844,7 +1014,7 @@ TEST_CASE("E09-T55 TOF writer covers absorption") {
                     "the TOF writer must retain present ABSCOR1");
     CHECK_MESSAGE(restored.experiment().absorption.abscor1->value == doctest::Approx(0.2),
                   "the TOF writer must retain the independently specified ABSCOR1 value");
-    CHECK_MESSAGE(restored.experiment().absorption.abscor1->uncertainty.value_or(-1.0) ==
+    CHECK_MESSAGE(restored.experiment().absorption.abscor1->uncertainty.get().number() ==
                       doctest::Approx(0.01),
                   "the TOF writer must retain the active coefficient's uncertainty");
     CHECK_MESSAGE(restored.experiment().absorption.abscor1->free,

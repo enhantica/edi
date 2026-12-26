@@ -81,7 +81,15 @@ QJsonObject heldGuard(const QString& source, const QStringList& spec) {
     const bool preserved = original && session.project() == original;
     bool saved = false, reopened = false;
     if (preserved && action == "save") {
+        QSignalSpy finished(&session, &Session::deferredSaveSettled);
         saved = session.save();
+        if (!saved && session.saveGoesOn()) {
+            original->setAdjusting(false);
+            pumpUntil([&] { return !finished.isEmpty(); },
+                      "Save requested during the hold reaches its terminal outcome");
+            need(finished.size() == 1, "The held edit's Save completes once");
+            saved = finished.front().front().toBool();
+        }
         if (saved) {
             const auto written = edi::load_project(original->path().toStdString());
             reopened = !written.structures.empty() &&

@@ -89,9 +89,9 @@ def test_fullprof_fcj_table_saves_as_native(tmp_path, fullprof_cli, source, rati
 @pytest.mark.parametrize(
     ('column', 'correction', 'sample', 'index'),
     [
-        ('U', 'broad_gauss_u', 'broad_gauss_strain', 0),
-        ('X', 'broad_lorentz_x', 'broad_lorentz_strain', 3),
-        ('Y', 'broad_lorentz_y', 'broad_lorentz_size', 4),
+        ('U', 'broad_gauss_u', 'strain_gauss', 0),
+        ('X', 'broad_lorentz_x', 'strain_lorentz', 3),
+        ('Y', 'broad_lorentz_y', 'size_lorentz', 4),
     ],
 )
 @pytest.mark.parametrize('refine', ['correction', 'sample', 'both'])
@@ -107,12 +107,13 @@ def test_fullprof_table_shared_column_keeps_refinement(
     law.save_as(str(start))
     (bank,) = (start / 'experiments').glob('*.edi')
     text = bank.read_text(encoding='utf-8')
-    text = re.sub(rf'(?m)^_peak\.{sample} .*\n', '', text)
+    kind = sample.partition('_')[0]
     corr_code = '()' if refine in {'correction', 'both'} else ''
     sample_code = '()' if refine in {'sample', 'both'} else ''
     bank.write_text(
         f'{text}\n_peak_correction.{correction} 0.02{corr_code}\n'
-        f'_peak.{sample} 0.01{sample_code}\n',
+        f'loop_\n_microstructure.structure_id\n_microstructure.{kind}_model\n'
+        f'_microstructure.{sample}\nphase isotropic 0.01{sample_code}\n',
         encoding='utf-8',
     )
     output = tmp_path / 'fullprof'

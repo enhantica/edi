@@ -25,6 +25,7 @@
 #include "audio_capture.hpp"
 #include "speech_recogniser.hpp"
 #include "voice_input.hpp"
+#include "neutral_formats.hpp"
 
 namespace edi_app {
 namespace {
@@ -58,7 +59,7 @@ QStringList words(const QString& text) {
 // Test signals at a known level in dBFS: white noise from a fixed seed, digital silence.
 QList<float> noise(double seconds, double db) {
     QList<float> samples(static_cast<qsizetype>(std::lround(seconds * kRate)));
-    const double peak = std::pow(10.0, db / 20.0) * std::sqrt(3.0);  // uniform in [-peak, peak]
+    const double peak = std::pow(10.0, db / 20.0) * std::numbers::sqrt3;  // uniform in [-peak, peak]
     quint32 state = 12345U;
     for (auto& sample : samples) {
         state = state * 1664525U + 1013904223U;
@@ -198,6 +199,7 @@ class VoiceInputTests : public QObject {
 
 private slots:
     void initTestCase() {
+        edi_app::use_neutral_formats();
         if (!SpeechRecogniser::cpu_supported())
             QSKIP("This processor cannot run the speech engine; voice input is hidden here");
         QVERIFY2(QFileInfo(tinyModel()).isFile(),

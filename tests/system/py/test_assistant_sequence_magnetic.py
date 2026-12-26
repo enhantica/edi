@@ -18,9 +18,9 @@ LBCO = 'pd-neut-cwl_lbco-hrpt'
 MOMENTS = {
     'Co1.crystalaxis_x',
     'Co1.crystalaxis_y',
-    'Co1.crystalaxis_z',
     'Co2.crystalaxis_y',
 }
+CO1_MZ_PATH = 'structure.atom_site_moment[Co1].crystalaxis_z'
 J2 = 'Co.j2_coefficient'
 
 
@@ -53,9 +53,13 @@ def test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases(
 
 
 @pytest.fixture(scope='module')
-def cosio_dipole_report(tmp_path_factory):
-    project = load_case(tmp_path_factory.mktemp('cosio-dipole'), COSIO)
-    return project.fit_sequence()
+def cosio_reports(tmp_path_factory):
+    root = tmp_path_factory.mktemp('cosio')
+    dipole = load_case(root / 'dipole', COSIO).fit_sequence()
+    destination = root / 'j0'
+    shutil.copytree(CASES / COSIO / 'project', destination)
+    form_factor_j0(destination)
+    return {'dipole': dipole, 'j0': edi.Project.load(destination).fit_sequence()}
 
 
 @pytest.fixture
@@ -142,20 +146,23 @@ def cosio_fullprof_residual_bound(experiment, mask):
 
 
 def test_cosio_dipole_sequence_matches_the_free_background_and_fullprof_objective_bound(
-    cosio_dipole_report,
+    cosio_reports,
 ):
-    report = cosio_dipole_report
+    report = cosio_reports['dipole']
     project = CASES / COSIO / 'project'
     (experiment_path,) = (project / 'experiments').glob('*.edi')
     (structure_path,) = (project / 'structures').glob('*.edi')
     experiment = gemmi.cif.read_file(str(experiment_path)).sole_block()
     structure = gemmi.cif.read_file(str(structure_path)).sole_block()
-    paths = cosio_authored_directions(experiment, structure)
+    check_undetermined_cosio_mz(report)
+    paths = cosio_authored_directions(experiment, structure) - {CO1_MZ_PATH}
     actual = [row['path'] for row in report['parameters']]
-    assert report['status'] == 'completed' and report['n_free'] == len(actual) == len(paths), (
-        'The dipole fit must publish one direction for every authored independent free mark'
+    assert report['status'] == 'completed' and (
+        report['n_free'] == len(actual) == len(paths) and set(actual) == paths
+    ), (
+        'Each remaining authored direction must appear in the dipole result. '
+        f'Missing {sorted(paths - set(actual))}, extra {sorted(set(actual) - paths)}'
     )
-    assert set(actual) == paths, 'Every authored free path must appear in the final dipole result'
     (stage,) = [row for row in report['stages'] if row['name'] == 'background']
     background = marked_directions(experiment, 'experiment', 'background', identifier='id')
     assert (
@@ -183,13 +190,14 @@ def magnetic_values(report):
     }
 
 
-def test_cosio_dipole_sequence_fits_the_freed_moments_and_coefficient(cosio_dipole_report):
-    report = cosio_dipole_report
+def test_cosio_dipole_sequence_fits_the_freed_moments_and_coefficient(cosio_reports):
+    report = cosio_reports['dipole']
     assert report['status'] == 'completed' and report['stages'][-1]['name'] == 'magnetic', (
         'The default sequence must settle at the end of its magnetic stage'
     )
+    check_undetermined_cosio_mz(report)
     assert magnetic_values(report).keys() == {*MOMENTS, J2}, (
-        'The dipole fit must publish the four free moment components and the freed Co j2'
+        'The dipole fit must publish every determined moment component and the freed Co j2'
     )
 
 
@@ -209,15 +217,15 @@ def test_cosio_dipole_leaves_active_fixed_coefficient_and_other_moments_held(tmp
     )
 
 
-def test_cosio_j0_sequence_matches_the_independent_fullprof_moments(tmp_path, cosio_catalogue):
-    destination = tmp_path / 'project'
-    shutil.copytree(CASES / COSIO / 'project', destination)
-    form_factor_j0(destination)
-    report = edi.Project.load(destination).fit_sequence()
+def test_cosio_j0_sequence_matches_the_independent_fullprof_moments(
+    cosio_reports, cosio_catalogue
+):
+    report = cosio_reports['j0']
     values = magnetic_values(report)
     limits = cosio_catalogue['variants']['form-factor-j0']['quantities']
+    check_undetermined_cosio_mz(report)
     assert report['status'] == 'completed' and values.keys() == MOMENTS, (
-        'The FullProf j0 variant must fit the four moments with its form-factor coefficient held'
+        'The j0 variant must publish the determined moments with its coefficient held'
     )
     values['rwp'] = report['rwp']
     for label, limit in limits.items():
@@ -228,3 +236,73 @@ def test_cosio_j0_sequence_matches_the_independent_fullprof_moments(tmp_path, co
         assert values[name] == pytest.approx(
             limit['value'], rel=limit['tol_rel'] or 0, abs=limit['tol_abs'] or 0
         ), f'{name} must agree with the FullProf j0 fit within the catalogue tolerance'
+
+
+def archived_cosio_moments():
+    archive = FULLPROF / COSIO / 'cosio.out'
+    final = archive.read_text(encoding='utf-8').rsplit(
+        'Magnetic Moment Components and Standard Deviations', 1
+    )[-1]
+    return tuple(
+        next(line for line in final.splitlines() if line.startswith(f' {site} ')).split()
+        for site in ('Co1_1', 'Co2_1')
+    )
+
+
+def check_undetermined_cosio_mz(report):
+    co1, _ = archived_cosio_moments()
+    value, su = map(float, co1[5:7])
+    assert su > 0 and abs(value) < 2 * su, (
+        'The independent D20 FullProf moment table must place Co1 Mz below two s.u.'
+    )
+    assert any(
+        row['path'] == CO1_MZ_PATH and row['rule'] == 'undetermined' and row['value'] == 0
+        for row in report['held']
+    ), 'The sequence must hold the independently undetermined Co1 Mz at zero and explain why'
+
+
+def test_cosio_j0_sequence_matches_archived_fullprof_moment_uncertainties(cosio_reports):
+    co1, co2 = archived_cosio_moments()
+    values = magnetic_values(cosio_reports['j0'])
+    domain = math.copysign(1, values['Co1.crystalaxis_y'])
+    for actual, value, sigma in (
+        (domain * values['Co1.crystalaxis_x'], co1[1], co1[2]),
+        (domain * values['Co1.crystalaxis_y'], co1[3], co1[4]),
+        (abs(values['Co2.crystalaxis_y']), co2[3], co2[4]),
+    ):
+        assert actual == pytest.approx(float(value), abs=2 * float(sigma)), (
+            'The j0-only fit matches the final FullProf moments within two s.u.'
+        )
+
+
+CEB6 = 'pd-neut-cwl_ceb6-d20'
+
+
+def test_single_magnetic_group_keeps_normal_scale_fit(tmp_path):
+    project = load_case(tmp_path, COSIO)
+    scale = 'experiment.linked_structures[cosio].scale'
+    report = project.fit_sequence(givens={'subset': [scale]})
+    (stage,) = [row for row in report['stages'] if row['name'] == 'scale']
+    assert stage['status'] == 'accepted' and stage['accepted'] == [scale], (
+        'A single phase supplying nuclear and magnetic intensity fits its scale normally'
+    )
+
+
+def test_difference_pattern_holds_scale_and_explains_why(tmp_path):
+    project = load_case(tmp_path, CEB6)
+    parameter = project.experiments[0].linked_structures['ceb6_55_360'].scale
+    original = parameter.value
+    parameter.free = True
+    scale = 'experiment.linked_structures[ceb6_55_360].scale'
+    report = project.fit_sequence(givens={'subset': [scale]})
+    trials = report['stages'] + report['terminal_trials']
+    if report['one_fit'] is not None:
+        trials.append(report['one_fit'])
+    assert parameter.value == original and all(scale not in row['tried'] for row in trials), (
+        'With no nuclear contributor, CeB6 difference-pattern scale stays at the supplied value'
+    )
+    (held,) = [row for row in report['held'] if row['path'] == scale]
+    reason = f'{held["rule"]} {report["table"]}'.lower().replace('_', ' ')
+    assert 'difference' in reason or 'nuclear' in reason, (
+        'The named hold identifies the difference data or its missing nuclear contributor'
+    )

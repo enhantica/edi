@@ -62,7 +62,7 @@ def test_numeric_gate_accepts_native_reference_and_rejects_every_perturbed_opera
 
 def historical_wasm(cli, fixture, old, source, project, evidence):
     """Exercise every frozen vector operand under the source-backed old conditions."""
-    solver_vehicles.vehicle(source, project)
+    solver_vehicles.vehicle(source, project, old.get('chi_square_tolerance'))
     before = written.files(project)
     run = subprocess.run(
         ['node', str(Path(cli).resolve()), 'fit', str(project), '--dry', '--verbosity', 'full'],

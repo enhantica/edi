@@ -319,6 +319,9 @@ EaElements.ComboBox {
             height: control.searchable ? column.implicitHeight : 0
             visible: control.searchable
             color: control.popupBackgroundColor
+            // The line under the field gets its place and height after the search has placed the list: placed again.
+            onHeightChanged: if (popupLayout.opening)
+                popupLayout.schedule(popupLayout.opening)
 
             function clear() {
                 field.clear();
@@ -332,13 +335,12 @@ EaElements.ComboBox {
 
                 width: parent.width
 
-                EaElements.TextField {
+                SearchField {
                     id: field
 
                     objectName: "comboBox.search"
                     Component.onCompleted: control.searchField = field
                     width: parent.width
-                    horizontalAlignment: TextInput.AlignLeft
                     placeholderText: qsTr("Search")
                     // Red while the text matches no entry and is not taken as typed, until it is.
                     warned: !control.anyMatch
@@ -350,16 +352,16 @@ EaElements.ComboBox {
                     }
                     onAccepted: ApplicationInfo.searchAccepted()
                 }
-                EaElements.Label {
+                EmptyStateLabel {
                     id: noMatch
 
                     objectName: "comboBox.noMatch"
+                    compact: true
+                    compactSize: EaStyle.Sizes.textMinorPixelSize
+                    horizontalAlignment: Text.AlignLeft
                     width: parent.width
                     padding: field.leftPadding
                     visible: control.searchable && !control.anyMatch
-                    wrapMode: Text.WordWrap
-                    color: EaStyle.Colors.textSecondary
-                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
                     text: control.noMatchText
                 }
             }

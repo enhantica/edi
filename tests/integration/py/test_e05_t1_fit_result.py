@@ -22,9 +22,14 @@ import yaml
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.e05_t1 import declarations, generate_joint_scan, wish_save
-from tests.fixtures.example_catalogue.current_selection import NEW_PROJECTS, WISH_MODE_FIT
+from tests.fixtures.example_catalogue.current_selection import (
+    NEW_PROJECTS,
+    SUCROSE_PAWLEY,
+    WISH_MODE_FIT,
+)
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.online_links.hdf5 import archive_members, committed_project_source
+from tests.fixtures.project_save import fit_scope
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import (
     declared_rule,
@@ -40,6 +45,9 @@ WISH_LEGACY_CASES = [case for case in CASES if case['id'] == WISH_MODE_FIT]
 OTHER_LEGACY_CASES = [case for case in CASES if case['id'] not in {WISH_MODE_FIT, *NEW_PROJECTS}]
 # This ADR-0130 transport case uses the ordinary model's persisted fit witness.
 ARCHIVE_FIT_WITNESSES = {'pd-neut-cwl_lbco-hrpt_h5': 'pd-neut-cwl_lbco-hrpt'}
+# Two patterns fitted each on its own (ADR-0048). Its record is the fit of the standard and the
+# sample together, captured before the two examples were joined.
+INDEPENDENT_FIT = 'pd-xray-cwl_ceo2-round-robin'
 # Independent diffraction-lib selection, including fixed parameters and active profiles.
 MODEL_COUNTS = {
     row['id']: row['n_parameters']
@@ -113,16 +121,22 @@ def test_cli_fixture_inventory():
         ' gate 1 every registered NeXus project must name its persisted fit witness'
     )
     # Inventory admission follows declared inputs, independently of the loader under test.
+    modes = {
+        name: scalars((source / 'analysis/analysis.edi').read_text(), '_fitting_mode.').get(
+            '_fitting_mode.type', 'single'
+        )
+        for name, source in sources.items()
+        if name not in archives
+    }
+    assert modes[INDEPENDENT_FIT] == 'independent', (
+        'The joined CeO2 example fits its standard and its sample each on its own'
+    )
     expected = {
         name
         for name, source in sources.items()
         if name != synthetic
         and name not in archives
-        and scalars(
-            (source / 'analysis/analysis.edi').read_text(),
-            '_fitting_mode.',
-        ).get('_fitting_mode.type', 'single')
-        in {'single', 'joint'}
+        and (modes[name] in {'single', 'joint'} or name == INDEPENDENT_FIT)
         and scalars(read_previous(source / 'project.edi').decode(), '_metadata.').get(
             '_metadata.purpose'
         )
@@ -159,7 +173,8 @@ def test_cli_fixture_inventory():
             ' gate 1 the NeXus case must retain the fitted folder references and regression pins'
         )
     assert len(CASES) == len(expected) and {row['id'] for row in CASES} == expected, (
-        ' gate 1 every registered measured single and joint project has exactly one CLI fixture; '
+        ' gate 1 every registered measured single and joint project and the joined CeO2 example '
+        'have exactly one CLI fixture; '
         f'missing={sorted(expected - {row["id"] for row in CASES})}'
     )
     for row in CASES:
@@ -204,7 +219,12 @@ def codec_copy(case, target):
         first = next(i for i, line in enumerate(lines) if line.startswith(('_data.', '_refln.')))
         while first < len(lines) and (not lines[first].strip() or lines[first].startswith('_')):
             first += 1
-        return '\n'.join(lines[: first + 3]) + '\n'
+        header_end = first
+        if case['id'] == 'pd-neut-cwl_yap-spodi_3k':
+            # Keep the first measured triplet of SPODI, past the leading padding.
+            while float(lines[first].split()[-1]) == 0:
+                first += 1
+        return '\n'.join(lines[:header_end] + lines[first : first + 3]) + '\n'
 
     for experiment in (target / 'experiments').glob('*.edi'):
         data = experiment.read_bytes()
@@ -273,6 +293,9 @@ def test_persisted_cli_projection_survives_load_and_save(case, tmp_path):
     project.save_as(saved)
     actual = scalars((saved / 'analysis/analysis.edi').read_text())
     reference = carried_codec_reference(source, tmp_path / 'rounded-control', case, reference)
+    # The input's record is older than the scope; the save writes the one ADR-0154 gives it.
+    assert 'scope' not in reference, 'The input states no scope of its own'
+    reference |= {'scope': fit_scope.recorded(source)}
     assert set(actual) == {'_fit_result.' + key for key in reference}, (
         ' gate 8 load/save retains supported diffraction-lib result fields '
         'and omits unavailable metrics'
@@ -395,7 +418,7 @@ def test_result_descent_provenance_survives_current_setting_change(status, tmp_p
 )
 def test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses(escape, monkeypatch):
     module = sys.modules[__name__]
-    project_id = 'pd-neut-cwl_yap-spodi_3k'
+    project_id = SUCROSE_PAWLEY
     test_cli_fixture_inventory()
     if escape == 'cli-omission':
         monkeypatch.setattr(module, 'CASES', [row for row in CASES if row['id'] != project_id])
@@ -438,7 +461,15 @@ def test_registered_fit_inventory_refuses_missing_or_duplicate_witnesses(escape,
             return content
 
         monkeypatch.setattr(Path, 'read_text', without_native_case)
-    with pytest.raises(AssertionError, match=r'gate [18]'):
+    requirement = {
+        'cli-omission': 'exactly one CLI fixture',
+        'cli-duplicate': 'exactly one CLI fixture',
+        'count-omission': 'independent selected-model count',
+        'native-omission': 'actual-app native inventory',
+        'record-omission': 'retain its complete machine record',
+        'record-change': 'match its frozen manifest witness',
+    }
+    with pytest.raises(AssertionError, match=requirement[escape]):
         test_cli_fixture_inventory()
 
 

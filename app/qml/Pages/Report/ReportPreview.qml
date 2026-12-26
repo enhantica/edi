@@ -21,10 +21,230 @@ Flickable {
 
     property ReportViewModel report: null
     // Whether the preview is drawn. Reading the model builds the report, so a preview that is not drawn reads
-    // nothing and holds no sections: opening a project builds its report only when the Report page is shown.
+    // nothing: opening a project builds its report only when the Report page is shown.
     property bool drawn: true
-    readonly property var model: report && drawn ? report.model : ({})
-    readonly property var sections: model.sections ?? []
+    // Every table and figure at once, whatever is in view: a save takes the figures of the whole report.
+    property bool everything: false
+    // The report's model while the preview is drawn, else the model last drawn, so a page shown again with the report
+    // unchanged keeps its sections, tables and figures (the owner, 2026-12-18: the page was made again on every
+    // opening); none without a report.
+    readonly property var liveModel: report && drawn ? report.model : null
+    property var model: ({})
+    onLiveModelChanged: {
+        if (liveModel !== null)
+            model = liveModel;
+        else if (!report)
+            model = {};
+    }
+    onModelChanged: followPlace()
+    // The title block and the summary's own model: the report's, or what the project states until the first one is built.
+    readonly property var head: model.sections ? model : report && drawn ? report.header : ({})
+    readonly property var sections: head.sections ?? []
+    // Whether `item` is within a screen of the view, by `top` and `height` on the content: what is made now; the rest
+    // is made as it scrolls near (the owner, 2026-12-18: the page shows its top at once). The extra arguments only
+    // make the binding follow the scroll and the layout.
+    function near(item: Item, top: real, height: real, ...layout): bool {
+        if (preview.everything)
+            return true;
+        const y = item.mapToItem(preview.contentItem, 0, 0).y;
+        return y < top + 2 * height && y + Math.max(item.height, 1) > top - height;
+    }
+    // The slots ask once the columns have placed them: before that every one is at the top, and all would be made.
+    signal placed
+    // Set as the page is removed: a delayed call can still come after that, when its functions are gone.
+    property bool removed: false
+    Component.onDestruction: removed = true
+    function placeSlots() {
+        if (preview.removed)
+            return;
+        preview.layOut(column);
+        if (preview.following)
+            preview.toPlace();
+        else
+            preview.keepPlace();
+        preview.tellPart();
+        preview.placed();
+    }
+    // What is read stays in place while the sections above it are made or change their height: the first block that
+    // starts in the view or fills it, and how far its top is below the view's.
+    property Item readBlock: null
+    property real readOffset: 0
+    property bool keepingPlace: false
+    // The same place by name: the structure or experiment read, its category (none above the first), and how far the
+    // view's top is below that. A category begun above the view and still filling a good part of it is the one read, so
+    // leaving it out returns to its own record's top. A record is updated in place, so after one before it is removed or
+    // moved the block read stands in another structure or experiment: with every new model the place is looked up by
+    // its name.
+    property var readName: null
+    property bool following: false
+    function nameOf(block: Item): var {
+        let slot = null;
+        for (let up = block; up && up !== contentItem; up = up.parent) {
+            if (up instanceof CategorySlot)
+                slot = up as CategorySlot;
+            const record = up as Record;
+            if (record) {
+                const top = (slot ?? record).mapToItem(contentItem, 0, 0).y;
+                return {
+                    section: record.section,
+                    id: record.modelData.id,
+                    at: record.index,
+                    category: slot ? slot.name : "",
+                    offset: contentY - top
+                };
+            }
+        }
+        return null;
+    }
+    function recordAt(section: string, id: string): Record {
+        const at = (model[section] ?? []).findIndex(item => item.id === id);
+        return at < 0 ? null : (section === "structures" ? structureRecords : experimentRecords).itemAt(at) as Record;
+    }
+    // A figure not made yet, by the name its item will have ("report.pattern.1", "report.structure.0"): its record's
+    // top is brought into the view, so the figure is made as one scrolled to is; a tutorial card that points at it
+    // finds it then. False when there is no such record, or the charts are left out.
+    function showFigure(name: string): bool {
+        const parts = /^report\.(pattern|structure)\.(\d+)$/.exec(name);
+        const record = parts && preview.charts ? (parts[1] === "structure" ? structureRecords : experimentRecords).itemAt(Number(parts[2])) as Record : null;
+        if (!record)
+            return false;
+        const y = Math.max(0, Math.min(record.mapToItem(contentItem, 0, 0).y, contentHeight - height));
+        if (Math.abs(y - contentY) >= 1)
+            contentY = y;
+        return true;
+    }
+    // A new model: the place read is found again by its name.
+    function followPlace() {
+        if (!readName)
+            return;
+        following = true;
+        readBlock = null;
+        Qt.callLater(preview.placeSlots);
+    }
+    // A category no longer there gives way to its record's top, a record to the report's start. One whose record is
+    // still being made is waited for.
+    function toPlace() {
+        const record = recordAt(readName.section, readName.id);
+        const slot = record && readName.category ? record.slotOf(readName.category) : null;
+        const lost = readName.category !== "" && !slot;
+        const y = !record ? 0 : (slot ?? record).mapToItem(contentItem, 0, 0).y + (lost ? 0 : readName.offset);
+        // A view the reader is scrolling goes on from where it is while what they read has not moved in the list.
+        const scrolled = moving && record && !lost && record.index === readName.at;
+        if (!scrolled && Math.abs(Math.max(0, y) - contentY) >= 1) {
+            keepingPlace = true;
+            contentY = Math.max(0, y);
+            keepingPlace = false;
+        }
+        if (record && lost && !record.made)
+            return;
+        following = false;
+        takePlace();
+    }
+    onMovementStarted: following = false
+    // With `begun`, the block that starts above the view and takes at least a quarter of it.
+    function blockInView(item: Column, top: real, begun: bool): Item {
+        for (const child of item.children) {
+            const y = top + child.y;
+            if (!child.visible || y + child.height < preview.contentY)
+                continue;
+            if (child instanceof Column) {
+                const inner = preview.blockInView(child as Column, y, begun);
+                if (inner)
+                    return inner;
+            } else if (begun) {
+                if (y < preview.contentY && y + child.height >= preview.contentY + preview.height / 4)
+                    return child;
+            } else if (child.height > 0 && (y >= preview.contentY || y + child.height >= preview.contentY + preview.height)) {
+                return child;
+            }
+        }
+        return null;
+    }
+    function takePlace() {
+        if (following)
+            return;
+        readBlock = contentY > 0 ? blockInView(column, column.y, false) : null;
+        if (readBlock)
+            readOffset = readBlock.mapToItem(contentItem, 0, 0).y - contentY;
+        const begun = contentY > 0 ? blockInView(column, column.y, true) : null;
+        readName = (begun ? nameOf(begun) : null) ?? (readBlock ? nameOf(readBlock) : null);
+    }
+    function keepPlace() {
+        if (!readBlock || moving)
+            return;
+        const y = readBlock.mapToItem(contentItem, 0, 0).y - readOffset;
+        if (Math.abs(y - contentY) < 1)
+            return;
+        keepingPlace = true;
+        contentY = y;
+        keepingPlace = false;
+    }
+    onContentYChanged: {
+        if (!keepingPlace)
+            takePlace();
+        tellPart();
+    }
+    // The part filling most of the view of those the report being made does not have yet: it is made next, also while
+    // the page still shows the whole report made before.
+    function tellPart() {
+        if (!report)
+            return;
+        if (following)
+            return report.showsPart(readName.section, readName.id, readName.category);
+        let next = null;
+        let most = 0;
+        for (let part = 0; part < structureRecords.count + experimentRecords.count; ++part) {
+            const at = part - structureRecords.count;
+            const record = (at < 0 ? structureRecords.itemAt(part) : experimentRecords.itemAt(at)) as Record;
+            if (!record || report.partMade(record.section, record.modelData.id))
+                continue;
+            const y = record.mapToItem(contentItem, 0, 0).y;
+            const seen = Math.min(y + record.height, contentY + height) - Math.max(y, contentY);
+            if (seen > most) {
+                next = record;
+                most = seen;
+            }
+        }
+        const read = next && readName && readName.section === next.section && readName.id === next.modelData.id;
+        report.showsPart(next ? next.section : "", next ? next.modelData.id : "", read ? readName.category : "");
+    }
+    Connections {
+        target: preview.report
+        function onPartsMadeChanged() {
+            preview.tellPart();
+        }
+        // A category left out gives way to its record's top, a record to the report's start. An answer about another
+        // place than the one read moves nothing.
+        function onPartRemoved(section: string, id: string, category: string) {
+            const read = preview.readName;
+            if (read && (read.section !== section || read.id !== id || (category !== "" && read.category !== category)))
+                return;
+            if (read && category !== "") {
+                preview.followPlace();
+                return;
+            }
+            preview.following = false;
+            preview.readName = null;
+            preview.contentY = 0;
+        }
+    }
+    onContentHeightChanged: Qt.callLater(preview.placeSlots)
+    function layOut(item: Column) {
+        for (const child of item.children) {
+            if (child instanceof Column)
+                preview.layOut(child as Column);
+        }
+        item.forceLayout();
+    }
+    // About how high a category not made yet will be: its heading and its tables' lines, a long table's window of them.
+    function estimatedHeight(category): real {
+        if (!category)
+            return 2 * preview.em;
+        const lines = category.table.row_count ?? category.table.rows.length;
+        const listed = category.rows.length + (lines > 100 ? 20 : lines) + (lines > 0 ? 1 : 0);
+        return Math.round(2.5 * preview.em + listed * 20.4 * preview.pt);
+    }
+
     // An evolution chart's height to its width: the Evolution tab's at the app's default window size, so a report's
     // chart has the axes' proportions the app shows (the owner, 2026-10-14).
     readonly property real evolutionAspect: 1.05
@@ -186,6 +406,12 @@ Flickable {
         }
     }
 
+    component CategorySlot: Loader {
+        required property int index
+        required property string name
+        property var latest: null
+    }
+
     // A structure or an experiment: its numbered heading, then its categories. The records are counted, not listed, so a
     // rebuilt model updates each record and its figure in place rather than making them again.
     component Record: Column {
@@ -197,6 +423,8 @@ Flickable {
                 "id": "",
                 "categories": []
             })
+        // Named but not made yet: the report is shown as its sections are made.
+        readonly property bool made: modelData.categories.length > 0 || preview.report?.complete === true
 
         width: parent ? parent.width : 0
         // The figure, for the PDF's grab, which reads only its size: the loader, sized as the figure will be, until the
@@ -220,13 +448,24 @@ Flickable {
             }
 
             // Made a slice at a time, as the categories are: a report's charts and structure views, made at once, held
-            // the window on the Report page's first show.
+            // the window on the Report page's first show. And only once near the view, then kept.
             Loader {
                 id: figure
+                readonly property bool nearView: preview.near(figureBox, preview.contentY, preview.height, record?.y ?? 0, column.height)
+                property bool wanted: false
+                onNearViewChanged: Qt.callLater(preview.placeSlots)
+                Component.onCompleted: Qt.callLater(preview.placeSlots)
+                Connections {
+                    target: preview
+                    function onPlaced() {
+                        if (figure.nearView)
+                            figure.wanted = true;
+                    }
+                }
                 asynchronous: true
-                active: preview.charts
+                active: preview.charts && wanted && record.made
                 width: parent.width
-                height: active ? Math.round(width * 0.7) : 0
+                height: preview.charts ? Math.round(width * 0.7) : 0
                 sourceComponent: record.section === "structures" ? structureFigure : record.modelData.single_crystal ? singleCrystalFigure : patternFigure
             }
             // Every figure in the same border (the owner, 2026-11-24), its control buttons inside it.
@@ -236,6 +475,13 @@ Flickable {
                 color: "transparent"
                 border.width: EaStyle.Sizes.borderThickness
                 border.color: EaStyle.Colors.appBorder
+            }
+            EaElements.Label {
+                objectName: "report.preparing"
+                anchors.centerIn: parent
+                visible: !record.made
+                color: EaStyle.Colors.themeForegroundMinor
+                text: qsTr("Preparing…")
             }
         }
         // The figures in the light theme's colours whatever the app's, as the HTML and PDF draw them.
@@ -275,13 +521,64 @@ Flickable {
         }
         // Each category is made a slice at a time (asynchronous), so a long report's first show does not hold the
         // window: made all at once, the 44k scan's report took 1.2 s in one frame.
+        function slotOf(category: string): Item {
+            for (let at = 0; at < categoryNames.count; ++at) {
+                if (categoryNames.get(at).name === category)
+                    return categorySlots.itemAt(at);
+            }
+            return null;
+        }
+        // The names of the categories, each keeping its slot: one added or left out leaves the others as they are.
+        function nameCategories() {
+            const names = modelData.categories.map(item => item.id);
+            for (let at = categoryNames.count - 1; at >= 0; --at) {
+                if (!names.includes(categoryNames.get(at).name))
+                    categoryNames.remove(at);
+            }
+            names.forEach((name, place) => {
+                let at = place;
+                while (at < categoryNames.count && categoryNames.get(at).name !== name)
+                    ++at;
+                if (at === categoryNames.count)
+                    categoryNames.insert(place, {
+                        "name": name
+                    });
+                else if (at !== place)
+                    categoryNames.move(at, place, 1);
+            });
+        }
+        onModelDataChanged: nameCategories()
+        Component.onCompleted: nameCategories()
+        ListModel {
+            id: categoryNames
+        }
         Repeater {
-            model: record.modelData.categories
-            delegate: Loader {
+            id: categorySlots
+            model: categoryNames
+            delegate: CategorySlot {
                 id: categorySlot
-                required property var modelData
-                required property int index
+                objectName: `report.${record.section}.${record.index}.${index}`
+                latest: record.modelData.categories.find(item => item.id === name) ?? null
+                // Kept while the report still being made repeats it: a new object would make the tables again.
+                property var modelData: null
+                onLatestChanged: if (!preview.report?.samePart(latest, modelData))
+                    modelData = latest
+                // Made once it comes within a screen of the view, and kept.
+                readonly property bool nearView: preview.near(categorySlot, preview.contentY, preview.height, record?.y ?? 0, column.height)
+                property bool wanted: false
+                onNearViewChanged: Qt.callLater(preview.placeSlots)
+                Component.onCompleted: Qt.callLater(preview.placeSlots)
+                Connections {
+                    target: preview
+                    function onPlaced() {
+                        if (categorySlot.nearView)
+                            categorySlot.wanted = true;
+                    }
+                }
                 width: parent ? parent.width : 0
+                // A slot not made yet keeps a line's height, so the ones under it have a place to scroll to.
+                height: status === Loader.Ready ? (item as Item).implicitHeight : preview.estimatedHeight(categorySlot.latest)
+                active: wanted && modelData !== null
                 asynchronous: true
                 sourceComponent: CategoryBlock {
                     category: categorySlot.modelData
@@ -374,13 +671,13 @@ Flickable {
             wrapMode: Text.Wrap
             font.pixelSize: Math.round(17.22 * preview.pt)
             color: EaStyle.Colors.themeForeground
-            text: preview.unbroken(preview.model.title || preview.model.name || "")
+            text: preview.unbroken(preview.head.title || preview.head.name || "")
         }
         EaElements.Label {
             visible: text !== ""
             topPadding: 7 * preview.pt
             color: EaStyle.Colors.themeForegroundMinor
-            text: preview.model.authors ?? ""
+            text: preview.head.authors ?? ""
         }
         // The title block's margin, less the first heading's own.
         Item {
@@ -406,10 +703,10 @@ Flickable {
                 lineHeightMode: Text.FixedHeight
                 lineHeight: Math.round(font.pixelSize * 1.45)
                 color: EaStyle.Colors.themeForeground
-                text: preview.unbroken(preview.model.description ?? "")
+                text: preview.unbroken(preview.head.description ?? "")
             }
             ReportTable {
-                rows: [[qsTr("Short name"), preview.model.name ?? ""], [qsTr("Structures"), (preview.model.structure_ids ?? []).join(", ")], [qsTr("Experiments"), (preview.model.experiment_ids ?? []).join(", ")], [qsTr("Generated"), preview.model.generated ?? ""]]
+                rows: [[qsTr("Short name"), preview.head.name ?? ""], [qsTr("Structures"), (preview.head.structure_ids ?? []).join(", ")], [qsTr("Experiments"), (preview.head.experiment_ids ?? []).join(", ")], [qsTr("Generated"), preview.head.generated ?? ""]]
             }
         }
 
@@ -421,12 +718,29 @@ Flickable {
                 text: `${preview.number("analysis")}.  ` + qsTr("Analysis")
             }
             Repeater {
-                model: preview.shown("analysis") ? (preview.model.analysis_categories ?? []) : []
+                model: preview.shown("analysis") ? (preview.model.analysis_categories ?? []).length : 0
                 delegate: Loader {
                     id: analysisSlot
-                    required property var modelData
                     required property int index
+                    readonly property var latest: (preview.model.analysis_categories ?? [])[index] ?? null
+                    // Kept while the report still being made repeats it: a new object would make the tables again.
+                    property var modelData: null
+                    onLatestChanged: if (!preview.report?.samePart(latest, modelData))
+                        modelData = latest
+                    readonly property bool nearView: preview.near(analysisSlot, preview.contentY, preview.height, column.height)
+                    property bool wanted: false
+                    onNearViewChanged: Qt.callLater(preview.placeSlots)
+                    Component.onCompleted: Qt.callLater(preview.placeSlots)
+                    Connections {
+                        target: preview
+                        function onPlaced() {
+                            if (analysisSlot.nearView)
+                                analysisSlot.wanted = true;
+                        }
+                    }
                     width: parent ? parent.width : 0
+                    height: status === Loader.Ready ? (item as Item).implicitHeight : preview.estimatedHeight(analysisSlot.latest)
+                    active: wanted && modelData !== null
                     asynchronous: true
                     sourceComponent: CategoryBlock {
                         category: analysisSlot.modelData
@@ -520,9 +834,21 @@ Flickable {
                         // so a save never waits for the chart itself to be made.
                         readonly property var reportSeries: modelData
 
+                        readonly property bool nearView: preview.near(evolutionSlot, preview.contentY, preview.height, column.height)
+                        property bool wanted: false
+                        onNearViewChanged: Qt.callLater(preview.placeSlots)
+                        Component.onCompleted: Qt.callLater(preview.placeSlots)
+                        Connections {
+                            target: preview
+                            function onPlaced() {
+                                if (evolutionSlot.nearView)
+                                    evolutionSlot.wanted = true;
+                            }
+                        }
                         y: index * (evolutionCharts.chartHeight + evolutionCharts.spacing)
                         width: evolutionCharts.chartWidth
                         height: evolutionCharts.chartHeight
+                        active: wanted
                         asynchronous: true
                         Rectangle {
                             z: 1

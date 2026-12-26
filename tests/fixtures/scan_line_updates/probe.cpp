@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "scan_lines.hpp"
+#include "neutral_formats.hpp"
 #include "row_table_model.hpp"
 #include "scan_draw_rows.hpp"
 #include <set>
@@ -164,6 +165,7 @@ private slots:
 
 int main(int argc, char** argv) {
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     LineUpdates tests;
     return QTest::qExec(&tests, argc, argv);
 }

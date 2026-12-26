@@ -8,8 +8,9 @@ from operator import itemgetter
 from pathlib import Path
 
 # Qt Multimedia itself records voice input (ADR-0107); its QML and widget parts are not used.
+# The app is Qt Quick, and its formula renderer is built without Qt Widgets (ADR-0057).
 UNUSED_QT = re.compile(
-    r'^(?:lib)?Qt6?(?:WebEngine|Charts|Multimedia(?:Quick|Widgets)|QuickTest|Test)(?:[^a-z]|$)'
+    r'^(?:lib)?Qt6?(?:WebEngine|Charts|Multimedia(?:Quick|Widgets)|QuickTest|Test|Widgets)(?:[^a-z]|$)'
 )
 # Qt Multimedia's FFmpeg plugin and FFmpeg itself, which build.py leaves out (ADR-0107).
 FFMPEG = re.compile(

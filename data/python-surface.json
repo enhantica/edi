@@ -279,6 +279,15 @@
      },
      "reason": "C",
      "verdict": "public"
+    },
+    "threshold_sigma": {
+     "need": {
+      "by": "deviation",
+      "ref": "D120",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
     }
    },
    "AtomSite": {
@@ -1200,6 +1209,42 @@
      "need": {
       "by": "deviation",
       "ref": "D110",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "surface_roughness": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "surface_roughness_type": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "unmeasured_points": {
+     "need": {
+      "by": "deviation",
+      "ref": "D105",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "unmeasured_regions": {
+     "need": {
+      "by": "deviation",
+      "ref": "D105",
       "verdict": "keep"
      },
      "reason": "C",
@@ -2193,6 +2238,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "uncertainty_state": {
+     "need": {
+      "by": "deviation",
+      "ref": "D119",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "value": {
      "need": {
       "by": "deviation",
@@ -3026,6 +3080,24 @@
      "reason": "C",
      "verdict": "public"
     },
+    "patterns_problem": {
+     "need": {
+      "by": "deviation",
+      "ref": "D116",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "patterns_saved": {
+     "need": {
+      "by": "deviation",
+      "ref": "D116",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "reduced_chi_square": {
      "need": {
       "by": "deviation",
@@ -3045,6 +3117,15 @@
      "verdict": "public"
     },
     "rwp": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "scan_outcome": {
      "need": {
       "by": "deviation",
       "ref": "D47",
@@ -3106,6 +3187,24 @@
      },
      "reason": "C",
      "verdict": "public"
+    },
+    "values_of": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "where": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
     }
    },
    "FitStatus": {
@@ -3136,6 +3235,15 @@
     "MAX_ITER": {
      "need": {
       "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "NOT_PHYSICAL": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3179,7 +3287,7 @@
     "bond_rules": {
      "need": {
       "by": "deviation",
-      "ref": "D113",
+      "ref": "D114",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3464,6 +3572,24 @@
      "reason": "C",
      "verdict": "public"
     },
+    "patterns_problem": {
+     "need": {
+      "by": "deviation",
+      "ref": "D116",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "patterns_saved": {
+     "need": {
+      "by": "deviation",
+      "ref": "D116",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "reduced_chi_square": {
      "need": {
       "by": "counterpart",
@@ -3483,6 +3609,15 @@
      "verdict": "public"
     },
     "rwp": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "scan_outcome": {
      "need": {
       "by": "deviation",
       "ref": "D47",
@@ -3537,6 +3672,24 @@
      "verdict": "public"
     },
     "values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "values_of": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "where": {
      "need": {
       "by": "deviation",
       "ref": "D47",
@@ -4340,11 +4493,31 @@
      "verdict": "public"
     }
    },
+   "NoSurfaceRoughness": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "Parameter": {
     "description": {
      "need": {
       "by": "counterpart",
       "ref": "GenericDescriptorBase.description",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "fitted": {
+     "need": {
+      "by": "deviation",
+      "ref": "D118",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4413,6 +4586,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "start_uncertainty_state": {
+     "need": {
+      "by": "deviation",
+      "ref": "D119",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "start_value": {
      "need": {
       "by": "counterpart",
@@ -4435,6 +4617,15 @@
      "need": {
       "by": "deviation",
       "ref": "D4",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "uncertainty_state": {
+     "need": {
+      "by": "deviation",
+      "ref": "D119",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4482,6 +4673,15 @@
      "need": {
       "by": "counterpart",
       "ref": "PdDataBase.calc_status",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "calculated_not_physical": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4592,6 +4792,15 @@
      "need": {
       "by": "counterpart",
       "ref": "PdDataBase.calc_status",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "calculated_not_physical": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4923,6 +5132,24 @@
      "reason": "C",
      "verdict": "public"
     },
+    "unmeasured_points": {
+     "need": {
+      "by": "deviation",
+      "ref": "D105",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "unmeasured_regions": {
+     "need": {
+      "by": "deviation",
+      "ref": "D105",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "xray_dispersion": {
      "need": {
       "by": "deviation",
@@ -4956,6 +5183,15 @@
      "need": {
       "by": "counterpart",
       "ref": "PdDataBase.calc_status",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "calculated_not_physical": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5212,6 +5448,35 @@
     "TOF_PSEUDO_VOIGT": {
      "need": {
       "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "PitschkeSurfaceRoughness": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "pitschke_a": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "pitschke_b": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5861,6 +6126,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "export": {
+     "need": {
+      "by": "deviation",
+      "ref": "D115",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "export_zip": {
      "need": {
       "by": "deviation",
@@ -5919,6 +6193,15 @@
      "need": {
       "by": "deviation",
       "ref": "D3",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "fitted_parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D119",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6054,6 +6337,15 @@
      "need": {
       "by": "deviation",
       "ref": "D81",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "threshold_sigma": {
+     "need": {
+      "by": "deviation",
+      "ref": "D120",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6591,6 +6883,15 @@
      "need": {
       "by": "counterpart",
       "ref": "SequentialFit.reverse",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "save_patterns": {
+     "need": {
+      "by": "deviation",
+      "ref": "D116",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7376,6 +7677,46 @@
      "verdict": "public"
     }
    },
+   "SuorttiSurfaceRoughness": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "suortti_a": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "suortti_b": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "SurfaceRoughnessBase": {
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D117",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "SyntaxValidationError": {
     "add_note": {
      "need": {
@@ -7874,6 +8215,15 @@
      "need": {
       "by": "deviation",
       "ref": "D80",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "uncertainty_state": {
+     "need": {
+      "by": "deviation",
+      "ref": "D119",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8453,6 +8803,15 @@
     "reason": "C",
     "verdict": "public"
    },
+   "NoSurfaceRoughness": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "Parameter": {
     "need": {
      "by": "counterpart",
@@ -8520,6 +8879,15 @@
     "need": {
      "by": "counterpart",
      "ref": "PeakProfileTypeEnum",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "PitschkeSurfaceRoughness": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8809,6 +9177,24 @@
     "need": {
      "by": "counterpart",
      "ref": "Structures",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "SuorttiSurfaceRoughness": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "SurfaceRoughnessBase": {
+    "need": {
+     "by": "deviation",
+     "ref": "D117",
      "verdict": "keep"
     },
     "reason": "C",
@@ -9212,7 +9598,8 @@
     "sequential_fit",
     "sequential_fit_extract",
     "stop_rules",
-    "template_file"
+    "template_file",
+    "threshold_sigma"
    ]
   },
   "AtomSite": {
@@ -9359,6 +9746,10 @@
     "reflns_merge",
     "save_instrument_file",
     "special_reflections",
+    "surface_roughness",
+    "surface_roughness_type",
+    "unmeasured_points",
+    "unmeasured_regions",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -9550,6 +9941,7 @@
    "kind": "class",
    "members": [
     "uncertainty",
+    "uncertainty_state",
     "value"
    ]
   },
@@ -9698,15 +10090,20 @@
     "fitting_time",
     "iterations",
     "last_shift_su",
+    "patterns_problem",
+    "patterns_saved",
     "reduced_chi_square",
     "result_kind",
     "rwp",
+    "scan_outcome",
     "status",
     "stopping_rule",
     "stopping_value",
     "success",
     "uncertainty",
-    "values"
+    "values",
+    "values_of",
+    "where"
    ]
   },
   "FitStatus": {
@@ -9716,6 +10113,7 @@
     "DONE",
     "ERROR",
     "MAX_ITER",
+    "NOT_PHYSICAL",
     "NO_STEP",
     "SUPERSEDED",
     "UNAVAILABLE"
@@ -9786,15 +10184,20 @@
     "fitting_time",
     "iterations",
     "last_shift_su",
+    "patterns_problem",
+    "patterns_saved",
     "reduced_chi_square",
     "result_kind",
     "rwp",
+    "scan_outcome",
     "status",
     "stopping_rule",
     "stopping_value",
     "success",
     "uncertainty",
-    "values"
+    "values",
+    "values_of",
+    "where"
    ]
   },
   "LineSegment": {
@@ -9933,10 +10336,17 @@
     "type"
    ]
   },
+  "NoSurfaceRoughness": {
+   "kind": "class",
+   "members": [
+    "parameters"
+   ]
+  },
   "Parameter": {
    "kind": "class",
    "members": [
     "description",
+    "fitted",
     "free",
     "is_attached",
     "max_value",
@@ -9944,9 +10354,11 @@
     "name",
     "shared",
     "start_uncertainty",
+    "start_uncertainty_state",
     "start_value",
     "symmetry_constrained",
     "uncertainty",
+    "uncertainty_state",
     "units",
     "user_constrained",
     "value"
@@ -9957,6 +10369,7 @@
    "members": [
     "axis",
     "calc_status",
+    "calculated_not_physical",
     "component_intensities_magnetic",
     "component_intensities_net",
     "component_intensities_nuclear",
@@ -9974,6 +10387,7 @@
    "members": [
     "axis",
     "calc_status",
+    "calculated_not_physical",
     "component_intensities_magnetic",
     "component_intensities_net",
     "component_intensities_nuclear",
@@ -10015,6 +10429,8 @@
     "reflns_merge",
     "save_instrument_file",
     "special_reflections",
+    "unmeasured_points",
+    "unmeasured_regions",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -10024,6 +10440,7 @@
    "members": [
     "axis",
     "calc_status",
+    "calculated_not_physical",
     "component_intensities_magnetic",
     "component_intensities_net",
     "component_intensities_nuclear",
@@ -10068,6 +10485,14 @@
     "TOF_JORGENSEN",
     "TOF_JORGENSEN_VON_DREELE",
     "TOF_PSEUDO_VOIGT"
+   ]
+  },
+  "PitschkeSurfaceRoughness": {
+   "kind": "class",
+   "members": [
+    "parameters",
+    "pitschke_a",
+    "pitschke_b"
    ]
   },
   "PolynomialTerm": {
@@ -10173,6 +10598,7 @@
     "experiment",
     "experiment_sets",
     "experiments",
+    "export",
     "export_zip",
     "fit",
     "fit_independent",
@@ -10180,6 +10606,7 @@
     "fit_joint_scan",
     "fit_sequence",
     "fit_sequential",
+    "fitted_parameters",
     "fitting_mode",
     "free_parameters",
     "load",
@@ -10194,7 +10621,8 @@
     "stop_rules",
     "structure",
     "structures",
-    "su_rule"
+    "su_rule",
+    "threshold_sigma"
    ]
   },
   "ProjectMetadata": {
@@ -10312,7 +10740,8 @@
     "data_dir",
     "file_pattern",
     "parallel_fits",
-    "reverse"
+    "reverse",
+    "save_patterns"
    ]
   },
   "SequentialFitExtract": {
@@ -10464,6 +10893,20 @@
     "values"
    ]
   },
+  "SuorttiSurfaceRoughness": {
+   "kind": "class",
+   "members": [
+    "parameters",
+    "suortti_a",
+    "suortti_b"
+   ]
+  },
+  "SurfaceRoughnessBase": {
+   "kind": "class",
+   "members": [
+    "parameters"
+   ]
+  },
   "SyntaxValidationError": {
    "kind": "exception",
    "members": [
@@ -10562,6 +11005,7 @@
    "kind": "class",
    "members": [
     "uncertainty",
+    "uncertainty_state",
     "value"
    ]
   },

@@ -141,6 +141,8 @@ class AssistantViewModel : public QObject {
     Q_PROPERTY(QString skillSourceError READ skillSourceError NOTIFY skillSourceErrorChanged)
     Q_PROPERTY(bool skillSourceImporting READ skillSourceImporting NOTIFY skillSourceImportingChanged)
     Q_PROPERTY(bool showActions READ showActions WRITE setShowActions NOTIFY showActionsChanged)
+    // The pointer's pace, as the shown clicks have it (assistant_action_pace).
+    Q_PROPERTY(double actionPace READ actionPace CONSTANT)
     Q_PROPERTY(bool showingActions READ showingActions NOTIFY showingActionsChanged)
     Q_PROPERTY(QQuickWindow* actionWindow READ actionWindow WRITE setActionWindow NOTIFY actionWindowChanged)
     Q_PROPERTY(QVariantMap workReportReceipt READ workReportReceipt NOTIFY workReportReceiptChanged)
@@ -206,6 +208,7 @@ class AssistantViewModel : public QObject {
     QVariantMap workReportReceipt() const;
     Q_INVOKABLE QVariantMap captureWorkReport();
     bool showActions() const;
+    double actionPace() const;
     bool showingActions() const;
     QQuickWindow* actionWindow() const;
     void setShowActions(bool value);
@@ -285,6 +288,8 @@ class AssistantViewModel : public QObject {
     Q_INVOKABLE void send(const QString& text);
     /// Submit on the owner thread; return its admitted row ID, or empty on refusal. Durable completed status alone acknowledges it.
     Q_INVOKABLE QString submitDraft(const QString& text);
+    /// A message sent while the assistant is still connecting: the draft is kept and the panel says why nothing was sent.
+    Q_INVOKABLE void noteDraftWaitsForConnection();
     Q_INVOKABLE edi_app::AssistantDraftAdmission submitDraftAdmission(const QString& text);
     /// Messages waiting for a running fit or app action, oldest first.
     AssistantQueueModel* queuedMessages() const;

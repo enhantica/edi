@@ -24,7 +24,9 @@ def deferred_row(qml, route):
     action = 'ApplicationInfo.openProjectRow(' + str(recent_route).lower() + ', true)'
     assert action in qml, 'Every actual row activation must enter its native replacement route'
     program = (
-        'let queued=[],calls=[];const textEdit=null;const Qt={callLater:f=>queued.push(f)};'
+        'let queued=[],calls=[];const textEdit=null;let typed=0;'
+        'const beforeChanges=()=>{typed+=1+10*(queued.length+calls.length)};'
+        'const Qt={callLater:f=>queued.push(f)};'
         'const row={activated(){},available:true,path:"/chosen/entry",'
         'exampleId:"authored_example"};'
         'const WebFiles={available:false};const Session={project:null,projectGeneration:()=>0,'
@@ -37,9 +39,10 @@ def deferred_row(qml, route):
         + '};'
         + action
         + ';const before=calls.length;'
-        'queued.splice(0).forEach(f=>f());console.log(JSON.stringify([before,calls]));'
+        'queued.splice(0).forEach(f=>f());console.log(JSON.stringify([typed,before,calls]));'
     )
     assert javascript(program) == [
+        1,
         0,
         [
             [
@@ -47,7 +50,10 @@ def deferred_row(qml, route):
                 'file:///chosen/entry' if recent_route else 'authored_example',
             ]
         ],
-    ], 'Recent/example activation defers its actual selected row through the replacement lifecycle'
+    ], (
+        'Recent/example activation ends the typing first and defers its actual selected row '
+        'through the replacement lifecycle'
+    )
 
 
 def deferred_chooser(main, chooser_id, selected, purpose):
@@ -72,8 +78,8 @@ def deferred_chooser(main, chooser_id, selected, purpose):
 def check_chooser_and_refusal_observations(main, handler, choosers):
     observer = block(main, 'function ' + handler + '(')
     refusal_probe = (
-        '(()=>{let shown=[];const qsTr=s=>s;const refusal={message:"",title:"",'
-        'file:"",open(){shown.push([this.message,this.file,this.title])}};'
+        '(()=>{let shown=[];const qsTr=s=>s;const refusal={message:"",details:"",title:"",'
+        'file:"",present(){shown.push([this.message,this.details,this.file,this.title])}};'
         + observer
         + ';'
         + handler
@@ -87,11 +93,16 @@ def check_chooser_and_refusal_observations(main, handler, choosers):
         'The window chooser must remember and defer its actual selected path to the project loader'
     )
     assert observed[-1] == [
-        ['same refusal', 'file:///unreadable.edi', 'The project was not opened'],
-        ['same refusal', '', 'The project was not opened'],
+        [
+            'EasyDiffraction could not read it.',
+            'same refusal',
+            'file:///unreadable.edi',
+            'The project was not opened',
+        ],
+        ['EasyDiffraction could not read it.', 'same refusal', '', 'The project was not opened'],
     ], (
-        'Each actual per-attempt event must open the message dialog, including identical '
-        'refusals, and replace the unreadable file with the current attempt'
+        'Each actual attempt, including an identical refusal, must present a summary and '
+        'details with only the file from the current attempt'
     )
 
 
@@ -168,8 +179,8 @@ def test_every_project_load_route_has_a_per_attempt_visible_failure_channel(rout
         'The actual load refusal must retain its observable dialog identity'
     )
     dialog = (ROOT / 'app/qml/Components/ErrorDialog.qml').read_text()
-    assert 'text: dialog.message' in dialog, (
-        'The actual failure dialog must render the message published by its native event owner'
+    assert 'text: dialog.summary' in dialog and 'text: dialog.rest' in dialog, (
+        'The actual failure dialog must render the summary and reader details separately'
     )
     assert property_value(dialog, 'standardButtons').strip(), (
         'The failure dialog must let the user acknowledge the load refusal'

@@ -70,8 +70,12 @@ QJsonObject scan_pass_undo(const std::string& path) {
     const auto continued = run(*view, "continue-pass", 0);
     const QJsonObject prior = result_files(path);
     const auto refit = run(*view, "new-pass", 0);
+    const QJsonObject replaced = result_files(path);
     if (view->canUndo()) view->undo();
-    return {{"continued", continued}, {"refit", refit}, {"restored", result_files(path) == prior}};
+    return {{"continued", continued},
+            {"refit", refit},
+            {"replaced", replaced != prior},
+            {"kept", result_files(path) == replaced}};
 }
 
 class BatchStarts {
@@ -242,10 +246,10 @@ QJsonObject joint_live_slice(const std::string& path, bool d_spacing) {
                     actual = displayed;
                     if (actual.size() != expected.size()) return false;
                     for (qsizetype i = 0; i < actual.size(); ++i) {
-                        const auto shown = actual[i].toArray();
+                        const auto drawn = actual[i].toArray();
                         const auto wanted = expected[i].toArray();
-                        if (std::abs(shown[0].toDouble() - wanted[0].toDouble()) > 1e-10 ||
-                            shown[1].toDouble() != wanted[1].toDouble())
+                        if (std::abs(drawn[0].toDouble() - wanted[0].toDouble()) > 1e-10 ||
+                            drawn[1].toDouble() != wanted[1].toDouble())
                             return false;
                     }
                     shown_while_fitting = true;
@@ -276,19 +280,20 @@ QJsonObject scan_result_publication(const std::string& path, const std::string& 
         const auto kept = analysis / ".edi-set-aside" / "earlier-run";
         reached = std::filesystem::is_regular_file(kept / "scan-run.json");
         error = session.restoreRunFile(project, kept.string()).toStdString();
-    } else {
-        edi_app::ScanSession::Files taken;
-        error = session.takeFiles(project, taken).toStdString();
-        reached = error.empty() && taken.results.has_value() &&
+    } else if (action == "restore-cleared") {
+        edi_app::ScanSession::Cleared taken;
+        error = session.clearFiles(project, taken).toStdString();
+        reached = error.empty() &&
+                  std::filesystem::is_regular_file(std::filesystem::path(taken.aside) / "results.csv") &&
                   !std::filesystem::exists(analysis / "results.csv");
-        if (reached && action == "undo-reset") {
-            bool committed = false;
-            error = session.putFiles(project, taken, &committed).toStdString();
-            reached = committed;
+        if (reached) {
+            error = session.putBack(project, taken).toStdString();
+            reached = error.empty() && std::filesystem::is_regular_file(analysis / "results.csv");
         }
-        if (reached && action == "reset") {
-            reached = std::filesystem::exists(std::filesystem::path(taken.kept) / "results.csv");
-        }
+    } else {
+        bool cleared = false;
+        error = session.clearFiles(project, cleared).toStdString();
+        reached = error.empty() && cleared && !std::filesystem::exists(analysis / "results.csv");
     }
     return {{"reached", reached}, {"error", QString::fromStdString(error)},
             {"results", QString::fromUtf8(contents(path, "analysis/results.csv"))},
@@ -334,8 +339,8 @@ QJsonObject save_generation(const std::string& path, const std::string& scenario
     auto* view = loadOwned(session, path);
     const auto first = run(*view, "fit-to-index", 0);
     const auto point_table = std::filesystem::path(path) / "analysis/results.csv";
-    const auto previous = contents(path, "analysis/results.csv");
-    if (!first.value("entered").toBool() || !first.value("ended").toBool() || previous.isEmpty())
+    const auto fitted_rows = contents(path, "analysis/results.csv");
+    if (!first.value("entered").toBool() || !first.value("ended").toBool() || fitted_rows.isEmpty())
         throw std::runtime_error("the generation witness needs indexed fitted results");
     const auto first_publication = std::filesystem::last_write_time(point_table);
     bool replaced = false;
@@ -360,7 +365,7 @@ QJsonObject save_generation(const std::string& path, const std::string& scenario
     return {{"error", error},
             {"republished", republished},
             {"replaced", replaced},
-            {"sameRows", contents(path, "analysis/results.csv") == previous},
+            {"sameRows", contents(path, "analysis/results.csv") == fitted_rows},
             {"written", std::filesystem::exists(destination + "/analysis/results.csv")},
             {"second", second}};
 }

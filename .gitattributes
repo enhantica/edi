@@ -1,2 +1,7 @@
 # Preserve committed bytes on every checkout, including checksum-bound text.
 * -text
+
+# Both sides of a merge keep the rows they add. The runtime audits refuse a row that is there twice.
+tests/per-pr-runtimes.tsv merge=union
+# Empty last columns are tabs at the end of the row.
+app/data/labels.tsv whitespace=-blank-at-eol

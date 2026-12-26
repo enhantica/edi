@@ -20,7 +20,25 @@ namespace edi_app {
 
 ParameterRegistry::ParameterRegistry(ProjectEditor& editor, QObject* parent) : QObject(parent), editor_(editor) {}
 
+namespace {
+std::vector<std::shared_ptr<const void>> background_rows(const edi::Project& project) {
+    std::vector<std::shared_ptr<const void>> rows;
+    for (const auto& experiment : project.experiments) {
+        for (const auto& point : experiment->background) rows.push_back(point);
+        for (const auto& term : experiment->background_terms) rows.push_back(term);
+    }
+    return rows;
+}
+}  // namespace
+
+bool ParameterRegistry::backgroundReplaced(const edi::Project& project) const {
+    return !std::ranges::equal(background_rows(project), background_rows_,
+                               [](const std::shared_ptr<const void>& now, const std::weak_ptr<const void>& built) { return now == built.lock(); });
+}
+
 void ParameterRegistry::rebuild(edi::Project& project) {
+    const auto rows = background_rows(project);
+    background_rows_.assign(rows.begin(), rows.end());
     const QPointer<ParameterRegistry> receiver(this);
     const auto filePublication=beginFileText(project);
     const auto releaseFileText=qScopeGuard([receiver]{if(receiver)--receiver->file_text_publication_depth_;});
@@ -306,7 +324,8 @@ void ParameterRegistry::refreshFittability(edi::Project& project) {
             return ParameterItem::NoGroup;
         }();
         item->setFittability(parameter.fit_blocker == edi::FitBlocker::None,
-                             QString::fromStdString(parameter.fit_reason), group, parameter.fit_method_idle);
+                             QString::fromStdString(parameter.fit_reason), group, parameter.fit_method_idle,
+                             parameter.computed);
         item->setPlaceholder(parameter.placeholder);
     }
 }
@@ -367,8 +386,20 @@ void ParameterRegistry::refreshDefiniteness(const edi::Project& project) {
     }
     for (ParameterItem* item : items_) {
         const auto found = warned.find(item->parameter());
-        item->setDomainWarning(found != warned.end() ? found->second : QString());
+        QString warning = found != warned.end() ? found->second : QString();
+        if (warning.isEmpty()) {
+            const auto fitted = fit_warnings_.find(item->path());
+            if (fitted != fit_warnings_.end() && fitted->second.value == item->parameter()->value.get())
+                warning = fitted->second.message;
+        }
+        item->setDomainWarning(warning);
     }
+}
+
+void ParameterRegistry::setFitWarnings(const edi::Project& project, std::map<QString, FitWarning> warnings) {
+    if (warnings.empty() && fit_warnings_.empty()) return;
+    fit_warnings_ = std::move(warnings);
+    refreshDefiniteness(project);
 }
 
 void ParameterRegistry::publish(edi::Project& project) {

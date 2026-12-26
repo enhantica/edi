@@ -18,6 +18,9 @@ TestCase {
     property var onlineDialog
     property var renderedLoadMenu
     property bool loadGroupsOnly: false
+    property bool managedKeyboard: false
+    // The status bar asks before a change that cannot be undone, so a small window that needs the question has one.
+    property bool asksInStatusBar: false
 
     Component { id: application; Main {} }
 
@@ -27,6 +30,10 @@ TestCase {
             visible: true
             property bool showStructures: true
             readonly property Item activeGroup: showStructures ? structures : experiments
+            footer: Loader {
+                active: asksInStatusBar
+                sourceComponent: StatusBar {}
+            }
             DataLoadOptionsDialog {}
             StructuresGroup {
                 id: structures
@@ -66,9 +73,13 @@ TestCase {
         OnboardingProbe.advanceClock(1000);
     }
 
+    function localPath(url) {
+        return decodeURIComponent(String(url).replace(Qt.platform.os === "windows" ? /^file:\/\/\// : /^file:\/\//, ""));
+    }
+
     function resetProject(withControls = true) {
         Session.closeProject();
-        verify(Session.createProject("load_menu", "", String(SettingsProof.emptyDirectory())),
+        verify(Session.createProject("load_menu", "", localPath(SettingsProof.childUrl(SettingsProof.emptyDirectory(), "load_menu"))),
                "The load menu starts from an isolated project");
         if (withControls) {
             verify(Session.project.createStructure(), "The structure page starts with a selected structure");
@@ -116,10 +127,15 @@ TestCase {
     }
 
     function pageControl(name) {
-        const page = () => pageItem();
-        tryVerify(() => page() && Ui.find(page(), name, true) !== null, 3000,
+        let control;
+        tryVerify(() => {
+            control = Ui.find(pageItem(), name, true);
+            if (!control)
+                settle();
+            return !!control;
+        }, 3000,
                   "The current page exposes its production control " + name);
-        return Ui.find(page(), name, true);
+        return control;
     }
 
     function click(item) {
@@ -179,14 +195,27 @@ TestCase {
     }
     function loadResult(row) { click(onlineControl("id." + row)); }
 
+    function measuredLoadButton(cell) {
+        const button = Render.descendants(cell).find(item =>
+            item !== cell && item.text === "Load" && typeof item.clicked === "function");
+        verify(button && button.enabled, "The empty experiment cell provides its Load button");
+        return button;
+    }
+
     function loadMenu(data) {
         const load = openPage(data);
         const measured = data.action.startsWith("data");
-        if (measured) {
+        if (measured && data.adding) {
+            const group = pageControl("group.datasets");
+            if (group.collapsed)
+                click(group.titleArea);
+            click(pageControl("datasets.load"));
+        } else if (measured) {
             const project = Session.project;
             const empty = !project.scan && project.currentExperiment.calculationOnly;
             const prefix = empty ? "experiments.loadData." : "experiments.datasets.";
-            click(pageControl(prefix + project.currentExperimentGroup));
+            const cell = pageControl(prefix + project.currentExperimentGroup);
+            click(empty ? measuredLoadButton(cell) : cell);
         } else {
             click(load);
         }
@@ -198,12 +227,27 @@ TestCase {
         return menu;
     }
 
+    function closeCompetingLoadMenu(experiment) {
+        const project = Session.project;
+        verify(project.currentExperiment !== experiment && experiment.calculationOnly,
+               "An unrelated blank experiment owns the competing Load menu");
+        const group = pageControl("group.experiments");
+        const menu = findChild(pageItem(), "experiments.load.dataMenu");
+        verify(menu !== null, "The competing experiment has the shared measured-data menu");
+        group.openDataMenu(experiment, group.titleArea, true);
+        settle();
+        tryCompare(menu, "opened", true, 3000, "The unrelated measured-data menu opens while the first answer is held");
+        compare(menu.target, experiment, "The competing menu belongs to the unrelated experiment");
+        menu.close();
+    }
+
     function menuAction(data) {
         const menu = loadMenu(data);
+        const text = data.action === "dataFile" ? "From files on this computer…" :
+            ["web", "experimentWeb"].includes(data.action) ? "From online database…" : null;
         const name = data.group + ".load." + data.action;
-        const database = ["web", "experimentWeb", "dataWeb"].includes(data.action);
         const action = Array.from({length: menu.count}, (_, index) => menu.itemAt(index))
-            .find(item => database ? item.text === "From online database…" : item.objectName === name);
+            .find(item => text ? item.text === text : item.objectName === name);
         verify(action !== undefined, "The chosen Load group offers its requested action");
         return action;
     }
@@ -350,25 +394,22 @@ TestCase {
                 return !menu.visible;
             }, 3000, "The full experiment menu releases the measured-data cell");
             const dataCell = pageControl("experiments.loadData.0");
-            verify(dataCell.enabled && /^Load(?:…|\.\.\.)$/.test(dataCell.text),
-                   "The empty experiment exposes its in-cell measured-data action");
-            click(dataCell);
+            verify(dataCell.enabled && dataCell.caretVisible,
+                   "The empty experiment exposes a measured-data menu in its table cell");
+            click(measuredLoadButton(dataCell));
             const dataMenu = findChild(pageItem(), "experiments.load.dataMenu");
             tryCompare(dataMenu, "opened", true, 3000, "The empty dataset cell opens the separate measured-data menu");
             compare(dataMenu.target, Session.project.currentExperiment,
                     "The row's measured-data menu targets its own experiment");
-            compare(Array.from({length: dataMenu.count - 1}, (_, index) => dataMenu.itemAt(index + 1).text),
-                    ["From file…", "Several files as a series…", "Folder as a series…", "From online database…", "From web address…"],
-                    "The measured-data menu offers the exact file, folder and web actions");
-            for (const [label, hint] of [["From file…", ".xye .xy .dat .txt .csv · .int .hkl"],
-                                        ["From online database…", "EasyDiffraction"],
-                                        ["From web address…", "Link to a file or folder"]]) {
-                const action = Array.from({length: dataMenu.count}, (_, index) => dataMenu.itemAt(index))
-                    .find(item => item.text === label);
-                verify(action && action.enabled, "The dataset menu offers the named action: " + label);
-                verify(Render.texts(action.contentItem).some(item => item.text === hint),
-                       "The dataset menu shows the format or source for " + label);
-            }
+            // Before: format hints and separate series actions. After: just the four data sources.
+            const rows = Array.from({length: dataMenu.count}, (_, index) => dataMenu.itemAt(index))
+                .filter(item => item && item.visible && typeof item.triggered === "function");
+            compare(rows.map(item => item.text),
+                    ["From files on this computer…", "From a folder on this computer…",
+                     "From EasyDiffraction database…", "From web address…"],
+                    "The measured-data menu lists the four sources in order");
+            verify(rows.every(item => item.enabled && (item.hint ?? "") === ""),
+                   "All measured-data source actions are enabled and carry no format or source hint");
             dataMenu.close();
             tryVerify(() => {
                 settle();
@@ -479,8 +520,14 @@ TestCase {
 
     function searchFor(id) {
         const field = onlineControl("field.id");
-        field.forceActiveFocus();
-        tryCompare(field, "activeFocus", true, 2000, "The open search field accepts keyboard input");
+        // The menu that led here gives the focus back once it has closed, so it closes before the field is clicked.
+        settle();
+        tryVerify(() => onlineDialog.opened, 5000, "The dialog has opened before its search field is clicked");
+        click(field);
+        tryVerify(() => {
+            settle();
+            return field.activeFocus;
+        }, 2000, "The open search field accepts keyboard input; the focus is at " + app.activeFocusItem);
         keyClick(Qt.Key_A, Qt.ControlModifier);
         keyClick(Qt.Key_Backspace);
         for (const character of id)
@@ -579,6 +626,10 @@ TestCase {
         compare(project.experiments.count, 0, "The selected-target fixture begins before explicit creation");
         openPage({page:AppState.Page.Experiment, group:"experiments"});
         click(pageControl("experiments.create"));
+        const create = Ui.experimentDialog(this, app, "experiments.createDialog");
+        compare(project.experiments.count, 0, "Opening the type dialog leaves the project empty");
+        click(Ui.dialogButton(create, "experiments.createDialog.create"));
+        tryVerify(() => { settle(); return !create.visible; }, 5000, "Accepting Create releases the experiment page");
         compare(project.experiments.count, 1, "The learner explicitly creates the experiment before importing data");
         verify(project.currentExperiment.calculationOnly && project.canUndo, "The created empty experiment has its own Undo entry");
         const route = {page: AppState.Page.Experiment, group: "experiments",

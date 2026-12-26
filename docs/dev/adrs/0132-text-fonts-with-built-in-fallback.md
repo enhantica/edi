@@ -22,6 +22,10 @@ for missing glyphs. It takes any remaining symbols from Noto Sans Mono at the sa
 Mono release has upright faces, so the generator slants those symbols to match PT in italic
 text. Edi Mono takes missing glyphs from Noto Sans Mono Regular.
 
+Noto Sans Mono draws its arrows well below the minus and thinner. Edi Sans centres every one of them on its own
+minus, and the generator draws ← ↑ → ↓ ↔ ↕ itself, along the donor's length with the minus's stroke. The other added
+operators already sit near the minus and are taken as they are.
+
 The large project name and empty states use the Light and ExtraLight derivatives of Noto Sans.
 They have distinct family names and explicit weights so that Qt selects the intended physical
 face. They draw missing scientific glyphs from Noto Sans Mono at the same weight. Measurements
@@ -45,6 +49,15 @@ source faces.
 
 The SIL Open Font License reserves the original PT family names. The derived faces use new names,
 and the PT and Noto licence texts ship with the app.
+
+**Amended 2026-12-18:** every face is in the web app's main file, which GitHub refuses over 100 MiB, and the 26.19
+file reached 108 MB. The generator keeps only the characters edi and crysta show (`SHOWN` in the generator: Latin,
+IPA, Greek, phonetic and Latin extensions, punctuation, super- and subscripts, arrows, the math, technical and
+crystallography symbols, the mathematical letters the CIF dictionaries use, and the badges). Cyrillic, Greek
+Extended and the other scripts no edi text uses are left out, so user text in them draws as the missing-glyph box.
+The build packs only the faces the app loads, not the PT and Noto files they are built from. `tools/ci/web_size.py`
+refuses edi's built-in fonts over 3.5 MB in the lint, and a main file over 100 MiB when the web app is
+packed.
 
 ## Consequences
 

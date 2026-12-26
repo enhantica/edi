@@ -84,19 +84,20 @@ TestCase {
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.experiments");
         Ui.click(test, Probe, app, "experiments.loadData." + project.currentExperimentGroup);
+        // Before: the Text columns format action. After: the common local-files source.
         let menu;
         tryVerify(() => {
             menu = Probe.objectsWithProperty(app, "objectName")
-                .find(item => item.objectName === "experiments.load.dataFile" && Ui.exposed(item));
+                .find(item => item.objectName === "experiments.load.dataFiles" && Ui.exposed(item));
             return !!menu;
-        }, 2000, "The existing experiment's menu shows the From file action");
+        }, 2000, "The existing experiment's menu shows the local-files action");
         const point = Ui.clickPoint(menu);
         mouseClick(menu, point.x, point.y);
         let dialogs;
         tryVerify(() => {
             dialogs = Array.from(SettingsProof.projectFileDialogs(app, false));
             return dialogs.length === 1;
-        }, 2000, "From file opens one native chooser");
+        }, 2000, "The local-files action opens one native chooser");
 
         let between = null;
         let onReturn;
@@ -285,6 +286,9 @@ TestCase {
     function test_reflection_read_is_refused_after_a_change_of_kind() {
         const project = newSingleCrystalProject();
         const input = Probe.repoUrl("tests/fixtures/single_crystal/load_two_banks.int");
+        let refusal = "";
+        const record = message => refusal = message;
+        project.refused.connect(record);
         verify(project.loadData(0, input), "The original single-crystal read starts");
         const load = project.startedDataLoad();
         verify(load > 0, "The started reflection request has its own number");
@@ -292,8 +296,14 @@ TestCase {
                "The still-empty target changes kind before the worker's answer is delivered");
         tryCompare(settlements, "count", 1, 15000, "The incompatible read settles under its own number");
         compare(recordedSettlements(), [[load, false]], "The incompatible read cannot apply");
-        verify(project.lastError.includes("changed while it was read"),
-               "The refusal explains why this input must be loaded again");
+        // The old generic sentence now names the file, the changed type and the retry.
+        tryVerify(() => refusal !== "" || project.lastError !== "", 4000,
+                  "The settled request supplies a user-facing refusal");
+        const reason = refusal || project.lastError;
+        project.refused.disconnect(record);
+        verify(/(?:sample form|type|kind|beam mode|project).*chang|chang.*(?:sample form|type|kind|beam mode)/i.test(reason) &&
+               /read|load/i.test(reason),
+               "The refusal explains that an in-flight type change prevented the load: " + reason);
         compare(project.experiments.count, 1, "No extra banks are added after the type changes");
         verify(project.currentExperiment.calculationOnly, "The changed target has no applied measurements");
     }
@@ -331,6 +341,24 @@ TestCase {
         compare(Session.project.description, savedDescription, "Reopen reads the change saved by the GUI");
     }
 
+    function test_save_as_keeps_carried_scan_frame() {
+        const input = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_context/long-scan"));
+        const frame = "scan/point00.dat";
+        const original = SettingsProof.fileFacts(input, frame);
+        verify(original.readable, "The starting folder already owns the scan frame");
+        verify(Session.openProject(input), "The application opens the folder project: " + Session.lastError);
+        tryVerify(() => Session.project.readyForEdit(), 8000, "The scan is ready before Save As");
+
+        const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-scan");
+        verify(Session.saveProjectAs(destination, false, false),
+               "Save As publishes a fresh folder with the carried scan: " + Session.lastError);
+        const saved = SettingsProof.fileFacts(destination, frame);
+        verify(saved.readable, "The saved folder owns a readable scan frame");
+        compare(saved.sha256, original.sha256, "The saved scan frame has the original bytes");
+        Session.closeProject();
+        verify(Session.openProject(destination), "The application reopens the saved scan folder");
+    }
+
     function test_recent_paths_at_start_data() {
         return [{ tag: "Université", missing: "Łódź" }, { tag: "Łódź", missing: "Université" }];
     }
@@ -348,9 +376,14 @@ TestCase {
         openWindow();
         AppState.open(AppState.Page.Project);
         Ui.expandGroup(test, Probe, app, "group.recentProjects");
-        const absent = Ui.control(Probe, app, "recentProjects.status.0");
-        const present = Ui.control(Probe, app, "recentProjects.status.1");
-        verify(absent && present, "Both Unicode paths appear in Recent Projects when the window starts");
+        // The page is loaded in the background, so its rows may be drawn a moment after the group opens.
+        let absent = null;
+        let present = null;
+        tryVerify(() => {
+            absent = Ui.control(Probe, app, "recentProjects.status.0");
+            present = Ui.control(Probe, app, "recentProjects.status.1");
+            return absent && present;
+        }, 5000, "Both Unicode paths appear in Recent Projects when the window starts");
         compare(absent.toolTip, "Missing", "A missing Unicode folder is reported without closing the app");
         compare(present.toolTip, "Found", "The saved Unicode folder is available under its original name");
         Ui.click(test, Probe, app, "recentProjects.path.1");

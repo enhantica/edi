@@ -1,7 +1,7 @@
 """Float provenance and project-owned CLI behavior, from the  contract.
 
 Identity strings are synthetic format fixtures, not repository anchors. CLI doubles
-isolate routing/persistence; literal records follow the public shared schema-nine undo contract.
+isolate routing/persistence; literal records follow the public shared schema-10 undo contract.
 No refinement or generated scientific reference is used by these unit cases.
 """
 
@@ -175,7 +175,9 @@ def test_consumer_provenance_path_tracks_the_selected_build(tmp_path, monkeypatc
 
 @pytest.mark.parametrize('report', ['human', 'machine'])
 @pytest.mark.parametrize('dry', [False, True])
-def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsys, report, dry):
+def test_cli_fit_reads_analysis_and_saves_only_when_requested(
+    monkeypatch, capsys, tmp_path, report, dry
+):
     calls = []
     outcome = object()
     destination = None
@@ -196,10 +198,25 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsy
 
     project = SimpleNamespace(
         analysis=SimpleNamespace(fit=fit, fitting_mode='single'),
-        save=lambda: calls.append('save'),
+        location=tmp_path,
         _dry_run_into=dry_run_into,
-        _save_silent=lambda: calls.append('silent-save'),
+        _scan_unfitted_reason=lambda: '',
+        _save_fitted=lambda given, overwrite: calls.append(('save', given, overwrite)),
     )
+
+    class HeldRecord:
+        """Stands for the results files, which wait until the project is saved."""
+
+        def __enter__(self):
+            calls.append('hold')
+            return self
+
+        def __exit__(self, *_exc):
+            calls.append('release')
+
+        @staticmethod
+        def write(given):
+            calls.append(('results', given))
 
     def load(path):
         assert path == 'project', 'the CLI must load exactly the project selected by its argument'
@@ -209,24 +226,38 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsy
         assert (given, result, verbosity) == (project, outcome, edi.VerbosityEnum.OFF), (
             'machine formatting must receive the same model and its analysis outcome'
         )
+        calls.append('report')
         return ''
 
     monkeypatch.setattr(cli.edi, 'Project', SimpleNamespace(load=load))
+    monkeypatch.setattr(cli._native, '_HeldFitRecord', HeldRecord)
     monkeypatch.setattr(cli.edi, 'machine_report', machine_record)
     argv = ['fit', 'project', '--report', report, '--verbosity', 'off']
     if dry:
         argv.append('--dry')
     assert cli.main(argv) == 0, 'a successful model-owned fit must return success through main'
-    expected = (
-        ['scratch', 'fit'] if dry else ['fit', 'save' if report == 'human' else 'silent-save']
+    expected = [
+        *(['scratch'] if dry else []),
+        'hold',
+        'fit',
+        *([] if dry else [('save', outcome, False)]),
+        ('results', outcome),
+        *(['report'] if report == 'machine' else []),
+        'release',
+    ]
+    assert calls == expected, (
+        'A fit saves its project once, then its results files, and only then reports; a dry fit '
+        'saves no project'
     )
-    assert calls == expected, 'dry fits must not persist and machine saves must remain silent'
     if dry:
         assert not destination.exists(), 'Dry fit scratch results are removed on return'
     captured = capsys.readouterr()
-    assert (captured.out, captured.err) == ('', ''), (
-        'quiet fit success must leave both output channels empty'
+    # project.save() printed this line at every verbosity; the command prints it now.
+    narrated = report == 'human' and not dry
+    assert captured.out == (f"Saving project to '{tmp_path}'\n" if narrated else ''), (
+        'A quiet fit prints nothing but the human save line; a machine save stays silent'
     )
+    assert not captured.err, 'quiet fit success must leave the error channel empty'
 
 
 @pytest.mark.parametrize(
@@ -237,9 +268,9 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsy
             'full',
             False,
             False,
-            'silent-save',
+            ('silent-save', False),
             (
-                'schema=9\nrecord=undo\nwas_no_op=false\nrestored=2\n'
+                'schema=10\nrecord=undo\nwas_no_op=false\nrestored=2\n'
                 'restored_parameter=structure.cell.length_a\nrestored_parameter=experiment.scale\n'
             ),
         ),
@@ -249,7 +280,7 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsy
             True,
             False,
             None,
-            'schema=9\nrecord=undo\nwas_no_op=false\nrestored=2\n',
+            'schema=10\nrecord=undo\nwas_no_op=false\nrestored=2\n',
         ),
         (
             'machine',
@@ -257,16 +288,17 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsy
             False,
             True,
             None,
-            'schema=9\nrecord=undo\nwas_no_op=true\nrestored=0\n',
+            'schema=10\nrecord=undo\nwas_no_op=true\nrestored=0\n',
         ),
-        ('machine', 'off', False, False, 'silent-save', ''),
+        ('machine', 'off', False, False, ('silent-save', False), ''),
         (
             'human',
             'full',
             False,
             False,
-            'save',
+            ('silent-save', False),
             (
+                "Saving project to 'project'\n"
                 'Restored 2 parameter(s) to their pre-fit state.\n'
                 '  structure.cell.length_a\n  experiment.scale\n'
             ),
@@ -287,7 +319,7 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsy
             None,
             'Nothing to undo: no fit state is recorded in this project.\n',
         ),
-        ('human', 'off', False, False, 'save', ''),
+        ('human', 'off', False, False, ('silent-save', False), "Saving project to 'project'\n"),
     ],
     ids=[
         'machine-full',
@@ -311,8 +343,8 @@ def test_cli_undo_routes_model_outcomes_without_unrequested_writes(monkeypatch, 
 
     project = SimpleNamespace(
         _undo_fit=undo,
-        save=lambda: calls.append('save'),
-        _save_silent=lambda: calls.append('silent-save'),
+        location='project',
+        _save_silent=lambda overwrite: calls.append(('silent-save', overwrite)),
     )
     monkeypatch.setattr(cli.edi, 'Project', SimpleNamespace(load=lambda _path: project))
     argv = ['undo', 'project', '--report', report, '--verbosity', verbosity]

@@ -23,6 +23,7 @@ rows:
   As a scan: [pd]
   As a scan from one NeXus series: [pd]
   In one experiment: all
+  Joint fit with shared atoms and a separate cell per experiment: all
   # Structure model
   Space group and setting: all
   Unit-cell lengths and angles: all
@@ -49,13 +50,13 @@ rows:
   Classical polarised neutron diffraction (flipping ratios): [sc, neut]
   Multiple phases and phase scales: [pd]
   Derived mass fractions: [pd]
-  One structure in experiments with their own cells: all
   # Experiment model
   Constant-wavelength neutron powder: [pd, neut, cwl]
   Constant-wavelength X-ray powder: [pd, xray, cwl]
   Time-of-flight neutron powder: [pd, neut, tof]
   Neutron single crystal: [sc, neut]
-  2D Rietveld fitting: [pd]
+  X-ray single crystal: [sc, xray]
+  2D powder data fitted without reducing it to one pattern: [pd]
   Gaussian and Lorentzian: {types: [pd, cwl], code: {peak_profile.function: cwl_gaussian}}
   Pseudo-Voigt · direct width and mixing: {types: [pd, cwl], code: {peak_profile.function: cwl_pseudo_voigt}}
   Thompson–Cox–Hastings pseudo-Voigt: {types: [pd, cwl], code: {peak_profile.function: cwl_tch_pseudo_voigt}}
@@ -83,6 +84,8 @@ rows:
   Hewat cylinder: {types: [pd, cwl], code: {absorption.type: cylinder-hewat}}
   Lobanov cylinder: {types: [pd, cwl], code: {absorption.type: cylinder-lobanov}}
   Wavelength-dependent cylinder (ABSCOR1): {types: [pd, tof], code: {absorption.type: cylinder-hewat}}
+  Suortti surface roughness: {types: [pd, xray, cwl], code: {surface_roughness_type: suortti}}
+  Pitschke surface roughness: {types: [pd, xray, cwl], code: {surface_roughness_type: pitschke}}
   March–Dollase preferred orientation: [pd]
   Texture by orientation distribution function: [pd]
   Becker–Coppens · type I, type II and mixed: {types: [sc], code: {extinction.type: becker-coppens-mixed}}
@@ -134,7 +137,8 @@ rows:
   Import MAUD, TOPAS, GSAS .EXP and Jana2020 projects: [pd]
   Export cryspy projects: [pd, neut, cwl]
   Export FullProf projects: [pd, sc]
-  Export GSAS-II, MAUD, Jana2020 and TOPAS projects: [pd]
+  Export GSAS-II projects: [pd]
+  Export MAUD, Jana2020 and TOPAS projects: [pd]
   Undo and redo: all
   Atoms and symmetry copies: all
   Atom labels: all

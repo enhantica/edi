@@ -7,9 +7,9 @@ renderer draws with.
 
 Only what the two libraries need is kept: `lib/jkqtcommon/`, `lib/jkqtmathtext/` without its examples, tests,
 tools and documentation, the XITS fonts (`lib/jkqtmathtext/resources/xits/`), `cmake/jkqtplotter_macros.cmake`,
-`VERSION` and `LICENSE`. The files are upstream's, unchanged. `cmake/EdiAssistantMath.cmake` builds the two
-libraries as static targets with edi's own compiler and Qt; they are not part of the web build, which carries no
-assistant.
+`VERSION` and `LICENSE`. The files are upstream's, unchanged. `cmake/EdiAssistantMath.cmake` builds
+the files that draw formulas as one static library with edi's own compiler and Qt, and leaves out those that need
+Qt Widgets; it is not part of the web build, which carries no assistant.
 
 Licences: the libraries are LGPL-2.1-or-later (`LICENSE`); the XITS fonts are under the SIL Open Font License 1.1
 (`lib/jkqtmathtext/resources/xits/OFL.txt`). Both notices ship with the app.

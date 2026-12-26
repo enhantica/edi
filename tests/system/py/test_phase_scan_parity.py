@@ -11,13 +11,15 @@ from tests.integration.py.test_phase_scan import csv_rows, scales
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
-@pytest.mark.parametrize('descent', [None, 'auto'], ids=['default', 'explicit-auto'])
+@pytest.mark.parametrize('descent', [None, 'combined'], ids=['default', 'explicit-combined'])
 def test_phase_scan_equals_single_fits_and_recovers_linear_coefficients(tmp_path, mode, descent):
     directory = phase_scan.materialize(tmp_path / 'scan', mode)
     project = engine.Project.load(directory)
     if descent is not None:
         project.analysis.descent = descent
-    expected_descent = 'auto' if descent == 'auto' and mode == 'independent' else 'fast_descent'
+    expected_descent = (
+        'combined' if descent == 'combined' and mode == 'independent' else 'fast_descent'
+    )
     events = []
     project._minimizer_chi_square_tolerance = project._minimizer_chi_square_tolerance or 1e-6
     project._minimizer_max_iterations = project._minimizer_max_iterations or 50
@@ -26,7 +28,9 @@ def test_phase_scan_equals_single_fits_and_recovers_linear_coefficients(tmp_path
     assert len(rows) == len(events) == 3, (
         'A two-phase scan must emit one durable row and event per file'
     )
-    parameter_columns = [key for key in rows[0] if key.endswith('.scale')]
+    parameter_columns = [
+        key for key in rows[0] if key.endswith('.scale') and not key.startswith('start.')
+    ]
     assert len(parameter_columns) == len(set(parameter_columns)) == 2, (
         'Both free phase scales require distinct results columns'
     )
@@ -45,7 +49,7 @@ def test_phase_scan_equals_single_fits_and_recovers_linear_coefficients(tmp_path
         control._minimizer_max_iterations = control._minimizer_max_iterations or 50
         outcome = control.analysis.fit()
         assert row['fit_result.descent'] == expected_descent, (
-            'Only independent points with explicit Auto execute Auto'
+            'Only independent points with explicit Combined execute Combined'
         )
         assert outcome.converged and row['fit_result.success'] == 'True', (
             'Each scan file and its single multiphase control must converge'

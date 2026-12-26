@@ -21,6 +21,9 @@ inputs:
   ccache:
     description: The command that runs Python beside ccache, for a compiler cache
     default: ''
+  drop-unused:
+    description: Leave out the compiler cache's entries this job did not use; only after a complete build
+    default: 'false'
   retention-days:
     default: '0'
     description: How long an artifact is kept; 0 is the repository's default
@@ -33,6 +36,9 @@ inputs:
   compression-level:
     default: '6'
     description: An upload's compression
+  overwrite:
+    default: 'false'
+    description: Replace an artifact of the same name, as an earlier attempt of the job left it
   cross-os:
     default: 'false'
     description: Save a cache another system can restore (the crysta SDK, which a Linux job hands on)
@@ -59,9 +65,11 @@ runs:
       env:
         DIRECTORY: ${{ inputs.path }}
         SCRIPT: ${{ github.workspace }}/tools/ci/ccache_entries.py
-      run: ${{ inputs.ccache }} "$SCRIPT" "$DIRECTORY"
+        # The runner writes the event's file when the job starts.
+        SINCE: ${{ inputs.drop-unused == 'true' && github.event_path || '' }}
+      run: ${{ inputs.ccache }} "$SCRIPT" "$DIRECTORY" ${SINCE:+--used-since "$SINCE"}
     - if: inputs.artifact != ''
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
       with:
         name: ${{ inputs.artifact }}
         path: ${{ inputs.path }}
@@ -69,8 +77,9 @@ runs:
         if-no-files-found: ${{ inputs.if-no-files-found }}
         include-hidden-files: ${{ inputs.include-hidden-files }}
         compression-level: ${{ inputs.compression-level }}
+        overwrite: ${{ inputs.overwrite == 'true' }}
     - if: inputs.key != ''
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
       with:
         path: ${{ inputs.path }}
         key: ${{ inputs.key }}

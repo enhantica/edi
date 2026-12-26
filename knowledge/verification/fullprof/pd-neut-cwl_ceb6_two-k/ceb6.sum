@@ -1,0 +1,42 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.40 - Feb2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 22/12/2026  Time: 20:52:31.947                              
+
+ => PCR file code: ceb6
+ => DAT file code: ceb6                 -> Relative contribution: 1.0000                                                            
+ => Title:Ce11B6, I(0.06 K) - I(3.8 K), tau4, f.
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => The    5th default profile function was selected
+
+ => Data supplied in free format for pattern:  1
+ => Wavelengths:  2.42090 2.42090
+ => Cos(Monochromator angle)=   0.0000
+ => Absorption correction (AC), muR-eff =   0.5810  0.0000
+ => AC : Cylinder Debye-Scherrer (Hewat formula)
+ => Base of peaks: 2.0*HW*    6.00
+ =>-------> Pattern#  1
+ => Magnetic Structure Refinement for phase: 1
+ => The density (volumic mass) of phase 1 is:    3.286 g/cm3
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  1
+     -----------------------------------------------------
+
+ => Phase:  1     Ce antiferromagnetic k1
+ => Magnetic R-factor:   0.00    
+
+ 
+              CPU Time:     0.109 seconds
+                            0.002 minutes
+
+ => Run finished at:     Date: 22/12/2026  Time: 20:52:32.050                              

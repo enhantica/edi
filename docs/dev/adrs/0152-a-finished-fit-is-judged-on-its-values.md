@@ -1,0 +1,114 @@
+# 0152. A finished fit is judged on its values
+
+- **Status:** Accepted
+- **Date:** 2026-12-22
+- **Implementation:** ✅ Implemented
+- **Priority:** High
+- **Forward constraint (binding on new features):** the staged and the plain fit judge a value by one check each, and
+  which parameters a fit varied is read from the list that fit wrote, never derived later.
+
+## Context
+
+The staged fit refuses a stage whose result is not physical (ADR-0124's physical check): a scale that is not positive,
+a negative isotropic displacement, an occupancy outside 0 to 1, a negative extinction, a cell that is no cell, a
+tensor that is not positive definite, or a Gaussian width squared or Lorentzian width that is not positive somewhere
+in the fitted range. A plain Fit kept whatever the minimiser landed on and said nothing, so a fit that converged to
+a negative width looked like a good one (the owner, 2026-12-18).
+
+## Decision
+
+1. **The same checks, after every plain fit.** When a fit's result is taken, the project is judged as a stage is: every
+   value in scope through `edi::fit_value_failures` and the widths over each fitted range through
+   `edi::fit_width_check`, both the staged fit's own code. A tensor that is not positive definite is already red
+   through its definiteness warning (ADR-0027).
+2. **Red in the cell, named in Messages.** Each value that is not physical is shown as a warned value in every cell
+   and field that shows it, with the reason as its tooltip, for as long as it holds that value (`ParameterRegistry`'s
+   fit warnings; a change of the value clears it). Messages lists one line per value, "After the fit, <name>: the
+   occupancy is outside 0 to 1.", and one per failing experiment, phase and width family (a Gaussian and a Lorentzian
+   failure of one phase are two lines) naming the width terms that width reads (the experiment's instrument terms and
+   that phase's own, the negative ones alone when there are any, so another phase's term is never painted) and the
+   phase, so two phases failing on the same instrument terms are two lines; a CW doublet's second line is judged like
+   the first, at its own wavelength, and crysta hands both of a line's widths over even where the pair makes no
+   profile; a width crysta cannot evaluate, or one no term holds or no family explains, gets a line in words with no
+   cell marked; a bank with no reflection in its range says so whatever another bank found; a value outside its
+   documented range (ADR-0053) gets a line too. The marks and lines belong to the fit result shown and the data it
+   describes: one function (`ProjectViewModel::syncFitMarks`) sets and clears them after a fit of any kind, when a
+   project opens, after Undo and Redo, when another point of a scan is shown and when new data or an edit drops the
+   result. Which terms were fitted is that fit's own list: the result names every parameter it varied, with the value and the
+   uncertainty the fit gave it (`FitResultRecord::members`), written when the fit ends, saved in `analysis.edi` and
+   never derived later (`edi::varied_by_fit` reads it). The list is of
+   a fit of the project, a plain, staged or joint one. A scan writes none: a shown point names nothing, so it gets no
+   verdict on a fitted width, and its row in the results files says which s.u. are undetermined (ADR-0026). A project saved before the
+   list existed has none, and none is made up for it: its widths are not judged, and a line says that they cannot be
+   before a new fit. The Free boxes are the next fit's and change neither a mark nor a line. A change of a parameter's
+   sharing, or a constraint on it, ends its row, and Undo brings it back. Both hold for the values
+   and the data they were judged on: a save that takes its rounded values, or anything else that changes them, has the
+   result judged again. The marks "poorly determined" and "correlated" belong to the same list.
+   Whether they changed is told by one number over the parameters' values, one over the list, and the identity every
+   write to an experiment's data renews, never by a copy of the data. A fit stopped or refused without a result leaves the marks of
+   the one still shown. The widths a fit was refused for are marked beside them, judged by what that fit was varying, until a value
+   or the data change or the next fit ends. A result shown before its pattern is calculated is judged when that calculation is done. The staged fit and
+   the plain fit read one predicate per value and one width scan; the stage stops at its first finding, the plain fit
+   reports every one. A Lorentzian width of 0 is a pure Gaussian, and fine, only where every Lorentzian term the width
+   reads, a special reflection's own included, is 0 and none was fitted; else a width of 0, as terms that cancel or a
+   fitted term that ends at 0 give, is not physical.
+   crysta calculates no pattern with a width that is not positive, so there is none to take the reflections from in the
+   very case this check is for: they are then placed by a copy of the project with plain widths, and the fitted widths
+   are judged at them. After a fit the widths are judged at every measured point of the fitted range too, as a term can
+   take them below 0 where the phase has no reflection; a stage is judged at its reflections alone.
+   A fit the calculation refuses gave no result, so the marks stay those of the result still shown. Where a width is
+   why, Messages names it, judged by what that fit was varying, taken as it was admitted; the line goes with the next
+   fit or change of the values or the data.
+3. **Nothing is refused.** The result stands as the fit left it; the user decides. The staged fit keeps refusing.
+4. **An uncertainty is known, unknown or none.** A parameter holds crysta's own type for it, so the two programs cannot
+   read it differently: known is a number, 0 included; unknown is what a fit leaves where the data do not determine the
+   value, and what follows from such a value where it matters at the solution; none is what a value has that no fit varied, free or not. The free flag
+   and the relations never change it, a value somebody types or drags ends it (point 5), and a save rounds a known one but changes no state, but for the two cases below. The Report and the table show
+   the number, "undetermined" or nothing. Python's `Parameter.uncertainty` is the number, or `None` for the other two, and
+   `Parameter.uncertainty_state` reads the state with its number, and sets it but for unknown: `("known", 0.02)`,
+   `("unknown", None)` or `("none", None)`; the start values have the same pair of properties. Setting `uncertainty`
+   to a number makes it known, and to `None` none; unknown comes only from a fit, so setting it is refused. Where no list
+   holds it, as after Undo, a free value's unknown is written `v()` and is none when read, and a save takes it so. What symmetry
+   or a constraint sets has no uncertainty of its own: a save and an open give it the one that follows from its sources,
+   so the open project and its reopened files agree. With a fit held it follows with the fit's correlations. With none
+   (never fitted, or the fit undone) it follows without them, and one whose sources have none keeps what its file says;
+   so does what a constraint computes from several sources, because that number may hold a correlation the undone fit
+   took with it. A source without an uncertainty counts there too: a fixed one is saved without, also where the undone
+   fit varied it. Undo gives each of them the uncertainty it had before the fit, from its start row or the session, and
+   one that had none the one that follows from the restored sources. It gave 0.0 for none before, and a parameter made without an
+   uncertainty has none now. `Project.fitted_parameters` gives the list of point 2, or `None` for a result that has
+   none.
+5. **A value typed after a fit has no uncertainty, and the fit's record stays** (the owner, 2026-12-24). The
+   uncertainty was the fitted value's; the typed one was not determined. Typed is a number put into a cell or a field,
+   dragged with a slider, set in Python (`parameter.value = ...`), by the assistant, or written over another in a
+   file's text, where the bracket left behind the new number goes too. Not typed are what a fit, Undo, Redo, a load, a
+   save's rounding or a change of units or form writes, and the same number again, in the digits its uncertainty gives
+   it. An uncertainty given on purpose stays (`put_value`). What symmetry, a constraint or sharing sets from it has
+   none from it either, at once and not at the next save (`apply_relations`); of several sources the others still
+   count. What follows takes what its source has now, always: the fit's list never outranks it. So the fit's own
+   number typed back has no uncertainty, and nothing that follows from it has one, in the open project as in its
+   reopened files; only Undo brings it back. A fitted value that was fixed when the project was saved is written
+   without its uncertainty, so after opening neither it nor what follows from it alone has one. What a constraint
+   computes from it and other sources still takes its uncertainty and correlations from the fit's list, as long as it is
+   fixed with its fitted value and another source has an uncertainty; the others alone would give a number no fit found
+   (2026-12-25). Freed again without a new fit it counts as typed, and the fitted value typed back into a fixed one
+   counts again. A value worked out from the constraint in turn, such as a bond length, counts only the sources that
+   have an uncertainty now. The fit's record keeps its numbers,
+   its list included, and says "changed since the fit" with the names of the listed values that have another number
+   now (`changed_since_fit`): the outcome in the status bar turns to the amber "Outdated" that a scan's results have
+   after a change of the template, with the names in its tooltip, the window of fit results has the note above its
+   table, and the report has a line in its fit result. The mark is worked out from the list and the present values, in
+   the digits a file has, and never stored, so it is there after opening too; Undo ends it, and so does the fit's
+   number typed back.
+
+## Consequences
+
+A plain fit's unphysical result is visible at once, where the value is and in Messages, with the same rules as the
+staged fit, so the two never disagree about what is physical. The checks read the fitted project once per fit.
+
+## Alternatives considered
+
+| Alternative | Verdict |
+|---|---|
+| Refuse the plain fit's result as a stage is refused | Rejected: a plain fit is the user's own step; the staged fit's refusal is what makes it a sequence. |
+| A dialog after the fit | Rejected: the results dialog already opens; the cells and Messages carry the judgement without another window. |

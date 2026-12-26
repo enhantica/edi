@@ -160,11 +160,21 @@ senju_1.extinction.coefficient_33.shared = True
 project.display.pattern('senju_1')
 
 # %% [markdown]
+# ## Leave out the weakest reflections
+#
+# Fit only the reflections whose F² is more than three times its standard uncertainty, as FullProf
+# does for these data: 947 of the 1540 measured. Without this limit every reflection is fitted.
+
+# %%
+project.analysis.threshold_sigma = 3
+
+# %% [markdown]
 # ## Perform the analysis
 #
 # The fit follows diffraction-lib's change of model for this case: isotropic displacements first,
 # then anisotropic tensors. diffraction-lib does not fit the positions, which this case does, so
-# they get a stage of their own.
+# they get a stage of their own. Reduced χ² falls from 471 after the first stage to 30.27 after the
+# last, with 135 free parameters: the example's own result.
 
 # %% [markdown]
 # ### Scales, every site isotropic

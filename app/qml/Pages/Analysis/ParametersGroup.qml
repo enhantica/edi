@@ -376,7 +376,7 @@ SideBarGroup {
                 visible: !filters.below
                 spacing: AppSizes.inputSpacing
 
-                EaElements.TextField {
+                SearchField {
                     id: nameField
                     objectName: "parameters.nameFilter"
                     width: EaStyle.Sizes.sideBarContentWidth - AppSizes.inputSpacing - clearButton.width
@@ -445,7 +445,7 @@ SideBarGroup {
             // Change, Max, Min, Start, then the unit (a width mode narrower than the base). The row number, Name, Value,
             // s.u. and Free stay at every width (the owner, 2026-11-22 and 2026-11-23, "Compact with s.u."). The header
             // and the rows show the same columns.
-            readonly property var dropOrder: [[6], [8], [7], [2], [4]]
+            dropOrder: [[6], [8], [7], [2], [4]]
             readonly property real freeWidth: group.freeColumnWidth
             // The name's room before a column drops: its icons (about 5 em) and an ordinary label (Na1 B iso, about
             // 7 em). At the full sidebar width every column shows and only a longer name is cut, in its middle (the
@@ -467,7 +467,7 @@ SideBarGroup {
                 if (column === 2 || column === 3)
                     return AppSizes.autoValueColumn + (column === 3 ? AppSizes.valueBadgeSpace : 0);
                 if (column === 5)
-                    return Math.max(AppSizes.autoUncertaintyColumn, group.project !== null && group.project.fit.anyUndefinedSu ? undefinedSuWidth : 0);
+                    return AppSizes.autoUncertaintyColumn;
                 if (column === 6)
                     return AppSizes.autoChangeColumn;
                 if (column === 7 || column === 8)
@@ -478,8 +478,6 @@ SideBarGroup {
             // width that followed them moved the sidebar back and forth (the owner's sweep, 2026-11-23).
             readonly property real typicalValue: Math.ceil(boldMetrics.advanceWidth("-0.00000")) + 2 * AppSizes.tableCellMargin
             readonly property real typicalUncertainty: Math.ceil(unitMetrics.advanceWidth("0.00000")) + 2 * AppSizes.tableCellMargin
-            // The word an undefined s.u. reads and its warning icon before it, with a cell's margins.
-            readonly property real undefinedSuWidth: Math.ceil(unitMetrics.advanceWidth(qsTr("undefined")) + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.3) + 2 * AppSizes.tableCellMargin
             readonly property real typicalChange: Math.ceil(unitMetrics.advanceWidth("+100.0%")) + 2 * AppSizes.tableCellMargin
             FontMetrics {
                 id: boldMetrics
@@ -499,21 +497,12 @@ SideBarGroup {
             }
             readonly property real fittedRoom: roomAt(width, droppedColumns)
             function droppedAt(tableWidth: real): var {
-
                 // Every column shows while there is room, empty or not (the owner, 2026-11-22). The columns' widths are
                 // their kinds' (T5), known before any row is measured, so the first frame already shows them (T6: the
                 // base alone, then every column, moved the table on its first show).
-                let dropped = [];
-                for (let step = 0; step < dropOrder.length; ++step) {
-                    const kept = fittedColumns.filter(column => !dropped.includes(column));
-                    // The name never gives way below its minimum: columns drop first, so no name is cut to dots.
-                    const room = roomAt(tableWidth, dropped);
-                    // Every column at its fixed content width; a column that does not fit drops, never narrows.
-                    if (kept.reduce((total, column) => total + columnWidth(column), 0) <= room)
-                        break;
-                    dropped = dropped.concat(dropOrder[step].filter(column => !dropped.includes(column)));
-                }
-                return dropped;
+                // The name never gives way below its minimum: columns drop first, so no name is cut to dots. Every column
+                // is at its fixed content width; a column that does not fit drops, never narrows.
+                return droppedFor(fittedColumns, columnWidth, dropped => roomAt(tableWidth, dropped));
             }
             // A named width mode shows exactly its columns, whatever room is left (W6: Compact is Name, Value, s.u. and
             // Free; the owner, 2026-11-23); Auto, Full and Manual drop by the room.
@@ -947,28 +936,20 @@ SideBarGroup {
                     objectName: `parameters.su.${row.index}`
                     visible: table.shows(5)
                     horizontalAlignment: Text.AlignRight
-                    number: !row.parameter ? "" : row.parameter.suUndefined ? qsTr("undefined") : row.parameter.fileValue !== "" ? row.parameter.fileSu : row.parameter.hasUncertainty ? NumberText.error(row.parameter.uncertainty, 0, row.parameter.value) : ""
+                    number: !row.parameter || row.parameter.suUndefined ? "" : row.parameter.fileValue !== "" ? row.parameter.fileSu : row.parameter.hasUncertainty ? NumberText.error(row.parameter.uncertainty, 0, row.parameter.value) : ""
                     full: row.parameter && row.parameter.hasUncertainty && !row.parameter.suUndefined ? NumberText.plainFull(row.parameter.uncertainty) : ""
                     // Red after a fit for a poorly determined or strongly correlated parameter, its reasons on hover
-                    // (edi ADR-0085); an undefined s.u. in the warning colour with its icon (owner record 2026-11-29).
-                    color: row.parameter && row.parameter.suUndefined ? EaStyle.Colors.orange : row.parameter && row.parameter.suFlagged ? EaStyle.Colors.red : EaStyle.Colors.textSecondary
+                    // (edi ADR-0085); where the data cannot give one, the warning icon alone.
+                    color: row.parameter && row.parameter.suFlagged ? EaStyle.Colors.red : EaStyle.Colors.textSecondary
                     basePixelSize: EaStyle.Sizes.textMinorPixelSize
 
-                    EaElements.Label {
+                    NoUncertaintyMark {
                         objectName: `parameters.suUndefined.${row.index}`
-                        visible: row.parameter !== null && row.parameter.suUndefined
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.right: parent.right
-                        anchors.rightMargin: parent.rightPadding + parent.contentWidth + EaStyle.Sizes.fontPixelSize * 0.3
-                        readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:messages")
-                        font.family: resolvedIcon.family
-                        font.styleName: resolvedIcon.style
-                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-                        color: EaStyle.Colors.orange
-                        text: resolvedIcon.text
+                        rightPadding: parent.rightPadding
+                        reason: row.parameter && row.parameter.suUndefined ? row.parameter.suReason : ""
                     }
 
-                    ToolTip.text: row.parameter ? row.parameter.suReason : ""
+                    ToolTip.text: row.parameter && !row.parameter.suUndefined ? row.parameter.suReason : ""
                 }
                 // The signed change in %, "+3.4%" or "−78.6%" with a true minus, right-aligned on its last digit; no arrow (the
                 // owner, 2026-12-08).
@@ -1054,7 +1035,11 @@ SideBarGroup {
                         color: EaStyle.Colors.green
                         enabled: group.measured && !group.fitRunning && row.parameter !== null && (row.parameter.fittable || row.parameter.free)
                         checked: row.parameter ? row.parameter.free : false
-                        onToggled: row.parameter.free = checked
+                        // A refused change leaves the parameter as it was: the box shows the parameter's flag again.
+                        onToggled: {
+                            row.parameter.free = checked;
+                            checked = Qt.binding(() => row.parameter ? row.parameter.free : false);
+                        }
                         ToolTip.text: row.parameter && !row.parameter.fittable ? qsTr("Cannot be fitted: %1").arg(row.parameter.fitReason) : ""
                     }
                 }

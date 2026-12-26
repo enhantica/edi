@@ -36,8 +36,8 @@ int main(int argc, char** argv) {
                                    : p.experiment().instrument.setup_monochromator_twotheta;
             // Real public constructors: no loaded descriptor supplies the negative state.
             edi::Parameter incoming;
-            incoming.uncertainty = state == "declared" ? std::optional<double>(0.0)
-                                                       : std::nullopt;
+            incoming.uncertainty = state == "declared" ? edi::Uncertainty(0.0)
+                                                       : edi::Uncertainty();
             incoming.value = state == "value" ? (term == 0 ? 0.37 : 41.0) : 0.0;
             incoming.free = state == "free";
             if (state == "start") incoming.start_value = term == 0 ? 0.37 : 41.0;

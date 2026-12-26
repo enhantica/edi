@@ -2,12 +2,32 @@
 
 Round the uncertainty upward to two significant digits, keeping 10..19
 (or all 10..99); above 19 the default uses one upward-rounded digit.
+A value which that last place would turn into zero keeps two digits of its own,
+unless it is smaller than 10^-12 of its uncertainty: then it is a zero.
 ROUND_HALF_UP is half away from zero for signed Decimal values.
 No product imports. Fixed, absent and engaged-zero uncertainties retain bits.
 """
 
 import re
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, localcontext
+
+
+def lost(number, shown, su):
+    """The last place of the s.u. turns the value into zero, and it is not a numerical zero.
+
+    The numbers as written are compared, so a second save decides the same.
+    """
+    return bool(number) and not shown and abs(own_digits(number)[0]) * 10**12 >= su
+
+
+def own_digits(number):
+    """The value rounded to its own two significant digits, and its last place."""
+    quantum = Decimal(1).scaleb(number.adjusted() - 1)
+    shown = number.quantize(quantum, rounding=ROUND_HALF_UP)
+    if shown.adjusted() > number.adjusted():
+        quantum = quantum.scaleb(1)
+        shown = number.quantize(quantum, rounding=ROUND_HALF_UP)
+    return shown, quantum
 
 
 def rounded_pair(value, uncertainty, rule='iucr_19'):
@@ -26,11 +46,10 @@ def rounded_pair(value, uncertainty, rule='iucr_19'):
             quantum = Decimal(1).scaleb(su.adjusted())
             digits = (su / quantum).to_integral_value(rounding=ROUND_CEILING)
         shown = number.quantize(quantum, rounding=ROUND_HALF_UP)
-        if number and not shown:
-            figures = len(str(int(digits)))
-            own_quantum = Decimal(1).scaleb(number.copy_abs().adjusted() - figures + 1)
-            shown = number.quantize(own_quantum, rounding=ROUND_HALF_UP)
-        return float(shown), float(digits * quantum)
+        if lost(number, shown, digits * quantum):
+            shown = own_digits(number)[0]
+        # A zero is written without a sign.
+        return float(shown or abs(shown)), float(digits * quantum)
 
 
 def rounded_token(match, rule='iucr_19'):
@@ -55,15 +74,11 @@ def rounded_token(match, rule='iucr_19'):
             ):
                 break
             exponent -= 1
-        if number and not number.quantize(quantum, rounding=ROUND_HALF_UP):
-            figures = len(str(int(digits)))
-            own_quantum = Decimal(1).scaleb(number.copy_abs().adjusted() - figures + 1)
-            shown = Decimal(str(rounded_value)).quantize(own_quantum)
-            bracket_text = format(su.quantize(quantum), 'f')
-            if '.' not in bracket_text:
-                bracket_text += '.'
-            return (format(shown, 'f') + '(' + bracket_text + ')').encode()
-        shown = Decimal(str(rounded_value)).quantize(quantum)
+        number = Decimal(str(rounded_value))
+        shown = number.quantize(quantum)
+        if lost(number, shown, su):
+            shown, quantum = own_digits(number)
+            exponent, digits = quantum.as_tuple().exponent, su / quantum
         if not shown:
             shown = abs(shown)
         bracket_text = str(int(digits if exponent < 0 else su))

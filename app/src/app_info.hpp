@@ -63,6 +63,38 @@ struct TutorialPattern {
     double peakIntensity = 0.0;
 };
 
+// One element of the periodic table: its place is the row and column of the 18-column layout.
+struct PeriodicElement {
+    Q_GADGET
+    QML_VALUE_TYPE(periodicElement)
+    Q_PROPERTY(QString symbol MEMBER symbol CONSTANT)
+    Q_PROPERTY(int z MEMBER z CONSTANT)
+    Q_PROPERTY(QString name MEMBER name CONSTANT)
+    Q_PROPERTY(int row MEMBER row CONSTANT)
+    Q_PROPERTY(int column MEMBER column CONSTANT)
+    Q_PROPERTY(QString family MEMBER family CONSTANT)
+
+   public:
+    QString symbol;
+    int z = 0;
+    QString name;
+    int row = 0;
+    int column = 0;
+    QString family;
+};
+
+// The natural abundance of one isotope, in percent.
+struct IsotopeAbundance {
+    Q_GADGET
+    QML_VALUE_TYPE(isotopeAbundance)
+    Q_PROPERTY(int massNumber MEMBER massNumber CONSTANT)
+    Q_PROPERTY(double percent MEMBER percent CONSTANT)
+
+   public:
+    int massNumber = 0;
+    double percent = 0.0;
+};
+
 // One written step of a tutorial (ADR-0064): what to do, on which page, the control it names and what should follow,
 // and optionally the control that leads to it (`via`, such as a sidebar tab), pointed at while it is not on screen, and
 // the condition that lets Next go on (`check`, TutorialPanel.holds).
@@ -175,9 +207,6 @@ class ApplicationInfo : public QObject {
     Q_PROPERTY(QString namePrefixForLogo READ namePrefixForLogo CONSTANT)
     Q_PROPERTY(QString nameSuffixForLogo READ nameSuffixForLogo CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
-    // The file types measured data is loaded from (data_file_types.hpp).
-    Q_PROPERTY(QStringList textDataTypes READ textDataTypes CONSTANT)
-    Q_PROPERTY(QStringList hdf5DataTypes READ hdf5DataTypes CONSTANT)
     Q_PROPERTY(QString releaseDate READ releaseDate CONSTANT)
     Q_PROPERTY(QString homepageUrl READ homepageUrl CONSTANT)
     Q_PROPERTY(QString docsUrl READ docsUrl CONSTANT)
@@ -412,7 +441,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void openWorkflowPage(const QJSValue& page) const;
     Q_INVOKABLE void resetWorkflow() const;
     // The Structure page opened with no project: an untitled one starts (Session::startUntitledProject).
-    void startUntitledOnProjectPage(const QJSValue& page) const;
+    Q_INVOKABLE void startUntitledOnProjectPage(const QJSValue& page) const;
     Q_INVOKABLE void saveCurrentProject() const;
     Q_INVOKABLE void saveCurrentProjectAs(const QJSValue& intent) const;
     Q_INVOKABLE QJSValue finishProjectSaveAs(const QJSValue& target, const QJSValue& zip, const QJSValue& copy) const;
@@ -424,6 +453,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void abandonUnsavedProjectAction() const;
     Q_INVOKABLE void acceptUnsavedProject() const;
     Q_INVOKABLE void projectWebSaveFinished(const QJSValue& saved) const;
+    Q_INVOKABLE void projectDeferredSaveSettled(bool saved) const;
     // The untitled operation `id` ended as `state` (ADR-0100): a guard Save's waiting action runs if it was saved.
     Q_INVOKABLE void projectUntitledSettled(const QJSValue& id, const QJSValue& state) const;
     Q_INVOKABLE void discardUnsavedProject() const;
@@ -495,10 +525,9 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void loadFormFiles(bool experiments) const;
     Q_INVOKABLE bool chooseStructureFile() const;
     Q_INVOKABLE QJSValue takeStructureWebIntent(const QJSValue& request) const;
-    QStringList textDataTypes() const;
-    QStringList hdf5DataTypes() const;
-    Q_INVOKABLE void chooseExperimentData(const QJSValue& experiment) const;
-    Q_INVOKABLE void chooseDatasetFolder(QObject* picker, QObject* project, QObject* experiment) const;
+    // `families`: the file families the chooser offers (LoadFileMenu), one or, for a series, all of them.
+    Q_INVOKABLE void chooseExperimentData(const QJSValue& experiment, const QJSValue& families, bool joining = false) const;
+    Q_INVOKABLE void chooseDatasetFolder(QObject* picker, QObject* project, QObject* experiment, bool joining = false) const;
     Q_INVOKABLE void acceptDatasetFolder(QObject* picker, QObject* currentProject, const QUrl& folder) const;
     Q_INVOKABLE void formDatasetFolderOpened(const QJSValue& request, const QJSValue& folder) const;
     Q_INVOKABLE void formFilesOpened(const QJSValue& request, const QJSValue& files, bool experiments) const;
@@ -590,6 +619,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void panelNoticeOwnerChanged(int cause) const;
     Q_INVOKABLE void panelCompleted() const;
     Q_INVOKABLE void panelSessionConsentRequested() const;
+    // The tables of a fit report an older conversation saved as plain text; empty for any other text.
+    Q_INVOKABLE QString savedFitReport(const QString& text, QObject* fit) const;
     Q_INVOKABLE QJSValue panelOpenReportLink(const QJSValue& sourceRowId, const QJSValue& link) const;
     Q_INVOKABLE void panelShownChanged() const;
     Q_INVOKABLE void panelFocusComposer() const;
@@ -891,7 +922,6 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue spaceGroupNumberAdmitted(const QJSValue& text) const;
     Q_INVOKABLE void spaceGroupNumberCommit(const QJSValue& text) const;
     Q_INVOKABLE QJSValue reflectionShown(const QJSValue& uid, const QJSValue& value, bool residual) const;
-    Q_INVOKABLE void placeReflectionTable() const;
     Q_INVOKABLE QJSValue exampleChoiceIndex(const QJSValue& model, const QJSValue& value) const;
     Q_INVOKABLE void openProjectRow(bool recent, bool activate) const;
     Q_INVOKABLE QJSValue projectDescriptionAdmitted(const QJSValue& value, bool title) const;
@@ -929,7 +959,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void windowWebSaved(const QJSValue& kind) const;
     Q_INVOKABLE void windowStorageUnavailable() const;
     Q_INVOKABLE void windowWebDownloaded(const QJSValue& name, const QJSValue& fromFile) const;
-    Q_INVOKABLE void windowFailure(int kind, const QJSValue& message) const;
+    Q_INVOKABLE void windowFailure(int kind, const QJSValue& message, const QJSValue& details = {}) const;
     Q_INVOKABLE void windowBrowserWarningReady() const;
     Q_INVOKABLE void windowBrowserWarningApplied() const;
     Q_INVOKABLE void windowNotice(const QJSValue& message) const;
@@ -1076,6 +1106,11 @@ class ApplicationInfo : public QObject {
     // edi::element_of(typeSymbol) in `scheme` ("jmol" or "vesta", the structure view's) — or `fallback` for an
     // element the table does not have. The app holds no element colour of its own.
     QStringList elementSymbols() const;
+    // The periodic table's 118 elements for the Atom type dialog (edi ADR-0151), from
+    // data/isotopes/periodic_table.tsv.
+    Q_INVOKABLE QList<PeriodicElement> periodicTable() const;
+    // The natural abundances of `symbol`'s isotopes (data/isotopes/abundances.tsv, IUPAC).
+    Q_INVOKABLE QList<IsotopeAbundance> isotopeAbundances(const QString& symbol) const;
     // The colour at `position` in the palette `scheme` (a token of edi::colour_scheme_from_name, data/palettes; another
     // reads as edi::colour_scheme_or_default does), `count` one past the last position in use, in the theme:
     // edi::figure_colour. The calculated curve's colour in the palette and theme: edi::role_colour.
@@ -1183,6 +1218,7 @@ class ApplicationInfo : public QObject {
     qint64 last_input_ = 0;
     mutable class QNetworkAccessManager* feedback_network_ = nullptr;
     mutable QPointer<QObject> dataset_folder_picker_, dataset_folder_project_, dataset_folder_experiment_;
+    mutable bool dataset_folder_joining_ = false;
     // Counts the unsaved-changes questions: a guard Save on untitled work names its action by the question it answers.
     mutable quint64 unsaved_question_ = 0;
 

@@ -289,6 +289,21 @@ def test_tooltip_uses_share_one_level_decision():
     )
 
 
+def inline_components(source):
+    """A file's own `component Name: Base {}` types; each use is a control, not the declaration."""
+    words = tokens(source)
+    declared = {}
+    for index in range(len(words) - 4):
+        if words[index] == 'component' and words[index + 2] == ':' and words[index + 4] == '{':
+            declared[words[index + 1]] = words[index + 3]
+            words[index + 3] = 'InlineDeclaration' + words[index + 1]
+    source = ' '.join(words)
+    bodies = dict(qml_objects(source))
+    return source, {
+        name: (base, bodies['InlineDeclaration' + name]) for name, base in declared.items()
+    }
+
+
 def test_every_popup_button_has_an_icon():
     all_sources = sources()
     roots = {}
@@ -297,41 +312,47 @@ def test_every_popup_button_has_an_icon():
         if objects:
             roots[Path(path).stem] = objects[-1]
 
-    def inherits(kind, targets, seen=()):
+    def inherits(kind, targets, known, seen=()):
         short = kind.rsplit('.', 1)[-1]
         if short in targets:
             return True
-        if short in roots and short not in seen:
-            return inherits(roots[short][0], targets, (*seen, short))
+        if short in known and short not in seen:
+            return inherits(known[short][0], targets, known, (*seen, short))
         return False
 
-    def icon(kind, body, seen=()):
+    def icon(kind, body, known, seen=()):
         props = dict(properties(body))
         if any(
             key in props and props[key] not in {'""', "''"}
             for key in ('fontIcon', 'icon.source', 'icon.name')
         ):
             return True
+        # A menu row of tags draws its icon in the chip.
+        chips = [chip for name, chip in qml_objects(' '.join(body)) if name == 'TagChip']
+        if any('icon' in dict(properties(chip)) for chip in chips):
+            return True
         short = kind.rsplit('.', 1)[-1]
-        return short in roots and short not in seen and icon(*roots[short], (*seen, short))
+        return short in known and short not in seen and icon(*known[short], known, (*seen, short))
 
     failures = []
     count = 0
     for path, source in all_sources.items():
         if deferred(path):
             continue
-        for kind, body in qml_objects(source):
-            if not inherits(kind, {'Popup', 'Dialog', 'Menu', 'AppDialog'}):
+        rewritten, inline = inline_components(source)
+        known = roots | inline
+        for kind, body in qml_objects(rewritten):
+            if not inherits(kind, {'Popup', 'Dialog', 'Menu', 'AppDialog'}, known):
                 continue
             # Reparse the complete popup body so nested layout containers cannot
             # hide a button. Strings and comments remain lexical tokens.
             for button, contents in qml_objects(' '.join(body)):
-                if inherits(button, {'DialogButtonBox'}):
+                if inherits(button, {'DialogButtonBox'}, known):
                     continue
-                if not inherits(button, {'Button', 'ToolButton', 'MenuItem'}):
+                if not inherits(button, {'Button', 'ToolButton', 'MenuItem'}, known):
                     continue
                 count += 1
-                if not icon(button, contents):
+                if not icon(button, contents, known):
                     label = dict(properties(contents)).get(
                         'objectName', dict(properties(contents)).get('text', button)
                     )
@@ -343,6 +364,18 @@ def test_every_popup_button_has_an_icon():
         + '; violations: '
         + '; '.join(sorted(set(failures)))
     )
+
+
+def test_popup_census_reads_each_use_of_an_inline_component(monkeypatch):
+    menu = 'Menu { component Line: MenuItem { property int index } Line { %s text: "One" } }'
+    base = {'base/MenuItem.qml': 'import QtQuick.Templates as T; T.MenuItem {}'}
+    monkeypatch.setattr(
+        __name__ + '.sources', lambda: base | {'app/Lines.qml': menu % 'fontIcon: "plus";'}
+    )
+    test_every_popup_button_has_an_icon()
+    monkeypatch.setattr(__name__ + '.sources', lambda: base | {'app/Lines.qml': menu % ''})
+    with pytest.raises(AssertionError, match='Every popup button has an icon'):
+        test_every_popup_button_has_an_icon()
 
 
 def test_tooltip_choices_flush_browser_storage():

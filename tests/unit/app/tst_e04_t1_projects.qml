@@ -6,12 +6,14 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../fixtures/e04_t1/oracle.js" as Oracle
+import "../../fixtures/e04_t1/app_selection.js" as Selection
 
 TestCase {
     id: test
     name: "E04T1ExistingProjects"
     when: windowShown
     property var appWindow
+    readonly property var experimentCorpus: Oracle.frozen.corpus
     readonly property string typeIvExample: "pd-neut-cwl_nio-d20_synthetic"
     Component {
         id: application
@@ -20,20 +22,21 @@ TestCase {
 
     function initTestCase() {
         failOnWarning(Probe.softwareOffscreenWithoutGl() ? /\A(?!(?:QRhiGles2: Failed to create (?:temporary context|context)|window doesn\x27t exist\.)\z)[\s\S]*\z/ : /.*/);
-        appWindow = application.createObject(null);
+        // The width of a desktop window: a narrower one puts the sidebar under the main area while input runs.
+        appWindow = application.createObject(null, {width: 1300, height: 1000});
         verify(appWindow !== null, "I19: existing-project tests load production Main");
         verify(waitForRendering(appWindow.contentItem), "I19: the real window is ready for input");
     }
     function appProjects() {
-        // The frozen catalogue and declared app-only list select the expected set.
-        return Oracle.frozen.projects.filter(p => Oracle.frozen.app_ids.includes(p.id));
+        const ids = expectedAppIds();
+        return ids.map(id => {
+            const project = Oracle.frozen.projects.find(candidate => candidate.id === id);
+            verify(project !== undefined, "Every declared catalogue row has a project population witness: " + id);
+            return project;
+        });
     }
     function expectedAppIds() {
-        // The approved NiO, magnetic and polarized cases follow the CoSiO4 2.3 K case.
-        const ids = Oracle.frozen.app_ids.slice();
-        ids.splice(ids.indexOf("pd-neut-cwl_cosio-d20_2k") + 1, 0, typeIvExample,
-                   "pd-neut-cwl_ceb6-d20", "pd-neut-cwl_ho2banio5-d1b", "pd-neut-cwl_lamn-3t2");
-        return ids;
+        return Selection.live.ids;
     }
     function init() {
         // A partial run can encounter Qt Graphs' first probe in any case.
@@ -150,6 +153,10 @@ TestCase {
             verify(frozen !== undefined, "I19: selected structure has an independent file oracle");
             compare(Probe.rows(structure.atomSites).length, frozen.atoms, "I19: Structure includes every committed atom");
             compare(structure.cell.lengthA.value, frozen.cellA, "I19: Structure contains the loaded cell");
+            if (frozen.magneticGroup)
+                compare(structure.magneticGroup.number_bns, frozen.magneticGroup, "I19: Structure retains the committed magnetic BNS identity");
+            if (frozen.spaceGroupNumber)
+                compare(structure.spaceGroup.itNumber, frozen.spaceGroupNumber, "I19: Structure retains the committed IT space-group number");
             click("sideBar.tab.text");
             textVisible("_cell.length_a", "I19: Structure Text is populated by the loaded block");
         }
@@ -164,7 +171,7 @@ TestCase {
             }
             tryCompare(project, "calculating", false, 5000, "A selected dataset finishes its lazy read and projection");
             const experiment = project.currentExperiment;
-            const frozen = Oracle.frozen.corpus.find(c => c.project === expected.path && c.experiment === experiment.name);
+            const frozen = experimentCorpus.find(c => c.project === expected.path && c.experiment === experiment.name);
             verify(frozen !== undefined, "I19: selected experiment has an independent file oracle");
             if (frozen.singleCrystal) {
                 const reflections = Probe.rows(experiment.singleCrystalReflections);
@@ -188,7 +195,7 @@ TestCase {
                     });
                 }
             } else {
-                compare(experiment.peakType, frozen.peakType.replace(/-/g, "_"), "I19: loaded powder profile is preserved");
+                compare(experiment.peakType, frozen.peakType, "I19: loaded powder profile is preserved");
                 const pointInput = expected.series ? expected.series.first_point[experiment.name] : (datasets.length ? datasets[i] : null);
                 const range = pointInput ? pointInput.range : frozen.range;
                 tryCompare(experiment.measuredRange, "points", range[3], 5000, "The selected experiment publishes its independently measured point count");
@@ -234,16 +241,29 @@ TestCase {
         tryVerify(() => visibleControl("report.preview") !== null, 2000, "The selected Report page finishes loading its live preview");
         const preview = visibleControl("report.preview");
         tryVerify(() => project.report.modelRevision > 0, 15000, "The report publishes a model for the opened project: " + expected.id);
+        // The report names its sections first and makes them one by one; a large project takes a while.
+        tryVerify(() => project.report.complete, 60000, "The report finishes making every section before it is read: " + expected.id);
         tryVerify(() => {
             const title = findChild(preview, "report.preview.title");
             const expectedTitle = expected.metadata["_metadata.title"] || expected.metadata["_metadata.name"];
             return title !== null && visibleTitle(title.text) === visibleTitle(expectedTitle);
         }, 2000, "The rendered preview title belongs to the opened project: " + expected.id);
         tryVerify(() => preview.model.contents.some(item => item.key === "data" && item.included), 2000, "The preview includes the actual Data subsection before checking its measured summary");
+        // A section is made once it comes near the view, and kept: go through the whole report first.
+        const nearEnd = () => preview.contentY >= preview.contentHeight - preview.height - 1;
+        for (let screen = 0; screen < 200; ++screen) {
+            appWindow.update();
+            verify(waitForRendering(preview), "The report draws each screen it is scrolled to: " + expected.id);
+            tryVerify(() => Render.descendants(preview).every(item => item.asynchronous !== true || !item.active || item.status !== Loader.Loading), 5000, "The sections near the shown part of the report finish loading: " + expected.id);
+            if (nearEnd()) break;
+            preview.contentY = Math.min(preview.contentY + preview.height / 2, preview.contentHeight - preview.height);
+        }
+        verify(nearEnd(), "The report is read to its end: " + expected.id);
         tryVerify(() => {
             const loaders = Render.descendants(preview).filter(item => item.asynchronous === true && item.active && item.sourceComponent !== undefined);
             return loaders.length > 0 && loaders.every(loader => loader.status === Loader.Ready);
         }, 5000, "The preview finishes loading its report sections before sampling their visible text");
+        appWindow.update();
         verify(waitForPolish(preview) && waitForRendering(preview), "The selected project's preview lays out and renders before reading its document");
         // Numeric cells render separate left, decimal-point and right Text items.
         // Join their actual rendered parts within each cell before parsing numbers.
@@ -267,13 +287,18 @@ TestCase {
         };
         const numericText = text.replace(/([-+]?\d+(?:\.\d+)?)×10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)/g, (_, value, exponent) => value + "e" + Array.from(exponent).map(char => superscripts[char]).join(""));
         const numbers = (numericText.match(/[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?/g) || []).map(Number);
-        expected.structures.forEach(s => {
-            verify(text.includes(s.name) && text.includes(s.spaceGroup), "The preview's crystal identity comes from committed structure files: " + s.name);
-            (s.displayCell || s.cell).forEach(value => verify(numbers.some(n => Math.abs(n - value) < 0.00005), "Preview cell lengths and angles agree with independently rounded committed input: " + s.name + " " + value + "; rendered cells=" + JSON.stringify(cellTexts)));
+        const reported = expected.structures.filter(s => !expected.hiddenStructures?.includes(s.name));
+        if (expected.hiddenStructures)
+            same(preview.model.structures.map(row => row.id).sort(), reported.map(s => s.name).sort(), "The preview lists only structures with active links");
+        reported.forEach(s => {
+            verify(preview.model.structures.some(row => row.id === s.name), "The preview contains each committed structure: " + s.name);
+            if (s.spaceGroup)
+                verify(text.includes(s.name) && text.includes(s.spaceGroup), "The preview renders the original structure name and space-group text: " + s.name);
+            s.displayCell.forEach(value => verify(numbers.some(n => Math.abs(n - value) < 0.00005), "Preview cell lengths and angles agree with independently rounded committed input: " + s.name + " " + value + "; rendered cells=" + JSON.stringify(cellTexts)));
         });
         expected.experiments.forEach(name => {
             verify(text.includes(name), "The preview names every loaded experiment: " + name);
-            const frozen = Oracle.frozen.corpus.find(c => c.project === expected.path && c.experiment === name);
+            const frozen = experimentCorpus.find(c => c.project === expected.path && c.experiment === name);
             if (frozen.singleCrystal && !frozen.loops.refln) {
                 const reportExperiment = preview.model.experiments.find(row => row.id === name);
                 verify(reportExperiment !== undefined, "The simulation has its own report experiment");
@@ -287,7 +312,13 @@ TestCase {
                 const uncertainty = reportNumber(reflection.intensity_meas_su.value, 3);
                 [frozen.loops.refln.length, measured, uncertainty].forEach(value => verify(numbers.some(n => Math.abs(n - value) < 0.00005), "Preview reflection count, measured value and uncertainty agree with committed single-crystal data at report precision: " + name + " " + value));
             } else {
-                const reportRange = datasets.length ? datasets[selected[selected.length - 1]].range : frozen.range;
+                let reportRange = frozen.range;
+                // Before: the points saved in the project file. After: the scan's first pattern, which its
+                // report shows (ADR-0034, decision 4).
+                if (expected.series)
+                    reportRange = expected.series.first_point[name].range;
+                else if (datasets.length)
+                    reportRange = datasets[selected[selected.length - 1]].range;
                 // The owner’s 2026-11-09 notation rule takes precedence outside [0.001, 1000).
                 // Inside it, the dictionary gives two places for TOF and three for 2θ.
                 const decimals = frozen.mode === "tof" ? 2 : 3;
@@ -325,16 +356,16 @@ TestCase {
         }
         compare(Probe.libraryLoadWarning(Probe.repoUrl(data.expected.path)), diagnostics.map(message => "Warning: " + message).join("\n"), "The library emits exactly the diagnostics implied by the saved project");
         openExample(data.expected.id);
-        if (data.expected.datasets?.length) {
+        if (data.expected.datasets?.length || data.expected.series) {
             const project = Session.project;
-            tryVerify(() => project.scan && !project.calculating &&
+            tryVerify(() => project.scan && (!data.expected.series || project.series) && !project.calculating &&
                       project.currentExperiment?.measuredRange.points > 0, 8000,
                       "I19: the opened scan reads its initial measured pattern before checking calculation notices");
         }
         const expectedMessages = diagnostics.map(message => ["warning", message]);
-        if (["pd-neut-cwl_cosio-d20_2k", "pd-neut-cwl_cosio-d20_scan-213f"].includes(data.expected.id)) {
-            // Both saved D20 axes start at 0.0953°, 0.1953°, 0.2953° with a 0.29433° offset.
-            expectedMessages.push(["information", "d20: 2 point(s) fall outside 0° to 180° once the 2θ offset of 0.29433° is applied; they take no part in the calculation or the fit."]);
+        for (const experiment of experimentCorpus.filter(row => row.project === data.expected.path && row.angleCorrection)) {
+            const {offset, excluded} = experiment.angleCorrection;
+            expectedMessages.push(["information", experiment.experiment + ": " + excluded + " point(s) fall outside 0° to 180° once the 2θ offset of " + offset + "° is applied; they take no part in the calculation or the fit."]);
         }
         same(Probe.rows(Session.loadWarnings).map(row => [row.severity, row.message]), expectedMessages, "The app lists exactly the saved-project warnings and calculation notices with their severities");
         if (diagnostics.length) {
@@ -355,7 +386,7 @@ TestCase {
         populated(data.expected);
     }
     function test_verification_directories_keep_their_independent_project_population_data() {
-        return Oracle.frozen.projects.filter(p => p.metadata["_metadata.purpose"] === "verification").map(p => ({
+        return Oracle.frozen.projects.filter(p => p.verification).map(p => ({
                     tag: p.id,
                     expected: p
                 }));
@@ -368,7 +399,8 @@ TestCase {
         populated(data.expected);
     }
     function test_retained_fixture_directories_keep_their_independent_project_population_data() {
-        return Oracle.frozen.projects.filter(p => !Oracle.frozen.app_ids.includes(p.id) && p.metadata["_metadata.purpose"] !== "verification").map(p => ({
+        const ids = expectedAppIds();
+        return Oracle.frozen.projects.filter(p => !ids.includes(p.id) && !p.verification).map(p => ({
                     tag: p.id,
                     expected: p
                 }));
@@ -409,12 +441,12 @@ TestCase {
         dialog.close();
     }
     function test_bundled_xray_example_opens_by_real_input() {
-        const expected = Oracle.frozen.projects.find(p => p.id === "pd-xray-cwl_pbso4-lab");
+        const expected = Oracle.frozen.projects.find(p => p.id === "pd-xray-cwl_lam7o3-p021");
         openExample(expected.id);
-        verify(Session.hasProject, "owner X-ray record: selecting the bundled PbSO4 example opens it");
+        verify(Session.hasProject, "owner X-ray record: selecting the bundled X-ray example opens it");
         const s = Session.project.currentStructure, e = Session.project.currentExperiment;
-        compare(s.spaceGroup.nameHM, "P n m a", "owner X-ray record: bundled structure is the committed PbSO4 reference");
-        fuzzyCompare(s.cell.lengthA.value, expected.structures[0].cellA, 1e-8, "The bundled PbSO4 cell comes from the committed project text");
+        compare(s.spaceGroup.nameHM, expected.structures[0].spaceGroup, "owner X-ray record: the structure is the one in the project files");
+        fuzzyCompare(s.cell.lengthA.value, expected.structures[0].cellA, 1e-8, "The bundled X-ray cell comes from the committed project text");
         compare(e.radiationProbeToken, "xray", "owner X-ray record: bundled example reaches the X-ray page path");
         click("appBar.tab.experiment");
         click("sideBar.tab.extras");

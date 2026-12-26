@@ -92,6 +92,8 @@ steps:
   - appBar.tab.experiment
   - experiments.datasets.0
   - experiments.load.dataAddress
+  - wait-control:datasets.replaceData.ok
+  - datasets.replaceData.ok
   - fill:webAddress.address=https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
   - webAddress.copy
   - webAddress.ok
@@ -100,7 +102,7 @@ steps:
 
     url=https://raw.githubusercontent.com/enhantica/edi-data/6a93c460e8164a82c6ef02e92f025d9edb68fa1f/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
 
-    curl -sL "$url" -o hrpt.xye
+    curl -fsSL --retry 3 "$url" -o hrpt.xye
 
     sha256sum hrpt.xye
 
@@ -118,10 +120,15 @@ steps:
     tab: basic
     check: menu:experiments.load.dataAddress
   - title: Choose the web address
-    text: Choose **From web address…** A window asks for an address.
+    text: Choose **From web address…** `hrpt` holds measured data, so the app asks before it replaces them.
     page: experiment
     target: experiments.load.dataAddress
     tab: basic
+    check: web-asked:address
+  - title: Agree to replace the data
+    text: '**Replace measured data** warns that the data of `hrpt` go for good: Undo cannot bring them back. The file you load here holds the same pattern, so click **OK**. A window then asks for an address.'
+    page: experiment
+    target: datasets.replaceData.ok
     check: web-dialog:address
   - title: Paste the address
     text: Copy the address of [the HRPT pattern on GitHub](https://github.com/enhantica/edi-data/blob/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye),

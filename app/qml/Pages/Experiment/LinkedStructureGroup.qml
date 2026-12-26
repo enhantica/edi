@@ -118,7 +118,8 @@ Column {
 
             required property string structureId
             required property int colorIndex
-            // The Hill-Howard weight fraction: `value` and `uncertainty` (0 without one), empty when there is none.
+            // The Hill-Howard weight fraction: `value` and `uncertainty` (0 without one, `undefined` when it
+            // is unknown), empty when there is none.
             required property var weightFraction
             // The structure is Le Bail or Pawley: its intensities are extracted, not calculated from its atoms.
             required property bool extracted
@@ -201,7 +202,7 @@ Column {
             ParameterCell {
                 columnAlignment: Text.AlignRight
                 objectName: `linkedStructure.scale.${row.index}`
-                enabled: row.model.enabled && refinable
+                active: row.model.enabled
                 item: row.model.scale
                 fitBlocked: row.extracted && item !== null && !item.fittable
                 helpToolTip: fitBlocked
@@ -216,10 +217,11 @@ Column {
                 readonly property real fractionError: known ? row.weightFraction.uncertainty : 0
 
                 objectName: `linkedStructure.weightFraction.${row.index}`
-                enabled: row.model.enabled
+                active: row.model.enabled
                 shownValue: known ? Session.valueText("linked_structure.weight_fraction", fractionValue, fractionError) : row.weightFraction?.extracted ? "—" : ""
                 fullValue: known ? NumberText.plainFull(fractionValue) : ""
-                uncertainty: known ? Session.suText("linked_structure.weight_fraction", fractionValue, fractionError) : ""
+                uncertaintyReason: known && row.weightFraction.undefined ? NumberText.noDerivedUncertainty : ""
+                uncertainty: uncertaintyReason !== "" ? "" : known ? Session.suText("linked_structure.weight_fraction", fractionValue, fractionError) : ""
                 uid: "linked_structure.weight_fraction"
                 shortName: Session.label(uid)
                 sourceItem: row.model.scale ?? null

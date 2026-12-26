@@ -10,8 +10,10 @@ archive is unpacked (ADR-0075). This module only reads URLs and prints.
 from __future__ import annotations
 
 import os as _os
+import time as _time
 import urllib.error as _error
 import urllib.request as _request
+from http.client import HTTPException as _HTTPException
 from pathlib import Path as _Path
 
 from edi._edi import Project as _Project
@@ -44,6 +46,54 @@ _FIELDS = frozenset({
     'technique',
     'instrument',
 })
+
+
+# A linked file is asked for again after these many seconds when its server refuses for a moment or
+# the connection breaks off: a published address answers 429 or 503 now and then, which ended a
+# fit.
+_PAUSES = (1, 3, 6)
+_LONGEST_PAUSE = 10
+_MOMENTARY = frozenset({429, 500, 502, 503, 504})
+_BROKEN_OFF = (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)
+_sleep = _time.sleep
+
+
+def _patiently(read: object) -> object:
+    """What ``read``, one whole web request, returns, asked up to three times more.
+
+    Only a momentary refusal or a connection that broke off is tried again: without a network, or
+    with a server that never answers, each try would only add to the wait. The server's
+    ``Retry-After`` lengthens a pause, up to ``_LONGEST_PAUSE`` seconds. The last failure is
+    raised.
+    """
+    for pause in _PAUSES:
+        named = ''
+        try:
+            return read()
+        except _error.HTTPError as problem:
+            if problem.code not in _MOMENTARY:
+                raise
+            named = (problem.headers.get('Retry-After') or '').strip()
+            problem.close()
+        except _error.URLError as problem:
+            if not isinstance(problem.reason, _BROKEN_OFF):
+                raise
+        except ConnectionError:
+            pass
+        _sleep(min(max(pause, int(named)), _LONGEST_PAUSE) if named.isdecimal() else pause)
+    return read()
+
+
+def _read_piece(answer: object, size: int) -> bytes:
+    """Up to ``size`` bytes of a web answer; ConnectionError when it ends before its length."""
+    try:
+        piece = answer.read(size)
+    except _HTTPException as problem:
+        raise ConnectionError(f'the answer broke off ({problem})') from problem
+    missing = getattr(answer, 'length', None)
+    if len(piece) < size and missing:
+        raise ConnectionError(f'the answer broke off {missing} bytes before its end')
+    return piece
 
 
 def _read_bounded(url: str, limit: int) -> bytes | None:
@@ -93,10 +143,14 @@ def _range_transport(url: str, first: int, last: int) -> tuple[bytes | None, int
     if not url.startswith(('http://', 'https://')):
         return None, 0, '', f'{url} is not a web address', False
     asked = _request.Request(url, headers={'Range': f'bytes={first}-{last}'})  # noqa: S310 - http(s) only
-    try:
+
+    def read() -> tuple[bytes, int, str, str, bool]:
         with _request.urlopen(asked, timeout=30) as answer:  # noqa: S310 - http(s) only
-            body = answer.read(last - first + 2)
+            body = _read_piece(answer, last - first + 2)
             return body, answer.status, answer.headers.get('Content-Range', ''), '', False
+
+    try:
+        return _patiently(read)
     except _error.HTTPError as problem:
         return None, problem.code, '', f'{url} answered {problem.code}', problem.code >= 500
     except (_error.URLError, TimeoutError, ConnectionError) as problem:
@@ -105,11 +159,11 @@ def _range_transport(url: str, first: int, last: int) -> tuple[bytes | None, int
         return None, 0, '', f'{url}: {problem}', False
 
 
-def _copy_bounded(source: object, path: str, limit: int) -> int | None:
-    """Copy ``source`` to ``path`` a MiB at a time; ``None`` once it passes ``limit`` bytes."""
+def _copy_bounded(read: object, path: str, limit: int) -> int | None:
+    """Write what ``read`` gives to ``path`` a MiB at a time; ``None`` past ``limit`` bytes."""
     written = 0
     with _Path(path).open('wb') as out:
-        while piece := source.read(1 << 20):
+        while piece := read(1 << 20):
             written += len(piece)
             if written > limit:
                 return None
@@ -123,14 +177,17 @@ def _file_transport(url: str, path: str, limit: int) -> tuple[int | None, str, b
     Answers how many bytes were written, or none, why not and whether it was an outage. A body
     longer than ``limit`` bytes, the size its link records, stops the transfer.
     """
-    web = url.startswith(('http://', 'https://'))
+
+    def read() -> int | None:
+        with _request.urlopen(url, timeout=60) as source:  # noqa: S310 - http(s) only
+            return _copy_bounded(lambda size: _read_piece(source, size), path, limit)
+
     try:
-        with (
-            _request.urlopen(url, timeout=60)  # noqa: S310 - http(s) only
-            if web
-            else _Path(url.removeprefix('file://')).open('rb')
-        ) as source:
-            written = _copy_bounded(source, path, limit)
+        if url.startswith(('http://', 'https://')):
+            written = _patiently(read)  # each try writes the file from its beginning
+        else:
+            with _Path(url.removeprefix('file://')).open('rb') as source:
+                written = _copy_bounded(source.read, path, limit)
     except _error.HTTPError as problem:
         return None, f'{url} answered {problem.code}', problem.code >= 500
     except (_error.URLError, TimeoutError, ConnectionError, FileNotFoundError) as problem:
@@ -214,11 +271,18 @@ class Collection:
         return _collection_search(self._text, kind, {k: str(v) for k, v in fields.items()})
 
     def listing(self, kind: str = '') -> list[dict]:
-        """The entries a listing shows, in its numbered order (from 1)."""
+        """The entries a listing shows, in its order; with ``kind``, those of that kind.
+
+        An entry's number is its place, from 1, in the whole listing, ``listing()``.
+        """
         return _collection_listing(self._text, kind)
 
     def resolve(self, name: int | str, kind: str = '') -> dict:
-        """The entry an id or a listing number names; a number is for interactive use only."""
+        """The entry an id or a listing number names; a number is for interactive use only.
+
+        A number counts the entries of every kind, as ``list_data`` prints it, also with ``kind``.
+        An entry that is not of ``kind`` is refused.
+        """
         return _collection_resolve(self._text, str(name), kind)
 
     def fetch(self, entry_id: str, into: str | _os.PathLike) -> _Path:
@@ -247,7 +311,7 @@ class Collection:
         file_format: str = '',
         overwrite: bool = False,
     ) -> str:
-        """Download the entry an id or listing number names into ``destination``.
+        """Download the entry an id or listing number names (see ``resolve``) into ``destination``.
 
         A project archive is unpacked into its own folder, whose path is returned; any other file
         is returned as written. A file already there that matches the index is kept unless
@@ -301,12 +365,14 @@ def _table(rows: list[tuple[str, ...]], header: tuple[str, ...]) -> None:
 def list_data(kind: str = '', *, source: str | _os.PathLike | None = None) -> None:
     """Print the collection's entries, numbered, with their kind, format and name.
 
-    ``kind`` keeps one kind: ``structure``, ``experiment``, ``data`` or ``project``.
+    ``kind`` keeps one kind: ``structure``, ``experiment``, ``data`` or ``project``. An entry has
+    the same number with and without ``kind``, the one ``download_data`` takes.
     """
-    entries = load_collection(source).listing(kind)
+    entries = load_collection(source).listing()
     rows = [
         (str(n), e['id'], e['kind'], e['files'][0]['format'], e['name'] or e['description'])
         for n, e in enumerate(entries, 1)
+        if kind in {'', e['kind']}
     ]
     _table(rows, ('#', 'id', 'kind', 'format', 'name'))
 
@@ -331,8 +397,11 @@ def download_data(
 
 def list_tutorials(*, source: str | _os.PathLike | None = None) -> None:
     """Print the published tutorials, numbered, with their titles."""
-    entries = _tutorials(source).listing('tutorial')
-    _table([(str(n), e['id'], e['name']) for n, e in enumerate(entries, 1)], ('#', 'id', 'title'))
+    entries = _tutorials(source).listing()
+    rows = [
+        (str(n), e['id'], e['name']) for n, e in enumerate(entries, 1) if e['kind'] == 'tutorial'
+    ]
+    _table(rows, ('#', 'id', 'title'))
 
 
 def download_tutorial(

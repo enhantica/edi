@@ -256,7 +256,9 @@ def _read(variable: str, length: int) -> frozenset[str]:
 
 def blob_id(data: bytes) -> str:
     """Git's id of a file with these bytes."""
-    return hashlib.sha1(b'blob %d\0' % len(data) + data, usedforsecurity=False).hexdigest()
+    digest = hashlib.sha1(b'blob %d\0' % len(data), usedforsecurity=False)
+    digest.update(data)  # not joined to the header: a large file is not copied
+    return digest.hexdigest()
 
 
 def is_text(data: bytes) -> bool:

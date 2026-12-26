@@ -1,7 +1,5 @@
 """Owner 4ba6d9b35: default coverage and subsets come from declarations, not missing files."""
 
-import re
-
 import pytest
 import yaml
 from bs4 import BeautifulSoup
@@ -100,7 +98,9 @@ def test_real_case_record_export_keeps_declared_interface_coverage():
 def test_real_table_renderer_obeys_a_declared_case_subset(selection, tmp_path, monkeypatch):
     from tests.integration.py.test_tutorial_docs_presentation import (  # noqa: PLC0415
         INTERFACES,
+        assert_lesson_row,
         authored_lessons,
+        lesson_overview,
         site_module,
     )
 
@@ -118,15 +118,12 @@ def test_real_table_renderer_obeys_a_declared_case_subset(selection, tmp_path, m
     monkeypatch.setattr(renderer, 'DOCS', tmp_path)
     monkeypatch.setattr(renderer.lp, 'load', lambda: ([section], {'3.3': lesson}))
     renderer.write_lesson_lists()
-    document = (tmp_path / 'user-guide/tutorials/index.md').read_text()
-    rows = [line for line in document.splitlines() if line.startswith('- 3.3. ')]
-    assert len(rows) == 1, 'A declared subset retains one real generated overview row'
-    expected = [
-        f'../../{folder}/tutorials/lessons/3.3.md'
-        for name in selection
-        for folder, interface in INTERFACES.items()
-        if interface == name
-    ]
-    assert re.findall(r'\]\(([^)]+)\)', rows[0]) == expected, (
-        'A numbered lesson lists exactly one link for each declared interface'
-    )
+    for folder in ['user-guide', *INTERFACES]:
+        index = tmp_path / folder / 'tutorials/index.md'
+        _, rows = lesson_overview(index)
+        expected = folder == 'user-guide' or INTERFACES[folder] in selection
+        assert len(rows) == int(expected), (
+            f'The {folder} table contains the lesson exactly when its interface is declared'
+        )
+        if expected:
+            assert_lesson_row(rows[0], lesson, section['title'], index)

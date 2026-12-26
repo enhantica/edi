@@ -151,7 +151,7 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     )
     require(
         moving,
-        r'readyToWrite\(operation,\s*staged\)\s*\|\|\s*!publishStaged\(staged\.folder,\s*folder,\s*true\)',
+        r'readyToWrite\(operation,\s*staged\)\s*\|\|\s*!publishStaged\(staged\.folder,\s*folder,\s*true,\s*\{\}\)',
         'Save As wiring: validation precedes publication of that same checked stage',
     )
     require(
@@ -167,7 +167,7 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     )
     require(
         staged,
-        r'edi::save_project_as\(\*copy, staged\.folder\.toStdString\(\)\)',
+        r'edi::save_project_as\(\*copy,\s*staged\.folder\.toStdString\(\)[,)]',
         'Save As wiring: the staged copy reaches the actual core project writer',
     )
     require(
@@ -705,8 +705,8 @@ def test_working_copy_observer_rejects_copy_to_an_unrelated_destination(monkeypa
             'false || !publishStaged',
         ),
         current.replace(
-            'publishStaged(staged.folder, folder, true)',
-            'publishStaged(staged.folder, project_->path(), true)',
+            'publishStaged(staged.folder, folder, true, {})',
+            'publishStaged(staged.folder, project_->path(), true, {})',
         ),
         current.replace(
             'project_->includeDataInto(*copy, staged.folder,',

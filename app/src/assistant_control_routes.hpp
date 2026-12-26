@@ -45,6 +45,7 @@ inline constexpr ControlRoute kControlRoutes[] = {
     {"background.", "experiment", "basic", "group.background", ""},
     {"extinction.", "experiment", "basic", "group.extinction", ""},
     {"absorption.", "experiment", "extras", "group.absorption", ""},
+    {"surface_roughness.", "experiment", "extras", "group.surface_roughness", ""},
     {"jointFit.", "analysis", "extras", "group.joint_fit", "jointFit.list"},
     {"parameters.", "analysis", "basic", "group.parameters", "parameters.list"},
     {"relations.aliases", "analysis", "extras", "group.alias", ""},

@@ -211,13 +211,16 @@ NoAbsorption.parameters	other-public
 NoAbsorption.type	other-public
 Parameter	other-public
 Parameter.description	other-public
+Parameter.fitted	other-public
 Parameter.free	other-public
 Parameter.max_value	other-public
 Parameter.min_value	other-public
 Parameter.name	other-public
 Parameter.start_uncertainty	other-public
+Parameter.start_uncertainty_state	other-public
 Parameter.start_value	other-public
 Parameter.uncertainty	other-public
+Parameter.uncertainty_state	other-public
 Parameter.units	other-public
 Parameter.value	other-public
 PdCwlData	other-public
@@ -273,6 +276,7 @@ Project.experiments	other-public
 Project.export_zip	other-public
 Project.fitting_mode	other-public
 Project.free_parameters	other-public
+Project.fitted_parameters	other-public
 Project.load	other-public
 Project.location	other-public
 Project.metadata	other-public
@@ -584,9 +588,11 @@ PolynomialTerm.coef	other-public
 PolynomialTerm.order	other-public
 PolynomialTerm.parameters	other-public
 BraggPdExperiment.linked_structures	other-public
+BraggPdExperiment.unmeasured_points	other-public
 ExperimentBase.linked_structures	other-public
 LinkedStructure.enabled	other-public
 PdExperimentBase.linked_structures	other-public
+PdExperimentBase.unmeasured_points	other-public
 ScExperimentBase.linked_structures	other-public
 
 # ADR-0078 declaration collections and dependence reads; no alternate calculation input.
@@ -706,6 +712,7 @@ CwlPdXrayInstrument.setup_wavelength_2_to_1_ratio	other-public
 LinkedStructure.weight_fraction	other-public
 WeightFraction	other-public
 WeightFraction.uncertainty	other-public
+WeightFraction.uncertainty_state	other-public
 WeightFraction.value	other-public
 
 # Stored background row identifiers are public model data, not input providers.
@@ -816,6 +823,7 @@ magnetic_unexplained_peaks	other-public
 
 # Additive model state and presentation/logging controls.
 Analysis.stop_rules	other-public
+Analysis.threshold_sigma	other-public
 BraggPdExperiment.data_range	other-public
 FitResultBase.last_shift_su	other-public
 FitResultBase.stopping_rule	other-public
@@ -826,6 +834,7 @@ LeastSquaresFitResult.stopping_value	other-public
 PdExperimentBase.data_range	other-public
 Project.display	other-public
 Project.stop_rules	other-public
+Project.threshold_sigma	other-public
 log_level	other-public
 set_log_level	other-public
 
@@ -860,6 +869,7 @@ AtomSiteMoment.spherical_modulus	other-public
 AtomSiteMoment.spherical_polar	other-public
 DerivedQuantity	other-public
 DerivedQuantity.uncertainty	other-public
+DerivedQuantity.uncertainty_state	other-public
 DerivedQuantity.value	other-public
 Project.experiment_sets	other-public
 SphericalMoment	other-public
@@ -873,6 +883,10 @@ PdExperimentBase.excluded_reflections	other-public
 PdExperimentBase.reflns_absences	other-public
 PdExperimentBase.reflns_merge	other-public
 Project.reflection_admission	other-public
+
+# Read-only runs derived from a powder experiment's measured uncertainties.
+BraggPdExperiment.unmeasured_regions	other-public
+PdExperimentBase.unmeasured_regions	other-public
 
 # Project-owned special reflection lists and phase extinction.
 BraggPdExperiment.special_reflections	other-public
@@ -1020,3 +1034,36 @@ LinkedStructure.magnetic_d_min	other-public
 LinkedStructure.magnetic_d_min_mode	other-public
 # The reflection count is a read-only calculation result.
 LinkedStructure.magnetic_reflections	other-public
+
+# Project export and sequential pattern output do not add calculation or fit arguments.
+Project.export	other-public
+SequentialFit.save_patterns	other-public
+FitResultBase.patterns_problem	other-public
+FitResultBase.patterns_saved	other-public
+LeastSquaresFitResult.patterns_problem	other-public
+LeastSquaresFitResult.patterns_saved	other-public
+# Surface roughness parameters and their saved fit outcomes are public model state.
+BraggPdExperiment.surface_roughness	other-public
+BraggPdExperiment.surface_roughness_type	other-public
+FitResultBase.scan_outcome	other-public
+FitResultBase.values_of	other-public
+FitResultBase.where	other-public
+FitStatus.NOT_PHYSICAL	other-public
+LeastSquaresFitResult.scan_outcome	other-public
+LeastSquaresFitResult.values_of	other-public
+LeastSquaresFitResult.where	other-public
+NoSurfaceRoughness	other-public
+NoSurfaceRoughness.parameters	other-public
+PdCwlData.calculated_not_physical	other-public
+PdDataBase.calculated_not_physical	other-public
+PdTofData.calculated_not_physical	other-public
+PitschkeSurfaceRoughness	other-public
+PitschkeSurfaceRoughness.parameters	other-public
+PitschkeSurfaceRoughness.pitschke_a	other-public
+PitschkeSurfaceRoughness.pitschke_b	other-public
+SuorttiSurfaceRoughness	other-public
+SuorttiSurfaceRoughness.parameters	other-public
+SuorttiSurfaceRoughness.suortti_a	other-public
+SuorttiSurfaceRoughness.suortti_b	other-public
+SurfaceRoughnessBase	other-public
+SurfaceRoughnessBase.parameters	other-public

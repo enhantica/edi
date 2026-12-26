@@ -45,7 +45,7 @@ Item {
     // being a real value its colour is interpolated at, with a tick at each dataset's row (the owner, 2026-10-22).
     readonly property bool rowLabels: mode === "stacked" || (scan !== null && !scan.rowsByValue)
     // Experiments on different native axes show on d only, so not before a calculation gives it.
-    readonly property bool hasData: scan !== null && scan.loaded - scan.failed > 0 && (scan.nativeShared || scan.dAvailable)
+    readonly property bool hasData: scan !== null && scan.hasPatterns && (scan.nativeShared || scan.dAvailable)
     property FigureColors colors: FigureColors {}
     readonly property real em: EaStyle.Sizes.fontPixelSize
     readonly property real sideMargin: AppSizes.mainAreaMargin
@@ -360,6 +360,8 @@ Item {
             xMax: axisX.max
             yMin: axisY.min
             yMax: axisY.max
+            // Half an em kept clear under the lowest trace and over the tallest peak (ADR-0041 §4).
+            edgeMargin: chart.em * 0.5
             scale: Preferences.patternYScale
             colourScheme: chart.stackedPalette
             // A joint fit's experiments at their positions; a scan's datasets at those the structures leave free.
@@ -422,6 +424,7 @@ Item {
 
             // The dataset under the pointer, named while it hovers (the owner, 2026-10-24); -1 for none.
             property int hovered: -1
+            readonly property real atX: axisX.min + mouseX / width * (axisX.max - axisX.min)
 
             objectName: "scanView." + chart.mode + ".pointer"
             anchors.fill: parent
@@ -444,9 +447,9 @@ Item {
                 id: hoverTip
 
                 readonly property int dataset: pointer.hovered
-                readonly property real atX: axisX.min + pointer.mouseX / pointer.width * (axisX.max - axisX.min)
-                readonly property real value: dataset >= 0 ? layer.valueAt(dataset, atX) : NaN
-                readonly property real curve: chart.mode === "stacked" && !isNaN(value) ? layer.curveAt(dataset, atX) : NaN
+                // Read again with each new drawing and, for the curve, each new placement; only a move changes the dataset.
+                readonly property real value: dataset >= 0 && layer.drawnRevision >= 0 ? layer.valueAt(dataset, pointer.atX) : NaN
+                readonly property real curve: chart.mode === "stacked" && layer.drawnRevision >= 0 && layer.patternHeight >= 0 && !isNaN(value) ? layer.curveAt(dataset, pointer.atX) : NaN
                 readonly property real anchorY: isNaN(curve) ? pointer.mouseY : Math.max(0, Math.min(pointer.height, (axisY.max - curve) / (axisY.max - axisY.min) * pointer.height))
 
                 objectName: "scanView." + chart.mode + ".hover"

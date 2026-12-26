@@ -48,12 +48,20 @@ import runpy
 import shutil
 import subprocess
 import tempfile
+import zipfile
 from functools import cache
 from pathlib import Path
 
 import edi
 import pytest
 import yaml
+
+from tools.checks.cli_projects import fit_template_only
+
+try:
+    import fcntl
+except ImportError:  # Windows: the copy goes only at the end of a whole run
+    fcntl = None
 
 _UNIT_PREFIX = 'tests/unit/'
 _ADMITTED_PREFIXES = ('tests/integration/', 'tests/system/')
@@ -207,7 +215,8 @@ def _declared_catalogue_origin(node_file: str, origin: str | None) -> bool:
     This is a second named corpus authority, restricted to an exact registered gate file.
     A gate may name exact executing CLI examples in place of the user-facing catalogue.
     Copies must match the whole canonical starting tree, with an exact registered analysis
-    replacement allowed for the named example and gate.
+    replacement allowed for the named example and gate. A gate may name the scans it fits on
+    their template file alone.
     Unit-tier refusal and resolution of the linked engine corpus remain preconditions.
     """
     if origin is None:
@@ -250,7 +259,20 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
                     canonical['analysis/analysis.edi'] = analysis.read_bytes()
                     if actual == canonical:
                         return True
+            if row['id'] in matches[0].get('scan_templates', []) and actual == _template_bytes(
+                source
+            ):
+                return True
     return False
+
+
+def _template_bytes(source: Path) -> dict[str, bytes]:
+    """The files of a scan example made to fit its template file alone."""
+    with tempfile.TemporaryDirectory() as folder:
+        project = Path(folder) / 'project'
+        shutil.copytree(source, project)
+        fit_template_only(project)
+        return _catalogue_tree_bytes(project)
 
 
 def _catalogue_tree_bytes(root: Path) -> dict[str, bytes]:
@@ -273,7 +295,7 @@ def _declared_generated_origin(node_file: str, origin: str | None) -> bool:
     repo = Path(__file__).resolve().parents[2]
     try:
         return _generated_origin_matches(repo, node_file, Path(origin))
-    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError, zipfile.BadZipFile):
         return False
 
 
@@ -290,8 +312,23 @@ def _generated_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
     generator = (fixtures / matches[0]).resolve()
     if not generator.is_relative_to(fixtures) or not generator.is_file():
         return False
-    expected = generated_project(generator)['project_files'](staged.name)
-    return bool(expected) and _catalogue_tree_bytes(staged) == expected
+    if staged.name == 'project.edi':  # a project may be named by its main file
+        staged = staged.parent
+    if staged.suffix == '.zip':
+        name, files = staged.stem, _archive_bytes(staged)
+    else:
+        name, files = staged.name, _catalogue_tree_bytes(staged)
+    expected = generated_project(generator)['project_files'](name)
+    return bool(expected) and files == expected
+
+
+def _archive_bytes(archive: Path) -> dict[str, bytes]:
+    with zipfile.ZipFile(archive) as packed:
+        return {
+            item.filename.removeprefix('./'): packed.read(item)
+            for item in packed.infolist()
+            if not item.is_dir()
+        }
 
 
 def _declared_fullprof_origin(node_file: str, origin: str | None) -> bool:
@@ -613,12 +650,63 @@ def _fingerprint(root: Path) -> str:
     return digest.hexdigest()
 
 
+# Locked by the run that uses the copy. The system frees the lock when the run's process ends,
+# however it ends, so a free lock proves the copy abandoned. A folder without this file is no copy.
+_COPY_LOCK = '.edi-corpus-lock'
+
+
+def _remove_abandoned_copies(parent: Path) -> None:
+    for work in parent.glob('edi-corpus-*'):
+        if work.is_symlink():
+            continue
+        try:
+            lock = os.open(work / _COPY_LOCK, os.O_RDWR | os.O_NOFOLLOW)
+        except OSError:
+            continue  # not such a copy, or another user's
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # The lock file last, so a removal cut short leaves a folder the next run still knows.
+            for child in work.iterdir():
+                if child.name != _COPY_LOCK:
+                    shutil.rmtree(child, ignore_errors=True)
+            shutil.rmtree(work, ignore_errors=True)
+        except OSError:
+            pass  # a run is using it, or another run is removing it
+        finally:
+            os.close(lock)
+
+
+def _guard_copy(work: Path) -> tuple[int, subprocess.Popen]:
+    """Lock the copy and have a helper remove it once this process is gone, stopped or killed."""
+    # Locked before it takes its name, so that another run never finds it free.
+    new = work / f'{_COPY_LOCK}.new'
+    fcntl.flock(os.open(new, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o600), fcntl.LOCK_EX)
+    new.rename(work / _COPY_LOCK)
+    # The helper's `read` returns when this process, the only one to hold the pipe's other end, is
+    # gone. A signal handler instead would have to wait for a running C++ call.
+    theirs, ours = os.pipe()
+    helper = subprocess.Popen(
+        ('sh', '-c', 'read -r _; rm -rf -- "$0"/* "$0"', str(work)),
+        stdin=theirs,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        cwd='/',
+        start_new_session=True,
+    )
+    os.close(theirs)
+    return ours, helper
+
+
 def pytest_configure(config: pytest.Config) -> None:  # noqa: ARG001
     """Stage the session's corpus as a scratch copy and fingerprint the source."""
     source = _corpus_root()
     if source is None:
         return  # unresolvable: every corpus fit refuses, and there is nothing to protect
-    work = Path(tempfile.mkdtemp(prefix='edi-corpus-', dir=os.environ.get('RUNNER_TEMP') or None))
+    parent = Path(os.environ.get('RUNNER_TEMP') or tempfile.gettempdir())
+    if fcntl is not None:
+        _remove_abandoned_copies(parent)
+    work = Path(tempfile.mkdtemp(prefix='edi-corpus-', dir=parent))
+    guard = _guard_copy(work) if fcntl is not None else None
     repo = source.parents[1]
     if (repo / '.git').exists() and source == repo / 'tests' / 'fitting':
         clone = work / repo.name
@@ -641,6 +729,7 @@ def pytest_configure(config: pytest.Config) -> None:  # noqa: ARG001
     _source_corpus.update(
         source=source,
         work=work,
+        guard=guard,
         fingerprint=_fingerprint(source),
         previous=os.environ.get('EDI_CRYSTA_CORPUS_ROOT'),
     )
@@ -658,6 +747,10 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:  # n
     else:
         os.environ['EDI_CRYSTA_CORPUS_ROOT'] = previous
     shutil.rmtree(_source_corpus['work'], ignore_errors=True)
+    if _source_corpus['guard'] is not None:
+        pipe, helper = _source_corpus['guard']
+        os.close(pipe)
+        helper.wait()
     if _fingerprint(source) != _source_corpus['fingerprint']:
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
         reporter = session.config.pluginmanager.get_plugin('terminalreporter')

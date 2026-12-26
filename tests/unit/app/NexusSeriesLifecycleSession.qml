@@ -14,7 +14,7 @@ OnlineLinkAddressSession {
         return JSON.parse(record.text);
     }
 
-    function acceptLinkedSeries(project) {
+    function acceptLinkedSeries(project, storageAnswered = false) {
         let dialog;
         tryVerify(() => {
             settle();
@@ -24,9 +24,13 @@ OnlineLinkAddressSession {
         compare(dialog.patterns, 12, "The choice counts all twelve authored patterns");
         verify(dialog.asScan, "The ordinary choice loads the file as a sequential scan");
         const copy = findChild(dialog.contentItem, "datasets.fileSeries.copy");
-        verify(copy !== null && copy.visible && copy.enabled, "The active series offers an explicit storage choice");
-        if (copy.checked)
-            click(copy);
+        if (storageAnswered) {
+            verify(!copy || !copy.visible, "The series keeps the storage answer from the address window");
+        } else {
+            verify(copy !== null && copy.visible && copy.enabled, "The active series offers an explicit storage choice");
+            if (copy.checked)
+                click(copy);
+        }
         compare(dialog.copy, false, "The data stays linked to its HDF5 source");
         MeasuredLoad.run(this, app, project, () => click(dialog.standardButton(Dialog.Ok)),
                          {uncheck: ["excludedRegions", "background", "scale"]});
@@ -36,7 +40,7 @@ OnlineLinkAddressSession {
     function checkSeries(project, row, count = 12, level = 100, stem = "twelve-series") {
         tryVerify(() => {
             settle();
-            return project.scan && project.datasets.count === count && project.readyForEdit();
+            return project.scan && project.datasets.count === count;
         }, 10000, "The project exposes all " + count + " patterns of the selected series");
         const expected = Array.from({length: count}, (_, index) => stem + "_" + index);
         compare(Array.from({length: count}, (_, index) => project.datasets.text(index, "file")), expected,
@@ -47,7 +51,7 @@ OnlineLinkAddressSession {
         tryVerify(() => {
             settle();
             const first = Probe.rows(project.currentExperiment.pattern).find(point => point.x === 20);
-            return project.currentDatasetIndex === row && Probe.datasetReady(project) &&
+            return project.currentDatasetIndex === row && project.readyForEdit() && Probe.datasetReady(project) &&
                    first !== undefined && first.intensityMeas === level + row;
         }, 10000, "The selected pattern exposes its independently authored count");
     }
@@ -129,16 +133,113 @@ OnlineLinkAddressSession {
         startLocalSeries();
         const project = Session.project;
         checkSeries(project, 3);
+        project.title = "An independent retained edit";
         MeasuredLoad.run(this, app, project, () => {
             verify(project.loadDatasets(project.currentExperiment, [seriesInput().replacement], true, false),
                    "Replace loads the other folder's HDF5 series without copying it: " + project.lastError);
         }, {uncheck: ["excludedRegions", "background", "scale"]});
-        checkSeries(project, 3, 7, 500);
         checkSeries(project, 6, 7, 500);
-        verify(project.canUndo, "The whole linked series replacement is undoable");
+        verify(project.canUndo, "The preceding title edit remains reachable after replacement");
         project.undo();
-        checkSeries(project, 3);
+        checkSeries(project, 6, 7, 500);
+        verify(project.title !== "An independent retained edit",
+               "Undo takes back the preceding title edit while the new measurements stay");
+        verify(project.modified, "Undo cannot reach the revision saved before data replacement");
+    }
+
+    function check_undo_series_for_replay() {
+        startLocalSeries();
+        const project = Session.project;
+        project.undo();
+        tryVerify(() => project.readyForEdit() && !project.scan, 5000,
+                  "Undo of the first series load restores the calculation-only experiment");
+    }
+
+    function check_refuse_series_replay() {
+        const project = Session.project;
+        verify(typeof project.redo === "function", "The production write door exposes Redo");
+        // Redo stays offered: it reads the file again and refuses when that is not the same file (ADR-0149).
+        verify(project.canRedo, "Redo of the undone series load stays offered");
+        const modified = project.modified;
+        const canUndo = project.canUndo;
+        project.redo();
+        settle();
+        verify(project.lastError !== "", "Redo says why it cannot load the series again");
+        verify(project.canRedo, "A refused Redo keeps its step for when the source is back");
+        compare(project.modified, modified, "Refused Redo preserves the saved revision relation");
+        compare(project.canUndo, canUndo, "Refused Redo preserves Undo availability");
+        verify(!project.scan && project.currentExperiment.calculationOnly,
+               "An invalid Redo source cannot restore retained measured columns");
+    }
+
+    function check_replay_series() {
+        const project = Session.project;
+        verify(typeof project.redo === "function", "The production write door exposes Redo");
+        tryCompare(project, "canRedo", true, 5000, "Restoring the original source enables Redo");
+        project.redo();
         checkSeries(project, 11);
+    }
+
+    function check_move_linked_series() {
+        startLocalSeries();
+        let project = Session.project;
+        checkSeries(project, 3);
+        project.title = "Edit on a shown dataset";
+        const input = seriesInput();
+        Session.setNextSaveData("linked");
+        verify(Session.saveProjectAs(input.destination, false, false),
+               "Save As moves the linked project to a different directory depth: " + Session.lastError);
+        project = Session.project;
+        checkSeries(project, 7);
+        verify(project.canUndo, "Save As preserves the template edit");
+        project.undo();
+        settle();
+        compare(project.currentDatasetIndex, 7, "Undo preserves the point displayed after the original edit");
+        checkSeries(project, 7);
+        verify(project.title !== "Edit on a shown dataset", "Undo restores the template without changing the shown point");
+        Session.setNextSaveData("linked");
+        verify(Session.save(), "The moved project can still save the restored template: " + Session.lastError);
+        Session.closeProject();
+        verify(Session.openProject(input.destination), "The project opens from the new place: " + Session.lastError);
+        checkSeries(Session.project, 11);
+    }
+
+    function check_copy_folder_series() {
+        const input = seriesInput();
+        resetProject();
+        verify(Session.openProject(input.project), "The saved D20 witness opens with its own instrument setup");
+        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        const project = Session.project;
+        MeasuredLoad.run(this, app, project, () => {
+            verify(project.loadSeriesOfJointFits(project.currentExperiment, input.members, false),
+                   "The committed measured files form a series of joint fits: " + project.lastError);
+        });
+        verify(project.series && project.seriesPointCount === input.points,
+               "The initial linked series includes every measured point from both groups");
+        Session.setNextSaveData("copy");
+        if (input.missing) {
+            const previous = Session.openedProjectLocation();
+            const modified = project.modified;
+            const canUndo = project.canUndo;
+            verify(SettingsProof.remove(input.sourceFolder, input.missing),
+                   "The last independently authored file disappears after the series is loaded");
+            verify(!Session.saveProjectAs(input.destination, input.zip, false),
+                   "A missing joint-series file refuses the whole copying save");
+            compare(Session.openedProjectLocation(), previous, "The refused move leaves the project at its old place");
+            compare(project.modified, modified, "A refused copy preserves the saved revision relation");
+            compare(project.canUndo, canUndo, "A refused copy preserves Undo availability");
+        } else {
+            verify(Session.saveProjectAs(input.destination, input.zip, false),
+                   "Copy measured data publishes every joint-series member: " + Session.lastError);
+            Session.closeProject();
+        }
+    }
+
+    function check_reopen_folder_series_copy() {
+        const input = seriesInput();
+        verify(Session.openProject(input.destination), "The copied series reopens without its old source");
+        tryVerify(() => Session.project.series && Session.project.seriesPointCount === input.points,
+                  10000, "The published copy still represents all points");
     }
 
     function check_save_carried_series_source() {
@@ -189,15 +290,15 @@ OnlineLinkAddressSession {
 
     function check_load_web_series() {
         const input = seriesInput();
-        measuredAddressSource();
-        const address = onlineControl("field.address");
-        address.forceActiveFocus();
-        verify(SettingsProof.type(address, input.url), "The ordinary address field accepts the loopback HDF5 URL");
-        click(onlineControl("search"));
-        tryCompare(onlineDialog.search.results, "count", 1, 5000, "The web address offers the series file");
+        prepareMeasured();
+        const dialog = openAddress("data");
+        const [copy] = storageControls(dialog);
+        verify(copy.visible && copy.enabled && copy.checked, "A new web address defaults to copying the series");
+        click(copy);
+        verify(!copy.checked, "The address window accepts an explicit link choice");
         const project = Session.project;
-        loadResult(0);
-        acceptLinkedSeries(project);
+        submitAddress(dialog, input.url);
+        acceptLinkedSeries(project, true);
         Session.setNextSaveData("linked");
         verify(Session.saveAs(input.project), "Save As records the web link: " + Session.lastError);
         tryCompare(project, "modified", false, 5000, "The web series is saved before closing");

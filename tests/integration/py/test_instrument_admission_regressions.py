@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ import pytest
 
 from tests.fixtures import calibration_transitions as proof
 from tests.fixtures import instrument_cif_source as witness
+from tests.fixtures import instrument_source_banks as banks
 
 FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures'
 HEADER = """data_bank
@@ -290,6 +292,131 @@ else:
     )
     assert completed.returncode == 0 and completed.stdout.strip(), (
         f'An unusable MAUD conversion must promptly refuse with a diagnostic: {failure}.'
+    )
+
+
+MAUD_INSTRUMENT_END = '#end_subordinateObject_Diffraction Instrument\n'
+MAUD_END = MAUD_INSTRUMENT_END + '#end_subordinateObject_lab\n'
+
+
+def _maud_source(tmp_path, tail):
+    """Write a device inside MAUD's object markers and `tail`; give the lines before the tail."""
+    device = banks.maud_device('tube', wavelength=1.054, active=False)
+    text = (
+        f'data_sample\n#subordinateObject_lab\n#subordinateObject_Diffraction Instrument\n{device}'
+    )
+    source = tmp_path / 'device.par'
+    source.write_text(text + tail)
+    return str(source), text.count('\n')
+
+
+def _xray_bank():
+    return edi.ExperimentFactory.from_scratch(
+        name='bank', beam_mode='constant wavelength', radiation_probe='xray'
+    )
+
+
+# A CIF loop names its columns and fills whole rows, and a CIF name has one value. MAUD ends each
+# object with a marker of the object's own name. Each tail breaks one of these rules on the given
+# line of the tail, counted from 1; the wording pins the present messages.
+@pytest.mark.parametrize(
+    ('tail', 'line', 'message'),
+    [
+        ('loop_\n' + MAUD_END, 1, 'a loop names no columns'),
+        ('loop_\n1.5\n' + MAUD_END, 1, 'a loop has values and no column names'),
+        ('loop_\n_extra_a\n_extra_b\n' + MAUD_END, 1, 'the loop of _extra_a has no values'),
+        (
+            'loop_\n_extra_a\n_extra_b\n1 2\n3\n' + MAUD_END,
+            1,
+            'the loop of _extra_a has 3 values, which do not fill its 2 columns',
+        ),
+        ('_extra_item\n' + MAUD_END, 1, '_extra_item has no value'),
+        ('_extra_item 1 2\n' + MAUD_END, 1, 'a value stands without a name'),
+        (
+            '_diffrn_radiation_type neutron\n' + MAUD_END,
+            1,
+            '_diffrn_radiation_type is declared twice',
+        ),
+        ('#subordinateObject_\n' + MAUD_END, 1, '#subordinateObject_ has no object name'),
+        (
+            '#end_subordinateObject_Detector\n' + MAUD_END,
+            1,
+            "#end_subordinateObject_detector closes while the object 'diffraction instrument' is",
+        ),
+        (
+            '#subordinateObject_Detector\n' + MAUD_END,
+            2,
+            "#end_subordinateObject_diffraction instrument closes while the object 'detector' is",
+        ),
+        (
+            MAUD_END + '#end_subordinateObject_lab\n',
+            3,
+            '#end_subordinateObject_lab closes no open object',
+        ),
+        (
+            MAUD_END + MAUD_INSTRUMENT_END,
+            3,
+            '#end_subordinateObject_diffraction instrument closes no open Instrument',
+        ),
+        ('# end\n', 1, "the Instrument's object is not closed before the file ends"),
+        (
+            '#subordinateObject_Detector\n',
+            1,
+            "the object 'detector' is not closed before the instrument ends",
+        ),
+        (MAUD_INSTRUMENT_END, 1, "the object 'lab' is not closed before the file ends"),
+        (
+            MAUD_INSTRUMENT_END + 'data_next\n',
+            2,
+            "the object 'lab' is not closed before the block ends",
+        ),
+    ],
+    ids=[
+        'loop-without-names',
+        'loop-of-values-only',
+        'loop-without-values',
+        'loop-with-a-short-row',
+        'item-without-value',
+        'value-without-name',
+        'item-given-twice',
+        'object-without-name',
+        'end-of-another-object',
+        'inner-object-left-open',
+        'end-without-object',
+        'end-without-instrument',
+        'instrument-open-at-file-end',
+        'inner-object-open-at-file-end',
+        'data-set-open-at-file-end',
+        'data-set-open-at-next-block',
+    ],
+)
+def test_maud_names_the_broken_record_and_its_line(tmp_path, tail, line, message):
+    source, before = _maud_source(tmp_path, tail)
+    with pytest.raises(edi.IoError, match=re.escape(f':{before + line}: {message}')):
+        _xray_bank().load_instrument_file(source)
+
+
+@pytest.mark.parametrize('bank', ['1', '2'])
+def test_maud_refuses_both_instruments_of_one_object(tmp_path, bank):
+    # One object describes one instrument, so nothing says which of two devices owns its items.
+    tail = '_diffrn_measurement_device second\n' + MAUD_END
+    source, before = _maud_source(tmp_path, tail)
+    message = f":{before + 1}: the object 'diffraction instrument' already holds an instrument"
+    with pytest.raises((edi.IoError, ValueError, RuntimeError), match=re.escape(message)):
+        _xray_bank().load_instrument_file(source, bank)
+
+
+def test_maud_skips_the_tables_of_a_computed_custom_object(tmp_path):
+    # MAUD saves computed tables in custom objects; their names are not the instrument's.
+    tail = (
+        '#custom_object_texture_factors\ndata_phase_1\n_diffrn_radiation_wavelength 9.9\n'
+        '#end_custom_object_texture_factors\n'
+    )
+    source, _ = _maud_source(tmp_path, tail + MAUD_END)
+    receiver = _xray_bank()
+    receiver.load_instrument_file(source)
+    assert receiver.instrument.setup_wavelength.value == 1.054, (
+        'The wavelength must be the one the instrument itself gives.'
     )
 
 

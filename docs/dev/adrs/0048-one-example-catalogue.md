@@ -92,10 +92,22 @@ the check asks for no tutorial, notebook or exclusion entry. CeB₆ (`pd-neut-cw
 and a verification page compares each with FullProf's result.
 
 
+### Fewer look-alikes, and starts that show a fit at work
+
+The owner found several examples too alike. The list keeps two calculations without data, one powder
+(`pd-neut-cwl_lbco_simulation`) and one single crystal (`sc-neut-cwl_tb2ti2o7-heidi_simulation`). The two measurements of
+the CeO₂ round robin are one example, `pd-xray-cwl_ceo2-round-robin`, and of the PbSO₄ examples the joint fit stays. The
+app lists 31 examples. `pd-xray-cwl_pbso4-lab` and `pd-xray-cwl_ceo2-round-robin_sample` are test projects now, and the
+lessons that opened the first take the X-ray pattern of the joint example.
+
+An example opens a little off its data, and Fit brings it there. A Le Bail example therefore holds the extracted
+intensities of its fit: without them its curve is drawn from the atoms at a scale that means nothing. Its cell, zero
+shift or widths then start away from the fit.
+
 ## Consequences
 
 - A new example is one registry row, one project, one tutorial and one page, and the check refuses a partial one.
-- The app, the docs and the tutorials show the same 20 cases, so a fix to a case reaches all three.
+- The app, the docs and the tutorials show the same cases, so a fix to a case reaches all three.
 - Fits from realistic starts take more iterations than the old corpus starts, and a few cases needed a stated
   departure; their pages say which and why.
 - The tutorials run only once a tutorial runner can provide their project outside the repository; until then they
@@ -110,11 +122,5 @@ and a verification page compares each with FullProf's result.
 | A second file listing the catalogue | Rejected: two lists drift; one row flag keeps one list. |
 | Removing the old projects | Rejected: they are regression cases with their own pinned results and keep catching changes. |
 
-The tutorial table renderer also accepts an explicit case subset. Assistant rows
-inherit the LBCO case tags only when that case belongs to the supplied selection;
-rendering a different subset must not require an unrelated LBCO row. Full catalogue
-rendering retains both assistant rows when their declared pages exist.
-
-A declared interface subset also prefixes its generated table title with the
-interface names and “only”. Missing interfaces retain their dash cells and have
-no link; the shared case title remains unchanged in the case record itself.
+The docs' Tutorials pages list lessons, not cases. Their table keeps this catalogue's filters and frame
+([ADR-0119](0119-lesson-records.md)).

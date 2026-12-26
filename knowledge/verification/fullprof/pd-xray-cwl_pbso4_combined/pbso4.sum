@@ -1,0 +1,45 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.40 - Feb2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 22/12/2026  Time: 22:03:33.537                              
+
+ => PCR file code: pbso4
+ => DAT file code: pbso4                -> Relative contribution: 1.0000                                                            
+ => Title: PbSO4, laboratory X-rays, every correction in one calculated pattern
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+    Bragg-Brentano(X-rays) or Debye-Scherrer geometry(Neutrons)
+ => The    5th default profile function was selected
+
+ => Data supplied in free format for pattern:  1
+ => Analysis of refinement at the end
+ => Wavelengths:  1.54056 1.54440
+ => Cos(Monochromator angle)=   0.8000
+ => Absorption correction (AC), muR-eff =   0.9000  0.9000
+ => AC : Cylinder Debye-Scherrer (Hewat formula)
+ => Base of peaks: 2.0*HW*   48.00
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 1
+ => The density (volumic mass) of phase 1 is:    6.309 g/cm3
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  1
+     -----------------------------------------------------
+
+ => Phase:  1     PbSO4
+ => Bragg R-factor:   0.00       Vol:  319.278( 0.000)  Fract(%):  100.00( 0.00)
+ => Rf-factor=  0.00             ATZ:        1213.030   Brindley:  1.0000
+
+ 
+              CPU Time:     0.273 seconds
+                            0.005 minutes
+
+ => Run finished at:     Date: 22/12/2026  Time: 22:03:33.811                              

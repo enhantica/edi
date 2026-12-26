@@ -73,8 +73,8 @@ formatting & static analysis (Python + C++)". The owner asked for the same check
 7. **Files rewritten by a change in flight wait for it.** `tools/ci/static-checks-deferred.txt` lists them; clang-tidy
    and cppcheck skip them, as sources and as headers, until that change lands, when they are swept and the list is
    emptied. Every other file is checked.
-8. **Static shards share generated moc sources.** Each desktop platform runs moc once per workflow run, including for
-   app targets that appear in the compile commands but were not built. Each shard checks the commit, SDK, runner image,
+8. **Static shards share generated moc sources.** Each desktop platform's build job runs moc once per workflow run,
+   also for app targets that appear in the compile commands but were not built, and hands the sources on. Each shard checks the commit, SDK, runner image,
    CMake autogen and compile commands, and the generated file hashes before using the artifact. Windows uses the MSVC
    packaging configuration (ADR-0121).
 9. **Task pull requests check changed native files and their transitive include users.** The selection considers literal
@@ -83,6 +83,17 @@ formatting & static analysis (Python + C++)". The owner asked for the same check
    and compile-command hashes the analyzers processed with the selected commands and checks the full build inventory
    against the committed baseline. CI on `dev`, nightly CI and release CI analyze the full inventory. Ordinary runs use
    the static shards once. The manual `static_capture` input is for measuring an unsplit run.
+10. **A file too slow for one job is analysed apart.** `tools/ci/static-checks-apart.txt` lists files whose Clang
+    Static Analyzer run alone would hold a shard past the 30-minute job limit (`app/src/app_info.cpp`: 2224 s of its
+    2560 s in one local run on 2026-12-18). The numbered shards run their other clang-tidy checks; the
+    `apart` shard runs only the analyzer's checks, as `.clang-tidy` enables them, on those files. The report counts
+    the two halves as the file's one unit of the committed baseline. The `apart` shard runs in the nightly and the
+    release run only (`scheduled`, `release`), the one known exception to the 30-minute job limit, until the file is split into smaller ones;
+    other runs leave its analyzer half out and say so in the report.
+11. **Shards take an even share of the analysis time.** `tools/ci/static-costs.tsv` records each file's clang-tidy
+    seconds from a full run's Linux shards. Each file goes, costliest first, to the shard with the least time so far;
+    shard 1 starts with cppcheck's time, since it runs cppcheck whole. A file not in the table counts as the median.
+    `tools/ci/static_costs.py` rewrites the table from a full run's shard logs when a shard nears the job limit.
 
 ## Consequences
 

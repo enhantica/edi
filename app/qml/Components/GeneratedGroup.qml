@@ -23,6 +23,8 @@ Column {
     property string categoryId: ""
     // Why the last edit was refused.
     property string refusal: ""
+    // What this group says of it: nothing when the project has shown it itself.
+    readonly property string ownRefusal: Session.project !== null ? Session.project.notYetShown(refusal) : refusal
 
     // A calculated choice or flag as the words it means: the option's label, or Yes and No.
     function readoutText(column: int, token: string): string {
@@ -102,7 +104,7 @@ Column {
                         label: categoryData.labels[field.index] ?? field.modelData
                         checked: field.value === "true"
                         editable: field.editable
-                        ToolTip.text: field.editable ? "" : categoryData.output ? qsTr("Calculated by the program, so shown, not edited") : categoryData.setByProgram.includes(field.modelData) ? qsTr("Set by the program, so shown, not edited") : qsTr("This block is written to no project file, so shown, not edited")
+                        ToolTip.text: field.editable ? "" : categoryData.output ? qsTr("Calculated by the program, so shown, not edited") : categoryData.setByProgram.includes(field.modelData) ? qsTr("Set by the program, so shown, not edited") : qsTr("Not saved in any project file, so shown, not edited")
                         onToggled: group.apply(0, field.modelData, checked ? "true" : "false")
                     }
                 }
@@ -218,7 +220,7 @@ Column {
                                         horizontalAlignment: Text.AlignLeft
                                         anchors.verticalCenter: parent.verticalCenter
                                         readOnly: !choice.editable
-                                        ToolTip.text: choice.editable ? "" : categoryData.output ? qsTr("Calculated by the program, so shown, not edited") : qsTr("This block is written to no project file, so shown, not edited")
+                                        ToolTip.text: choice.editable ? "" : categoryData.output ? qsTr("Calculated by the program, so shown, not edited") : qsTr("Not saved in any project file, so shown, not edited")
                                         model: options
                                         textRole: "label"
                                         valueRole: "token"
@@ -293,9 +295,9 @@ Column {
     EaElements.Label {
         objectName: `generated.${group.categoryId}.refusal`
         width: parent.width
-        visible: group.refusal !== ""
+        visible: group.ownRefusal !== ""
         wrapMode: Text.Wrap
         color: EaStyle.Colors.red
-        text: group.refusal
+        text: group.ownRefusal
     }
 }

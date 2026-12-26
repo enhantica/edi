@@ -49,9 +49,10 @@ class SequentialExtractListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
     Q_INVOKABLE bool setRequired(int row, bool required);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void duplicate(int row);
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString duplicate(int row);
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override;
@@ -79,9 +80,10 @@ class AliasListModel : public RowTableModel {
     void sync();
     QStringList parameterNames() const { return parameter_names_; }
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void duplicate(int row);
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString duplicate(int row);
+    Q_INVOKABLE QString remove(int row);
 
    signals:
     void parameterNamesChanged();
@@ -109,9 +111,10 @@ class ConstraintListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
     Q_INVOKABLE bool setEnabled(int row, bool enabled);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void duplicate(int row);
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString duplicate(int row);
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override;
@@ -147,15 +150,25 @@ class SequentialFitViewModel : public QObject {
     Q_PROPERTY(bool declared READ declared NOTIFY declaredChanged)
     Q_PROPERTY(QString dataDir READ dataDir NOTIFY dataDirChanged)
     Q_PROPERTY(QString filePattern READ filePattern NOTIFY filePatternChanged)
+    // A series of joint fits selects its files by one pattern per experiment, and the scan's own pattern is unused:
+    // the experiments' names, and their patterns in the same order. Empty for a scan of one experiment.
+    Q_PROPERTY(QStringList bankExperiments READ bankExperiments NOTIFY bankExperimentsChanged)
+    Q_PROPERTY(QStringList bankPatterns READ bankPatterns NOTIFY bankPatternsChanged)
     Q_PROPERTY(bool reverse READ reverse NOTIFY reverseChanged)
+    // Each fitted pattern saved as CSV in analysis/patterns (edi ADR-0145).
+    Q_PROPERTY(bool savePatterns READ savePatterns WRITE setSavePatterns NOTIFY savePatternsChanged)
     Q_PROPERTY(int extractRules READ extractRules NOTIFY extractRulesChanged)
 
    public:
-    SequentialFitViewModel(const edi::Project& project, QObject* parent);
+    SequentialFitViewModel(edi::Project& project, ProjectEditor& editor, QObject* parent);
     bool declared() const { return declared_; }
     QString dataDir() const { return data_dir_; }
     QString filePattern() const { return file_pattern_; }
+    QStringList bankExperiments() const { return bank_experiments_; }
+    QStringList bankPatterns() const { return bank_patterns_; }
     bool reverse() const { return reverse_; }
+    bool savePatterns() const { return save_patterns_; }
+    void setSavePatterns(bool on);
     int extractRules() const { return extract_rules_; }
     void sync();
 
@@ -163,13 +176,18 @@ class SequentialFitViewModel : public QObject {
     void declaredChanged();
     void dataDirChanged();
     void filePatternChanged();
+    void bankPatternsChanged();
+    void bankExperimentsChanged();
     void reverseChanged();
+    void savePatternsChanged();
     void extractRulesChanged();
 
    private:
-    const edi::Project& project_;
-    bool declared_ = false, reverse_ = false;
+    edi::Project& project_;
+    ProjectEditor& editor_;
+    bool declared_ = false, reverse_ = false, save_patterns_ = false;
     QString data_dir_, file_pattern_;
+    QStringList bank_experiments_, bank_patterns_;
     int extract_rules_ = 0;
 };
 
@@ -181,7 +199,8 @@ class AnalysisViewModel : public QObject {
     QML_UNCREATABLE("Belongs to a project")
     Q_PROPERTY(QString fittingMode READ fittingMode WRITE setFittingMode NOTIFY fittingModeChanged)
     Q_PROPERTY(edi_app::OptionListModel* fittingModeOptions READ fittingModeOptions CONSTANT)
-    // A Sequential scan's parallel fits: "1" (shown "Auto · 1", the chain) or 2, 4, 8 ... up to Cores for fitting.
+    // A Sequential scan's parallel fits: "1" (shown "Auto · 1", the chain) or 2, 4, 8 ... up to Cores for fitting,
+    // and the project's own count, however large.
     Q_PROPERTY(QString parallelFits READ parallelFits WRITE setParallelFits NOTIFY parallelFitsChanged)
     Q_PROPERTY(edi_app::OptionListModel* parallelFitsOptions READ parallelFitsOptions CONSTANT)
     Q_PROPERTY(QString descent READ descent WRITE setDescent NOTIFY descentChanged)

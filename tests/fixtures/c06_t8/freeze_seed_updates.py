@@ -10,6 +10,7 @@ from pathlib import Path
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.c06_t8.variant_name_projection import restore_variant_name
+from tests.fixtures.metadata_transition.schema_six_inputs import reverse_spans
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).parent
@@ -20,6 +21,13 @@ GROUPED_WISH = {
         ('pd-neut-tof_ncaf-wish-2bank_start-3', '6eaa91d6a678ffb3cda5c4e279da615078e1e554'),
         ('pd-neut-tof_ncaf-wish-3bank_start-5', 'bae2d64e088ae0db5ffd987a50b40d3f0c10a436'),
     )
+}
+
+# The fit rejects a negative Lorentzian peak width: the commit holds the pin before that change.
+LORENTZIAN_WIDTH = {
+    'docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/expected.json': (
+        '95350f77a8cf06a80846705f7488038ac17e978e'
+    ),
 }
 
 
@@ -42,6 +50,14 @@ def capture_grouped_wish(document):
     entries = document['files']
     for name, commit in GROUPED_WISH.items():
         entries[name]['grouped'] = grouped_wish_entry(name, commit, entries[name])
+
+
+def capture_lorentzian_width(document):
+    for name, commit in LORENTZIAN_WIDTH.items():
+        before = subprocess.check_output(['git', 'show', f'{commit}:{name}'], cwd=ROOT)
+        after = (ROOT / name).read_bytes()
+        verify(json.loads(before), json.loads(after))
+        document['files'][name]['lorentzian_width'] = reverse_spans(before, after)
 
 
 def pin_changes(old, new, trail=()):
@@ -118,6 +134,10 @@ def seed_entry(name, historical):
     grouping_commit = GROUPED_WISH.get(name)
     if grouping_commit:
         current = experiment_blocks.historical_pin_bytes(name, current)
+    if name in LORENTZIAN_WIDTH:
+        current = subprocess.check_output(
+            ['git', 'show', f'{LORENTZIAN_WIDTH[name]}:{name}'], cwd=ROOT
+        )
     old = historical.encode()
     if current != old:
         left, right = json.loads(old), json.loads(current)
@@ -220,6 +240,7 @@ def main():
         )
     )['files']
     capture_grouped_wish(output)
+    capture_lorentzian_width(output)
     for name, row in output['files'].items():
         previous = committed.get(name)
         if previous is not None and {
@@ -233,10 +254,15 @@ def main():
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--wish-grouping', action='store_true')
-    if parser.parse_args().wish_grouping:
+    parser.add_argument('--lorentzian-width', action='store_true')
+    arguments = parser.parse_args()
+    if arguments.wish_grouping or arguments.lorentzian_width:
         target = HERE / 'seed-updates.json'
         document = json.loads(target.read_text())
-        capture_grouped_wish(document)
+        if arguments.wish_grouping:
+            capture_grouped_wish(document)
+        if arguments.lorentzian_width:
+            capture_lorentzian_width(document)
         target.write_text(json.dumps(document, indent=2) + '\n')
     else:
         main()

@@ -6,7 +6,7 @@ template: gui.html
 # <span class="ed-reference-icon" aria-hidden="true">&#57868;</span> Experiments
 
 <!-- group-tags -->
-<p class="ed-group-tags"><a class="ed-tag ed-tag--type" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--type" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a></p>
+<p class="ed-group-tags"><a class="ed-tag ed-tag--type" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--type ed-tag--outlined" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--type" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--type ed-tag--outlined" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--type" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--type ed-tag--outlined" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a></p>
 <!-- /group-tags -->
 
 ## Select or create an experiment
@@ -42,7 +42,21 @@ Use [experiment types and labels](../../user-guide/glossary.md#experiment-types-
 
 ## Load a powder pattern
 
-Create or select an experiment first. Open **Load ▾** and choose **From file…** under **Measured data**. Text files may contain `x y` or `x y sigma` columns separated by spaces, tabs or commas. [GSAS data files](../../user-guide/data-formats.md#gsas) are read too, one dataset per detector bank. In the desktop app the file dialog also lists NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), which give their pattern with the x axis they declare, 2θ, time of flight or Q, which becomes 2θ through the file's wavelength. A file in Q or d without its own wavelength or calibration loads one pattern, with **Copy data into the project**; it cannot be linked or loaded as a series. A file's wavelength or bank calibration presets the experiment's values. A time-of-flight file of several banks loads as one experiment per bank. A file whose signal has two dimensions is a series, one pattern per row: the app asks whether to load all its patterns for a sequential fit or the first pattern only. All patterns turn the project's only experiment into a scan; choose **Sequential** in Analysis to fit every row. In the web app the browser's file chooser lists the text formats only and reads a chosen file whole, up to 50 MB; load NeXus data there with **From online database…** or **From web address…**, or open a project that holds it.
+Create or select an experiment first. Open **Load ▾** and choose where the data is: **From files on this computer…**, **From a folder on this computer…**, **From EasyDiffraction database…** or **From web address…**. The file dialog's type list holds the kinds of file edi reads:
+
+| Type | File types |
+| --- | --- |
+| **Text columns** | `.xye` `.xy` `.dat` `.txt` `.csv` |
+| **GSAS / GSAS-II** | `.gss` `.gsa` `.gda` `.gsas` `.fxye` |
+| **Instrument raw** | `.raw` `.xra` files that hold GSAS data |
+| **NeXus / HDF5** | `.nxs` `.nx5` `.h5` `.hdf5` `.hdf` |
+| **Reflections** (single crystal only) | `.int` `.hkl` `.dat` `.txt` |
+
+The dialog starts at **All supported files**; switch it to **All files** for a file with another name. What the file holds, not the type chosen, decides how it is read.
+
+When several datasets arrive at once, **Load N datasets as** asks how the files become experiments: one experiment per file, one experiment with the files as a scan, or one experiment per file name pattern, each a scan.
+
+Text files may contain `x y` or `x y sigma` columns separated by spaces, tabs or commas. Numbers with a decimal comma (`10,02`) are read too, with spaces, tabs or semicolons between the columns; a file whose commas could mean either is refused. [GSAS data files](../../user-guide/data-formats.md#gsas) are read too, one dataset per detector bank. NeXus and HDF5 files give their pattern with the x axis they declare, 2θ, time of flight or Q, which becomes 2θ through the file's wavelength. A file in Q or d without its own wavelength or calibration loads one pattern, with **Copy data into the project**; it cannot be linked or loaded as a series. A file's wavelength or bank calibration presets the experiment's values. A time-of-flight file of several banks loads as one experiment per bank. A file whose signal has two dimensions is a series, one pattern per row: the app asks whether to load all its patterns for a sequential fit or the first pattern only. All patterns turn the project's only experiment into a scan; choose **Sequential** in Analysis to fit every row. In the web app the browser's file chooser reads a chosen file whole, up to 50 MB; load a larger NeXus file there with **From EasyDiffraction database…** or **From web address…**, or open a project that holds it.
 
 | Measurement | x axis |
 | --- | --- |
@@ -66,13 +80,13 @@ Untick it to link instead of copying the data: data from the collection or a web
 checksum and downloaded again when needed, and in the desktop app a file from your computer is saved as its location
 and read from there when the project opens. In the web app keep the box ticked for a file from your computer, which
 the page holds only while it is open. See the documentation's guide *Copy or link online data*. **OK** loads the data and applies the checked steps as one
-step, so **Undo** restores the experiment as it was; **Cancel** loads nothing. The popup can be skipped for loads that
+step. Where the experiment had no data, **Undo** restores it as it was; **Cancel** loads nothing. The popup can be skipped for loads that
 ask no value with **Preferences → Projects → Loading measured data: Apply the defaults**.
 
 Check the import message for skipped or adjusted rows and for what the automatic steps did. After loading, the measured
 points define the range and the experiment type is fixed. Instrument, profile, background and exclusions are retained
-unless a checked step replaced them. Use the same **Load ▾ → Measured data → From file…** route to replace the data;
-**Undo** restores the preceding state.
+unless a checked step replaced them. Use the same line of **Load ▾ → Measured data** to replace the data.
+Replaced data cannot be brought back with **Undo**, so the application [asks first](../../user-guide/undo-and-redo.md#what-undo-cannot-bring-back).
 
 <!-- gui-guide:load-a-powder-pattern -->
 <div class="gui-viewer" markdown="1">

@@ -221,6 +221,7 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     MicrostructureShape,
     MicrostructureShapeCollection,
     NoAbsorption,
+    NoSurfaceRoughness,
     Parameter,
     PdCwlData,
     PdDataBase,
@@ -229,6 +230,7 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     PeakBase,
     PeakFactory,
     PeakProfileTypeEnum,
+    PitschkeSurfaceRoughness,
     PolynomialTerm,
     PowderCwlReflnData,
     PowderReflnDataBase,
@@ -257,6 +259,8 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     Structure,
     StructureGeometry,
     Structures,
+    SuorttiSurfaceRoughness,
+    SurfaceRoughnessBase,
     SyntaxValidationError,
     TofIkedaCarpenter,
     TofJorgensen,
@@ -318,6 +322,12 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
 )
 from edi._edi import (  # noqa: E402 -: the crysta-vs-edi parity hooks
     _folds_reflections as _folds_reflections,
+)
+from edi._edi import (  # noqa: E402 -
+    _instrument_data_maker as _instrument_data_maker,
+)
+from edi._edi import (  # noqa: E402 -
+    _is_bruker_data_file as _is_bruker_data_file,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _is_gsas_data_file as _is_gsas_data_file,
@@ -427,6 +437,7 @@ __all__ = [
     'MicrostructureShape',
     'MicrostructureShapeCollection',
     'NoAbsorption',
+    'NoSurfaceRoughness',
     'Parameter',
     'PdCwlData',
     'PdDataBase',
@@ -435,6 +446,7 @@ __all__ = [
     'PeakBase',
     'PeakFactory',
     'PeakProfileTypeEnum',
+    'PitschkeSurfaceRoughness',
     'PolynomialTerm',
     'PowderCwlReflnData',
     'PowderReflnDataBase',
@@ -467,6 +479,8 @@ __all__ = [
     'StructureFactory',
     'StructureGeometry',
     'Structures',
+    'SuorttiSurfaceRoughness',
+    'SurfaceRoughnessBase',
     'SyntaxValidationError',
     'TofIkedaCarpenter',
     'TofJorgensen',
@@ -527,8 +541,9 @@ class SequentialFit:
     """The scan a sequential fit runs over (diffraction-lib ``analysis.sequential_fit``).
 
     ``data_dir`` is the folder of scan files, relative to the project's folder or absolute;
-    ``file_pattern`` picks its files, ``*`` by default; ``reverse`` fits them from the last in
-    name order. Saved as ``_sequential_fit`` in analysis.edi.
+    ``file_pattern`` picks its files, ``*`` by default, and is refused for a series of joint fits,
+    whose experiments each pick theirs; ``reverse`` fits them from the last in name order. Saved
+    as ``_sequential_fit`` in analysis.edi.
     """
 
     def __init__(self, project: Project) -> None:
@@ -570,6 +585,19 @@ class SequentialFit:
     @parallel_fits.setter
     def parallel_fits(self, value: int) -> None:
         self._project._sequential_parallel_fits = value
+
+    @property
+    def save_patterns(self) -> bool:
+        """Whether a fit saves each file's measured and calculated pattern as CSV.
+
+        The files go to ``analysis/patterns`` in the project folder, one per scan file. Off by
+        default.
+        """
+        return self._project._sequential_save_patterns
+
+    @save_patterns.setter
+    def save_patterns(self, value: bool) -> None:
+        self._project._sequential_save_patterns = bool(value)
 
 
 class SequentialFitExtract:
@@ -671,6 +699,19 @@ class Analysis:
     @stop_rules.setter
     def stop_rules(self, value: str | None) -> None:
         self._project.stop_rules = value
+
+    @property
+    def threshold_sigma(self) -> float | None:
+        """Which single-crystal reflections a fit uses: those with F² above this many su(F²).
+
+        Model state, as the descent is (``_refine_ls.threshold_sigma`` in analysis.edi). None,
+        the default, fits every reflection. Powder data are not affected.
+        """
+        return self._project.threshold_sigma
+
+    @threshold_sigma.setter
+    def threshold_sigma(self, value: float | None) -> None:
+        self._project.threshold_sigma = value
 
     def fit(
         self,
@@ -799,8 +840,35 @@ def _analysis(self: Project) -> Analysis:
 Project.analysis = property(_analysis)
 
 
+def _assignment_refusal(
+    owner: str, attribute: str, member: str, path: str, blocks: tuple
+) -> AttributeError:
+    """The refusal of an assignment to several banks or datasets at once (ADR-0134).
+
+    ``member`` is what the owner holds ('bank' or 'dataset') and ``path`` leads to the first one.
+    """
+    names = ', '.join(block.name for block in blocks)
+    own = getattr(type(blocks[0]), attribute, None)
+    if own is None:
+        text = f'{owner} has no attribute {attribute!r} to set'
+    elif getattr(own, 'fset', None) is None:
+        text = (
+            f'{attribute} of {owner} cannot be assigned; set its values {member} by {member} '
+            f'({names}), for example through {path}.{attribute}'
+        )
+    else:
+        text = (
+            f'{attribute} of {owner} is set {member} by {member} ({names}), '
+            f'for example {path}.{attribute} = ...'
+        )
+    return AttributeError(text)
+
+
 class _BankedDataset:
-    """A measured dataset with one block per detector bank."""
+    """A measured dataset with one block per detector bank.
+
+    Its other attributes read from the first bank and are set on a bank.
+    """
 
     def __init__(self, name: str, banks: tuple) -> None:
         self._name = name
@@ -819,9 +887,19 @@ class _BankedDataset:
     def __getattr__(self, attribute: str) -> object:
         return getattr(self._banks[0], attribute)
 
+    def __setattr__(self, attribute: str, value: object) -> None:
+        if attribute not in {'_name', '_banks', 'name', 'banks'}:
+            raise _assignment_refusal(
+                f'dataset {self._name!r}', attribute, 'bank', 'dataset.banks[0]', self._banks
+            )
+        super().__setattr__(attribute, value)
+
 
 class ExperimentGroup:
-    """An experiment holding datasets, each with its own data or detector banks."""
+    """An experiment holding datasets, each with its own data or detector banks.
+
+    Its other attributes read from the first dataset and are set on a dataset or bank.
+    """
 
     def __init__(self, name: str, datasets: tuple) -> None:
         self._name = name
@@ -839,6 +917,24 @@ class ExperimentGroup:
 
     def __getattr__(self, attribute: str) -> object:
         return getattr(self._datasets[0], attribute)
+
+    def __setattr__(self, attribute: str, value: object) -> None:
+        if attribute not in {'_name', '_datasets', 'name', 'datasets'}:
+            banked = isinstance(self._datasets[0], _BankedDataset)
+            raise _assignment_refusal(
+                f'experiment {self._name!r}',
+                attribute,
+                'bank' if banked else 'dataset',
+                'experiment.datasets[0]' + ('.banks[0]' if banked else ''),
+                tuple(
+                    block
+                    for dataset in self._datasets
+                    for block in (
+                        dataset.banks if isinstance(dataset, _BankedDataset) else (dataset,)
+                    )
+                ),
+            )
+        super().__setattr__(attribute, value)
 
     def __repr__(self) -> str:
         names = ', '.join(dataset.name for dataset in self._datasets)
@@ -1198,6 +1294,21 @@ def _report(self: Project) -> Report:
 
 Project.report = property(_report)
 
+
+def _export(
+    self: Project, program: str, directory: str | _os.PathLike, *, fixed: bool = False
+) -> str:
+    """Write a copy of the project for another program into the new folder ``directory``.
+
+    ``program`` is one of the Save project as programs (``'FullProf'``, ``'GSAS-II'``, ...), in
+    any case. Free parameters stay free in the copy unless ``fixed`` is true. What the program
+    cannot hold is refused before anything is written. Returns the program's main file.
+    """
+    return self._export_project(program, directory, fixed)
+
+
+Project.export = _export
+
 from edi import _display  # noqa: E402 - after the extension's resolution
 
 
@@ -1239,17 +1350,19 @@ class _ExcludedRegions(tuple):  # noqa: SLOT001
         beam of a constant-wavelength powder pattern (its crest among the first points and its tail
         down to the pattern's level, one ``(start, end)`` region, or none when the edge is not
         clearly present), the unreliable ends of a time-of-flight powder pattern (where the
-        point-to-point scatter exceeds a third of the level, zero to two regions), and none for
-        single-crystal data. Detected
-        regions replace the experiment's excluded regions, as ``background.auto_estimate()``
-        replaces its points; with none detected the regions stay as they are. Returns the
-        detected regions.
+        point-to-point scatter exceeds a third of the level, zero to two regions), in either the
+        points that were not measured (an uncertainty of zero, one region per run of them), and
+        none for single-crystal data. The regions of measured points replace the experiment's
+        excluded regions, as ``background.auto_estimate()`` replaces its points; with none
+        detected the regions stay as they are. The points that were not measured are left out of
+        every fit anyway (``experiment.unmeasured_regions``), so they are returned and not
+        stored. Returns the detected regions.
         """
         experiment = self._experiment
-        detected = tuple(experiment._detected_regions())
-        if detected:
-            experiment.excluded_regions = list(detected)
-        return detected
+        measured = experiment._detected_regions(measured_only=True)
+        if measured:
+            experiment.excluded_regions = list(measured)
+        return tuple(experiment._detected_regions())
 
 
 # The class that binds the native tuple property: the shared base of the powder experiments.
@@ -1866,13 +1979,24 @@ class ExperimentFactory:
     ) -> 'BraggPdExperiment':
         """A from_scratch experiment with measured data read from a plain 2-3 column file.
 
-        ``x y [sy]``, separated by whitespace or commas, read by crysta's plain-data reader: a
-        line that is not two or three numbers is skipped, a missing ``sy`` is ``sqrt(max(y, 1))``,
-        any ``sy < 1e-4`` becomes ``1.0``, rows with ``y <= 0`` are dropped, and the rows are
-        sorted by ``x`` keeping the first of a repeated ``x``.
+        ``x y [sy]``, separated by whitespace or commas, or with decimal commas and whitespace or
+        semicolons between the columns, read by crysta's plain-data reader: a
+        line that is not two or three numbers is skipped, a missing or negative ``sy`` is
+        ``sqrt(y)``, rows with ``y <= 0`` are dropped, and the rows are sorted by ``x`` keeping
+        the first of a repeated ``x``. A powder row whose ``sy`` is zero, or practically zero
+        beside those of the other rows, was not measured: it is kept, with an ``sy`` of zero, and
+        left out of every fit (``experiment.unmeasured_points`` counts these rows with the empty
+        bins, those without counts and ``sy``, and ``experiment.unmeasured_regions`` places them).
+        When no row has a usable ``sy``, or every row the same, the column counts as missing and
+        ``sqrt(y)`` is used. A warning says what was done. A single crystal's reflections keep the
+        uncertainties their file gives, and a warning says when these are all the same or
+        practically zero.
 
-        A NeXus file or a GSAS data file (one with a ``BANK`` record, whatever its extension) of
-        one pattern is read too; ``banks_from_data_path`` reads one of several banks.
+        A NeXus file, a GSAS data file (one with a ``BANK`` record, whatever its extension) or a
+        diffractometer data file (Bruker ``.raw`` or ``.brml``, PANalytical ``.xrdml``, Rigaku
+        ``.ras`` or ``.rasx``, STOE ``.raw``, or an ILL ``.dat`` in a FullProf layout, each known
+        by its content) of one pattern is read too;
+        ``banks_from_data_path`` reads one of several banks or scans.
         """
         experiment = cls.from_scratch(
             beam_mode=beam_mode,
@@ -1885,9 +2009,15 @@ class ExperimentFactory:
             # A single crystal reads reflections: a FullProf .int or a plain h k l F2 su
             # [wavelength] file.
             return _single_crystal_with_reflections(experiment, str(data_path))
-        if _Path(data_path).suffix.lower() in _HDF5_SUFFIXES or _is_gsas_data_file(str(data_path)):
+        if (
+            _Path(data_path).suffix.lower() in _HDF5_SUFFIXES
+            or _is_gsas_data_file(str(data_path))
+            or _instrument_data_maker(str(data_path))
+        ):
             # A NeXus pattern (edi ADR-0130): 2θ, Q with the file's wavelength, or time of flight,
-            # and the wavelength or bank calibration the file gives. Or a GSAS one (edi ADR-0136).
+            # and the wavelength or bank calibration the file gives. Or a GSAS one (edi ADR-0136),
+            # or a diffractometer's data file, with the tube's wavelengths when it gives them
+            # (edi ADR-0141).
             return _experiment_with_data_file(experiment, str(data_path))
         rows = _edi_read_plain_data(str(data_path))
         x, y, sy = rows['x'], rows['y'], rows['sigma']
@@ -1915,13 +2045,14 @@ class ExperimentFactory:
         radiation_probe='',
         scattering_type='',
     ) -> list['BraggPdExperiment']:
-        """One from_scratch experiment per pattern of a NeXus or GSAS file.
+        """One from_scratch experiment per pattern of a NeXus, GSAS or diffractometer data file.
 
         A file of several banks (one NXdata each, its calibration under ``instrument/<group>``, or
         ``instrument/bank<k>`` for crysta's ``data_bank<k>``) gives one experiment per bank, named
         ``<name>_bank<k>`` or ``<name>_<group>``, each with its own pattern and d-to-TOF
         calibration; a file of one pattern gives one experiment. A GSAS file's bank ``<k>`` is
-        named ``<name>_bank<k>``.
+        named ``<name>_bank<k>``, and a diffractometer file's range or scan ``<k>``
+        ``<name>_scan<k>``.
         """
         experiment = cls.from_scratch(
             beam_mode=beam_mode,

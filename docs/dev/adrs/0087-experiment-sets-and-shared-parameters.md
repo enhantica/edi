@@ -1,12 +1,14 @@
 # 0087. Experiment sets and parameters shared across experiments
 
-- **Status:** Proposed
+- **Status:** Accepted, except the Differences table of point 2 and the switch of point 3, which the app does not show
+  ([ADR-0116](0116-shared-parameters-and-the-parametric-mode.md), Consequences)
 - **Date:** 2026-11-15
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** 🟡 Partially implemented — sets in files and Python, "Share phase ratios" and the constraint rows
+  of point 3 are built; "Make set…" (point 1) and "Apply to all members" (point 2) are not
 - **Priority:** High
-- **Forward constraint (binding on new features):** sharing a parameter across experiments, and sharing phase ratios
-  across patterns, write ordinary alias and constraint rows (ADR-0024); edi adds no second kind of tie and never
-  decides which parameter is dependent.
+- **Forward constraint (binding on new features):** a shared parameter is kept in the `_parametric_fit_shared` loop, not
+  as constraint rows (ADR-0116); rows written earlier still load as ordinary constraints. Sharing phase ratios across
+  patterns writes ordinary alias and constraint rows (ADR-0024), and edi never decides which parameter is dependent.
 
 ## Context
 
@@ -57,6 +59,9 @@ pdffit2, bumps, lmfit, cctbx, EasyScience, diffraction-lib, SasView and the othe
    writes, the way it reads them back and its undo stay in the code and in files written by hand. The parametric fit
    (a sequential series fitted as one joint fit) will offer it through the Free box, with three states: fixed, free in
    each experiment, free and the same in all.
+
+   A shared parameter is kept in the `_parametric_fit_shared` loop, not as constraint rows (ADR-0116); rows written
+   earlier still load as ordinary constraints.
 4. **Phase ratios shared across patterns.** A set's Linked structures category has an Extra part, Phase ratios, with
    "Share phase ratios". On, with `a` the leader, `r` its first enabled linked structure and every
    member linking the same structures: for each other member

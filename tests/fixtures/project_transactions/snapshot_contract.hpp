@@ -6,7 +6,7 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
     SavePolicyInput input(source, "linked");
     Session& session = input.session;
     if (route.startsWith("web-")) openBrowserInput(session, input.input, "folder");
-    if (route == "unsaved-folder") session.project()->project_->path.clear();
+    if (route == "unsaved-folder") clearProjectPlace(session);
     session.project()->setIncludeDataOnSave("ask");
     session.project()->setDescription("Independent planned state A");
     ParameterItem* lattice = nullptr;
@@ -28,30 +28,34 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
         file.write("\n# external content state A\n");
     }
     const auto hashesA = dataHashes(input.data);
-    const QString destination =
-        input.temp.filePath(route.contains("zip") ? "snapshot.zip" : "snapshot");
-    if (route.startsWith("existing-")) {
-        if (route.contains("zip"))
-            edi::write_project_archive(input.input.toStdString(), destination.toStdString());
-        else
-            need(QDir().mkpath(destination), "The snapshot route reaches an existing destination");
-    }
+    const auto choice = policyDestination(
+        route, input.temp.filePath(route.contains("zip") ? "snapshot.zip" : "snapshot"),
+        input.input);
+    const auto& destination = choice.path;
     const auto inputBefore = image(input.input, true);
     const auto destinationBefore = image(destination, true);
     PolicyQuestions questions(session);
     jobs.clear();
+    downloadedArchive.clear();
     savePolicySnapshots = {};
     observeSavePolicy = true;
     requestPolicySave(session, route, destination);
     turn();
-    for (std::size_t index = 0; questions.count() == 0 && index < jobs.size(); ++index)
-        if (jobs[index].answer && jobs[index].action == "pickSave") finish(index, true);
-    need(questions.count() == 1,
-         "The original Ask describes the actual pre-change input inventory");
+    // A browser asks for the folder on the click itself, before the question about the data, so a
+    // change made while that picker is open comes before the first decision.
+    int picker = -1;
+    for (std::size_t index = 0; index < jobs.size(); ++index)
+        if (jobs[index].answer && jobs[index].action == "pickSave") picker = int(index);
+    const bool askedAfterPicker = boundary == "picker" && picker >= 0 && questions.count() == 0;
+    if (!askedAfterPicker) {
+        for (std::size_t index = 0; questions.count() == 0 && index < jobs.size(); ++index)
+            if (jobs[index].answer && jobs[index].action == "pickSave") finish(index, true);
+        need(questions.count() == 1,
+             "The original Ask describes the actual pre-change input inventory");
+    }
     const auto originalRequest = questions.request();
     const auto plannedBytes = questions.bytes();
-    int picker = -1;
-    if (boundary == "picker") {
+    if (boundary == "picker" && !askedAfterPicker) {
         questions.answer(originalRequest, "copy");
         turn();
         for (std::size_t index = 0; index < jobs.size(); ++index)
@@ -102,7 +106,10 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
     else
         finish(std::size_t(picker), true);
     turn();
-    const bool replanned = questions.count() > 1;
+    if (askedAfterPicker)
+        need(questions.count() == 1,
+             "The picked folder is followed by the question about the data");
+    const bool replanned = questions.count() > (askedAfterPicker ? 0 : 1);
     const bool warned = replanned && questions.large();
     bool publishedBeforeReplan = false;
     if (replanned) {
@@ -110,6 +117,7 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
         // and a changed ordinary user destination may not precede the new decision.
         for (const auto& job : jobs)
             if (job.action == "write" && !job.recovery) publishedBeforeReplan = true;
+        publishedBeforeReplan = publishedBeforeReplan || !downloadedArchive.isEmpty();
         publishedBeforeReplan = publishedBeforeReplan || image(input.input, true) != inputBefore ||
                                 image(destination, true) != destinationBefore;
         questions.answer(questions.request(), mutation == "grow-large" ? "cancel" : "copy");
@@ -117,14 +125,15 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
     finishPolicyIo();
     turn();
     observeSavePolicy = false;
-    // The latest real core write is what reaches native publication or the held
-    // browser write boundary. Intermediate stages are never treated as final output.
-    QJsonObject written;
-    if (!savePolicySnapshots.isEmpty()) written = savePolicySnapshots.last().toObject();
     bool published =
         image(input.input, true) != inputBefore || image(destination, true) != destinationBefore;
     for (const auto& job : jobs)
         if (job.action == "write" && !job.recovery) published = true;
+    if (!downloadedArchive.isEmpty()) published = true;
+    choice.verifyOccupied();
+    // The published project, never a stage: a stage still names the data it is about to copy.
+    const QJsonObject written =
+        published ? publishedRecord(session, route, destination, input.temp) : QJsonObject{};
     return {{"published", published},
             {"snapshots", savePolicySnapshots},
             {"written", written},
@@ -132,6 +141,7 @@ QJsonObject snapshotSave(const QString& source, const QStringList& spec) {
             {"hashesB", hashesB},
             {"plannedBytes", double(plannedBytes)},
             {"replanned", replanned},
+            {"askedAfterPicker", askedAfterPicker},
             {"warned", warned},
             {"publishedBeforeReplan", publishedBeforeReplan},
             {"sourceUnchangedBySave", dataHashes(input.data) == hashesB},

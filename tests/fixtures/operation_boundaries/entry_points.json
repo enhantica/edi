@@ -219,6 +219,11 @@
           "proof": "tests/system/py/test_held_edit_loss_guards.py",
           "overloads": 1
         },
+        "pickWebFolder": {
+          "domain": "untitled-operation",
+          "proof": "tests/system/manual/project_browser_storage.mjs",
+          "overloads": 1
+        },
         "createProjectWithOutcome": {
           "domain": "project-replacement",
           "proof": "tests/system/py/test_held_edit_loss_guards.py",
@@ -272,6 +277,11 @@
         "answerSaveData": {
           "domain": "save-operation",
           "proof": "tests/system/py/test_sealed_publication_contract.py",
+          "overloads": 1
+        },
+        "answerSaveOverwrite": {
+          "domain": "save-operation",
+          "proof": "app/tests/scan_save_tests.cpp",
           "overloads": 1
         },
         "saveAs": {
@@ -339,6 +349,16 @@
           "proof": "tests/system/py/test_held_edit_loss_guards.py",
           "overloads": 1
         },
+        "expectImport": {
+          "domain": "browser-open",
+          "proof": "tests/fixtures/app_cases/tst_web_uploads.qml",
+          "overloads": 1
+        },
+        "importUploaded": {
+          "domain": "browser-open",
+          "proof": "tests/fixtures/app_cases/tst_web_uploads.qml",
+          "overloads": 1
+        },
         "clearError": {
           "domain": "error-state",
           "proof": "tests/system/py/test_request_owner_boundaries.py",
@@ -360,6 +380,41 @@
           "overloads": 1
         },
         "tag": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "openRecovery": {
+          "domain": "project-replacement",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "discardRecovery": {
+          "domain": "untitled-operation",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "keepRecoveryForLater": {
+          "domain": "untitled-operation",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "pickWebProject": {
+          "domain": "browser-open",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "openPickedWebProject": {
+          "domain": "browser-open",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "dropPickedWebProject": {
+          "domain": "browser-open",
+          "proof": "app/tests/trial_lock_tests.cpp",
+          "overloads": 1
+        },
+        "saveGoesOn": {
           "domain": "read-only query",
           "proof": null,
           "overloads": 1
@@ -425,7 +480,22 @@
           "proof": null,
           "overloads": 1
         },
+        "filesMustCopy": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "copiesByDefault": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "takeRefusedFile": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "notYetShown": {
           "domain": "read-only query",
           "proof": null,
           "overloads": 1
@@ -475,7 +545,7 @@
           "proof": "tests/system/py/test_linked_experiment_payloads.py",
           "overloads": 1
         },
-        "loadDatasetFolder": {
+        "listDatasetFolder": {
           "domain": "dataset-load",
           "proof": "tests/system/py/test_browser_dataset_copy.py",
           "overloads": 1
@@ -496,6 +566,11 @@
           "overloads": 1
         },
         "dataLoadAnswer": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "newExperimentRefusals": {
           "domain": "read-only query",
           "proof": null,
           "overloads": 1
@@ -648,6 +723,21 @@
         "setDataFolder": {
           "domain": "dataset-admission",
           "proof": "tests/unit/app/tst_sequential_data_directory.qml",
+          "overloads": 1
+        },
+        "setScanFilePattern": {
+          "domain": "dataset-admission",
+          "proof": "tests/fixtures/app_cases/tst_sequential_data_directory.qml",
+          "overloads": 1
+        },
+        "setScanReverse": {
+          "domain": "dataset-admission",
+          "proof": "tests/fixtures/app_cases/tst_sequential_data_directory.qml",
+          "overloads": 1
+        },
+        "setScanBankPattern": {
+          "domain": "dataset-admission",
+          "proof": "tests/fixtures/app_cases/tst_series_bank_files.qml",
           "overloads": 1
         },
         "previewSeriesGroups": {
@@ -920,11 +1010,6 @@
           "proof": "tests/integration/py/test_plain_data_picker.py",
           "overloads": 1
         },
-        "joinsData": {
-          "domain": "read-only query",
-          "proof": null,
-          "overloads": 1
-        },
         "cancelFilePatterns": {
           "domain": "dataset-admission",
           "proof": "tests/integration/app/test_nexus_from_file.py",
@@ -953,6 +1038,101 @@
         "noteDownloaded": {
           "domain": "dataset-admission",
           "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "redo": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "answerOneWay": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "askReplacing": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "takesChanges": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "forgetReplacing": {
+          "domain": "dataset-admission",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "holdsMeasuredData": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "groupHoldsMeasuredData": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "datasetHoldsMeasuredData": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "textApplyAsked": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "whenTextSettled": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "applyUnappliedFit": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "discardUnappliedFit": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "openNewExperiment": {
+          "domain": "dataset-load",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "cancelNewExperiment": {
+          "domain": "dataset-load",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "createNewExperiment": {
+          "domain": "model-publication",
+          "proof": "app/tests/load_attempt_tests.cpp",
+          "overloads": 1
+        },
+        "newExperimentBlocks": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "newExperimentStatedItems": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "dropTextRefusal": {
+          "domain": "error-state",
+          "proof": "tests/unit/app/tst_project_text.qml",
+          "overloads": 1
+        },
+        "forgetLastError": {
+          "domain": "error-state",
+          "proof": "tests/unit/app/tst_refused_action_reasons.qml",
           "overloads": 1
         }
       },
@@ -1164,6 +1344,11 @@
           "proof": "tests/system/py/test_fetch_operation_ownership.py",
           "overloads": 1
         },
+        "startAnswered": {
+          "domain": "fit-operation",
+          "proof": "tests/fixtures/app_cases/tst_pattern_export.qml",
+          "overloads": 1
+        },
         "startAuto": {
           "domain": "fit-operation",
           "proof": "tests/system/py/test_assistant_fit_sequence.py",
@@ -1182,6 +1367,11 @@
         "undo": {
           "domain": "fit-operation",
           "proof": "tests/system/py/test_fetch_operation_ownership.py",
+          "overloads": 1
+        },
+        "replacesResults": {
+          "domain": "read-only query",
+          "proof": null,
           "overloads": 1
         }
       },

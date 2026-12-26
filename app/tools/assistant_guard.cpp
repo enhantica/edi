@@ -14,6 +14,9 @@
 #include <cstring>
 #include <mutex>
 #include <thread>
+
+#include "../src/assistant_guard_exit_code.hpp"
+#include "../src/neutral_formats.hpp"
 #ifdef Q_OS_WIN
 #include "../../core/src/windows_sdk.hpp"
 #include <tlhelp32.h>
@@ -66,6 +69,7 @@ int runToolBridge(int argc, char** argv) {
     keyFile.close();
     if (key.isEmpty() || key.contains('\n')) return fail("the key file holds no key");
     QCoreApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     QLocalSocket socket;
     socket.connectToServer(QString::fromLocal8Bit(name));
     if (!socket.waitForConnected(10000)) return fail("cannot connect to edi");
@@ -138,6 +142,7 @@ int main(int argc, char** argv) {
     _setmode(_fileno(stderr), _O_BINARY);
 #endif
     QCoreApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     const auto arguments = app.arguments();
     bool valid = false;
     const auto parent = arguments.value(1).toLongLong(&valid);
@@ -237,25 +242,21 @@ int main(int argc, char** argv) {
     QObject::connect(&process, &QProcess::readyReadStandardOutput, &app, [&] { forward(process.readAllStandardOutput(), stdout); });
     QObject::connect(&process, &QProcess::readyReadStandardError, &app, [&] { forward(process.readAllStandardError(), stderr); });
     QObject::connect(&process, &QProcess::errorOccurred, &app, [&](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart) {
-#ifdef Q_OS_WIN
-            launchReady = true;
-            stop();
-#else
-            std::_Exit(127); // The app reports that the system could not start the runtime.
-#endif
-        }
+        // The app reports that the system could not start the runtime.
+        if (error == QProcess::FailedToStart) std::_Exit(127);
     });
-    QObject::connect(&process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), &app, [&]([[maybe_unused]] int code, [[maybe_unused]] QProcess::ExitStatus status) {
+    QObject::connect(&process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), &app, [&](int code, QProcess::ExitStatus status) {
         forward(process.readAllStandardOutput(), stdout);
         forward(process.readAllStandardError(), stderr);
+        // Stop the tools the runtime left behind, then tell the app how it ended.
 #ifdef Q_OS_WIN
-        stop();
+        TerminateJobObject(job, 125);
+        constexpr bool windows = true;
 #else
-        // The runtime's own code, or 128 + the signal that stopped it; codes from 125 up read as 124.
         stopRuntime();
-        std::_Exit(status == QProcess::NormalExit ? std::min(code, 124) : 128 + std::min(code, 31));
+        constexpr bool windows = false;
 #endif
+        std::_Exit(edi_app::assistant_guard_exit_code(code, status == QProcess::CrashExit, windows));
     });
     process.start();
     return app.exec();

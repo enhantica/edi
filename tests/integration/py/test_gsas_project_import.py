@@ -201,8 +201,13 @@ def test_gsas_text_refuses_zero_weight(tmp_path):
 def test_native_gpx_refuses_unknown_objects_and_incomplete_records(tmp_path, payload, message):
     source = tmp_path / 'test.gpx'
     source.write_bytes(payload)
-    with pytest.raises(edi.IoError, match=message):
+    with pytest.raises(edi.IoError, match=message) as refusal:
         edi.Project.load(source)
+    if payload.startswith(b'c'):
+        module, name, _ = payload[1:].decode('ascii').splitlines()
+        assert f'{module}.{name}' in str(refusal.value), (
+            'The GPX refusal names the module and class encoded by the GLOBAL record'
+        )
 
 
 def test_gsas_powder_bundle_preserves_zero_weight_and_fit_range(tmp_path):

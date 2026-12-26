@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.e04_t11_wasm.packing import pack_site
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.official_addresses import (
     DOCS,
@@ -17,13 +18,12 @@ from tests.fixtures.tutorial_cases.official_addresses import (
     resolve_official,
 )
 from tests.fixtures.tutorial_cases.pipeline import executed_inputs, stage
+from website.render_package_index import write_package_index
 
 
 @pytest.fixture(scope='module')
 def official_site(tmp_path_factory):
     root = stage(tmp_path_factory.mktemp('official-user-site') / 'source')
-    for folder in ['data', 'app/qml', 'app/src']:
-        shutil.copytree(ROOT / folder, root / folder)
     for source in (ROOT / 'docs/user/tutorials').glob('*.py'):
         shutil.copy2(source, root / 'docs/user/tutorials' / source.name)
     executed_inputs(root)  # Publication-only control outputs; no notebook execution claim.
@@ -34,7 +34,7 @@ def official_site(tmp_path_factory):
         text=True,
         check=False,
         timeout=240,
-        env={**os.environ, 'NO_COLOR': '1'},
+        env={**os.environ, 'CI': '1', 'NO_COLOR': '1'},
     )
     (root / 'official-site-build.log').write_text(result.stdout + result.stderr)
     assert result.returncode == 0, (
@@ -67,13 +67,22 @@ def test_built_setup_pages_use_real_commands_and_public_imports(page, official_s
     assert_setup(path.read_text(), install_routes=page.startswith('python/'))
 
 
-def test_all_official_links_resolve_in_the_corresponding_built_artifacts(official_site):
+def test_all_official_links_resolve_in_the_corresponding_built_artifacts(official_site, tmp_path):
+    app = os.environ.get('EDI_TUTORIAL_APP_ROOT')
+    downloads = os.environ.get('EDI_TUTORIAL_DOWNLOAD_ROOT')
+    app_root = Path(app) if app else ROOT / 'build/wasm/site'
+    downloads_root = Path(downloads) if downloads else ROOT / 'build/publish-tree'
+    # Build publication layouts locally when the runner supplies only the docs.
+    # The isolated web payload demonstrates routing, not executable Wasm.
+    if not app and not app_root.is_dir():
+        app_root, _, _ = pack_site(tmp_path / 'web')
+    if not downloads and not downloads_root.is_dir():
+        downloads_root = tmp_path / 'downloads'
+        write_package_index(downloads_root, [])
     roots = {
         'docs': official_site,
-        'downloads': Path(
-            os.environ.get('EDI_TUTORIAL_DOWNLOAD_ROOT', ROOT / 'build/publish-tree')
-        ),
-        'app': Path(os.environ.get('EDI_TUTORIAL_APP_ROOT', ROOT / 'build/wasm/site')),
+        'downloads': downloads_root,
+        'app': app_root,
         'contributor': Path(os.environ.get('EDI_TUTORIAL_CONTRIBUTOR_ROOT', ROOT / 'site/dev')),
     }
     links = set()

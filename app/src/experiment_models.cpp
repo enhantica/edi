@@ -133,13 +133,17 @@ bool BackgroundListModel::setPosition(int row, double position) {
     input.position = position; input.intensity = point->intensity.value.get(); input.free = point->intensity.free.get();
     return applyDefined(input).applied;
 }
-void BackgroundListModel::append() {
+QString BackgroundListModel::append() {
     const QPointer<BackgroundListModel> self(this);
-    try { (void)applyDefined(background_append_input(experiment_)); }
+    try {
+        const BackgroundEditOutcome outcome = applyDefined(background_append_input(experiment_));
+        return outcome.applied ? QString() : outcome.message;
+    }
     catch (...) {
-        if (!self) return;
+        if (!self) return {};
         const QString message = tr("A background point could not be appended");
         if (operation_error_ != message) { operation_error_ = message; emit operationErrorChanged(); }
+        return message;
     }
 }
 BackgroundEditOutcome BackgroundListModel::changeDefined(const QString& operation, const QString& id, double position, double intensity, bool free) {
@@ -157,12 +161,13 @@ BackgroundEditOutcome BackgroundListModel::applyDefined(const edi::BackgroundPoi
     if (self && operation_error_ != result.message) { operation_error_ = result.message; emit operationErrorChanged(); }
     return outcome;
 }
-void BackgroundListModel::remove(int row) {
+QString BackgroundListModel::remove(int row) {
     auto* point = static_cast<const edi::LineSegment*>(keyAt(row));
-    if (!point) return;
+    if (!point) return {};
     edi::BackgroundPointInput input;
     input.action = edi::BackgroundPointInput::Action::Remove; input.id = point->id.value();
-    (void)applyDefined(input);
+    const BackgroundEditOutcome outcome = applyDefined(input);
+    return outcome.applied ? QString() : outcome.message;
 }
 
 BackgroundTermListModel::BackgroundTermListModel(edi::ExperimentBase& experiment, ProjectEditor& editor,
@@ -193,17 +198,17 @@ bool BackgroundTermListModel::setOrder(int row, int order) {
                .isEmpty();
 }
 
-void BackgroundTermListModel::append() {
+QString BackgroundTermListModel::append() {
     edi::ExperimentBase& experiment = experiment_;
-    editor_.apply_background_edit(experiment, edi::Edit::append_background_term(experiment), true);
+    return editor_.apply_background_edit(experiment, edi::Edit::append_background_term(experiment), true);
 }
 
-void BackgroundTermListModel::remove(int row) {
+QString BackgroundTermListModel::remove(int row) {
     if (keyAt(row) == nullptr) {
-        return;
+        return {};
     }
     edi::ExperimentBase& experiment = experiment_;
-    editor_.apply_background_edit(experiment, edi::Edit::erase(experiment.background_terms, static_cast<std::size_t>(row)),
+    return editor_.apply_background_edit(experiment, edi::Edit::erase(experiment.background_terms, static_cast<std::size_t>(row)),
                                   true);
 }
 
@@ -211,7 +216,7 @@ void BackgroundTermListModel::remove(int row) {
 
 ExcludedRegionListModel::ExcludedRegionListModel(edi::ExperimentBase& experiment, ProjectEditor& editor,
                                                  QObject* parent)
-    : RowTableModel({"id", "start", "end", "axis"}, parent), experiment_(experiment), editor_(editor) {
+    : RowTableModel({"id", "start", "end", "axis", "unmeasured", "note"}, parent), experiment_(experiment), editor_(editor) {
     sync();
 }
 
@@ -404,108 +409,20 @@ QVariant SingleCrystalReflectionModel::fileValue(qsizetype row, const QString& r
     return file_rows_.at(row).values.at(column);
 }
 
-void SingleCrystalReflectionModel::refresh(bool table) {
-    QList<Row> rows;
+namespace {
+
+struct AmplitudePoints {
     QList<double> calculated;
     QList<double> measured;
-    QList<double> su;
-    QList<bool> used;
-    // The fit's cutoff (`_refine_ls.threshold_sigma`): a reflection is fitted when F² > n su(F²), as crysta selects
-    // them; every one without a cutoff.
-    const std::optional<double> cutoff = project_.refine_ls_threshold_sigma;
-    double low = qInf();
-    double high = -qInf();
-    bool shown = false;
-    if (const auto& reflections = experiment_.reflections; reflections.has_value() && reflections->rectangular()) {
-        // A fit's frame shows its own F²calc; the rest of the computed columns are the model's, as they were.
-        const std::vector<double>& calc = frame_ ? *frame_ : reflections->intensity_calc.values();
-        const bool current = calc.size() == reflections->size() && (frame_ || experiment_.computed_current());
-        for (std::size_t i = 0; i < reflections->size(); ++i) {
-            const double meas = reflections->intensity_meas[i];
-            const double sigma = reflections->intensity_meas_su[i];
-            const double value = current ? calc[i] : qQNaN();
-            // crysta's admission (exclusions, absences, merging and the cutoff on the merged F²) when it could be
-            // taken; else the cutoff on the row's own F².
-            const char status = i < status_.size() ? status_[i] : (!cutoff.has_value() || meas > *cutoff * sigma ? 'o' : '<');
-            const bool fitted = status == 'o';
-            const QString reason = i < reason_.size() ? QString::fromStdString(reason_[i])
-                                   : fitted          ? QStringLiteral("used")
-                                                     : QStringLiteral("below_cutoff");
-            used.append(fitted);
-            // The table's rows (and their columns that only the table shows) are built only when the table is: a held
-            // slider's step draws the chart alone (edi ADR-0070).
-            if (table) {
-                const double residual = current && sigma > 0.0 ? (meas - value) / sigma : qQNaN();
-                const auto column = [current, i](const edi::ComputedColumn<double>& values) {
-                    return current && i < values.size() ? values[i] : qQNaN();
-                };
-                rows.append({reinterpret_cast<const void*>(i + 1),
-                             {reflections->index_h[i], reflections->index_k[i], reflections->index_l[i],
-                              column(reflections->d_spacing), column(reflections->sin_theta_over_lambda), meas, sigma,
-                              value, residual,
-                              i < reflections->wavelength.size() ? reflections->wavelength[i] : qQNaN(),
-                              fitted ? 1.0 : 0.0, QString(QChar::fromLatin1(status)), reason}});
-            }
-            calculated.append(value);
-            measured.append(meas);
-            su.append(sigma);
-            for (const double end : {meas - sigma, meas + sigma, value}) {
-                if (std::isfinite(end)) {
-                    low = std::min(low, end);
-                    high = std::max(high, end);
-                }
-            }
-        }
-        shown = current;
-    }
-    // Without measured reflections, the ones the calculation generated up to the resolution limit: F²calc against
-    // sin(θ)/λ, as nothing measured can be plotted against it.
-    QList<double> positions;
-    double position_high = 0.0;
-    bool simulated = false;
-    if (const auto& reflections = experiment_.reflections; reflections.has_value() && reflections->size() == 0) {
-        const std::vector<double>& calc = frame_ ? *frame_ : reflections->intensity_calc.values();
-        const std::size_t n = reflections->generated_index_h.size();
-        simulated = n > 0 && calc.size() == n && reflections->generated_index_k.size() == n &&
-                    reflections->generated_index_l.size() == n && reflections->sin_theta_over_lambda.size() == n &&
-                    (frame_ || experiment_.computed_current());
-        const bool spacings = reflections->d_spacing.size() == n;
-        for (std::size_t i = 0; simulated && i < n; ++i) {
-            const double value = calc[i];
-            const double position = reflections->sin_theta_over_lambda[i];
-            if (table) {
-                rows.append({reinterpret_cast<const void*>(i + 1),
-                             {reflections->generated_index_h[i], reflections->generated_index_k[i],
-                              reflections->generated_index_l[i], spacings ? reflections->d_spacing[i] : qQNaN(),
-                              position, qQNaN(), qQNaN(), value, qQNaN(), qQNaN(), 1.0, QStringLiteral("o"),
-                              QStringLiteral("used")}});
-            }
-            calculated.append(value);
-            measured.append(qQNaN());
-            su.append(qQNaN());
-            used.append(true);
-            positions.append(position);
-            if (std::isfinite(position)) {
-                position_high = std::max(position_high, position);
-            }
-            if (std::isfinite(value)) {
-                low = std::min(low, value);
-                high = std::max(high, value);
-            }
-        }
-        shown = simulated;
-    }
-    if (table) {
-        file_rows_ = rows;
-        publish();
-    }
-    if (!(high > low)) {
-        low = 0.0;
-        high = 1.0;
-    }
-    // The F view, by the Xtal ADDREF convention (as cctbx's f_sq_as_f_xtal_3_7): F = √F² for F² > 0 and 0 otherwise,
-    // so a weak or negative reflection stays on the chart, and σ(F) = σ(F²) / (F + √(F² + σ(F²))), which is
-    // σ(F²) / 2F for a strong reflection and √σ(F²) at F = 0 rather than growing without bound.
+    QList<double> measured_su;
+    double high = 0.0;
+};
+
+// The F view, by the Xtal ADDREF convention (as cctbx's f_sq_as_f_xtal_3_7): F = √F² for F² > 0 and 0 otherwise,
+// so a weak or negative reflection stays on the chart, and σ(F) = σ(F²) / (F + √(F² + σ(F²))), which is
+// σ(F²) / 2F for a strong reflection and √σ(F²) at F = 0 rather than growing without bound.
+AmplitudePoints amplitude_points(const QList<double>& calculated, const QList<double>& measured,
+                                 const QList<double>& su) {
     QList<double> calculated_f;
     QList<double> measured_f;
     QList<double> measured_f_su;
@@ -524,9 +441,14 @@ void SingleCrystalReflectionModel::refresh(bool table) {
             }
         }
     }
+    return {calculated_f, measured_f, measured_f_su, high_f};
+}
+
+// The smallest and the largest reflection wavelength, NaN without one.
+std::pair<double, double> wavelength_range(const edi::ExperimentBase& experiment) {
     double wavelength_low = qQNaN();
     double wavelength_high = qQNaN();
-    if (const auto& reflections = experiment_.reflections; reflections.has_value()) {
+    if (const auto& reflections = experiment.reflections; reflections.has_value()) {
         for (const double wavelength : reflections->wavelength.get()) {
             if (std::isfinite(wavelength)) {
                 wavelength_low = std::isnan(wavelength_low) ? wavelength : std::min(wavelength_low, wavelength);
@@ -534,8 +456,137 @@ void SingleCrystalReflectionModel::refresh(bool table) {
             }
         }
     }
+    return {wavelength_low, wavelength_high};
+}
+
+// The table row of one measured reflection; `value` is its calculated F², NaN when nothing current is calculated.
+RowTableModel::Row measured_row(const edi::ReflnDataBase& reflections, std::size_t i, double value, bool current,
+                                char status, const QString& reason) {
+    const double meas = reflections.intensity_meas[i];
+    const double sigma = reflections.intensity_meas_su[i];
+    const double residual = current && sigma > 0.0 ? (meas - value) / sigma : qQNaN();
+    const auto column = [current, i](const edi::ComputedColumn<double>& values) {
+        return current && i < values.size() ? values[i] : qQNaN();
+    };
+    return {reinterpret_cast<const void*>(i + 1),
+            {reflections.index_h[i], reflections.index_k[i], reflections.index_l[i], column(reflections.d_spacing),
+             column(reflections.sin_theta_over_lambda), meas, sigma, value, residual,
+             i < reflections.wavelength.size() ? reflections.wavelength[i] : qQNaN(), status == 'o' ? 1.0 : 0.0,
+             QString(QChar::fromLatin1(status)), reason}};
+}
+
+}  // namespace
+
+// What one refresh gathers: the table's rows, and the chart's points with the range of their F².
+struct SingleCrystalReflectionModel::Points {
+    QList<Row> rows;
+    QList<double> calculated;
+    QList<double> measured;
+    QList<double> su;
+    QList<bool> used;
+    double low = qInf();
+    double high = -qInf();
+    bool shown = false;
+    QList<double> positions;
+    double position_high = 0.0;
+    bool simulated = false;
+};
+
+// The measured reflections, with the rows of the table only when `table` is set.
+void SingleCrystalReflectionModel::addMeasured(Points& points, const std::optional<double>& cutoff, bool table) const {
+    if (const auto& reflections = experiment_.reflections; reflections.has_value() && reflections->rectangular()) {
+        // A fit's frame shows its own F²calc; the rest of the computed columns are the model's, as they were.
+        const std::vector<double>& calc = frame_ ? *frame_ : reflections->intensity_calc.values();
+        const bool current = calc.size() == reflections->size() && (frame_ || experiment_.computed_current());
+        for (std::size_t i = 0; i < reflections->size(); ++i) {
+            const double meas = reflections->intensity_meas[i];
+            const double sigma = reflections->intensity_meas_su[i];
+            const double value = current ? calc[i] : qQNaN();
+            // crysta's admission (exclusions, absences, merging and the cutoff on the merged F²) when it could be
+            // taken; else the cutoff on the row's own F².
+            const char status = i < status_.size() ? status_[i] : (!cutoff.has_value() || meas > *cutoff * sigma ? 'o' : '<');
+            const bool fitted = status == 'o';
+            const QString reason = i < reason_.size() ? QString::fromStdString(reason_[i])
+                                   : fitted          ? QStringLiteral("used")
+                                                     : QStringLiteral("below_cutoff");
+            points.used.append(fitted);
+            // The table's rows (and their columns that only the table shows) are built only when the table is: a held
+            // slider's step draws the chart alone (edi ADR-0070).
+            if (table) {
+                points.rows.append(measured_row(*reflections, i, value, current, status, reason));
+            }
+            points.calculated.append(value);
+            points.measured.append(meas);
+            points.su.append(sigma);
+            for (const double end : {meas - sigma, meas + sigma, value}) {
+                if (std::isfinite(end)) {
+                    points.low = std::min(points.low, end);
+                    points.high = std::max(points.high, end);
+                }
+            }
+        }
+        points.shown = current;
+    }
+}
+
+// Without measured reflections, the ones the calculation generated up to the resolution limit: F²calc against
+// sin(θ)/λ, as nothing measured can be plotted against it.
+void SingleCrystalReflectionModel::addGenerated(Points& points, bool table) const {
+    if (const auto& reflections = experiment_.reflections; reflections.has_value() && reflections->size() == 0) {
+        const std::vector<double>& calc = frame_ ? *frame_ : reflections->intensity_calc.values();
+        const std::size_t n = reflections->generated_index_h.size();
+        points.simulated = n > 0 && calc.size() == n && reflections->generated_index_k.size() == n &&
+                           reflections->generated_index_l.size() == n &&
+                           reflections->sin_theta_over_lambda.size() == n &&
+                           (frame_ || experiment_.computed_current());
+        const bool spacings = reflections->d_spacing.size() == n;
+        for (std::size_t i = 0; points.simulated && i < n; ++i) {
+            const double value = calc[i];
+            const double position = reflections->sin_theta_over_lambda[i];
+            if (table) {
+                points.rows.append({reinterpret_cast<const void*>(i + 1),
+                                    {reflections->generated_index_h[i], reflections->generated_index_k[i],
+                                     reflections->generated_index_l[i], spacings ? reflections->d_spacing[i] : qQNaN(),
+                                     position, qQNaN(), qQNaN(), value, qQNaN(), qQNaN(), 1.0, QStringLiteral("o"),
+                                     QStringLiteral("used")}});
+            }
+            points.calculated.append(value);
+            points.measured.append(qQNaN());
+            points.su.append(qQNaN());
+            points.used.append(true);
+            points.positions.append(position);
+            if (std::isfinite(position)) {
+                points.position_high = std::max(points.position_high, position);
+            }
+            if (std::isfinite(value)) {
+                points.low = std::min(points.low, value);
+                points.high = std::max(points.high, value);
+            }
+        }
+        points.shown = points.simulated;
+    }
+}
+
+void SingleCrystalReflectionModel::refresh(bool table) {
+    Points points;
+    // The fit's cutoff (`_refine_ls.threshold_sigma`): a reflection is fitted when F² > n su(F²), as crysta selects
+    // them; every one without a cutoff.
+    const std::optional<double> cutoff = project_.refine_ls_threshold_sigma;
+    addMeasured(points, cutoff, table);
+    addGenerated(points, table);
+    if (table) {
+        file_rows_ = points.rows;
+        publish();
+    }
+    if (!(points.high > points.low)) {
+        points.low = 0.0;
+        points.high = 1.0;
+    }
+    const auto [calculated_f, measured_f, measured_f_su, high_f] =
+        amplitude_points(points.calculated, points.measured, points.su);
+    const auto [wavelength_low, wavelength_high] = wavelength_range(experiment_);
     // Each property notifies only when it changed, NaN equal to NaN; the chart then redraws once.
-    const double pad = (high - low) * 0.05;
+    const double pad = (points.high - points.low) * 0.05;
     bool changed = false;
     const auto update = [this, &changed](auto& member, const auto& value, void (SingleCrystalReflectionModel::*signal)()) {
         if (!same(member, value)) {
@@ -549,20 +600,20 @@ void SingleCrystalReflectionModel::refresh(bool table) {
     update(measured_f_su_, measured_f_su, &SingleCrystalReflectionModel::measuredFSuChanged);
     update(low_f_, 0.0, &SingleCrystalReflectionModel::lowFChanged);
     update(high_f_, high_f > 0.0 ? high_f * 1.05 : 1.0, &SingleCrystalReflectionModel::highFChanged);
-    update(calculated_, calculated, &SingleCrystalReflectionModel::calculatedChanged);
-    update(measured_, measured, &SingleCrystalReflectionModel::measuredChanged);
-    update(measured_su_, su, &SingleCrystalReflectionModel::measuredSuChanged);
-    update(used_, used, &SingleCrystalReflectionModel::usedChanged);
+    update(calculated_, points.calculated, &SingleCrystalReflectionModel::calculatedChanged);
+    update(measured_, points.measured, &SingleCrystalReflectionModel::measuredChanged);
+    update(measured_su_, points.su, &SingleCrystalReflectionModel::measuredSuChanged);
+    update(used_, points.used, &SingleCrystalReflectionModel::usedChanged);
     update(fit_cutoff_, cutoff.value_or(qQNaN()), &SingleCrystalReflectionModel::fitCutoffChanged);
-    update(low_, std::min(0.0, low - pad), &SingleCrystalReflectionModel::lowChanged);
-    update(high_, high + pad, &SingleCrystalReflectionModel::highChanged);
-    update(calculated_shown_, shown, &SingleCrystalReflectionModel::calculatedShownChanged);
+    update(low_, std::min(0.0, points.low - pad), &SingleCrystalReflectionModel::lowChanged);
+    update(high_, points.high + pad, &SingleCrystalReflectionModel::highChanged);
+    update(calculated_shown_, points.shown, &SingleCrystalReflectionModel::calculatedShownChanged);
     update(wavelength_low_, wavelength_low, &SingleCrystalReflectionModel::wavelengthLowChanged);
     update(wavelength_high_, wavelength_high, &SingleCrystalReflectionModel::wavelengthHighChanged);
-    update(positions_, positions, &SingleCrystalReflectionModel::positionsChanged);
-    update(position_high_, position_high > 0.0 ? position_high * 1.05 : 1.0,
+    update(positions_, points.positions, &SingleCrystalReflectionModel::positionsChanged);
+    update(position_high_, points.position_high > 0.0 ? points.position_high * 1.05 : 1.0,
            &SingleCrystalReflectionModel::positionHighChanged);
-    update(simulated_, simulated, &SingleCrystalReflectionModel::simulatedChanged);
+    update(simulated_, points.simulated, &SingleCrystalReflectionModel::simulatedChanged);
     if (changed) {
         emit pointsChanged();
     }
@@ -624,31 +675,38 @@ void ExcludedRegionListModel::sync() {
     QList<Row> rows;
     for (const auto& region : experiment_.excluded_regions) {
         rows.append({region.get(), {QString::fromStdString(region->id.value()), region->first.get(), region->second.get(),
-                                    QString::fromStdString(region->axis.value())}});
+                                    QString::fromStdString(region->axis.value()), false, QString()}});
     }
+    // The points that were not measured, after the user's regions: worked out from the data, so read only.
+    const auto lines = edi::unmeasured_lines(experiment_, edi::excluded_region_ranges(experiment_.excluded_regions));
+    while (unmeasured_keys_.size() < lines.size()) unmeasured_keys_.push_back('\0');
+    for (std::size_t i = 0; i < lines.size(); ++i)
+        rows.append({&unmeasured_keys_[i], {tr("not measured"), lines[i].start, lines[i].end, QString(), true,
+                                            QString::fromStdString(lines[i].count_text())}});
     setTableRows(rows);
 }
 
 bool ExcludedRegionListModel::setId(int row, const QString& id) {
+    if (!stored(row)) return false;
     auto* region = const_cast<edi::ExcludedRegion*>(static_cast<const edi::ExcludedRegion*>(keyAt(row)));
     return region != nullptr && editor_.apply(edi::Edit::excluded_region_id(*region, id.toStdString()), true).isEmpty();
 }
 
 bool ExcludedRegionListModel::setStart(int row, double start) {
     edi::ExperimentBase& experiment = experiment_;
-    if(row<0 || row>=count())return false;
+    if (!stored(row)) return false;
     return editor_.apply_creation_control(edi::Edit::excluded_region_bound(experiment, static_cast<std::size_t>(row), false, start), false,
                {ProjectEditor::CreationAction::Kind::ExclusionStart, keyAt(row), {}, {}, start}).isEmpty();
 }
 
 bool ExcludedRegionListModel::setEnd(int row, double end) {
     edi::ExperimentBase& experiment = experiment_;
-    if(row<0 || row>=count())return false;
+    if (!stored(row)) return false;
     return editor_.apply_creation_control(edi::Edit::excluded_region_bound(experiment, static_cast<std::size_t>(row), true, end), false,
                {ProjectEditor::CreationAction::Kind::ExclusionEnd, keyAt(row), {}, {}, end}).isEmpty();
 }
 
-void ExcludedRegionListModel::append() {
+QString ExcludedRegionListModel::append() {
     edi::ExperimentBase& experiment = experiment_;
     double at = experiment.excluded_regions.empty() ? 0.0 : experiment.excluded_regions.back()->second.get();
     // A powder's new region starts with no width at the end of the measured range, so typing either bound first leaves
@@ -660,7 +718,7 @@ void ExcludedRegionListModel::append() {
         if (!axis.empty()) at = *std::max_element(axis.begin(), axis.end());
     }
     // A single crystal's region is in d (or sin(theta)/lambda, chosen in its row); a powder's on its pattern's axis.
-    editor_.apply_creation_control(experiment.reflections ? edi::Edit::append_excluded_region(experiment, at, at, "d_spacing")
+    return editor_.apply_creation_control(experiment.reflections ? edi::Edit::append_excluded_region(experiment, at, at, "d_spacing")
                                                           : edi::Edit::append_excluded_region(experiment, at, at),
                                    false, {ProjectEditor::CreationAction::Kind::ExclusionAppend, &experiment});
 }
@@ -670,12 +728,12 @@ QString ExcludedRegionListModel::estimate() {
     const std::vector<edi::DetectedRegion> found = edi::detect_excluded_regions(experiment);
     if (found.empty())
         return experiment.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT
-                   ? tr("No noisy ends found in the time-of-flight data")
-                   : tr("No direct-beam region found at the lowest angles");
+                   ? tr("No noisy ends or unmeasured points found in the time-of-flight data")
+                   : tr("No direct beam at the lowest angles and no unmeasured points found");
     // The detected regions not already held, appended together as one edit: one publication and one Undo step.
     std::vector<std::pair<double, double>> fresh;
     for (const edi::DetectedRegion& region : found) {
-        bool held = false;
+        bool held = region.unmeasured;  // left out as it is, and listed
         for (const auto& existing : experiment.excluded_regions)
             held = held || (existing->first.get() == region.start && existing->second.get() == region.end);
         if (!held) fresh.emplace_back(region.start, region.end);
@@ -688,17 +746,18 @@ QString ExcludedRegionListModel::estimate() {
 
 bool ExcludedRegionListModel::setAxis(int row, const QString& axis) {
     edi::ExperimentBase& experiment = experiment_;
-    if (row < 0 || row >= count()) return false;
+    if (!stored(row)) return false;
     return editor_.apply(edi::Edit::excluded_region_axis(experiment, static_cast<std::size_t>(row), axis.toStdString()), true)
         .isEmpty();
 }
 
-void ExcludedRegionListModel::remove(int row) {
+QString ExcludedRegionListModel::remove(int row) {
     edi::ExperimentBase& experiment = experiment_;
-    if (row >= 0 && row < count()) {
-        editor_.apply_creation_control(edi::Edit::erase_excluded_region(experiment, static_cast<std::size_t>(row)), false,
+    if (stored(row)) {
+        return editor_.apply_creation_control(edi::Edit::erase_excluded_region(experiment, static_cast<std::size_t>(row)), false,
             {ProjectEditor::CreationAction::Kind::ExclusionRemove,keyAt(row)});
     }
+    return {};
 }
 
 // ---- PrefOrientListModel ------------------------------------------------------------------------
@@ -810,13 +869,17 @@ bool MagneticReflectionListModel::setMode(int row, const QString& mode) {
         (mode != QLatin1String("auto") && mode != QLatin1String("manual") && mode != QLatin1String("full")))
         return false;
     if (mode.toStdString() == link->magnetic_d_min_mode.value()) return true;
-    edi::Edit change = edi::Edit::assign(link->magnetic_d_min_mode, mode.toStdString());
+    edi::Edit change = edi::Edit::assign(link->magnetic_d_min_mode, mode.toStdString()).in_place();
     // Manual starts from the derived d, so coming from Auto the pattern does not change until a d is typed;
     // with nothing derived it starts from the smallest measured d, where nothing is left out yet.
     if (mode == QLatin1String("manual") && !link->magnetic_d_min.get()) {
         const std::optional<double> start = edi::manual_start_d(*link);
-        if (!start) return false;  // no pattern measured: there is no range to start in
-        change = edi::Edit::then(edi::Edit::assign(link->magnetic_d_min, start), std::move(change));
+        if (!start) {  // no usable pattern: there is no range to start in
+            editor_.setLastError(tr("Manual needs a smallest measured d to start from, and this experiment gives none. "
+                                    "Load measured data, or correct the experiment's settings, then choose Manual"));
+            return false;
+        }
+        change = edi::Edit::then(edi::Edit::assign(link->magnetic_d_min, start).in_place(), std::move(change));
     }
     return editor_.apply_undoable(change).isEmpty();
 }
@@ -824,7 +887,7 @@ bool MagneticReflectionListModel::setMode(int row, const QString& mode) {
 bool MagneticReflectionListModel::setMinD(int row, double d) {
     edi::LinkedStructure* link = linkAt(row);
     if (link == nullptr || link->magnetic_d_min_mode.value() != "manual" || !std::isfinite(d) || d <= 0.0) return false;
-    return editor_.apply_undoable(edi::Edit::assign(link->magnetic_d_min, std::optional<double>(d))).isEmpty();
+    return editor_.apply_undoable(edi::Edit::assign(link->magnetic_d_min, std::optional<double>(d)).in_place()).isEmpty();
 }
 
 LinkedStructureListModel::LinkedStructureListModel(edi::Project& project, edi::ExperimentBase& experiment,
@@ -902,7 +965,8 @@ void LinkedStructureListModel::sync() {
         if (enabled_links > 1) {
             if (at >= fractions.size() || !fractions[at]) return QVariantMap();
             return QVariantMap{{QStringLiteral("value"), fractions[at]->value},
-                               {QStringLiteral("uncertainty"), fractions[at]->uncertainty.value_or(0.0)}};
+                               {QStringLiteral("uncertainty"), fractions[at]->uncertainty.number().value_or(0.0)},
+                               {QStringLiteral("undefined"), fractions[at]->uncertainty.is_unknown()}};
         }
         if (link.enabled.get()) {
             return QVariantMap{{QStringLiteral("value"), 1.0}, {QStringLiteral("uncertainty"), 0.0}};
@@ -1045,9 +1109,9 @@ bool PrefOrientListModel::setIndex(int row, const QString& axis, int value) {
            editor_.apply(edi::Edit::texture_axis_component(*texture, component, value), false).isEmpty();
 }
 
-void PrefOrientListModel::append() {
+QString PrefOrientListModel::append() {
     if (!canAppend()) {
-        return;
+        return {};
     }
     edi::ExperimentBase& experiment = experiment_;
     // The first linked structure without a row.
@@ -1058,18 +1122,18 @@ void PrefOrientListModel::append() {
         if (!textured) {
             edi::PrefOrient row;
             row.structure_id = link->structure_id.value();
-            editor_.apply(edi::Edit::append(experiment.preferred_orientation, row), true);
-            return;
+            return editor_.apply(edi::Edit::append(experiment.preferred_orientation, row), true);
         }
     }
+    return {};
 }
 
-void PrefOrientListModel::remove(int row) {
+QString PrefOrientListModel::remove(int row) {
     if (keyAt(row) == nullptr) {
-        return;
+        return {};
     }
     edi::ExperimentBase& experiment = experiment_;
-    editor_.apply(edi::Edit::erase(experiment.preferred_orientation, static_cast<std::size_t>(row)), true);
+    return editor_.apply(edi::Edit::erase(experiment.preferred_orientation, static_cast<std::size_t>(row)), true);
 }
 
 // ---- ScatteringSourceViewModel ------------------------------------------------------------------

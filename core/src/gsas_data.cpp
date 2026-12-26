@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <istream>
 #include <limits>
@@ -15,6 +16,7 @@
 #include <string_view>
 #include <utility>
 
+#include "crysta/analysis.hpp"
 #include "edi/io.hpp"
 #include "gsas_records.hpp"
 #include "identity_bridge.hpp"
@@ -155,6 +157,7 @@ GsasColumns gsas_free_columns(const GsasBankRecords& bank, bool with_sigma, cons
             throw IoError(where + ": expected GSAS " + (with_sigma ? "X Y sigma" : "X Y") + " rows, found '" +
                           std::string(trimmed(line).substr(0, 60)) + "'");
         columns.x.push_back(number(words[0], where));
+        columns.x_text.emplace_back(words[0]);
         columns.y.push_back(number(words[1], where));
         if (with_sigma) columns.sigma.push_back(number(words[2], where));
     }
@@ -376,6 +379,27 @@ Bank read_points(const GsasBankRecords& records, const std::string& where, bool 
     return bank;
 }
 
+// Settles the file's own uncertainties while the intensities are still the counts of each bin, since one value for every
+// row is no longer one after the division by the bin widths. A column that crysta's rule calls missing takes the square
+// roots of the counts, and a point that was not measured a zero. Returns what to say about such a column.
+std::string settle_uncertainties(GsasColumns& points) {
+    using crysta::SuppliedUncertainty;
+    const std::vector<SuppliedUncertainty> judged = crysta::judge_uncertainties(points.sigma, points.y);
+    const bool missing = std::ranges::find(judged, SuppliedUncertainty::Usable) == judged.end();
+    const std::vector<double> counting = crysta::counting_uncertainties(points.y);
+    crysta::PlainDataCounts counts;
+    counts.same_uncertainty = crysta::same_uncertainty(points.sigma, points.y);
+    for (std::size_t i = 0; i < judged.size(); ++i) {
+        if (judged[i] == SuppliedUncertainty::Unmeasured) {
+            points.sigma[i] = 0.;
+        } else if (missing) {
+            points.sigma[i] = counting[i];
+            ++counts.replaced;
+        }
+    }
+    return missing ? crysta::uncertainties_note(counts, counts.replaced) : std::string{};
+}
+
 constexpr const char* undecided = ", so its intensity per microsecond is not decided";
 
 // A value and how far it can be from the true one.
@@ -449,7 +473,8 @@ std::size_t section_length(const Bank& bank, const std::vector<double>& x, std::
     return good;
 }
 
-// The largest part of its width by which the rounding of the centres can change a bin.
+// The largest part of its width by which the rounding of the centres can change a bin, and by which the first bin
+// of the BANK record may differ from the one the x give: the record is a summary of the data, and the x are the data.
 constexpr double width_tolerance = 0.05;
 
 // The widths of touching bins from their centres and the first bin in the BANK record. Evenly spaced centres alone do not
@@ -485,7 +510,7 @@ std::vector<double> widths_of_centres(const Bank& bank, const std::vector<double
             }
         }
         if (!(width.value > 0.) || width.error > width_tolerance * width.value)
-            bank.refuse("does not decide the width of the bin at x = " + std::to_string(x[i]) +
+            bank.refuse("does not decide the width of the bin at x = " + std::format("{:f}", x[i]) +
                         ": the rounding of its x is too coarse, or its bins do not touch" + undecided);
         widths.push_back(width.value);
         edge = {edge.value + width.value, edge.error + 2. * rounding};
@@ -503,7 +528,7 @@ bool holds_centres(const Bank& bank, double first, bool mantid) {
     // Mantid writes centres; its SLOG record rounds the start to 1 µs, which can fit both.
     if (at_centre && (mantid || !at_start)) return true;
     if (at_start && !at_centre && !mantid) return false;
-    bank.refuse("does not say whether its x are the starts or the centres of the bins: its first x is " + std::to_string(first) +
+    bank.refuse("does not say whether its x are the starts or the centres of the bins: its first x is " + std::format("{:f}", first) +
                 " and its BANK record is '" + bank.records.record + "'" + undecided);
 }
 
@@ -525,7 +550,7 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
             for (double& value : x) value /= 32.;
         }
         for (std::size_t i = 1; i < x.size(); ++i)
-            if (!(x[i] > x[i - 1])) bank.refuse("has an x that does not increase, at " + std::to_string(x[i]));
+            if (!(x[i] > x[i - 1])) bank.refuse("has an x that does not increase, at " + std::format("{:f}", x[i]));
         if (constant) {
             if (x.size() < 2) bank.refuse("has too few points to give its bin widths" + std::string(undecided));
             const Steps steps = steps_of(bank, x, 0, x.size());
@@ -540,19 +565,24 @@ void to_time_of_flight(Bank& bank, bool mantid, bool multiplied) {
     // The format holds the counts of each bin, so every file is divided by the widths, whether or not Mantid says that it
     // multiplied by them.
     if (centres) {
-        widths = widths_of_centres(bank, x);
+        widths = widths_of_centres(bank, x);  // the x stay as written, but for ALT's
     } else {
         if (widths.empty()) {
             // Starts: the last record only closes the bin before it.
             if (x.size() < 2) bank.refuse("has too few points to give its bin widths" + std::string(undecided));
+            // The x give every width, so the record's first bin only has to agree with them within the tolerance
+            // (GSAS-II reads the x alone); a record further off describes other bins than the file holds.
             const Measured width = first_bin(bank).width;
-            if (std::abs(x[1] - x[0] - width.value) > width.error + 2. * bank.rounding.at(x[1]) + 1e-9 * x[1])
-                bank.refuse("has a first bin of width " + std::to_string(width.value) + " in its BANK record and of width " +
-                            std::to_string(x[1] - x[0]) + " in its x" + undecided);
+            if (std::abs(x[1] - x[0] - width.value) >
+                width.error + 2. * bank.rounding.at(x[1]) + 1e-9 * x[1] + width_tolerance * (x[1] - x[0]))
+                bank.refuse("has a first bin of width " + std::format("{:f}", width.value) + " in its BANK record and of width " +
+                            std::format("{:f}", x[1] - x[0]) + " in its x, more than " + std::format("{:f}", width_tolerance * 100.) +
+                            "% apart" + undecided);
             for (std::size_t i = 0; i + 1 < x.size(); ++i) widths.push_back(x[i + 1] - x[i]);
             for (auto* column : {&points.x, &points.y, &points.sigma}) column->pop_back();
         }
         for (std::size_t i = 0; i < x.size(); ++i) x[i] += 0.5 * widths[i];
+        points.x_text.clear();
     }
     for (std::size_t i = 0; i < x.size(); ++i) {
         points.y[i] /= widths[i];
@@ -571,6 +601,7 @@ void to_two_theta(Bank& bank) {
         return;
     }
     // Hundredths of a degree, for ALT in 1/32 of that.
+    bank.points.x_text.clear();
     for (double& value : x) value /= bank.records.type == "ALT" ? 3200. : 100.;
 }
 
@@ -603,19 +634,26 @@ GsasData read_gsas_data(const std::string& path, BeamModeEnum beam_mode, const s
     for (const GsasBankRecords& found : records.banks) {
         if (found.number == 0) continue;  // the incident beam monitor
         Bank bank = read_points(found, where, mantid);
+        const bool derived = found.type == "STD" || found.type == "FXY";
+        std::string uncertainties = derived ? std::string{} : settle_uncertainties(bank.points);
         if (beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH) to_two_theta(bank);
         else to_time_of_flight(bank, mantid, multiplied);
         GsasPattern pattern;
         pattern.bank = *header++;
+        pattern.derived = derived;
+        pattern.uncertainties = std::move(uncertainties);
         const GsasColumns& points = bank.points;
+        // Beside points with an uncertainty, a zero one says that the point was not measured, and the point is kept.
+        const bool weighted = !pattern.derived && std::any_of(points.sigma.begin(), points.sigma.end(), [](double s) { return s > 0.; });
         for (std::size_t i = 0; i < points.x.size(); ++i) {
-            if (points.y[i] > 0. && !(points.sigma[i] > 0.)) {
+            if (points.y[i] > 0. && !(points.sigma[i] > 0.) && !(weighted && points.sigma[i] == 0.)) {
                 ++pattern.unweighted;
                 continue;
             }
             pattern.x.push_back(points.x[i]);
             pattern.y.push_back(points.y[i]);
             pattern.sigma.push_back(points.sigma[i]);
+            if (!points.x_text.empty()) pattern.x_text.push_back(points.x_text[i]);
         }
         data.patterns.push_back(std::move(pattern));
     }

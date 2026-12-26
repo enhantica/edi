@@ -188,7 +188,9 @@ def test_tutorial_format_flags_select_the_documented_files(
             'The CLI tutorial format flags must complete: ' + result.stderr
         )
     expected = {
-        f'zulu-first.{fmt}': (collection[0] / 'tutorials' / f'zulu-first.{fmt}').read_bytes()
+        f'zulu-first.{fmt}': (
+            collection[0] / 'tutorials/lessons' / f'zulu-first.{fmt}'
+        ).read_bytes()
         for fmt in formats
     }
     assert {p.name: p.read_bytes() for p in destination.iterdir()} == expected, (
@@ -211,7 +213,8 @@ def test_tutorial_row_numbers_use_the_reference_learning_order(
         path = destination / 'zulu-first.ipynb'
     assert (
         path.name == 'zulu-first.ipynb'
-        and path.read_bytes() == (collection[0] / 'tutorials/zulu-first.ipynb').read_bytes()
+        and path.read_bytes()
+        == (collection[0] / 'tutorials/lessons/zulu-first.ipynb').read_bytes()
     ), 'A one-based tutorial row must resolve learning order before insertion order'
 
 
@@ -237,7 +240,7 @@ def test_tutorial_overwrite_is_an_explicit_choice(collection, tmp_path, interfac
         )
         assert result.returncode == 0, 'The CLI must honor the documented overwrite option'
     expected = (
-        (collection[0] / 'tutorials/zulu-first.ipynb').read_bytes()
+        (collection[0] / 'tutorials/lessons/zulu-first.ipynb').read_bytes()
         if overwrite
         else b'independent existing tutorial\n'
     )
@@ -255,7 +258,9 @@ def test_download_all_tutorials_returns_every_notebook(collection, tmp_path, int
     else:
         result = cli(collection, 'download-all-tutorials', '-d', destination)
         assert result.returncode == 0, 'The batch CLI download must complete'
-    expected = {p.name: p.read_bytes() for p in (collection[0] / 'tutorials').glob('*.ipynb')}
+    expected = {
+        p.name: p.read_bytes() for p in (collection[0] / 'tutorials/lessons').glob('*.ipynb')
+    }
     assert {p.name: p.read_bytes() for p in destination.iterdir()} == expected, (
         'Batch tutorial download must include each notebook and no unrequested scripts'
     )

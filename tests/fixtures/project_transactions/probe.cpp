@@ -14,22 +14,31 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlExpression>
 #include <QRegularExpression>
+#include <QSaveFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QThreadPool>
 #include <QTimer>
 #include <QtQml>
 #include <QtTest/QSignalSpy>
 #include <atomic>
 #include <bit>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <new>
 #include <stdexcept>
@@ -54,10 +63,12 @@
 #include "crysta/background_estimate.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/scan.hpp"
 #include "experiment_view_model.hpp"
 #include "load_wait.hpp"
+#include "neutral_formats.hpp"
 #include "fit_view_model.hpp"
 #include "parameter_item.hpp"
 #include "pattern_model.hpp"
@@ -68,31 +79,51 @@ namespace {
 QStringList archiveSources, archiveTargets, stageKinds;
 void captureSavePolicy(const QString& folder);
 bool browser = false;
+constexpr int heldDraftChooser = 73;
+bool holdDraftBrowser = false;
 using Image = QMap<QString, QByteArray>;
 QMap<QString, Image> durable;
 bool aliasPlaces = false;
-bool faultArmed = false, publicationCompleted = false;
-QStringList postPublicationCalls;
-QString lateFault;
+// Display workers also serialize projects to scratch files. A Save witness
+// follows its own request instead of those unrelated writes.
+thread_local bool probeMainThread = false;
+thread_local bool faultArmed = false, publicationCompleted = false;
+thread_local QStringList postPublicationCalls;
+thread_local QString lateFault;
 void sealBeforeCore();
 void sealBrowserDownload(const QByteArray&);
 void sealBeforeArchiveBytes();
 void sealCommitted(const QString&);
 void sealStorageCommitted();
 bool boundaryDownload = false;
+QByteArray downloadedArchive;  // the last archive handed to the browser as a download
 void sealAfterCore(const QString&);
 void sealBeforeCopy(const QString&, const QString&);
 void sealAfterCopy(const QString&);
 void sealBeforeRename(const QString&, const QString&);
+thread_local QString lateSaveDestination;
+thread_local QByteArray lateSaveBytes;
+thread_local bool lateSaveArrived = false;
+thread_local QString lateSaveArrival;
+thread_local int lateSaveDirectoryFd = -1;
 bool sealBrowserPayload(const QString&, const QString&, bool, Image&, QString&);
 void sealArchiveWrite(const QString&, const QString&);
 void ownerCoreAttempt();
-int nativeWrites = 0;
+thread_local int nativeWrites = 0;
 std::atomic<int> nativeSaveAttempts = 0;
-Image firstPublished;
+thread_local Image firstPublished;
 std::mutex readMutex;
 std::condition_variable readRelease;
 bool holdRead = false, readEntered = false, readReleased = false;
+void holdObservedRead() {
+    if (probeMainThread) return;
+    std::unique_lock lock(readMutex);
+    if (!holdRead) return;
+    holdRead = false;
+    readEntered = true;
+    if (!readRelease.wait_for(lock, std::chrono::seconds(15), [] { return readReleased; }))
+        throw std::runtime_error("The controlled file read was not released");
+}
 void releaseRead() {
     std::lock_guard lock(readMutex);
     readReleased = true;
@@ -297,6 +328,13 @@ QString preciseInput(const QString& source, const QString& destination) {
     file.write(data.toUtf8());
     return destination;
 }
+QJsonValue optionalNumber(const std::optional<double>& value) {
+    return value ? QJsonValue(bits(*value)) : QJsonValue();
+}
+QJsonValue knownNumber(const crysta::Uncertainty& uncertainty) {
+    return uncertainty.is_known() ? QJsonValue(*uncertainty.number()) : QJsonValue();
+}
+
 QJsonObject state(Session& session) {
     QJsonArray parameters;
     if (session.project()) {
@@ -306,8 +344,7 @@ QJsonObject state(Session& session) {
             parameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(parameter.value)},
-                {"uncertainty",
-                 parameter.uncertainty ? QJsonValue(*parameter.uncertainty) : QJsonValue()},
+                {"uncertainty", knownNumber(parameter.uncertainty)},
                 {"free", static_cast<bool>(parameter.free)}});
         }
     }
@@ -348,6 +385,38 @@ void start(Session& session, const QString& route, const QString& key) {
     else
         session.openStoredProject(key, route == "recovery");
 }
+// Examples are downloaded: this process publishes the one it opens in a collection folder of its own.
+constexpr auto kExample = "pd-neut-cwl_cosio-d20";
+void publishExample(const QString& folder, const QString& source) {
+    const QString project =
+        QDir::cleanPath(source + "/../../../../docs/user/cli/" + kExample + "/project");
+    need(QFileInfo(project + "/project.edi").isFile(), "The checkout holds the example's project");
+    need(QDir().mkpath(folder + "/projects"), "The collection folder can be made");
+    const QString path = QString("projects/%1.zip").arg(kExample);
+    edi::write_project_archive(project.toStdString(), (folder + "/" + path).toStdString());
+    QFile archive(folder + "/" + path);
+    need(archive.open(QIODevice::ReadOnly), "The published example is readable");
+    const QByteArray bytes = archive.readAll();
+    const QJsonObject file{
+        {"path", path},
+        {"format", "zip"},
+        {"sha256",
+         QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())},
+        {"bytes", bytes.size()}};
+    const QJsonObject entry{
+        {"id", kExample}, {"kind", "project"}, {"name", kExample}, {"files", QJsonArray{file}}};
+    QFile index(folder + "/index.json");
+    need(index.open(QIODevice::WriteOnly), "The collection's index can be written");
+    index.write(QJsonDocument(QJsonObject{{"schema", "edi-data-index/1"},
+                                          {"entries", QJsonArray{entry}}})
+                    .toJson());
+}
+bool openRealExample(Session& session) {
+    QSignalSpy finished(&session, SIGNAL(exampleOpenFinished(QString, bool)));
+    if (!session.openExample(kExample)) return false;
+    if (finished.isEmpty()) finished.wait(20000);
+    return !finished.isEmpty() && finished.first().at(1).toBool();
+}
 QJsonObject overlap(const QString& source, const QString& first, const QString& second,
                     bool newerFirst, bool edit, bool replacement,
                     const QString& replacementKind = "desktop") {
@@ -377,8 +446,7 @@ QJsonObject overlap(const QString& source, const QString& first, const QString& 
     if (replacement) {
         browser = false;
         if (replacementKind == "example")
-            need(session.openExample("pd-neut-cwl_cosio-d20"),
-                 "The example replacement really opens");
+            need(openRealExample(session), "The example replacement really opens");
         else if (replacementKind == "new")
             need(session.createProject("new-project", "", temp.filePath("new-project")),
                  "The New-project replacement really creates a project");
@@ -550,6 +618,7 @@ QJsonObject continuation(const QString& source, bool ok, bool changed, bool unav
     pending["quitting"] = window->property("quitting").toBool();
     const bool edited = changed && session->project();
     if (edited) session->project()->setName("changed-after-Save-choice");
+    const QString heldName = session->project() ? session->project()->name() : QString();
     const auto write = std::find_if(jobs.begin(), jobs.end(), [](const Job& job) {
         return job.action == "write" && !job.recovery;
     });
@@ -559,6 +628,7 @@ QJsonObject continuation(const QString& source, bool ok, bool changed, bool unav
     after["visible"] = window->property("visible").toBool();
     after["quitting"] = window->property("quitting").toBool();
     after["question"] = dialog->property("visible").toBool();
+    const QString refusal = session->lastError();
     window->setProperty("quitting", true);
     window->setProperty("visible", false);
     session->closeProject();
@@ -566,7 +636,7 @@ QJsonObject continuation(const QString& source, bool ok, bool changed, bool unav
     WebStorage::instance()->usable_ = true;
     return {{"ok", ok},        {"changed", changed}, {"unavailable", unavailable},
             {"quit", quit},    {"pending", pending}, {"after", after},
-            {"edited", edited}};
+            {"edited", edited},    {"heldName", heldName},   {"refusal", refusal}};
 }
 QJsonObject archiveLink(const QString& source, const QString& kind) {
     QTemporaryDir temp;
@@ -617,8 +687,7 @@ QJsonObject desktopSave(const QString& source, const QString& origin, const QStr
     }
     if (origin == "readonly") QFile::setPermissions(input, QFile::ReadOwner | QFile::ExeOwner);
     if (origin == "example")
-        need(session.openExample("pd-neut-cwl_cosio-d20"),
-             "The origin must be the real bundled example");
+        need(openRealExample(session), "The origin must be the real example");
     else
         need(session.openProject(QUrl::fromLocalFile(input)),
              "The desktop origin must really open");
@@ -735,27 +804,33 @@ QJsonObject saveConflict(const QString& source, const QStringList& spec) {
         session.keepChanges();
     }
     const auto edited = state(session);
+    QStringList refusals;
+    QObject::connect(&session, &Session::loadFailed, &session,
+                     [&](const QString& text) { refusals.append(text); });
+    bool replaced = false;
     if (replacement != "none") {
+        const QPointer<ProjectViewModel> held(session.project());
         browser = false;
         if (replacement == "Recent" || replacement == "Open" || replacement == "recovery") {
             browser = true;
             const auto read = jobs.size();
             start(session, replacement, "new-key-for-the-same-physical-place");
-            need(jobs.size() == read + 1, "Project replacement reaches the actual browser read");
-            jobs[read].kind = kind;
-            finish(read, true, input);
+            // A save holds the project, so the read may be refused before it starts or once it ends.
+            need(jobs.size() <= read + 1, "One Open starts at most one browser read");
+            if (jobs.size() > read) {
+                jobs[read].kind = kind;
+                finish(read, true, input);
+            }
         } else if (replacement == "example")
-            need(session.openExample("pd-neut-cwl_cosio-d20"),
-                 "A real example supersedes the save");
+            openRealExample(session);
         else if (replacement == "new")
-            need(session.createProject("replacement", "", temp.filePath("new")),
-                 "A real New project supersedes the save");
+            session.createProject("replacement", "", temp.filePath("new"));
         else
-            need(session.openProject(
-                     QUrl::fromLocalFile(copy(source, temp.filePath("replacement")))),
-                 "A real desktop open supersedes the save");
+            session.openProject(QUrl::fromLocalFile(copy(source, temp.filePath("replacement"))));
         settle(session);
         browser = true;
+        replaced = held.isNull() || held != session.project();
+        if (!session.lastError().isEmpty()) refusals.append(session.lastError());
     }
     const bool replacementHasStructure = session.project()->currentStructure() != nullptr;
     if (across) {
@@ -840,8 +915,7 @@ QJsonObject saveConflict(const QString& source, const QStringList& spec) {
             parameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(parameter.value)},
-                {"uncertainty",
-                 parameter.uncertainty ? QJsonValue(*parameter.uncertainty) : QJsonValue()},
+                {"uncertainty", knownNumber(parameter.uncertainty)},
                 {"free", static_cast<bool>(parameter.free)}});
         }
         return parameters;
@@ -874,6 +948,8 @@ QJsonObject saveConflict(const QString& source, const QStringList& spec) {
             {"secondOk", secondOk},
             {"edit", edit},
             {"replacement", replacement},
+            {"replaced", replaced},
+            {"refusals", QJsonArray::fromStringList(refusals)},
             {"before", before},
             {"pending", pending},
             {"edited", edited},
@@ -1067,7 +1143,7 @@ QJsonObject afterPublication(const QString& source, const QStringList& spec) {
             publishedParameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", double(p.value)},
-                {"uncertainty", p.uncertainty ? QJsonValue(*p.uncertainty) : QJsonValue()},
+                {"uncertainty", knownNumber(p.uncertainty)},
                 {"free", bool(p.free)}});
         }
     }
@@ -1085,22 +1161,19 @@ QJsonObject afterPublication(const QString& source, const QStringList& spec) {
              !publishedRoot.isEmpty() && image(publishedRoot) == image(session.project()->path())},
             {"oldFolderUnchanged", image(originalFolder) == originalBytes}};
 }
-QJsonValue optionalNumber(const std::optional<double>& value) {
-    return value ? QJsonValue(bits(*value)) : QJsonValue();
-}
 QJsonObject backgroundState(const edi::ExperimentBase& bank) {
     QJsonArray points, terms;
     for (const auto& p : bank.background)
         points.append(QJsonObject{{"id", QString::fromStdString(p->id.value())},
                                   {"position", bits(p->position)},
                                   {"value", bits(p->intensity.value)},
-                                  {"su", optionalNumber(p->intensity.uncertainty)},
+                                  {"su", optionalNumber(p->intensity.uncertainty.get().number())},
                                   {"free", bool(p->intensity.free)}});
     for (const auto& p : bank.background_terms)
         terms.append(QJsonObject{{"id", QString::fromStdString(p->id.value())},
                                  {"order", int(p->order)},
                                  {"value", bits(p->coef.value)},
-                                 {"su", optionalNumber(p->coef.uncertainty)},
+                                 {"su", optionalNumber(p->coef.uncertainty.get().number())},
                                  {"free", bool(p->coef.free)}});
     const auto text = [](const std::optional<std::string>& value) {
         return value ? QJsonValue(QString::fromStdString(*value)) : QJsonValue();
@@ -1274,12 +1347,14 @@ QJsonObject lateFolder(const QString& source, const QStringList& spec) {
     auto& model = const_cast<edi::Project&>(session.project()->project());
     model.fit_result.result_kind = "deterministic";
     model.fit_result.success = true;
+    model.fit_result.scope = "single";
     model.fit_result.message = "Authored held record, not an agreement reference";
     model.fit_result.iterations = 7;
     model.fit_result.prof_r_factor = 0.913;
     model.fit_result.prof_wr_factor = 0.917;
     const auto before = state(session);
     const QString destination = moving ? temp.filePath("moved") : input;
+    const auto bytesBefore = image(destination, true);
     lateFault = spec[2];
     nativeWrites = 0;
     firstPublished.clear();
@@ -1287,9 +1362,11 @@ QJsonObject lateFolder(const QString& source, const QStringList& spec) {
                            : session.save();
     lateFault.clear();
     const auto refused = state(session);
-    const auto bytesAfter = image(destination);
+    const bool destinationUnchanged = image(destination, true) == bytesBefore;
     const auto count = nativeWrites;
-    const bool retry = session.save();
+    const bool retry = moving
+                           ? session.saveProjectAs(QUrl::fromLocalFile(destination), false, false)
+                           : session.save();
     settle(session);
     auto fresh = edi::load_project(session.project()->path().toStdString());
     fresh.refresh_calculated_pattern(edi::DueEstimates::Defer);
@@ -1307,7 +1384,7 @@ QJsonObject lateFolder(const QString& source, const QStringList& spec) {
             {"retryExperiment", writtenText("experiments/bank.edi")},
             {"retryAnalysis", writtenText("analysis/analysis.edi")},
             {"destination", destination},
-            {"firstWriteKept", firstPublished == bytesAfter},
+            {"destinationUnchanged", destinationUnchanged},
             {"writes", count},
             {"filesExist", QFileInfo::exists(destination + "/project.edi")}};
 }
@@ -1408,7 +1485,10 @@ QJsonObject datasetSave(const QString& source, const QStringList& spec) {
     auto fresh = project->project();
     fresh.refresh_calculated_pattern(edi::DueEstimates::Defer);
     const auto freshScience = scientificState(fresh);
+    const bool stillSaving = project->saving();
+    project->setLastError({});
     project->currentStructure()->cell()->lengthA()->setValue(10.41234567);
+    const QString editRefusal = project->lastError();
     settle(session);
     const auto editedTemplate =
         bits(project->scanTemplate()->structures.front()->cell.length_a.value.get());
@@ -1420,7 +1500,9 @@ QJsonObject datasetSave(const QString& source, const QStringList& spec) {
             {"selected", selected},       {"oldTemplate", oldTemplate},
             {"template", templateValue},  {"shown", shownValue},
             {"fresh", freshScience},      {"editedTemplate", editedTemplate},
-            {"editedShown", editedShown}, {"edited", state(session)}};
+            {"editedShown", editedShown}, {"edited", state(session)},
+            {"stillSaving", stillSaving}, {"editRefusal", editRefusal},
+            {"sessionError", session.lastError()}};
 }
 QJsonObject exactFields(const QString& source) {
     QTemporaryDir temp;
@@ -1576,19 +1658,23 @@ QJsonObject fitPublication(const QString& source, const QStringList& spec) {
         jobsAtRequest = static_cast<qint64>(jobs.size());
     }
     QJsonArray archivedParameters;
+    bool worksInArchivedFiles = false;
     if (moment == "success" && returned) {
         const QString target = route == "zip-save" ? input : destination;
         QFile file(target);
         need(file.open(QIODevice::ReadOnly), "The published archive is readable independently");
         const auto bytes = file.readAll().toStdString();
-        auto project = edi::load_project(
-            edi::unpack_project_archive(bytes, temp.filePath("unpacked-check").toStdString()));
+        const auto unpacked =
+            edi::unpack_project_archive(bytes, temp.filePath("unpacked-check").toStdString());
+        worksInArchivedFiles = image(QString::fromStdString(std::string(unpacked))) ==
+                               image(session.project()->path());
+        auto project = edi::load_project(unpacked);
         for (const auto& entry : edi::parameter_entries(project)) {
             const auto& p = *entry.parameter;
             archivedParameters.append(QJsonObject{
                 {"path", QString::fromStdString(entry.path)},
                 {"value", static_cast<double>(p.value)},
-                {"uncertainty", p.uncertainty ? QJsonValue(*p.uncertainty) : QJsonValue()},
+                {"uncertainty", knownNumber(p.uncertainty)},
                 {"free", static_cast<bool>(p.free)}});
         }
     }
@@ -1609,6 +1695,7 @@ QJsonObject fitPublication(const QString& source, const QStringList& spec) {
             {"jobs", jobsAtRequest},
             {"sources", QJsonArray::fromStringList(archiveSources)},
             {"archivedParameters", archivedParameters},
+            {"worksInArchivedFiles", worksInArchivedFiles},
             {"folderUnchanged", image(workingBefore) == folderBefore},
             {"archiveUnchanged", archiveAfter == archiveBefore},
             {"destinationCreated", !destinationExisted && QFileInfo::exists(destination)},
@@ -1799,6 +1886,8 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
 }
 }  // namespace
 extern "C" void transaction_real_archive(const std::string&, const std::string&);
+extern "C" void transaction_real_archive_with_project(const std::string&, const std::string&,
+                                                      const edi::Project&);
 // Objcopy renames the C++ definitions to fixed symbols in the observed library.
 #ifdef __APPLE__
 #define TRANSACTION_SYMBOL(name) asm("_" #name)
@@ -1808,14 +1897,25 @@ extern "C" void transaction_real_archive(const std::string&, const std::string&)
 std::string transaction_real_directory(const std::string&)
     TRANSACTION_SYMBOL(transaction_real_directory);
 namespace edi {
-void write_project_archive(const std::string& source, const std::string& target) {
+template <typename Write>
+void observe_archive_write(const std::string& source, const std::string& target, bool fresh,
+                           Write write) {
     ownerCoreAttempt();
     sealArchiveWrite(QString::fromStdString(source), QString::fromStdString(target));
     archiveSources.append(QString::fromStdString(source));
     archiveTargets.append(QString::fromStdString(target));
-    transaction_real_archive(source, target);
+    write();
+    if (fresh && faultArmed) publicationCompleted = true;
     sealCommitted(QString::fromStdString(target));
-    if (faultArmed) publicationCompleted = true;
+    if (!fresh && faultArmed) publicationCompleted = true;
+}
+void write_project_archive(const std::string& source, const std::string& target) {
+    observe_archive_write(source, target, false, [&] { transaction_real_archive(source, target); });
+}
+void write_project_archive(const std::string& source, const std::string& target,
+                           const Project& project) {
+    observe_archive_write(source, target, false,
+                          [&] { transaction_real_archive_with_project(source, target, project); });
 }
 std::string fresh_archive_directory(const std::string& kind) {
     stageKinds.append(QString::fromStdString(kind));
@@ -1823,23 +1923,34 @@ std::string fresh_archive_directory(const std::string& kind) {
 }
 }  // namespace edi
 extern "C" void transaction_real_fresh_archive(const std::string&, const std::string&);
+extern "C" void transaction_real_fresh_archive_with_project(const std::string&, const std::string&,
+                                                            const edi::Project&, const std::string&);
 std::string transaction_real_archive_bytes(const std::string&)
     TRANSACTION_SYMBOL(transaction_real_archive_bytes);
+std::string transaction_real_archive_bytes_with_replacements(
+    const std::string&, const std::map<std::string, std::string>&)
+    TRANSACTION_SYMBOL(transaction_real_archive_bytes_with_replacements);
 namespace edi::detail {
 void write_project_archive_fresh(const std::string& source, const std::string& target) {
-    ownerCoreAttempt();
-    sealArchiveWrite(QString::fromStdString(source), QString::fromStdString(target));
-    archiveSources.append(QString::fromStdString(source));
-    archiveTargets.append(QString::fromStdString(target));
-    transaction_real_fresh_archive(source, target);
-    if (faultArmed) publicationCompleted = true;
-    sealCommitted(QString::fromStdString(target));
+    observe_archive_write(source, target, true,
+                          [&] { transaction_real_fresh_archive(source, target); });
+}
+void write_project_archive_fresh(const std::string& source, const std::string& target,
+                                 const Project& project, const std::string& owned) {
+    observe_archive_write(source, target, true, [&] {
+        transaction_real_fresh_archive_with_project(source, target, project, owned);
+    });
 }
 }  // namespace edi::detail
 namespace edi {
 std::string project_archive_bytes(const std::string& source) {
     sealBeforeArchiveBytes();
     return transaction_real_archive_bytes(source);
+}
+std::string project_archive_bytes(const std::string& source,
+                                  const std::map<std::string, std::string>& replacements) {
+    sealBeforeArchiveBytes();
+    return transaction_real_archive_bytes_with_replacements(source, replacements);
 }
 }  // namespace edi
 extern "C" void transaction_real_publish_fresh(const std::string&, const std::string&);
@@ -1865,7 +1976,7 @@ extern "C" void transaction_real_save_project_as_migrated(edi::Project&, const s
                                                           std::vector<std::string>&);
 extern "C" bool transaction_real_adopt_saved_values(edi::Project&, const std::string&);
 extern "C" bool transaction_real_adopt_saved_project(edi::Project&, const std::string&,
-                                                     std::vector<std::string>*);
+                                                     std::vector<std::string>*, std::vector<std::string>*);
 extern "C" bool transaction_real_save_report_settings(const edi::Project&, const std::string&);
 namespace edi {
 Project load_project(const std::string& path, const WarningSink& warnings) {
@@ -1906,13 +2017,14 @@ bool adopt_saved_values(Project& p, const std::string& path) {
     fallibleBoundary("adopt_saved_values");
     return transaction_real_adopt_saved_values(p, path);
 }
-bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::string>* rewritten) {
+bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::string>* rewritten,
+                         std::vector<std::string>* fit_records) {
     fallibleBoundary("adopt_saved_project");
     if (lateFault == "readback") {
         const auto hidden = path + ".held-readback";
         std::filesystem::rename(path, hidden);
         try {
-            const bool answer = transaction_real_adopt_saved_project(p, path, rewritten);
+            const bool answer = transaction_real_adopt_saved_project(p, path, rewritten, fit_records);
             std::filesystem::rename(hidden, path);
             return answer;
         } catch (...) {
@@ -1920,7 +2032,7 @@ bool adopt_saved_project(Project& p, const std::string& path, std::vector<std::s
             throw;
         }
     }
-    return transaction_real_adopt_saved_project(p, path, rewritten);
+    return transaction_real_adopt_saved_project(p, path, rewritten, fit_records);
 }
 bool save_report_settings(const Project& p, const std::string& path) {
     fallibleBoundary("save_report_settings");
@@ -1931,20 +2043,18 @@ bool save_report_settings(const Project& p, const std::string& path) {
 edi::PdDataBase transaction_real_read_scan_dataset(const std::string&, const std::string&,
                                                  edi::BeamModeEnum, const edi::InstrumentPreset&)
     TRANSACTION_SYMBOL(transaction_real_read_scan_dataset);
+edi::DataFileRead transaction_real_read_data_file(const edi::DataKind&, const std::string&, const std::string&)
+    TRANSACTION_SYMBOL(transaction_real_read_data_file);
 #undef TRANSACTION_SYMBOL
 namespace edi {
 PdDataBase read_scan_dataset(const std::string& dir, const std::string& file, BeamModeEnum mode,
-                             const InstrumentPreset& known) {
-    if (QThread::currentThread() != QCoreApplication::instance()->thread()) {
-        std::unique_lock lock(readMutex);
-        if (holdRead) {
-            holdRead = false;
-            readEntered = true;
-            if (!readRelease.wait_for(lock, std::chrono::seconds(15), [] { return readReleased; }))
-                throw std::runtime_error("The controlled dataset read was not released");
-        }
-    }
+                            const InstrumentPreset& known) {
+    holdObservedRead();
     return transaction_real_read_scan_dataset(dir, file, mode, known);
+}
+DataFileRead read_data_file(const DataKind& kind, const std::string& reader, const std::string& source) {
+    holdObservedRead();
+    return transaction_real_read_data_file(kind, reader, source);
 }
 }  // namespace edi
 namespace {
@@ -1970,6 +2080,10 @@ extern "C" void transaction_native_write_migrated(const crysta::Project& p, cons
     observedNativeWrite(path, [&] { crysta::save_project(p, path, migrated); });
 }
 bool boundary_available() { return browser; }
+extern "C" int transaction_real_openFiles(WebFiles*, const QString&, bool);
+int boundary_open_files(WebFiles* files, const QString& filter, bool multiple) {
+    return holdDraftBrowser ? heldDraftChooser : transaction_real_openFiles(files, filter, multiple);
+}
 void boundary_open(WebStorage*, const QString&, const QString& root,
                               WebStorage::Answer answer) {
     jobs.push_back({"Open", "picked", "folder", root, false, std::move(answer)});
@@ -1978,8 +2092,7 @@ void boundary_load(WebStorage*, const QString& key, bool recovery, const QString
                               WebStorage::Answer answer) {
     jobs.push_back({"load", key, "folder", root, recovery, std::move(answer)});
 }
-void boundary_pick(WebStorage*, const QString& kind, const QString&, const QString&,
-                              WebStorage::Answer answer) {
+static void recordSavePicker(const QString& kind, WebStorage::Answer answer) {
     static int picked = 0;
     jobs.push_back({"pickSave",
                     "destination-" + QString::number(++picked),
@@ -1987,6 +2100,12 @@ void boundary_pick(WebStorage*, const QString& kind, const QString&, const QStri
                     {},
                     false,
                     std::move(answer)});
+}
+void boundary_pick_folder(WebStorage*, const QString&, WebStorage::Answer answer) {
+    recordSavePicker("folder", std::move(answer));
+}
+void boundary_pick_file(WebStorage*, const QString&, const QString&, WebStorage::Answer answer) {
+    recordSavePicker("zip", std::move(answer));
 }
 void boundary_write(WebStorage*, const QString& key, const QString& kind,
                                const QString&, const QString& folder, bool recovery,
@@ -2008,15 +2127,22 @@ void boundary_untitled_publish(WebStorage*, const QString&, quint64 id, const QS
     publications.push_back({id, stage, folder, std::move(check), std::move(answer)});
 }
 void boundary_drop(WebStorage*, const QString& key) { drops.append(key); }
-bool boundary_download(const QByteArray& bytes, const QString&) {
+bool boundary_download(const QByteArray& bytes, const QString&, std::function<void(bool)> handed,
+                       std::function<bool()> wanted) {
+    if (browser) downloadedArchive = bytes;
     if (!browser || !boundaryDownload) return false;
-    ownerCoreAttempt();
-    sealBrowserDownload(bytes);
+    const bool accepted = !wanted || wanted();
+    if (accepted) {
+        ownerCoreAttempt();
+        sealBrowserDownload(bytes);
+    }
+    if (handed) handed(accepted);
     return true;
 }
 // Fixture definitions follow their dependency order.
 // clang-format off
 #include "save_contract.hpp"
+#include "scan_recovery.hpp"
 #include "operation_contract.hpp"
 #include "held_contract.hpp"
 #include "snapshot_contract.hpp"
@@ -2036,23 +2162,70 @@ bool boundary_download(const QByteArray& bytes, const QString&) {
 #include "cod_owner_contract.hpp"
 #include "public_save_contract.hpp"
 #include "untitled_recovery.hpp"
+#include "desktop_recovery.hpp"
+#include "shown_fit_recovery.hpp"
+#include "experiment_draft.hpp"
+#include "scan_history.hpp"
+#include "scan_projection.hpp"
 // clang-format on
 
 int main(int argc, char** argv) {
+    probeMainThread = true;
     qputenv("QT_QPA_PLATFORM", "offscreen");
-    if (!qEnvironmentVariableIsSet("EDI_ONLINE_SOURCES")) {
+    const QTemporaryDir examplesFolder;
+    const bool ownExamples = !qEnvironmentVariableIsSet("EDI_ONLINE_SOURCES");
+    if (ownExamples) {
         const auto absent =
             QUrl::fromLocalFile(QDir::tempPath() + "/edi-no-remote-source").toString().toUtf8();
-        qputenv("EDI_ONLINE_SOURCES", "cod=" + absent + ";easydiffraction=" + absent);
+        const auto examples = QUrl::fromLocalFile(examplesFolder.path() + "/").toString().toUtf8();
+        qputenv("EDI_ONLINE_SOURCES", "cod=" + absent + ";easydiffraction=" + examples);
     }
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
+    // A block-text worker can still call the write observers after its Session closes.
+    const auto drainWorkers = qScopeGuard([] { QThreadPool::globalInstance()->waitForDone(); });
+    if (argc == 3 && QString::fromLocal8Bit(argv[2]).startsWith("desktop-recovery/")) {
+        QCoreApplication::setOrganizationName(edi_app::settings_organisation());
+        QCoreApplication::setApplicationName(QStringLiteral("EasyDiffraction"));
+        try {
+            desktopRecovery(QString::fromLocal8Bit(argv[2]).section('/', 1), QString::fromLocal8Bit(argv[1]));
+            return 0;
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << '\n';
+            return 1;
+        }
+    }
     edi_app::use_fresh_settings();
     try {
         need(argc == 3, "Requires the independent project folder and the named observation group");
         QString source = argv[1], group = argv[2];
+        // A caller that names its own sources never reads this folder.
+        if (ownExamples &&
+            (group.contains("example") || group == "read-edits" || group == "desktop-save"))
+            publishExample(examplesFolder.path(), source);
         QJsonArray rows;
         if (group == "untitled-recovery")
             rows.append(untitledRecovery());
+        else if (group.startsWith("shown-fit-recovery/"))
+            rows.append(shownFitRecovery(source, group.endsWith("/browser")));
+        else if (group.startsWith("draft-recovery/"))
+            rows.append(draftRecovery(source, group.endsWith("/browser")));
+        else if (group.startsWith("draft-pending-recovery/"))
+            rows.append(draftRecovery(source, group.endsWith("/browser"), group.section('/', 1, 1)));
+        else if (group == "save-experiment-order")
+            rows.append(saveExperimentOrder(source));
+        else if (group == "late-browser-reply")
+            rows.append(lateBrowserReply(source));
+        else if (group.startsWith("standalone-scan-history/"))
+            rows.append(standaloneScanHistory(source));
+        else if (group.startsWith("scan-projection-refresh/"))
+            rows.append(heldScanEdit(source));
+        else if (group.startsWith("scan-live-iterate/"))
+            rows.append(liveIterateCells(source, group.endsWith("/followed")));
+        else if (group.startsWith("scan-projection-rank/"))
+            rows.append(foreignRankProjection(source, group.section('/', 1)));
+        else if (group.startsWith("scan-pending-history/"))
+            rows.append(pendingScanHistory(source, group.section('/', 1)));
         else if (group.startsWith("tutorial/"))
             rows.append(tutorialOwnership(source, group.split('/')));
         else if (group.startsWith("operation-files/"))
@@ -2069,6 +2242,8 @@ int main(int argc, char** argv) {
             rows.append(snapshotSave(source, group.split('/')));
         else if (group.startsWith("sealed-publication/"))
             rows.append(sealedPublication(source, group.split('/')));
+        else if (group == "sealed-series-copy")
+            rows.append(sealedSeriesCopy(source));
         else if (group.startsWith("sealed-linked/")) {
             auto spec = group.split('/');
             spec.append("scan");
@@ -2100,8 +2275,14 @@ int main(int argc, char** argv) {
         else if (group.startsWith("save-conflict/") || group.startsWith("save-alias-") ||
                  group.startsWith("save-replaced-"))
             rows.append(saveConflict(source, group.split('/')));
+        else if (group.startsWith("late-save-name/"))
+            rows.append(lateSaveName(source, group.split('/')));
         else if (group.startsWith("late-folder/"))
             rows.append(lateFolder(source, group.split('/')));
+        else if (group.startsWith("recover-scan-template/"))
+            rows.append(recoverScanTemplate(source, group.section('/', 1, 1)));
+        else if (group == "recover-fit-scope")
+            rows.append(recoverFitScopeTwice(source));
         else if (group.startsWith("dataset-save/"))
             rows.append(datasetSave(source, group.split('/')));
         else if (group == "exact-fields")

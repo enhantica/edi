@@ -92,7 +92,7 @@ Column {
                 fontIcon: "ed:fit-skipped-or-superseded"
                 background: Item {}
                 ToolTip.text: qsTr("Remove this scattering length")
-                onClicked: group.lengths.remove(row.index)
+                onClicked: Session.reportRefusal(group.lengths.remove(row.index))
             }
         }
     }
@@ -102,6 +102,6 @@ Column {
         wide: true  // the row to itself, as the original's append actions fill theirs
         fontIcon: "ed:add-an-item"
         text: qsTr("Append a scattering length")
-        onClicked: group.lengths.append()
+        onClicked: Session.reportRefusal(group.lengths.append())
     }
 }

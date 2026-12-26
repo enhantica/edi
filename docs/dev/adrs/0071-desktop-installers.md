@@ -144,8 +144,8 @@ lifecycle tests then consume these local files without network access. Missing l
 
 Write a native bundle inventory after deployment, with regular-file bytes, assistant-runtime bytes,
 Qt modules and the largest files. Count link aliases once. Reject deployed native WebEngine, Charts,
-Multimedia and test-library families, which this application does not use. Keep Qt Widgets: the native
-mathematical text renderer depends on it. Keep the complete verified assistant runtime unchanged;
+Multimedia, Widgets and test-library families, which this application does not use: the native
+mathematical text renderer is built without Qt Widgets (ADR-0057). Keep the complete verified assistant runtime unchanged;
 its size is measured separately so it cannot be mistaken for unnecessary Qt deployment.
 
 After the offline application check passes, qualify the online ZIP using its real component repository

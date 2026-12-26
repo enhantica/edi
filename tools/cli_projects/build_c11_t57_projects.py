@@ -35,6 +35,9 @@ import sys
 from pathlib import Path
 
 import edi
+
+# Its neighbour, also when the file is loaded by path rather than run.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from catalogue_common import sample_lorentzian
 
 ROOT = Path(__file__).resolve().parents[2]

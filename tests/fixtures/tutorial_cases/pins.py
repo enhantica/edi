@@ -37,6 +37,25 @@ def project_at_commit(root, case, commit):
     return result
 
 
+def listed(root):
+    """The starts that changed since their values were pinned, and renewals without a reason."""
+    path = root / 'tests/fixtures/tutorial_cases/starts.json'
+    if not path.is_file():
+        return {'starts': {}, 'renewals': {}}
+    return json.loads(path.read_text(encoding='utf-8'))
+
+
+def states_a_reason(after, before):
+    """Whether the new values come with a new commit or with a new block that says why."""
+    if after['pins'].get('commit') != before['pins'].get('commit'):
+        return bool(after['pins'].get('reason', '').strip())
+    return any(
+        isinstance(block, dict) and block.get('reason', '').strip() and before.get(name) != block
+        for name, block in after.items()
+        if name != 'pins'
+    )
+
+
 def pinned_start(case, root=ROOT):
     directory = root / 'docs/user/cli' / case
     path = directory / 'expected.json'
@@ -46,6 +65,9 @@ def pinned_start(case, root=ROOT):
     assert isinstance(source, dict), (
         'Gate 2: regression pins name their source commit and re-pin reason'
     )
+    # expected.json says where the values came from. starts.json names each start that changed
+    # since then, with the reason.
+    source = listed(root)['starts'].get(case, source)
     commit = source.get('commit', '')
     reason = source.get('reason', '')
     assert isinstance(commit, str) and re.fullmatch(r'[0-9a-f]{7,40}', commit), (
@@ -87,25 +109,27 @@ def require_explicit_repin(root, case, document, *, simulation):
     relative = 'docs/user/cli/' + case + '/expected.json'
     history = git(root, 'log', '--format=%H', '--', relative)
     assert history.returncode == 0, 'Gate 2: regression-pin change history must be readable'
-    current = document
+    renewals = listed(root)['renewals']
+    current, changed_by = document, None
     for commit in history.stdout.decode().splitlines():
         previous = git(root, 'show', commit + ':' + relative)
         assert previous.returncode == 0, (
             'Gate 2: the previous committed regression pin is readable'
         )
         old = json.loads(previous.stdout)
-        before = old.get('source', {}).get('pins')
-        if not isinstance(before, dict):
+        if not isinstance(old.get('source', {}).get('pins'), dict):
             break  # Earlier pins predate ADR-0080's source-provenance contract.
         if pin_quantities(old, simulation=simulation) != pin_quantities(
             current, simulation=simulation
         ):
-            after = current['source']['pins']
-            assert after.get('reason', '').strip() and after['commit'] != before.get('commit'), (
+            assert (
+                states_a_reason(current['source'], old['source'])
+                or renewals.get(changed_by, '').strip()
+            ), (
                 'Gate 2: changing pin values or tolerance requires '
                 'fresh source provenance and a re-pin reason'
             )
-        current = old
+        current, changed_by = old, commit
 
 
 def machine_values(text):

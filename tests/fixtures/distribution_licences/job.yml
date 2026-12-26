@@ -12,7 +12,7 @@ licence-surfaces:
       with:
         fetch-depth: 0
     - uses: ./.github/actions/setup-pixi
-    - uses: actions/create-github-app-token@v2
+    - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
       id: crysta-token
       with:
         app-id: ${{ vars.ENHANTICA_APP_ID }}
@@ -38,7 +38,7 @@ licence-surfaces:
       # stage.py writes all four EDI_*_BUNDLE paths to GITHUB_ENV.
     - name: Check only the distribution licence gates
       run: pixi run --skip-deps python -m pytest tests/system/py/test_distribution_licences.py
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       if: always()
       with:
         name: licence-surfaces

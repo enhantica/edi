@@ -21,6 +21,10 @@ a long experiment.
 1. **The file list is the only per-file state kept.** Listing the scan reads the directory, never
    the files (`edi::scan_datasets`, crysta's own listing). A file is read when it is shown or
    fitted. 1,000,000 names are tens of megabytes.
+   A sequential or independent fit asks what a file holds just before it reads it, opening it once for that. A file
+   of another format is left out with its reason, as in a scan read on demand and a series of joint fits (ADR-0088).
+   Before the first fit only a file whose extension names another format is opened, and such a file refuses the
+   fit (2026-12-24). Loading a scan still checks every file before the project takes it (ADR-0130).
 2. **`results.csv` is the store of results** (with `results_experiments.csv` for several experiments, "Two results
    files" below). A run appends one row per file. The app reads the
    new row from the end of the file as each file completes, and the whole file only when a project
@@ -55,14 +59,17 @@ a long experiment.
 
 ## Amendment, 2026-10: skipped and refused files
 
-crysta writes no `results.csv` row for a file with no intensity above zero, records a file whose fit was refused
-after the solver ran as a failed row, and lists both, with each file's skipped negative points, in
-`analysis/scan-notes.csv`. edi reads that file by one rule wherever it reads it (the results index, the live index
+crysta writes no `results.csv` row for a file with no intensity above zero or one whose fit was refused before its
+first step, records a file whose fit was refused after the solver ran as a failed row, and lists them all, with
+each file's skipped negative points, in `analysis/scan-notes.csv`. edi reads that file by one rule wherever it reads it (the results index, the live index
 as rows arrive, and `edi fit`): the header, complete lines of four cells, `negative_points` a decimal integer of at
 most 12 digits, `skipped_dataset` `True` or `False`, each scan file named once. A file that breaks the rule is an
 explicit refusal of the index, not a silently different state. A dataset is **processed** when it has a row or is
 skipped; Start, Continue, Reset, the live count and the scan summary count processed datasets, so a scan whose
 remaining files are all skipped is complete.
+
+`edi fit` ends with status 1 when a scan fitted none of its files, and says the first cause; a file whose fit did not
+converge counts as fitted, and one refused after it began does not.
 
 A skipped file sends no event of its own, so the live index reads the notes appended before each new row, and the
 app indexes the files on disk again when the run returns, before the running bar closes: files skipped after the
@@ -76,6 +83,30 @@ and a single fit after it is recorded as the last run. `results.csv`, `results-p
 every reader before it opens one): a directory there is refused, never read as no results or as an empty file,
 and a fresh run or Reset that sets the result files aside refuses it too.
 
+### Which values a dataset shows
+
+A dataset's view is built from its row in `results.csv` when it has one, else from the template:
+
+| State of the dataset | Value | Start | s.u. | Undetermined mark |
+| --- | --- | --- | --- | --- |
+| Results row | the row's | the row's | the row's | of a free parameter: a NaN, zero or missing s.u. |
+| No row, or a row that was refused | the template's | none | the template's, unless unknown | never |
+| Pending edit of a value, over any state | the edit's | none | none | never |
+| Value of a running joint fit, over any state | the iterate's | none | none | never |
+
+A single fit of a dataset puts its values, uncertainties and starts in the template, and may leave an older row of that
+dataset. Right after the fit the dataset shows them. A view built again, after another dataset was selected, an Undo or
+Redo of the fit, or a reopening, follows the table, so it shows the older row, or the template's values without a mark.
+The run record names the file of the single fit, for its outcome in the list and for a save; the view does not ask it.
+The report and the pattern export build a dataset's view by the same
+table, so neither marks a template's value of a scan without results. A report whose datasets or results cannot be read
+shows the template's values under the same rule.
+
+The list of what a fit varied, and the names its rank left undetermined, belong to that fit (ADR-0152). A view built from
+a row or for a dataset without one takes neither, so no other dataset, pending edit or fixed input is marked by them.
+
+An edit of a shown value and a view built again go by the same list of pending starts, so both leave the value alone,
+without an s.u., Start or mark. A shared value's start does so for every parameter that shares it.
 
 ## Amendment, 2026-11: bounded GUI sizing and pattern styles
 
@@ -98,8 +129,9 @@ delegate sampling is retained; replacing that sizing machinery throughout the ap
 ## Folder loading and template-first workflow
 
 The measured-data Load menu accepts a whole local folder. It lists supported data filenames on a worker,
-then uses the existing linked `loadDatasets` route: one scan declaration and only the first file loaded as the
-template. It copies and hashes no data files. Several selected files continue to use the same route.
+then asks how the files become experiments, as for several selected files (ADR-0017 §4), and uses the existing
+`loadDatasets` route: for a scan, one scan declaration and only the first file loaded as the template. Linked, it
+copies and hashes no data files. Several selected files continue to use the same route.
 
 A loaded scan stays in Single mode for the template fit until the user chooses Sequential or Independent.
 Option-list replacement publishes a revision, and every type selector observes it when locating its stored token;
@@ -173,7 +205,7 @@ writes `results.csv` as before, with derived values after the condition columns,
 (the results index, the live index, Reset, Undo, Continue, `edi fit`, the report) reads both by the same rule: both
 headers crysta's, every `results.csv` point having all its experiment rows, a last line without its line break left
 out while a run writes. A live point event carries both files' row offsets, so each new row is read from the end of
-its file. Reset and Undo set both files aside together.
+its file. Reset fits sets both files aside together and has no Undo (ADR-0149).
 
 The scale gate extends to a series: a seeded series of 100 points × 5 patterns (the five WISH banks of the NCAF
 example), run on the producer path the app uses, with peak memory after point 100 within 10 % of the peak after point
@@ -188,6 +220,15 @@ for the fit, its `point` cell `fit`, and one `results_experiments.csv` row per e
 experiment's own `.edi` file. The record is never read back: the fitted values are the model in the `.edi` files. The
 scan readers treat such a record as no results, and a scan fit removes it before it starts. A dry run, from `edi fit`
 or Python, writes the record into its scratch folder, as it writes a scan's results.
+
+A save that adopts the values it wrote (ADR-0052) writes the record again from them, as it writes the `_fit_result`
+record, while the project still holds the fit whose record it is; an undone fit ends that. The files, the record and a
+reopened project then agree, and `edi fit` writes the same tables as `crysta fit`, which writes them after its save.
+
+The files are always the last fit the project took (2026-12-20): a fit that is stopped, refused or made out of date by an
+edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped. The fit
+commands save the project first and write the record after it, so a save that is refused changes no file. The rows of a
+scan are its resume point and are kept as each dataset ends, whatever happens to the save after them.
 
 ## Amendment, 2026-12: a scan is one experiment (ADR-0134)
 

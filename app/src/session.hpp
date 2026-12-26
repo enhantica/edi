@@ -30,6 +30,7 @@
 #include "collection_examples.hpp"
 #include "label_registry.hpp"
 #include "project_view_model.hpp"
+#include "recovery_copy.hpp"
 #include "row_table_model.hpp"
 #include "untitled_operation.hpp"
 // The assistant, in a build that carries it (EDI_APP_ASSISTANT, ADR-0023 §6); its reset inputs type is named here
@@ -47,6 +48,9 @@ struct SessionResetInputs;  // never made in a build without the assistant
 
 class QQmlEngine;
 class QJSEngine;
+namespace edi {
+struct ProjectFiles;
+}
 #include "web_storage.hpp"
 
 namespace edi_app {
@@ -62,9 +66,15 @@ struct ProjectProgram {
     Q_PROPERTY(QString program MEMBER program CONSTANT)
     Q_PROPERTY(QString hint MEMBER hint CONSTANT)
     Q_PROPERTY(QString nameFilter MEMBER nameFilter CONSTANT)
+    Q_PROPERTY(QString webAccept MEMBER webAccept CONSTANT)
+    Q_PROPERTY(bool webSeveral MEMBER webSeveral CONSTANT)
 
    public:
     QString key, program, hint, nameFilter;
+    // The browser's chooser: the suffixes it offers (empty: any file) and whether it takes several files, a project's
+    // data files with it.
+    QString webAccept = {};
+    bool webSeveral = false;
     bool operator==(const ProjectProgram&) const = default;
 };
 
@@ -155,6 +165,9 @@ class Session : public QObject {
     Q_PROPERTY(bool hasProject READ hasProject NOTIFY hasProjectChanged)
     /// An example from an online collection is being fetched; its project opens, or loadFailed fires, when this clears.
     Q_PROPERTY(bool openingExample READ openingExample NOTIFY openingExampleChanged)
+    /// A project is being opened: an example fetched, or a browser open waiting for its file. Saving every dataset's
+    /// pattern waits for it (edi ADR-0145).
+    Q_PROPERTY(bool opening READ opening NOTIFY openingChanged)
     /// Bytes transferred for the current example request; a negative total means unknown.
     Q_PROPERTY(qint64 exampleDownloadReceived READ exampleDownloadReceived NOTIFY exampleDownloadReceivedChanged)
     Q_PROPERTY(qint64 exampleDownloadTotal READ exampleDownloadTotal NOTIFY exampleDownloadTotalChanged)
@@ -188,6 +201,9 @@ class Session : public QObject {
     // An untitled project (the owner, 2026-11-19): the one the Project page holds in memory before the user names it.
     // Structure and Experiment work on it at once; its first Save opens Create project, which names and saves it.
     Q_PROPERTY(bool untitled READ untitled NOTIFY untitledChanged)
+    // The recovery copies of untitled projects a stop left on the desktop, newest first: each {id, written}, its lock
+    // held by this app until it is opened, discarded or kept for later (edi ADR-0052, "The recovery copy").
+    Q_PROPERTY(QList<edi_app::RecoveryOffer> recoveryOffers READ recoveryOffers NOTIFY recoveryOffersChanged)
     // The open untitled operation's id (ADR-0100), 0 when none is open.
     Q_PROPERTY(quint64 untitledOperationId READ untitledOperationId NOTIFY untitledOperationChanged)
     // The selected figure palette (Preferences): a project created or opened takes its first colour positions in it
@@ -209,6 +225,9 @@ class Session : public QObject {
     ProjectViewModel* project() const { return project_; }
     bool hasProject() const { return project_ != nullptr; }
     bool openingExample() const { return opening_example_; }
+    bool opening() const { return opening_example_ || web_opens_ > 0; }
+    /// The session the app runs, for code with no path to it; none before it is made or after it is gone.
+    static Session* current() { return current_; }
     qint64 exampleDownloadReceived() const { return example_download_received_; }
     qint64 exampleDownloadTotal() const { return example_download_total_; }
     QString examplesNotice() const;
@@ -251,7 +270,8 @@ class Session : public QObject {
                               const QString& action = QString());
     Q_INVOKABLE bool acceptUntitled(quint64 id, const QString& name, const QString& description,
                                     const QString& location = QString(), const QString& title = QString(),
-                                    const QString& authors = QString(), bool replace = false);
+                                    const QString& authors = QString(), bool replace = false,
+                                    const QString& webFolder = QString());
     Q_INVOKABLE void rejectUntitled(quint64 id);
     // The Replace confirmation for operation `id`: records which folder at `location` the user agreed to replace (its
     // identity, and its project.edi's). False, with nothing recorded, when that cannot be read.
@@ -293,7 +313,8 @@ class Session : public QObject {
                                    const QString& authors = QString(), bool reportLibraries = false, const QString& assistantIntent = QString(),
                                    bool replace = false);
     // `untitledId`: the untitled operation the Create dialog answered; 0 for a Create that came without one.
-    Q_INVOKABLE edi_app::ProjectCreationResult createProjectWithOutcome(const QString&,const QString&,const QString&,const QString&,const QString&,const QString&,bool,const QString&,bool replace = false,quint64 untitledId = 0);
+    // `webFolder`: the key of the folder the dialog picked in the browser (pickWebFolder).
+    Q_INVOKABLE edi_app::ProjectCreationResult createProjectWithOutcome(const QString&,const QString&,const QString&,const QString&,const QString&,const QString&,bool,const QString&,bool replace = false,quint64 untitledId = 0,const QString& webFolder = QString());
     Q_INVOKABLE bool creationOutcomeCurrent(const edi_app::ProjectCreationResult&) const;
     Q_INVOKABLE void closeProject();
     // A tutorial's project (edi ADR-0064): the open project, unsaved changes and all, is set aside rather than closed
@@ -315,13 +336,21 @@ class Session : public QObject {
     QString projectSetAsideName() const;
     // The open project's calculation refusals into the message list, after each recalculation (§14).
     void syncCalculationMessages();
+    void syncFitMessages();
+    void syncTextMessages();
     // Save the open project to its directory, or into `directory` (a `file:` URL), which then is its
     // directory. False, with `lastError` the core's message, when the write is refused; `save` refuses
     // when the project must be saved as.
     Q_INVOKABLE bool save();
+    // Whether the user's last save has neither ended nor been refused: it waits for a change to be calculated, for the
+    // answer about its data or for the plan made again. It ends with `deferredSaveSettled`.
+    Q_INVOKABLE bool saveGoesOn() const { return save_open_; }
     /// The answer to saveDataChoiceNeeded `request`: "copy", "linked" or "cancel". The save that asked runs again with
     /// it, unless another question was asked since or the project was replaced: then nothing is saved.
     Q_INVOKABLE void answerSaveData(int request, const QString& choice);
+    /// The answer to saveOverwriteNeeded `request`: the save goes on over the files it named, or ends with nothing
+    /// written. A question of a project replaced since has no answer.
+    Q_INVOKABLE void answerSaveOverwrite(int request, bool overwrite);
     /// Save as's Measured data row (edi ADR-0088 point 5): the next save copies linked data into the project ("copy") or
     /// keeps it linked ("linked"), answering its question in advance; anything else clears it. Used by that save only.
     Q_INVOKABLE void setNextSaveData(const QString& choice);
@@ -329,14 +358,25 @@ class Session : public QObject {
     Q_INVOKABLE bool exportFullProf(const QUrl& parentDirectory, bool fixed);
     /// The core's project importers (edi ADR-0098), in the Load project menu's order; `hint` is the first suffix.
     Q_INVOKABLE QList<edi_app::ProjectProgram> projectImporters() const;
+    // The answer to a browser chooser that copied a project into `root` in memory: opens it there, or frees `root`.
+    // Public for the app's tests, which answer it without a browser.
+    WebStorage::Answer webOpenAnswer(const QString& root, bool fromFile = true, bool recovery = false,
+                                     const QJSValue& tutorialOwnsChooser = {});
+    /// The browser was asked (WebFiles.openFiles) for `program`'s project to import over the project open now.
+    Q_INVOKABLE void expectImport(int request, const QString& program);
+    /// The files of `request`, the data files a project names among them. Another project opened since, or a newer open,
+    /// takes the request's place; edits made since refuse it. The copies go once the project is read or refused.
+    Q_INVOKABLE void importUploaded(int request, const QList<QUrl>& files);
     /// The core's project exporters, in the Save project as menu's order; no `nameFilter`.
     Q_INVOKABLE QList<edi_app::ProjectProgram> projectExporters() const;
     /// Export a copy for `program` as `<project>-<key>` under the selected parent directory; the project stays open.
     Q_INVOKABLE bool exportProjectCopy(const QString& program, const QUrl& parentDirectory);
+    // saveProjectAs into a folder.
     Q_INVOKABLE bool saveAs(const QUrl& directory);
     // Save as (edi ADR-0052): into the folder or the .zip `target` (a `file:` URL), as `zip` says. A project saved as a
     // .zip keeps the archive as its location and every later Save rewrites it. With `copy` the project is written
-    // there as it stands and stays where it is: a copy. False, with `lastError` saying why, when it cannot be written.
+    // there as it stands and stays where it is: a copy. `target` is a name
+    // nothing has yet (ADR-0052). False, with `lastError` saying why, when it cannot be written.
     Q_INVOKABLE bool saveProjectAs(const QUrl& target, bool zip, bool copy);
     // A project opened from or saved as a .zip keeps its reports inside it: after Save report wrote them into the folder
     // the project works in, the archive is rewritten from that folder (the owner, 2026-10-27). Nothing to do for a
@@ -360,6 +400,12 @@ class Session : public QObject {
     // Asks for a project "folder" or "zip" and opens it: from the disk where the browser can write it back, else as a
     // copy kept in the browser.
     Q_INVOKABLE void openWebProject(const QString& kind, const QJSValue& tutorialOwnsChooser = {});
+    // The same Open with unsaved changes: the browser allows its picker only on the click, so the project is picked
+    // first and `picked` gets a number for it. It opens with openPickedWebProject once the changes are saved or let
+    // go, or goes with dropPickedWebProject.
+    Q_INVOKABLE void pickWebProject(const QString& kind, const QJSValue& picked);
+    Q_INVOKABLE void openPickedWebProject(int pick);
+    Q_INVOKABLE void dropPickedWebProject(int pick);
     // The browser chooses a name and a memory copy, not a local canonical path. Both values are empty after a
     // different project opens or the chooser cannot identify the accepted copy.
     Q_INVOKABLE QString openedWebProjectName() const;
@@ -369,12 +415,24 @@ class Session : public QObject {
     // Save as onto the disk, where the browser can write it: a "folder" or a "zip" the user picks becomes the
     // project's place, or with `copy` only receives a copy.
     Q_INVOKABLE void saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave = {});
+    // The Create dialog's Location in a browser that can write the disk (ADR-0052): the user picks the folder in which
+    // the project folder is made, and `answered` gets its key and name, both empty when none was picked.
+    Q_INVOKABLE void pickWebFolder(const QJSValue& answered);
     // Save as where the browser cannot write the disk: a copy of the project, as saved, handed to the browser as a
     // .zip; the project and the browser's storage are left as they are.
     Q_INVOKABLE void downloadWebProject(const QJSValue& tutorialOwnsSave = {}, const QString& tutorialDownloadName = {},
                                         bool h5 = false);
     // The unsaved state kept for the open project is no longer wanted (its changes were discarded).
     Q_INVOKABLE void discardKeptChanges();
+    QList<RecoveryOffer> recoveryOffers() const;
+    // Opens the offered recovery copy `id` as an untitled, modified project with an empty history; the copy is then
+    // that project's own. A copy that does not load stays offered, and the error names its folder.
+    Q_INVOKABLE bool openRecovery(const QString& id);
+    // Deletes the offered recovery copy `id`.
+    // False, with lastError saying so, when the copy could not be marked deleted: a later start may offer it again.
+    Q_INVOKABLE bool discardRecovery(const QString& id);
+    // Lets go of the offered recovery copy `id`: it stays, and the next start offers it again.
+    Q_INVOKABLE void keepRecoveryForLater(const QString& id);
     /// Whether a saved project directory is present on disk.
     Q_INVOKABLE bool projectDirectoryExists(const QString& path) const;
     /// Turn a native directory path into the file URL accepted by openProject.
@@ -437,6 +495,7 @@ class Session : public QObject {
     void localProjectSaved(const QString& path);
     void hasProjectChanged();
     void openingExampleChanged();
+    void openingChanged();
     // One change signal per property (app-lint); the progress signal follows either.
     void exampleDownloadReceivedChanged();
     void exampleDownloadTotalChanged();
@@ -456,12 +515,19 @@ class Session : public QObject {
     void projectLocationChanged();
     void needsSaveAsChanged();
     void untitledChanged();
+    void recoveryOffersChanged();
     void untitledOperationChanged();
     // An untitled operation ended (ADR-0100): `state` is "saved", "refused", "rejected" or "superseded".
     void untitledSettled(quint64 id, const QString& state);
+    // A save that went on after its call ended, once: `saved` says it wrote the project, or in the browser that the
+    // write began, which webSaveFinished ends. When it did not, `lastError` says why, or is empty after a Cancel.
+    void deferredSaveSettled(bool saved);
     // A save asks first (edi ADR-0069): it writes `bytes` in `files`, `large` says it passes 100 MB and `linked` that a
     // scan reads files outside the project. answerSaveData(`request`, ...) continues it.
     void saveDataChoiceNeeded(int request, qint64 bytes, int files, bool large, bool linked);
+    // A save stops before it writes over what another program changed (edi ADR-0137): `text` names the files.
+    // answerSaveOverwrite(`request`, ...) continues it.
+    void saveOverwriteNeeded(int request, const QString& text);
     void colourSchemeChanged();
     void lastErrorChanged();
     void refused(const QString& message);
@@ -478,7 +544,7 @@ class Session : public QObject {
     // Save found that the browser keeps nothing for the app (a private window may not): nothing was saved.
     void webStorageUnavailable();
     // A write to the project's place, or a download, failed: why.
-    void webSaveFailed(const QString& message);
+    void webSaveFailed(const QString& message, const QString& details = {});
     // A Save or a moving Save as in the web app finished: `saved` once its place holds the project. A replacement
     // or a quit waiting on the Save goes on only then.
     void webSaveFinished(bool saved);
@@ -492,8 +558,14 @@ class Session : public QObject {
               const std::function<bool(const QString&)>& beforeAdoption = {});
     // Opens `source` (a read-only folder) from a writable copy at `target`: the project and its results are copied, and
     // a scan's data files linked, not duplicated.
-    bool openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen = {});
+    bool openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen = {},
+                  const std::shared_ptr<RecoveryEntry>& recovery = {});
+    // Loads `source`, copies its folder to `target` and gives the project that works there, with the load's warnings
+    // and the file of each; a `recovery` copy comes back modified and with no history. Throws what stops it.
+    QPointer<ProjectViewModel> loadCopy(const QString& source,const QString& target,bool recovery,QStringList& warnings,QStringList& sources);
     bool replaceProject(ProjectViewModel* project, const QStringList& warnings, const QString& example, bool nativePrepared=false, bool* committed=nullptr, quint64* committedReplacement=nullptr, bool ordinaryEmptyCreate=false, const QString& openedFrom={}, const std::shared_ptr<SessionResetInputs>& resetInputs={}, const QStringList& warningSources={});
+    // Gives the open project its readers of linked data and listens to its messages; nothing without a project.
+    void connectOpenProject();
     void setLastError(const QString& error);
     void setOpenedArchive(const QString& name);
     // edi ADR-0069: a save is an operation. Each public save route makes one at its start: it belongs to the project and
@@ -510,11 +582,13 @@ class Session : public QObject {
         std::shared_ptr<const edi::Project> snapshot;
         quint64 revision = 0;
         QString inputs;
+        QJsonObject frames;  // the scan frames as the save started, by place (linkedInputsKey)
         bool wholeTree = false;
         // The receipt covers every carried file (every save is staged whole).
         bool treeReceipt = true;
         bool stores = false;  // its writer stores what links to files reach (beginSave)
         std::function<bool()> replan;  // the save started again, planned from the project as it is now
+        bool begun = true;  // false while it only waits for a change to be calculated: its replan is then its start
         quint64 untitled = 0;          // the untitled operation this save writes for, if any (ADR-0100)
         // The project held from the plan until every copy of the operation that can still write is gone. A question
         // or a browser picker waiting on the user drops it; the answer takes it again and the save checks its plan.
@@ -525,7 +599,6 @@ class Session : public QObject {
     std::shared_ptr<ProjectViewModel::OperationHold> holdProject();
     // After a Save as: the project is no longer an example's, an archive's or a read-only tree's temporary copy.
     void leaveTemporaryOrigin();
-    bool saveCopy(const SaveOperation& operation, const QString& target, bool zip);
     // `replace`: Create over a project folder the user chose to replace; it is swapped for the new one only once that
     // is staged whole (publishStaged), so a refused save leaves it as it was.
     bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true,bool replace = false);
@@ -533,8 +606,19 @@ class Session : public QObject {
     const AssistantWorkReportOptions work_report_options_;
     void initializeSession();
     struct ProjectCreationOutcome;
-    bool createProjectImpl(const QString&,const QString&,const QString&,const QString&,const QString&,const QString&,bool,const QString&,ProjectCreationOutcome*,bool replace = false,quint64 untitledId = 0);
+    bool createProjectImpl(const QString&,const QString&,const QString&,const QString&,const QString&,const QString&,bool,const QString&,ProjectCreationOutcome*,bool replace = false,quint64 untitledId = 0,const QString& webFolder = QString());
+    // The new empty project of a Create; null, with the reason in `lastError` and `outcome`, when it cannot be made.
+    ProjectViewModel* buildEmptyProject(const QString& name, const QString& description, const QString& suRule,
+                                        const QString& title, const QString& authors, bool reportLibraries,
+                                        ProjectCreationOutcome* outcome);
+    // Saves the project just created at `location`, with `replace` in place of the project folder there.
+    bool saveCreatedAt(const QString& location, bool replace, const std::function<bool()>& current);
+    // A Create while the open project is untitled: names and saves that project.
+    bool nameUntitledByCreate(const QString& name, const QString& description, const QString& location,
+                              const QString& title, const QString& authors, ProjectCreationOutcome* outcome, bool replace,
+                              quint64 untitledId, const QString& webFolder);
     friend class AssistantViewModel;
+    friend class TrialLockTests;
     quint64 assistantEpoch() const noexcept { return assistant_epoch_; }
     bool assistantOwner(quint64 epoch,ProjectViewModel* expected) const noexcept;
     bool emptyAssistantOwner(quint64 epoch) const noexcept;
@@ -586,6 +670,23 @@ class Session : public QObject {
     // The network a project's web-address links are downloaded through (ADR-0130), made on first use.
     QNetworkAccessManager* link_network_ = nullptr;
     bool opening_example_ = false;
+    int web_opens_ = 0;  // browser opens whose answer has not yet been taken or dropped
+    // The project picked for an Open that waits for the unsaved changes, and its copy's folder.
+    struct PickedWebProject {
+        int pick = 0;
+        QString root;
+        WebStorageAnswer answer;
+        quint64 request = 0;               // the Open it is, in the order of every Open
+        QPointer<ProjectViewModel> owner;  // the project it was picked over
+    };
+    std::optional<PickedWebProject> picked_web_;
+    int web_picks_ = 0;
+    // Whether a pick still stands: no Open or replacement came after it, and its project is still the open one.
+    bool pickStands(const PickedWebProject& picked) const;
+    void dropStaging(const QString& root);
+    // Held by a browser open's answer: counts it as opening until the answer has run or been dropped.
+    std::shared_ptr<void> webOpening();
+    static inline Session* current_ = nullptr;
     qint64 example_download_received_ = 0;
     qint64 example_download_total_ = -1;
     quint64 example_request_ = 0;
@@ -604,8 +705,15 @@ class Session : public QObject {
         SaveOperation operation;
         SaveContinuation again;
         quint64 untitled = 0;  // the untitled operation this save belongs to, if any (ADR-0100)
+        bool followed = false;  // the save saveGoesOn() is about
     };
     std::optional<SaveQuestion> save_question_;
+    // The question whether to save over another program's changes, and the files it was asked about.
+    struct OverwriteQuestion {
+        int request = 0;
+        std::shared_ptr<const edi::ProjectFiles> seen;
+    };
+    std::optional<OverwriteQuestion> overwrite_question_;
     // The untitled operation (ADR-0100): at most one, its ids counted per session.
     std::shared_ptr<UntitledOperation> current_untitled_;
     quint64 untitled_ids_ = 0;
@@ -661,19 +769,31 @@ class Session : public QObject {
     std::shared_ptr<std::function<bool()>> queued_replan_;
     // What a save may still wait for a report being written (edi ADR-0069), its retry included.
     std::chrono::milliseconds folder_wait_left_{0};
+    // The newest save that waits for a change to be calculated: a followed one (see `follow`), and any other.
+    quint64 save_waits_ = 0, other_save_waits_ = 0;
+    // Runs one step of a user's Save or Save as: what waits for that save hears its end, however many steps it takes.
+    bool follow(const std::function<bool()>& step);
+    void settleSave(bool saved);
+    bool following_ = false;       // such a step runs
+    bool save_continues_ = false;  // the step left the save to go on
+    bool save_open_ = false;
+    quint64 save_open_untitled_ = 0;  // the untitled operation that ends it, for a Save as that names the project
     bool replanning_ = false;
+    bool saveNow();
+    bool saveProjectAsNow(const QUrl& destination, bool zip, bool copy, bool notify, bool replace);
     bool saveWith(const SaveOperation& operation);
-    bool saveAsWith(const SaveOperation& operation, const QUrl& directory);
+    // Save into the folder the project already works in, the one save that replaces a folder's files.
+    bool saveOwnFolder(const SaveOperation& operation, const QUrl& directory);
     // ADR-0137: settles what a stopped save of `path` left (its earlier project comes back) before a save decides
     // whether the destination is fresh; false with the error set when it cannot.
     bool settleDestination(const QString& path);
+    // Tells everyone the project's place is `where`; false as soon as `current` no longer holds after a signal.
+    bool announcePlace(const QString& where, const std::function<bool()>& current);
     void noteLocalProjectSaved(const QString& path);
-    bool saveProjectAsWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy);
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.
     bool saveProjectAsFreshWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy, bool notify,
                                 const std::shared_ptr<UntitledOperation>& untitled = nullptr, bool replace = false);
-    void saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy, const QJSValue& tutorialOwnsSave);
     void downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
                                 const QString& tutorialDownloadName, bool h5);
     void noteWebProjectSaved(const QString& name, const QString& fingerprint, quint64 generation, const QJSValue& tutorialOwnsSave);
@@ -689,6 +809,10 @@ class Session : public QObject {
     struct PendingOpenSource;
     QStringList pending_open_sources_;
     quint64 path_generation_=0;
+    // Gives `add` every folder and file the project of `owner` works with.
+    static void addProjectFiles(ProjectViewModel* owner, const std::function<void(const QString&)>& add);
+    // Every path a pending open, the open project `target`, one set aside or one still ending works with.
+    QStringList pathsInUse(const QPointer<ProjectViewModel>& target, const QString& openedFrom) const;
     void releaseTemporaryRoots(const QStringList& candidates, const QString& openedFrom = {}) noexcept;
     // The open project is a temporary copy of a folder this user may not write: Save As is its way out.
     bool read_only_copy_ = false;
@@ -703,6 +827,12 @@ class Session : public QObject {
         QString name;
     };
     WebPlace web_place_;
+    // The place of a project folder `name` to be made in the picked folder `parentKey` by its first write.
+    static WebPlace newWebFolder(const QString& parentKey, const QString& name);
+    // Saves the project just created into a folder of its own in the picked one.
+    void saveNewWebProject(const QString& webFolder);
+    // Writes the project, or with `copy` a copy of it, to the place the user chose.
+    void saveWebProjectInto(const SaveOperation& operation, const WebPlace& place, bool copy, const QJSValue& tutorialOwnsSave);
     // The project a tutorial set aside, with everything the session knew of it, its browser copy and place included, so
     // it comes back exactly as it was (edi ADR-0064).
     struct SetAside {
@@ -714,17 +844,19 @@ class Session : public QObject {
         bool web_from_file = false;
         // Nothing was open when it was set aside: restoring it leaves no project open, which is its success.
         bool empty = false;
+        bool untitled = false;
+        std::shared_ptr<RecoveryEntry> recovery;
     };
     std::optional<SetAside> aside_;
     bool aside_next_ = false;  // the next replaceProject sets the open project aside
     // The open project's place is the browser's own storage until a Save as onto the disk.
     void setWebPlace(const WebPlace& place);
-    // The answer to a browser chooser that copied a project into `root` in memory: opens it there.
-    WebStorage::Answer webOpenAnswer(const QString& root, bool fromFile = true, bool recovery = false,
-                                     const QJSValue& tutorialOwnsChooser = {});
     // Opens the project folder or archive the browser copied into memory at `path`, from the place `place`.
     bool openWebCopy(const QString& path, const WebPlace& place,
                      const std::function<bool(const QString&)>& beforeAdoption);
+    // Saves to the place picked, once the save may begin; saveWebProjectInto then writes it. A `place` without a key is
+    // a file still to be picked, under the name it suggests.
+    void saveWebProjectTo(const WebPlace& place, bool copy, const QJSValue& tutorialOwnsSave);
     // Writes `folder` into `place`; `done` hears whether it was written.
     void writeWebPlace(const WebPlace& place, const QString& folder, const std::function<void(bool)>& done);
     // A browser Save, Save as or copy is being written to a place: another waits until it is, whatever project is open
@@ -742,6 +874,12 @@ class Session : public QObject {
     // it is left beside the zip in the user's folder (a crash would leave it there for good). A stage whose linked data
     // is declared relative to it stays where it is, since those declarations would name other files elsewhere.
     void moveZipStageToTemporary(Staged& staged);
+    // Whether linked data the stage declares would name another file once the stage is at `where`.
+    static bool linkedDataMoves(const Staged& staged, const QString& where);
+    // After a fresh save to `where`: the project takes what was written and works there, or for a .zip in its stage.
+    // False as soon as `current` no longer holds.
+    bool adoptFresh(ProjectViewModel* target, const Staged& staged, const QString& where, bool zip,
+                    const std::function<bool()>& current);
     // The stage checked again against the save's receipt right before it is published, by whichever writer publishes
     // it: false (with `lastError`, the stage removed) when a carried file or a link's target changed since.
     bool sealed(const SaveOperation& operation, const Staged& staged);
@@ -753,16 +891,27 @@ class Session : public QObject {
     // back if the stage cannot take its place.
     // With `approved` (an untitled operation's Replace, ADR-0100) the folder moved aside must be the one the user
     // confirmed, or it is moved back and nothing is replaced; only that folder is removed after.
-    bool publishStaged(const QString& stage, const QString& destination, bool replace,
+    // `source`: the folder whose permissions a new one takes (accessSource).
+    bool publishStaged(const QString& stage, const QString& destination, bool replace, const std::string& source,
                        const UntitledOperation::Destination* approved = nullptr);
     bool publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
-                              const UntitledOperation::Destination* approved);
+                              const std::string& source, const UntitledOperation::Destination* approved);
+    // The folder the project was opened from or last saved to, whose permissions a copy at a new name takes (ADR-0137);
+    // for a new `archive` also the archive it was opened from or saved to. Empty for a project that has none of its own.
+    std::string accessSource(bool archive) const;
     // What a Save writes (round, adopt, recalculate, write), done on a copy in `name` inside a new folder (the folder
     // itself for an empty name), once the project may be saved; the open project is left as it is.
+    // `archive`: the copy is written into a .zip or .h5, so it records its outside linked files' checksums first.
     bool stageCopy(const SaveOperation& operation, const char* purpose, const QString& name, Staged& staged,
-                   const QString& parent = {}, bool admitted = false);
+                   const QString& parent = {}, bool admitted = false, bool archive = false);
     // Writes the staged snapshot into the .zip `archive`, then the project takes it and works in its folder.
     bool publishArchive(const Staged& staged, const QString& archive);
+    // What a save to the project's own place would destroy: files another program changed there since the project was
+    // opened or last saved, and files its archive holds beside the project (edi ADR-0137). Empty when there is nothing.
+    // `seen` receives the place's files as they are now. Throws when they cannot be read.
+    QString foreignFiles(std::shared_ptr<const edi::ProjectFiles>* seen = nullptr) const;
+    // Stops a save that would: the user is asked, the assistant and the browser get the refusal. Whether it stopped.
+    bool askAboutForeignFiles();
     // The browser's place holds the staged snapshot: the project takes it and works in its folder, unless it was
     // edited since `revision` or a fit started. `Taken` when it did, `Refused` when it did not (the stage is the
     // caller's to remove), `Lost` when the session or its project went away while it took it (the stage is no longer
@@ -773,6 +922,16 @@ class Session : public QObject {
     // project was not edited while it was read.
     std::function<bool(const WebStorageAnswer&)> openRequest(const QString& root);
     quint64 open_request_ = 0;
+    // The import a browser upload is awaited for, and what it would replace.
+    struct AwaitedImport {
+        int request = 0;
+        QString program;
+        quint64 open = 0;
+        QPointer<ProjectViewModel> project;
+        quint64 revision = 0;
+    };
+    AwaitedImport awaited_import_;
+    bool openImport(const AwaitedImport& import, const QList<QUrl>& files);
     // The name a .zip of the project is offered under: the place's own name, or the project's.
     QString downloadName(bool h5) const;
     // Whether the project's place is the browser's own storage (not a folder or .zip on the disk).
@@ -782,6 +941,20 @@ class Session : public QObject {
     // Keeps the open project's unsaved state in the browser, a few seconds after its last edit.
     void keepChanges();
     QTimer* keep_timer_ = nullptr;
+    // The desktop's recovery copy of the open untitled project, written a few seconds after its last edit.
+    void keepRecoveryCopy();
+    // Deletes the open project's recovery copy (a naming save, Don't save, Discard).
+    void closeRecovery();
+    QTimer* recovery_timer_ = nullptr;
+    std::shared_ptr<RecoveryEntry> recovery_;
+    // A recovery copy being opened, and the model it opens as: the replacement that publishes that model takes it.
+    struct OpeningRecovery {
+        QPointer<ProjectViewModel> model;
+        std::shared_ptr<RecoveryEntry> entry;
+    } opening_recovery_;
+    std::vector<std::shared_ptr<RecoveryEntry>> recovery_offers_, recovery_closed_;
+    bool retireRecovery(std::shared_ptr<RecoveryEntry> entry);
+    bool recovery_discarded_ = false;  // Don't save: nothing more is written, and a quit deletes the copy
     bool untitled_ = false;
     // False when the session went away or the value changed again while it was announced.
     bool setUntitled(bool untitled);

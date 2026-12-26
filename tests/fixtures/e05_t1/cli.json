@@ -54518,6 +54518,4406 @@
       "edi_sha": "960efac7db06aad6c2d244afa868c1e464d4e549",
       "crysta_build_commit": "562af67805078d0aa02e2b00c65747af9a002a80",
       "classification": "CLI wiring regression pin, not an independent physics oracle"
+    },
+    {
+      "id": "pd-xray-cwl_sucrose-11bm",
+      "path": "docs/user/cli/pd-xray-cwl_sucrose-11bm/project",
+      "mode": "single",
+      "minimizer": "crysta (fast_descent)",
+      "inputs_sha256": {
+        "analysis/analysis.edi": "532dfa718a40bb9269debce3e7e59ea4e131b0d3d18f1a9cc7487c341cd9f924",
+        "experiments/bm11.edi": "fa34f3cb289e6ef9f97e1b1f15721843717570b2e976bf1f03d44363bbaab62f",
+        "project.edi": "396e2af52f0f32952cfebe0c4569796599e81d14efc58d6f1cc481fd339c1313",
+        "structures/sucrose.edi": "59f227c091136bf5a612e3c6645c82c7be59a758992dd4fa3a4e79b5451ccce5"
+      },
+      "record": {
+        "schema": "9",
+        "record": "fit",
+        "status": "done",
+        "mode": "single",
+        "converged": "true",
+        "n_points_loaded": "22053",
+        "n_points_fitted": "22053",
+        "n_free": "28",
+        "iterations": "5",
+        "reduced_chi_square": "1.871846652",
+        "rwp": "0.04764471172",
+        "stopping_rule": "chi_square_change",
+        "stopping_value": "6.145856718e-06",
+        "last_shift_su": "0.2796770551",
+        "descent": "fast_descent",
+        "fast_descent": "true",
+        "linear_snap": "false",
+        "guarded_linear_snap": "false",
+        "linear_snap_attempts": "0",
+        "linear_snap_rejections": "0",
+        "linear_snap_guard_residual_evaluations": "0",
+        "multistart_prune": "false",
+        "multistart_probes_started": "0",
+        "multistart_probes_pruned": "0",
+        "multistart_probe_iterations": "0",
+        "multistart_survivor": "none",
+        "unevaluable_trials": "0",
+        "terminal_unevaluable_trials": "0",
+        "nonfinite_trials": "0",
+        "terminal_nonfinite_trials": "0",
+        "bound_active_columns": "none",
+        "zero_jacobian_columns": "none",
+        "elapsed_ms": "4873.787",
+        "iter.1.rwp": "0.07318728603",
+        "iter.1.reduced_chi_square": "4.419128542",
+        "iter.1.unevaluable_trials": "0",
+        "iter.1.elapsed_ms": "1127.816",
+        "iter.2.rwp": "0.04797525658",
+        "iter.2.reduced_chi_square": "1.89808772",
+        "iter.2.unevaluable_trials": "0",
+        "iter.2.elapsed_ms": "1666.149",
+        "iter.3.rwp": "0.04764722753",
+        "iter.3.reduced_chi_square": "1.87186846",
+        "iter.3.unevaluable_trials": "0",
+        "iter.3.elapsed_ms": "2171.094",
+        "iter.4.rwp": "0.04764342692",
+        "iter.4.reduced_chi_square": "1.871657771",
+        "iter.4.unevaluable_trials": "0",
+        "iter.4.elapsed_ms": "2682.138",
+        "iter.5.rwp": "0.04764334331",
+        "iter.5.reduced_chi_square": "1.87173913",
+        "iter.5.unevaluable_trials": "0",
+        "iter.5.elapsed_ms": "3526.142",
+        "param.asym_fcj_sl.value": "0.001911145901",
+        "param.asym_fcj_sl.uncertainty": "6.04831835e-06",
+        "param.background[0].value": "603.8209722",
+        "param.background[0].uncertainty": "3.17207013",
+        "param.background[10].value": "278.3270785",
+        "param.background[10].uncertainty": "0.9908755997",
+        "param.background[11].value": "251.404677",
+        "param.background[11].uncertainty": "1.021052459",
+        "param.background[12].value": "252.1409796",
+        "param.background[12].uncertainty": "1.066355726",
+        "param.background[13].value": "259.4204691",
+        "param.background[13].uncertainty": "1.12374827",
+        "param.background[14].value": "270.8305053",
+        "param.background[14].uncertainty": "1.18494726",
+        "param.background[15].value": "291.9964228",
+        "param.background[15].uncertainty": "1.374893645",
+        "param.background[16].value": "300.164734",
+        "param.background[16].uncertainty": "1.44035985",
+        "param.background[17].value": "303.670693",
+        "param.background[17].uncertainty": "1.851413277",
+        "param.background[18].value": "285.5304944",
+        "param.background[18].uncertainty": "2.360906093",
+        "param.background[1].value": "375.2335696",
+        "param.background[1].uncertainty": "1.891445232",
+        "param.background[2].value": "351.3980819",
+        "param.background[2].uncertainty": "1.75196721",
+        "param.background[3].value": "352.7962175",
+        "param.background[3].uncertainty": "1.753519031",
+        "param.background[4].value": "469.2583892",
+        "param.background[4].uncertainty": "1.842476435",
+        "param.background[5].value": "512.4165186",
+        "param.background[5].uncertainty": "2.064676574",
+        "param.background[6].value": "396.795518",
+        "param.background[6].uncertainty": "1.402515115",
+        "param.background[7].value": "332.1923918",
+        "param.background[7].uncertainty": "1.069464534",
+        "param.background[8].value": "256.8017517",
+        "param.background[8].uncertainty": "1.044151987",
+        "param.background[9].value": "263.7046786",
+        "param.background[9].uncertainty": "1.06792393",
+        "param.broad_gauss_w.value": "9.692146374e-06",
+        "param.broad_gauss_w.uncertainty": "7.363855094e-08",
+        "param.broad_lorentz_x.value": "0.03050541788",
+        "param.broad_lorentz_x.uncertainty": "0.0001655444702",
+        "param.broad_lorentz_y.value": "0.001578002735",
+        "param.broad_lorentz_y.uncertainty": "1.262420476e-05",
+        "param.calib_twotheta_offset.value": "0.001290814888",
+        "param.calib_twotheta_offset.uncertainty": "7.713048507e-06",
+        "param.cell_angle_beta.value": "102.9832078",
+        "param.cell_angle_beta.uncertainty": "4.854679686e-05",
+        "param.cell_length_a.value": "10.81031096",
+        "param.cell_length_a.uncertainty": "9.745604219e-06",
+        "param.cell_length_b.value": "8.664479834",
+        "param.cell_length_b.uncertainty": "6.840954923e-06",
+        "param.cell_length_c.value": "7.715792279",
+        "param.cell_length_c.uncertainty": "6.424473498e-06",
+        "x-edi.correlations": "378"
+      },
+      "stderr": "",
+      "parameters": [
+        {
+          "value": 10.810310958397066,
+          "uncertainty": 9.745604218873664e-06,
+          "free": true
+        },
+        {
+          "value": 8.664479833575458,
+          "uncertainty": 6.840954922722923e-06,
+          "free": true
+        },
+        {
+          "value": 7.715792279114155,
+          "uncertainty": 6.424473498078852e-06,
+          "free": true
+        },
+        {
+          "value": 90.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 102.98320775094867,
+          "uncertainty": 4.854679686263168e-05,
+          "free": true
+        },
+        {
+          "value": 90.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.000644904,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": -6.98692e-05,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 9.692146374108299e-06,
+          "uncertainty": 7.363855093556017e-08,
+          "free": true
+        },
+        {
+          "value": 0.030505417877218218,
+          "uncertainty": 0.00016554447021410002,
+          "free": true
+        },
+        {
+          "value": 0.001578002734508795,
+          "uncertainty": 1.2624204761606945e-05,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0019111459008501388,
+          "uncertainty": 6.048318349557881e-06,
+          "free": true
+        },
+        {
+          "value": 0.0019111459008501388,
+          "uncertainty": 6.048318349557881e-06,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 152.827,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.413259,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0012908148879352797,
+          "uncertainty": 7.713048507325818e-06,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 0.01,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": false
+        },
+        {
+          "value": 1.0,
+          "uncertainty": 0.0,
+          "free": false
+        },
+        {
+          "value": 603.8209722347785,
+          "uncertainty": 3.172070130149155,
+          "free": true
+        },
+        {
+          "value": 375.2335695976248,
+          "uncertainty": 1.8914452316911714,
+          "free": true
+        },
+        {
+          "value": 351.3980818779898,
+          "uncertainty": 1.751967209962874,
+          "free": true
+        },
+        {
+          "value": 352.7962175071299,
+          "uncertainty": 1.7535190307008197,
+          "free": true
+        },
+        {
+          "value": 469.2583891606019,
+          "uncertainty": 1.8424764346673677,
+          "free": true
+        },
+        {
+          "value": 512.4165185502187,
+          "uncertainty": 2.064676573513728,
+          "free": true
+        },
+        {
+          "value": 396.79551798795995,
+          "uncertainty": 1.4025151148248927,
+          "free": true
+        },
+        {
+          "value": 332.19239177598837,
+          "uncertainty": 1.0694645340721807,
+          "free": true
+        },
+        {
+          "value": 256.8017517179274,
+          "uncertainty": 1.0441519867091162,
+          "free": true
+        },
+        {
+          "value": 263.7046786171753,
+          "uncertainty": 1.067923930317294,
+          "free": true
+        },
+        {
+          "value": 278.32707846411836,
+          "uncertainty": 0.9908755997254701,
+          "free": true
+        },
+        {
+          "value": 251.40467704154216,
+          "uncertainty": 1.021052458529713,
+          "free": true
+        },
+        {
+          "value": 252.1409795536952,
+          "uncertainty": 1.0663557263449703,
+          "free": true
+        },
+        {
+          "value": 259.4204690930245,
+          "uncertainty": 1.1237482703214148,
+          "free": true
+        },
+        {
+          "value": 270.8305053407641,
+          "uncertainty": 1.184947260480693,
+          "free": true
+        },
+        {
+          "value": 291.9964228440175,
+          "uncertainty": 1.374893645269502,
+          "free": true
+        },
+        {
+          "value": 300.164733993014,
+          "uncertainty": 1.440359849880897,
+          "free": true
+        },
+        {
+          "value": 303.6706930490541,
+          "uncertainty": 1.8514132768672902,
+          "free": true
+        },
+        {
+          "value": 285.5304944110324,
+          "uncertainty": 2.36090609275655,
+          "free": true
+        },
+        {
+          "value": 0.375633716613197,
+          "uncertainty": 0.0009884706187818788,
+          "free": true
+        },
+        {
+          "value": 0.07144107060360733,
+          "uncertainty": 0.0010024450516879354,
+          "free": true
+        },
+        {
+          "value": 0.25407100334370614,
+          "uncertainty": 0.002064945396763754,
+          "free": true
+        },
+        {
+          "value": 0.036029908531623404,
+          "uncertainty": 0.0018041266884342253,
+          "free": true
+        },
+        {
+          "value": 0.016148855513772677,
+          "uncertainty": 0.004345389622138329,
+          "free": true
+        },
+        {
+          "value": 0.009910612829629926,
+          "uncertainty": 0.003212307999197181,
+          "free": true
+        },
+        {
+          "value": 0.031352243183769266,
+          "uncertainty": 0.00591225328528557,
+          "free": true
+        },
+        {
+          "value": 0.16145343404419593,
+          "uncertainty": 0.0005584729606804457,
+          "free": true
+        },
+        {
+          "value": 0.02822312674721455,
+          "uncertainty": 0.0010835136272014112,
+          "free": true
+        },
+        {
+          "value": 0.0029696788983049984,
+          "uncertainty": 0.00039655494781503053,
+          "free": true
+        },
+        {
+          "value": 0.03635964382612257,
+          "uncertainty": 0.0010266072125411016,
+          "free": true
+        },
+        {
+          "value": 0.014933588792361051,
+          "uncertainty": 0.0010102436066113764,
+          "free": true
+        },
+        {
+          "value": 0.03702546451278803,
+          "uncertainty": 0.002576378186593791,
+          "free": true
+        },
+        {
+          "value": 0.007683889375118466,
+          "uncertainty": 0.002102576875577106,
+          "free": true
+        },
+        {
+          "value": 0.4681037967901231,
+          "uncertainty": 0.0017864005101295899,
+          "free": true
+        },
+        {
+          "value": 0.21268762519748435,
+          "uncertainty": 0.0009421142506525579,
+          "free": true
+        },
+        {
+          "value": 0.1741572805653318,
+          "uncertainty": 0.0010411004786787658,
+          "free": true
+        },
+        {
+          "value": 0.014739366390440845,
+          "uncertainty": 0.0006159274228177953,
+          "free": true
+        },
+        {
+          "value": 0.030942976699865534,
+          "uncertainty": 0.002846107538137768,
+          "free": true
+        },
+        {
+          "value": 0.12837751555194313,
+          "uncertainty": 0.0022102079998112087,
+          "free": true
+        },
+        {
+          "value": 0.004951191242947758,
+          "uncertainty": 0.0015484679885560846,
+          "free": true
+        },
+        {
+          "value": 0.040197764092720994,
+          "uncertainty": 0.0028654440798730144,
+          "free": true
+        },
+        {
+          "value": 0.13736183081264594,
+          "uncertainty": 0.0011617624818769557,
+          "free": true
+        },
+        {
+          "value": 0.17140108389036482,
+          "uncertainty": 0.0012349041270118763,
+          "free": true
+        },
+        {
+          "value": 0.19613858898837766,
+          "uncertainty": 0.0016886304898990126,
+          "free": true
+        },
+        {
+          "value": 0.11943804253609844,
+          "uncertainty": 0.0016893172735354383,
+          "free": true
+        },
+        {
+          "value": 0.1304886382843066,
+          "uncertainty": 0.0035755772029645726,
+          "free": true
+        },
+        {
+          "value": 0.011998633249588707,
+          "uncertainty": 0.004267284015741781,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.19944608312232778,
+          "uncertainty": 0.0021388058335120707,
+          "free": true
+        },
+        {
+          "value": 0.1094709174458338,
+          "uncertainty": 0.001143901387170597,
+          "free": true
+        },
+        {
+          "value": 0.12372297442706641,
+          "uncertainty": 0.0013527346553980776,
+          "free": true
+        },
+        {
+          "value": 0.08177009766756188,
+          "uncertainty": 0.001270928689500528,
+          "free": true
+        },
+        {
+          "value": 0.012608564059703514,
+          "uncertainty": 0.0033636153860990754,
+          "free": true
+        },
+        {
+          "value": 0.030191528146371174,
+          "uncertainty": 0.0020409639729715295,
+          "free": true
+        },
+        {
+          "value": 0.02576634781128817,
+          "uncertainty": 0.012142798589605697,
+          "free": true
+        },
+        {
+          "value": 0.14736983590300648,
+          "uncertainty": 0.0015771261579639547,
+          "free": true
+        },
+        {
+          "value": 0.052349645756445275,
+          "uncertainty": 0.0012407312776452728,
+          "free": true
+        },
+        {
+          "value": 0.05124555017400314,
+          "uncertainty": 0.0014758344979105453,
+          "free": true
+        },
+        {
+          "value": 0.01532207567915697,
+          "uncertainty": 0.0024491236011223508,
+          "free": true
+        },
+        {
+          "value": 0.029152562289893897,
+          "uncertainty": 0.0035814670913355473,
+          "free": true
+        },
+        {
+          "value": 0.08838848103686547,
+          "uncertainty": 0.007230208214196585,
+          "free": true
+        },
+        {
+          "value": 0.0893870790428553,
+          "uncertainty": 0.009181815302739442,
+          "free": true
+        },
+        {
+          "value": 0.07279284253212187,
+          "uncertainty": 0.0014976460820884353,
+          "free": true
+        },
+        {
+          "value": 0.025482894669932626,
+          "uncertainty": 0.001395601007497244,
+          "free": true
+        },
+        {
+          "value": 0.06313550540993335,
+          "uncertainty": 0.003219904545565427,
+          "free": true
+        },
+        {
+          "value": 8.555498577271464e-05,
+          "uncertainty": 0.002356933564625578,
+          "free": true
+        },
+        {
+          "value": 0.018349594101246463,
+          "uncertainty": 0.006132648748898379,
+          "free": true
+        },
+        {
+          "value": 0.030320432626556915,
+          "uncertainty": 0.0018765591527751513,
+          "free": true
+        },
+        {
+          "value": 0.08155266931504512,
+          "uncertainty": 0.002135521841244105,
+          "free": true
+        },
+        {
+          "value": 0.00802221457599089,
+          "uncertainty": 0.019929245554431187,
+          "free": true
+        },
+        {
+          "value": 0.06518899185725877,
+          "uncertainty": 0.002978014910362302,
+          "free": true
+        },
+        {
+          "value": 0.04955230310004331,
+          "uncertainty": 0.012446003938951369,
+          "free": true
+        },
+        {
+          "value": 0.01333896432672967,
+          "uncertainty": 0.002093635774215932,
+          "free": true
+        },
+        {
+          "value": 0.06493279693424174,
+          "uncertainty": 0.003007676126164766,
+          "free": true
+        },
+        {
+          "value": 0.005950935793719999,
+          "uncertainty": 0.004617016819604106,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0032206837706102785,
+          "uncertainty": 0.0015930910331006412,
+          "free": true
+        },
+        {
+          "value": 0.012300112118051511,
+          "uncertainty": 0.0011953768049505903,
+          "free": true
+        },
+        {
+          "value": 0.24454545774857497,
+          "uncertainty": 0.001980373047713681,
+          "free": true
+        },
+        {
+          "value": 0.010805353692384265,
+          "uncertainty": 0.00043354125964427815,
+          "free": true
+        },
+        {
+          "value": 0.2121851897567796,
+          "uncertainty": 0.0008211794574171622,
+          "free": true
+        },
+        {
+          "value": 0.029594948838304172,
+          "uncertainty": 0.00020843539867991607,
+          "free": true
+        },
+        {
+          "value": 0.0060002047034509055,
+          "uncertainty": 0.00023852937549576794,
+          "free": true
+        },
+        {
+          "value": 0.01390319067005082,
+          "uncertainty": 0.0005626140374353444,
+          "free": true
+        },
+        {
+          "value": 0.7506024101710919,
+          "uncertainty": 0.0038215216842711233,
+          "free": true
+        },
+        {
+          "value": 0.1547202769102313,
+          "uncertainty": 0.0023681856024593924,
+          "free": true
+        },
+        {
+          "value": 0.12202024417694396,
+          "uncertainty": 0.009227064568462277,
+          "free": true
+        },
+        {
+          "value": 0.09447830274809248,
+          "uncertainty": 0.0036021963635624373,
+          "free": true
+        },
+        {
+          "value": 0.001454471260350836,
+          "uncertainty": 0.020844410387816554,
+          "free": true
+        },
+        {
+          "value": 0.05420279588118438,
+          "uncertainty": 0.0045026415785689505,
+          "free": true
+        },
+        {
+          "value": 0.02514320711074819,
+          "uncertainty": 0.0015914482370880574,
+          "free": true
+        },
+        {
+          "value": 0.020199061628009756,
+          "uncertainty": 0.0010075843448469157,
+          "free": true
+        },
+        {
+          "value": 0.03752290882690585,
+          "uncertainty": 0.0021087830314192365,
+          "free": true
+        },
+        {
+          "value": 0.34113613876708554,
+          "uncertainty": 0.0016375356585149185,
+          "free": true
+        },
+        {
+          "value": 0.07634368604200725,
+          "uncertainty": 0.0006329979662788171,
+          "free": true
+        },
+        {
+          "value": 0.05182126180417192,
+          "uncertainty": 0.00035080318413516746,
+          "free": true
+        },
+        {
+          "value": 0.1887897054692237,
+          "uncertainty": 0.0005589405780235166,
+          "free": true
+        },
+        {
+          "value": 0.6627905344884101,
+          "uncertainty": 0.001353417858603706,
+          "free": true
+        },
+        {
+          "value": 0.17954137292582015,
+          "uncertainty": 0.0010216495338455315,
+          "free": true
+        },
+        {
+          "value": 0.03184641435846583,
+          "uncertainty": 0.0007671986383447053,
+          "free": true
+        },
+        {
+          "value": 0.04770067743173652,
+          "uncertainty": 0.001088593936847166,
+          "free": true
+        },
+        {
+          "value": 0.02935601780922607,
+          "uncertainty": 0.0012678563015253786,
+          "free": true
+        },
+        {
+          "value": 0.007497344473477324,
+          "uncertainty": 0.005416970704858934,
+          "free": true
+        },
+        {
+          "value": 0.03793553131519379,
+          "uncertainty": 0.012498742511116143,
+          "free": true
+        },
+        {
+          "value": 0.020129731585042256,
+          "uncertainty": 0.003403200155996678,
+          "free": true
+        },
+        {
+          "value": 0.0352388155600249,
+          "uncertainty": 0.00257853072575913,
+          "free": true
+        },
+        {
+          "value": 0.08473915656886413,
+          "uncertainty": 0.0017944676716518224,
+          "free": true
+        },
+        {
+          "value": 0.0056972765177416805,
+          "uncertainty": 0.000661903021653015,
+          "free": true
+        },
+        {
+          "value": 0.09532998030712546,
+          "uncertainty": 0.0010684022116051906,
+          "free": true
+        },
+        {
+          "value": 0.7238081478720153,
+          "uncertainty": 0.0019914408904248477,
+          "free": true
+        },
+        {
+          "value": 0.08049318292762914,
+          "uncertainty": 0.0005942908779281402,
+          "free": true
+        },
+        {
+          "value": 0.32486099923323775,
+          "uncertainty": 0.001126208814113767,
+          "free": true
+        },
+        {
+          "value": 0.08036428023948552,
+          "uncertainty": 0.0006418769981679662,
+          "free": true
+        },
+        {
+          "value": 0.06810688299203527,
+          "uncertainty": 0.0008245576228991831,
+          "free": true
+        },
+        {
+          "value": 0.18529420230679014,
+          "uncertainty": 0.0015146369293707546,
+          "free": true
+        },
+        {
+          "value": 0.17881827586353405,
+          "uncertainty": 0.0016882614722783696,
+          "free": true
+        },
+        {
+          "value": 0.04106517308170374,
+          "uncertainty": 0.0013250633783562023,
+          "free": true
+        },
+        {
+          "value": 0.03884438404615551,
+          "uncertainty": 0.002248893941508037,
+          "free": true
+        },
+        {
+          "value": 0.03996824680564824,
+          "uncertainty": 0.004189722973623387,
+          "free": true
+        },
+        {
+          "value": 0.02171742656586213,
+          "uncertainty": 0.010459284286623417,
+          "free": true
+        },
+        {
+          "value": 0.0036276402336181037,
+          "uncertainty": 0.005862455906348247,
+          "free": true
+        },
+        {
+          "value": 0.007017722819733134,
+          "uncertainty": 0.0010973679600932429,
+          "free": true
+        },
+        {
+          "value": 0.011141736069052551,
+          "uncertainty": 0.0012308554070004567,
+          "free": true
+        },
+        {
+          "value": 0.1663054034340197,
+          "uncertainty": 0.0017189028760444026,
+          "free": true
+        },
+        {
+          "value": 0.1830855054578521,
+          "uncertainty": 0.0012732927090752873,
+          "free": true
+        },
+        {
+          "value": 0.33617017136215943,
+          "uncertainty": 0.0014968250861475514,
+          "free": true
+        },
+        {
+          "value": 0.43397039695613954,
+          "uncertainty": 0.0017788721308588818,
+          "free": true
+        },
+        {
+          "value": 0.004179333788469679,
+          "uncertainty": 0.0005318513314534362,
+          "free": true
+        },
+        {
+          "value": 0.31067325272218294,
+          "uncertainty": 0.0016906937136026761,
+          "free": true
+        },
+        {
+          "value": 0.10485655849835411,
+          "uncertainty": 0.0014058591537065262,
+          "free": true
+        },
+        {
+          "value": 0.009123576918569007,
+          "uncertainty": 0.0026905302141972385,
+          "free": true
+        },
+        {
+          "value": 0.04876710710221946,
+          "uncertainty": 0.0019737814841944926,
+          "free": true
+        },
+        {
+          "value": 0.011567476183962528,
+          "uncertainty": 0.00209431909837197,
+          "free": true
+        },
+        {
+          "value": 0.005764535449510441,
+          "uncertainty": 0.0018738147423961508,
+          "free": true
+        },
+        {
+          "value": 0.09224495741076898,
+          "uncertainty": 0.0020987803618975624,
+          "free": true
+        },
+        {
+          "value": 0.0727299128277069,
+          "uncertainty": 0.0016317321531557542,
+          "free": true
+        },
+        {
+          "value": 0.03628348055114143,
+          "uncertainty": 0.0020711365382773696,
+          "free": true
+        },
+        {
+          "value": 0.15083245585720306,
+          "uncertainty": 0.0015083505686387733,
+          "free": true
+        },
+        {
+          "value": 0.4678472590305645,
+          "uncertainty": 0.002170667912688577,
+          "free": true
+        },
+        {
+          "value": 0.05386263284074848,
+          "uncertainty": 0.0008505782667873749,
+          "free": true
+        },
+        {
+          "value": 0.08704409890040031,
+          "uncertainty": 0.0010832018668531366,
+          "free": true
+        },
+        {
+          "value": 0.1798990276069585,
+          "uncertainty": 0.0021134652018907226,
+          "free": true
+        },
+        {
+          "value": 0.01340492841114158,
+          "uncertainty": 0.001624368845462331,
+          "free": true
+        },
+        {
+          "value": 0.04082441188340073,
+          "uncertainty": 0.0013284508916176483,
+          "free": true
+        },
+        {
+          "value": 0.0012207133887325828,
+          "uncertainty": 0.0025674146730037335,
+          "free": true
+        },
+        {
+          "value": 0.025417121043405447,
+          "uncertainty": 0.0037686061550662705,
+          "free": true
+        },
+        {
+          "value": 0.0235179503554522,
+          "uncertainty": 0.0028226089783546906,
+          "free": true
+        },
+        {
+          "value": 0.010486890668467997,
+          "uncertainty": 0.0018969173451487485,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.07542377107011089,
+          "uncertainty": 0.005589151623189006,
+          "free": true
+        },
+        {
+          "value": 0.0608661740686719,
+          "uncertainty": 0.0012598677891634293,
+          "free": true
+        },
+        {
+          "value": 0.06403077877718148,
+          "uncertainty": 0.0011911294895336154,
+          "free": true
+        },
+        {
+          "value": 0.06928503432679266,
+          "uncertainty": 0.0012504399279611564,
+          "free": true
+        },
+        {
+          "value": 0.029336415302809768,
+          "uncertainty": 0.0009781724519658374,
+          "free": true
+        },
+        {
+          "value": 0.013511610279914004,
+          "uncertainty": 0.0009709477573355045,
+          "free": true
+        },
+        {
+          "value": 0.0401680625955607,
+          "uncertainty": 0.00231995492681081,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.11742422968695876,
+          "uncertainty": 0.006667340206352133,
+          "free": true
+        },
+        {
+          "value": 0.06355222531500868,
+          "uncertainty": 0.0026439523933452064,
+          "free": true
+        },
+        {
+          "value": 0.05694652892847124,
+          "uncertainty": 0.0031078160747995396,
+          "free": true
+        },
+        {
+          "value": 0.03133096809217263,
+          "uncertainty": 0.0016985605757201389,
+          "free": true
+        },
+        {
+          "value": 0.08363089204438101,
+          "uncertainty": 0.0022975587335655467,
+          "free": true
+        },
+        {
+          "value": 0.03568786317018483,
+          "uncertainty": 0.0012852139058947625,
+          "free": true
+        },
+        {
+          "value": 0.03228994144849501,
+          "uncertainty": 0.0011915741553440511,
+          "free": true
+        },
+        {
+          "value": 0.06760131090174182,
+          "uncertainty": 0.001953381358390392,
+          "free": true
+        },
+        {
+          "value": 0.02029852280037222,
+          "uncertainty": 0.0017124639878714262,
+          "free": true
+        },
+        {
+          "value": 0.019098011017977586,
+          "uncertainty": 0.002656127602394075,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.008532183478886122,
+          "uncertainty": 0.0025051041442347767,
+          "free": true
+        },
+        {
+          "value": 0.011741999899700846,
+          "uncertainty": 0.005284004222442076,
+          "free": true
+        },
+        {
+          "value": 0.07192169300205038,
+          "uncertainty": 0.00385080896900578,
+          "free": true
+        },
+        {
+          "value": 0.059982085356505385,
+          "uncertainty": 0.001997370789950329,
+          "free": true
+        },
+        {
+          "value": 0.20534549777834654,
+          "uncertainty": 0.0026463728517002183,
+          "free": true
+        },
+        {
+          "value": 0.06623239728175215,
+          "uncertainty": 0.0018885424122708808,
+          "free": true
+        },
+        {
+          "value": 0.19007007725564287,
+          "uncertainty": 0.0036241514374030655,
+          "free": true
+        },
+        {
+          "value": 0.05479951779294456,
+          "uncertainty": 0.006934042554496628,
+          "free": true
+        },
+        {
+          "value": 0.013350225193823333,
+          "uncertainty": 0.002723885126060614,
+          "free": true
+        },
+        {
+          "value": 0.04636289823668304,
+          "uncertainty": 0.003026238781542529,
+          "free": true
+        },
+        {
+          "value": 0.029451688005348385,
+          "uncertainty": 0.008245644408355908,
+          "free": true
+        },
+        {
+          "value": 0.019962530297263942,
+          "uncertainty": 0.009452333954212648,
+          "free": true
+        },
+        {
+          "value": 0.03881014334792479,
+          "uncertainty": 0.005938280919252252,
+          "free": true
+        },
+        {
+          "value": 0.026503445101615904,
+          "uncertainty": 0.0027398179248217095,
+          "free": true
+        },
+        {
+          "value": 0.007597872804305368,
+          "uncertainty": 0.020678005727361778,
+          "free": true
+        },
+        {
+          "value": 0.08656920095651127,
+          "uncertainty": 0.005010895993596093,
+          "free": true
+        },
+        {
+          "value": 0.06544538654625774,
+          "uncertainty": 0.006607123471595356,
+          "free": true
+        },
+        {
+          "value": 0.00808489629423924,
+          "uncertainty": 0.001626190729781105,
+          "free": true
+        },
+        {
+          "value": 0.06621584039244864,
+          "uncertainty": 0.01216360498765977,
+          "free": true
+        },
+        {
+          "value": 0.2506586057559505,
+          "uncertainty": 0.002087251943600142,
+          "free": true
+        },
+        {
+          "value": 0.010573899799711338,
+          "uncertainty": 0.002067580930531744,
+          "free": true
+        },
+        {
+          "value": 0.08125073823510977,
+          "uncertainty": 0.0007112673767875914,
+          "free": true
+        },
+        {
+          "value": 0.09164068457858664,
+          "uncertainty": 0.0006842093136822857,
+          "free": true
+        },
+        {
+          "value": 0.15611848410099502,
+          "uncertainty": 0.0010875878563752943,
+          "free": true
+        },
+        {
+          "value": 0.0025443231339125137,
+          "uncertainty": 0.0008409141850363429,
+          "free": true
+        },
+        {
+          "value": 0.054457526224855196,
+          "uncertainty": 0.0014019458890901987,
+          "free": true
+        },
+        {
+          "value": 0.08473579859187885,
+          "uncertainty": 0.004194378437794126,
+          "free": true
+        },
+        {
+          "value": 0.040907157065059964,
+          "uncertainty": 0.008654982246214176,
+          "free": true
+        },
+        {
+          "value": 0.01665810148332409,
+          "uncertainty": 0.003868110612578684,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.00811269344834395,
+          "uncertainty": 0.002929441661392391,
+          "free": true
+        },
+        {
+          "value": 0.028100745606216327,
+          "uncertainty": 0.0017669234867269982,
+          "free": true
+        },
+        {
+          "value": 0.007778533937072428,
+          "uncertainty": 0.004797028005354358,
+          "free": true
+        },
+        {
+          "value": 0.0012612980426169923,
+          "uncertainty": 0.0005676317153557635,
+          "free": true
+        },
+        {
+          "value": 0.4336838387830924,
+          "uncertainty": 0.001889616802416764,
+          "free": true
+        },
+        {
+          "value": 0.14565489097061363,
+          "uncertainty": 0.0008985610818797193,
+          "free": true
+        },
+        {
+          "value": 0.26976540053895603,
+          "uncertainty": 0.0009748216998303947,
+          "free": true
+        },
+        {
+          "value": 0.43339708604296623,
+          "uncertainty": 0.00115144807015526,
+          "free": true
+        },
+        {
+          "value": 1.1740609024285449,
+          "uncertainty": 0.0021414321803433375,
+          "free": true
+        },
+        {
+          "value": 0.045310231707054,
+          "uncertainty": 0.0006366413712373248,
+          "free": true
+        },
+        {
+          "value": 0.02599859830421456,
+          "uncertainty": 0.00182897265628914,
+          "free": true
+        },
+        {
+          "value": 0.17874206314193494,
+          "uncertainty": 0.005298684332095667,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.028862772277486234,
+          "uncertainty": 0.0035835820784326533,
+          "free": true
+        },
+        {
+          "value": 0.06992292320651633,
+          "uncertainty": 0.00266041802406871,
+          "free": true
+        },
+        {
+          "value": 0.025612475039673052,
+          "uncertainty": 0.00788363510474811,
+          "free": true
+        },
+        {
+          "value": 0.07870120589167509,
+          "uncertainty": 0.0015117574054440695,
+          "free": true
+        },
+        {
+          "value": 0.060197264836719847,
+          "uncertainty": 0.0021332127372531494,
+          "free": true
+        },
+        {
+          "value": 0.05212445877786762,
+          "uncertainty": 0.0018869155756447212,
+          "free": true
+        },
+        {
+          "value": 0.03789032376959569,
+          "uncertainty": 0.0008557508416408337,
+          "free": true
+        },
+        {
+          "value": 0.15429262559070034,
+          "uncertainty": 0.0009161075226365492,
+          "free": true
+        },
+        {
+          "value": 0.16669475481486612,
+          "uncertainty": 0.0009079196952160264,
+          "free": true
+        },
+        {
+          "value": 0.10168247842281548,
+          "uncertainty": 0.0008020832208085899,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.009570289545240933,
+          "uncertainty": 0.001936531684853179,
+          "free": true
+        },
+        {
+          "value": 0.01681342230692222,
+          "uncertainty": 0.0010078668482156094,
+          "free": true
+        },
+        {
+          "value": 0.03204773237625959,
+          "uncertainty": 0.0015076993583982715,
+          "free": true
+        },
+        {
+          "value": 0.06215207263077597,
+          "uncertainty": 0.002193853584147625,
+          "free": true
+        },
+        {
+          "value": 0.04360626301845909,
+          "uncertainty": 0.027484833048592915,
+          "free": true
+        },
+        {
+          "value": 0.01366559307823368,
+          "uncertainty": 0.0017012188927448856,
+          "free": true
+        },
+        {
+          "value": 0.0010634458125042875,
+          "uncertainty": 0.0010450148075007088,
+          "free": true
+        },
+        {
+          "value": 0.056235517286509544,
+          "uncertainty": 0.0011805615232937704,
+          "free": true
+        },
+        {
+          "value": 0.05087210194940452,
+          "uncertainty": 0.001103359332195767,
+          "free": true
+        },
+        {
+          "value": 0.1164233078974683,
+          "uncertainty": 0.0011584369068441895,
+          "free": true
+        },
+        {
+          "value": 0.08917283376918836,
+          "uncertainty": 0.0009114804666891954,
+          "free": true
+        },
+        {
+          "value": 0.06263531529730114,
+          "uncertainty": 0.0007595102739252689,
+          "free": true
+        },
+        {
+          "value": 0.03390134108518856,
+          "uncertainty": 0.0011413500908565252,
+          "free": true
+        },
+        {
+          "value": 0.030450169501646716,
+          "uncertainty": 0.0009521841298395521,
+          "free": true
+        },
+        {
+          "value": 0.21885993523598696,
+          "uncertainty": 0.00322101492427464,
+          "free": true
+        },
+        {
+          "value": 0.022408446340229704,
+          "uncertainty": 0.01317314390930242,
+          "free": true
+        },
+        {
+          "value": 0.01197366858308503,
+          "uncertainty": 0.0033444703716351055,
+          "free": true
+        },
+        {
+          "value": 0.050292858332485084,
+          "uncertainty": 0.008056915539449493,
+          "free": true
+        },
+        {
+          "value": 0.08382849296105505,
+          "uncertainty": 0.002989524157255904,
+          "free": true
+        },
+        {
+          "value": 0.007791211283493795,
+          "uncertainty": 0.001826668523327319,
+          "free": true
+        },
+        {
+          "value": 0.02540369806835851,
+          "uncertainty": 0.001320292920530736,
+          "free": true
+        },
+        {
+          "value": 0.0117493064708711,
+          "uncertainty": 0.0008254405245573419,
+          "free": true
+        },
+        {
+          "value": 0.06890943983837026,
+          "uncertainty": 0.0010864176300352441,
+          "free": true
+        },
+        {
+          "value": 0.05016646154628373,
+          "uncertainty": 0.0009146518717474819,
+          "free": true
+        },
+        {
+          "value": 0.006528117285987222,
+          "uncertainty": 0.0008234812832984874,
+          "free": true
+        },
+        {
+          "value": 0.23801778355104275,
+          "uncertainty": 0.0019431734486266377,
+          "free": true
+        },
+        {
+          "value": 0.06257122108862284,
+          "uncertainty": 0.0012140588816113695,
+          "free": true
+        },
+        {
+          "value": 0.046843579534862415,
+          "uncertainty": 0.002271709885898839,
+          "free": true
+        },
+        {
+          "value": 0.015871446872067718,
+          "uncertainty": 0.001359821948763045,
+          "free": true
+        },
+        {
+          "value": 0.017172806657028566,
+          "uncertainty": 0.0020277056536184496,
+          "free": true
+        },
+        {
+          "value": 0.02544334897704446,
+          "uncertainty": 0.002815887405311022,
+          "free": true
+        },
+        {
+          "value": 0.02790327077357399,
+          "uncertainty": 0.002579130584605137,
+          "free": true
+        },
+        {
+          "value": 0.016134997666223262,
+          "uncertainty": 0.0034432039733350668,
+          "free": true
+        },
+        {
+          "value": 0.060968604002556,
+          "uncertainty": 0.0017073728995574196,
+          "free": true
+        },
+        {
+          "value": 0.048629873404727665,
+          "uncertainty": 0.0014560992117746818,
+          "free": true
+        },
+        {
+          "value": 0.04358213217155107,
+          "uncertainty": 0.001206736671516486,
+          "free": true
+        },
+        {
+          "value": 0.07251364478684141,
+          "uncertainty": 0.0012575333978627084,
+          "free": true
+        },
+        {
+          "value": 0.05030932247646154,
+          "uncertainty": 0.0011240465417484663,
+          "free": true
+        },
+        {
+          "value": 0.10225806836070331,
+          "uncertainty": 0.0022570001828720802,
+          "free": true
+        },
+        {
+          "value": 0.1704238309461856,
+          "uncertainty": 0.001905065636167848,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.04488240477899049,
+          "uncertainty": 0.0024552270343619295,
+          "free": true
+        },
+        {
+          "value": 0.014418556023253119,
+          "uncertainty": 0.002396717297899862,
+          "free": true
+        },
+        {
+          "value": 0.0065390527532566516,
+          "uncertainty": 0.006888289185394983,
+          "free": true
+        },
+        {
+          "value": 0.04337338884103001,
+          "uncertainty": 0.021431387980351643,
+          "free": true
+        },
+        {
+          "value": 0.05801533572047465,
+          "uncertainty": 0.0028985029268141873,
+          "free": true
+        },
+        {
+          "value": 0.07615746462478871,
+          "uncertainty": 0.0017014338764231726,
+          "free": true
+        },
+        {
+          "value": 0.032855935353937146,
+          "uncertainty": 0.0017735073055256468,
+          "free": true
+        },
+        {
+          "value": 0.03141175808446031,
+          "uncertainty": 0.001362484263050085,
+          "free": true
+        },
+        {
+          "value": 0.0709716974841253,
+          "uncertainty": 0.0015631696384458525,
+          "free": true
+        },
+        {
+          "value": 0.0340754571056327,
+          "uncertainty": 0.0018252122787913018,
+          "free": true
+        },
+        {
+          "value": 0.0333107362449268,
+          "uncertainty": 0.003073232031906122,
+          "free": true
+        },
+        {
+          "value": 0.023650015135276516,
+          "uncertainty": 0.002076059937183129,
+          "free": true
+        },
+        {
+          "value": 0.051266660755863364,
+          "uncertainty": 0.002698522016931567,
+          "free": true
+        },
+        {
+          "value": 0.006200860190516061,
+          "uncertainty": 0.0023822903216956714,
+          "free": true
+        },
+        {
+          "value": 0.048456311145922755,
+          "uncertainty": 0.002115422550558086,
+          "free": true
+        },
+        {
+          "value": 0.10571020057054238,
+          "uncertainty": 0.003857241500065182,
+          "free": true
+        },
+        {
+          "value": 0.02304190712605494,
+          "uncertainty": 0.0016672984451611146,
+          "free": true
+        },
+        {
+          "value": 0.09397147005083278,
+          "uncertainty": 0.002245335072954938,
+          "free": true
+        },
+        {
+          "value": 0.05665735759215723,
+          "uncertainty": 0.002176319255880725,
+          "free": true
+        },
+        {
+          "value": 0.06881120617173042,
+          "uncertainty": 0.002533400170923478,
+          "free": true
+        },
+        {
+          "value": 0.037914058021674954,
+          "uncertainty": 0.010428299350030404,
+          "free": true
+        },
+        {
+          "value": 0.016568870684307707,
+          "uncertainty": 0.002245422994028855,
+          "free": true
+        },
+        {
+          "value": 0.01734446554221114,
+          "uncertainty": 0.00310780195294216,
+          "free": true
+        },
+        {
+          "value": 0.005982775554591163,
+          "uncertainty": 0.007719588571423512,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.11810777606771049,
+          "uncertainty": 0.0044490164825772794,
+          "free": true
+        },
+        {
+          "value": 0.012227737954382638,
+          "uncertainty": 0.004791126969809144,
+          "free": true
+        },
+        {
+          "value": 0.004986375109333927,
+          "uncertainty": 0.0033327943447085825,
+          "free": true
+        },
+        {
+          "value": 0.005970791660985603,
+          "uncertainty": 0.001643871142898598,
+          "free": true
+        },
+        {
+          "value": 0.3343185810996946,
+          "uncertainty": 0.002462936477958509,
+          "free": true
+        },
+        {
+          "value": 0.0202595196803674,
+          "uncertainty": 0.0007330307157803281,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.7912412424132025,
+          "uncertainty": 0.002602098934409846,
+          "free": true
+        },
+        {
+          "value": 0.015584873946425527,
+          "uncertainty": 0.0006312716304194757,
+          "free": true
+        },
+        {
+          "value": 0.02599431705668072,
+          "uncertainty": 0.0011792807068715112,
+          "free": true
+        },
+        {
+          "value": 0.003945819079849061,
+          "uncertainty": 0.0011814776266281873,
+          "free": true
+        },
+        {
+          "value": 0.0017823963361303385,
+          "uncertainty": 0.0019901777802255097,
+          "free": true
+        },
+        {
+          "value": 0.0028857033256242796,
+          "uncertainty": 0.003957604699091011,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.10598595982753643,
+          "uncertainty": 0.0016510382384757312,
+          "free": true
+        },
+        {
+          "value": 0.21440967071701197,
+          "uncertainty": 0.002208567796230296,
+          "free": true
+        },
+        {
+          "value": 0.42322800698999213,
+          "uncertainty": 0.001923251281644947,
+          "free": true
+        },
+        {
+          "value": 0.09077432449481904,
+          "uncertainty": 0.0008083879786372028,
+          "free": true
+        },
+        {
+          "value": 0.01977789885257526,
+          "uncertainty": 0.00041457527013733886,
+          "free": true
+        },
+        {
+          "value": 0.028467247545233526,
+          "uncertainty": 0.00044923888337966675,
+          "free": true
+        },
+        {
+          "value": 0.1286886764043017,
+          "uncertainty": 0.0012029685934806444,
+          "free": true
+        },
+        {
+          "value": 0.3027580658751393,
+          "uncertainty": 0.0016447734907058947,
+          "free": true
+        },
+        {
+          "value": 0.004952017644260229,
+          "uncertainty": 0.0012838288096930807,
+          "free": true
+        },
+        {
+          "value": 0.008204411081514491,
+          "uncertainty": 0.001078152521274854,
+          "free": true
+        },
+        {
+          "value": 0.09060097085284682,
+          "uncertainty": 0.0018807920290212336,
+          "free": true
+        },
+        {
+          "value": 0.01903646899575912,
+          "uncertainty": 0.002092682480437786,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0890900348402471,
+          "uncertainty": 0.012875640903915348,
+          "free": true
+        },
+        {
+          "value": 0.019183527760263955,
+          "uncertainty": 0.002748063901571885,
+          "free": true
+        },
+        {
+          "value": 0.10042515494702386,
+          "uncertainty": 0.00322625970942177,
+          "free": true
+        },
+        {
+          "value": 0.018659816232577706,
+          "uncertainty": 0.001815846678411774,
+          "free": true
+        },
+        {
+          "value": 0.2353194901208827,
+          "uncertainty": 0.0014180864489069605,
+          "free": true
+        },
+        {
+          "value": 0.034977156525334216,
+          "uncertainty": 0.0005848868398157562,
+          "free": true
+        },
+        {
+          "value": 0.19717172807225553,
+          "uncertainty": 0.0011531883003404778,
+          "free": true
+        },
+        {
+          "value": 0.11655705280942776,
+          "uncertainty": 0.001057072996417576,
+          "free": true
+        },
+        {
+          "value": 0.020578328345313496,
+          "uncertainty": 0.0011515999620393793,
+          "free": true
+        },
+        {
+          "value": 0.016266155852205626,
+          "uncertainty": 0.0008556799847169332,
+          "free": true
+        },
+        {
+          "value": 0.053286196170023274,
+          "uncertainty": 0.0014602808953522218,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.13844180717486965,
+          "uncertainty": 0.009253184969945993,
+          "free": true
+        },
+        {
+          "value": 0.0253424425968215,
+          "uncertainty": 0.00791573126482965,
+          "free": true
+        },
+        {
+          "value": 0.029918340183708307,
+          "uncertainty": 0.0033812812505338544,
+          "free": true
+        },
+        {
+          "value": 0.03165322507007512,
+          "uncertainty": 0.0030424527216432206,
+          "free": true
+        },
+        {
+          "value": 0.08242780343980509,
+          "uncertainty": 0.00140491870642305,
+          "free": true
+        },
+        {
+          "value": 0.057040612826482345,
+          "uncertainty": 0.001773655312718224,
+          "free": true
+        },
+        {
+          "value": 0.19487659425125312,
+          "uncertainty": 0.0021831993394749965,
+          "free": true
+        },
+        {
+          "value": 0.020667582739007973,
+          "uncertainty": 0.0006893730547654256,
+          "free": true
+        },
+        {
+          "value": 0.1485648959829309,
+          "uncertainty": 0.0012252106247262397,
+          "free": true
+        },
+        {
+          "value": 0.11570436464045726,
+          "uncertainty": 0.0013076495605212689,
+          "free": true
+        },
+        {
+          "value": 0.012168959936016268,
+          "uncertainty": 0.0007850568918455735,
+          "free": true
+        },
+        {
+          "value": 0.01267237432147108,
+          "uncertainty": 0.0008842045326124463,
+          "free": true
+        },
+        {
+          "value": 0.058945383091695586,
+          "uncertainty": 0.0036036300245424987,
+          "free": true
+        },
+        {
+          "value": 0.009994745940925148,
+          "uncertainty": 0.0023613751830544854,
+          "free": true
+        },
+        {
+          "value": 0.013210284469680492,
+          "uncertainty": 0.0022655754462741107,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.11844874852228189,
+          "uncertainty": 0.0021840657208985798,
+          "free": true
+        },
+        {
+          "value": 0.0011603026935068249,
+          "uncertainty": 0.0009553392449277811,
+          "free": true
+        },
+        {
+          "value": 0.05475264761537142,
+          "uncertainty": 0.0013829760368497728,
+          "free": true
+        },
+        {
+          "value": 0.021633728674878124,
+          "uncertainty": 0.000840564450291057,
+          "free": true
+        },
+        {
+          "value": 0.17212111917429251,
+          "uncertainty": 0.0015729005760728586,
+          "free": true
+        },
+        {
+          "value": 0.07386094563595551,
+          "uncertainty": 0.0011838891122175784,
+          "free": true
+        },
+        {
+          "value": 0.18756591562082423,
+          "uncertainty": 0.001707336018621359,
+          "free": true
+        },
+        {
+          "value": 0.024269162263042966,
+          "uncertainty": 0.0010489561587688964,
+          "free": true
+        },
+        {
+          "value": 0.10801799754610232,
+          "uncertainty": 0.0016716048436600456,
+          "free": true
+        },
+        {
+          "value": 0.01991249709337259,
+          "uncertainty": 0.006409049842527407,
+          "free": true
+        },
+        {
+          "value": 0.003044886660504542,
+          "uncertainty": 0.002815381561858485,
+          "free": true
+        },
+        {
+          "value": 0.003079225233753685,
+          "uncertainty": 0.009598883970248549,
+          "free": true
+        },
+        {
+          "value": 0.0151713330750703,
+          "uncertainty": 0.004264756415116167,
+          "free": true
+        },
+        {
+          "value": 0.2278050615687516,
+          "uncertainty": 0.002598667945146848,
+          "free": true
+        },
+        {
+          "value": 0.023037252573521665,
+          "uncertainty": 0.0017760937686552884,
+          "free": true
+        },
+        {
+          "value": 0.022992888284728598,
+          "uncertainty": 0.0011580017222571468,
+          "free": true
+        },
+        {
+          "value": 0.06311265169546364,
+          "uncertainty": 0.0013920511619218386,
+          "free": true
+        },
+        {
+          "value": 0.11404592821567218,
+          "uncertainty": 0.0016182607836337842,
+          "free": true
+        },
+        {
+          "value": 0.0740962996082682,
+          "uncertainty": 0.0016847591408783538,
+          "free": true
+        },
+        {
+          "value": 0.026624570389747273,
+          "uncertainty": 0.0013201146071850026,
+          "free": true
+        },
+        {
+          "value": 0.02959889428191011,
+          "uncertainty": 0.0018430068424639577,
+          "free": true
+        },
+        {
+          "value": 0.0006841760984470525,
+          "uncertainty": 0.0021859554734889944,
+          "free": true
+        },
+        {
+          "value": 0.0011253678672786562,
+          "uncertainty": 0.0029264269044044664,
+          "free": true
+        },
+        {
+          "value": 0.012631790562645268,
+          "uncertainty": 0.006708550504228131,
+          "free": true
+        },
+        {
+          "value": 0.03786052398930604,
+          "uncertainty": 0.0033244042682938142,
+          "free": true
+        },
+        {
+          "value": 0.015265046954230112,
+          "uncertainty": 0.008661575928836124,
+          "free": true
+        },
+        {
+          "value": 0.039183506702090386,
+          "uncertainty": 0.0015295388298766056,
+          "free": true
+        },
+        {
+          "value": 0.006240757465015523,
+          "uncertainty": 0.003912499061466807,
+          "free": true
+        },
+        {
+          "value": 0.01378085803833677,
+          "uncertainty": 0.001375016910472632,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.11107004913203275,
+          "uncertainty": 0.008022456975863637,
+          "free": true
+        },
+        {
+          "value": 0.024693566721460086,
+          "uncertainty": 0.039527877418856563,
+          "free": true
+        },
+        {
+          "value": 0.00893019916469975,
+          "uncertainty": 0.0098162591008845,
+          "free": true
+        },
+        {
+          "value": 0.0719547022070936,
+          "uncertainty": 0.0023646923271560404,
+          "free": true
+        },
+        {
+          "value": 0.1080696761238143,
+          "uncertainty": 0.01568784966556583,
+          "free": true
+        },
+        {
+          "value": 0.08453651933464378,
+          "uncertainty": 0.0025081727746041962,
+          "free": true
+        },
+        {
+          "value": 0.03488401758666588,
+          "uncertainty": 0.0025590356814297567,
+          "free": true
+        },
+        {
+          "value": 0.014188879814588806,
+          "uncertainty": 0.0018908990969625317,
+          "free": true
+        },
+        {
+          "value": 0.04746667990255144,
+          "uncertainty": 0.0026036063168842793,
+          "free": true
+        },
+        {
+          "value": 0.015810927403194498,
+          "uncertainty": 0.0052752814039512055,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0005123076880724014,
+          "uncertainty": 0.0027266151313571885,
+          "free": true
+        },
+        {
+          "value": 0.012837672442255681,
+          "uncertainty": 0.004051975352141417,
+          "free": true
+        },
+        {
+          "value": 0.04689474393134448,
+          "uncertainty": 0.004248577864233456,
+          "free": true
+        },
+        {
+          "value": 0.016009638750341712,
+          "uncertainty": 0.01976507354646856,
+          "free": true
+        },
+        {
+          "value": 0.04079347639485657,
+          "uncertainty": 0.010628699174097261,
+          "free": true
+        },
+        {
+          "value": 0.1457651559332994,
+          "uncertainty": 0.014566554280240656,
+          "free": true
+        },
+        {
+          "value": 0.34987639470715237,
+          "uncertainty": 0.006271502838266872,
+          "free": true
+        },
+        {
+          "value": 0.10443928877643344,
+          "uncertainty": 0.0021290445526056644,
+          "free": true
+        },
+        {
+          "value": 0.04860583854895729,
+          "uncertainty": 0.00126468848801105,
+          "free": true
+        },
+        {
+          "value": 0.0008034497595597528,
+          "uncertainty": 0.0005660260724109894,
+          "free": true
+        },
+        {
+          "value": 0.01581558456962525,
+          "uncertainty": 0.0010518426716568652,
+          "free": true
+        },
+        {
+          "value": 0.4080732516442751,
+          "uncertainty": 0.0028105217774299696,
+          "free": true
+        },
+        {
+          "value": 0.13939646172069917,
+          "uncertainty": 0.001963796228851859,
+          "free": true
+        },
+        {
+          "value": 0.027635766962493574,
+          "uncertainty": 0.001689987586630254,
+          "free": true
+        },
+        {
+          "value": 0.028832994668948165,
+          "uncertainty": 0.004909150574186542,
+          "free": true
+        },
+        {
+          "value": 0.07105390192470044,
+          "uncertainty": 0.0036118607283075225,
+          "free": true
+        },
+        {
+          "value": 0.01319962093741367,
+          "uncertainty": 0.010412000164241595,
+          "free": true
+        },
+        {
+          "value": 0.09827857743858463,
+          "uncertainty": 0.002658821772378901,
+          "free": true
+        },
+        {
+          "value": 0.051015083173192845,
+          "uncertainty": 0.007617254894175126,
+          "free": true
+        },
+        {
+          "value": 0.026118534874001204,
+          "uncertainty": 0.004329853441896807,
+          "free": true
+        },
+        {
+          "value": 0.04602767798974316,
+          "uncertainty": 0.0013921780018203165,
+          "free": true
+        },
+        {
+          "value": 0.00645135323999922,
+          "uncertainty": 0.0005787686277629323,
+          "free": true
+        },
+        {
+          "value": 0.6227742427532535,
+          "uncertainty": 0.002152748069022034,
+          "free": true
+        },
+        {
+          "value": 0.11047970502016533,
+          "uncertainty": 0.0010149698375481937,
+          "free": true
+        },
+        {
+          "value": 0.026784387299876547,
+          "uncertainty": 0.000559711557300027,
+          "free": true
+        },
+        {
+          "value": 0.1737684044681655,
+          "uncertainty": 0.0013533359057990417,
+          "free": true
+        },
+        {
+          "value": 0.16193718395970788,
+          "uncertainty": 0.00619183896932763,
+          "free": true
+        },
+        {
+          "value": 0.0668586000393669,
+          "uncertainty": 0.0012014935650159575,
+          "free": true
+        },
+        {
+          "value": 0.005020471917909924,
+          "uncertainty": 0.001036276398895839,
+          "free": true
+        },
+        {
+          "value": 0.10869864431053042,
+          "uncertainty": 0.002389408863196616,
+          "free": true
+        },
+        {
+          "value": 0.003861512448045047,
+          "uncertainty": 0.005345021308114113,
+          "free": true
+        },
+        {
+          "value": 0.04031427826094299,
+          "uncertainty": 0.004113017484976654,
+          "free": true
+        },
+        {
+          "value": 0.08403489899895326,
+          "uncertainty": 0.0031671419281254416,
+          "free": true
+        },
+        {
+          "value": 0.06435090366590002,
+          "uncertainty": 0.001598380251367456,
+          "free": true
+        },
+        {
+          "value": 0.023354911723060857,
+          "uncertainty": 0.0012770636347444132,
+          "free": true
+        },
+        {
+          "value": 0.15437976312455548,
+          "uncertainty": 0.0014547716280626855,
+          "free": true
+        },
+        {
+          "value": 0.011808434677819129,
+          "uncertainty": 0.0005644520709387458,
+          "free": true
+        },
+        {
+          "value": 0.10054636986904805,
+          "uncertainty": 0.0009879473163046935,
+          "free": true
+        },
+        {
+          "value": 0.08418036903975809,
+          "uncertainty": 0.0010392235244118112,
+          "free": true
+        },
+        {
+          "value": 0.004757512908369058,
+          "uncertainty": 0.0017404202235267098,
+          "free": true
+        },
+        {
+          "value": 0.09263512627584054,
+          "uncertainty": 0.001337374589769421,
+          "free": true
+        },
+        {
+          "value": 0.03479569834956159,
+          "uncertainty": 0.0011289518075612388,
+          "free": true
+        },
+        {
+          "value": 0.08306711930028478,
+          "uncertainty": 0.001926551808693284,
+          "free": true
+        },
+        {
+          "value": 0.049221581146386535,
+          "uncertainty": 0.021856292306112447,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.059171568730363173,
+          "uncertainty": 0.0028355672524026463,
+          "free": true
+        },
+        {
+          "value": 0.02335670667600339,
+          "uncertainty": 0.0022967944761914196,
+          "free": true
+        },
+        {
+          "value": 0.0034302847331511006,
+          "uncertainty": 0.0016964394540141252,
+          "free": true
+        },
+        {
+          "value": 0.016377439161325356,
+          "uncertainty": 0.0009927141637816428,
+          "free": true
+        },
+        {
+          "value": 0.0518075449758324,
+          "uncertainty": 0.0010765515165503203,
+          "free": true
+        },
+        {
+          "value": 0.0733692772258739,
+          "uncertainty": 0.001120751050620907,
+          "free": true
+        },
+        {
+          "value": 8.723049516036293e-07,
+          "uncertainty": 0.00048259259709283704,
+          "free": true
+        },
+        {
+          "value": 0.2475829059910503,
+          "uncertainty": 0.0016568279541680307,
+          "free": true
+        },
+        {
+          "value": 0.0059641884910984835,
+          "uncertainty": 0.001963368191620326,
+          "free": true
+        },
+        {
+          "value": 0.02586481764342815,
+          "uncertainty": 0.0017080915075542533,
+          "free": true
+        },
+        {
+          "value": 0.05595323313302018,
+          "uncertainty": 0.0027527090875296553,
+          "free": true
+        },
+        {
+          "value": 0.11875088859887742,
+          "uncertainty": 0.002274199662915549,
+          "free": true
+        },
+        {
+          "value": 0.034001669625897915,
+          "uncertainty": 0.002116976494536771,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.04073474150881994,
+          "uncertainty": 0.004373310127417994,
+          "free": true
+        },
+        {
+          "value": 0.05197218160876371,
+          "uncertainty": 0.0017554560649851686,
+          "free": true
+        },
+        {
+          "value": 0.005984686939099014,
+          "uncertainty": 0.0017898943479153035,
+          "free": true
+        },
+        {
+          "value": 0.016920806911409764,
+          "uncertainty": 0.000875203672957708,
+          "free": true
+        },
+        {
+          "value": 0.0855619638118232,
+          "uncertainty": 0.001815433998096866,
+          "free": true
+        },
+        {
+          "value": 0.0025736973606207787,
+          "uncertainty": 0.0006759836982708204,
+          "free": true
+        },
+        {
+          "value": 0.08153198355349746,
+          "uncertainty": 0.001682276448121775,
+          "free": true
+        },
+        {
+          "value": 0.19119888242179708,
+          "uncertainty": 0.002439787511598068,
+          "free": true
+        },
+        {
+          "value": 0.0028350787187991335,
+          "uncertainty": 0.0011781984662879521,
+          "free": true
+        },
+        {
+          "value": 0.06763319921791873,
+          "uncertainty": 0.0033151248439347697,
+          "free": true
+        },
+        {
+          "value": 0.003392543107056512,
+          "uncertainty": 0.008463794384420692,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.19250990784601915,
+          "uncertainty": 0.004059091609550139,
+          "free": true
+        },
+        {
+          "value": 0.13884855356792813,
+          "uncertainty": 0.004490824764559044,
+          "free": true
+        },
+        {
+          "value": 0.05231818880459288,
+          "uncertainty": 0.0015280976667959348,
+          "free": true
+        },
+        {
+          "value": 0.1755110859656714,
+          "uncertainty": 0.001988884958895508,
+          "free": true
+        },
+        {
+          "value": 0.02770525394840679,
+          "uncertainty": 0.0015937410722862795,
+          "free": true
+        },
+        {
+          "value": 0.05375803058339325,
+          "uncertainty": 0.0014401707646066325,
+          "free": true
+        },
+        {
+          "value": 0.01911552322486647,
+          "uncertainty": 0.0015030500120296877,
+          "free": true
+        },
+        {
+          "value": 0.09570210247892064,
+          "uncertainty": 0.002139285270108939,
+          "free": true
+        },
+        {
+          "value": 0.012486291822086716,
+          "uncertainty": 0.0029451928817996577,
+          "free": true
+        },
+        {
+          "value": 0.012060491303906764,
+          "uncertainty": 0.01309489225210242,
+          "free": true
+        },
+        {
+          "value": 0.02686479798008917,
+          "uncertainty": 0.005458996381745158,
+          "free": true
+        },
+        {
+          "value": 0.035453143374157906,
+          "uncertainty": 0.00299435663093099,
+          "free": true
+        },
+        {
+          "value": 0.05036636924973475,
+          "uncertainty": 0.003125880324106031,
+          "free": true
+        },
+        {
+          "value": 0.010592788375698256,
+          "uncertainty": 0.0017401245432839979,
+          "free": true
+        },
+        {
+          "value": 0.03418968009292369,
+          "uncertainty": 0.005999534466380935,
+          "free": true
+        },
+        {
+          "value": 0.0858876356497401,
+          "uncertainty": 0.0020519563327313414,
+          "free": true
+        },
+        {
+          "value": 0.0010609594936076966,
+          "uncertainty": 0.001588542968637435,
+          "free": true
+        },
+        {
+          "value": 0.024382498964558633,
+          "uncertainty": 0.0018950940643045434,
+          "free": true
+        },
+        {
+          "value": 0.012449443936750756,
+          "uncertainty": 0.013095636270812004,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.027502529833460312,
+          "uncertainty": 0.0029506916825012453,
+          "free": true
+        },
+        {
+          "value": 0.005672791388973675,
+          "uncertainty": 0.008310921912364027,
+          "free": true
+        },
+        {
+          "value": 0.020815823647007445,
+          "uncertainty": 0.008444815261240605,
+          "free": true
+        },
+        {
+          "value": 0.0126815432569957,
+          "uncertainty": 0.010280798442998746,
+          "free": true
+        },
+        {
+          "value": 0.009047063121163167,
+          "uncertainty": 0.002953697824532276,
+          "free": true
+        },
+        {
+          "value": 0.003411095007694501,
+          "uncertainty": 0.008497929134218034,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.015872498295473273,
+          "uncertainty": 0.014717324977753245,
+          "free": true
+        },
+        {
+          "value": 0.03816346494084825,
+          "uncertainty": 0.005707636760609827,
+          "free": true
+        },
+        {
+          "value": 0.004907665071752222,
+          "uncertainty": 0.0024545259646142842,
+          "free": true
+        },
+        {
+          "value": 0.034619888501252485,
+          "uncertainty": 0.016380684405611017,
+          "free": true
+        },
+        {
+          "value": 0.002073996431503051,
+          "uncertainty": 0.0011298460660696418,
+          "free": true
+        },
+        {
+          "value": 0.005487569818359656,
+          "uncertainty": 0.00204626657694811,
+          "free": true
+        },
+        {
+          "value": 0.2990039646538164,
+          "uncertainty": 0.0041659455835065485,
+          "free": true
+        },
+        {
+          "value": 0.011656503289484876,
+          "uncertainty": 0.0009832302649791986,
+          "free": true
+        },
+        {
+          "value": 0.11494765380985829,
+          "uncertainty": 0.002731363898949715,
+          "free": true
+        },
+        {
+          "value": 0.45738899299367486,
+          "uncertainty": 0.011088324065702268,
+          "free": true
+        },
+        {
+          "value": 0.036068928824998764,
+          "uncertainty": 0.0020655769627183386,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.007876360781167553,
+          "uncertainty": 0.012948076188511766,
+          "free": true
+        },
+        {
+          "value": 0.0032156636319005064,
+          "uncertainty": 0.0021470212880559964,
+          "free": true
+        },
+        {
+          "value": 0.026322510006585736,
+          "uncertainty": 0.003753539988778394,
+          "free": true
+        },
+        {
+          "value": 0.0030328310724516026,
+          "uncertainty": 0.0012785451324278442,
+          "free": true
+        },
+        {
+          "value": 0.06903790040275576,
+          "uncertainty": 0.0012779645842780703,
+          "free": true
+        },
+        {
+          "value": 0.38348785730797735,
+          "uncertainty": 0.002249283460880773,
+          "free": true
+        },
+        {
+          "value": 0.037237149034078196,
+          "uncertainty": 0.0008258244967324716,
+          "free": true
+        },
+        {
+          "value": 0.014888065984499058,
+          "uncertainty": 0.0005931446884699463,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.12811927952746807,
+          "uncertainty": 0.0013557263241276338,
+          "free": true
+        },
+        {
+          "value": 0.0302184536245047,
+          "uncertainty": 0.0009682293092559291,
+          "free": true
+        },
+        {
+          "value": 0.004001085228674128,
+          "uncertainty": 0.0012640168088455135,
+          "free": true
+        },
+        {
+          "value": 0.0197228216830665,
+          "uncertainty": 0.001972065490903932,
+          "free": true
+        },
+        {
+          "value": 0.051040691867568336,
+          "uncertainty": 0.0038842980519686707,
+          "free": true
+        },
+        {
+          "value": 0.025042224212964245,
+          "uncertainty": 0.0023657358772358633,
+          "free": true
+        },
+        {
+          "value": 0.20566725182311996,
+          "uncertainty": 0.002853787575722998,
+          "free": true
+        },
+        {
+          "value": 0.2383763933009318,
+          "uncertainty": 0.0024436076024377104,
+          "free": true
+        },
+        {
+          "value": 0.017966135813706707,
+          "uncertainty": 0.001485879235867955,
+          "free": true
+        },
+        {
+          "value": 0.15806194503715099,
+          "uncertainty": 0.005951913876206909,
+          "free": true
+        },
+        {
+          "value": 0.12278735421656084,
+          "uncertainty": 0.0013248820975357315,
+          "free": true
+        },
+        {
+          "value": 0.18415661770376904,
+          "uncertainty": 0.0014743142249883407,
+          "free": true
+        },
+        {
+          "value": 0.1278626077639618,
+          "uncertainty": 0.0017407459369552028,
+          "free": true
+        },
+        {
+          "value": 0.03134970487811518,
+          "uncertainty": 0.0013454986640839236,
+          "free": true
+        },
+        {
+          "value": 0.030489558549624617,
+          "uncertainty": 0.0010273118763376929,
+          "free": true
+        },
+        {
+          "value": 0.031067907145206113,
+          "uncertainty": 0.0013585423198283282,
+          "free": true
+        },
+        {
+          "value": 0.02564147086582426,
+          "uncertainty": 0.001751351355062182,
+          "free": true
+        },
+        {
+          "value": 0.017142441744857947,
+          "uncertainty": 0.003528650334454365,
+          "free": true
+        },
+        {
+          "value": 0.0018104479047344449,
+          "uncertainty": 0.013041298913260233,
+          "free": true
+        },
+        {
+          "value": 0.02361479230448507,
+          "uncertainty": 0.004531808854942254,
+          "free": true
+        },
+        {
+          "value": 0.08076157629973227,
+          "uncertainty": 0.0016053752768809073,
+          "free": true
+        },
+        {
+          "value": 0.010739129769811492,
+          "uncertainty": 0.0012115179315867275,
+          "free": true
+        },
+        {
+          "value": 0.056394259709859736,
+          "uncertainty": 0.0010897310118034873,
+          "free": true
+        },
+        {
+          "value": 0.009582342641758357,
+          "uncertainty": 0.0007383395906688413,
+          "free": true
+        },
+        {
+          "value": 0.011869981777837768,
+          "uncertainty": 0.0008236455091726727,
+          "free": true
+        },
+        {
+          "value": 0.07888814905277693,
+          "uncertainty": 0.001299667265074977,
+          "free": true
+        },
+        {
+          "value": 0.0823092328552591,
+          "uncertainty": 0.005723496394766916,
+          "free": true
+        },
+        {
+          "value": 0.10751280825201935,
+          "uncertainty": 0.004175192847461163,
+          "free": true
+        },
+        {
+          "value": 0.049088187671096066,
+          "uncertainty": 0.0021740006676967843,
+          "free": true
+        },
+        {
+          "value": 0.02983776802677541,
+          "uncertainty": 0.013369456064711373,
+          "free": true
+        },
+        {
+          "value": 0.04154961127619434,
+          "uncertainty": 0.0041074743465007064,
+          "free": true
+        },
+        {
+          "value": 0.00967693373849543,
+          "uncertainty": 0.0038350627243098115,
+          "free": true
+        },
+        {
+          "value": 0.07351544889402685,
+          "uncertainty": 0.0021244474157702206,
+          "free": true
+        },
+        {
+          "value": 0.11402392061753519,
+          "uncertainty": 0.002995636579646014,
+          "free": true
+        },
+        {
+          "value": 0.0039018331536616923,
+          "uncertainty": 0.0009649804217545658,
+          "free": true
+        },
+        {
+          "value": 0.023620538816972566,
+          "uncertainty": 0.001615922595014417,
+          "free": true
+        },
+        {
+          "value": 0.014403419095531774,
+          "uncertainty": 0.0017220318532270025,
+          "free": true
+        },
+        {
+          "value": 0.033300497307934,
+          "uncertainty": 0.012592863834059621,
+          "free": true
+        },
+        {
+          "value": 0.04582811182224007,
+          "uncertainty": 0.0037006287683568574,
+          "free": true
+        },
+        {
+          "value": 0.048975588353633165,
+          "uncertainty": 0.001844866536047932,
+          "free": true
+        },
+        {
+          "value": 0.06294874812926182,
+          "uncertainty": 0.0023514402328919316,
+          "free": true
+        },
+        {
+          "value": 0.009009636133191994,
+          "uncertainty": 0.003968931082120787,
+          "free": true
+        },
+        {
+          "value": 0.07343804730750464,
+          "uncertainty": 0.0026317329317013575,
+          "free": true
+        },
+        {
+          "value": 0.059215436272472985,
+          "uncertainty": 0.003440232502310757,
+          "free": true
+        },
+        {
+          "value": 0.1272208303931942,
+          "uncertainty": 0.0020100112064917065,
+          "free": true
+        },
+        {
+          "value": 0.021531062647900723,
+          "uncertainty": 0.0020283300633218344,
+          "free": true
+        },
+        {
+          "value": 0.0084979553496629,
+          "uncertainty": 0.002974718749722482,
+          "free": true
+        },
+        {
+          "value": 0.11434290189321293,
+          "uncertainty": 0.0025180586857264558,
+          "free": true
+        },
+        {
+          "value": 0.04643164126518541,
+          "uncertainty": 0.011963982564618256,
+          "free": true
+        },
+        {
+          "value": 0.04180752158976785,
+          "uncertainty": 0.0022077770318335807,
+          "free": true
+        },
+        {
+          "value": 0.019062845141071018,
+          "uncertainty": 0.002815303114030222,
+          "free": true
+        },
+        {
+          "value": 0.08402557775739755,
+          "uncertainty": 0.0031650732337604073,
+          "free": true
+        },
+        {
+          "value": 0.005058590403677808,
+          "uncertainty": 0.0052540525390068205,
+          "free": true
+        },
+        {
+          "value": 0.012910955561134493,
+          "uncertainty": 0.0018132768881303075,
+          "free": true
+        },
+        {
+          "value": 0.030329828272043485,
+          "uncertainty": 0.002240617953639857,
+          "free": true
+        },
+        {
+          "value": 0.05660680390647472,
+          "uncertainty": 0.004098434482804835,
+          "free": true
+        },
+        {
+          "value": 0.023233630277187108,
+          "uncertainty": 0.002090120463990381,
+          "free": true
+        },
+        {
+          "value": 0.011710696597112968,
+          "uncertainty": 0.003681880855613805,
+          "free": true
+        },
+        {
+          "value": 0.005346570503710396,
+          "uncertainty": 0.00863583515323334,
+          "free": true
+        },
+        {
+          "value": 0.025302364746351065,
+          "uncertainty": 0.004213715516254882,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.020200429844084898,
+          "uncertainty": 0.0031957368843175704,
+          "free": true
+        },
+        {
+          "value": 0.021924288384302073,
+          "uncertainty": 0.0022725038144540024,
+          "free": true
+        },
+        {
+          "value": 0.002466152327925737,
+          "uncertainty": 0.0030975900622391356,
+          "free": true
+        },
+        {
+          "value": 0.0010921632057916393,
+          "uncertainty": 0.0072629717746954545,
+          "free": true
+        },
+        {
+          "value": 0.01229767246475837,
+          "uncertainty": 0.013066815144585662,
+          "free": true
+        },
+        {
+          "value": 4.154457143057616e-05,
+          "uncertainty": 0.002471335133201225,
+          "free": true
+        },
+        {
+          "value": 0.02678147821462963,
+          "uncertainty": 0.0021402293080622944,
+          "free": true
+        },
+        {
+          "value": 0.1293756813719923,
+          "uncertainty": 0.002407712203125868,
+          "free": true
+        },
+        {
+          "value": 0.013081037139798815,
+          "uncertainty": 0.003980659116811217,
+          "free": true
+        },
+        {
+          "value": 0.023987553467389927,
+          "uncertainty": 0.0015004504896056962,
+          "free": true
+        },
+        {
+          "value": 0.06033012416000151,
+          "uncertainty": 0.002686691465231684,
+          "free": true
+        },
+        {
+          "value": 0.04113897880627189,
+          "uncertainty": 0.0018972240149730494,
+          "free": true
+        },
+        {
+          "value": 0.09972624717580536,
+          "uncertainty": 0.0027298086254553436,
+          "free": true
+        },
+        {
+          "value": 0.0027178254483829186,
+          "uncertainty": 0.002324200244527286,
+          "free": true
+        },
+        {
+          "value": 0.05864755303275097,
+          "uncertainty": 0.01798719542282964,
+          "free": true
+        },
+        {
+          "value": 0.019216898229187603,
+          "uncertainty": 0.0193802258748681,
+          "free": true
+        },
+        {
+          "value": 0.00910333124332555,
+          "uncertainty": 0.0024534794880230913,
+          "free": true
+        },
+        {
+          "value": 0.07318764439738595,
+          "uncertainty": 0.013793547990656976,
+          "free": true
+        },
+        {
+          "value": 0.0298996928648775,
+          "uncertainty": 0.003072129280606362,
+          "free": true
+        },
+        {
+          "value": 0.00481963287800617,
+          "uncertainty": 0.00491066549435947,
+          "free": true
+        },
+        {
+          "value": 0.04253916062037919,
+          "uncertainty": 0.008221846850593939,
+          "free": true
+        },
+        {
+          "value": 0.050900648702960724,
+          "uncertainty": 0.0010719105834393406,
+          "free": true
+        },
+        {
+          "value": 0.022427053659730523,
+          "uncertainty": 0.0008152398900210875,
+          "free": true
+        },
+        {
+          "value": 0.006481649443514673,
+          "uncertainty": 0.000730057759821049,
+          "free": true
+        },
+        {
+          "value": 0.0022834858623461034,
+          "uncertainty": 0.001588975452363434,
+          "free": true
+        },
+        {
+          "value": 0.02634296581020048,
+          "uncertainty": 0.001632942191408455,
+          "free": true
+        },
+        {
+          "value": 0.02686296709025472,
+          "uncertainty": 0.0018622734949091302,
+          "free": true
+        },
+        {
+          "value": 0.017591484117599823,
+          "uncertainty": 0.008660452368274755,
+          "free": true
+        },
+        {
+          "value": 0.025153407905103283,
+          "uncertainty": 0.0030531575018687106,
+          "free": true
+        },
+        {
+          "value": 0.10223424036461111,
+          "uncertainty": 0.003058117199367739,
+          "free": true
+        },
+        {
+          "value": 0.10192258322043099,
+          "uncertainty": 0.002972043932582092,
+          "free": true
+        },
+        {
+          "value": 0.0069680583109734805,
+          "uncertainty": 0.0010594932929828148,
+          "free": true
+        },
+        {
+          "value": 0.031304985764526665,
+          "uncertainty": 0.00656931185868982,
+          "free": true
+        },
+        {
+          "value": 0.01770261387786459,
+          "uncertainty": 0.0016811153385895916,
+          "free": true
+        },
+        {
+          "value": 0.1192230483570445,
+          "uncertainty": 0.0014106372448049857,
+          "free": true
+        },
+        {
+          "value": 0.05611660510392271,
+          "uncertainty": 0.005168318600038896,
+          "free": true
+        },
+        {
+          "value": 0.024207185429151724,
+          "uncertainty": 0.0010211052069447454,
+          "free": true
+        },
+        {
+          "value": 0.05916376776850065,
+          "uncertainty": 0.0014826589458709712,
+          "free": true
+        },
+        {
+          "value": 0.04443397163634025,
+          "uncertainty": 0.0031050856004266767,
+          "free": true
+        },
+        {
+          "value": 0.012849157608094065,
+          "uncertainty": 0.010127846793899185,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.03968986346893425,
+          "uncertainty": 0.0018911580602256597,
+          "free": true
+        },
+        {
+          "value": 0.07515574068353599,
+          "uncertainty": 0.0019371929200558212,
+          "free": true
+        },
+        {
+          "value": 0.033593663738446765,
+          "uncertainty": 0.0013177973518081138,
+          "free": true
+        },
+        {
+          "value": 0.01703152336033904,
+          "uncertainty": 0.0011457947244412016,
+          "free": true
+        },
+        {
+          "value": 0.014986127157758263,
+          "uncertainty": 0.001576486608670033,
+          "free": true
+        },
+        {
+          "value": 0.0010896882771815363,
+          "uncertainty": 0.0008563981885370405,
+          "free": true
+        },
+        {
+          "value": 0.00843233798967682,
+          "uncertainty": 0.003693030638470575,
+          "free": true
+        },
+        {
+          "value": 0.029148196898544806,
+          "uncertainty": 0.0013862599740601664,
+          "free": true
+        },
+        {
+          "value": 0.02469201835361347,
+          "uncertainty": 0.0027104727793849665,
+          "free": true
+        },
+        {
+          "value": 0.021263518502606354,
+          "uncertainty": 0.0023541836082713874,
+          "free": true
+        },
+        {
+          "value": 0.023262267340559667,
+          "uncertainty": 0.026879624495140853,
+          "free": true
+        },
+        {
+          "value": 0.07548861395113676,
+          "uncertainty": 0.006642319039121816,
+          "free": true
+        },
+        {
+          "value": 0.015012956138417105,
+          "uncertainty": 0.0021536346967680974,
+          "free": true
+        },
+        {
+          "value": 0.02619770642469047,
+          "uncertainty": 0.0014354864433846334,
+          "free": true
+        },
+        {
+          "value": 0.03533613819154706,
+          "uncertainty": 0.0013508412422158814,
+          "free": true
+        },
+        {
+          "value": 0.009493075293219334,
+          "uncertainty": 0.0011461145487900136,
+          "free": true
+        },
+        {
+          "value": 0.017320613036373382,
+          "uncertainty": 0.001164391809469686,
+          "free": true
+        },
+        {
+          "value": 0.04144313775135028,
+          "uncertainty": 0.0038068200345689747,
+          "free": true
+        },
+        {
+          "value": 0.05579904542784388,
+          "uncertainty": 0.0036371744541739822,
+          "free": true
+        },
+        {
+          "value": 0.0542940253639713,
+          "uncertainty": 0.007214977312776954,
+          "free": true
+        },
+        {
+          "value": 0.05051822808334354,
+          "uncertainty": 0.004466694335889239,
+          "free": true
+        },
+        {
+          "value": 0.03266511500530011,
+          "uncertainty": 0.010213384173880567,
+          "free": true
+        },
+        {
+          "value": 0.02020686499544544,
+          "uncertainty": 0.004856413091407691,
+          "free": true
+        },
+        {
+          "value": 0.02565042273830899,
+          "uncertainty": 0.003088214367258192,
+          "free": true
+        },
+        {
+          "value": 0.06807784676327365,
+          "uncertainty": 0.001904377761113729,
+          "free": true
+        },
+        {
+          "value": 0.07529964048020263,
+          "uncertainty": 0.002891375821136132,
+          "free": true
+        },
+        {
+          "value": 0.041661764639265145,
+          "uncertainty": 0.0019997050070314397,
+          "free": true
+        },
+        {
+          "value": 0.059202222924480866,
+          "uncertainty": 0.00339436753344949,
+          "free": true
+        },
+        {
+          "value": 0.008138520287995749,
+          "uncertainty": 0.0021934639887651753,
+          "free": true
+        },
+        {
+          "value": 0.02114870697587436,
+          "uncertainty": 0.007840874196364825,
+          "free": true
+        },
+        {
+          "value": 0.021454907851842314,
+          "uncertainty": 0.0029760150890007324,
+          "free": true
+        },
+        {
+          "value": 0.030464522020093705,
+          "uncertainty": 0.010155193318621138,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.03709581280839927,
+          "uncertainty": 0.002024064472329583,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.02360424231881811,
+          "uncertainty": 0.0021004144229708984,
+          "free": true
+        },
+        {
+          "value": 0.044640837219129474,
+          "uncertainty": 0.007994596860388226,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.06115620628392523,
+          "uncertainty": 0.0030371835217882343,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.00825364353781104,
+          "uncertainty": 0.004723015792766027,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.026535656931890243,
+          "uncertainty": 0.007265978899318629,
+          "free": true
+        },
+        {
+          "value": 0.00641077238171396,
+          "uncertainty": 0.0020019111051850502,
+          "free": true
+        },
+        {
+          "value": 0.12463124812116608,
+          "uncertainty": 0.02442677335930921,
+          "free": true
+        },
+        {
+          "value": 0.016830919673686287,
+          "uncertainty": 0.0023789732630971317,
+          "free": true
+        },
+        {
+          "value": 0.0018014140479272341,
+          "uncertainty": 0.0017673235234612124,
+          "free": true
+        },
+        {
+          "value": 0.007701750401545093,
+          "uncertainty": 0.001971734142204166,
+          "free": true
+        },
+        {
+          "value": 0.03506936226628009,
+          "uncertainty": 0.003270631440083663,
+          "free": true
+        },
+        {
+          "value": 0.011124938087214993,
+          "uncertainty": 0.004952212549551891,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.005165732323932044,
+          "uncertainty": 0.002922802280517235,
+          "free": true
+        },
+        {
+          "value": 0.02277655667796828,
+          "uncertainty": 0.013036021110147792,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.03189947634904572,
+          "uncertainty": 0.004547341349298779,
+          "free": true
+        },
+        {
+          "value": 0.14714429355309658,
+          "uncertainty": 0.001877903847111825,
+          "free": true
+        },
+        {
+          "value": 0.08730509348036376,
+          "uncertainty": 0.012318416288409196,
+          "free": true
+        },
+        {
+          "value": 0.007864946490494115,
+          "uncertainty": 0.0009317497253093415,
+          "free": true
+        },
+        {
+          "value": 0.004994193996025744,
+          "uncertainty": 0.003264409310563225,
+          "free": true
+        },
+        {
+          "value": 0.01013382476173112,
+          "uncertainty": 0.002555897973409059,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.011172122385889369,
+          "uncertainty": 0.0022046367628305837,
+          "free": true
+        },
+        {
+          "value": 0.026351423040932413,
+          "uncertainty": 0.008831697267435771,
+          "free": true
+        },
+        {
+          "value": 0.0172891280615207,
+          "uncertainty": 0.006377847639583703,
+          "free": true
+        },
+        {
+          "value": 0.004078435569601186,
+          "uncertainty": 0.004442220569125801,
+          "free": true
+        },
+        {
+          "value": 0.025431728178649974,
+          "uncertainty": 0.004339028196854383,
+          "free": true
+        },
+        {
+          "value": 0.016640939638512056,
+          "uncertainty": 0.00424152886127125,
+          "free": true
+        },
+        {
+          "value": 0.07281639190789502,
+          "uncertainty": 0.010729755033069877,
+          "free": true
+        },
+        {
+          "value": 0.009614525655815016,
+          "uncertainty": 0.004335730926549573,
+          "free": true
+        },
+        {
+          "value": 0.0011734178875797106,
+          "uncertainty": 0.0037218226964617126,
+          "free": true
+        },
+        {
+          "value": 0.05017494751535642,
+          "uncertainty": 0.0078118962502132005,
+          "free": true
+        },
+        {
+          "value": 0.002043629772833489,
+          "uncertainty": 0.00176490628485314,
+          "free": true
+        },
+        {
+          "value": 0.006395859548297813,
+          "uncertainty": 0.016437773072101893,
+          "free": true
+        },
+        {
+          "value": 0.011763928315354232,
+          "uncertainty": 0.0029333248154241724,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.04812367790959018,
+          "uncertainty": 0.010305969115262617,
+          "free": true
+        },
+        {
+          "value": 0.04907898080519057,
+          "uncertainty": 0.0017017161642944268,
+          "free": true
+        },
+        {
+          "value": 0.027480913686692574,
+          "uncertainty": 0.0015459378092004328,
+          "free": true
+        },
+        {
+          "value": 0.004862038021174212,
+          "uncertainty": 0.0013399381497478516,
+          "free": true
+        },
+        {
+          "value": 0.053923779754330874,
+          "uncertainty": 0.0041910744428089175,
+          "free": true
+        },
+        {
+          "value": 0.015804557480065443,
+          "uncertainty": 0.008754145055554835,
+          "free": true
+        },
+        {
+          "value": 0.037004500485880186,
+          "uncertainty": 0.005103390396719663,
+          "free": true
+        },
+        {
+          "value": 0.0039557637824980865,
+          "uncertainty": 0.002542395899411685,
+          "free": true
+        },
+        {
+          "value": 0.08708941858027662,
+          "uncertainty": 0.00494667362245146,
+          "free": true
+        },
+        {
+          "value": 0.009450775907495938,
+          "uncertainty": 0.005262761469770879,
+          "free": true
+        },
+        {
+          "value": 0.054809851576627634,
+          "uncertainty": 0.004048581567255175,
+          "free": true
+        },
+        {
+          "value": 0.005716824338432401,
+          "uncertainty": 0.002028300932680805,
+          "free": true
+        },
+        {
+          "value": 0.10505647963430297,
+          "uncertainty": 0.003557889360351198,
+          "free": true
+        },
+        {
+          "value": 8.591058079340683e-05,
+          "uncertainty": 0.0028547767432888617,
+          "free": true
+        },
+        {
+          "value": 0.03311628694184437,
+          "uncertainty": 0.0071981351585864335,
+          "free": true
+        },
+        {
+          "value": 0.19038632668927233,
+          "uncertainty": 0.005542268244479413,
+          "free": true
+        },
+        {
+          "value": 0.02518814521798711,
+          "uncertainty": 0.007959829693743143,
+          "free": true
+        },
+        {
+          "value": 0.03637575102192368,
+          "uncertainty": 0.007749610234583889,
+          "free": true
+        },
+        {
+          "value": 0.02710323078765193,
+          "uncertainty": 0.002322356621024523,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.014423677665701864,
+          "uncertainty": 0.002657020670469633,
+          "free": true
+        },
+        {
+          "value": 0.004365207155931459,
+          "uncertainty": 0.0020841174288529787,
+          "free": true
+        },
+        {
+          "value": 0.04251805678312444,
+          "uncertainty": 0.0037129687894784606,
+          "free": true
+        },
+        {
+          "value": 0.06788202064037811,
+          "uncertainty": 0.003714837866273632,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.054045377990945595,
+          "uncertainty": 0.005482097883339623,
+          "free": true
+        },
+        {
+          "value": 0.0059497085197936905,
+          "uncertainty": 0.005209692011100844,
+          "free": true
+        },
+        {
+          "value": 0.019482569285413486,
+          "uncertainty": 0.008728956852460659,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0015069102120366822,
+          "uncertainty": 0.00527653908454487,
+          "free": true
+        },
+        {
+          "value": 0.04773345622168772,
+          "uncertainty": 0.01205460645484401,
+          "free": true
+        },
+        {
+          "value": 0.06071911040340465,
+          "uncertainty": 0.003391431801225434,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0488629474526138,
+          "uncertainty": 0.0025845084912096117,
+          "free": true
+        },
+        {
+          "value": 0.05189917010899153,
+          "uncertainty": 0.003149152821816302,
+          "free": true
+        },
+        {
+          "value": 0.018723414015064513,
+          "uncertainty": 0.0025370985470703875,
+          "free": true
+        },
+        {
+          "value": 0.0042670775026737795,
+          "uncertainty": 0.0032335444613087075,
+          "free": true
+        },
+        {
+          "value": 0.07318182708656183,
+          "uncertainty": 0.008741370232365408,
+          "free": true
+        },
+        {
+          "value": 0.015286623874625233,
+          "uncertainty": 0.0043170357941608,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.18441816954099147,
+          "uncertainty": 0.0056269632341726505,
+          "free": true
+        },
+        {
+          "value": 0.08569615229846848,
+          "uncertainty": 0.002985497536890911,
+          "free": true
+        },
+        {
+          "value": 0.040781439716378695,
+          "uncertainty": 0.0015371505816143321,
+          "free": true
+        },
+        {
+          "value": 0.045327811472274444,
+          "uncertainty": 0.0016770392257048703,
+          "free": true
+        },
+        {
+          "value": 0.04015675834106114,
+          "uncertainty": 0.003122372995872176,
+          "free": true
+        },
+        {
+          "value": 0.007685002838028475,
+          "uncertainty": 0.001667585285160227,
+          "free": true
+        },
+        {
+          "value": 0.02166718952660319,
+          "uncertainty": 0.010910984646551677,
+          "free": true
+        },
+        {
+          "value": 0.01498078612373126,
+          "uncertainty": 0.0036587707999873645,
+          "free": true
+        },
+        {
+          "value": 0.012248165623788837,
+          "uncertainty": 0.002667604861809488,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.002942349126100592,
+          "uncertainty": 0.001919736469617809,
+          "free": true
+        },
+        {
+          "value": 0.03563533554541122,
+          "uncertainty": 0.007271635332924496,
+          "free": true
+        },
+        {
+          "value": 0.06550418881902793,
+          "uncertainty": 0.010959047041325965,
+          "free": true
+        },
+        {
+          "value": 0.03385526717812711,
+          "uncertainty": 0.0029632172598224077,
+          "free": true
+        },
+        {
+          "value": 0.08150046112806146,
+          "uncertainty": 0.0018944727942583634,
+          "free": true
+        },
+        {
+          "value": 0.0055419684584375635,
+          "uncertainty": 0.0016583419411462536,
+          "free": true
+        },
+        {
+          "value": 0.009550215363275154,
+          "uncertainty": 0.006145243835711155,
+          "free": true
+        },
+        {
+          "value": 0.015511828602166837,
+          "uncertainty": 0.004288696445157184,
+          "free": true
+        },
+        {
+          "value": 0.034957002093621126,
+          "uncertainty": 0.00330676515768796,
+          "free": true
+        },
+        {
+          "value": 0.011618764064712876,
+          "uncertainty": 0.01296139112314023,
+          "free": true
+        },
+        {
+          "value": 0.011436541728137347,
+          "uncertainty": 0.002654992860280026,
+          "free": true
+        },
+        {
+          "value": 0.00034840589653941506,
+          "uncertainty": 0.0025789334749038236,
+          "free": true
+        },
+        {
+          "value": 0.02132172564917817,
+          "uncertainty": 0.0035219407348647674,
+          "free": true
+        },
+        {
+          "value": 0.011426872607737629,
+          "uncertainty": 0.01743151365401305,
+          "free": true
+        },
+        {
+          "value": 0.01751982292326416,
+          "uncertainty": 0.018688891477228048,
+          "free": true
+        },
+        {
+          "value": 0.05528199689718868,
+          "uncertainty": 0.0020537747410394377,
+          "free": true
+        },
+        {
+          "value": 0.017532842771766356,
+          "uncertainty": 0.0035122120021714477,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.08714403747901583,
+          "uncertainty": 0.005652280516639489,
+          "free": true
+        },
+        {
+          "value": 0.07606058367622298,
+          "uncertainty": 0.003940613405761513,
+          "free": true
+        },
+        {
+          "value": 0.005582671167882336,
+          "uncertainty": 0.0023883733634343864,
+          "free": true
+        },
+        {
+          "value": 0.04561693757624668,
+          "uncertainty": 0.0023851997741954557,
+          "free": true
+        },
+        {
+          "value": 0.045158202862271464,
+          "uncertainty": 0.004558380797830466,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.04969553851795311,
+          "uncertainty": 0.006743679203159504,
+          "free": true
+        },
+        {
+          "value": 0.001085921444035187,
+          "uncertainty": 0.002595510892501452,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.001680461846708941,
+          "uncertainty": 0.0027307918718227062,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.011727435426255208,
+          "uncertainty": 0.008151708677838878,
+          "free": true
+        },
+        {
+          "value": 0.012524923491190944,
+          "uncertainty": 0.005012777546508399,
+          "free": true
+        },
+        {
+          "value": 0.013281108265569696,
+          "uncertainty": 0.006792916188661087,
+          "free": true
+        },
+        {
+          "value": 0.02988051609557721,
+          "uncertainty": 0.025328842159394786,
+          "free": true
+        },
+        {
+          "value": 0.2257242313876906,
+          "uncertainty": 0.037094744901597324,
+          "free": true
+        },
+        {
+          "value": 0.005733637747555491,
+          "uncertainty": 0.0033170570704066805,
+          "free": true
+        },
+        {
+          "value": 0.06694025449179729,
+          "uncertainty": 0.015368847300932135,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.05440952598803225,
+          "uncertainty": 0.006335433855103535,
+          "free": true
+        },
+        {
+          "value": 0.02434031601119317,
+          "uncertainty": 0.007814905383810446,
+          "free": true
+        },
+        {
+          "value": 0.01654565274114175,
+          "uncertainty": 0.003139034235699256,
+          "free": true
+        },
+        {
+          "value": 0.09425041791889958,
+          "uncertainty": 0.010426293978666935,
+          "free": true
+        },
+        {
+          "value": 0.04832264873488628,
+          "uncertainty": 0.002147112703369404,
+          "free": true
+        },
+        {
+          "value": 0.0600665130500752,
+          "uncertainty": 0.004120492261210997,
+          "free": true
+        },
+        {
+          "value": 0.02842674257794676,
+          "uncertainty": 0.011380280538391551,
+          "free": true
+        },
+        {
+          "value": 0.011350117397721592,
+          "uncertainty": 0.003295819325095129,
+          "free": true
+        },
+        {
+          "value": 0.017326435865160975,
+          "uncertainty": 0.02582645384167831,
+          "free": true
+        },
+        {
+          "value": 0.053524778868763646,
+          "uncertainty": 0.015157499885714121,
+          "free": true
+        },
+        {
+          "value": 0.0030250550379564275,
+          "uncertainty": 0.002140960609071368,
+          "free": true
+        },
+        {
+          "value": 0.011467389469387955,
+          "uncertainty": 0.0037390072906753648,
+          "free": true
+        },
+        {
+          "value": 0.002413050884778553,
+          "uncertainty": 0.0021569834989396634,
+          "free": true
+        },
+        {
+          "value": 0.007342331108186716,
+          "uncertainty": 0.0018519671726758714,
+          "free": true
+        },
+        {
+          "value": 0.01645011868590262,
+          "uncertainty": 0.007544108169135432,
+          "free": true
+        },
+        {
+          "value": 0.013035019596323095,
+          "uncertainty": 0.011375198877300739,
+          "free": true
+        },
+        {
+          "value": 0.009373644098884096,
+          "uncertainty": 0.008407793086879736,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.008192551545548498,
+          "uncertainty": 0.0026391088747872767,
+          "free": true
+        },
+        {
+          "value": 0.06295008837706877,
+          "uncertainty": 0.0031071334425761795,
+          "free": true
+        },
+        {
+          "value": 0.0616016468899111,
+          "uncertainty": 0.01428805896444648,
+          "free": true
+        },
+        {
+          "value": 0.03127470932876113,
+          "uncertainty": 0.00830920941765357,
+          "free": true
+        },
+        {
+          "value": 0.0052727898978185556,
+          "uncertainty": 0.009010951677184268,
+          "free": true
+        },
+        {
+          "value": 0.09653027573872598,
+          "uncertainty": 0.035288550319257254,
+          "free": true
+        },
+        {
+          "value": 0.002115953786710139,
+          "uncertainty": 0.0027297012630892905,
+          "free": true
+        },
+        {
+          "value": 0.03376276171862581,
+          "uncertainty": 0.018651491710294496,
+          "free": true
+        },
+        {
+          "value": 0.0007595559294746825,
+          "uncertainty": 0.006505334933903422,
+          "free": true
+        },
+        {
+          "value": 0.0007670371251437321,
+          "uncertainty": 0.002871692600606157,
+          "free": true
+        },
+        {
+          "value": 0.021532129879763162,
+          "uncertainty": 0.010355847898373868,
+          "free": true
+        },
+        {
+          "value": 0.024267842213116387,
+          "uncertainty": 0.0293473422973501,
+          "free": true
+        },
+        {
+          "value": 0.01552990192766033,
+          "uncertainty": 0.013670962494151336,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.027958596714858418,
+          "uncertainty": 0.005005516017204972,
+          "free": true
+        },
+        {
+          "value": 0.008175705354218401,
+          "uncertainty": 0.002284598289730335,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.09398431694215971,
+          "uncertainty": 0.002911019413106651,
+          "free": true
+        },
+        {
+          "value": 0.02112921440035446,
+          "uncertainty": 0.0025485199238312593,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.02344316595596388,
+          "uncertainty": 0.03173181051977124,
+          "free": true
+        },
+        {
+          "value": 0.018014926080540825,
+          "uncertainty": 0.039587563832476046,
+          "free": true
+        },
+        {
+          "value": 0.04796717950138183,
+          "uncertainty": 0.010045981348194228,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        },
+        {
+          "value": 0.0,
+          "uncertainty": null,
+          "free": true
+        }
+      ],
+      "edi_sha": "97acd452b0cf959ace17f3f6818b39d909850bf8",
+      "crysta_build_commit": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
+      "classification": "CLI wiring regression pin, not an independent physics oracle"
     }
   ],
   "catalogue_identity_aliases": {

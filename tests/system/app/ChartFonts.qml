@@ -11,7 +11,6 @@ Rectangle {
     id: surface
     width: 1200; height: 800; color: "white"
     ChartFontProbe { id: probe }
-    FontLoader { id: alternate; source: "qrc:/qt/qml/EasyApplication/Gui/Resources/Fonts/Noto_Sans/NotoSans-Regular.ttf" }
     Component { id: powder; PatternChart { anchors.fill: parent; shown: true } }
     Component { id: single; SingleCrystalChart { anchors.fill: parent; shown: true } }
     Component { id: scan; ScanViewChart { anchors.fill: parent; shown: true } }
@@ -170,6 +169,7 @@ Rectangle {
         function test_fonts(data) {
             open(data);
             inspect(data, "default");
+            const alternate = Style.Fonts.ptMono;
             tryCompare(alternate, "status", FontLoader.Ready, 2000, "The font-family stimulus uses an actually bundled alternate face");
             verify(alternate.name !== Style.Fonts.fontFamily, "The shared-font stimulus changes family as well as nontrivial pixel size");
             Style.Fonts.ptSansRegular = alternate;

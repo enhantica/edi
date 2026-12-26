@@ -10,6 +10,7 @@ import hashlib
 import itertools
 import json
 import os
+import re
 from pathlib import Path
 
 from tests.fixtures.project_categories.profile_spelling import (
@@ -193,7 +194,46 @@ def candidates(data, template=None, *, preferred=None):
             )
 
 
+def historically_quoted_scalars(data):
+    """Restore only the delimiters added by the pre-ADR-0155 writer."""
+    reserved = (b'data_', b'loop_', b'save_', b'global_', b'stop_')
+    tags = {
+        b'_experiment_type.sample_form',
+        b'_experiment_type.beam_mode',
+        b'_experiment_type.radiation_probe',
+        b'_experiment_type.scattering_type',
+        b'_space_group.name_h_m',
+        b'_minimizer.stop_rules',
+        b'_atom_sites_cartn_transform.axes',
+    }
+    for key, body in units(data)[1]:
+        if key not in tags:
+            continue
+        match = re.fullmatch(rb'([^ \t\r\n]+[ \t]+)([A-Za-z0-9][A-Za-z0-9_,.+/-]*)(\r?\n)', body)
+        if match and not match[2].lower().startswith(reserved) and data.count(body) == 1:
+            data = data.replace(body, match[1] + b'"' + match[2] + b'"' + match[3], 1)
+    return data
+
+
+# CIF 2.0 has no bare word with a bracket and keeps bare ? and . for a missing value, so a text
+# holding one is saved in quotes since 2026-12-24. Older files have the same text bare.
+CIF_TWO_QUOTES = re.compile(rb'(?m)(?<=[ \t])"([^\s"]*[][{}][^\s"]*|[?.])"(?=[ \t]|$)')
+
+
+def before_cif_two_quotes(data):
+    return CIF_TWO_QUOTES.sub(rb'\1', data)
+
+
 def prior_digest(data, expected, *, template=None, name=None, historical_profile=False):
+    options = {'template': template, 'name': name, 'historical_profile': historical_profile}
+    if name is None or name.endswith('.edi'):
+        bare = before_cif_two_quotes(data)
+        if bare != data and digest_before(bare, expected, **options) == expected:
+            return expected
+    return digest_before(data, expected, **options)
+
+
+def digest_before(data, expected, *, template, name, historical_profile):
     if name is not None and name.endswith('.edi'):
         data = native_edi_bytes(data)
     digest = hashlib.sha256(data).hexdigest()
@@ -209,9 +249,12 @@ def prior_digest(data, expected, *, template=None, name=None, historical_profile
         if hashlib.sha256(view).hexdigest() == expected:
             return expected
         projected = historical_text_units(view, expected)
-        for before in candidates(projected, template, preferred=pin_layouts().get(expected)):
-            if hashlib.sha256(before).hexdigest() == expected:
+        for spelling in dict.fromkeys((projected, historically_quoted_scalars(projected))):
+            if hashlib.sha256(spelling).hexdigest() == expected:
                 return expected
+            for before in candidates(spelling, template, preferred=pin_layouts().get(expected)):
+                if hashlib.sha256(before).hexdigest() == expected:
+                    return expected
     return digest  # Preserve the caller's original failure and diagnostics.
 
 

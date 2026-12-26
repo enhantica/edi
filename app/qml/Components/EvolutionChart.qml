@@ -253,7 +253,10 @@ Item {
                 toolTip: qsTr("Show error bars")
                 enabled: chart.project !== null
                 checked: chart.project !== null && chart.project.evolutionErrorBars
-                onClicked: chart.project.evolutionErrorBars = !chart.project.evolutionErrorBars
+                onClicked: {
+                    chart.project.evolutionErrorBars = !chart.project.evolutionErrorBars;
+                    Session.reportRefusal(chart.project.lastError);
+                }
             }
             ChartToolButton {
                 objectName: "evolution.toolbar.range"
@@ -261,7 +264,10 @@ Item {
                 toolTip: qsTr("Fit the range to the error bars too")
                 enabled: chart.project !== null
                 checked: chart.project !== null && chart.project.evolutionRangeWithSu
-                onClicked: chart.project.evolutionRangeWithSu = !chart.project.evolutionRangeWithSu
+                onClicked: {
+                    chart.project.evolutionRangeWithSu = !chart.project.evolutionRangeWithSu;
+                    Session.reportRefusal(chart.project.lastError);
+                }
             }
         }
     }
@@ -626,10 +632,11 @@ Item {
         color: EaStyle.Colors.orange
         text: qsTr("Out of date: the template changed after this run")
     }
-    EaElements.Label {
+    EmptyStateLabel {
+        objectName: "evolution.waiting"
         anchors.centerIn: plot
         visible: chart.fitted && chart.evolution !== null && chart.evolution.count === 0
-        color: EaStyle.Colors.themeForegroundMinor
+        width: Math.min(implicitWidth, parent.width - 2 * chart.sideMargin)
         text: qsTr("No fitted values yet: the scan's results appear here as the datasets are fitted")
     }
     EmptyStateLabel {

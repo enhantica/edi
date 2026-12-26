@@ -8,37 +8,24 @@ the instrument file it fits on the standard.
 | file | what | sha256 |
 | --- | --- | --- |
 | `lebailbr.xy` | the broadened sample measured in Le Mans: 13 001 points, 20° to 150° in steps of 0.01° | `60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3` |
-| `data/lemans.irf` | the instrument the builder fits on the standard and saves, which the tutorial loads | `f3bac7b33960c67828f257a6c67a3aa0943db7b8c78341c072f6a4fc4d3a62cb` |
+| `data/lemans.irf` | the instrument the builder fits on the standard and saves, which this project loads | `f3bac7b33960c67828f257a6c67a3aa0943db7b8c78341c072f6a4fc4d3a62cb` |
 
 The file is one of the round robin's "representative" patterns, published with D. Balzar et al., J. Appl. Cryst. 37,
 911 (2004). Each uncertainty is the square root of its count.
 
 ## The model
 
-The builder fits a
-copy of [the standard's case](../pd-xray-cwl_ceo2-round-robin/PROVENANCE.md) and saves its instrument as `lemans.irf`
-(this case's `data/lemans.irf`, published as `pd-xray-cwl_ceo2-round-robin_sample-lemans`), then loads that file
-into this new experiment
-before its data, fixed: U, V, W, X, Y, the asymmetry S/L and D/L, the wavelengths, their ratio and the monochromator
-are the file's (the `_instrument_file` record lists them). The zero shift and the displacement are not in the file;
-this experiment declares no displacement, as the App offers none for a new experiment, and fits its own zero. The
-structure starts at a = 5.41 Å, its displacements and the radiation as the standard's.
+A test project: the experiment **sample** and the structure **broadened** of
+[the example](../pd-xray-cwl_ceo2-round-robin/PROVENANCE.md), which describes the model, alone and as a single fit.
 
 | quantity | kind | value | source |
 | --- | --- | --- | --- |
 | `n_points_fitted` | reference | 13001 | the points of `lebailbr.xy` |
-| `n_free` | reference | 11 | this project's declaration |
-| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 3, 8.478740431, 0.123073946 | edi `python -m edi fit --dry --report machine`, measured 2026-12-11 |
-| `param.microstructure.size_lorentz.value`, `param.microstructure.size_gauss.value` | regression pin | 0.1504720977°, 0.04155327972°² | the same run |
+| `n_free` | reference | 15 | this project's declaration |
+| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 13, 2.538481766, 0.06733185865 | `crysta fit --dry` on this project, crysta 9b8b1498a, 2026-12-23; the same with `--fast-descent` |
+| `param.microstructure.size_lorentz.value`, `param.microstructure.size_gauss.value` | regression pin | 0.1578431542°, 0.03890683649°² | the same run |
+| `param.Ce.adp_iso.value`, `param.O.adp_iso.value` | regression pin | 0.1911438085, 0.2568000519 Å² | the same run |
+| `param.pitschke_a.value`, `param.pitschke_b.value` | regression pin | 0.1677901907, 0.1147851085 | the same run |
 
-**The strain stays the standard's.** Freed on these data, the Lorentzian strain ends at −0.153 and the Gaussian at
-0.085 (reduced χ² 7.91); the Gaussian alone ends at −0.011 (8.47). A negative width term has no physical meaning, so
-the strain stays part of the instrument, as in the round robin's model.
-
-**The size against the round robin.** The size terms are the size profile's Lorentzian FWHM (Size L, in degrees of
-2θ, times 1/cos θ) and the square of its Gaussian FWHM (Size G, times 1/cos²θ). Their integral breadths combine as
-the paper's equation 18, β = β_G exp(−k²)/erfc(k) with k = β_L/(√π β_G), and the volume-weighted size is λ/β with β in
-radians at cos θ = 1 and λ = 1.54056 Å. This fit gives 228 Å. The paper's Table 4 gives, for Le Mans, D_R = 224 (1) Å
-with the strain set to the standard's (this project's model) and 235 (2) Å with a strain term free. The 2 % difference
-is within the spread of the instruments in that table (216 Å to 227 Å for the same model). Derived from the pinned
-values above by the paper's equations; nothing here is a reference value the check compares.
+The pins gate drift only. The example's provenance has the comparison of the roughness models and of the size with the
+round robin's.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/ascii_text.hpp"
 #include "edi/report_html.hpp"
 
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include "edi/display.hpp"
 #include "edi/report.hpp"
 #include "report_json.hpp"
+#include "whole_file.hpp"
 
 // The HTML report (edi ADR-0036): the text sections written here from the model, set after the owner's reference
 // report (diffraction-lib's, 2026-10-13), and report.js drawing the charts from the model's JSON in the same file.
@@ -153,7 +155,7 @@ table.correlations td {
 /* A figure is spaced as a table is; a structure view is also framed as one, a chart has no border round it (the
    owner, 2026-10-13 and 2026-10-14). */
 .figure { margin: 1.55pt 0 9.5pt; }
-.pattern-figure { position: relative; width: 100%; height: 440px; }
+.pattern-figure, .comparison-figure { position: relative; width: 100%; height: 440px; }
 /* A scan's evolution: one chart per parameter, one to a row, its height to its width the app's Evolution tab's (the
    owner, 2026-10-14). */
 .evolution-figure { aspect-ratio: 100 / 105; min-width: 0; box-sizing: border-box; overflow: hidden; }
@@ -293,9 +295,7 @@ std::string script_text(std::string_view code) {
     for (std::size_t i = 0; i < code.size(); ++i) {
         out += code[i];
         if (code[i] == '<' && i + 7 < code.size() && code[i + 1] == '/') {
-            std::string tag(code.substr(i + 2, 6));
-            std::transform(tag.begin(), tag.end(), tag.begin(),
-                           [](char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
+            const std::string tag = ascii_lower(std::string(code.substr(i + 2, 6)));
             if (tag == "script") {
                 out += '\\';
             }
@@ -336,56 +336,41 @@ struct NumberParts {
     bool dot = false;
 };
 
-std::optional<NumberParts> number_parts(std::string_view text) {
-    std::size_t at = 0;
-    const auto digits = [&text, &at] {
-        const std::size_t start = at;
-        while (at < text.size() && text[at] >= '0' && text[at] <= '9') {
-            ++at;
+// Moves `at` past the digits there; how many there were.
+std::size_t skip_digits(std::string_view text, std::size_t& at) {
+    const std::size_t start = at;
+    while (at < text.size() && text[at] >= '0' && text[at] <= '9') {
+        ++at;
+    }
+    return at - start;
+}
+
+// Moves `at` past the superscript digits there; how many there were.
+std::size_t skip_superscript_digits(std::string_view text, std::size_t& at) {
+    std::size_t count = 0;
+    for (;;) {
+        if (text.substr(at).starts_with("\xC2\xB9") || text.substr(at).starts_with("\xC2\xB2") ||
+            text.substr(at).starts_with("\xC2\xB3")) {
+            at += 2;
+        } else if (text.substr(at, 2) == "\xE2\x81" && at + 2 < text.size() &&
+                   (text[at + 2] == '\xB0' || (text[at + 2] >= '\xB4' && text[at + 2] <= '\xB9'))) {
+            at += 3;
+        } else {
+            break;
         }
-        return at - start;
-    };
-    if (text.starts_with("\xE2\x88\x92")) {  // U+2212, the minus sign
-        at = 3;
-    } else if (!text.empty() && (text[0] == '-' || text[0] == '+')) {
-        at = 1;
+        ++count;
     }
-    bool any = digits() > 0;
-    NumberParts parts;
-    parts.left = std::string(text.substr(0, at));
-    if (at < text.size() && text[at] == '.') {
-        parts.dot = true;
-        ++at;
-    }
-    const std::size_t right = at;
-    any = digits() > 0 || any;
-    if (at < text.size() && text[at] == '(') {
-        ++at;
-        if (digits() == 0 || at >= text.size() || text[at] != ')') {
-            return std::nullopt;
-        }
-        ++at;
-        any = true;
-    }
+    return count;
+}
+
+// Moves `at` past an exponent, when one is there, and sets `any` for it; false for an exponent without digits.
+bool read_exponent(std::string_view text, std::size_t& at, bool& any) {
     // A table's scientific notation, "1.87×10⁻¹⁰" (table_number): the exponent's superscript digits follow the digits.
     if (text.substr(at).starts_with("\xC3\x97" "10")) {
         at += 4;
         if (text.substr(at).starts_with("\xE2\x81\xBB")) at += 3;  // superscript minus
-        std::size_t count = 0;
-        for (;;) {
-            if (text.substr(at).starts_with("\xC2\xB9") || text.substr(at).starts_with("\xC2\xB2") ||
-                text.substr(at).starts_with("\xC2\xB3")) {
-                at += 2;
-            } else if (text.substr(at, 2) == "\xE2\x81" && at + 2 < text.size() &&
-                       (text[at + 2] == '\xB0' || (text[at + 2] >= '\xB4' && text[at + 2] <= '\xB9'))) {
-                at += 3;
-            } else {
-                break;
-            }
-            ++count;
-        }
-        if (count == 0) {
-            return std::nullopt;
+        if (skip_superscript_digits(text, at) == 0) {
+            return false;
         }
         any = true;
     } else if (at < text.size() && (text[at] == 'e' || text[at] == 'E')) {
@@ -393,10 +378,48 @@ std::optional<NumberParts> number_parts(std::string_view text) {
         if (at < text.size() && (text[at] == '-' || text[at] == '+')) {
             ++at;
         }
-        if (digits() == 0) {
-            return std::nullopt;
+        if (skip_digits(text, at) == 0) {
+            return false;
         }
         any = true;
+    }
+    return true;
+}
+
+// Moves `at` past an s.u. bracket, when one is there, and sets `any` for it; false for a bracket that is not whole.
+bool read_su_bracket(std::string_view text, std::size_t& at, bool& any) {
+    if (at < text.size() && text[at] == '(') {
+        ++at;
+        if (skip_digits(text, at) == 0 || at >= text.size() || text[at] != ')') {
+            return false;
+        }
+        ++at;
+        any = true;
+    }
+    return true;
+}
+
+std::optional<NumberParts> number_parts(std::string_view text) {
+    std::size_t at = 0;
+    if (text.starts_with("\xE2\x88\x92")) {  // U+2212, the minus sign
+        at = 3;
+    } else if (!text.empty() && (text[0] == '-' || text[0] == '+')) {
+        at = 1;
+    }
+    bool any = skip_digits(text, at) > 0;
+    NumberParts parts;
+    parts.left = std::string(text.substr(0, at));
+    if (at < text.size() && text[at] == '.') {
+        parts.dot = true;
+        ++at;
+    }
+    const std::size_t right = at;
+    any = skip_digits(text, at) > 0 || any;
+    if (!read_su_bracket(text, at, any)) {
+        return std::nullopt;
+    }
+    if (!read_exponent(text, at, any)) {
+        return std::nullopt;
     }
     const std::string_view rest = text.substr(at);
     const bool units =
@@ -607,7 +630,8 @@ public:
                         category(category_part, 3);
                     }
                 }
-                fitted_parameters();
+                // No fitted values to list where the fit produced none (a refused scan dataset).
+                if (model_.fitted) fitted_parameters();
                 break;
             case ReportViewKind::Correlations:
                 heading(3, "", category_label("fit_parameter_correlation"));
@@ -624,6 +648,9 @@ public:
             case ReportViewKind::Parameters:
                 parameters(part.parameters);
                 break;
+            case ReportViewKind::Comparison:
+                comparison(part);
+                break;
             case ReportViewKind::Relations:
                 if (model_.relations.empty()) {
                     note("No aliases or constraints");
@@ -639,6 +666,58 @@ public:
 
 private:
     bool document() const { return figure_width_.has_value(); }
+
+    // A comparison view's figure: the experiment's chart styles from the model, the two patterns and their difference
+    // in the figure's data, as JSON.
+    void comparison(const ReportView& part) {
+        if (part.index >= model_.experiments.size()) {
+            throw std::invalid_argument("report view: no experiment " + whole(part.index));
+        }
+        const ReportComparison* data = part.comparison ? &*part.comparison : nullptr;
+        if (data == nullptr || data->x.empty() || data->reference.size() != data->x.size() ||
+            data->candidate.size() != data->x.size()) {
+            throw std::invalid_argument("report view: a comparison needs x, reference and candidate of one length");
+        }
+        if (!charts()) {
+            note("The charts are left out of this report");
+            return;
+        }
+        const auto number = [](double value) { return std::isfinite(value) ? shortest(value) : std::string("null"); };
+        const auto values = [&number](const std::vector<double>& column) {
+            std::string out = "[";
+            for (std::size_t i = 0; i < column.size(); ++i) {
+                out += (i > 0 ? "," : "") + number(column[i]);
+            }
+            return out + "]";
+        };
+        std::vector<double> difference(data->x.size());
+        for (std::size_t i = 0; i < difference.size(); ++i) {
+            difference[i] = data->candidate[i] - data->reference[i];
+        }
+        const std::string json = "{\"x\":" + values(data->x) + ",\"reference\":{\"name\":" +
+                                 json_text(data->reference_label) + ",\"y\":" + values(data->reference) +
+                                 "},\"candidate\":{\"name\":" + json_text(data->candidate_label) +
+                                 ",\"y\":" + values(data->candidate) +
+                                 "},\"difference\":{\"name\":\"Difference\",\"y\":" + values(difference) + "}}";
+        out_ += "<div class=\"figure comparison-figure\" data-index=\"" + whole(part.index) + "\" data-comparison=\"" +
+                escaped(json) + "\"></div>\n";
+    }
+
+    // Text as a JSON string.
+    static std::string json_text(std::string_view text) {
+        std::string out = "\"";
+        for (const char c : text) {
+            if (c == '"' || c == '\\') {
+                out += '\\';
+                out += c;
+            } else if (static_cast<unsigned char>(c) < 0x20) {
+                out += ' ';
+            } else {
+                out += c;
+            }
+        }
+        return out + "\"";
+    }
 
     static std::string shortest(double value) {
         std::array<char, 32> buffer{};
@@ -715,14 +794,14 @@ private:
         return escaped(text);
     }
 
-    // The fitted parameters after the fit's summary, as diffraction-lib's fit results show them: each free parameter's
-    // place, units, value before the fit, fitted value, s.u. and change, then what the four columns mean.
+    // The fitted parameters after the fit's summary, as diffraction-lib's fit results show them: each one's place,
+    // units, value before the fit, fitted value, s.u. and change, then what the four columns mean.
     void fitted_parameters() {
         ReportTable list;
         list.wrap_names = true;
         list.columns = {"#", "datablock", "category", "entry", "parameter", "units", "start", "value", "s.u.", "change"};
         for (const ReportParameter& parameter : model_.parameters) {
-            if (!parameter.free) continue;
+            if (!parameter.fitted) continue;
             const std::string change = parameter.start ? display_exponents(format_change(parameter.value, *parameter.start)) : "";
             std::vector<std::string> row{whole(list.rows.size() + 1), parameter.datablock, parameter.category,
                                          parameter.entry,        parameter.name,      parameter.units,
@@ -746,7 +825,7 @@ private:
             su_reasons_.clear();
             return;
         }
-        heading(3, "", "Fitted parameters");
+        heading(3, "", category_label("fit_result_parameter"));
         change_column_ = list.columns.size() - 1;
         su_column_ = list.columns.size() - 2;
         table(list);
@@ -766,14 +845,27 @@ private:
             out_ += "<li><span class=\"term\">" + escaped(term) + "</span>" + shown + "</li>\n";
         }
         const bool undefined = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {
-            return parameter.free && parameter.su_cell == kUndefinedSu;
+            return parameter.fitted && parameter.su_cell == kUndefinedSu;
         });
         if (undefined) {
+            // Told apart among all undetermined parameters, as the app's fit results name them.
+            std::vector<ListedName> names;
+            std::vector<bool> by_rank;
+            for (const ReportParameter& parameter : model_.parameters) {
+                if (!parameter.su_rank && !(parameter.fitted && parameter.su_cell == kUndefinedSu)) continue;
+                const bool atom = parameter.category.starts_with("atom_site") && !parameter.entry.empty();
+                names.push_back({(atom ? parameter.entry + " " : std::string()) + parameter.label, parameter.entry, parameter.label, parameter.datablock});
+                by_rank.push_back(parameter.su_rank);
+            }
+            const std::vector<std::string> told = told_apart(names);
+            std::vector<std::string> ranked;
+            for (std::size_t k = 0; k < told.size(); ++k)
+                if (by_rank[k]) ranked.push_back(told[k]);
             out_ += "<li><span class=\"term\">" + std::string(kUndefinedSu) + "</span>" + std::string(kUndefinedSuNote) +
-                    "</li>\n";
+                    (ranked.empty() ? std::string() : "; where the fit's rank shows it: " + escaped(rank_text(ranked, model_.rank_deficiency))) + "</li>\n";
         }
         const bool flagged = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {
-            return parameter.free && (parameter.su_poor || !parameter.su_partner.empty());
+            return parameter.fitted && (parameter.su_poor || !parameter.su_partner.empty());
         });
         if (flagged) {
             out_ += "<li><span class=\"term su-flag-term\">s.u.</span>in red: a poorly determined or strongly correlated "
@@ -1021,43 +1113,108 @@ private:
         out_ += "</tbody>\n</table>\n";
     }
 
-    void table(const ReportTable& data) {
-        if (data.rows.empty()) {
-            return;
+    // A table of the static report, a number in two cells.
+    void static_table(const ReportTable& data, const std::vector<ColumnLayout>& columns) {
+        std::vector<DocumentCell> header;
+        header.reserve(data.columns.size());
+        for (std::size_t i = 0; i < data.columns.size(); ++i) {
+            header.push_back({escaped(data.columns[i]), columns[i].numeric ? "center" : "left",
+                              columns[i].numeric ? 2U : 1U});
         }
-        const std::vector<ColumnLayout> columns = layout_of(data.rows, data.columns.size());
-        if (document()) {
-            std::vector<DocumentCell> header;
-            header.reserve(data.columns.size());
-            for (std::size_t i = 0; i < data.columns.size(); ++i) {
-                header.push_back({escaped(data.columns[i]), columns[i].numeric ? "center" : "left",
-                                  columns[i].numeric ? 2U : 1U});
-            }
-            std::vector<std::vector<DocumentCell>> cells;
-            for (const std::vector<std::string>& row : data.rows) {
-                std::vector<DocumentCell> line;
-                for (std::size_t i = 0; i < columns.size(); ++i) {
-                    const std::string text = i < row.size() ? row[i] : std::string();
-                    if (columns[i].numeric) {
-                        const std::vector<DocumentCell> number = number_cells(text, 4.0);
-                        line.insert(line.end(), number.begin(), number.end());
-                    } else {
-                        line.push_back({escaped(text)});
-                    }
+        std::vector<std::vector<DocumentCell>> cells;
+        for (const std::vector<std::string>& row : data.rows) {
+            std::vector<DocumentCell> line;
+            for (std::size_t i = 0; i < columns.size(); ++i) {
+                const std::string text = i < row.size() ? row[i] : std::string();
+                if (columns[i].numeric) {
+                    const std::vector<DocumentCell> number = number_cells(text, 4.0);
+                    line.insert(line.end(), number.begin(), number.end());
+                } else {
+                    line.push_back({escaped(text)});
                 }
-                cells.push_back(std::move(line));
             }
-            document_table(&header, cells);
-            return;
+            cells.push_back(std::move(line));
         }
-        // Every row, however long the table, as the PDF prints them (the owner, 2026-10-14).
-        out_ += "<div class=\"table-scroll\">";
+        document_table(&header, cells);
+    }
+
+    // The web table's opening and its column headings, up to its first row.
+    void table_head(const ReportTable& data, const std::vector<ColumnLayout>& columns) {
         out_ += "<table class=\"wide-table\">\n<thead>\n<tr>";
         for (std::size_t i = 0; i < data.columns.size(); ++i) {
             out_ += i == change_column_ ? "<th class=\"change\">" : columns[i].numeric ? "<th class=\"numeric-header\">" : "<th>";
             out_ += escaped(data.columns[i]) + "</th>";
         }
         out_ += "</tr>\n</thead>\n<tbody>\n";
+    }
+
+    // A cell of text that links to a web address or may wrap as a name; `name` for a cell in a column of names.
+    void name_cell(const std::string& text, const std::string& link, bool wrap_names, bool name) {
+        // A long name may wrap after an underscore (<wbr> adds nothing to copied text).
+        std::string shown = escaped(text);
+        if (wrap_names) {
+            for (std::size_t at = shown.find('_'); at != std::string::npos; at = shown.find('_', at + 6)) {
+                shown.insert(at + 1, "<wbr>");
+            }
+        }
+        out_ += wrap_names && name ? "<td class=\"wrap\">" : "<td>";
+        out_ += link.empty() ? shown
+                             : "<a href=\"" + escaped(link) + "\" target=\"_blank\" rel=\"noopener\">" + shown + "</a>";
+        out_ += "</td>";
+    }
+
+    // Marks the cell written from `at` on red, `reasons` in its title.
+    void mark_su(std::size_t at, const std::string& reasons) {
+        const std::size_t open = out_.find("<td", at);
+        if (open != std::string::npos) {
+            out_.insert(open + 3, " title=\"" + escaped(reasons) + "\"");
+            const std::size_t quote = out_.find("class=\"", open);
+            if (quote != std::string::npos && quote < out_.find('>', open)) {
+                out_.insert(quote + 7, "su-flag ");
+            } else {
+                out_.insert(open + 3, " class=\"su-flag\"");
+            }
+        }
+    }
+
+    // Row `r` of the web table; `names` tells which columns hold names.
+    void table_row(const ReportTable& data, std::size_t r, const std::vector<ColumnLayout>& columns,
+                   const std::vector<bool>& names) {
+        const std::vector<std::string>& row = data.rows[r];
+        out_ += "<tr>";
+        for (std::size_t i = 0; i < columns.size(); ++i) {
+            const std::string text = i < row.size() ? row[i] : std::string();
+            const std::string link = r < data.links.size() && i < data.links[r].size() ? data.links[r][i] : "";
+            if (i == change_column_) {
+                out_ += "<td class=\"change\">" + change_cell(text) + "</td>";
+                continue;
+            }
+            if ((!link.empty() || (data.wrap_names && names[i])) && !columns[i].numeric) {
+                name_cell(text, link, data.wrap_names, names[i]);
+            } else {
+                const std::size_t at = out_.size();
+                cell(text, columns[i]);
+                // A poorly determined or strongly correlated parameter's s.u., red, its reasons in the title.
+                if (i == su_column_ && r < su_reasons_.size() && !su_reasons_[r].empty()) {
+                    mark_su(at, su_reasons_[r]);
+                }
+            }
+        }
+        out_ += "</tr>\n";
+    }
+
+    void table(const ReportTable& data) {
+        if (data.rows.empty()) {
+            return;
+        }
+        const std::vector<ColumnLayout> columns = layout_of(data.rows, data.columns.size());
+        if (document()) {
+            static_table(data, columns);
+            return;
+        }
+        // Every row, however long the table, as the PDF prints them (the owner, 2026-10-14).
+        out_ += "<div class=\"table-scroll\">";
+        table_head(data, columns);
         // Only a column of names may wrap, after an underscore; a change such as "1.3% ↓", a unit or a number stays on
         // one line.
         std::vector<bool> names(columns.size(), false);
@@ -1067,46 +1224,7 @@ private:
             }
         }
         for (std::size_t r = 0; r < data.rows.size(); ++r) {
-            const std::vector<std::string>& row = data.rows[r];
-            out_ += "<tr>";
-            for (std::size_t i = 0; i < columns.size(); ++i) {
-                const std::string text = i < row.size() ? row[i] : std::string();
-                const std::string link = r < data.links.size() && i < data.links[r].size() ? data.links[r][i] : "";
-                if (i == change_column_) {
-                    out_ += "<td class=\"change\">" + change_cell(text) + "</td>";
-                    continue;
-                }
-                if ((!link.empty() || (data.wrap_names && names[i])) && !columns[i].numeric) {
-                    // A long name may wrap after an underscore (<wbr> adds nothing to copied text).
-                    std::string shown = escaped(text);
-                    if (data.wrap_names) {
-                        for (std::size_t at = shown.find('_'); at != std::string::npos; at = shown.find('_', at + 6)) {
-                            shown.insert(at + 1, "<wbr>");
-                        }
-                    }
-                    out_ += data.wrap_names && names[i] ? "<td class=\"wrap\">" : "<td>";
-                    out_ += link.empty() ? shown
-                                         : "<a href=\"" + escaped(link) + "\" target=\"_blank\" rel=\"noopener\">" + shown + "</a>";
-                    out_ += "</td>";
-                } else {
-                    const std::size_t at = out_.size();
-                    cell(text, columns[i]);
-                    // A poorly determined or strongly correlated parameter's s.u., red, its reasons in the title.
-                    if (i == su_column_ && r < su_reasons_.size() && !su_reasons_[r].empty()) {
-                        const std::size_t open = out_.find("<td", at);
-                        if (open != std::string::npos) {
-                            out_.insert(open + 3, " title=\"" + escaped(su_reasons_[r]) + "\"");
-                            const std::size_t quote = out_.find("class=\"", open);
-                            if (quote != std::string::npos && quote < out_.find('>', open)) {
-                                out_.insert(quote + 7, "su-flag ");
-                            } else {
-                                out_.insert(open + 3, " class=\"su-flag\"");
-                            }
-                        }
-                    }
-                }
-            }
-            out_ += "</tr>\n";
+            table_row(data, r, columns, names);
         }
         out_ += "</tbody>\n</table></div>\n";
     }
@@ -1207,22 +1325,17 @@ private:
 
 const std::array<const char*, 3>& report_library_files() {
     static const std::array<const char*, 3> kFiles{"report/vendor/plotly-cartesian-3.7.0.min.js",
-                                                   "report/vendor/three-0.160.0.module.min.js",
-                                                   "report/vendor/three-0.160.0-OrbitControls.js"};
+                                                   "report/vendor/three-0.160.1.module.min.js",
+                                                   "report/vendor/three-0.160.1-OrbitControls.js"};
     return kFiles;
 }
 
 ReportLibraries read_report_libraries(const std::filesystem::path& data_dir) {
     const auto read = [&data_dir](const char* name) {
         const std::filesystem::path path = data_dir / name;
-        std::ifstream file(path, std::ios::binary);
-        if (!file) {
-            throw std::runtime_error("cannot read the report library " + path.string());
-        }
-        // Through rdbuf rather than istreambuf_iterator, which GCC 14 reports as a null dereference once inlined.
-        std::ostringstream text;
-        text << file.rdbuf();
-        return std::move(text).str();
+        std::optional<std::string> text = detail::whole_file(path);
+        if (!text) throw std::runtime_error("cannot read the report library " + path.string());
+        return std::move(*text);
     };
     const auto& files = report_library_files();
     return {read(files[0]), read(files[1]), read(files[2])};
@@ -1302,7 +1415,8 @@ std::string report_view_html(const ReportModel& model, const ReportView& view, c
     // reads as a report without those figures.
     ReportModel part = model;
     for (std::size_t i = 0; i < part.experiments.size(); ++i) {
-        if (view.kind != ReportViewKind::Pattern || i != view.index) {
+        const bool charted = view.kind == ReportViewKind::Pattern || view.kind == ReportViewKind::Comparison;
+        if (!charted || i != view.index) {
             part.experiments[i].pattern = ReportPattern{};
             part.experiments[i].single_crystal.reset();
         }

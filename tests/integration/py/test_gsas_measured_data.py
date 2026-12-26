@@ -164,7 +164,10 @@ def test_zero_intensity_and_zero_error_do_not_create_weighted_points(tmp_path):
         + 'BANK 3 5 5 RALF 32000 640 32000 0.02000 FXYE\n'
         '1010 160 10\n1030 0 3\n1050 220 0\n1070 100 0.001\n1090 140 5\n',
     )
-    assert_rows(rows(experiment(file, TOF)), ((1010, 8, 0.5), (1070, 5, 0.00005), (1090, 7, 0.25)))
+    assert_rows(
+        rows(experiment(file, TOF)),
+        ((1010, 8, 0.5), (1050, 11, 0), (1070, 5, 0.00005), (1090, 7, 0.25)),
+    )
 
 
 def test_multiple_banks_ignore_the_incident_monitor(tmp_path):
@@ -335,10 +338,12 @@ def test_manual_alt_without_decimal_uses_four_implied_places(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ('records', 'expected'),
+    ('contents', 'expected'),
     [
         (
             (
+                f'Synthetic rebin\n{MANTID}'
+                'BANK 3 8 8 RALF 32000 640 32000 0.02000 FXYE\n'
                 '1010.00000 160 10\n1030.00000 220 15\n1050.00000 140 5\n1065.00000 60 12\n'
                 '1090.00000 480 20\n1130.00000 400 28\n1170.00000 520 36\n1210.00000 560 40\n'
             ),
@@ -354,23 +359,21 @@ def test_manual_alt_without_decimal_uses_four_implied_places(tmp_path):
             ),
         ),
         (
-            '1010.00000 160 10\n1025.00000 110 7.5\n1040.00000 140 5\n1055.00000 60 12\n',
+            (
+                Path(__file__).parents[2]
+                / 'fixtures/gsas_measured/uniform-centre-spacing-with-unequal-edges.gss'
+            ).read_text(encoding='ascii'),
             ((1010, 8, 0.5), (1025, 11, 0.75), (1040, 7, 0.25), (1055, 6, 1.2)),
         ),
     ],
     ids=['step-changes', 'uniform-centre-spacing-with-unequal-edges'],
 )
 def test_ralf_centres_obey_header_edge_and_width_across_rebin_sections(
-    tmp_path, records, expected
+    tmp_path, contents, expected
 ):
     # Mantid SaveGSS writes RALF centres to five decimal places. Rebin parameters:
     # 1000,20,1060,10,1070,40,1230 or
     # 1000,20,1020,10,1030,20,1050,10,1060.
-    count = len(expected)
-    contents = (
-        f'Synthetic rebin\n{MANTID}'
-        f'BANK 3 {count} {count} RALF 32000 640 32000 0.02000 FXYE\n{records}'
-    )
     file = write_pattern(tmp_path, 'piecewise.gss', contents)
     assert_rows(rows(experiment(file, TOF)), expected)
 
@@ -399,6 +402,22 @@ def test_exact_ralf_starts_use_tabulated_widths(tmp_path, first_width_ticks):
             and re.search(r'first|header|BANK', message, re.IGNORECASE)
             and re.search(r'width|step', message, re.IGNORECASE)
         ), 'A contradictory first width identifies the source file and the header convention'
+
+
+def test_slight_first_bin_width_disagreement_uses_tabulated_edges(tmp_path):
+    # RALF records the header width in 1/32 us. The authored edges are in us.
+    contents = manual_pattern(
+        'BANK 3 4 4 RALF 96000 14.301088 96000 0.00015 FXYE',
+        '3000.000000 4.49025 0.449025',
+        '3000.449025 12 1.5',
+        '3001.199025 7.5 2.5',
+        '3002.449025 1000 1',
+    )
+    file = write_pattern(tmp_path, 'rounded-header.gsa', contents)
+    assert_rows(
+        rows(experiment(file, TOF)),
+        ((3000.2245125, 10, 1), (3000.824025, 16, 2), (3001.824025, 6, 2)),
+    )
 
 
 def test_truncated_bank_names_file_and_both_point_counts(tmp_path):

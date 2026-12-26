@@ -15,6 +15,14 @@ for binary in build/app/app/edi_app build/app/app/edi_app_ui_compare; do
         exit 1
     fi
 done
+# In a job with a time limit, a walk that cannot end before it fails by name instead of being cut off.
+if [ -n "${EDI_JOB_DEADLINE:-}" ]; then
+    left=$((EDI_JOB_DEADLINE - $(date +%s)))
+    if [ "$left" -lt 240 ]; then
+        echo "app-ui-test: not run, ${left} s before the job time limit" >&2
+        exit 1
+    fi
+fi
 rm -rf "$actual" "$diff_dir" build/app/ui-actual.platform
 source tools/ci/app-platform.sh
 app_capture_platform app-ui-test

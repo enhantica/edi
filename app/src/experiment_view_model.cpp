@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "experiment_view_model.hpp"
 #include "background.hpp"
+#include "project_view_model.hpp"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -17,6 +18,7 @@
 #include <stdexcept>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <array>
 #include <exception>
 #include <filesystem>
@@ -252,6 +254,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       shape_axis_options_(new OptionListModel(this)),
       axial_form_options_(new OptionListModel(this)),
       absorption_type_options_(new OptionListModel(this)),
+      surface_roughness_type_options_(new OptionListModel(this)),
       facility_options_(new OptionListModel(this)),
       instrument_options_(new OptionListModel(this)),
       extinction_type_options_(new OptionListModel(this)),
@@ -270,6 +273,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       peak_(new ParameterListModel([this] { return category("instrument_profile").fields; }, registry, this)),
       peak_asymmetry_(new ParameterListModel([this] { return category("instrument_profile").asymmetry; }, registry, this)),
       absorption_(new ParameterListModel([this] { return category("absorption").fields; }, registry, this)),
+      surface_roughness_(new ParameterListModel([this] { return edi::surface_roughness_category(experiment_).fields; }, registry, this)),
       extinction_(new ParameterListModel([this] { return category("extinction").fields; }, registry, this)),
       background_(new BackgroundListModel(experiment_, editor, registry, this)),
       background_terms_(new BackgroundTermListModel(experiment_, editor, registry, this)),
@@ -342,6 +346,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     peak_type_options_->setItemOptions("peak_profile.function", edi::supported_peak_profiles(mode), edi::default_peak_profile(mode));
     width_model_options_->setItemOptions("peak_profile.width_model", option_tokens("peak_profile.width_model"));
     absorption_type_options_->setItemOptions("absorption.type", edi::supported_absorption_families(mode));
+    surface_roughness_type_options_->setItemOptions("surface_roughness.type", edi::surface_roughness_tokens(), "none");
     extinction_type_options_->setOptions(edi::extinction_type_tokens(), "none", edi::extinction_type_choice_labels());
     mosaic_distribution_options_->setOptions(edi::mosaic_distribution_tokens(), "gaussian",
                                              edi::mosaic_distribution_labels());
@@ -541,7 +546,7 @@ void ExperimentViewModel::selectBroadening(const char* item, const QString& toke
                                                     : edi::Edit::sample_broadening(experiment, *structure, name, chosen);
     const QString refusal = editor_.apply(edit, true);
     if (self) setLastError(refusal);
-}
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the edit's std::function owns its lambda
 
 // The phase list follows the links (the first linked structure until another is chosen), then the shown
 // phase's models and fields.
@@ -1103,6 +1108,13 @@ void ExperimentViewModel::setAbsorptionType(const QString& token) {
     if(self)setLastError(refusal);
 }
 
+void ExperimentViewModel::setSurfaceRoughnessType(const QString& token) {
+    if (token == surface_roughness_type_) return;
+    const QPointer<ExperimentViewModel> self(this);
+    const QString refusal = editor_.apply(edi::Edit::surface_roughness(experiment_, token.toStdString()), true);
+    if (self) setLastError(refusal);
+}
+
 void ExperimentViewModel::setExtinctionType(const QString& token) {
     if (token == extinction_type_) {
         return;
@@ -1154,6 +1166,27 @@ void ExperimentViewModel::setReflnsMerge(const QString& token) {
     setLastError(editor_.apply_unread(edi::Edit::reflns_merge(experiment, value)));
 }
 
+// Larson's anisotropic extinction gives equivalent reflections different values, so it and a merge rule each other out
+// (edi ADR-0095).
+void ExperimentViewModel::syncMergeAndExtinction() {
+    const QString anisotropic = QStringLiteral("larson-anisotropic");
+    const QString none = QStringLiteral("none");
+    const bool merged = !reflns_merge_.isEmpty() && reflns_merge_ != none;
+    QStringList merges;
+    if (extinction_type_ == anisotropic) {
+        for (int row = 0; row < reflns_merge_options_->count(); ++row) {
+            if (reflns_merge_options_->tokenAt(row) != none) {
+                merges.append(reflns_merge_options_->tokenAt(row));
+            }
+        }
+    }
+    const QPointer<ExperimentViewModel> self(this);
+    extinction_type_options_->setDisabledTokens(merged ? QStringList{anisotropic} : QStringList{});
+    if (self) {
+        reflns_merge_options_->setDisabledTokens(merges);
+    }
+}
+
 void ExperimentViewModel::setReflnsAbsences(const QString& token) {
     const std::optional<std::string> value =
         token.isEmpty() ? std::nullopt : std::optional<std::string>(token.toStdString());
@@ -1164,9 +1197,11 @@ void ExperimentViewModel::setReflnsAbsences(const QString& token) {
     setLastError(editor_.apply_unread(edi::Edit::reflns_absences(experiment, value)));
 }
 
-void ExperimentViewModel::toggleExcludedReflection(int h, int k, int l) {
+QString ExperimentViewModel::toggleExcludedReflection(int h, int k, int l) {
     edi::ExperimentBase& experiment = experiment_;
-    setLastError(editor_.apply_unread(edi::Edit::toggle_excluded_reflection(project_, experiment, h, k, l)));
+    const QString refusal = editor_.apply_unread(edi::Edit::toggle_excluded_reflection(project_, experiment, h, k, l));
+    setLastError(refusal);
+    return refusal;
 }
 
 bool ExperimentViewModel::reflectionExcluded(int h, int k, int l) const {
@@ -1221,7 +1256,7 @@ void ExperimentViewModel::syncAdmission() {
 void ExperimentViewModel::setCutoffFwhm(double cutoff) {
     edi::ExperimentBase& experiment = experiment_;
     const QPointer<ExperimentViewModel> self(this);
-    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.peak.cutoff_fwhm, cutoff),false,
+    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.peak.cutoff_fwhm, cutoff).in_place(),false,
         {ProjectEditor::CreationAction::Kind::CutoffFwhm,&experiment,{},{},cutoff});
     if(self)setLastError(refusal);
 }
@@ -1245,12 +1280,13 @@ void ExperimentViewModel::setLinkedStructureId(const QString& id) {
 void ExperimentViewModel::setDatasetWeight(double weight) {
     edi::ExperimentBase& experiment = experiment_;
     const QPointer<ExperimentViewModel> self(this);
-    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.dataset_weight, weight),false,
+    const auto refusal=editor_.apply_creation_control(edi::Edit::assign(experiment.dataset_weight, weight).in_place(),false,
         {ProjectEditor::CreationAction::Kind::DatasetWeight,&experiment,{},{},weight});
     if(self)setLastError(refusal);
 }
 
-void ExperimentViewModel::setLastError(const QString& error) {
+void ExperimentViewModel::setLastError(const QString& reason) {
+    const QString error = ProjectViewModel::notYetShown(reason);
     if (error != last_error_) {
         last_error_ = error;
         emit lastErrorChanged();
@@ -1332,6 +1368,8 @@ void ExperimentViewModel::sync() {
            &ExperimentViewModel::peakTypeChanged);
     update(absorption_type_, QString::fromStdString(experiment_.absorption.type.value_or("none")),
            &ExperimentViewModel::absorptionTypeChanged);
+    update(surface_roughness_type_, QString::fromStdString(experiment_.surface_roughness.type.value_or("none")),
+           &ExperimentViewModel::surfaceRoughnessTypeChanged);
     update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
     update(width_model_, QString::fromStdString(edi::width_model(experiment_)), &ExperimentViewModel::widthModelChanged);
     update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::resolutionTableChanged);
@@ -1355,6 +1393,7 @@ void ExperimentViewModel::sync() {
            &ExperimentViewModel::reflnsThresholdExpressionChanged);
     update(reflns_merge_, QString::fromStdString(experiment_.reflns_merge.value_or("")),
            &ExperimentViewModel::reflnsMergeChanged);
+    syncMergeAndExtinction();
     update(reflns_absences_, QString::fromStdString(experiment_.reflns_absences.value_or("")),
            &ExperimentViewModel::reflnsAbsencesChanged);
     if (experiment_.reflections) {
@@ -1407,6 +1446,7 @@ void ExperimentViewModel::sync() {
         if (hint != shape_hint_) emit shapeHintChanged();
     }
     absorption_->sync();
+    surface_roughness_->sync();
     extinction_->sync();
     single_crystal_reflections_->sync();
     background_->sync();
@@ -1546,7 +1586,7 @@ MeasCalcPlotPoints ExperimentViewModel::measCalcPoints(int scale) const {
     };
     const auto scaledSu = [scale](double s, double v) {
         if (scale == 1) return v > 0.0 ? s / (2.0 * std::sqrt(v)) : qQNaN();
-        if (scale == 2) return s / (v * std::log(10.0));
+        if (scale == 2) return s / (v * std::numbers::ln10);
         return s;
     };
     const edi::PatternSource& source = pattern_source_;
@@ -1655,17 +1695,6 @@ QString suffix_globs(const edi::InstrumentFormat& format) {
 }
 }  // namespace
 
-QStringList ExperimentViewModel::instrumentFileFilters() {
-    QStringList filters;
-    QStringList every;
-    for (const edi::InstrumentFormat& format : edi::instrument_formats()) {
-        filters.append(QString::fromStdString(format.program) + QStringLiteral(" (") + suffix_globs(format) + QLatin1Char(')'));
-        every.append(suffix_globs(format));
-    }
-    filters.prepend(tr("Instrument files (%1)").arg(every.join(QLatin1Char(' '))));
-    return filters;
-}
-
 QStringList ExperimentViewModel::instrumentExportFilters() {
     QStringList filters;
     for (const edi::InstrumentFormat& format : edi::instrument_formats()) {
@@ -1712,8 +1741,13 @@ bool ExperimentViewModel::exportInstrument(const QString& path) {
         if (!format || !format->write) throw edi::IoError(path.toStdString() + " is not an instrument file edi writes");
         edi::write_instrument_file(experiment_, target.toStdString(), format->key);
         if (download) {
+            // Exported once the browser's save chooser has the file: a cancelled chooser exports nothing.
+            const QPointer<ExperimentViewModel> self(this);
             QFile written(target);
-            if (!written.open(QIODevice::ReadOnly) || !WebFiles::download(written.readAll(), name))
+            if (!written.open(QIODevice::ReadOnly) ||
+                !WebFiles::download(written.readAll(), name, [self, target](bool handed) {
+                    if (handed && self) emit self->instrumentExported(target);
+                }))
                 throw edi::IoError("cannot hand " + name.toStdString() + " to the browser");
         }
     } catch (const std::exception& error) {
@@ -1721,7 +1755,7 @@ bool ExperimentViewModel::exportInstrument(const QString& path) {
         return false;
     }
     setLastError({});
-    emit instrumentExported(target);
+    if (!download) emit instrumentExported(target);
     return true;
 }
 

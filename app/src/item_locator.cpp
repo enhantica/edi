@@ -63,6 +63,20 @@ QQuickItem* findNamedItemAnywhere(QQuickWindow* window, const QString& objectNam
     return findAnyIn(window->contentItem(), objectName);
 }
 
+QRectF shownArea(const QQuickItem* area, const QQuickItem* item) {
+    const QRectF clip = area->clipRect();
+    const double above = area->property("coveredAbove").toDouble();
+    const double below = area->property("coveredBelow").toDouble();
+    if (above <= 0 && below <= 0) return clip;
+    for (const QQuickItem* at = item; at != nullptr && at != area; at = at->parentItem()) {
+        const QQuickItem* group = at->parentItem();
+        if (group != nullptr && group->property("titleOffset").isValid() && group->property("contentItem").value<QQuickItem*>() == at) {
+            return clip.adjusted(0, above, 0, -below);
+        }
+    }
+    return clip;
+}
+
 QRectF visibleSceneRect(const QQuickItem* item) {
     if (item == nullptr || item->window() == nullptr) {
         return {};
@@ -74,7 +88,7 @@ QRectF visibleSceneRect(const QQuickItem* item) {
             return {};
         }
         if (ancestor->clip()) {
-            visible &= ancestor->mapRectToScene(ancestor->clipRect());
+            visible &= ancestor->mapRectToScene(shownArea(ancestor, item));
         }
     }
     // Less than a pixel either way is not something to point at.
@@ -111,5 +125,21 @@ bool ItemLocator::shown(QQuickItem* item) const { return isItemShown(item); }
 QRectF ItemLocator::sceneRect(QQuickItem* item) const { return itemSceneRect(item); }
 
 QRectF ItemLocator::visibleRect(QQuickItem* item) const { return visibleSceneRect(item); }
+
+namespace {
+void appendObjects(const QObject& parent, const QString& name, QList<QObject*>& found) {
+    for (QObject* child : parent.children()) {
+        if (child == nullptr) continue;
+        if (name.isNull() || child->objectName() == name) found.append(child);
+        appendObjects(*child, name, found);
+    }
+}
+}  // namespace
+
+QList<QObject*> objectsBelow(const QObject& root, const QString& name) {
+    QList<QObject*> found;
+    appendObjects(root, name, found);
+    return found;
+}
 
 }  // namespace edi_app

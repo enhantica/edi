@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import os
 import re
 import shlex
@@ -14,6 +15,8 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.plain_data.build_probe import build_host
+from tests.fixtures.plain_data.host import prepared
+from tests.integration.py.test_parameter_correlations import correlations
 from tests.integration.py.test_plain_data_picker import require_picker
 from tests.integration.py.test_scan_app_contract import (
     item,
@@ -37,6 +40,8 @@ def native_probe(tmp_path_factory):
         'Create structure / Load data: the product view model must expose the actions '
         'declared in the visible native host contract before execution'
     )
+    if host := prepared(crysta_reference_prefix()):
+        return host
     build = tmp_path_factory.mktemp('plain-data-host')
     command = [
         'pixi',
@@ -114,14 +119,30 @@ def require_unlinked(state):
 
 
 def configuration(state):
+    """What a load leaves alone; the regions, the background and the scale belong to the data."""
     experiment = state['experiments'][0]
+    estimated = 1 + len(experiment['background'])
     return {
-        'parameters': state['parameters'],
-        **{
-            key: experiment[key]
-            for key in ['instrument', 'peak', 'background', 'excluded', 'weight', 'links']
-        },
+        'structures': state['structures'],
+        'parameters': state['parameters'][:-estimated],
+        **{key: experiment[key] for key in ['instrument', 'peak', 'weight', 'links']},
     }
+
+
+def require_estimates(experiment, expected_rows, where):
+    """The automatic steps wrote a background and a scale for exactly these measured rows."""
+    measured = {row[0]: row[1] for row in expected_rows}
+    points = experiment['background']
+    assert [point[0] for point in points] == [expected_rows[0][0], expected_rows[-1][0]], (
+        'Load data estimates: the background spans the loaded data, first to last point: ' + where
+    )
+    assert all(0 < point[1] <= measured[point[0]] and not point[2] for point in points), (
+        'Load data estimates: the background is above zero, below the data and not fitted: '
+        + where
+    )
+    assert math.isfinite(experiment['scale']) and experiment['scale'] > 0, (
+        'Load data estimates: the scale stays a positive number: ' + where
+    )
 
 
 def content(state):
@@ -141,9 +162,10 @@ def require_lifecycle(record, beam):
         'afterReopenedRangeAttempt',
         'beforeLive',
         'firstData',
+        'undoFirst',
+        'dataBeforeReplacement',
         'secondData',
         'undoSecond',
-        'undoFirst',
     ]:
         expected_configuration = configuration(original)
         if step in {'reopened', 'afterReopenedTypeAttempt', 'afterReopenedRangeAttempt'}:
@@ -152,8 +174,8 @@ def require_lifecycle(record, beam):
             'Load data lifecycle: this one-experiment witness retains Single mode'
         )
         assert configuration(record[step]) == expected_configuration, (
-            'Load data lifecycle: non-default instrument, peak, background, exclusions, '
-            'links and parameter state survive; inactive joint weights reset on reopen: ' + step
+            'Load data lifecycle: non-default instrument, peak, links and parameter state '
+            'survive; inactive joint weights reset on reopen: ' + step
         )
     assert (
         original['experiments'][0]['excluded'] == ([[9000, 9100]] if beam == 'tof' else [[60, 61]])
@@ -169,8 +191,10 @@ def require_lifecycle(record, beam):
     for step, case in [
         ('after', 'two_columns'),
         ('firstData', 'two_columns'),
+        ('dataBeforeReplacement', 'two_columns'),
         ('secondData', 'three_columns'),
-        ('undoSecond', 'two_columns'),
+        ('undoSecond', 'three_columns'),
+        ('undoEarlier', 'three_columns'),
         ('reopened', 'two_columns'),
     ]:
         expected_rows = CASES[beam + '/' + case]['rows']
@@ -192,6 +216,14 @@ def require_lifecycle(record, beam):
         assert measured['canLoadData'], (
             'Load data lifecycle: every non-scan measured state admits another load: ' + step
         )
+        require_estimates(measured, expected_rows, step)
+        # Whether the region from before the first load may come back over the replacement data is
+        # not said in ADR-0149 yet.
+        if step not in {'undoSecond', 'undoEarlier'}:
+            assert measured['excluded'] == [], (
+                'Load data lifecycle: the regions of the earlier state give way to the new '
+                "data's, here none: " + step
+            )
     after = record['after']['experiments'][0]
     assert record['loaded'] and rows(record['after']) == expected, (
         'Load data: the created experiment receives the hand-constructed measured triples'
@@ -211,8 +243,13 @@ def require_lifecycle(record, beam):
     assert after['range'] == [expected[0][0], expected[-1][0], expected[1][0] - expected[0][0]], (
         'Load data: visible range reports measured start, end and nontrivial step'
     )
+    # A file holds a value without an uncertainty to six digits.
+    written = float(f'{after["scale"]:.6g}')
+    parameters = copy.deepcopy(record['after']['parameters'])
+    parameters[-1 - len(after['background'])][0] = written
     assert content(record['reopened']) == content(record['after']) | {
-        'experiments': [dict(after, weight=1)]
+        'experiments': [dict(after, weight=1, scale=written)],
+        'parameters': parameters,
     }, 'Save plain data: reopen preserves all measured state and original file/name metadata'
     assert (
         record['reopenedTypeRefused']
@@ -227,18 +264,38 @@ def require_lifecycle(record, beam):
     )
     assert (
         record['firstLoad']
+        and record['loadBeforeReplacement']
         and record['secondLoad']
         and (rows(record['secondData']) == CASES[beam + '/three_columns']['rows'])
     ), 'Load data: each replacement receives its complete independently constructed data'
-    first = record['firstData']['experiments'][0]
+    first = record['dataBeforeReplacement']['experiments'][0]
     second = record['secondData']['experiments'][0]
     assert (
         first['file'] == after['file']
         and first['name'] == after['name']
         and (second['file'] == 'replacement.xye' and second['name'] == first['name'])
     ), 'Load data naming: replacement changes the File column while preserving a non-default name'
-    assert content(record['undoSecond']) == content(record['firstData']), (
-        'Undo replacement: one Undo restores complete rows, file/name and preserved configuration'
+    assert content(record['firstData']) == content(record['dataBeforeReplacement']), (
+        'Load data control: both sessions hold the same state after the same first load'
+    )
+    # ADR-0149 point 7: replacing measured data cannot be undone, and older steps leave it alone.
+    for step in ['undoSecond', 'undoEarlier']:
+        left = record[step]['experiments'][0]
+        for key in ['file', 'x', 'y', 'sigma', 'range', 'background', 'scale']:
+            assert left[key] == second[key], (
+                'Undo after a replacement: the replacement data, their background and scale stay: '
+                + step
+                + ' '
+                + key
+            )
+    assert not record['undoEarlier']['canUndo'], (
+        'Undo after a replacement: the control takes back every step there is'
+    )
+    assert record['replacedTypeRefused'] and record['replacedRangeRefused'], (
+        'Undo after a replacement: the data that stay keep the type and the range locked'
+    )
+    assert content(record['afterReplacedEdits']) == content(record['undoEarlier']), (
+        'Undo after a replacement: the refused type and range edits change nothing'
     )
     assert content(record['undoFirst']) == content(record['beforeLive']), (
         'Undo first load: one Undo restores the complete simulation and its previous metadata'
@@ -415,11 +472,113 @@ def test_one_load_message_reports_constructed_counts(native_probe, tmp_path, bea
     assert record['loaded'] and rows(record['after']) == CASES[beam + '/' + case]['rows'], (
         'Load data message control: its actual import succeeds with the constructed rows'
     )
-    messages = record['messages']
-    assert len(messages) == 1, (
-        'Load data messages: one import appends exactly one status-bar entry'
+    require_load_lines(record, CASES[beam + '/' + case])
+
+
+def require_load_lines(record, case):
+    """One line counts what was loaded; each automatic step has its own, true of the new state."""
+    before = record['before']['experiments'][0]
+    after = record['after']['experiments'][0]
+    name = after['name']
+    lines = list(record['messages'])
+
+    def take(pattern):
+        found = [match for line in lines if (match := re.fullmatch(pattern, line))]
+        for match in found:
+            lines.remove(match.group())
+        return found
+
+    loaded = take(rf"{re.escape(case['file'])} loaded into '{name}': (\d+) point\(s\)(?:; .+)?")
+    assert record['messages'][-1:] == [match.group() for match in loaded], (
+        'Load data messages: the line that counts the loaded points comes once, and last'
     )
-    require_message(messages[0], CASES[beam + '/' + case]['counts'])
+    assert len(loaded) == 1 and int(loaded[0][1]) == len(case['rows']), (
+        'Load data messages: exactly one line counts the loaded points'
+    )
+    require_message(loaded[0].group(), case['counts'])
+    for label, value in after['essentials'].items():
+        said = take(rf'{label} of {name} set to (\S+)(?: \S+)?')
+        assert len(said) == 1 and float(said[0][1]) == value == before['essentials'][label], (
+            'Load data messages: one line names each essential value as the experiment has it: '
+            + label
+        )
+    regions = take(rf'The (\d+) excluded region\(s\) of {name} removed: the new data ask for none')
+    assert len(regions) == 1 and int(regions[0][1]) == len(before['excluded']) == 1, (
+        'Load data messages: one line counts the removed excluded regions'
+    )
+    assert after['excluded'] == [], 'Load data messages: the regions named as removed are gone'
+    assert len(take(rf'Background of {name} estimated automatically(?:: .+)?')) == 1, (
+        'Load data messages: one line names the estimated background'
+    )
+    require_estimates(after, case['rows'], 'messages')
+    assert after['background'] != before['background'] and after['scale'] != before['scale'], (
+        'Load data messages: the background and the scale are of the new data'
+    )
+    # Said only where the calculated peaks miss the measured ones.
+    misses = take(
+        rf'Warning: the calculated peaks of {name} do not line up with the measured ones '
+        r'\(overlap (\d\.\d\d)\)\. Check the wavelength, the zero shift and the cell'
+    )
+    assert len(misses) <= 1 and all(float(miss[1]) <= 0.5 for miss in misses), (
+        'Load data messages: at most one line warns of peaks that miss, with an overlap below half'
+    )
+    assert lines == [], 'Load data messages: a load says nothing else: ' + '; '.join(lines)
+
+
+@pytest.mark.parametrize(
+    'damage',
+    [
+        'second-count',
+        'no-count',
+        'silent-region',
+        'wrong-value',
+        'region-kept',
+        'unknown-line',
+        'count-not-last',
+    ],
+)
+def test_load_line_observer_rejects_missing_repeated_and_false_lines(damage):
+    case = CASES['cwl/three_columns']
+    rows_loaded = case['rows']
+    ends = [[row[0], row[1] / 2, False] for row in (rows_loaded[0], rows_loaded[-1])]
+    before = {
+        'name': 'experiment1',
+        'essentials': {'Wavelength': 1.5},
+        'excluded': [[60, 61]],
+        'background': [[14, 4.25, False]],
+        'scale': 1,
+    }
+    after = dict(before, name='pattern', excluded=[], background=ends, scale=3.5)
+    count = "pattern.xye loaded into 'pattern': 3 point(s)"
+    region = 'The 1 excluded region(s) of pattern removed: the new data ask for none'
+    lines = [
+        'Wavelength of pattern set to 1.50000 Å',
+        region,
+        'Background of pattern estimated automatically',
+        count,
+    ]
+    record = {
+        'before': {'experiments': [before]},
+        'after': {'experiments': [after]},
+        'messages': lines,
+    }
+    require_load_lines(record, case)
+    if damage == 'second-count':
+        lines.append(count)
+    elif damage == 'no-count':
+        lines.remove(count)
+    elif damage == 'silent-region':
+        lines.remove(region)
+    elif damage == 'wrong-value':
+        after['essentials'] = {'Wavelength': 1.25}
+    elif damage == 'region-kept':
+        after['excluded'] = [[60, 61]]
+    elif damage == 'count-not-last':
+        lines.reverse()
+    else:
+        lines.append('Something else happened to pattern')
+    with pytest.raises(AssertionError, match='Load data messages'):
+        require_load_lines(record, case)
 
 
 @pytest.mark.parametrize('beam', ['cwl', 'tof'])
@@ -483,6 +642,7 @@ def lifecycle_control():
     """Hand-constructed observation control; never a production-output reference."""
     experiment = {
         'instrument': [[0.125, False]],
+        'scale': 1,
         'peak': [[0.0625, False]],
         'background': [[14, 4.25, False]],
         'excluded': [[60, 61]],
@@ -502,8 +662,18 @@ def lifecycle_control():
         'fittingMode': 'single',
         'experiments': [experiment],
         'structures': ['unchanged structure'],
-        'parameters': [[0.125, False], [0.0625, False], [4.25, False]],
+        'parameters': [[0.125, False], [0.0625, False], [1, False], [4.25, False]],
     }
+
+    def estimate(state, rows, scale):
+        points = [[row[0], row[1] / 2, False] for row in (rows[0], rows[-1])]
+        state['experiments'][0].update(background=points, excluded=[], scale=scale)
+        state['parameters'] = [
+            *before['parameters'][:2],
+            [scale, False],
+            *([p[1], False] for p in points),
+        ]
+
     first = copy.deepcopy(before)
     e = first['experiments'][0]
     expected = CASES['cwl/two_columns']['rows']
@@ -520,6 +690,7 @@ def lifecycle_control():
             strict=True,
         )
     )
+    estimate(first, expected, 8.1234567)
     second = copy.deepcopy(first)
     expected_second = CASES['cwl/three_columns']['rows']
     second['experiments'][0].update(file='replacement.xye')
@@ -530,6 +701,9 @@ def lifecycle_control():
             strict=True,
         )
     )
+    estimate(second, expected_second, 3.5)
+    undone = copy.deepcopy(second)
+    undone['experiments'][0].update(name='experiment1')
     type_edited = copy.deepcopy(before)
     type_edited['experiments'][0]['beam'] = 'time-of-flight'
     range_edited = copy.deepcopy(type_edited)
@@ -545,7 +719,13 @@ def lifecycle_control():
         'afterReopenedRangeAttempt': copy.deepcopy(first),
         'firstData': copy.deepcopy(first),
         'secondData': second,
-        'undoSecond': copy.deepcopy(first),
+        'dataBeforeReplacement': copy.deepcopy(first),
+        'undoSecond': undone,
+        'undoEarlier': dict(copy.deepcopy(undone), canUndo=False),
+        'afterReplacedEdits': copy.deepcopy(undone),
+        'loadBeforeReplacement': True,
+        'replacedTypeRefused': True,
+        'replacedRangeRefused': True,
         'undoFirst': copy.deepcopy(before),
         'loaded': True,
         'typeRefused': True,
@@ -560,7 +740,8 @@ def lifecycle_control():
         'afterUndoRangeEdit': range_edited,
     }
     for step in ('reopened', 'afterReopenedTypeAttempt', 'afterReopenedRangeAttempt'):
-        record[step]['experiments'][0]['weight'] = 1
+        record[step]['experiments'][0].update(weight=1, scale=8.12346)
+        record[step]['parameters'][2][0] = 8.12346
     require_lifecycle(record, 'cwl')
     return record
 
@@ -575,7 +756,17 @@ def lifecycle_control():
         ('reopened', 'weight'),
         ('after', 'fittingMode'),
         ('undoSecond', 'file'),
-        ('undoSecond', 'name'),
+        ('secondData', 'name'),
+        ('undoFirst', 'name'),
+        ('undoFirst', 'excluded'),
+        ('undoSecond', 'x'),
+        ('undoSecond', 'background'),
+        ('undoSecond', 'scale'),
+        ('undoEarlier', 'x'),
+        ('undoEarlier', 'scale'),
+        ('undoEarlier', 'canUndo'),
+        ('replacedTypeRefused', 'action'),
+        ('replacedRangeRefused', 'action'),
         ('undoFirst', 'file'),
         ('undoTypeEditable', 'action'),
         ('undoRangeEditable', 'action'),
@@ -594,26 +785,27 @@ def test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits(
     changed = copy.deepcopy(lifecycle_control)
     if field == 'fittingMode':
         changed[step]['fittingMode'] = 'joint'
+    elif field == 'canUndo':
+        changed[step]['canUndo'] = True
     elif field == 'action':
         changed[step] = False
     else:
         experiment = changed[step]['experiments'][0]
+        other = {
+            'simulation': True,
+            'canLoadData': False,
+            'beam': 'time-of-flight',
+            'excluded': [] if experiment['excluded'] else [[60, 61]],
+            'background': [],
+        }
         if field in {'x', 'range'}:
             experiment[field][0] += 0.125
-        elif field == 'simulation':
-            experiment[field] = True
-        elif field == 'canLoadData':
-            experiment[field] = False
-        elif field == 'beam':
-            experiment[field] = 'time-of-flight'
-        elif field in {'excluded', 'background'}:
-            experiment[field] = []
         elif field in {'instrument', 'peak'}:
             experiment[field][0][0] += 1
-        elif field == 'weight':
-            experiment[field] = 2.5
+        elif field in {'weight', 'scale'}:
+            experiment[field] += 1.5
         else:
-            experiment[field] = 'wrong-restored-metadata'
+            experiment[field] = other.get(field, 'wrong-restored-metadata')
     assert changed != lifecycle_control, (
         'Lifecycle observer escape: alter its consumed state or actual edit-action observation'
     )
@@ -693,6 +885,13 @@ def test_mixed_project_create_fit_measured_only_calculate_all(native_probe, tmp_
     assert len(record['calculated']) == 2 and all(count > 0 for count in record['calculated']), (
         'Mixed project: calculation covers both the measured and data-less experiment'
     )
+    # ADR-0081 point 5: a Single fit takes the shown experiment, never another in its place.
+    assert record['shown'] == record['mixed']['experiments'][1]['name'], (
+        'Mixed project control: the new experiment without data is the one shown'
+    )
+    assert "'" + record['shown'] + "' has no measured data" in record.get('shownFitRefusal', ''), (
+        'Mixed project: a fit of the shown experiment without data is refused and names it'
+    )
     assert record['fitPoints'] == 3 and record['afterFit']['experiments'][1]['simulation'], (
         'Mixed project: fitting consumes only measured points and keeps the data-less experiment'
     )
@@ -758,9 +957,13 @@ def test_desktop_browser_picker_and_editability_bindings_share_load_path():
     dialog = source('qml/Pages/Structure/StructureTypeDialog.qml')
     assert (
         'Create structure' in property_value(create, 'text')
-        and property_value(create, 'onClicked') == 'typeDialog.openCreate()'
+        and ' '.join(property_value(create, 'onClicked').strip('{} \n').split()).rstrip(';')
+        == 'if (group.project.takesChanges()) typeDialog.openCreate()'
         and '.createStructure()' in property_value(dialog, 'onAccepted')
-    ), 'The Structure Create button opens its dialog and confirmation creates the structure'
+    ), (
+        'The Structure Create button opens its dialog only for a project that takes changes, '
+        'and confirmation creates the structure'
+    )
     cmake = (ROOT / 'app/CMakeLists.txt').read_text()
     assert 'src/web_files.cpp' in cmake, (
         'Load data browser build: the common app target compiles its picker implementation'
@@ -844,7 +1047,7 @@ def test_automatic_creation_uses_the_persisted_casefold_identity_domain(
 SCAN_REFERENCE = json.loads((ROOT / 'tests/fixtures/correlations/scan-reference.json').read_text())
 
 
-def observe_correlations(native_probe, tmp_path, action, mode, history):
+def observe_correlations(native_probe, tmp_path, action, mode, start):
     work = tmp_path / 'work'
     work.mkdir()
     result = subprocess.run(
@@ -854,7 +1057,7 @@ def observe_correlations(native_probe, tmp_path, action, mode, history):
             str(ROOT / f'tests/fixtures/correlations/scan-{mode}'),
             str(work),
             mode,
-            'history' if history else 'fresh',
+            start,
             'unused',
         ],
         env=dict(os.environ, QT_QPA_PLATFORM='offscreen', QSG_RHI_BACKEND='software'),
@@ -883,7 +1086,28 @@ def rounded_correlation(value):
 
 
 def rounded_pairs(pairs):
-    return [dict(pair, coefficient=rounded_correlation(pair['coefficient'])) for pair in pairs]
+    return [
+        dict(pair, coefficient=float(rounded_correlation(pair['coefficient']))) for pair in pairs
+    ]
+
+
+def require_saved_text(folder, case):
+    """The file itself holds the reference to IUCr digits, trailing zeros included."""
+    written = correlations((folder / 'analysis/analysis.edi').read_text())
+    assert [row['file_path'] for row in written] == [case['file']] * 3, (
+        "A save must write the three pairs of the template's file and no other"
+    )
+    assert {
+        tuple(sorted((row['parameter_unique_name_i'], row['parameter_unique_name_j']))): row[
+            'correlation'
+        ]
+        for row in written
+    } == {
+        tuple(
+            sorted((pair['parameter_unique_name_i'], pair['parameter_unique_name_j']))
+        ): rounded_correlation(pair['correlation'])
+        for pair in case['rows']
+    }, 'Saved covariance text must equal the IUCr-rounded independent reference, including signs'
 
 
 def require_dataset_matrix(matrix, case, *, saved=False):
@@ -912,12 +1136,7 @@ def require_dataset_matrix(matrix, case, *, saved=False):
 def require_core_file_pairs(pairs, case, *, saved=False):
     actual = [pair for pair in pairs if Path(pair['file']).name == case['file']]
     assert len(actual) == 3, 'A completed file must retain every core pair after scan cancellation'
-    observed = {
-        tuple(sorted((pair['i'], pair['j']))): pair['coefficient']
-        if saved
-        else float(pair['coefficient'])
-        for pair in actual
-    }
+    observed = {tuple(sorted((pair['i'], pair['j']))): pair['coefficient'] for pair in actual}
     expected = {
         tuple(sorted((pair['parameter_unique_name_i'], pair['parameter_unique_name_j']))): pair[
             'correlation'
@@ -925,10 +1144,9 @@ def require_core_file_pairs(pairs, case, *, saved=False):
         for pair in case['rows']
     }
     if saved:
-        assert observed == {key: rounded_correlation(value) for key, value in expected.items()}, (
-            'Saved covariance text must equal the IUCr-rounded independent reference, '
-            'including signs'
-        )
+        assert observed == {
+            key: float(rounded_correlation(value)) for key, value in expected.items()
+        }, 'Reopened covariance must equal the IUCr-rounded independent reference, including signs'
     else:
         assert observed == pytest.approx(expected, abs=2e-4), (
             'Completed-file covariance must match the external normal-equations reference'
@@ -965,29 +1183,37 @@ def require_compact_file_pairs(state, case):
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
-@pytest.mark.parametrize('history', [False, True], ids=['fresh', 'after-scan'])
+@pytest.mark.parametrize(
+    'start', ['fresh', 'template', 'history'], ids=['fresh', 'fresh-template', 'after-scan']
+)
 def test_single_fit_in_scan_shows_saves_and_undoes_its_own_matrix(
-    native_probe, tmp_path, mode, history
+    native_probe, tmp_path, mode, start
 ):
-    record = observe_correlations(native_probe, tmp_path, 'correlation-single', mode, history)
+    record = observe_correlations(native_probe, tmp_path, 'correlation-single', mode, start)
     case = SCAN_REFERENCE['cases'][1]
     for step in ('fitted', 'selectedAgain'):
         require_dataset_matrix(record[step], case)
     require_dataset_matrix(record['reopened'], case, saved=True)
     require_core_file_pairs(record['reopened']['pairs'], case, saved=True)
+    require_saved_text(tmp_path / 'work/saved', case)
     assert {key: record['otherAfter'][key] for key in ('labels', 'values', 'available')} == {
         key: record['otherBefore'][key] for key in ('labels', 'values', 'available')
     }, "A Single fit must leave the other scan dataset's matrix and associations unchanged"
     assert record['undone'] == record['before'], (
         'Undo of a Single dataset fit must restore its previous matrix and core pairs exactly'
     )
-    if history:
-        assert record['reset']['available'] == 0, (
-            'Reset fits must remove the selected dataset matrix'
+    if start == 'history':
+        assert record['reset']['available'] == 0 and record['reset']['pairs'] == [], (
+            'Reset fits must remove the selected dataset matrix and its pairs'
         )
-        assert record['undoReset'] == record['reopened'], (
-            'Undo of Reset fits must restore the saved per-dataset matrix and core pairs'
+        assert record['modeAfterReset'] == mode and record['modeAfterUndo'] == 'single', (
+            'Undo after Reset fits takes back the change before it, the fitting mode'
         )
+        assert not record['undoLeft'], 'The undo control must reach the first step of the project'
+        for step in ('undoReset', 'undoAll'):
+            assert record[step]['available'] == 0 and record[step]['pairs'] == [], (
+                'Reset fits is final: no Undo offered after it brings a matrix back: ' + step
+            )
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
@@ -995,7 +1221,9 @@ def test_single_fit_in_scan_shows_saves_and_undoes_its_own_matrix(
 def test_cancelled_scan_retains_completed_core_pairs_and_resumes(
     native_probe, tmp_path, mode, history
 ):
-    record = observe_correlations(native_probe, tmp_path, 'correlation-cancel', mode, history)
+    record = observe_correlations(
+        native_probe, tmp_path, 'correlation-cancel', mode, 'history' if history else 'fresh'
+    )
     assert record['cancelBeforeAny'] == record['before'], (
         'Cancellation before any file completes must preserve all previously held pairs'
     )
@@ -1015,6 +1243,8 @@ def test_cancelled_scan_retains_completed_core_pairs_and_resumes(
     )
     saved = rounded_pairs(record['cancelled'])
     require_core_file_pairs(record['reopened'], SCAN_REFERENCE['cases'][0], saved=True)
+    for folder in ('saved', 'completed-saved'):
+        require_saved_text(tmp_path / 'work' / folder, SCAN_REFERENCE['cases'][0])
     assert record['reopened'] == saved, (
         "Save and reload must retain the cancelled scan's exact IUCr-rounded template rows"
     )
@@ -1036,21 +1266,25 @@ def test_cancelled_scan_retains_completed_core_pairs_and_resumes(
     assert record['resumed'] == record['cancelled'], (
         'Fitting a non-template dataset must not replace the persisted template rows'
     )
-    assert not record['noopFiles'], 'A completed scan resume must execute no file fits'
-    assert record['noopCompact'] == record['resumedCompact'], (
-        'A no-op resume must preserve every completed table and its dataset association'
+    # ADR-0116: a fit of a scan with every dataset fitted fits them all again, as a new run.
+    assert record['againFiles'] == ['01.xy', '02.xy'], (
+        'A fit of a completed scan must fit every dataset again, in their order'
     )
-    assert record['noop'] == record['resumed'], (
-        'A no-op resume must preserve every persisted template row exactly'
+    assert len(record['againCompact']['files']) == 2, (
+        'The new run must hold the table of each dataset and no other'
     )
-    assert record['memoryAfterSaveCompact'] == record['resumedCompact'], (
+    for case in SCAN_REFERENCE['cases']:
+        require_compact_file_pairs(record['againCompact'], case)
+    assert len(record['again']) == 3, 'The new run must hold only the template rows for a save'
+    require_core_file_pairs(record['again'], SCAN_REFERENCE['cases'][0])
+    assert record['memoryAfterSaveCompact'] == record['againCompact'], (
         'Saving a scan must preserve every completed dataset bundle in memory'
     )
-    assert record['memoryAfterSave'] == record['resumed'], (
+    assert record['memoryAfterSave'] == record['again'], (
         'Saving a scan must preserve the persisted template rows in memory'
     )
     require_core_file_pairs(record['completedReopened'], SCAN_REFERENCE['cases'][0], saved=True)
-    assert record['completedReopened'] == saved, (
+    assert record['completedReopened'] == rounded_pairs(record['again']), (
         'A scan saves only its explicitly declared template dataset correlations'
     )
     assert record['completedReopenedCompact']['files'] == {}, (
@@ -1125,7 +1359,25 @@ def test_app_rename_follows_all_saved_references_and_undo(native_probe, tmp_path
     assert record['reopened'] == expected, (
         'Save and reload must retain every app-rewritten reference'
     )
-    assert record['undone'] == expected, (
+    removable = expected
+    if kind in {'structure', 'experiment'}:
+        texture = [name for name in expected['aliases'] if '.preferred_orientation.' in name]
+        assert len(texture) == 2 and "'" + texture[0] + "'" in record['removalRefusal'], (
+            'A structure whose texture row an alias reads is not removed, and the app names it'
+        )
+        assert record['refused'] == expected, 'A refused removal must change no reference'
+        removable = expected | {
+            'aliases': [name for name in expected['aliases'] if name not in texture]
+        }
+        assert record['beforeRemoval'] == removable and not record['secondRefusal'], (
+            'Once those aliases are gone, and only those, the structure can be removed'
+        )
+    else:
+        assert not record['removalRefusal'], 'No alias stands in the way of this removal'
+    assert record['structuresLeft'] == 0 and not (
+        record['removed']['links'] or record['removed']['textures']
+    ), 'The removal must take the structure with its link and texture rows'
+    assert record['undone'] == removable, (
         'Undo of removal after renaming must retain every rewritten reference'
     )
 
@@ -1202,12 +1454,13 @@ def test_literal_datablock_rename_undo_restores_references_template_and_saved_st
 def test_scan_keeps_all_live_matrices_but_persists_only_template_with_reload_explanation(
     native_probe, tmp_path, mode
 ):
-    record = observe_correlations(native_probe, tmp_path, 'correlation-template', mode, False)
+    record = observe_correlations(native_probe, tmp_path, 'correlation-template', mode, 'fresh')
     require_dataset_matrix(record['templateLive'], SCAN_REFERENCE['cases'][0])
     require_dataset_matrix(record['templateReopened'], SCAN_REFERENCE['cases'][0], saved=True)
     for step in ('otherLive', 'otherAfterSave'):
         require_dataset_matrix(record[step], SCAN_REFERENCE['cases'][1])
     require_core_file_pairs(record['savedPairs'], SCAN_REFERENCE['cases'][0], saved=True)
+    require_saved_text(tmp_path / 'work/saved', SCAN_REFERENCE['cases'][0])
     assert len(record['savedPairs']) == 3, 'A scan persists exactly its template dataset matrix'
     assert record['otherReopened']['available'] == 0, (
         'A reloaded non-template dataset must not display a persisted matrix'

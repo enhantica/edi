@@ -45,12 +45,13 @@ def test_data_table_declares_named_component_columns():
     rows = block(qml, 'delegate: TableRow {')
     repeater = block(rows, 'Repeater {')
     cell = block(repeater, 'delegate: NumberLabel {')
-    wide, narrow = evaluate(number_label_display('"12500000"', '"12500000.125"'))
-    assert wide == ['12500000', 14, '12500000.125', False], (
-        'A contribution that fits retains its chosen token, ordinary size and full hover spelling'
+    wide, narrow = evaluate(number_label_display('"12340000"', '"12340000.125"'))
+    assert wide == ['12340000', 14, '12340000.125', True], (
+        'A contribution that fits keeps its chosen token, and hovering gives the digits it rounds'
     )
-    assert narrow[0] == wide[0] and 0 < narrow[1] < wide[1] and narrow[2:] == [wide[2], True], (
-        'A narrow contribution keeps all digits and scales its font while exposing the full value'
+    assert narrow == ['1.2\u00d710⁷', 14, '12340000.125', True], (
+        'A narrow contribution shows two digits and a power of ten at the same font size, '
+        'and hovering gives the number in full'
     )
     assert property_value(repeater, 'model') == 'ApplicationInfo.nativeListProjection(2)', (
         'Measured rows project the live component role by the ordered structure columns'
@@ -60,7 +61,8 @@ def test_data_table_declares_named_component_columns():
         == 'group.shown("pd_calc.component_intensities_net", modelData)'
     ), 'Structure contributions use the same plain numeric display as other calculated columns'
     shown = block(qml, 'function shown(')
-    assert 'return ApplicationInfo.formShownValue(uid, value, true);' in shown, (
+    native = 'ApplicationInfo.formShownValue(uid, value, true)'
+    assert f'return NumberText.measured({native}, value);' in shown, (
         'Calculated cells pass the exact dictionary uid and value to the native display bridge, '
-        'asking it to leave unavailable cells blank'
+        'asking it to leave unavailable cells blank, and keep six digits of a large number'
     )

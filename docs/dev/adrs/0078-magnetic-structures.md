@@ -22,7 +22,8 @@ without computing any of them itself.
   checks, calculates and writes all of it: the ties a site's symmetry imposes on its moment, the moments in the cell
   and the magnetic intensity come from crysta through the adapter, never from edi code.
 - **Structure page.** Main holds the magnetic space group, the propagation vectors and the moments; Extra holds the
-  operators, the parent group, the form factors and the moments in the cell. They appear as soon as the structure is
+  parent group and the form factors; the operators and the moments in the cell are on Info
+  ([ADR-0118](0118-the-info-tab.md)). They appear as soon as the structure is
   Magnetic, before any site has an ion. A moment component the site symmetry fixes or ties is shown and not fittable, as a
   symmetry-fixed coordinate is. The moments table's ion choices follow the site's element: a new element drops a moment
   it has no magnetic ion for, and a form factor row for an element no site has goes. Add vector appends k = 0,0,0 for
@@ -76,8 +77,13 @@ without computing any of them itself.
   structure. Create makes Crystal, and a Crystal
   structure shows no magnetic group, the moments included. Switching to Magnetic sets the grey group of the current
   space group (Pnma → Pnma1′, BNS 62.442): every moment is zero by symmetry until a magnetic subgroup is chosen (CoSiO:
-  Pnma, 62.441). Switching back to Crystal sets the magnetic group's own space group (time reversal ignored) and drops
-  the moments after a confirmation. A magnetic CIF opens as Magnetic.
+  Pnma, 62.441). Switching back to Crystal makes the crystal the atoms form (time reversal ignored, an
+  anti-translation being a translation) and drops the moments after a confirmation. The cell stays when the tables hold
+  that space group in it; otherwise the cell, sites and tensors go to the group's standard setting, and the linked
+  experiments' phase scales, uniaxial size axes, Stephens terms and special reflections' indices go with them, so the
+  atoms per volume and the pattern without moments stay the same. A free or started cell, site or tensor value, a
+  texture and a size model that depends on other directions are not carried into new axes: the switch refuses, naming
+  it. A magnetic CIF opens as Magnetic.
 - **Magnetic space group** replaces Space group for a Magnetic structure, built like it: Number BNS and Name BNS as two
   linked, searchable fields (`_space_group_magn.number_BNS`, `.name_BNS`), and Setting as the transform to the BNS
   standard, `a,b,c;0,0,0` by default, in place of the IT code. It is read from either
@@ -104,13 +110,31 @@ without computing any of them itself.
   identifies the magnetic group before a save drops the declaration.
   For a Crystal structure, the loader infers an omitted Wyckoff letter or bare missing-value marker once from
   the cell and coordinates before completing the displacement tensors. It uses each supplied letter as written.
+  A site without a letter in a text or a file somebody reads goes onto the special position its few digits mean, 0.33
+  for 1/3, by crysta's `typed_position`, and the reader shows crysta's sentence about it. A project
+  opened again does not move so, nor does a site with a letter, a free coordinate or one with an s.u.
+  A site given at another image of its letter's position moves to the representative's image, with its s.u., free flags
+  and tensor, and a rounded special coordinate takes its exact value. Every project import does the same. A relation on
+  a coordinate that moved is refused, since it holds for the point as written.
   Bundled magnetic CLI inputs retain an explicit matching family declaration for compatibility with readers that
   do not infer the family from BNS metadata, including the independently loaded engine references. The canonical
   writer still omits it; both input forms must load with the same ties and intensities.
 - **Files.** Each sidebar group maps to one magnetic CIF category, as the crystal groups map to theirs (COMCIFS
   magnetic CIF dictionary 1.1.0-dev). `_parent_space_group.derived`, which the dictionary does not define, is an edi
-  extension; the magnetic form factors keep the dictionary's `_atom_type_scat.neutron_magnetic_j0`…`_j6` coefficients
-  where they apply, with the approximation and C₂ as edi's extension.
+  extension: `true` marks a parent that is kept although it does not hold the child. It is saved only then. A file that
+  gives such a parent without the mark, as edi saved it up to 26.20 or as a published CIF may, is read, the parent is
+  kept and marked, and Messages says so. `false` states that the parent is declared, and then it must hold the child.
+  A parent that cannot be read, or whose lattice does not hold the child's axes, is refused. The magnetic form factors
+  keep the dictionary's `_atom_type_scat.neutron_magnetic_j0`…`_j6` coefficients where they apply, with the
+  approximation and C₂ as edi's extension.
+- **The parent on a group change.** Another magnetic group, setting or set of operators may not fit the declared parent
+  space group. The change is allowed: the group's own parent takes its place in the same undoable step, and Messages
+  names both. Operators given without a group name are first named from the magnetic table. Only a group with no parent
+  in this cell removes it, and Messages gives the reason. A parent that still holds the new group stays. Without a
+  recorded child transform the parent is tested in the structure's own cell, since the edit is made there. With one, the
+  new parent is the space group of the new operators in the parent's cell, so the child transform and k stay as they
+  are, also when no space group fits. The same operators in another order, or a lattice step away, are the same group
+  and leave the parent alone. A file that is only read keeps its parent, as under Files.
 - **Symmetry from the operators** (2026-11-08). When a structure's magnetic operators form no table setting (a type IV
   group, a setting the table does not hold), crysta decides it once and edi reads that decision: no position, cell or
   displacement ties, the cell and positions not fittable, no Wyckoff letter (the site table shows none, and the
@@ -119,7 +143,8 @@ without computing any of them itself.
   site for each atom: its position, displacement and moment ties, its BNS Wyckoff letter (`.` when none applies) and
   the cell ties the group's metric allows, including when its spatial family matches a table setting. A table
   family moved by a BNS transform uses the metric in its written axes. Its BNS number and name stay while crysta
-  verifies the operators against that entry. A setting change carries the entry through the new transform, and
+  verifies the operators against that entry. A setting change carries the entry through the new transform and
+  the uniaxial size axis, Stephens terms and special reflections of the linked experiments into the new axes, and
   FullProf export and new atoms take their orbits from the operators.
 - **One completion of an edit** (2026-11-27). Every magnetic edit (k, the group, a setting, and a coordinate, cell
   or displacement edit of a type IV structure) builds the structure as it would become and hands it to crysta's
@@ -155,8 +180,12 @@ without computing any of them itself.
   its own.
   A derived child keeps a snapshot of its Crystal parent with the group, setting, cell, site IDs, species,
   Wyckoff orbits and occupancies. Automatic discovery and confirmation use that snapshot through a fit and
-  reopen. The parent display, setting choices, crystal-site view and FullProf parent record use Crysta's resolved
-  setting for both kinds of file, including an IT-only declaration. The empty vector table reports a missing parent
+  reopen. A site renamed in the parent is renamed in the snapshot too.
+  The parent display, setting choices, crystal-site view and FullProf parent record use Crysta's resolved
+  setting for both kinds of file, including an IT-only declaration. Where a group has two origin choices and the
+  record names neither, the written transforms and the signed operations are compared with both: the one that fits is
+  taken, choice 2 when both do, and the file saved afterwards names it. An older BNS transform that starts from origin
+  choice 1 is read the same way. The empty vector table reports a missing parent
   when none is declared and uses the exact child transform when deciding whether to show Gamma. The recorded transform must agree with
   the declared transform. When several rows match, Tools
   offers a choice among them. An imported file without a parent snapshot uses the exact affine comparison
@@ -169,13 +198,13 @@ without computing any of them itself.
   vector uses `k`. A set names its fields `k1`, `k2`, and so on. Every special-point field includes its star
   letter. The first field shows a committed custom vector while the graph is calculated and after a refusal.
   If the first field is being edited, all toolbar actions that search require Enter before submitting that vector.
-  The second line holds the levels, net moment, isotropy, parameters and starting-moment controls, followed by the
-  graph/list toggle. The parent grey group card shows two lines.
+  The second line holds the parameters and isotropy controls, then the levels, net moment and starting-moment controls,
+  then the graph/list toggle. The parent grey group card shows two lines.
   The Symmetry modes table shows each mode's Fourier support in its k column, beside the site and amplitude.
 - **Moments or symmetry modes** (the owner, 2026-12-10). The toolbar's `parameters: Moments | Symmetry modes`, first in
   its row because it alone changes which selectors follow it, chooses what describes each structure Add makes. Moments is
-  the default: the structure is Atom-based with no mode family, and each card has two lines, its tooltip giving the
-  allowed moment components of each site, for example `Co (0, 0, Mz)`. The list drops its Irrep column, since it has a column for each site. The isotropy filter, chosen
+  the default: the structure is Atom-based with no mode family, and the third line of each card gives the allowed moment
+  components of each site, for example `Co (0, 0, Mz)`, one site to a line in its tooltip. The list drops its Irrep column, since it has a column for each site. The isotropy filter, chosen
   order only and the primary irrep are hidden and have no effect. Symmetry modes shows them and adds Mode-based
   structures, as below. The groups offered and the sizes of the starting moments are the same for both, apart from
   chosen order only. Their directions are the same or ones the parent's symmetry makes equivalent, so the powder pattern

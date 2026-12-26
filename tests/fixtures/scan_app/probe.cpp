@@ -1,4 +1,3 @@
-#include "example_list_model.hpp"
 #include <sys/resource.h>
 
 #include <QColor>
@@ -51,13 +50,17 @@
 #include "edi/categories.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/project_archive.hpp"
 #include "edi/scan.hpp"
 #include "edi/threading.hpp"
 #include "engine_setup.hpp"
 #include "evolution_view_model.hpp"
 #include "measured_layer.hpp"
+#include "neutral_formats.hpp"
+#include "online_sources.hpp"
 #include "parameter_item.hpp"
 #include "project_view_model.hpp"
+#include "range_animation.hpp"
 #include "scan_session.hpp"
 #include "session.hpp"
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
@@ -72,6 +75,7 @@ QJsonObject scan_contract_browser_save(Session&);
 namespace {
 using Clock = std::chrono::steady_clock;
 QJsonArray layer_points;
+int layer_draws = 0;
 std::ofstream work_stream, trace_stream;
 std::string stage;
 edi_app::ProjectViewModel* active = nullptr;
@@ -84,6 +88,12 @@ QJsonArray events;
 QJsonObject expected_measurements;
 std::vector<double> early_times, late_times;
 Clock::time_point previous;
+
+QJsonArray rgb(const QColor& color) {
+    return {static_cast<double>(color.redF()), static_cast<double>(color.greenF()),
+            static_cast<double>(color.blueF())};
+}
+
 long peak_1000 = 0, peak_end = 0;
 std::size_t work_index = 0;
 std::atomic<bool> worker_off_owner{true};
@@ -221,6 +231,8 @@ QJsonObject run(edi_app::ProjectViewModel& view, const std::string& label, int l
     auto connection = QObject::connect(view.fit(), &edi_app::FitViewModel::runningChanged,
                                        [&] { entered = entered || view.fit()->running(); });
     view.fit()->start();
+    // A scan starts once the last edit has been calculated (ADR-0149).
+    until([&] { return entered || !refusal.isEmpty(); }, 20000);
     const bool ended = until([&] { return !view.fit()->running(); }, 7200000);
     QObject::disconnect(connection);
     const bool projected = !entered || until([&] {
@@ -295,13 +307,21 @@ QJsonObject evolution(const std::string& path) {
     auto view = load(path);
     edi_app::MeasuredLayer layer;
     auto* model = view->evolution();
-    model->setLayer(&layer);
+    // The points are read on a worker: each change of the choice has its own drawing.
+    const auto drawn = [&](const std::function<void()>& choose) {
+        const int before = layer_draws;
+        choose();
+        if (!until([&] { return layer_draws != before; }, 20000))
+            throw std::runtime_error("the Evolution points were not drawn after a new choice");
+    };
+    drawn([&] { model->setLayer(&layer); });
     QJsonArray columns;
     for (int parameter = 0; parameter < model->parameters()->count(); ++parameter) {
-        model->setCurrentParameter(parameter);
+        if (model->currentParameter() != parameter)
+            drawn([&] { model->setCurrentParameter(parameter); });
         QJsonArray axes;
         for (int mode = 0; mode < 2; ++mode) {
-            model->setXMode(mode);
+            if (model->xMode() != mode) drawn([&] { model->setXMode(mode); });
             axes.append(QJsonObject{{"mode", mode},
                                     {"title", model->xTitle()},
                                     {"points", layer_points},
@@ -329,32 +349,30 @@ QJsonObject flow(const std::string& path) {
     auto view = load(path);
     const QJsonObject original = result_files(path);
     const QJsonObject fitted = state(*view);
-    // Owner 2026-10-06: a completed scan cannot restart. Reset, not Start,
-    // captures all old result files as one Undo transaction.
+    // Nothing brings cleared or replaced scan results back (ADR-0149).
     view->fit()->reset();
     const QJsonObject reset_files = result_files(path), reset_state = state(*view);
     view->undo();
-    const bool reset_restored = result_files(path) == original;
-    const QJsonObject restored_state = state(*view);
-    view->fit()->reset();
-    const QJsonObject before_first = result_files(path);
+    const bool reset_kept = result_files(path) == reset_files;
     auto first = run(*view, "stop", 40, true);
     const QByteArray partial = contents(path, "analysis/results.csv");
     view->undo();
-    const bool restored = result_files(path) == before_first;
-    QJsonObject undone = state(*view);
-    auto second = run(*view, "stop-again", 40);
-    const QByteArray prefix = contents(path, "analysis/results.csv");
+    const bool partial_kept = contents(path, "analysis/results.csv") == partial;
     auto continued = run(*view, "continue", 0);
-    const bool retained = contents(path, "analysis/results.csv").startsWith(prefix);
+    const bool retained = contents(path, "analysis/results.csv").startsWith(partial);
     const QByteArray before_edit = contents(path, "analysis/results.csv");
     const QJsonArray old_fit_rows = table(view->fit()->results());
     edi_app::MeasuredLayer old_layer;
+    layer_points = {};
     view->evolution()->setLayer(&old_layer);
+    until([&] { return !layer_points.isEmpty(); }, 20000);
     const QJsonArray old_points = layer_points;
-    if (view->parameters()->count()) {
-        auto* item = view->parameters()->get(0, "parameter").value<edi_app::ParameterItem*>();
-        if (item) item->setValue(item->value() + 0.001);
+    // A typed value is only the shown dataset's next start; a Free box changes the template (ADR-0116).
+    for (int row = 0; row < view->parameters()->count(); ++row) {
+        auto* item = view->parameters()->get(row, "parameter").value<edi_app::ParameterItem*>();
+        if (item == nullptr || !item->isFree()) continue;
+        item->setFree(false);
+        break;
     }
     until([&] { return !view->calculating() && !view->currentExperiment()->pattern()->stale(); });
     QJsonObject edited = state(*view);
@@ -372,36 +390,31 @@ QJsonObject flow(const std::string& path) {
     std::unique_ptr<QObject> chart_object(chart.create());
     auto* marker =
         chart_object ? chart_object->findChild<QObject*>("evolution.outOfDate") : nullptr;
-    bool stale_evolution = marker && marker->property("visible").toBool();
+    const bool stale_evolution =
+        marker && until([&] { return marker->property("visible").toBool(); }, 20000);
     const bool edit_kept = contents(path, "analysis/results.csv") == before_edit;
-    const bool results_visible = !old_fit_rows.isEmpty() &&
-                                 old_fit_rows == table(view->fit()->results()) &&
-                                 !old_points.isEmpty() && old_points == layer_points;
+    const bool results_visible =
+        !old_fit_rows.isEmpty() && old_fit_rows == table(view->fit()->results()) &&
+        !old_points.isEmpty() && until([&] { return old_points == layer_points; }, 20000);
     const QJsonObject old_files = result_files(path);
     auto refit = run(*view, "refit", 0);
-    const bool refit_replaced = result_files(path) != old_files;
-    view->undo();
-    const bool refit_undo_restored = result_files(path) == old_files;
+    const QJsonObject refit_files = result_files(path);
+    const bool refit_replaced = refit_files != old_files;
+    view->undo();  // the Free box, the newest step that is left
+    until([&] { return !view->calculating() && !view->currentExperiment()->pattern()->stale(); });
+    const bool refit_undo_kept = result_files(path) == refit_files;
     const bool refit_undo_stale = view->fit()->outOfDate();
-    const QJsonObject edited_files = result_files(path);
     view->fit()->reset();
     const QJsonObject edit_reset_files = result_files(path), edit_reset_state = state(*view);
-    view->undo();
-    const bool edit_reset_restored = result_files(path) == edited_files;
-    const bool undo_stale = view->fit()->property("outOfDate").toBool();
-    view->fit()->reset();
     auto restarted = run(*view, "restart", 0);
     return {{"originalFiles", original},
             {"fitted", fitted},
             {"resetFiles", reset_files},
             {"resetState", reset_state},
-            {"resetRestored", reset_restored},
-            {"restoredState", restored_state},
+            {"resetKept", reset_kept},
             {"stop", first},
             {"partial", QString::fromUtf8(partial)},
-            {"undoRestored", restored},
-            {"undone", undone},
-            {"stopAgain", second},
+            {"partialKept", partial_kept},
             {"continue", continued},
             {"prefixKept", retained},
             {"edited", edited},
@@ -411,12 +424,10 @@ QJsonObject flow(const std::string& path) {
             {"oldResultsVisible", results_visible},
             {"refit", refit},
             {"refitReplaced", refit_replaced},
-            {"refitUndoRestored", refit_undo_restored},
+            {"refitUndoKept", refit_undo_kept},
             {"refitUndoStale", refit_undo_stale},
             {"editResetFiles", edit_reset_files},
             {"editResetState", edit_reset_state},
-            {"editResetRestored", edit_reset_restored},
-            {"undoStale", undo_stale},
             {"restart", restarted},
             {"events", events}};
 }
@@ -457,16 +468,63 @@ QJsonObject tree_hashes(const QString& root) {
     return result;
 }
 
-QJsonObject bundle(const std::string& id, const std::string& destination, bool readonly = false) {
-    const QString source = readonly ? QString::fromStdString(id)
-                                    : QString::fromStdString(":/edi/examples/" + id + "/project");
-    if (!readonly && !edi_app::ExampleListModel::bundledIds().contains(QString::fromStdString(id)))
-        return {{"opened", false},
-                {"error", "Example precondition: requested scan id must be bundled"}};
+// An example is downloaded from a data collection. This one holds the checkout's own project and needs no network.
+void publish_example(const QString& folder, const QString& source, const QString& id) {
+    const QString path = "projects/" + id + ".zip";
+    if (!QDir().mkpath(folder + "/projects"))
+        throw std::runtime_error("the example's collection folder cannot be made");
+    edi::write_project_archive(source.toStdString(), (folder + "/" + path).toStdString());
+    QFile archive(folder + "/" + path), index(folder + "/index.json");
+    if (!archive.open(QIODevice::ReadOnly) || !index.open(QIODevice::WriteOnly))
+        throw std::runtime_error("the example's collection cannot be written");
+    const QByteArray bytes = archive.readAll();
+    const QByteArray digest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+    const QJsonObject file{{"path", path},
+                           {"format", "zip"},
+                           {"sha256", QString::fromLatin1(digest)},
+                           {"bytes", bytes.size()}};
+    const QJsonObject entry{
+        {"id", id}, {"kind", "project"}, {"name", id}, {"files", QJsonArray{file}}};
+    const QJsonObject listing{{"schema", "edi-data-index/1"}, {"entries", QJsonArray{entry}}};
+    index.write(QJsonDocument(listing).toJson());
+}
+
+// Opening an example is only requested: its download answers later.
+bool open_example(edi_app::Session& session, const QString& folder, const QString& id) {
+    auto* sources = session.onlineSources();
+    sources->add();
+    const QString source = sources->sources().last().id;
+    sources->setKinds(source, {"project"});
+    sources->setUrl(source, QUrl::fromLocalFile(folder).toString());
+    std::optional<bool> answer;
+    const auto connection =
+        QObject::connect(&session, &edi_app::Session::exampleOpenFinished,
+                         [&](const QString&, bool opened) { answer = opened; });
+    const bool requested = session.openExample(id);
+    if (requested) until([&] { return answer.has_value(); });
+    QObject::disconnect(connection);
+    return requested && answer.value_or(false);
+}
+
+QJsonObject bundle(const std::string& project, const std::string& destination,
+                   const std::string& example = {}) {
+    const QString source = QString::fromStdString(project);
+    const QString id = QString::fromStdString(example);
+    const QString collection = QString::fromStdString(destination + "-collection");
+    if (!example.empty()) publish_example(collection, source, id);
+    const auto open = [&](edi_app::Session& session) {
+        const bool opened = example.empty() ? session.openProject(QUrl::fromLocalFile(source))
+                                            : open_example(session, collection, id);
+        if (opened)
+            until([&] {
+                auto* view = session.project();
+                return !view->calculating() && !view->currentExperiment()->pattern()->stale();
+            });
+        return opened;
+    };
     const QJsonObject original = tree_hashes(source);
     edi_app::Session session(nullptr);
-    const bool opened = readonly ? session.openProject(QUrl::fromLocalFile(source))
-                                 : session.openExample(QString::fromStdString(id));
+    const bool opened = open(session);
     if (!opened) return {{"opened", false}, {"error", session.lastError()}};
     auto* view = session.project();
     const std::string temporary = view->project().path;
@@ -475,8 +533,7 @@ QJsonObject bundle(const std::string& id, const std::string& destination, bool r
     const bool needs_save = session.needsSaveAs();
     const bool saved = session.saveAs(QUrl::fromLocalFile(QString::fromStdString(destination)));
     edi_app::Session fresh(nullptr);
-    const bool fresh_opened = readonly ? fresh.openProject(QUrl::fromLocalFile(source))
-                                       : fresh.openExample(QString::fromStdString(id));
+    const bool fresh_opened = open(fresh);
     const QByteArray fresh_csv =
         fresh_opened ? contents(fresh.project()->project().path, "analysis/results.csv")
                      : QByteArray("missing");
@@ -507,14 +564,10 @@ import QtQuick.Window
 import edi.app
 Window {
  width: 1000; height: 760; visible: true
- ExperimentsGroup { x: 0; y: 0; width: 600; project: probeProject; collapsed: false }
- BlockSelector { objectName: "probe.selector"; x: 610; y: 0; width: 350
-  blocks: probeProject.experiments; blocksTextRole: "label"; blockKind: "experiment"
-  blockIndex: probeProject.currentExperimentIndex; outcomeRole: "fitOutcome"
-  Component.onCompleted: {
-   if ("templateRole" in this) this.templateRole = "isTemplate"
-   if ("currentTemplate" in this) this.currentTemplate = Qt.binding(() => probeProject.templateIndex === probeProject.currentExperimentIndex)
-  }
+ DatasetsGroup { x: 0; y: 0; width: 600; project: probeProject; collapsed: false; pageShown: true }
+ BlockSelector { objectName: "probe.selector"; x: 610; y: 0; width: 350; project: probeProject
+  blocks: probeProject.datasets; blocksTextRole: "name"; blockKind: "dataset"
+  blockIndex: probeProject.currentDatasetIndex; outcomeRole: "fitOutcome"
   onBlockActivated: index => probeProject.currentExperimentIndex = index
  }
  EvolutionChart { x: 0; y: 350; width: 1000; height: 400; project: probeProject }
@@ -541,7 +594,7 @@ Window {
             if (object->objectName() == name) return object;
         return nullptr;
     };
-    auto* list = actual_named("experiments.list");
+    auto* list = actual_named("datasets.list");
     auto* selector = actual_named("probe.selector");
     auto* pointer = qobject_cast<QQuickItem*>(actual_named("evolution.pointer"));
     if (!window || !list || !selector)
@@ -549,7 +602,7 @@ Window {
     auto count_rows = [&] {
         int count = 0;
         for (QObject* object : actual_objects())
-            if (object->objectName().startsWith("experiments.row.")) ++count;
+            if (object->objectName().startsWith("datasets.row.")) ++count;
         return count;
     };
     QMetaObject::invokeMethod(list, "forceLayout");
@@ -559,7 +612,7 @@ Window {
     until([&] { return count_rows() > 0; });
     std::cerr << "QML first row count " << count_rows() << std::endl;
     const int first = count_rows();
-    QJsonArray template_tags;
+    QJsonArray start_marks;
     const int initial = view->currentExperimentIndex();
     auto position = [&](int index) {
         QJSValue object = engine.newQObject(list);
@@ -570,34 +623,16 @@ Window {
     };
     position(initial);
     std::cerr << "QML positioned table at " << initial << std::endl;
-    until([&] { return actual_named("experiments.row." + QString::number(initial)); });
-    for (QObject* object : actual_objects()) {
-        if (object->objectName().startsWith("experiments.template.") &&
-            object->property("visible").toBool()) {
-            const QColor color = object->property("color").value<QColor>();
-            template_tags.append(
-                QJsonObject{{"site", "table"},
-                            {"text", object->property("text").toString()},
-                            {"color", QJsonArray{color.redF(), color.greenF(), color.blueF()}}});
-        }
-        const QVariant value = object->property("segments");
-        const QVariantList segments = value.canConvert<QJSValue>()
-                                          ? value.value<QJSValue>().toVariant().toList()
-                                          : value.toList();
-        for (const QVariant& entry : segments) {
-            const auto segment = entry.toMap();
-            if (segment.value("text").toString() != "template") continue;
-            const QColor color(segment.value("color").toString());
-            template_tags.append(
-                QJsonObject{{"site", "selector"},
-                            {"text", "template"},
-                            {"color", QJsonArray{color.redF(), color.greenF(), color.blueF()}}});
-        }
-    }
+    until([&] { return actual_named("datasets.row." + QString::number(initial)); });
+    for (QObject* object : actual_objects())
+        if (object->objectName().startsWith("datasets.start.") &&
+            object->property("visible").toBool() && object->property("checked").toBool())
+            start_marks.append(
+                QJsonObject{{"site", "table"}, {"row", object->objectName().section('.', -1)}});
     const double height = list->property("height").toDouble();
     double row_height = 0;
     for (QObject* object : actual_objects())
-        if (object->objectName().startsWith("experiments.row.")) {
+        if (object->objectName().startsWith("datasets.row.")) {
             row_height = object->property("height").toDouble();
             break;
         }
@@ -607,15 +642,27 @@ Window {
     position(view->experiments()->count() - 1);
     std::cerr << "QML positioned table at final dataset" << std::endl;
     until([&] {
-        return actual_named("experiments.row." +
+        return actual_named("datasets.row." +
                             QString::number(view->experiments()->count() - 1));
     });
     const bool last =
-        actual_named("experiments.row." + QString::number(view->experiments()->count() - 1));
+        actual_named("datasets.row." + QString::number(view->experiments()->count() - 1));
     std::cerr << "QML final table row reached " << last << std::endl;
     auto* popup = selector->property("popup").value<QObject*>();
     if (popup) QMetaObject::invokeMethod(popup, "open");
     const bool popup_opened = until([&] { return popup && popup->property("opened").toBool(); });
+    if (popup_opened) {
+        const QString shown = "datasets.popup.start." + QString::number(initial);
+        until([&] { return actual_named(shown) != nullptr; }, 5000);
+        for (QObject* object : actual_objects())
+            if (object->objectName().startsWith("datasets.popup.start.") &&
+                !object->property("text").toString().isEmpty())
+                start_marks.append(
+                    QJsonObject{{"site", "selector"},
+                                {"row", object->objectName().section('.', -1)},
+                                {"text", object->property("text").toString()},
+                                {"color", rgb(object->property("color").value<QColor>())}});
+    }
     auto* content = popup ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
     QObject* popup_list = content;
     if (popup_list && !popup_list->property("count").isValid()) {
@@ -629,7 +676,7 @@ Window {
     int popup_bound = -1;
     if (popup_list) {
         auto* items = popup_list->property("contentItem").value<QQuickItem*>();
-        if (items) delegates = items->childItems().size();
+        if (items) delegates = static_cast<int>(items->childItems().size());
         const double item_height = popup_list->property("height").toDouble();
         const double buffer = popup_list->property("cacheBuffer").toDouble();
         double entry_height = 0;
@@ -646,10 +693,13 @@ Window {
     if (popup) QMetaObject::invokeMethod(popup, "close");
     std::cerr << "QML popup delegates " << delegates << std::endl;
     QJsonArray clicked;
-    if (clicks && pointer && view->evolution()->count()) {
+    if (clicks && pointer) {
         const int wanted = std::min(17, view->experiments()->count() - 1);
         auto* model = view->evolution();
+        until([&] { return layer_draws > 0 && !layer_points.isEmpty(); }, 20000);
+        const int drawn = layer_draws;
         model->setXMode(1);
+        until([&] { return layer_draws != drawn; }, 20000);
         std::cerr << "QML pointer geometry " << pointer->width() << " " << pointer->height()
                   << std::endl;
         until([&] {
@@ -662,10 +712,10 @@ Window {
                                     (model->xMax() - model->xMin()) * pointer->width(),
                                 (model->yMax() - (point[2].toDouble() + point[3].toDouble()) / 2) /
                                     (model->yMax() - model->yMin()) * pointer->height());
-            const QPointF position = pointer->mapToScene(local);
-            QMouseEvent down(QEvent::MouseButtonPress, position, position, Qt::LeftButton,
+            const QPointF pressed = pointer->mapToScene(local);
+            QMouseEvent down(QEvent::MouseButtonPress, pressed, pressed, Qt::LeftButton,
                              Qt::LeftButton, Qt::NoModifier);
-            QMouseEvent up(QEvent::MouseButtonRelease, position, position, Qt::LeftButton,
+            QMouseEvent up(QEvent::MouseButtonRelease, pressed, pressed, Qt::LeftButton,
                            Qt::NoButton, Qt::NoModifier);
             QCoreApplication::sendEvent(window, &down);
             QCoreApplication::sendEvent(window, &up);
@@ -686,7 +736,7 @@ Window {
             {"popupDelegates", delegates},
             {"popupBound", popup_bound},
             {"clicked", clicked},
-            {"templateTags", template_tags},
+            {"startMarks", start_marks},
             {"modelObjects", view->findChildren<QObject*>().size()}};
 }
 
@@ -748,13 +798,14 @@ void scan_contract_before_dataset_read(const std::string& path) {
 
 void scan_contract_layer_receipt(const QList<QPointF>& points, const QList<double>& low,
                                  const QList<double>& high) {
+    ++layer_draws;
     layer_points = {};
     for (qsizetype index = 0; index < points.size(); ++index)
         layer_points.append(
             QJsonArray{points[index].x(), points[index].y(), low.value(index), high.value(index)});
 }
 
-void scan_contract_work(const std::string& file, const crysta::Project& project) {
+void scan_contract_work(const std::string&, const crysta::Project& project) {
     if (active && QThread::currentThread() == qApp->thread()) worker_off_owner = false;
     if (!work_stream.is_open()) return;
     // The public entry dispatches a scan before its first dataset is populated.
@@ -877,6 +928,7 @@ void scan_contract_hold_joint_frame(int iteration) {
 int main(int argc, char** argv) {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Null);
     QGuiApplication application(argc, argv);
+    edi_app::use_neutral_formats();
     if (argc < 3) return 2;
     const std::string command = argv[1], path = argv[2];
     if (const char* work = std::getenv("SCAN_CONTRACT_WORK")) work_stream.open(work);
@@ -1042,9 +1094,9 @@ int main(int argc, char** argv) {
         else if (command == "prepare-scale")
             answer = prepare_scale(path);
         else if (command == "bundle")
-            answer = bundle(path, argv[3]);
+            answer = bundle(path, argv[3], argv[4]);
         else if (command == "readonly")
-            answer = bundle(path, argv[3], true);
+            answer = bundle(path, argv[3]);
         else if (command == "run" || command == "scale") {
             auto view = load(path);
             answer = run(*view, command, 0);

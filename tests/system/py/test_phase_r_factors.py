@@ -25,6 +25,7 @@ from tests.system.py.test_powder_r_factors import (
     profile_checks,
     record,
     saved_profile,
+    scan_dataset_row,
     scan_template_background,
 )
 
@@ -261,6 +262,16 @@ def phase_checks(text, declared, curves, fitted=None, radii=None):  # noqa: PLR0
                 ), 'Phase recalculation must stay within the independent written-digit bounds'
 
 
+def scan_phase_checks(row, declared, curves):
+    ((bank, (grid, observed, _)),) = ((bank, inputs.T) for bank, inputs in declared.items())
+    for name, profiles in zip(('phase', 'other'), axial_profiles(grid), strict=True):
+        io = phase_observations(profiles, observed, curves[bank])
+        bragg, _amplitude = phase_metrics(io, np.asarray([np.sum(item) for item in profiles]))
+        assert float(row['fit_result.r_bragg.' + name]) == pytest.approx(
+            six_digits(bragg), rel=1e-12
+        ), "A dataset row holds each phase's independent Bragg R factor to six digits"
+
+
 def fit_phase_record(project, saved, declared, net_pattern, nfree, *, scan):
     project.analysis.fit()
     fitted = None if scan else live_curves(project)
@@ -279,7 +290,10 @@ def fit_phase_record(project, saved, declared, net_pattern, nfree, *, scan):
         radii = None
     else:
         curves, radii = saved_curves(saved, declared, fitted, net_pattern, nfree * len(declared))
-    phase_checks(text, declared, curves, fitted, radii)
+    if scan:
+        scan_phase_checks(scan_dataset_row(saved), declared, curves)
+    else:
+        phase_checks(text, declared, curves, fitted, radii)
     profile_checks(
         project,
         text,
@@ -287,6 +301,8 @@ def fit_phase_record(project, saved, declared, net_pattern, nfree, *, scan):
         dict.fromkeys(declared, nfree),
         {bank: background for bank, (_, background) in curves.items()},
         net_pattern,
+        saved=saved if scan else None,
+        scan=scan,
     )
     return text
 
@@ -354,6 +370,14 @@ def write_refit_scan(root, grid, counts, sigma, ring, phase):
         (folder / f'{index}.dat').write_text('XYDATA\n' + data_text(grid, observed, sigma))
 
 
+def assert_new_scan_factors(first, latest):
+    for phase in ('phase', 'other'):
+        column = 'fit_result.r_bragg.' + phase
+        assert latest[column] != first[column], (
+            'The new observations must replace the saved phase results as the latest fit'
+        )
+
+
 @pytest.mark.parametrize('mode', ['single', 'joint', 'sequential', 'independent'])
 def test_phase_and_profile_results_follow_reload_and_changed_free_set_refit(tmp_path, mode):
     project, parts, masks, grid, sigma, observations = phase_vehicle(tmp_path / 'input', mode)
@@ -366,6 +390,11 @@ def test_phase_and_profile_results_follow_reload_and_changed_free_set_refit(tmp_
     text = fit_phase_record(project, tmp_path / 'saved', declared, net_pattern, 2, scan=scan)
     loaded = ENGINE.Project.load(tmp_path / 'saved')
     assert_retained_metrics(text, record(loaded, tmp_path / 'reopened')[0])
+    if scan:
+        first = scan_dataset_row(tmp_path / 'saved')
+        assert scan_dataset_row(tmp_path / 'reopened') == first, (
+            "Reload and save keep the whole row of the scan's dataset"
+        )
     refit_input = shutil.copytree(tmp_path / 'saved', tmp_path / 'refit-input')
     changed = {name: observed.copy() for name, observed in observations.items()}
     for observed in changed.values():
@@ -382,6 +411,9 @@ def test_phase_and_profile_results_follow_reload_and_changed_free_set_refit(tmp_
         for name, observed in changed.items()
     }
     latest = fit_phase_record(loaded, tmp_path / 'refitted', declared, net_pattern, 1, scan=scan)
+    if scan:
+        assert_new_scan_factors(first, scan_dataset_row(tmp_path / 'refitted'))
+        return
     assert loop_rows(latest, '_fit_result_phase') != loop_rows(text, '_fit_result_phase'), (
         'The new observations must replace the saved phase results as the latest fit'
     )
@@ -415,7 +447,7 @@ def test_phase_and_profile_results_follow_reload_and_changed_free_set_refit(tmp_
     ],
 )
 def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noqa: PLR0912, PLR0914, PLR0915
-    tmp_path, case, reverse, selection, entry
+    tmp_path, capfd, case, reverse, selection, entry
 ):
     root = tmp_path / 'input'
     mode = (
@@ -468,9 +500,15 @@ def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noq
             (scan / f'{index}.dat').write_text(
                 'XYDATA\n' + doublet_phase.rows(grid, scan_observed, sigma)
             )
+    if selection == 'negative-sigma':
+        # The square root of the intensity replaces a negative uncertainty (ADR-0126): its point
+        # counts.
+        used[:] = True
     refusal = None
+    capfd.readouterr()
     try:
         project = ENGINE.Project.load(root)
+        messages = capfd.readouterr().err
         call = (
             project.fit
             if entry == 'direct'
@@ -482,12 +520,26 @@ def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noq
     except ValueError as error:
         refusal = str(error)
     if refusal is not None:
-        assert selection.endswith('sigma'), 'Positive-sigma doublet fits must reach phase quality'
+        assert selection == 'zero-sigma', 'Only a zero uncertainty may refuse a doublet fit'
         assert re.search(r'(?i)sigma|intensity_meas_su|uncertaint', refusal), (
             'Only an explicit invalid-sigma refusal may replace used-point quality evaluation'
         )
         return
     assert result is not None, 'Every admitted fit path must return its phase-quality record'
+    if selection == 'negative-sigma':
+        note = (
+            f'{np.count_nonzero(sigma < 0)} of {len(grid)} uncertainties are negative: '
+            'the square root of the intensity is used there'
+        )
+        for bank in project.experiments:
+            assert f"experiment '{bank.name}': {note}" in messages, (
+                'Opening the project names each experiment with replaced uncertainties'
+            )
+            taken = np.asarray(bank.data.intensity_meas_su)
+            # The replaced points measure 1e9, so their uncertainty is 31622.8; the others keep 1.
+            assert taken == pytest.approx(np.where(sigma < 0, math.sqrt(1e9), 1.0), rel=1e-12), (
+                'A negative uncertainty becomes the square root of its intensity, the others stay'
+            )
     saved = tmp_path / 'saved'
     project.save_as(saved)
     loaded = ENGINE.Project.load(saved)
@@ -499,9 +551,19 @@ def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noq
             profiles = doublet_phase.component_weights(grid, positions)
             total = profiles[0] + profiles[1]
             share = np.sum(total[used] * multiplier[used]) / np.sum(total[used])
+        if selection == 'negative-sigma':
+            # The orbit makes the whole pattern, so its observed part of a point is the point.
+            painted = calculated > 0
+            share = np.sum(observed[painted]) / np.sum(calculated[painted])
         expected = (abs(share - 1) / share, abs(math.sqrt(share) - 1) / math.sqrt(share))
     expected = tuple(map(six_digits, expected))
     for destination in (saved, tmp_path / 'copied'):
+        if mode in {'sequential', 'independent'}:
+            row = scan_dataset_row(destination)
+            assert float(row['fit_result.r_bragg.phase']) == pytest.approx(
+                expected[0], rel=2e-11, abs=2e-13
+            ), "A scan's dataset row counts a doublet as one orbit and keeps it on reload"
+            continue
         phase_rows = loop_rows(
             (destination / 'analysis/analysis.edi').read_text(), '_fit_result_phase'
         )

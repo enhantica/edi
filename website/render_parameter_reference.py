@@ -665,8 +665,6 @@ def _inject(path: Path, key: str, content: str) -> None:
 
 
 def render() -> None:
-    if not (ASSETS / 'dictionary.json').exists():
-        return
     dictionary = json.loads((ASSETS / 'dictionary.json').read_text())
     paths = json.loads((ASSETS / 'python-paths.json').read_text())['paths']
     rules = json.loads((ASSETS / 'gui-parameter-icons.json').read_text())

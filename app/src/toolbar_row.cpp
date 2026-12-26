@@ -153,8 +153,10 @@ int ToolbarRow::rank(const QString& name) {
     return static_cast<int>(it - kOrder.begin()) * 2;
 }
 
-QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double right, double spacing,
-                               double groupSpacing, double moreWidth) const {
+namespace {
+
+// The controls as the row counts them; one the view puts in the More popup starts out of the row.
+std::vector<Unit> readUnits(const QVariantList& list) {
     std::vector<Unit> units;
     units.reserve(static_cast<std::size_t>(list.size()));
     for (const QVariant& entry : list) {
@@ -163,27 +165,30 @@ QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double rig
         const QString name = map.value(QStringLiteral("name")).toString();
         const QString last = name.section(QLatin1Char('.'), -1);
         units.push_back({map.value(QStringLiteral("width")).toDouble(), map.value(QStringLiteral("group")).toString(),
-                         rank(name), map.value(QStringLiteral("movable")).toBool(), !inMore, inMore,
+                         ToolbarRow::rank(name), map.value(QStringLiteral("movable")).toBool(), !inMore, inMore,
                          last == QLatin1String("a") || last == QLatin1String("b") || last == QLatin1String("c")});
     }
-    const double room = right - left;
-    bool more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return unit.inMore; });
-    // With the ⋯ button the row ends in its own group.
-    const auto needed = [&] { return rowWidth(units, spacing, groupSpacing) + (more ? groupSpacing + moreWidth : 0); };
-    // A group of three or more never keeps one member alone: a lone "c" read as nothing (the owner, 2026-11-21).
-    const auto lonely = [&units](const QString& group) -> Unit* {
-        int members = 0, shown = 0;
-        Unit* last = nullptr;
-        for (Unit& unit : units) {
-            if (unit.group != group || !unit.movable) continue;
-            ++members;
-            if (unit.shown) {
-                ++shown;
-                last = &unit;
-            }
+    return units;
+}
+
+// A group of three or more never keeps one member alone: a lone "c" read as nothing (the owner, 2026-11-21).
+Unit* lonely(std::vector<Unit>& units, const QString& group) {
+    int members = 0, shown = 0;
+    Unit* last = nullptr;
+    for (Unit& unit : units) {
+        if (unit.group != group || !unit.movable) continue;
+        ++members;
+        if (unit.shown) {
+            ++shown;
+            last = &unit;
         }
-        return members >= 3 && shown == 1 ? last : nullptr;
-    };
+    }
+    return members >= 3 && shown == 1 ? last : nullptr;
+}
+
+// Takes controls out of the row until it fits `room`. `needed` gives the width of the row as it stands and reads
+// `more`, which turns true with the first control that leaves.
+void dropUnits(std::vector<Unit>& units, double room, const auto& needed, bool& more) {
     while (needed() > room) {
         // The lowest rank leaves first; of equal ranks, the rightmost.
         Unit* out = nullptr;
@@ -195,11 +200,14 @@ QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double rig
         if (out->axis)
             for (Unit& unit : units)
                 if (unit.axis && unit.movable) unit.shown = false;
-        if (Unit* alone = lonely(out->group)) alone->shown = false;
+        if (Unit* alone = lonely(units, out->group)) alone->shown = false;
         more = true;
     }
-    // A control that fits again comes back, the highest rank first: a wide one leaving could leave room for others,
-    // and the row ended in ⋯ with room to spare (the owner, 2026-11-21).
+}
+
+// A control that fits again comes back, the highest rank first: a wide one leaving could leave room for others,
+// and the row ended in ⋯ with room to spare (the owner, 2026-11-21).
+void returnUnits(std::vector<Unit>& units, double room, const auto& needed) {
     std::vector<Unit*> waiting;
     for (Unit& unit : units)
         if (!unit.shown && unit.movable && !unit.inMore) waiting.push_back(&unit);
@@ -215,12 +223,13 @@ QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double rig
             if (std::any_of(together.begin(), together.end(), [](const Unit* other) { return other->inMore; })) continue;
         }
         for (Unit* member : together) member->shown = true;
-        if (needed() > room || (!unit->axis && lonely(unit->group) == unit))
+        if (needed() > room || (!unit->axis && lonely(units, unit->group) == unit))
             for (Unit* member : together) member->shown = false;
     }
-    more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return !unit.shown && unit.movable; });
-    const double total = needed();
-    double x = std::max(left, (left + right - total) / 2);
+}
+
+// The answer of layout: the controls shown stand side by side from `x` on, and the More button after the last.
+QVariantMap placeUnits(const std::vector<Unit>& units, double x, bool more, double spacing, double groupSpacing) {
     QVariantList shown, xs;
     const Unit* before = nullptr;
     for (const Unit& unit : units) {
@@ -239,6 +248,23 @@ QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double rig
             {QStringLiteral("x"), xs},
             {QStringLiteral("more"), more},
             {QStringLiteral("moreX"), x}};
+}
+
+}  // namespace
+
+QVariantMap ToolbarRow::layout(const QVariantList& list, double left, double right, double spacing,
+                               double groupSpacing, double moreWidth) const {
+    std::vector<Unit> units = readUnits(list);
+    const double room = right - left;
+    bool more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return unit.inMore; });
+    // With the ⋯ button the row ends in its own group.
+    const auto needed = [&] { return rowWidth(units, spacing, groupSpacing) + (more ? groupSpacing + moreWidth : 0); };
+    dropUnits(units, room, needed, more);
+    returnUnits(units, room, needed);
+    more = std::any_of(units.begin(), units.end(), [](const Unit& unit) { return !unit.shown && unit.movable; });
+    const double total = needed();
+    const double x = std::max(left, (left + right - total) / 2);
+    return placeUnits(units, x, more, spacing, groupSpacing);
 }
 
 }  // namespace edi_app

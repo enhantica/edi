@@ -84,9 +84,11 @@ def test_pair_absent_and_zero_uncertainties_keep_the_original_passthrough(value,
         assert math.copysign(1, actual[1]) == math.copysign(1, zero), (
             'Required: pair absent and zero uncertainties keep the original passthrough.'
         )
-    assert rounded_pair(-0.0001, 0.02, rule) == (-0.0001, 0.02), (
-        'The separate nonzero-value fallback must remain unchanged'
-    )
+    shown = rounded_pair(-0.0001, 0.02, rule)
+    assert shown == (-0.0001, 0.02), 'A value below the last place of its s.u. is not lost'
+    assert rounded_pair(1e-17, 0.0036, rule)[0] == 0, 'Below 10^-12 of the s.u. it is a zero'
+    shown = rounded_pair(-0.0, 0.02, rule)
+    assert math.copysign(1, shown[0]) == 1, 'A zero written with its s.u. has no sign'
 
 
 @pytest.mark.parametrize('rule', ['iucr_19', 'iucr_99'])
@@ -153,7 +155,7 @@ def test_token_record_and_triplet_carry_agree_with_independent_literals(case, ru
 @pytest.mark.parametrize(('value', 'written'), [(1.23456789, 1.23457), (-1.23456789, -1.23457)])
 def test_persisted_scalar_fixed_absent_and_zero_branches_remain_exact(rule, value, written):
     for su in (None, 0.0):
-        assert saved_triplet(value, su, False, rule) == (written, 0.0, False), (
+        assert saved_triplet(value, su, False, rule) == (written, None, False), (
             'Required: persisted scalar fixed absent and zero branches remain exact.'
         )
     assert saved_triplet(value, None, True, rule) == (

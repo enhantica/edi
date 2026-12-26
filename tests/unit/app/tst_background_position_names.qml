@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "SaveOutcome.js" as SaveOutcome
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
@@ -72,7 +73,7 @@ TestCase {
                                       ".background." + next[i]).split(".background[" + id + "]").join(".background[" + next[i] + "]");
         });
         compare(Session.project.analysis.text.text, renamed, "Aliases, constraints, fit start values and both correlation endpoints must follow; coefficient, uncertainty and filename bytes remain intact");
-        verify(Session.saveAs(Probe.repoUrl("build/test-tmp/background-position-names")), "Position naming must save with all references still valid");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(Probe.repoUrl("build/test-tmp/background-position-names")), "Position naming must save with all references still valid");
         compare(Probe.readFile("build/test-tmp/background-position-names/analysis/analysis.edi"), renamed, "The saved analysis must retain the complete rewritten reference state");
         Session.project.undo();
         compare(JSON.stringify(ids()), JSON.stringify(old), "One undo must restore all point ids together");

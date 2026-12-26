@@ -28,19 +28,21 @@ learn:
   instrument file.'
 - Part 2, for users, is lesson 3.17, which starts from the provided file.
 start:
-  note: 'The CeO₂ size-strain round robin measured in Le Mans with the Cu Kα doublet: its annealed standard, whose lines
-    are as narrow as the instrument makes them. Lesson 3.17, Part 2, fits the round robin''s nanocrystalline sample with
-    the instrument file this lesson exports.'
+  note: 'The CeO₂ size-strain round robin measured in Le Mans with the Cu Kα doublet. The example holds its annealed
+    standard, whose lines are as narrow as the instrument makes them, and its nanocrystalline sample. This lesson uses the
+    standard. Lesson 3.17, Part 2, fits the sample with the instrument file this lesson exports.'
   cases:
   - case: pd-xray-cwl_ceo2-round-robin
     files:
     - analysis/analysis.edi
+    - experiments/sample.edi
     - experiments/standard.edi
     - project.edi
     - structures/annealed.edi
+    - structures/broadened.edi
 steps:
 - id: step-01
-  action: 'Part 1, for instrument scientists: open the CeO₂ standard.'
+  action: 'Part 1, for instrument scientists: open the CeO₂ example with its standard.'
   interfaces:
   - app
   - python
@@ -53,7 +55,11 @@ steps:
 
     python -m edi download-data pd-xray-cwl_ceo2-round-robin -d downloads
 
-    mv downloads/*/pd-xray-cwl_ceo2-round-robin ceo2'
+    mv downloads/*/pd-xray-cwl_ceo2-round-robin ceo2
+
+    # The standard and the sample
+
+    ls ceo2/experiments'
   callouts:
   - title: Start on the Project page
     text: 'Before this: lessons 3.3 and 3.6. Click **Start** to begin on the Project page.'
@@ -65,9 +71,9 @@ steps:
     page: project
     target: examples.search
     check: examples-search:pd-xray-cwl_ceo2-round-robin
-  - title: Open the standard
-    text: Click the **CeO₂ [Fm-3m] · Laboratory X-ray** row described as **Size-strain round robin · the standard**. It
-      opens the structure **annealed** and the experiment **standard** with its measured data.
+  - title: Open the example
+    text: Click the **CeO₂ [Fm-3m] · Standard and sample, laboratory X-ray** row. It opens two experiments with their
+      measured data, **standard** with the structure **annealed** and **sample** with **broadened**. The standard is shown.
     page: project
     target: examples.open.pd-xray-cwl_ceo2-round-robin
     check: example:pd-xray-cwl_ceo2-round-robin
@@ -84,24 +90,44 @@ steps:
   - app
   - python
   - cli
-  python: "project.analysis.fit()\nproject.display.fit.results()"
-  cli: python -m edi fit ceo2
+  python: "# Fit the first experiment, the standard, alone\nproject.analysis.fitting_mode = 'single'\nproject.analysis.fit()\n\
+    project.display.fit.results()"
+  cli: '# Fit the first experiment, the standard, alone
+
+    perl -pi -e ''s/^(_fitting_mode\.type) independent$/$1 single/'' ceo2/analysis/analysis.edi
+
+    python -m edi fit ceo2'
   callouts:
   - title: Open the Analysis page
-    text: Open the **Analysis** page. The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset,
-      sample displacement, U, V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell of **annealed**
-      is fixed.
+    text: Open the **Analysis** page.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
+  - title: Fit the standard alone
+    text: In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**. In the example's
+      **Independent** mode, Fit fits the standard and the sample, each on its own; now it fits only the shown experiment,
+      **standard**.
+    page: analysis
+    target: fittingMode.type
+    check: fitting-mode:single
+    tab: extras
+  - title: Read the free parameters
+    text: The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset, sample displacement, U,
+      V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell of **annealed** is fixed.
+    page: analysis
+    target: parameters.list
+    tab: basic
   - title: Run the calibration fit
     text: Press **Fit** in the status bar.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
   - title: Read the calibration result
-    expectChi2: 4.77
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.77.
+    expectChi2: 4.65
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.65. The app
+      shows a note that the Gaussian peak width is near 0. This holds only for the last peaks, near 140°, where the
+      Lorentzian width is about 15 times larger. At lower angles both widths are fitted well, so the calibration can be
+      used over the measured range.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -157,7 +183,7 @@ steps:
   explain: The file holds the fitted U, V, W, X, Y and asymmetry, the two wavelengths with their ratio and the monochromator.
     The zero shift and the displacement stay out of it, as FullProf keeps them with each sample.
 results:
-- 'Part 1, the standard: **Success**, 14 free parameters, reduced χ² 4.77, Rwp 9.3 %.'
+- 'Part 1, the standard: **Success**, 14 free parameters, reduced χ² 4.65, Rwp 9.2 %.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters and points match exactly.
 data:
 - Catalogue project `pd-xray-cwl_ceo2-round-robin` → `projects/pd-xray-cwl_ceo2-round-robin.zip`. [Published collection

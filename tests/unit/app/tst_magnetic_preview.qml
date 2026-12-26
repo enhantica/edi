@@ -348,6 +348,20 @@ TestCase {
         tryCompare(popup, "visible", false, 2000, "The moment popup releases input for the next field");
         return text;
     }
+    // A value whose uncertainty the fit could not give: the popup shows the warning icon and its reason, no word.
+    function verifyNoMomentUncertainty(cell, message) {
+        const popup = momentPopup(cell);
+        const field = Ui.parameterPopupItem(test, cell, popup, "su");
+        const mark = Ui.parameterPopupItem(test, cell, popup, "noSu");
+        verify(field && mark && Ui.rendered(mark), message + ": the popup marks the missing uncertainty");
+        compare(field.text, "", message + ": no word and no number beside the mark");
+        const reason = mark.reason;
+        popup.close();
+        tryCompare(popup, "visible", false, 2000, "The moment popup releases input for the next field");
+        verify(/s\.u\./i.test(reason), message + ": the mark says why: " + reason);
+        verify(momentTooltip(cell).includes(reason), message + ": the table's tooltip gives the same reason: " + momentTooltip(cell));
+        verify(!displayedMomentUncertainty(cell.text), message + ": the table shows no uncertainty: " + cell.text);
+    }
     function matchesRoundedMomentUncertainty(text, expected) {
         const observed = readMomentToken(text);
         const unit = twoDigitSuUnit(expected);
@@ -444,9 +458,7 @@ TestCase {
             const {editors, modulus} = momentFormView(form, false);
             const cell = form === "Spherical" ? editors[0] : modulus;
             compare(readMomentToken(cell.text).value, 0, form + " displays the zero modulus");
-            verify(/undefined|undetermined/i.test(momentUncertainty(cell)) &&
-                   /undefined|undetermined/i.test(momentTooltip(cell)),
-                   "ADR-0111 zero modulus has an explicitly undefined s.u. in " + form);
+            verifyNoMomentUncertainty(cell, "ADR-0111 zero modulus has an explicitly undefined s.u. in " + form);
             if (form === "Spherical")
                 verifyUndeterminedAngles(editors, [1, 2]);
         }
@@ -480,16 +492,14 @@ TestCase {
                 const cell = form === "Spherical" ? editors[0] : modulus;
                 momentNear(readMomentToken(cell.text), norm, "ADR-0111 the declared moment determines its norm");
                 if (unknown)
-                    verify(/undefined|undetermined/i.test(momentUncertainty(cell)) &&
-                           /undefined|undetermined/i.test(momentTooltip(cell)),
-                           "ADR-0111 relevant undefined or missing covariance is visible, never zero: " + data.kind + " " + form);
+                    verifyNoMomentUncertainty(cell, "ADR-0111 relevant undefined or missing covariance is visible, never zero: " + data.kind + " " + form);
                 else {
                     const uncertaintyText = momentUncertainty(cell);
                     verify(matchesRoundedMomentUncertainty(uncertaintyText, sigma),
                            "ADR-0111 the full seed Jacobian gives modulus s.u. " + sigma + ": " + data.kind + " " + form + " " + uncertaintyText);
                 }
             }
-            verify(Session.save(), "ADR-0111 each uncertainty state saves through the production app");
+            Ui.saveProject(this, Session, "ADR-0111 each uncertainty state saves through the production app");
             Session.closeProject();
         }
     }
@@ -620,7 +630,7 @@ TestCase {
         const changed = spherical(6);
         inspect("Crystal axes", [crystal[0], 6, crystal[2]], changed[0]);
         inspect("Spherical", changed, changed[0]);
-        verify(Session.save(), "The edited spherical view saves the project");
+        Ui.saveProject(this, Session, "The edited spherical view saves the project");
         const saved = SettingsProof.text(scratch, structureFile);
         for (const axis of ["x", "y", "z"])
             verify(saved.includes("_atom_site_moment.crystalaxis_" + axis), "The saved moment has its crystal-axis " + axis + " column");
@@ -660,11 +670,11 @@ TestCase {
                        "The independently converted spherical output agrees with the saved crystal components");
         }
         inspect("Cartesian", [3, 6, 12], changed[0]);
-        verify(Session.save(), "The structure also saves while Cartesian is selected");
+        Ui.saveProject(this, Session, "The structure also saves while Cartesian is selected");
         compare(SettingsProof.text(scratch, structureFile), saved,
                 "Switching the displayed form changes neither saved crystal inputs nor derived spherical results");
         inspect("Spherical", changed, changed[0]);
-        verify(Session.save(), "The final Spherical display preference saves with the unchanged structure");
+        Ui.saveProject(this, Session, "The final Spherical display preference saves with the unchanged structure");
         Session.closeProject();
         verify(Session.openProject(scratch), "The saved monoclinic project reopens");
         tryCompare(momentSelector().box, "currentText", "Spherical", 3000, "The form choice persists as a project view preference");
@@ -688,13 +698,13 @@ TestCase {
         const {table} = momentFormView(data.form, true);
         const cell = findChild(table.itemAtIndex(1), "atomSiteMoment.form." + data.axis + ".1");
         verify(cell && cell.visible, "The symmetry-restricted cobalt row has its converted component");
-        verify(Session.save(), "The pre-edit model saves its exact moment state");
+        Ui.saveProject(this, Session, "The pre-edit model saves its exact moment state");
         const before = SettingsProof.text(scratch, "structures/cosio.edi");
         const {field} = momentValueEditor(cell);
         enterMomentValue(field, data.value);
         renderedRefusal(text => /symmetry|cannot|invalid|range|positive|negative|polar|modulus|angle|direction/i.test(text),
                         "impossible direction or invalid spherical value");
-        verify(Session.save(), "The refused edit still permits saving");
+        Ui.saveProject(this, Session, "The refused edit still permits saving");
         compare(SettingsProof.text(scratch, "structures/cosio.edi"), before,
                 "Refusing a converted edit preserves all canonical moment values and flags");
     }
@@ -949,7 +959,7 @@ TestCase {
         tryCompare(Session.project.structureViewOptions, "momentScale", 1.125, 2000,
                    "The rendered moment scale field writes back to its project owner");
         bnsSelectors();
-        verify(Session.save(), "The selected appearance scale saves through the real project");
+        Ui.saveProject(this, Session, "The selected appearance scale saves through the real project");
         Session.closeProject();
         verify(Session.openProject(scratch), "The saved magnetic appearance reopens");
         compare(Session.project.structureViewOptions.momentScale, 1.125, "Moment scale survives project save and reload");
@@ -1164,7 +1174,7 @@ TestCase {
             const combo = Ui.control(Probe, appWindow, "structure.toolbar.atoms");
             Atoms.select(test, Probe, appWindow, combo, label);
             const selected = Session.project.structureViewOptions.atoms;
-            verify(Session.save(), "The project saves with the selected Atoms view");
+            Ui.saveProject(this, Session, "The project saves with the selected Atoms view");
             Session.closeProject();
             verify(Session.openProject(scratch), "The saved Atoms view reopens from disk");
             tryCompare(Session.project.structureViewOptions, "atoms", selected, 2000,
@@ -1412,7 +1422,9 @@ TestCase {
         Preferences.colourScheme = "main";
         const reference = JSON.parse(SettingsProof.text(Probe.repoUrl("tests/fixtures/single_crystal_pattern"), "powder-colours.json"));
         const main = reference.palettes[reference.tokens.indexOf("main")];
-        const expectedPalette = main.light.slice(2, 4).map(shade => shade.toLowerCase());
+        // ADR-0084, point 7: the structure's own colour draws its magnetic part, and the crystal part of one without a parent
+        // takes the next colour of the palette.
+        const [magneticShade, crystalShade] = main.light.slice(2, 4).map(shade => shade.toLowerCase());
         Preferences.structureCurves = true;
         Preferences.patternLegendShown = true;
         const chart = pattern.createObject(appWindow.contentItem, {
@@ -1494,7 +1506,7 @@ TestCase {
             compare(rgb(area.color), rgb(tick.color), "The fill shares its contribution's colour with the tick and outline");
             actualPalette.push(String(tick.color).toLowerCase());
         }
-        compare(actualPalette, expectedPalette, "Nuclear and magnetic contributions take consecutive approved phase palette colours");
+        compare(actualPalette, [crystalShade, magneticShade], "The magnetic part takes its structure's own colour, and the crystal part the next one");
         const magneticControl = () => Render.descendants(legend).find(item => item.objectName === "chart.legend.entry" &&
             item.bragg && item.visible && item.segments.some(part => part.icon === "ed:magnetic-form-factors"));
         const nuclear = rows.find(item => item.segments.some(part => part.icon === "ed:structure"));
@@ -1676,7 +1688,10 @@ TestCase {
         fit.start();
         tryVerify(() => !fit.running && fit.outcome !== "", 55000, "The app publishes the completed 2.3 K fit");
         compare(fit.outcome, "success", "The 2.3 K fit succeeds before saving its experiment");
-        verify(Session.save(), "The app saves the fitted project into its disposable directory");
+        // The end of the fit is still being published for a moment, and a save is refused until then (ADR-0069).
+        tryVerify(() => Session.save() || Session.lastError === "", 5000,
+                  "A save is taken once the end of the fit is published");
+        Ui.saveProject(this, Session, "The app saves the fitted project into its disposable directory");
         const lines = SettingsProof.text(project, "experiments/d20.edi").trim().split(/\r?\n/);
         const first = lines.findIndex(line => line.trim() === "_refln.id");
         verify(first >= 0, "The post-fit experiment file contains a calculated reflection loop");
@@ -1983,7 +1998,7 @@ TestCase {
         const propagation = group("parent_propagation_vector");
         const table = propagationTable(propagation);
         compare(propagationRows(table), [["1", "0,0,0"]], "Primitive cobalt starts at the one zero vector");
-        verify(Session.save(), "The valid propagation model saves before the refused edit");
+        Ui.saveProject(this, Session, "The valid propagation model saves before the refused edit");
         const before = SettingsProof.text(scratch, "structures/cosio.edi");
         const editor = enterPropagation(table, 0, "1/3,0,0");
         incompatiblePropagation("1/3,0,0", "3 times");
@@ -1993,7 +2008,7 @@ TestCase {
         tryVerify(() => !editor.activeFocus, 3000, "The diagnostic and Tab leave the refused vector editor unfocused");
         compare(propagationEditor(table, 0).text, "0,0,0", "The vector field remains zero after focus leaves it");
         compare(propagationRows(table), [["1", "0,0,0"]], "The refused edit leaves the actual table model unchanged");
-        verify(Session.save(), "A refused k edit leaves a saveable consistent model");
+        Ui.saveProject(this, Session, "A refused k edit leaves a saveable consistent model");
         compare(SettingsProof.text(scratch, "structures/cosio.edi"), before, "A refused GUI propagation edit writes no change to the model");
     }
     function bnsSelectors() {
@@ -2042,20 +2057,20 @@ TestCase {
         tryCompare(Session.project, "calculating", false, 15000, "The accepted group selection recalculates through the core");
         const moments = Probe.rows(Session.project.parameters).filter(row => row.category === "atom_site_moment");
         verify(moments.length >= 6 && moments.every(row => Number(row.value) === 0), "Selecting grey Pnma replaces signed operators and fixes every moment at zero");
-        verify(Session.save(), "The selected grey group saves through the native writer");
+        Ui.saveProject(this, Session, "The selected grey group saves through the native writer");
         const before = SettingsProof.text(scratch, "structures/cosio.edi");
         verify(before.includes("62.442") && /x,y,z,-1/.test(before.replace(/\s+/g, "")), "The saved BNS identity and negative-time identity agree after selection");
         chooseCombo(number, typeIV);
         renderedRefusal(text => /propagation|translation|lattice|magnetic/i.test(text), "incompatible BNS translation");
         compare(name.displayText, names[grey], "A refused BNS number keeps the linked grey group name");
-        verify(Session.save(), "A refused incompatible selector choice leaves a saveable prior model");
+        Ui.saveProject(this, Session, "A refused incompatible selector choice leaves a saveable prior model");
         compare(SettingsProof.text(scratch, "structures/cosio.edi"), before, "The selector cannot replace operators with a group incompatible with the current propagation");
     }
     function test_primitive_propagation_add_refuses_without_losing_rows() {
         const vectors = group("parent_propagation_vector");
         const table = propagationTable(vectors);
         compare(propagationRows(table), [["1", "0,0,0"]], "Primitive cobalt starts with its one zero propagation row");
-        verify(Session.save(), "The primitive model saves before the refused addition");
+        Ui.saveProject(this, Session, "The primitive model saves before the refused addition");
         const before = SettingsProof.text(scratch, "structures/cosio.edi");
         clickSidebarControl("propagationVectors.append");
         renderedRefusal(text => /'1' and '2' are the same vector/i.test(text), "the duplicate zero proposal");
@@ -2063,7 +2078,7 @@ TestCase {
         const editor = enterPropagation(table, 0, "1/2,0,0");
         incompatiblePropagation("1/2,0,0", "twice");
         tryCompare(editor, "text", "0,0,0", 3000, "The refused Edit also restores the original field value");
-        verify(Session.save(), "The refused Add and Edit preserve a saveable magnetic model");
+        Ui.saveProject(this, Session, "The refused Add and Edit preserve a saveable magnetic model");
         compare(SettingsProof.text(scratch, "structures/cosio.edi"), before, "The refused changes preserve every prior row and operator");
     }
     function test_propagation_rows_add_remove_and_refuse_duplicates_data() {
@@ -2100,7 +2115,7 @@ TestCase {
         const held = [["1", half], ["2", "0,0,0"]];
         tryVerify(() => JSON.stringify(propagationRows(table)) === JSON.stringify(held), 3000,
                   "The typed alternative spelling of the half-order row is accepted");
-        verify(Session.save(), "The two accepted propagation rows save");
+        Ui.saveProject(this, Session, "The two accepted propagation rows save");
         const before = SettingsProof.text(scratch, file);
         clickSidebarControl(add.objectName);
         renderedRefusal(text => /'2' and '3' are the same vector/i.test(text), "duplicate zero rows 2 and 3");
@@ -2114,7 +2129,7 @@ TestCase {
             }
             tryCompare(editor, "text", "0,0,0", 3000, "A refused k edit restores the previous row after Return");
             compare(propagationRows(table), held, "Each refused Edit preserves both accepted rows");
-            verify(Session.save(), "The refused Edit keeps a valid saveable row set");
+            Ui.saveProject(this, Session, "The refused Edit keeps a valid saveable row set");
             compare(SettingsProof.text(scratch, file), before, "Duplicate and incompatible edits preserve every saved propagation row");
         }
         verify(removes().length === 2 && removes().every(item => item.enabled), "Every row can be removed while another remains");
@@ -2172,7 +2187,7 @@ TestCase {
             popup.close();
             tryCompare(popup, "visible", false, 2000, "Closing the moment value popup releases input");
             const name = Session.project.currentStructure.name;
-            verify(Session.save(), "The admitted mode basis saves through the project writer");
+            Ui.saveProject(this, Session, "The admitted mode basis saves through the project writer");
             Session.closeProject();
             verify(Session.openProject(scratch), "The project with its imported mode basis reopens");
             const structures = Probe.rows(Session.project.structures);

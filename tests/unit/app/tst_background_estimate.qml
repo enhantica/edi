@@ -4,6 +4,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import "UiInteraction.js" as Ui
+import "SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -121,7 +122,7 @@ TestCase {
             verify(!point.free, "The app must write fixed background points");
         });
         const destination = Probe.scratchProjectUrl();
-        verify(Session.saveAs(destination), "Estimated points must save as an ordinary project");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "Estimated points must save as an ordinary project");
         Session.project.undo();
         compare(JSON.stringify(points()), original, "One undo must restore the entire previous background");
         compare(Session.project.currentStructure.cell.lengthA.value, previousCell + 0.125,

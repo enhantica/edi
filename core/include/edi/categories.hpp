@@ -214,6 +214,21 @@ inline Category absorption_category(ExperimentBase& experiment) {
     return category;
 }
 
+// The declared surface roughness model's two parameters; none without a model.
+inline Category surface_roughness_category(ExperimentBase& experiment) {
+    Category category{"surface_roughness"};
+    SurfaceRoughnessBase& roughness = experiment.surface_roughness;
+    const std::string type = roughness.type.value_or("none");
+    if (type == "suortti") {
+        detail::add_optional(category.fields, "suortti_a", roughness.suortti_a);
+        detail::add_optional(category.fields, "suortti_b", roughness.suortti_b);
+    } else if (type == "pitschke") {
+        detail::add_optional(category.fields, "pitschke_a", roughness.pitschke_a);
+        detail::add_optional(category.fields, "pitschke_b", roughness.pitschke_b);
+    }
+    return category;
+}
+
 namespace detail {
 // Whether a save writes an experiment's calculation, as crysta's writer decides it (writes_computed): its calculation
 // current, with a value for every reflection of a single crystal and no infinite value anywhere. A powder whose
@@ -332,6 +347,13 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
     categories.push_back(linked);
     categories.push_back({"excluded_region", true, experiment.excluded_regions.size()});
     categories.push_back(absorption_category(experiment));
+    // Listed for an experiment that can have it; a model set on any other stays listed, so it can be set back to none.
+    if (const bool admitted = surface_roughness_refusal(experiment).empty();
+        admitted || experiment.surface_roughness.declared()) {
+        Category roughness = surface_roughness_category(experiment);
+        roughness.admitted = admitted;
+        categories.push_back(roughness);
+    }
     // D-b: admitted for constant wavelength only; a carried row is shown on any mode.
     if (constant_wavelength || !experiment.preferred_orientation.empty()) {
         Category texture{"preferred_orientation", true, experiment.preferred_orientation.size()};
@@ -621,7 +643,8 @@ inline std::vector<Category> analysis_categories(const Project& project) {
     const ActiveView view(project);
     categories.push_back({"alias", true, view.aliases().size()});
     categories.push_back({"constraint", true, view.constraints().size()});
-    if (project.fitting_mode == "joint") {
+    // A scan of one experiment has nothing to weigh; a series of joint fits has its banks.
+    if (project.fitting_mode == "joint" && (project.experiments.size() > 1 || !project.sequential_fit.declared())) {
         categories.push_back({"joint_fit", true, project.experiments.size()});
     }
     if (is_scan_fitting_mode(project.fitting_mode) || (project.fitting_mode == "joint" && project.sequential_fit.declared())) {

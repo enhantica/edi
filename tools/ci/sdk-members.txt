@@ -5,6 +5,8 @@
 # `built`: anything else, checked like any file.
 built bin/crysta
 built bin/crysta.exe
+built bin/crysta.js
+built bin/crysta.wasm
 built bin/*.dll
 built lib/libcrysta_core.a
 built lib/crysta_core.lib
@@ -13,6 +15,7 @@ configured lib/cmake/crysta/crystaConfig.cmake cmake/crystaConfig.cmake.in CMake
 built lib/cmake/crysta/crystaConfigVersion.cmake
 built lib/cmake/crysta/crystaTargets.cmake
 built lib/cmake/crysta/crystaTargets-release.cmake
+built lib/cmake/crysta/crystaTargets-relwithdebinfo.cmake
 built share/crysta-sdk/manifest.json
 generated share/crysta/python-surface.json data/python-surface.json
 header include/crysta/absorption.hpp
@@ -104,6 +107,7 @@ header include/crysta/scale_estimate.hpp
 header include/crysta/scan_intensities.hpp
 header include/crysta/scattering.hpp
 header include/crysta/schema.hpp
+header include/crysta/seen_documents.hpp
 header include/crysta/sha256.hpp
 header include/crysta/sharing.hpp
 header include/crysta/single_crystal.hpp
@@ -112,8 +116,10 @@ header include/crysta/stamped.hpp
 header include/crysta/stop_rule.hpp
 header include/crysta/structure_geometry.hpp
 header include/crysta/su_format.hpp
+header include/crysta/surface_roughness.hpp
 header include/crysta/symmetry.hpp
 header include/crysta/threading.hpp
 header include/crysta/tokens.hpp
+header include/crysta/uncertainty.hpp
 header include/crysta/weight_fraction.hpp
 header include/crysta/work.hpp

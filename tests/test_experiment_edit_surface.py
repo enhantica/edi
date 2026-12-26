@@ -44,6 +44,7 @@ SURFACE = {
         excluded_region_ids excluded_regions+ extinction instrument_file
         instrument_file_note instrument_profile load_instrument_file peak_profile refln
         reflns_absences+ reflns_merge+ save_instrument_file
+        unmeasured_points unmeasured_regions
         """,
     ),
     'BraggPdExperiment': (
@@ -52,7 +53,8 @@ SURFACE = {
         absorption background+ background_estimate background_origin+ background_terms+
         background_type+ background_x_max+ background_x_min+ instrument microstructure
         microstructure_shape microstructure_size_coefficients
-        microstructure_strain_coefficients preferred_orientation
+        microstructure_strain_coefficients preferred_orientation surface_roughness
+        surface_roughness_type+
         """,
     ),
     'ExperimentType': (
@@ -72,9 +74,9 @@ SURFACE = {
     'PdDataBase': (
         None,
         """
-        axis calc_status component_intensities_magnetic component_intensities_net
-        component_intensities_nuclear component_presentation_order d_spacing intensity_bkg
-        intensity_calc intensity_meas+ intensity_meas_su+
+        axis calc_status calculated_not_physical component_intensities_magnetic
+        component_intensities_net component_intensities_nuclear component_presentation_order
+        d_spacing intensity_bkg intensity_calc intensity_meas+ intensity_meas_su+
         """,
     ),
     'PdCwlData': ('PdDataBase', 'two_theta+'),
@@ -211,8 +213,9 @@ SURFACE = {
     'Parameter': (
         None,
         """
-        description free+ is_attached max_value min_value name shared+ start_uncertainty+
-        start_value+ symmetry_constrained uncertainty+ units user_constrained value+
+        description fitted free+ is_attached max_value min_value name shared+ start_uncertainty+
+        start_uncertainty_state+ start_value+ symmetry_constrained uncertainty+ uncertainty_state+
+        units user_constrained value+
         """,
     ),
     'ExperimentSet': (
@@ -441,7 +444,7 @@ def test_a_new_experiment_saves_with_a_loaded_instrument(tmp_path):
     instrument_path = tmp_path / 'lemans.irf'
     edi.ExperimentFactory.from_cif_path(STANDARD).save_instrument_file(str(instrument_path))
     sample = edi.ExperimentFactory.from_scratch(
-        name='sample', beam_mode='constant wavelength', radiation_probe='xray'
+        name='second', beam_mode='constant wavelength', radiation_probe='xray'
     )
     sample.load_instrument_file(str(instrument_path))
     axis = [20.0, 20.1, 20.2]
@@ -450,7 +453,7 @@ def test_a_new_experiment_saves_with_a_loaded_instrument(tmp_path):
     sample.linked_structures.create(structure_id=project.structures.names[0], scale=1)
     project.experiments.add(sample)
     project.save_as(str(tmp_path / 'project'))
-    reread = edi.Project.load(tmp_path / 'project').experiments['sample']
+    reread = edi.Project.load(tmp_path / 'project').experiments['second']
     assert reread.instrument_file == 'lemans.irf'
     assert reread.instrument.setup_wavelength.value == sample.instrument.setup_wavelength.value
 
@@ -504,18 +507,16 @@ APP_CONTROLS = {
     'Pages/Experiment/ExperimentsGroup.qml': """
         datasets.choice datasets.copy datasets.copy.note datasets.fileSeries
         datasets.fileSeries.all datasets.fileSeries.all.note datasets.fileSeries.copy
-        datasets.fileSeries.first
-        datasets.fileSeries.first.note datasets.replaceScan datasets.scan datasets.scan.note
+        datasets.fileSeries.first datasets.leftOut
+        datasets.fileSeries.first.note datasets.scan datasets.scan.note
         datasets.separate datasets.separate.note datasets.series datasets.series.groups
         datasets.series.note experiments.color.${row.index} experiments.create
         experiments.datasets.${row.index} experiments.duplicate experiments.fit.${row.index}
         experiments.header.datasets experiments.header.fitted experiments.header.instrument
         experiments.header.name experiments.header.type experiments.instrument.export
-        experiments.instrument.fromFile experiments.instrumentExport.${index}
+        experiments.instrumentExport.${index}
         experiments.instrumentExportMenu experiments.instrumentMenu experiments.list
-        experiments.load experiments.load.dataAddress experiments.load.dataFile
-        experiments.load.dataFolder experiments.load.dataMenu experiments.load.dataSeries
-        experiments.load.dataWeb experiments.load.experimentAddress
+        experiments.load experiments.load.dataMenu experiments.load.experimentAddress
         experiments.load.experimentFile experiments.load.experimentWeb experiments.load.menu
         experiments.loadData.${row.index} experiments.name.${row.index}
         experiments.remove.${row.index} experiments.row.${index}
@@ -526,9 +527,9 @@ APP_CONTROLS = {
         ${row.objectName}.polarisation ${row.objectName}.radiationProbe
         ${row.objectName}.sampleForm ${row.objectName}.scatteringType experimentType
     """,
+    # Download moved from the Experiment sidebar to the main chart's empty state.
     'Pages/Experiment/DataStatusRows.qml': """
-        experiments.collectionDataPending experiments.dataFileNotFound
-        experiments.dataNotFound experiments.downloadData experiments.locateFile
+        experiments.dataFileNotFound experiments.dataNotFound experiments.locateFile
         experiments.locateFolder
     """,
     'Pages/Experiment/PeakGroup.qml': """
@@ -549,13 +550,13 @@ APP_CONTROLS = {
 def test_experiment_app_control_inventory(qml_file):
     source = (ROOT / 'app/qml' / qml_file).read_text()
     controls = set(re.findall(r'objectName:\s*["`]([^"`]+)["`]', source))
-    assert controls == set(APP_CONTROLS[qml_file].split())
+    assert controls == set(APP_CONTROLS[qml_file].split()), (
+        'The expected literal controls stay on their Experiment page components'
+    )
 
 
-def test_locked_peak_function_names_the_instrument_file():
-    # The Peak profile group no longer repeats the file name in a field of its own: the locked
-    # Function selector's reason names it.
+def test_the_peak_group_neither_repeats_nor_is_locked_by_the_instrument_file():
+    # The Function selector stays usable beside an instrument file (ADR-0129, 24 December 2026).
     source = (ROOT / 'app/qml/Pages/Experiment/PeakGroup.qml').read_text()
-    assert 'qsTr("The instrument file %1 fixes the peak profile")' in source
-    assert '.arg(group.experiment.instrumentFile)' in source
-    assert 'instrument_file.name' not in source
+    assert 'fixes the peak profile' not in source, 'No file locks the peak function'
+    assert 'instrument_file.name' not in source, 'The group does not repeat the file name'

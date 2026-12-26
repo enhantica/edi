@@ -56,6 +56,16 @@ Item {
     function layout() {
         ToolbarRow.place(lines, moreButton);
     }
+    // For a tutorial step on a control that has moved into the popup: opens it, and closes it with the step.
+    function revealTutorialControl(control: Item): bool {
+        if (morePopup.visible || !lines.overflow.includes(control))
+            return false;
+        morePopup.open();
+        return true;
+    }
+    function closeTutorialControl() {
+        morePopup.close();
+    }
     onMeasureChanged: Qt.callLater(lines.layout)
     Component.onCompleted: Qt.callLater(lines.collect)
 

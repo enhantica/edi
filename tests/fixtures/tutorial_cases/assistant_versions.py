@@ -32,9 +32,6 @@ def assistant_version_sites(tmp_path_factory, request):
     ).strip()
     for version, base in BASES.items():
         root = stage(tmp_path_factory.mktemp('assistant-' + version) / 'source')
-        shutil.copytree(ROOT / 'data', root / 'data')
-        shutil.copytree(ROOT / 'app/qml', root / 'app/qml')
-        shutil.copytree(ROOT / 'app/src', root / 'app/src')
         for source in (ROOT / 'docs/user/tutorials').glob('*.py'):
             shutil.copy2(source, root / 'docs/user/tutorials' / source.name)
         # Authored notebook outputs isolate URL publication, never scientific accuracy.

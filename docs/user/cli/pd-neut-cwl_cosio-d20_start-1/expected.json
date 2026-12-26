@@ -3,7 +3,12 @@
   "source": {
     "engine": "crysta",
     "artifact": "PROVENANCE.md",
-    "provenance": "PROVENANCE.md"
+    "provenance": "PROVENANCE.md",
+    "model_limits": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so this one takes 10 iterations with fast descent and 7 with combined, instead of 20 and 14. Combined was named fast-descent-and-ladder before."
+    }
   },
   "variants": {
     "fast-descent": {
@@ -15,20 +20,20 @@
           "tol_rel": null
         },
         "iterations": {
-          "value": 20.0,
+          "value": 10.0,
           "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
         "rwp": {
-          "value": 0.03937388853,
+          "value": 0.03937389185,
           "kind": "regression-pin",
           "tol_abs": 1e-09,
           "tol_rel": null
         }
       }
     },
-    "fast-descent-and-ladder": {
+    "combined": {
       "quantities": {
         "reduced_chi_square": {
           "value": 4.387839607,
@@ -37,13 +42,13 @@
           "tol_rel": null
         },
         "iterations": {
-          "value": 14.0,
+          "value": 7.0,
           "kind": "regression-pin",
           "tol_abs": 0.0,
           "tol_rel": null
         },
         "rwp": {
-          "value": 0.03937388836,
+          "value": 0.03937389212,
           "kind": "regression-pin",
           "tol_abs": 1e-09,
           "tol_rel": null

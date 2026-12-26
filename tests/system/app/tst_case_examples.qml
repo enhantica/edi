@@ -26,6 +26,62 @@ Item {
         function test_observe_workflow_tags() {
             observe(false);
         }
+        function test_fit_method_chips() {
+            const input = JSON.parse(Probe.readReferenceFile("case-examples.json"));
+            const table = Ui.find(examples, "examples.list");
+            verify(table !== null, "The native Examples table is visible");
+            const rows = Probe.rows(Session.examples);
+            const labels = Object.values(input.labels);
+            compare(rows.map(row => row.exampleId).sort(), Object.keys(input.methods).sort(),
+                    "The app lists every registered example as one independent row");
+            for (let index = 0; index < rows.length; ++index) {
+                const expected = input.labels[input.methods[rows[index].exampleId]];
+                compare(rows[index].tagLabels.filter(label => labels.includes(label)), [expected],
+                        "Each model row carries exactly one project calculation chip: " + rows[index].exampleId);
+                table.positionViewAtIndex(index, ListView.Contain);
+                table.forceLayout();
+                verify(waitForPolish(table), "The calculation chips finish layout after scrolling");
+                let row = null;
+                tryVerify(() => {
+                    row = table.itemAtIndex(index);
+                    return row !== null && row.objectName === "examples.open." + rows[index].exampleId;
+                }, 2000, "The actual delegate is visible for this registered example");
+                const texts = Render.texts(row).map(item => item.text);
+                compare(texts.filter(label => labels.includes(label)), [expected],
+                        "The delegate paints exactly one corresponding calculation chip");
+                verify(!texts.some(text => /same\s+data\s*:/i.test(text)),
+                       "The example delegate has no Same data line");
+            }
+        }
+        function test_fit_method_filter() {
+            const input = JSON.parse(Probe.readReferenceFile("case-examples.json"));
+            const picker = Ui.find(examples, "examples.filter.calculation");
+            verify(picker !== null, "The app exposes a calculation-method filter beside the other facets");
+            for (const method of [...Object.keys(input.labels), ""]) {
+                const index = picker.options.findIndex(option => option.value === method);
+                verify(index >= 0, "The calculation filter offers the project method or the clear choice");
+                mouseClick(picker);
+                tryCompare(picker.popup, "opened", true, 2000,
+                           "A pointer click opens the real calculation selector");
+                const list = picker.popup.contentItem;
+                list.positionViewAtIndex(index, ListView.Contain);
+                list.forceLayout();
+                let option = null;
+                tryVerify(() => {
+                    option = list.itemAtIndex(index);
+                    return option !== null && Ui.exposed(option);
+                }, 2000, "The calculation choice is reachable as an actual popup row");
+                mouseClick(option);
+                tryCompare(picker.popup, "visible", false, 2000,
+                           "A real selection closes the calculation picker before the next choice");
+                const expected = Object.keys(input.methods)
+                    .filter(id => !method || input.methods[id] === method).sort();
+                tryVerify(() => Session.examples.facetFilter("calculation") === method, 2000,
+                          "The active facet follows the actual calculation selector");
+                compare(Probe.rows(Session.examples).map(row => row.exampleId).sort(), expected,
+                        "The app filter keeps exactly every project with the chosen calculation method");
+            }
+        }
         function observe(checkRequests) {
             const input = JSON.parse(Probe.readReferenceFile("case-examples.json"));
             verify(OnlineHttpFixture.attachExamples(Session), "The observer replaces only the collection transport");

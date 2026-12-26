@@ -1,0 +1,209 @@
+{
+  "base": "3fb445061dcb05baefb7aa9bff5b91886b7e8cfe",
+  "projects": {
+    "pd-neut-cwl_lbco_simulation": {
+      "project": "e32a8a4c0636cb9c9d1ee6e8e6a5b89beeb7cc6b21b8d0d1cfa14bc36437f2a0",
+      "expected": "89727ab3bf81e79f4614c8890f6de307f42a0487836d22eca73f746a1a8c82d6",
+      "executing": true,
+      "offline": false
+    },
+    "sc-neut-cwl_tb2ti2o7-heidi_simulation": {
+      "project": "a1aecb4b69c04d94492ac102f73c478f98443cd6bd5c8839182de7357fffb7f0",
+      "expected": "ed6984ad11e85d0d96fa4be46a820f5d9faf9d0eca56b184c7306af7fa115869",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_lbco-hrpt": {
+      "project": "9778fa945874f180607477d7f323fef6e6761ad1826fa7281ca2fcc94d63881c",
+      "expected": "87dabcb9054e367af97ac0a243a195d8e2ae161dceae85b5c6b5dd78a0e83c2d",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_lbco-hrpt_le-bail": {
+      "project": "b1d14975700261edb51830aaea9de22c8b097d9652fdce50bbb6d4eb8337b3ef",
+      "expected": "2ea383e725e0e4c653b024991b65c44f88c7f32fa131b6627099e939d045ae77",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_hs-hrpt": {
+      "project": "00ec4df614018b4dfd4f7927c4a826cb384ba01bd0aab49e929c13d4db699bf0",
+      "expected": "7ab851a0bb56ecad2b48d18c3f4c7114f121f8b6e3ad9815c60c5ac6d691b5dd",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_cosio-d20": {
+      "project": "0a51c154b2b78d717a7fb8e4a956ec31f8c7b106a14e6a9b93815fe51212212f",
+      "expected": "020f482d4cd973e8682b0649796d2d022eaf2678c4407e6f16ae688f849e8221",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_cosio-d20_2k": {
+      "project": "b9bbf8436efaded3623dd80f2459e018ce375dc1d3ce07e6e6b82bea86845d0a",
+      "expected": "2520ad44dbface8c7d74ec90946d70baae5f393da2d6818ce0be513353c71eac",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_nio-d20_synthetic": {
+      "project": "bc983c82c8762a709b447d790c5d9e5c4b5cb74bc7c49a2b05c42853a33188c7",
+      "expected": "d38a3c4de1655477328dcd1035db3b20803b5f960c28b29970d69f4d36c414c2",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_ceb6-d20": {
+      "project": "f6c4228f0f8e81e5a8f5dd22b2bbd1c4560074bf3b00fe2684379733d8ea7dbb",
+      "expected": "e844895559aa62025fa32a6233e6a233e3fcb1ff745317503b9c33e8e7dbd002",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_ho2banio5-d1b": {
+      "project": "aa70200b34f471957d3ac74b075ecf8dbfdb19e6dcaae0f3b945e05115e4b29f",
+      "expected": "75e493bda6ab39b97dd2ae552c9db4cbe031b0ebec8f6689f047cc31d8674dcb",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_lamn-3t2": {
+      "project": "0b8dfed52b88f6c4248ab8d05fdfeabf89ba9e7d65486c364c24e5ab46951baa",
+      "expected": "58df4793904728e441196d0ec562310c4dd18071688fd5199d54bee2088ad00e",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_lmo-echidna": {
+      "project": "b77dfa1aca704022c1cdbba9a42728af0c52fdd141243085b6bdd79382f60f2d",
+      "expected": "aae1fac29c0049340f8369dcd78a37dc51379a1e4f40516f6b3414b9009974ca",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_y2o3-spodi": {
+      "project": "b029542c12f576b58e77fb0aa1d8ea0098bef6e91254dfbf9bb1bac4ec8d45a8",
+      "expected": "03d3c1a6e25a55f536aa457e6ef3ef747b7541588d2da02b40acb87b58c6afd9",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_yalo3-al2o3-spodi": {
+      "project": "a559419e6f0b49d905b15b0061f35a97543eb444361a628b36c904cb985f0c72",
+      "expected": "fdc8cf03b6b8fe96326040861534af805c2372e1446eab6002d32c7a4bfccebc",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-tof_si-sepd": {
+      "project": "ea364e6cf212ebccd59e053e12a26111d7d5db9607a80ebe010d1a6a779d6223",
+      "expected": "ee4b61f2db3e9aacd3841208d72dd791dcc48325ddeafba6ad4ecda6d43dd204",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-tof_cecoal-polaris": {
+      "project": "864c13fe869e6106a38d13c6fb0c5b0f59c1f9fd70f951b0a94805d6529bb6dd",
+      "expected": "01d54d1ef316eb5e7f596e9eefd062034da186dab427593aa0f301460549ad8f",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-tof_ceo2-pearl": {
+      "project": "dce019ddf152800ba0bc163b004742a3df53d58ccdd06f765f9c18a95674bc33",
+      "expected": "8d0bf197c0e0f2731716c60bf232555532ab851a5920c646c7d608e0ad15cff7",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-tof_lbco-si-mcstas": {
+      "project": "87d28a222e4f72415fe78af4a3c30bf6c49853272d8348be157d1ec965c44ea9",
+      "expected": "5ef601044e656c69b89264d3d8a0154416830672ace383e9e866ea5eb42930ff",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-tof_ncaf-wish": {
+      "project": "4e3d77062e568d1999c48ab77bd068b082886c884a35e945887f0a83ad22cecc",
+      "expected": "b8aad45a0c6df5cd3b6d2cd2cc0d6cd2dcb767f5873aac4ec7941908f673a100",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-tof_ho2bacuo5-wish": {
+      "project": "9ff63e5d9e9e54c0663d1299188f05ba6ca86e866523e4042d81a4d1663bfbe6",
+      "expected": "35fe74cb1f199bdcb82eb533a0d3ea2a6554f7b56c6c5049242fa0c86e9115ca",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-tof_ferrite-austenite-beer": {
+      "project": "d58f9130b5d10dc674604c0ef80384d2a8e1f6088f5cdcc38eb473a8848f8bad",
+      "expected": "668bf26b7dff7f81127d9087fd40552a3492dcfd54f8de8b615d6c64e1e056bb",
+      "executing": true,
+      "offline": false
+    },
+    "pd-xray-cwl_pbso4-lab": {
+      "project": "2a8c5358c4d2c072e1393a3f5833b268e9ed53570699cbf74aee018ea00b46d4",
+      "expected": "3acd5e43e2e64b34930f420a53d95fc95f5d5c067a6da78cc18d327e19a4b617",
+      "executing": true,
+      "offline": false
+    },
+    "pd-xray-cwl_pbso4-lab_pawley": {
+      "project": "9648a2e04977a028d0ac8314bd4b4306b97bf377b370aa5a5770498375aee6bf",
+      "expected": "7951cc31f73d85fc10fe6d01036298263b79f7c6ea72fef3bc809e05b2992dbe",
+      "executing": true,
+      "offline": false
+    },
+    "pd-xray-cwl_ceo2-round-robin": {
+      "project": "249198b6123239f2272197438b7db53ec430b26479c3a3fe34b74c891d0de6df",
+      "expected": "a0a810562bae7678464a19220e5a8921a28e15e98e1355f7fbf09a6c9e895415",
+      "executing": true,
+      "offline": false
+    },
+    "pd-xray-cwl_ceo2-round-robin_sample": {
+      "project": "19cdfadc0251bfe0426ff6c8f88ccc9d716c75b73b911c21c34c0902a33748d1",
+      "expected": "a5f28549213bc4a913d61127f32b33a154f3cba08721744062cad92db24c712b",
+      "executing": true,
+      "offline": false
+    },
+    "pd-xray-cwl_lam7o3-p021": {
+      "project": "77eb47513bd94b6274019c174c68a45114814f605c1c4b43f30c6c093599d016",
+      "expected": "f1b5070d13cd26c18ee05a7af08df1d60268227fe708f7aac0c9facb220bb16d",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-xray-cwl_pbso4-d1a-lab": {
+      "project": "e78cf2cef7af2b72eb12c8eea62229c5a9d51584d97aa7e3e90d0faa4fee821b",
+      "expected": "a93cb369059e619355fa5a9b70eaf4e004829d5f2c7e6c14db946dbe5c14bca6",
+      "executing": true,
+      "offline": false
+    },
+    "pd-neut-cwl_cosio-d20_scan-213f": {
+      "project": "8de26a38aa79af7d81454223bb10b0e73ecd39d3d97ec9c7afae90f72de938a8",
+      "expected": "d1eeced30fd36d901bb6f914a165d224135445298a575334bb1c10af37878e1f",
+      "executing": true,
+      "offline": true
+    },
+    "pd-neut-tof_y2cugamn4o12-wish_scan-32p": {
+      "project": "cfe90eb75b8aaddddc74868bd6d4b7a9e5c035be6210f2ffe613fe885b3ebba8",
+      "expected": "368b3f45a9befd45bbf2a596211da1fb665e7b55ae0c50a9b75242a9d8fe6215",
+      "executing": true,
+      "offline": true
+    },
+    "pd-xray-cwl_latp-bm01_scan": {
+      "project": "5f7e1cf49c224074ec926237f0f985e0dd33f1aed255092c45dc1f89afd1b903",
+      "expected": "f9ad8eac14890d2faa8d66e0e6d209cc645367168643a0c52b4a0ed08afb8dff",
+      "executing": true,
+      "offline": true
+    },
+    "sc-neut-cwl_tb2ti2o7-heidi": {
+      "project": "9ed5ca810b359cb3c73cac9149faac00f1e5ca9108d3ee9ffd69ce9ae3cddcc9",
+      "expected": "0a4faef6a88f43be089e26fac72ab32d04d1adf5ad0224e2f4509c45745a55c9",
+      "executing": true,
+      "offline": false
+    },
+    "sc-neut-cwl_pr2nio4-5c2": {
+      "project": "5742481a8b9904495a52d160336472837ce20f57b65c65bc3ddb1f219aba7a98",
+      "expected": "c44a6c1afa2516b3feca6f27b28e72799b693f4a90325f05c51230a8947910dc",
+      "executing": true,
+      "offline": false
+    },
+    "sc-neut-tof_taurine-senju": {
+      "project": "82a7943a1696531b095f8c9eb7581f20796d6cc8ad490c5bf3b82f3d54e9a7fb",
+      "expected": "864cba2a0ad98358c142bab07e830508af3614c2e38435382528dc87a8be644c",
+      "executing": true,
+      "offline": false
+    },
+    "sc-neut-cwl_cosio-heidi": {
+      "project": "d4c90ecbe6717e81c0e168038d5079dde033c07f3a48b1360b0c223bcd442c15",
+      "expected": "d0476e443650793205eaee7ad08d0799a00a0b91e7b10f9529b581a9bbdff17d",
+      "executing": true,
+      "offline": false
+    }
+  }
+}

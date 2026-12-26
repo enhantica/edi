@@ -69,6 +69,7 @@
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.15.json",
     "app/tutorials/lessons/3.16.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.6.json",
@@ -79,7 +80,10 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/6.1.json",
     "core/src/adapter.cpp",
-    "core/src/maud_instrument.cpp"
+    "core/src/fullprof_import.cpp",
+    "core/src/jana_export.cpp",
+    "core/src/maud_instrument.cpp",
+    "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -93,7 +97,10 @@
     "app/src/project_view_model.cpp",
     "app/src/session.cpp",
     "core/src/adapter.cpp",
+    "core/src/fullprof_import.cpp",
+    "core/src/jana_export.cpp",
     "core/src/maud_instrument.cpp",
+    "core/src/nexus_read.cpp",
     "crysta:src/core/magnetic_scattering.cpp",
     "crysta:src/core/model.cpp"
    ],
@@ -136,7 +143,8 @@
    "code": "U+00B2",
    "font": "Edi Mono",
    "sites": [
-    "app/qml/Components/StatusBar.qml"
+    "app/qml/Components/StatusBar.qml",
+    "app/src/fit_view_model.cpp"
    ],
    "drawn_by": "Edi Mono",
    "weight": 400
@@ -148,6 +156,7 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Components/ParameterGrid.qml",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/SingleCrystalChart.qml",
@@ -161,9 +170,11 @@
     "app/qml/Style/AppSizes.qml",
     "app/src/analysis_view_model.cpp",
     "app/src/app_info.cpp",
+    "app/src/assistant_view_model.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_models.cpp",
     "app/src/experiment_view_model.cpp",
+    "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/2.1.json",
     "app/tutorials/lessons/2.3.json",
@@ -206,9 +217,16 @@
     "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
+    "core/src/gsas_export.cpp",
+    "core/src/jana_export.cpp",
+    "core/src/jana_project.cpp",
+    "core/src/maud_export.cpp",
+    "core/src/program_export.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp",
-    "core/src/safe_names.cpp"
+    "core/src/safe_names.cpp",
+    "core/src/topas_export.cpp",
+    "core/src/topas_project.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -221,18 +239,27 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/analysis_view_model.cpp",
     "app/src/app_info.cpp",
+    "app/src/assistant_view_model.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_models.cpp",
     "app/src/experiment_view_model.cpp",
+    "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
     "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
+    "core/src/gsas_export.cpp",
+    "core/src/jana_export.cpp",
+    "core/src/jana_project.cpp",
+    "core/src/maud_export.cpp",
+    "core/src/program_export.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp",
     "core/src/safe_names.cpp",
+    "core/src/topas_export.cpp",
+    "core/src/topas_project.cpp",
     "crysta:src/bindings/bind_model.cpp",
     "crysta:src/core/cif_import.cpp",
     "crysta:src/core/magnetic.cpp",
@@ -248,6 +275,7 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
@@ -288,7 +316,8 @@
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
     "core/src/data_load.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -303,7 +332,8 @@
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
     "core/src/data_load.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -336,6 +366,7 @@
     "app/qml/Components/AssistantSkillsDialog.qml",
     "app/qml/Components/AssistantTrial.qml",
     "app/qml/Components/BlockSelector.qml",
+    "app/qml/Components/CheckRowBox.qml",
     "app/qml/Components/FeedbackDialog.qml",
     "app/qml/Components/FitProgressBar.qml",
     "app/qml/Components/MagneticAddedDialog.qml",
@@ -403,6 +434,7 @@
     "app/tutorials/lessons/7.1.json",
     "app/tutorials/lessons/7.2.json",
     "core/src/adapter.cpp",
+    "core/src/maud_export.cpp",
     "core/src/report_json.cpp",
     "core/src/report_model.cpp"
    ],
@@ -426,6 +458,7 @@
     "app/src/parameter_registry.cpp",
     "app/src/project_view_model.cpp",
     "core/src/adapter.cpp",
+    "core/src/maud_export.cpp",
     "core/src/report.cpp",
     "core/src/report_json.cpp",
     "core/src/report_model.cpp"
@@ -439,6 +472,7 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
@@ -570,6 +604,8 @@
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
     "core/src/data_load.cpp",
+    "core/src/fullprof_import.cpp",
+    "core/src/gsas_export.cpp",
     "core/src/io.cpp",
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp"
@@ -588,10 +624,14 @@
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
     "core/src/data_load.cpp",
+    "core/src/fullprof_import.cpp",
+    "core/src/gsas_export.cpp",
     "core/src/io.cpp",
     "core/src/nexus_read.cpp",
     "core/src/presentation.cpp",
     "crysta:src/bindings/bind_model.cpp",
+    "crysta:src/core/absorption.cpp",
+    "crysta:src/core/constraints.cpp",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp",
     "crysta:src/core/model.cpp"
@@ -613,6 +653,7 @@
     "app/tutorials/lessons/2.4.json",
     "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/6.5.json",
+    "core/src/bruker_data.cpp",
     "core/src/report_html.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -627,6 +668,7 @@
     "app/src/demo_driver.cpp",
     "app/src/project_view_model.cpp",
     "app/src/structure_view_controller.cpp",
+    "core/src/bruker_data.cpp",
     "core/src/report.cpp",
     "core/src/report_html.cpp"
    ],
@@ -663,7 +705,8 @@
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
     "app/tutorials/lessons/3.6.json",
     "core/src/cryspy_export.cpp",
-    "core/src/fullprof_import.cpp"
+    "core/src/fullprof_import.cpp",
+    "core/src/gsas_export.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -675,7 +718,8 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "core/src/cryspy_export.cpp",
-    "core/src/fullprof_import.cpp"
+    "core/src/fullprof_import.cpp",
+    "core/src/gsas_export.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -787,7 +831,8 @@
    "code": "U+03A3",
    "font": "Edi Sans",
    "sites": [
-    "app/src/irrep_label.hpp"
+    "app/src/irrep_label.hpp",
+    "core/src/maud_export.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -798,6 +843,7 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "app/src/irrep_label.hpp",
+    "core/src/maud_export.cpp",
     "crysta:src/core/magnetic_irreps.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -834,8 +880,11 @@
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.14.json",
     "app/tutorials/manifest.json",
+    "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
-    "core/src/gsas_instrument.cpp"
+    "core/src/gsas_instrument.cpp",
+    "core/src/jana_export.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -846,8 +895,11 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
-    "core/src/gsas_instrument.cpp"
+    "core/src/gsas_instrument.cpp",
+    "core/src/jana_export.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -862,7 +914,10 @@
     "app/src/parameter_item.cpp",
     "app/tutorials/lessons/2.4.json",
     "app/tutorials/lessons/3.14.json",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/jana_export.cpp",
+    "core/src/program_export.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -874,7 +929,10 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/src/parameter_item.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/jana_export.cpp",
+    "core/src/program_export.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -886,7 +944,8 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/jana_export.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -897,7 +956,8 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/jana_export.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -908,7 +968,8 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/data/labels.tsv"
+    "app/data/labels.tsv",
+    "core/src/maud_export.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -918,7 +979,8 @@
    "code": "U+03B5",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "core/src/maud_export.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -929,6 +991,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/tutorials/lessons/3.6.json",
+    "core/src/maud_export.cpp",
     "core/src/maud_instrument.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -939,6 +1002,7 @@
    "code": "U+03B7",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "core/src/maud_export.cpp",
     "core/src/maud_instrument.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -976,12 +1040,24 @@
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/7.3.json",
     "core/src/adapter.cpp",
+    "core/src/bruker_data.cpp",
+    "core/src/fullprof_export.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
+    "core/src/gsas_export.cpp",
     "core/src/gsas_instrument.cpp",
+    "core/src/instrument_data.cpp",
     "core/src/instrument_file.cpp",
+    "core/src/jana_export.cpp",
+    "core/src/jana_project.cpp",
+    "core/src/maud_export.cpp",
     "core/src/maud_instrument.cpp",
-    "core/src/nexus_read.cpp"
+    "core/src/maud_project.cpp",
+    "core/src/nexus_read.cpp",
+    "core/src/panalytical_data.cpp",
+    "core/src/rigaku_data.cpp",
+    "core/src/topas_export.cpp",
+    "core/src/topas_project.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -995,12 +1071,24 @@
     "app/src/demo_driver.cpp",
     "app/src/session.cpp",
     "core/src/adapter.cpp",
+    "core/src/bruker_data.cpp",
+    "core/src/fullprof_export.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
+    "core/src/gsas_export.cpp",
     "core/src/gsas_instrument.cpp",
+    "core/src/instrument_data.cpp",
     "core/src/instrument_file.cpp",
+    "core/src/jana_export.cpp",
+    "core/src/jana_project.cpp",
+    "core/src/maud_export.cpp",
     "core/src/maud_instrument.cpp",
+    "core/src/maud_project.cpp",
     "core/src/nexus_read.cpp",
+    "core/src/panalytical_data.cpp",
+    "core/src/rigaku_data.cpp",
+    "core/src/topas_export.cpp",
+    "core/src/topas_project.cpp",
     "crysta:src/bindings/bind_model.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1043,7 +1131,8 @@
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/4.3.json",
-    "app/tutorials/lessons/5.6.json"
+    "app/tutorials/lessons/5.6.json",
+    "core/src/maud_export.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1054,7 +1143,8 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/src/demo_driver.cpp"
+    "app/src/demo_driver.cpp",
+    "core/src/maud_export.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1077,7 +1167,8 @@
     "app/tutorials/lessons/5.9.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
-    "app/tutorials/lessons/6.7.json"
+    "app/tutorials/lessons/6.7.json",
+    "core/src/nexus_read.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1089,6 +1180,8 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
+    "core/src/nexus_read.cpp",
+    "crysta:src/core/absorption.cpp",
     "crysta:src/core/diagnostic.cpp",
     "crysta:src/core/magnetic.cpp",
     "crysta:src/core/magnetic_modes.cpp",
@@ -1124,7 +1217,10 @@
    "code": "U+03C0",
    "font": "Edi Sans",
    "sites": [
-    "app/tutorials/lessons/2.4.json"
+    "app/tutorials/lessons/2.4.json",
+    "core/src/maud_export.cpp",
+    "core/src/program_export.cpp",
+    "core/src/topas_export.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1134,6 +1230,9 @@
    "code": "U+03C0",
    "font": "Edi Sans ExtraLight",
    "sites": [
+    "core/src/maud_export.cpp",
+    "core/src/program_export.cpp",
+    "core/src/topas_export.cpp",
     "crysta:src/core/cif_import.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1146,8 +1245,12 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/src/project_view_model.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/jana_project.cpp",
+    "core/src/maud_export.cpp",
+    "core/src/program_export.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1159,7 +1262,10 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/src/project_view_model.cpp",
-    "core/src/fullprof_irf.cpp"
+    "core/src/fullprof_irf.cpp",
+    "core/src/jana_project.cpp",
+    "core/src/maud_export.cpp",
+    "core/src/program_export.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1192,7 +1298,8 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "app/src/demo_driver.cpp"
+    "app/src/demo_driver.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1203,7 +1310,8 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/src/demo_driver.cpp"
+    "app/src/demo_driver.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1213,7 +1321,8 @@
    "code": "U+03C7",
    "font": "Edi Mono",
    "sites": [
-    "app/qml/Components/StatusBar.qml"
+    "app/qml/Components/StatusBar.qml",
+    "app/src/fit_view_model.cpp"
    ],
    "drawn_by": "Edi Mono",
    "weight": 400
@@ -1228,7 +1337,9 @@
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/TutorialPanel.qml",
     "app/src/analysis_view_model.cpp",
+    "app/src/assistant_view_model.cpp",
     "app/src/demo_driver.cpp",
+    "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/2.3.json",
     "app/tutorials/lessons/2.4.json",
@@ -1267,7 +1378,8 @@
     "app/tutorials/tour.json",
     "core/src/display.cpp",
     "core/src/maud_instrument.cpp",
-    "core/src/report_model.cpp"
+    "core/src/report_model.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1279,11 +1391,14 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/src/analysis_view_model.cpp",
+    "app/src/assistant_view_model.cpp",
     "app/src/demo_driver.cpp",
+    "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
     "core/src/maud_instrument.cpp",
-    "core/src/report_model.cpp"
+    "core/src/report_model.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1293,7 +1408,8 @@
    "code": "U+03C9",
    "font": "Edi Sans",
    "sites": [
-    "core/src/maud_instrument.cpp"
+    "core/src/maud_instrument.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1303,7 +1419,8 @@
    "code": "U+03C9",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "core/src/maud_instrument.cpp"
+    "core/src/maud_instrument.cpp",
+    "core/src/rigaku_data.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1324,6 +1441,46 @@
    "font": "Edi Sans ExtraLight",
    "sites": [
     "app/src/demo_driver.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "ᵏ",
+   "code": "U+1D4F",
+   "font": "Edi Sans",
+   "sites": [
+    "core/src/maud_export.cpp"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "ᵏ",
+   "code": "U+1D4F",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/maud_export.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "ᵢ",
+   "code": "U+1D62",
+   "font": "Edi Sans",
+   "sites": [
+    "core/src/program_export.cpp"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "ᵢ",
+   "code": "U+1D62",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/program_export.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -1344,6 +1501,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Components/SurveyBar.qml",
     "app/qml/Pages/Home/HomePage.qml",
     "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",
@@ -1400,6 +1558,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/docs/y2o3-spodi.js",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Components/DerivedCell.qml",
     "app/qml/Components/KVectorPopup.qml",
     "app/qml/Components/ModeAmplitudeCell.qml",
@@ -1535,7 +1694,9 @@
     "app/qml/Components/BlockSelector.qml",
     "app/qml/Components/ChartLegend.qml",
     "app/qml/Components/KVectorPopup.qml",
+    "app/qml/Components/LoadFileMenu.qml",
     "app/qml/Components/OnlineLoadDialog.qml",
+    "app/qml/Components/SaveDataButton.qml",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/StatusBarFitButton.qml",
     "app/qml/Components/TutorialPanel.qml",
@@ -1545,6 +1706,7 @@
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/BlockNames.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml",
+    "app/qml/Pages/Report/ReportPreview.qml",
     "app/qml/Pages/Structure/MagneticAnalysisGroup.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml",
@@ -1693,6 +1855,7 @@
    "code": "U+2070",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
@@ -1718,10 +1881,12 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/experiment_view_model.cpp"
+    "app/src/experiment_view_model.cpp",
+    "core/src/jana_export.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -1735,6 +1900,7 @@
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_view_model.cpp",
+    "core/src/jana_export.cpp",
     "core/src/report.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -1745,6 +1911,7 @@
    "code": "U+2075",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
@@ -1771,6 +1938,7 @@
    "font": "Edi Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
@@ -1796,6 +1964,7 @@
    "code": "U+2077",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
@@ -1820,6 +1989,7 @@
    "code": "U+2078",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
@@ -1845,6 +2015,7 @@
    "code": "U+2079",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
@@ -2279,6 +2450,46 @@
    "weight": 400
   },
   {
+   "char": "ₖ",
+   "code": "U+2096",
+   "font": "Edi Sans",
+   "sites": [
+    "core/src/maud_export.cpp"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "ₖ",
+   "code": "U+2096",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/maud_export.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
+   "char": "ₙ",
+   "code": "U+2099",
+   "font": "Edi Sans",
+   "sites": [
+    "core/src/jana_export.cpp"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "ₙ",
+   "code": "U+2099",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/jana_export.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
+  },
+  {
    "char": "ₛ",
    "code": "U+209B",
    "font": "Edi Sans",
@@ -2287,6 +2498,26 @@
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
+  },
+  {
+   "char": "Å",
+   "code": "U+212B",
+   "font": "Edi Sans",
+   "sites": [
+    "core/src/nexus_read.cpp"
+   ],
+   "drawn_by": "Edi Sans",
+   "weight": 400
+  },
+  {
+   "char": "Å",
+   "code": "U+212B",
+   "font": "Edi Sans ExtraLight",
+   "sites": [
+    "core/src/nexus_read.cpp"
+   ],
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "⅓",
@@ -2534,6 +2765,7 @@
    "code": "U+2212",
    "font": "Edi Sans",
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Pages/Analysis/ParametersGroup.qml",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
     "app/qml/Style/AppSizes.qml",
@@ -2556,7 +2788,8 @@
     "core/src/maud_instrument.cpp",
     "core/src/presentation.cpp",
     "core/src/report_html.cpp",
-    "core/src/report_model.cpp"
+    "core/src/report_model.cpp",
+    "core/src/topas_export.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2573,7 +2806,8 @@
     "core/src/maud_instrument.cpp",
     "core/src/presentation.cpp",
     "core/src/report_html.cpp",
-    "core/src/report_model.cpp"
+    "core/src/report_model.cpp",
+    "core/src/topas_export.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -2584,7 +2818,9 @@
    "font": "Edi Sans",
    "sites": [
     "app/qml/Components/MeasCalcChart.qml",
-    "app/src/project_view_model.cpp"
+    "app/src/project_view_model.cpp",
+    "core/src/jana_export.cpp",
+    "core/src/maud_export.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
@@ -2594,7 +2830,9 @@
    "code": "U+221A",
    "font": "Edi Sans ExtraLight",
    "sites": [
-    "app/src/project_view_model.cpp"
+    "app/src/project_view_model.cpp",
+    "core/src/jana_export.cpp",
+    "core/src/maud_export.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
    "weight": 200
@@ -2758,25 +2996,24 @@
    "weight": 200
   },
   {
-   "char": "",
-   "code": "U+E000",
+   "char": "ⱼ",
+   "code": "U+2C7C",
    "font": "Edi Sans",
    "sites": [
-    "app/qml/Components/ValueBadge.qml",
-    "app/qml/Style/AppSizes.qml"
+    "core/src/program_export.cpp"
    ],
    "drawn_by": "Edi Sans",
    "weight": 400
   },
   {
-   "char": "",
-   "code": "U+E001",
-   "font": "Edi Sans",
+   "char": "ⱼ",
+   "code": "U+2C7C",
+   "font": "Edi Sans ExtraLight",
    "sites": [
-    "app/qml/Components/ValueBadge.qml"
+    "core/src/program_export.cpp"
    ],
-   "drawn_by": "Edi Sans",
-   "weight": 400
+   "drawn_by": "Edi Sans ExtraLight",
+   "weight": 200
   },
   {
    "char": "",
@@ -2953,6 +3190,8 @@
    "sites": [
     "app/examples/tags.json",
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Components/AssistantWorking.qml",
     "app/qml/Main.qml"
    ]
   },
@@ -3009,7 +3248,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/src/app_info.cpp"
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp"
    ]
   },
   {
@@ -3022,6 +3262,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/ParameterNames.qml",
     "app/src/app_info.cpp"
    ]
@@ -3136,6 +3377,19 @@
    ]
   },
   {
+   "token": "ed:bond-rules",
+   "code": "U+E2E9",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
    "token": "ed:bonds",
    "code": "U+E25C",
    "faces": [
@@ -3210,11 +3464,13 @@
     "app/qml/Components/LikesBar.qml",
     "app/qml/Components/MagneticAddedDialog.qml",
     "app/qml/Components/OnlineLoadDialog.qml",
+    "app/qml/Components/SaveDataButton.qml",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/SurveyBar.qml",
     "app/qml/Components/TutorialControls.qml",
     "app/qml/Components/WebAddressDialog.qml",
     "app/qml/Main.qml",
+    "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml"
    ]
   },
@@ -3307,7 +3563,9 @@
    "missing_in": [],
    "sites": [
     "app/qml/Base/Gui/Elements/DialogButtonBox.qml",
+    "app/qml/Components/TextTab.qml",
     "app/qml/Components/WebAddressDialog.qml",
+    "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
     "app/src/app_info.cpp"
    ]
   },
@@ -3406,7 +3664,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Components/CorrelationChart.qml"
+    "app/qml/Components/CorrelationChart.qml",
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -3446,6 +3705,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Globals/ParameterNames.qml",
     "app/src/app_info.cpp"
    ]
   },
@@ -3501,6 +3761,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/LoadFileMenu.qml",
     "app/qml/Globals/ParameterNames.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml"
    ]
@@ -3528,7 +3789,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Base/Gui/Elements/DialogButtonBox.qml"
+    "app/qml/Base/Gui/Elements/DialogButtonBox.qml",
+    "app/qml/Components/AssistantAccountList.qml"
    ]
   },
   {
@@ -3541,7 +3803,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Base/Gui/Elements/GroupBox.qml"
+    "app/qml/Base/Gui/Elements/GroupBox.qml",
+    "app/qml/Components/SideBarLine.qml"
    ]
   },
   {
@@ -3555,6 +3818,19 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AssistantPanel.qml"
+   ]
+  },
+  {
+   "token": "ed:displacive-modes",
+   "code": "U+E2EA",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -3694,6 +3970,7 @@
    "sites": [
     "app/qml/Components/FitResultsDialog.qml",
     "app/qml/Components/MainView.qml",
+    "app/qml/Globals/ParameterNames.qml",
     "app/src/app_info.cpp"
    ]
   },
@@ -3750,6 +4027,7 @@
     "app/qml/Components/FitResultsDialog.qml",
     "app/qml/Components/ScanViewChart.qml",
     "app/qml/Components/StatusBar.qml",
+    "app/qml/Globals/ParameterNames.qml",
     "app/qml/Main.qml",
     "app/qml/Pages/Analysis/JointFitGroup.qml",
     "app/qml/Pages/Experiment/BanksGroup.qml",
@@ -3809,6 +4087,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Base/Gui/Components/ListViewParameter.qml",
+    "app/qml/Components/AssistantAccountList.qml",
     "app/qml/Components/AssistantDownloadLink.qml",
     "app/qml/Components/AssistantPanel.qml",
     "app/qml/Components/SurveyBar.qml",
@@ -3898,7 +4177,6 @@
     "app/qml/Components/CrashDialog.qml",
     "app/qml/Components/SideBarWidthButton.qml",
     "app/qml/Components/StatusBar.qml",
-    "app/qml/Components/TextTab.qml",
     "app/qml/Components/TutorialControls.qml"
    ]
   },
@@ -3912,6 +4190,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/StatusBar.qml",
     "app/qml/Components/StatusBarFitButton.qml"
    ]
   },
@@ -4299,6 +4578,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/ErrorDialog.qml",
     "app/qml/Components/InfoDialog.qml",
     "app/qml/Components/WarningsDialog.qml",
     "app/qml/Components/WorkflowPage.qml",
@@ -4380,6 +4660,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Globals/ParameterNames.qml",
     "app/src/app_info.cpp"
    ]
   },
@@ -4436,7 +4717,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/examples/tags.json"
+    "app/examples/tags.json",
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -4491,6 +4773,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Globals/ParameterNames.qml",
     "app/src/category_list_model.cpp"
    ]
   },
@@ -4506,6 +4789,19 @@
    "sites": [
     "app/qml/Components/WhatsNewDialog.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml"
+   ]
+  },
+  {
+   "token": "ed:magnetic-modes",
+   "code": "U+E2EB",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -4642,10 +4938,11 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/NoUncertaintyMark.qml",
+    "app/qml/Components/RecoveryDialog.qml",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/WarningsDialog.qml",
     "app/qml/Main.qml",
-    "app/qml/Pages/Analysis/ParametersGroup.qml",
     "app/qml/Pages/Project/RecentProjectsGroup.qml"
    ]
   },
@@ -4675,7 +4972,21 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/src/app_info.cpp"
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp"
+   ]
+  },
+  {
+   "token": "ed:mode-norms",
+   "code": "U+E2EC",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -4781,7 +5092,9 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/src/app_info.cpp"
+    "app/qml/Globals/ParameterNames.qml",
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp"
    ]
   },
   {
@@ -4795,6 +5108,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/LoadFileMenu.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml"
    ]
@@ -4811,8 +5125,9 @@
    "sites": [
     "app/qml/Base/Gui/Components/ProjectDescriptionDialog.qml",
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Components/LoadFileMenu.qml",
+    "app/qml/Components/RecoveryDialog.qml",
     "app/qml/Pages/Analysis/SequentialFitGroup.qml",
-    "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml"
    ]
   },
@@ -4827,6 +5142,19 @@
    "missing_in": [],
    "sites": [
     "app/qml/Pages/Home/AboutDialog.qml"
+   ]
+  },
+  {
+   "token": "ed:order-parameters",
+   "code": "U+E2ED",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -4898,8 +5226,22 @@
    "sites": [
     "app/examples/tags.json",
     "app/qml/Components/MainView.qml",
+    "app/qml/Components/SaveDataButton.qml",
     "app/qml/Globals/ParameterNames.qml",
     "app/qml/Pages/Analysis/PatternUpdatesGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:peak-correction",
+   "code": "U+E2EE",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -4964,7 +5306,9 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/src/app_info.cpp"
+    "app/qml/Globals/ParameterNames.qml",
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp"
    ]
   },
   {
@@ -5045,6 +5389,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/StructureToolbar.qml",
+    "app/qml/Globals/ParameterNames.qml",
     "app/qml/Pages/Structure/PolyhedraGroup.qml"
    ]
   },
@@ -5244,6 +5589,19 @@
    ]
   },
   {
+   "token": "ed:rotational-modes",
+   "code": "U+E2EF",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
    "token": "ed:save",
    "code": "U+E200",
    "faces": [
@@ -5280,6 +5638,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Main.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml"
    ]
   },
@@ -5376,6 +5735,7 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AppPreferencesDialog.qml",
+    "app/qml/Globals/ParameterNames.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml"
    ]
@@ -5417,7 +5777,6 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Components/AssistantAccountList.qml",
     "app/qml/Components/AssistantPanel.qml"
    ]
   },
@@ -5431,7 +5790,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/src/app_info.cpp"
+    "app/src/app_info.cpp",
+    "app/src/parameter_table_model.cpp"
    ]
   },
   {
@@ -5470,7 +5830,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Components/MainView.qml"
+    "app/qml/Components/MainView.qml",
+    "app/qml/Components/SaveDataButton.qml"
    ]
   },
   {
@@ -5594,6 +5955,19 @@
    ]
   },
   {
+   "token": "ed:surface-roughness",
+   "code": "U+E2E8",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
    "token": "ed:text",
    "code": "U+E218",
    "faces": [
@@ -5617,7 +5991,8 @@
    ],
    "missing_in": [],
    "sites": [
-    "app/qml/Components/PatternChart.qml"
+    "app/qml/Components/PatternChart.qml",
+    "app/qml/Globals/ParameterNames.qml"
    ]
   },
   {
@@ -5783,6 +6158,19 @@
    ]
   },
   {
+   "token": "ed:unit-cell-hidden",
+   "code": "U+E299",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/StructureToolbar.qml"
+   ]
+  },
+  {
    "token": "ed:updates",
    "code": "U+E21E",
    "faces": [
@@ -5793,7 +6181,9 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AppPreferencesDialog.qml",
-    "app/qml/Components/OnlineLoadDialog.qml"
+    "app/qml/Components/MainView.qml",
+    "app/qml/Components/OnlineLoadDialog.qml",
+    "app/src/project_view_model.cpp"
    ]
   },
   {
@@ -5811,6 +6201,60 @@
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml"
+   ]
+  },
+  {
+   "token": "ed:value-computed",
+   "code": "U+E2E7",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ValueBadge.qml",
+    "app/qml/Globals/ParameterNames.qml"
+   ]
+  },
+  {
+   "token": "ed:value-shared",
+   "code": "U+E2E4",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ValueBadge.qml",
+    "app/qml/Style/AppSizes.qml"
+   ]
+  },
+  {
+   "token": "ed:value-symmetry",
+   "code": "U+E2E6",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ValueBadge.qml"
+   ]
+  },
+  {
+   "token": "ed:value-user-constraint",
+   "code": "U+E2E5",
+   "faces": [
+    "ed-solid.ttf",
+    "ed-light.ttf",
+    "ed-tech.ttf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/ValueBadge.qml"
    ]
   },
   {
@@ -5938,8 +6382,10 @@
     "app/qml/Components/TableFileSelector.qml",
     "app/qml/Components/TypeTagsCell.qml",
     "app/qml/Pages/Experiment/DatasetsGroup.qml",
+    "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml",
+    "app/qml/Pages/Structure/AtomSitesGroup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml"
    ]
   },
@@ -5963,6 +6409,28 @@
    "missing_in": [],
    "sites": [
     "app/qml/Components/AssistantComposer.qml"
+   ]
+  },
+  {
+   "token": "fa-solid:file-code",
+   "code": "U+F1C9",
+   "faces": [
+    "Font Awesome 5 Free-Solid-900.otf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/SaveDataButton.qml"
+   ]
+  },
+  {
+   "token": "fa-solid:file-csv",
+   "code": "U+F6DD",
+   "faces": [
+    "Font Awesome 5 Free-Solid-900.otf"
+   ],
+   "missing_in": [],
+   "sites": [
+    "app/qml/Components/SaveDataButton.qml"
    ]
   },
   {

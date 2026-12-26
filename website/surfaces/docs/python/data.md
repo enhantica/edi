@@ -17,12 +17,12 @@ edi.list_data('project')  # one kind: structure, experiment, data or project
 path = edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data')
 ```
 
-`download_data` takes an entry's id, or its number in the last listing. Use the id in saved code,
-since numbers follow the listing. It returns the downloaded file. A project archive is unpacked into
-a folder named after the entry and its digest, and that folder is returned, ready for
-`edi.Project.load`. Every file's size and SHA-256 are checked against the collection's index, and a
-mismatch is refused. A file already downloaded and still matching is kept unless you pass
-`overwrite=True`.
+`download_data` takes an entry's id, or its number in the listing, which is the same when you list
+one kind. Use the id in saved code, since numbers change with the collection. It returns the
+downloaded file. A project archive is unpacked into a folder named after the entry and its digest,
+and that folder is returned, ready for `edi.Project.load`. Every file's size and SHA-256 are checked
+against the collection's index, and a mismatch is refused. A file already downloaded and still
+matching is kept unless you pass `overwrite=True`.
 
 The collection is read from GitHub, with `data.easydiffraction.org` as the mirror when GitHub cannot
 be reached. Set `EDI_COLLECTION` to a folder or URL, or pass `source=`, to read another collection.

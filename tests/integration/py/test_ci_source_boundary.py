@@ -121,12 +121,26 @@ def clean_source_policy(tmp_path_factory):
     shutil.copytree(ROOT / '.github/actions', tmp_path / '.github/actions')
     scripts = tmp_path / 'tools/ci'
     scripts.mkdir(parents=True)
-    for name in ('lint.sh', 'portable_paths.py', 'source_publishers.py'):
+    for name in ('lint.sh', 'portable_paths.py', 'source_publishers.py', 'web_size.py'):
         shutil.copyfile(ROOT / 'tools/ci' / name, scripts / name)
+    rules = tmp_path / 'cmake/EdiGuiBase.cmake'
+    rules.parent.mkdir()
+    shutil.copyfile(ROOT / 'cmake/EdiGuiBase.cmake', rules)
+    shutil.copytree(ROOT / 'app/resources/fonts', tmp_path / 'app/resources/fonts')
     checks = tmp_path / 'tools/checks'
     checks.mkdir()
-    for name in ('display_glyphs.py', 'row_buttons.py', 'text_colours.py'):
+    for name in (
+        'display_glyphs.py',
+        'load_menus.py',
+        'radio_buttons.py',
+        'row_buttons.py',
+        'text_colours.py',
+    ):
         shutil.copyfile(ROOT / 'tools/checks' / name, checks / name)
+    core = tmp_path / 'core/src'
+    core.mkdir(parents=True)
+    for name in ('file_families.cpp', 'instrument_file.cpp'):
+        shutil.copyfile(ROOT / 'core/src' / name, core / name)
     qml = tmp_path / 'app/qml'
     qml.mkdir(parents=True)
     (qml / 'FixtureTable.qml').write_text(
@@ -135,11 +149,14 @@ def clean_source_policy(tmp_path_factory):
     sandbox_bin = tmp_path / 'bin'
     sandbox_bin.mkdir()
     interpreter = shlex.quote(Path(sys.executable).as_posix())
-    # The other lint gates have their own fixtures and require different inputs.
+    # Other lint gates have their own fixtures, including the C++ sources that portability and the
+    # inventory of the fit record's readers count.
     python = (
         'case "$1" in\n'
-        '  tools/ci/ci_shape.py|tools/docs/app_builtin_tutorials.py'
-        '|tools/docs/lesson_estimates.py|tools/docs/card_targets.py)'
+        '  tools/ci/ci_shape.py|tools/checks/cpp_portability.py'
+        '|tools/checks/fit_readers.py'
+        '|tools/checks/adrs.py'
+        '|tools/docs/app_builtin_tutorials.py|tools/docs/lesson_estimates.py|tools/docs/card_targets.py)'
         ' exit 0 ;;\n'
         'esac\n'
         f'exec {interpreter} "$@"'
@@ -167,7 +184,7 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(
     steps = content['jobs']['build']['steps']
     replacements = {
         'publisher': {
-            'uses': 'actions/upload-artifact@v4',
+            'uses': 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
             'if': '${{ failure() }}',
             'with': {'name': 'unchecked', 'path': '${{ runner.temp }}/crysta/src'},
         },
@@ -176,7 +193,7 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(
             'with': {'key': 'unchecked-objects', 'path': '${{ runner.temp }}/crysta/src'},
         },
         'implicit-pixi-cache': {
-            'uses': 'prefix-dev/setup-pixi@v0.9.3',
+            'uses': 'prefix-dev/setup-pixi@5185adfbffb4bd703da3010310260805d89ebb11',
             'with': {'manifest-path': '${{ runner.temp }}/crysta/pixi.toml'},
         },
         'shell-override': {'run': 'cat "$CRYSTA_SRC/src/probe.cpp"', 'shell': 'bash'},

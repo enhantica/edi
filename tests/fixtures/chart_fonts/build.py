@@ -10,7 +10,7 @@ from pathlib import Path
 
 from tests.fixtures.app_environment.closure import dependencies
 from tests.fixtures.scan_app.build_probe import fingerprint, sdk_inputs
-from tests.fixtures.scan_screen.build import browser_configuration
+from tests.fixtures.scan_screen.build import browser_configuration, compile_jobs
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = (
@@ -123,7 +123,10 @@ set(font_probe ${PROJECT_SOURCE_DIR}/tests/fixtures/chart_fonts/WebFonts.qml
     command, env = browser_configuration(output, engine_source, native, args, env)
     subprocess.run(command, env=env, check=True)
     subprocess.run(
-        ['cmake', '--build', str(output / 'cmake'), '--target', 'chart_font_tests', '-j', '4'],
+        [
+            *('cmake', '--build', str(output / 'cmake')),
+            *('--target', 'chart_font_tests', '-j', compile_jobs('browser')),
+        ],
         env=env,
         check=True,
     )

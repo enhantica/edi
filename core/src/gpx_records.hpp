@@ -43,6 +43,7 @@ enum class Factory {
     Dtype,
     Scalar,
     Encode,
+    EmptyBytes,
     Variable,
     Expression,
     LegacyObject,

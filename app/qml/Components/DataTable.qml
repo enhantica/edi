@@ -38,6 +38,9 @@ EaComponents.ListView {
     // A row the user made current, by a click on any of its cells or by moving into one of its editors: a table whose
     // page holds its current row (marksCurrentRow) sets it from this.
     signal rowActivated(int row)
+    // The row a button under the table acts on ("Duplicate selected"): the marked one. currentIndex follows only the keys
+    // and a click beside the cells, and setting it would take the focus from the cell just clicked.
+    readonly property int chosenRow: markerRow >= 0 ? markerRow : Math.max(currentIndex, 0)
 
     // Up and Down move the current row as a click does (the owner, 2026-10-22): the row is selected in a selectable
     // table and reported as activated, so a page holding its current row moves too. A passive table (nothing
@@ -48,33 +51,28 @@ EaComponents.ListView {
     // every row of the model, measured when the content changes (fitWholeModel), so scrolling never moves one (the
     // owner, 2026-10-27).
     cacheBuffer: 0
-    // A table in a sidebar fills the room the shown sidebar leaves it, at least three rows (ADR-0103 decision 3), and
-    // shows whole rows only: the scroll bar, always shown then, is the cue that there are more (the owner, 2026-11-21:
-    // tables stopped after a few rows with room below, a last row was cut at the panel's edge). The room is the
-    // sidebar column's height less where the table starts and what follows it, which a new row count does not move.
-    // A table elsewhere (a dialog) keeps the cap, as does one that sets its own.
-    property Flickable roomColumn: null
-    // The rows the table shows in a sidebar, a half row included when more follow (0 until placed); roomRows is
-    // that count rounded up, the base's row cap.
-    property real roomShown: 0
-    // What the table showed before, and when it left it (placeRoom).
-    property real roomLeft: 0
-    property double roomLeftAt: 0
-    property int roomLeftCount: -1
-    property real roomLeftColumnHeight: -1
+    // A table in a sidebar shows all its rows, or takes all the free height, its last row cut where the height ends
+    // (ADR-0017 §3); the scroll bar, always shown then, says that there are more. A table elsewhere (a dialog) keeps the
+    // cap, as does one that sets its own.
+    property EaComponents.SideBarColumn roomColumn: null
+    // The height the column gives the table (0 until it does), its header included, and the rows that is, a part of the
+    // last one included; roomRows is that count rounded up.
+    property real givenHeight: 0
+    readonly property real roomShown: roomColumn !== null && givenHeight > 0 ? rowsFor(Math.min(givenHeight, fullHeight) - _headerHeight) : 0
     readonly property int roomRows: Math.ceil(roomShown)
     // Rows of another height than the table's (tableRowHeight, a list's least row: an example's description takes as
-    // many lines as it needs): what each has over it, by its row. A row says its height when it has it (noteRowHeight),
-    // and the larger one is kept; a new count, width or least row height reads the rows that are made once more. The
-    // table's own height never reads them, so a room placed cannot ask for another.
+    // many lines as it needs): what each has over it, by its row. A row says each height it takes (noteRowHeight), and
+    // the last one counts: a row made before the sidebar has its width is taller for a while. A new count, width or least
+    // row height reads the rows that are made once more. A row's height never follows the table's, so a room placed cannot
+    // ask for another.
     property var rowExtras: ({})
     property var notedExtras: ({})
     readonly property real readWidth: Math.round(width)
     onReadWidthChanged: Qt.callLater(readRowHeights)
     onTableRowHeightChanged: Qt.callLater(readRowHeights)
     function noteRowHeight(row: int, height: real): void {
-        const extra = height - tableRowHeight;
-        if (row < 0 || row >= count || extra <= Math.max(rowExtras[row] ?? 0, notedExtras[row] ?? 0) + 0.5)
+        const extra = Math.max(0, height - tableRowHeight);
+        if (row < 0 || row >= count || Math.abs(extra - (notedExtras[row] ?? rowExtras[row] ?? 0)) <= 0.5)
             return;
         notedExtras[row] = extra;
         Qt.callLater(placeRowHeights);
@@ -85,7 +83,6 @@ EaComponents.ListView {
             return;
         rowExtras = Object.assign({}, rowExtras, notedExtras);
         notedExtras = {};
-        placeRoom();
     }
     function readRowHeights(): void {
         if (!columnFitLife.alive || !roomColumn)
@@ -95,8 +92,8 @@ EaComponents.ListView {
             if (row.index >= 0 && row.index < count && row.listView === table && itemAtIndex(row.index) === row && row.height - tableRowHeight > 0.5)
                 extras[row.index] = row.height - tableRowHeight;
         notedExtras = {};
-        rowExtras = extras;
-        placeRoom();
+        if (JSON.stringify(extras) !== JSON.stringify(rowExtras))
+            rowExtras = extras;
     }
     // The height of the table's first `rows` rows, a half row included.
     function rowsHeight(rows: real): real {
@@ -121,124 +118,35 @@ EaComponents.ListView {
                 return item;
         return null;
     }
-    // The tables and the groups of the column (a group is told by its resting height, a table by its room).
-    function roomItems(item, tables, groups) {
-        for (const child of item.children) {
-            if (child.roomShown !== undefined && child.findRoomColumn !== undefined) {
-                tables.push(child);
-                continue;
-            }
-            if (child.restingHeight !== undefined)
-                groups.push(child);
-            roomItems(child, tables, groups);
+    // The rows that take `height`, to the pixel: all of them, or as many as fit and a part of the next.
+    function rowsFor(height: real): real {
+        let left = height;
+        for (let row = 0; row < count; ++row) {
+            const rowHeight = tableRowHeight + (rowExtras[row] ?? 0);
+            if (rowHeight > left + 0.01)
+                return Math.max(0, row + left / rowHeight);
+            left -= rowHeight;
         }
+        return Math.max(1, count);
     }
-    function roomHolds(group): bool {
-        for (let up = table.parent; up && up !== roomColumn; up = up.parent)
-            if (up === group)
-                return true;
-        return false;
+    // The table's height with all its rows, and with `rows` of them at most.
+    readonly property real fullHeight: count === 0 ? 2 * EaStyle.Sizes.tableRowHeight : _headerHeight + rowsHeight(count)
+    function heightFor(rows: real): real {
+        return count === 0 ? fullHeight : _headerHeight + rowsHeight(Math.min(rows, count));
     }
-    // Open: shown and in no folded group but those `opening` (a folded group only clips its content).
-    function roomOpen(item, opening): bool {
-        if (!item.visible)
-            return false;
-        for (let up = item.parent; up && up !== roomColumn; up = up.parent)
-            if (up.restingHeight !== undefined && up.collapsed && !opening.includes(up))
-                return false;
-        return true;
+    onFullHeightChanged: roomColumn?.heightsChanged()
+    // T7, one rule for every sidebar table (ADR-0103; ADR-0017 §3): the column alone gives it its height, from the heights
+    // of all it shows (SideBarColumn.plan).
+    function takeHeight(height: real): void {
+        givenHeight = height;
     }
-    // The positioners around a table brought up to date, so the heights read next belong together.
-    function layOut(item: var) {
-        for (let up = item.parent; up && up !== roomColumn.contentItem; up = up.parent)
-            if (typeof up.forceLayout === "function" && up.delegate === undefined)
-                up.forceLayout();
-    }
-    // T7, one rule for every sidebar table (ADR-0103; the owner, 2026-11-24). The open tables of a column share the
-    // room that keeps the whole column in view: the column's height less everything else in it, each group at the
-    // height it rests at once its fold ends, so an opening group is counted at its open height. A table whose rows fit
-    // its share shows them all; one that does not shows whole rows and half the next, the cue that it scrolls, and only
-    // it scrolls. Below 2.5 rows a table keeps 2.5 and the column scrolls instead. Tables needing less than an equal
-    // share keep their rows and leave the rest to the others. Every table computes the same split, so they agree.
-    function placeRoom() {
-        // A queued call may come as the table goes away.
-        if (!columnFitLife.alive || !roomColumn || !roomColumn.contentItem)
-            return;
-        const tables = [], groups = [];
-        roomItems(roomColumn.contentItem, tables, groups);
-        // The table's own folded groups count as open: it is placed before its group opens, at the height it then has.
-        const opening = groups.filter(group => group.collapsed && roomHolds(group));
-        const open = tables.filter(t => roomOpen(t, opening));
-        for (const t of open)
-            layOut(t);
-        let content = roomColumn.contentHeight;
-        for (const group of groups)
-            if (group.visible)
-                content += (opening.includes(group) ? group.openHeight : group.restingHeight) - group.height;
-        const headerOf = t => t.headerItem ? t.headerItem.height : 0;
-        // Everything but the open tables' rows; then each table's rows as they would all show.
-        for (const t of open)
-            content -= t.height - headerOf(t);
-        let left = roomColumn.height - content;
-        const need = new Map(open.map(t => [t, t.rowsHeight(Math.max(1, t.count))]));
-        const share = new Map();
-        let waiting = open.slice();
-        while (waiting.length > 0) {
-            const each = left / waiting.length;
-            const fitting = waiting.filter(t => need.get(t) <= each);
-            if (fitting.length === 0) {
-                for (const t of waiting)
-                    share.set(t, each);
-                break;
-            }
-            for (const t of fitting) {
-                share.set(t, need.get(t));
-                left -= need.get(t);
-            }
-            waiting = waiting.filter(t => !fitting.includes(t));
-        }
-        // Each table's rows as shown: all, or whole rows and half the next (never under 2.5); the room that leaves goes
-        // round again, a row at a time in the tables' order, as each table's own rounding dropped it (two long tables
-        // with room for six rows between them showed 2.5 and 2.5 where 3.5 and 2.5 fit).
-        const shown = new Map();
-        let used = 0;
-        for (const t of open) {
-            shown.set(t, t.rowsIn(share.has(t) ? share.get(t) : 0));
-            used += t.rowsHeight(shown.get(t));
-        }
-        const tableRoom = roomColumn.height - content;
-        for (let again = true; again; ) {
-            again = false;
-            for (const t of open) {
-                const next = shown.get(t) >= t.count ? shown.get(t) : Math.min(t.count, shown.get(t) + 1);
-                if (next === shown.get(t) || used - t.rowsHeight(shown.get(t)) + t.rowsHeight(next) > tableRoom + 0.5)
-                    continue;
-                used += t.rowsHeight(next) - t.rowsHeight(shown.get(t));
-                shown.set(t, next);
-                again = true;
-            }
-        }
-        const placed = shown.has(table) ? shown.get(table) : Math.max(2.5, Math.min(count, Math.floor(rowsIn(roomColumn.height - headerOf(table)))));
-        if (placed === roomShown)
-            return;
-        // Suppress layout oscillation while the sidebar height and row count stay the same.
-        if (placed > roomShown && placed === roomLeft && count === roomLeftCount && roomColumn.height === roomLeftColumnHeight && Date.now() - roomLeftAt < 2000)
-            return;
-        roomLeft = roomShown;
-        roomLeftAt = Date.now();
-        roomLeftCount = count;
-        roomLeftColumnHeight = roomColumn.height;
-        roomShown = placed;
-    }
-    Connections {
-        target: table.roomColumn
-        function onHeightChanged() {
-            Qt.callLater(table.placeRoom);
-        }
-        // The split is the same whatever height the tables have now, so a table taking its share does not move it.
-        function onContentHeightChanged() {
-            Qt.callLater(table.placeRoom);
-        }
+    // The sidebar group it is in, which the column asks for its tables.
+    property Item roomGroup: null
+    function findRoomGroup() {
+        for (let item = parent; item && item !== roomColumn; item = item.parent)
+            if (item.holdTable !== undefined)
+                return item;
+        return null;
     }
     // A sidebar table's columns span its panel, at the side and below (the owner, 2026-11-22; tableColumnWidths).
     readonly property bool spansWidth: roomColumn !== null
@@ -310,7 +218,7 @@ EaComponents.ListView {
     readonly property real shownHeight: count === 0 ? 2 * tableRowHeight : rowsHeight(roomHeight >= 0 ? roomRowsShown : visibleRowCount) + _headerHeight
     maxRowCountShow: roomColumn && roomShown > 0 ? Math.floor(roomShown) : roomHeight >= 0 ? Math.floor(roomRowsShown) : EaStyle.Sizes.tableMaxRowCountShow
     // Counted in the table's rows: its own rows' heights, where they are another (rowExtras).
-    visibleRowCount: roomColumn && roomShown > 0 ? rowsHeight(Math.min(roomShown, Math.max(count, 1))) / tableRowHeight : roomHeight >= 0 ? rowsHeight(roomRowsShown) / tableRowHeight : hasMoreRows ? maxRowCountShow : count
+    visibleRowCount: roomColumn && givenHeight > 0 ? (Math.min(givenHeight, fullHeight) - _headerHeight) / tableRowHeight : roomHeight >= 0 ? rowsHeight(roomRowsShown) / tableRowHeight : hasMoreRows ? maxRowCountShow : count
     // Shown only while its rows overflow the height it was given (a dialog may size a table past the row cap):
     // AsNeeded showed a bar for seconds after any move, rows that fit included (the owner, 2026-11-23).
     scrollBarPolicy: contentHeight > height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
@@ -348,6 +256,10 @@ EaComponents.ListView {
     // is left before the controls, or at the right end; nothing scrolls sideways (the owner, 2026-11-23). A table that
     // sets `columns` itself (the parameter table, which drops columns) keeps its own rule.
     property var columnKinds: []
+    // The longest text of a number column that shows every digit, by the column's index: the column is as wide as it, and
+    // wider than its kind's others.
+    property var columnSamples: ({})
+    onColumnSamplesChanged: fitKinds()
     // Where a text column's texts are, by column: the model role it shows, or {role, edited: true} for a column of
     // inputs (measured in bold with room for the caret), or {role, bold: true} for bold labels. When every text
     // column names one, the
@@ -363,6 +275,25 @@ EaComponents.ListView {
     // table (the owner, 2026-11-23; the layout check's limit).
     readonly property real contentGap: AppSizes.tableCellMargin * 2 + EaStyle.Sizes.tableColumnSpacing
     readonly property real columnSpacing: EaStyle.Sizes.tableColumnSpacing
+    // The columns a table gives up when they do not all fit, the first first, each step a list (ADR-0103 decision 2).
+    // Empty: every column stays.
+    property var dropOrder: []
+    // Which of `shown` a table drops: the next step of dropOrder while the rest, each `widthOf(column)` wide, pass
+    // `roomFor(dropped)`, the room those columns have.
+    function droppedFor(shown: var, widthOf: var, roomFor: var): var {
+        let dropped = [];
+        for (const step of dropOrder) {
+            const kept = shown.filter(column => !dropped.includes(column));
+            if (kept.reduce((total, column) => total + widthOf(column), 0) <= roomFor(dropped))
+                break;
+            dropped = dropped.concat(step.filter(column => !dropped.includes(column)));
+        }
+        return dropped;
+    }
+    // The titles of a table whose text columns drop. Each column keeps at least its whole title and five characters, which
+    // the titles alone give, so the columns shown are known before any row is measured (T6).
+    property var columnTitles: []
+    readonly property var columnMinimums: columnTitles.map(title => title === "" ? 0 : Math.max(5 * EaStyle.Sizes.fontPixelSize, Math.ceil(metrics.advanceWidth(title))))
     property var columns: kindModel ? columnKinds.map((kind, index) => typeof kind === "number" ? kind : kind === "index" ? numberColumnWidth : kind === "control" ? (pitchedButtons ? AppSizes.iconButtonPitch - columnSpacing : controlColumnWidth + (index < columnKinds.length - 1 ? AppSizes.tableCellMargin : 0)) : kind === "mark" ? AppSizes.tableControlWidth : -1) : []
     // A row ending in icon buttons alone: they stand the app bar's pitch apart (AppSizes.iconButtonPitch).
     property bool pitchedButtons: false
@@ -432,6 +363,7 @@ EaComponents.ListView {
         });
         const menu = copyMenuComponent.createObject(row, {
             value: cell ? cellText(cell) : "",
+            hidden: (cell?.number ?? cell?.shownValue) !== undefined && cell.shortened === true,
             whole: rowText(row)
         });
         menu.popup();
@@ -441,11 +373,13 @@ EaComponents.ListView {
         EaElements.Menu {
             id: copyMenu
             property string value: ""
+            // The cell shows its number shorter: the menu says it in full.
+            property bool hidden: false
             property string whole: ""
             onClosed: destroy()
             EaElements.MenuItem {
                 objectName: "table.copyValue"
-                text: qsTr("Copy value")
+                text: copyMenu.hidden ? qsTr("Copy value %1").arg(copyMenu.value) : qsTr("Copy value")
                 enabled: copyMenu.value !== ""
                 onTriggered: ApplicationInfo.copyText(copyMenu.value)
             }
@@ -564,7 +498,12 @@ EaComponents.ListView {
     function scheduleFitColumns() {
         ApplicationInfo.tableScheduleFitColumns();
     }
-    Component.onDestruction: ApplicationInfo.tableDestroyed()
+    Component.onDestruction: {
+        // Nothing to say to a group that goes with it.
+        if (roomGroup?.removed === false)
+            roomGroup.holdTable(table, false);
+        ApplicationInfo.tableDestroyed();
+    }
 
     // Styles the cells of `rows` (alignment and padding), the view's rows when null, and returns the widths their cells
     // need, at least `from` (a part of the model measured before). Only the whole model is measured (fitWholeModel); a
@@ -577,6 +516,12 @@ EaComponents.ListView {
     // measure of the rows.
     function combineWidths() {
         ApplicationInfo.tableCombineWidths();
+    }
+    // Columns that come or go, or a longer longest text, take their kinds' widths at once: measuring the rows again can
+    // take seconds, and until then every number column had an equal share, too narrow for a long position.
+    function fitKinds() {
+        if (kindModel && contentWidths.length > 0)
+            Qt.callLater(combineWidths);
     }
     // A change of the content fits the columns afresh to every row of the model (fitWholeModel), once the table shows.
     function refit() {
@@ -681,6 +626,7 @@ EaComponents.ListView {
     }
     onVisibleChanged: {
         ApplicationInfo.tableVisibleChanged();
+        roomColumn?.heightsChanged();
         // Rows made while it was hidden may have had another width's heights.
         Qt.callLater(readRowHeights);
     }
@@ -702,7 +648,11 @@ EaComponents.ListView {
     // A column that comes, goes or turns flexible measures the rows again, unless it holds only controls; a fixed
     // column's new width only works out the rule again.
     property string flexLayout: ""
-    onColumnsChanged: ApplicationInfo.tableColumnLayoutChanged()
+    onColumnsChanged: {
+        ApplicationInfo.tableColumnLayoutChanged();
+        if (fittedWidths.length !== columns.length)
+            fitKinds();
+    }
     // The spare width follows the columns: the last data column's cells take it as padding after their content.
     onColumnWidthsChanged: ApplicationInfo.tableColumnsChanged(true)
     onModelRevisionChanged: {
@@ -714,9 +664,7 @@ EaComponents.ListView {
         if (!measureRunning || count !== measuredCount || modelRevision !== measuredRevision)
             ApplicationInfo.tableColumnsChanged(false);
         Qt.callLater(repairRows);
-        // Nothing else asks: the table's own height, which would, waits for its room (T7).
         Qt.callLater(readRowHeights);
-        Qt.callLater(placeRoom);
     }
     // Fewer rows (a filter, a removal) leave the old scroll beyond the new end, which ListView then eases back, so the
     // rows slid in under a blank band (the owner, 2026-11-17). The view moves at once instead: to the top when every row
@@ -737,8 +685,9 @@ EaComponents.ListView {
         ApplicationInfo.tableApplyRuledWidths(true);
         refit();
         roomColumn = findRoomColumn();
+        roomGroup = findRoomGroup();
+        roomGroup?.holdTable(table, true);
         Qt.callLater(readRowHeights);
-        Qt.callLater(placeRoom);
     }
     onHeightChanged: {
         snapIntoBounds();

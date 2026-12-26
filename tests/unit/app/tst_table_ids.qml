@@ -4,6 +4,7 @@ import QtTest
 import "ExampleProjects.js" as Examples
 import edi.app
 import TableIdTests 1.0
+import ReportAcceptance 1.0
 
 Item {
     width: 1000
@@ -16,7 +17,7 @@ Item {
         when: windowShown
         function init() {
             failOnWarning(/.*/);
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
         }
         function cleanup() {
             Session.closeProject();
@@ -32,6 +33,12 @@ Item {
             verify(checks[0][1].includes("unbundled-precondition"), "Example precondition: the failure names the requested identity");
             compare(opened, false, "Example precondition: refusal cannot reach a native load or later behavioural assertion");
         }
+        function waitForSavedExperiment(destination, expectedRows, reason) {
+            tryVerify(() => {
+                const file = SettingsProof.fileObservation(destination, "experiments/d20.edi");
+                return file.exists && expectedRows.test(file.text);
+            }, 10000, reason);
+        }
         function test_background_identity_delete_and_roundtrip() {
             let points = Session.project.currentExperiment.background;
             verify(points.count >= 2);
@@ -46,8 +53,12 @@ Item {
             points.remove(1);
             compare(points.count, count - 1);
             compare(points.text(0, "id"), 'low "angle"');
-            verify(Session.saveAs(files.directory()), Session.lastError);
-            verify(Session.openProject(files.directory()), Session.lastError);
+            const destination = SettingsProof.childUrl(files.directory(), "background");
+            tryCompare(Session.project, "calculating", false, 10000, "The last edit is calculated before Save as");
+            verify(Session.saveAs(destination), Session.lastError);
+            waitForSavedExperiment(destination, /^'low "angle"'\s+\S+\s+\S+\s*$/m,
+                                   "Save as writes the edited quoted background ID before reopen");
+            verify(Session.openProject(destination), Session.lastError);
             points = Session.project.currentExperiment.background;
             compare(points.text(0, "id"), 'low "angle"');
             compare(points.count, count - 1);
@@ -67,8 +78,12 @@ Item {
             regions.remove(before + 1);
             compare(regions.count, before + 1);
             compare(regions.text(before, "id"), "left edge");
-            verify(Session.saveAs(files.directory()), Session.lastError);
-            verify(Session.openProject(files.directory()), Session.lastError);
+            const destination = SettingsProof.childUrl(files.directory(), "excluded-regions");
+            tryCompare(Session.project, "calculating", false, 10000, "The last edit is calculated before Save as");
+            verify(Session.saveAs(destination), Session.lastError);
+            waitForSavedExperiment(destination, /^(?:"left edge"|'left edge')\s+15(?:\.0*)?\s+12(?:\.0*)?\s*$/m,
+                                   "Save as writes the edited excluded-region ID and bounds before reopen");
+            verify(Session.openProject(destination), Session.lastError);
             regions = Session.project.currentExperiment.excludedRegions;
             compare(regions.text(before, "id"), "left edge");
             compare(regions.count, before + 1);

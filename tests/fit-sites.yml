@@ -3,6 +3,141 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/integration/py/test_reflection_limit_from_python.py
+    generated_projects: fitting_correctness/equal_reflections.py
+    why: The reflection limit set from Python chooses the reflections of a scale fit.
+    assertion_feed: The weighted mean of the four listed intensities above the limit.
+  - file: tests/integration/py/test_scan_folder_spelling.py
+    case: cosio-d20-scan-3f
+    why: A stopped scan goes on after its project is saved, moved or opened again.
+    assertion_feed: The names of the three patterns and the bytes of the rows written before.
+  - file: tests/integration/py/test_archive_output_beside_it.py
+    generated_projects: fit_quality/one_constant_bank.py
+    why: The command line fits an archive into a folder beside it.
+    assertion_feed: The mean of the four observations and the bytes of the archive.
+  - file: tests/integration/py/test_empty_option_values.py
+    generated_projects: fit_quality/one_constant_bank.py
+    why: The command line refuses a fit whose output is empty before it starts.
+    assertion_feed: The exit code, the message and the unchanged files.
+  - file: tests/integration/py/test_combined_descent_project.py
+    catalogue: true
+    executing_projects:
+      - pd-xray-cwl_pbso4-lab
+    why: A fit under the renamed descent repeats the fit the example held before the rename.
+    assertion_feed: The reduced chi-square of the example's expected.json.
+  - file: tests/integration/py/test_tied_patterns.py
+    generated_projects: tied_patterns.py
+    why: A joint fit with tied scales or backgrounds is a linear problem with a known solution.
+    assertion_feed: The least-squares solution numpy gives for the same equations.
+  - file: tests/integration/py/test_undo_after_reopen.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: Undo of a fit is asked for after the fitted copy was closed and opened again.
+    assertion_feed: The values of the shipped project before the fit.
+  - file: tests/integration/py/test_save_over_foreign_changes.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: A fit result is saved over files another program changed meanwhile.
+    assertion_feed: The bytes that the test wrote as the other program.
+  - file: tests/integration/py/test_fit_archive_foreign_change.py
+    case: lbco-hrpt-s2
+    why: The command line writes a fit into a one-file copy of the case that another program changed.
+    assertion_feed: The bytes that the test wrote as the other program.
+  - file: tests/integration/py/test_output_permissions.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: The command line writes a fit result beside a private project.
+    assertion_feed: The permissions the test gave the project folder.
+  - file: tests/system/py/test_fit_archive_twice.py
+    case: lbco-hrpt-s2
+    why: The command line fits a one-file copy of the case twice in a row.
+    assertion_feed: The exit codes and the changed bytes of the file.
+  - file: tests/integration/py/test_undo_tied_values.py
+    case: lbco-hrpt-s2
+    why: Undo of a second fit must give the tied values back the uncertainties they had before it.
+    assertion_feed: The uncertainty that the test gave the values before the fit.
+  - file: tests/integration/py/test_undo_constrained_uncertainty.py
+    case: constraint-covariance
+    why: Undo of a second fit must give a constrained value back the uncertainty of the first one, and a save must keep it.
+    assertion_feed: The closed form of the covariance of a linear least-squares fit.
+  - file: tests/integration/py/test_opened_constrained_uncertainty.py
+    case: constraint-covariance
+    why: Opening a project must keep the uncertainty a fit gave a constrained value, also when one of its sources was fixed afterwards.
+    assertion_feed: The closed form of the covariance of a linear least-squares fit.
+  - file: tests/integration/py/test_project_takes_no_foreign_results.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: A fitted structure and experiment are set into another project of the same example.
+    assertion_feed: The fitted value, and the absence of an uncertainty in the other project.
+  - file: tests/integration/py/test_background_type_switch.py
+    case: background-lab6
+    why: A disposable copy of the case fits after its background became another type.
+    assertion_feed: The mean of the measured minus the calculated intensity, a least-squares constant.
+  - file: tests/integration/py/test_missing_wyckoff_fit_publication.py
+    generated_projects: project_exports/mirror_fit.py
+    why: The generated powder pattern constrains the general orbit approaching a crystallographic mirror.
+    assertion_feed: The published letter and the fitted pattern survive calculation, Fit Undo and save/reopen.
+    audit: 2026-12-23, traced the fit to an independently positioned synthetic powder reference.
+  - file: tests/system/py/test_rank_result_identity.py
+    generated_projects: rank_deficiency/selected_points.py
+    why: A two-point polynomial fit isolates an earlier near-null direction from a determined terminal point.
+    assertion_feed: The closed-form column identities and terminal covariance are independent of the fit.
+  - file: tests/system/py/test_rank_selected_report.py
+    generated_projects: rank_deficiency/selected_points.py
+    why: A fixed cell input and a two-bank fit check the projections of saved point rows.
+    assertion_feed: Independently authored fixed values and analytic polynomial column dependence.
+  - file: tests/system/py/test_rank_fit_legend.py
+    generated_projects: rank_deficiency/lifecycles.py
+    why: A one-column zero-residual fit and two banks of equal columns tell a missing uncertainty from a lost direction.
+    assertion_feed: The exact measured constant determines its coefficient; each bank's equal columns leave one direction.
+  - file: tests/system/app/test_rank_selected_report_app.py
+    generated_projects: rank_deficiency/selected_points.py
+    why: The production app opens authored and fitted scan-point projections.
+    assertion_feed: The fixed input and deficient bank follow the independently specified point rows.
+  - file: tests/system/py/test_rank_catalogue_regression.py
+    generated_projects: rank_deficiency/catalogue.py
+    why: Every determined example is rerun from its complete pre-change input tree.
+    assertion_feed: The committed pre-change SDK values and uncertainties are labelled regression pins.
+  - file: tests/system/slow/rank_catalogue_regression.py
+    generated_projects: rank_deficiency/catalogue.py
+    why: The long fits use the complete pre-change input trees in the slow scientific cadence.
+    assertion_feed: The same committed pre-change SDK values and uncertainties serve as regression pins.
+  - file: tests/system/py/test_rank_report_detail_cells.py
+    generated_projects: rank_deficiency/detail_projects.py
+    why: A fixed zero phase scale or zero occupancy isolates every report field's absent derivative.
+    assertion_feed: No phase contribution implies the profile and structure sensitivity vanishes identically.
+  - file: tests/system/app/test_rank_deficiency_display.py
+    generated_projects: rank_deficiency/lifecycles.py
+    why: A real fit and save prepare a small magnetic project for the production Qt reopen.
+    assertion_feed: Zero phase scale makes the oblique moment's free component invisible to the data.
+  - file: tests/system/py/test_rank_uncertainty_lifecycle.py
+    generated_projects: rank_deficiency/lifecycles.py
+    why: The analytic rank and uncertainty lifecycle needs controlled observations across real fit paths.
+    assertion_feed: Identical linear columns, an exactly fitted constant, and the closed-form constant covariance.
+  - file: tests/system/py/test_rank_deficiency_result.py
+    generated_projects: rank_deficiency/project.py
+    why: A real fit provides the published CIF. The Python result assertions share each fit on the controlled null space.
+    assertion_feed: Analytic null vector (1,-1) and a declared near-singular linear design.
+  - file: tests/integration/py/test_parameter_table_notation.py
+    generated_projects: rank_deficiency/fit_participation.py
+    why: Real fits supply both the fitted zero s.u. and the fixed endpoint's Undo-only start.
+    assertion_feed: The constant tails of the authored line segment isolate their corresponding endpoints.
+  - file: tests/integration/py/test_rank_deficiency.py
+    generated_projects: rank_deficiency/project.py
+    assertion_feed: Analytic null vector (1,-1), a declared near-singular linear design, and closed-form full-rank covariance.
+    why: Rank loss requires a synthetic linear model with controlled null space and independent observations.
+  - file: tests/integration/py/test_weight_fractions.py
+    generated_projects: weight_fractions/unmeasured_phase_scan.py
+    why: Only a real scan leaves the scale of a phase undetermined beside a fitted one.
+    assertion_feed: Bragg's law puts every reflection of the second phase outside the measured points.
+  - file: tests/system/py/test_maud_joint_fit.py
+    generated_projects: legacy_powder_projects/maud/joint_fit.py
+    why: The two computed MAUD datasets contribute their source observation sets through normal fit dispatch after a native reopen.
+    assertion_feed: MAUD Sample.java active-dataset traversal and the two embedded observation counts.
   - file: tests/system/py/test_profile_schema_history.py
     generated_projects: profile_schema_history/generate.py
     why: Frozen saved projects compare migrated fits with the pre-rename engine.
@@ -21,9 +156,17 @@ sites:
   - file: tests/system/app/test_gsas_measured_refusal.py
     generated_projects: gsas_measured/refusal_projects.py
     why: A fit of a project that refers to a GSAS file in place must refuse before it reads the file.
+  - file: tests/system/app/test_online_load_refusal.py
+    generated_projects: joint_series/cases.py
+    why: The generated linked series exercises refusal of a joint fit with a bank extension that differs in case.
+    assertion_feed: The refusal names the mismatched file and the supported Copy data into the project route.
   - file: tests/system/py/test_cylinder_size_fit.py
     generated_projects: sample_broadening/cylinder_series/generate.py
     why: The cylinder series fits full independent size-distribution profiles generated on demand.
+  - file: tests/system/py/test_ceb6_fullprof_profiles.py
+    generated_projects: magnetic_k_set/ceb6_profile_projects.py
+    why: The two disposable projects fit the byte-exact inputs transcribed from the archived CeB6 profiles.
+    assertion_feed: The matching FullProf summary and moment uncertainties for each profile.
   # ADR-0080 gate 2: a declared example is itself a fitting case. Admit only this
   # exact gate file and a whole canonical example tree; never arbitrary scratch models.
   - file: tests/integration/py/test_instrument_resolution.py
@@ -31,16 +174,49 @@ sites:
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
     why: The CLI fits a disposable byte-identical copy of the measured Le Mans example.
     assertion_feed: The locked calibration and the published volume-weighted sample size.
+  - file: tests/integration/py/test_unmeasured_powder_import.py
+    generated_projects: unmeasured_visibility.py
+    why: A fit follows the TOF FullProf export, reimport and native save.
+    assertion_feed: The input uncertainties and observed counts determine the included weighted residual.
+  - file: tests/integration/py/test_unmeasured_visibility.py
+    generated_projects: unmeasured_visibility.py
+    why: The fit tests remove the authored singleton after loading fixed-scale powder projects.
+    assertion_feed: The input uncertainties determine the population and the weighted constant background.
+  - file: tests/system/py/test_unmeasured_powder_cli.py
+    catalogue: true
+    executing_projects: [pd-neut-cwl_yap-spodi_3k]
+    why: The CLI fits a disposable copy of the YAP example with its original SPODI padding.
+    assertion_feed: The FullProf archive and the retained example fit references.
+  - file: tests/system/py/test_ceo2_roughness_example.py
+    catalogue: true
+    executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
+    analysis_variants:
+      pd-xray-cwl_ceo2-round-robin_sample: surface_roughness/ceo2-fast-analysis.edi
+    why: The disposable measured Le Mans example compares the roughness fit with alternate starts and the same observations with roughness held.
+  - file: tests/system/py/test_project_transactions.py
+    generated_projects: surface_roughness/project.py
+    why: A fit of an independent signed specimen gives the recovery scope check its initial result.
+  - file: tests/system/app/test_surface_roughness_messages.py
+    generated_projects: surface_roughness/project.py
+    why: The desktop opens the fitted project and independently named scan datasets staged by the gate.
+  - file: tests/system/py/test_surface_roughness.py
+    generated_projects: surface_roughness/project.py
+    why: Exact independently generated specimens check overlapping peaks, dormant fit flags, and terminal and reopened warnings.
   - file: tests/system/py/test_case_regression_pins.py
     catalogue: true
+    scan_templates:
+      - pd-xray-cwl_latp-bm01_scan
   - file: tests/system/py/test_powder_calculation_cli.py
     catalogue: true
-    executing_projects: [pd-neut-cwl_lbco-hrpt_le-bail, pd-xray-cwl_pbso4-lab_pawley]
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt_le-bail
+      - pd-xray-cwl_pbso4-lab_pawley
+      - pd-xray-cwl_sucrose-11bm
     analysis_variants:
       pd-xray-cwl_pbso4-lab_pawley: powder_calculation/pawley-analysis.edi
-    why: The native CLI fits both published patterns, using the declared shorter analysis for Pawley.
-    assertion_feed: The persisted structure method and uniquely keyed intensities, with Pawley uncertainties.
-    audit: The Le Bail and Pawley examples run through the ordinary fit command.
+    why: The native CLI fits the retained powder witnesses and the canonical sucrose project.
+    assertion_feed: Saved intensities for the retained projects and FullProf cell and residual values for sucrose.
+    audit: Only the retained lead sulfate check uses a shorter analysis.
   - file: tests/system/py/test_cosio_heidi_case.py
     catalogue: true
     why: Unit 9 fits a disposable byte-identical canonical three-temperature example.
@@ -181,12 +357,17 @@ sites:
   - file: tests/system/py/test_beer_fullprof_agreement.py
     case: beer-ferrite-austenite
   - file: tests/system/py/test_yap_agreement.py
-    case: yap-spodi-3k
+    catalogue: true
+    executing_projects: [pd-neut-cwl_yap-spodi_3k]
+    why: The YAP agreement fit uses a private copy of the delivered model with its original padding.
+    assertion_feed: The pinned corpus authenticates the projected recipe, and the archived FullProf refinements supply residual and parameter references.
 
-  # Active-participant variants of the two-phase scale vehicle; only admission is
-  # asserted, using the independent Bragg dilation truth table, never fitted values.
   - file: tests/system/py/test_fit_participants.py
     case: multiphase-scales
+    catalogue: true
+    executing_projects: [pd-neut-xray-cwl_pbso4-d1a-lab]
+    why: Participant checks use the two-phase scale vehicle and a byte-exact joint beam example.
+    assertion_feed: The Bragg dilation truth table and the joint PbSO4 FullProf residual.
 
   - file: tests/integration/py/test_constraint_fit.py
     case: constraint-covariance
@@ -465,8 +646,29 @@ sites:
     # audit: 2026-11-26; expected values are the generator inputs, fixed before a parametric solve.
   - file: tests/system/py/test_assistant_fit_sequence.py
     tutorial_stages: true
+    catalogue: true
+    executing_projects:
+      - pd-xray-cwl_pbso4-lab
     why: The published fit cases retain their measured data when a named model variant is staged.
     assertion_feed: The FullProf archives supply the independent population, values and residuals.
+  - file: tests/system/py/test_assistant_fit_fullprof.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_cosio-d20
+      - pd-neut-cwl_lab6-11b-echidna_tch-fcj
+      - pd-neut-cwl_lmo-echidna
+    why: The standard fit starts from the complete, unchanged example project.
+    assertion_feed: FullProf parameter counts, parameter code maps and CoSiO D20 displacements.
+  - file: tests/system/slow/assistant_fit_fullprof.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_yalo3-al2o3-spodi
+      - pd-neut-cwl_yap-spodi_3k
+      - pd-neut-tof_cecoal-polaris
+      - pd-neut-tof_cecoal-polaris_chebyshev
+      - pd-neut-tof_ho2bacuo5-wish
+    why: The longer standard fits start from the complete, unchanged example projects.
+    assertion_feed: FullProf parameter counts and parameter code maps.
   - file: tests/system/py/test_assistant_sequence_magnetic.py
     tutorial_stages: true
     why: The CoSiO 2 K project and its j0 variant keep the same unmodified measured data.
@@ -477,6 +679,8 @@ sites:
     assertion_feed: FullProf's independent mixed PbSO4 parameter table and replayed profiles.
   - file: tests/system/py/test_assistant_sequence_pbso4_lab.py
     catalogue: true
+    executing_projects:
+      - pd-xray-cwl_pbso4-lab
     why: The parameter and objective checks share one fit of the unchanged PbSO4 lab project.
     assertion_feed: The published FullProf parameter mapping and profile residuals.
   - file: tests/system/py/test_assistant_sequence_transactions.py
@@ -487,6 +691,63 @@ sites:
     case: constraint-covariance
     why: The published polynomial observations supply two banks with unequal point counts.
     assertion_feed: Analytic tied-background residuals and point-normalized weights by ratio.
+  - file: tests/system/py/test_fit_sequence_owner_rules.py
+    generated_projects: assistant_sequence/sequence_rule_projects.py
+    why: The standalone SDK creates the low-angle LaB6 aperture and full CeB6 powder witnesses.
+    assertion_feed: The known aperture inputs and the archived CeB6 magnetic-cell multiplier.
+  - file: tests/system/py/test_fit_sequence_determined_parameters.py
+    generated_projects: assistant_sequence/determined_terms.py
+    why: Authored width, rate and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
+    assertion_feed: Neutral width and moment values, authored rates, exact polynomial residuals and covariance geometry.
+  - file: tests/system/py/test_fit_sequence_after_a_fit.py
+    generated_projects: assistant_sequence/determined_terms.py
+    why: Authored width and rate values, sampled by standalone crysta, are fitted once and then once more in stages.
+    assertion_feed: The authored values, the zero of a term never fitted, and the agreement factor of the first fit.
+  - file: tests/system/py/test_fit_sequence_end_above_start.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_cosio-d20_2k
+    generated_projects: assistant_sequence/determined_terms.py
+    why: The Co2SiO4 example and an authored width, sampled by standalone crysta, are fitted once and then in stages.
+    assertion_feed: The weighted sum of squares of the first fit and the zero of the terms the data do not determine.
+  - file: tests/system/py/test_fit_sequence_stage_rwp.py
+    generated_projects: assistant_sequence/finish_rule_projects.py
+    why: A generated single-bank background has one adopted fit stage whose agreement factor can be recomputed.
+    assertion_feed: The inverse-variance weighted measured and calculated intensities of the saved fitted model.
+  - file: tests/system/py/test_fit_sequence_limit_correlation.py
+    generated_projects: assistant_sequence/correlated_pairs.py
+    why: Standalone crysta calculates LaB6 patterns whose fit correlates chosen parameters, with and without a held limit.
+    assertion_feed: The correlations of the authored geometry and the Gaussian width at the limit.
+  - file: tests/system/py/test_fit_sequence_iteration_budget.py
+    generated_projects: assistant_sequence/finish_rule_projects.py
+    why: Byte-checked solver budget variants of known synthetic and published powder starts.
+    assertion_feed: Native fit iteration events, the reported accepted checkpoint and independently constructed zero-variance or unidentifiable directions.
+  - file: tests/system/slow/test_fit_sequence_one_fit.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-tof_ncaf-wish
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-cwl_cosio-d20
+      - pd-neut-tof_diamond-dream_basic
+      - pd-xray-cwl_ceo2-round-robin
+      - pd-neut-tof_ferrite-austenite-beer_joint
+      - pd-neut-xray-cwl_pbso4-d1a-lab
+    generated_projects: assistant_sequence/sequence_rule_projects.py
+    why: Auto fit of whole example copies, compared with one fit of the same parameters, with an earlier end or with the plain fit before it.
+    assertion_feed: The weighted sums of squares and the stage statuses of the two ways to fit one project, and the chi-square reached before fits followed the limits.
+  - file: tests/system/slow/test_fit_sequence_tensor_and_moments.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_y2o3-spodi
+      - pd-neut-cwl_cosio-d20_2k
+      - pd-neut-cwl_lmo-echidna
+      - pd-neut-cwl_lamn-3t2
+      - pd-neut-cwl_lab6-11b-echidna_tch-fcj
+      - pd-neut-tof_cecoal-polaris
+      - pd-neut-tof_ncaf-wish-5bank_start-5
+      - sc-neut-tof_taurine-senju
+    why: Staged fits of whole example copies hold tensor terms and report the moments the magnetic modes set.
+    assertion_feed: Plain fits of the same models and the parameter counts of the published examples.
   - file: tests/system/py/test_assistant_sequence_recordings.py
     catalogue: true
     executing_projects:
@@ -540,3 +801,11 @@ sites:
     case: lbco-hrpt-s2
     why: A second copy of the measured bank and authored baseline displacements isolate the joint residual checks.
     assertion_feed: Summed chi-square and per-bank residuals from ordinary fits of the same competing measurements.
+  - file: tests/system/py/test_saved_fit_keeps_chi_square.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt_start-2
+      - pd-neut-cwl_lbco-hrpt_start-4
+      - pd-neut-cwl_nio-d20_synthetic
+    why: Each example is fitted, saved and opened again, so its saved values describe the pattern.
+    assertion_feed: The reduced chi-square of the fit itself, from the same measured data.

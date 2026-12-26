@@ -22,6 +22,8 @@ TEXT_ELEMENT = re.compile(r'(Text|Label|TextField|TextArea|TextInput|TextEdit)$'
 
 
 def strip_comment(line):
+    if '//' not in line:
+        return line
     out, quote = [], None
     i = 0
     while i < len(line):
@@ -48,19 +50,23 @@ def text_colour_literals(path):
     """Lines of one QML file where a text colour is a literal: (line number, line)."""
     found = []
     stack = []
+    braces = re.compile(r'[{}]')
     for number, raw in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        if '#' not in raw and 'Qt.' not in raw and '{' not in raw and '}' not in raw:
+            continue
         line = strip_comment(raw)
-        prop = TEXT_COLOUR_PROPERTY.search(line) or TEXT_GREY_DECLARATION.search(line)
-        if prop and LITERAL.search(prop.group(2)):
-            found.append((number, raw.strip()))
-        else:
-            colour = COLOUR_PROPERTY.search(line)
-            inner = ELEMENT.findall(line)
-            owner = inner[-1] if inner else (stack[-1] if stack else '')
-            is_text = TEXT_ELEMENT.search(owner.split('.')[-1])
-            if colour and LITERAL.search(colour.group(1)) and is_text:
+        if ('#' in line or 'Qt.' in line) and LITERAL.search(line):
+            prop = TEXT_COLOUR_PROPERTY.search(line) or TEXT_GREY_DECLARATION.search(line)
+            if prop and LITERAL.search(prop.group(2)):
                 found.append((number, raw.strip()))
-        for match in re.finditer(r'[{}]', line):
+            else:
+                colour = COLOUR_PROPERTY.search(line)
+                if colour and LITERAL.search(colour.group(1)):
+                    inner = ELEMENT.findall(line)
+                    owner = inner[-1] if inner else (stack[-1] if stack else '')
+                    if TEXT_ELEMENT.search(owner.split('.')[-1]):
+                        found.append((number, raw.strip()))
+        for match in braces.finditer(line):
             if match.group() == '{':
                 # An element opens with its type name; any other brace (a script block, an
                 # object literal) stays inside the element around it.

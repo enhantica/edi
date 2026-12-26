@@ -23,6 +23,7 @@
 
 #include "background.hpp"
 #include "edi/categories.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/scan.hpp"
@@ -343,12 +344,15 @@ std::optional<EvolutionViewModel::Point> EvolutionViewModel::templatePoint() con
         return std::nullopt;
     }
     const edi::Project& model = template_ != nullptr ? *template_ : *project_;
-    const edi::FitResultRecord& result = model.fit_result;
-    if (!result.held() || !result.success) {
+    const std::string file = edi::single_fit_dataset(model);
+    const auto place = session_->places().find(file);
+    if (place == session_->places().end()) {
         return std::nullopt;
     }
-    const auto place = session_->places().find(model.sequential_fit.template_file);
-    if (place == session_->places().end()) {
+    // Only a single fit gives its dataset a fitted value here: the scan has no result (scanRows). The model's values
+    // are that fit's only while it holds the fitted data: after a fit of another dataset a save rounds them.
+    const edi::FitReading fit = edi::start_dataset_fit(model, file);
+    if (fit.of != edi::FitReading::Of::own_values || fit.status != edi::FitStatus::DONE) {
         return std::nullopt;
     }
     const int dataset = static_cast<int>(place->second);
@@ -359,8 +363,7 @@ std::optional<EvolutionViewModel::Point> EvolutionViewModel::templatePoint() con
             continue;
         }
         const double y = parameter.parameter->value;
-        const std::optional<double> su = parameter.parameter->uncertainty;
-        const double error = su.value_or(0.0);
+        const double error = parameter.parameter->uncertainty.get().value_or(0.0);
         if (!x || !drawable(*x, y, error)) {
             return std::nullopt;
         }

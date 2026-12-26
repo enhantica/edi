@@ -5,9 +5,16 @@ experiment, load its measured pattern from a plain text file, and fit.
 
 ## A structure
 
-On the Structure page, **Create structure** adds a structure named `structure1` (then `structure2`,
+On the Structure page, **Create structure** opens a small window with the **Structure** and **Calculation**
+choices; **Create** adds a structure named `structure1` (then `structure2`,
 and so on) with one oxygen atom at the origin in space group P b n m, a = 10, b = 6 and c = 5 Å. Edit
-its space group, cell and atom sites into the structure you need. It is linked to no experiment yet.
+its space group, cell and atom sites into the structure you need. The type of an atom is picked in a
+periodic table, which lists the isotopes with their abundances, scattering lengths and cross sections.
+The structure is linked to no experiment yet.
+
+The toolbar of the structure view shows and hides parts of the picture with one button each: **Labels**,
+**Bonds**, **Polyhedra**, **Cell** (the outline of the unit cell), the magnetic moments and **Axes**. The unit
+cell was a tick box in the sidebar before version 26.21.
 
 Removing a structure also removes every experiment's link to it, in one step that **Undo** puts back,
 and the status bar's Messages names the experiments that lost the link.
@@ -18,17 +25,38 @@ On the Experiment page, **Create experiment** adds an experiment named `experime
 `experiment2`, and so on), linked to every structure of the project. Until it has data it is a
 simulation: choose its type, and the start, end and step of the range its pattern is calculated over.
 
+The dialog also asks for the wavelength, or for the d-to-TOF conversion of a time-of-flight experiment.
+An instrument file fills these values, and you can change them. A value that cannot be used is explained under
+the fields, and **Create** waits until it is corrected.
+
+The dialog can also load an instrument file and measured data. It stays open while they load and shows each
+file's path. **Create** adds the experiment with its files, and one **Undo** takes them back together. **Cancel**
+leaves the project as it was.
+
 ## Its data
 
 **Load ▾** in the experiment's Datasets cell reads a plain text file with two or three columns,
-`x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
-experiment and time of flight in µs for a time-of-flight one. The file dialog shows `.xye`, `.xy`,
-`.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files.
-It also shows GSAS data files (`.gss`, `.gsa`, `.gda` and others), which are always copied into the project. A
-file of several detector banks gives one dataset per bank.
-In the web app the browser's file chooser opens; it lists the text formats only, and reads a chosen file
-whole, up to 50 MB. To use a NeXus pattern in the web app, load it from the data collection
-(**From online database…**) or a web address (**From web address…**), or open a project that already holds it.
+`x y` or `x y σ`, separated by spaces, tabs or commas. Numbers with a decimal comma (`10,02`) are
+read too, with spaces, tabs or semicolons between the columns; a file whose commas could mean either
+is refused. x is 2θ in degrees for a constant-wavelength
+experiment and time of flight in µs for a time-of-flight one. The menu has a line for
+each place the data can be: **From files on this computer…**, **From a folder on this computer…**,
+**From EasyDiffraction database…** and **From web address…**. Files of a folder that edi cannot read are left out:
+**Load N datasets as** says how many, and **Messages** names them. The file dialog's list of types names the kinds of file
+edi reads: text columns, GSAS / GSAS-II, instrument raw, Bruker, PANalytical, Rigaku and NeXus / HDF5. GSAS data
+files are always copied into the project, and one of several detector banks gives one dataset per bank.
+Bruker data files (`.raw` versions 1 to 4, and `.brml`) are always copied too. A file of several ranges gives one dataset
+per range, and the tube's Kα1 and Kα2 fill the experiment's wavelengths. A `.raw` file is read by what it holds, so one
+written by another program is refused, and a file of processed values, which are not counts, is refused too.
+edi also reads, and copies in the same way, the files of other diffractometers: PANalytical `.xrdml`, Rigaku `.ras`
+and `.rasx`, STOE `.raw` (version 1.06, one range) and ILL `.dat` files in FullProf's D1B/D20, D1A/D2B and two-axis
+layouts. Each scan gives one dataset. STOE and ILL files give no wavelength, so enter it in the experiment. A Rigaku
+file gives the lines its wave type names, Kα1 and Kα2 or Kα1 alone. Counts that are not whole numbers, as some Rigaku
+detectors write, get √y as their uncertainty. A Rigaku map of many scans at different ω is refused, as it is not a
+powder pattern.
+In the web app the browser's file chooser opens and reads a chosen file whole, up to 50 MB. Load a larger NeXus
+file there from the data collection (**From EasyDiffraction database…**) or a web address (**From web address…**), or open a
+project that already holds it.
 
 From a NeXus file edi reads the pattern its `NXentry` names: the entry's default `NXdata` (or its
 only one), that group's `signal` dataset, the x axis its `axes` attribute names, and the errors in
@@ -41,14 +69,14 @@ be linked, and a series of such patterns cannot be loaded, because a later fit o
 would move the data when the project is opened again. Bin edges are read as their midpoints. The file's
 wavelength presets the experiment's, and for a time-of-flight pattern in `data_bank<k>` the bank
 `instrument/bank<k>` presets the d-to-TOF calibration (`difc`, `difa`, `tzero`) and the bank's 2θ
-(`polar_angle`); each value must carry its unit, and every preset value stays editable. The desktop
-app reads NeXus files from your computer and the web app from the collection or a web address; Python
+(`polar_angle`); each value must carry its unit, and every preset value stays editable. The app
+reads NeXus files from your computer, the collection or a web address; Python
 reads them too, and both command lines fit projects that use them. The example
 [La₀.₅Ba₀.₅CoO₃ on HRPT, pattern read from a NeXus file](../cli/pd-neut-cwl_lbco-hrpt_nexus/README.md) links such a file
 and fits it as the pattern held in the project.
 
 A NeXus file whose signal has two dimensions holds a series, one pattern per row. When you choose one
-with **Load → From file…**, edi asks whether to load all its patterns for a sequential fit or the
+with **Load ▾ → From files on this computer…**, edi asks whether to load all its patterns for a sequential fit or the
 first pattern only. All patterns turn the experiment into a scan with one point per row. This needs a
 project holding only that experiment; with several experiments only the first pattern can be loaded.
 **Copy data into the project** copies the file, under `scans/<name>/` once the project is saved;
@@ -84,11 +112,21 @@ calibration. In Python,
 The reader:
 
 - skips every line that is not two or three numbers, such as headers and comments;
-- takes σ = √max(y, 1) when the file has no σ column, and replaces a σ below 0.0001 with 1;
+- takes σ = √y when the file has no σ column, and for a row whose σ is negative;
+- takes σ = √y for the whole column when σ is the same in every row, or zero or practically zero in every row: nobody
+  measured it;
+- leaves a point out of the fit when its σ is zero, or practically zero beside those of the other points: it was not
+  measured. Among bins with few counts, use wider bins instead. Messages says what was done, and *Not measured* beside
+  the number of points counts them, with the empty bins (no counts, no σ);
+- leaves a point out of the fit when its intensity is exactly 65535 or 4294967295, whatever its σ: detectors write
+  these numbers at masked and saturated points. Messages gives their number;
 - skips rows with an intensity of zero or less;
 - sorts the rows by x and keeps the first of two rows with the same x.
 
 A NeXus pattern's rows go through the same rules.
+
+The reflections of a single crystal keep the uncertainties their file gives. Messages says when these are the same for
+every reflection, or practically zero for some or all of them.
 
 One message in the status bar's Messages says how many points were loaded and what was skipped or
 changed. The data replaces the simulation's range, whose fields then show the data's start, end
@@ -99,10 +137,11 @@ background once from the data and bring the scale to the data's level. Uncheck a
 what the experiment had. An experiment still called `experimentN` takes the file's name;
 a name you gave it stays.
 
-The File cell then shows the file's name; clicking it loads another file in place of the data.
-**Undo** takes a load back, to the simulation or to the data before. With **Copy data into the
+The Datasets cell then shows the number of datasets (×1); clicking it loads another file in place of the data.
+**Undo** takes a first load back, to the simulation. Data that another file replaces cannot be brought
+back, so the app asks before it replaces them. With **Copy data into the
 project** ticked in the loading popup, saving stores the data in the experiment's `.edi` file, so the
-project no longer needs the file you loaded; the File column still shows that file's name. With it
+project no longer needs the file you loaded. With it
 unticked, the desktop app links the file instead: the project keeps the file's location and reads it
 there ([Copy or link online data](copy-or-link-online-data.md#link-a-local-file)).
 

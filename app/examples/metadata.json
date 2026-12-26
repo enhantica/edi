@@ -40,6 +40,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -93,6 +96,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -146,6 +152,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -158,59 +167,6 @@
         "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/analysis/analysis.edi",
         "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/experiments/hrpt.edi",
         "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"
-      ]
-    },
-    "pd-neut-cwl_lbco-hrpt_le-bail": {
-      "samples": [
-        "La₀.₅Ba₀.₅CoO₃ [Pm-3m]"
-      ],
-      "origin": "HRPT @ PSI",
-      "detail": "Cubic perovskite · Le Bail fit · Atoms kept for Rietveld",
-      "values": {
-        "sampleForm": [
-          "powder"
-        ],
-        "beamMode": [
-          "constant wavelength"
-        ],
-        "probe": [
-          "neutron"
-        ],
-        "scatteringType": [
-          "bragg"
-        ],
-        "purpose": [
-          "refinement"
-        ],
-        "fittingMode": [
-          "single"
-        ],
-        "facilities": [
-          "PSI"
-        ],
-        "instruments": [
-          "HRPT"
-        ],
-        "dimensionality": [
-          "1d"
-        ],
-        "polarisation": [
-          "unpolarised"
-        ],
-        "structure": [
-          "crystal"
-        ]
-      },
-      "searchAliases": [
-        "pd-neut-cwl_lbco-hrpt_le-bail",
-        "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
-        "Cubic perovskite · Le Bail fit · Atoms kept for Rietveld"
-      ],
-      "sources": [
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/project.edi",
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/analysis/analysis.edi",
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/experiments/hrpt.edi",
-        "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/structures/lbco.edi"
       ]
     },
     "pd-neut-cwl_hs-hrpt": {
@@ -252,6 +208,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -305,6 +264,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -359,6 +321,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -413,6 +378,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -467,6 +435,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -522,6 +493,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -575,6 +549,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -628,6 +605,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -681,6 +661,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -735,6 +718,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -789,6 +775,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -842,6 +831,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -895,6 +887,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -949,6 +944,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1003,6 +1001,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1058,6 +1059,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1113,6 +1117,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1128,12 +1135,12 @@
         "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/structures/ferrite.edi"
       ]
     },
-    "pd-xray-cwl_pbso4-lab": {
+    "pd-xray-cwl_sucrose-11bm": {
       "samples": [
-        "PbSO₄ [Pnma]"
+        "Sucrose [P2₁]"
       ],
-      "origin": "Laboratory X-ray",
-      "detail": "Lead sulfate · Lab X-ray powder data · Peak asymmetry fit",
+      "origin": "11-BM @ APS",
+      "detail": "Synchrotron X-rays · Pawley fit · Cell and space group, no atoms",
       "values": {
         "sampleForm": [
           "powder"
@@ -1154,10 +1161,10 @@
           "single"
         ],
         "facilities": [
-          ""
+          "APS"
         ],
         "instruments": [
-          ""
+          "11-BM"
         ],
         "dimensionality": [
           "1d"
@@ -1167,79 +1174,29 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "pawley"
         ]
       },
       "searchAliases": [
-        "pd-xray-cwl_pbso4-lab",
-        "PbSO₄ [Pnma] · Laboratory X-ray",
-        "Lead sulfate · Lab X-ray powder data · Peak asymmetry fit"
+        "pd-xray-cwl_sucrose-11bm",
+        "Sucrose [P2₁] · 11-BM @ APS",
+        "Synchrotron X-rays · Pawley fit · Cell and space group, no atoms"
       ],
       "sources": [
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/project.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/analysis/analysis.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/experiments/lab.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab/project/structures/pbso4.edi"
-      ]
-    },
-    "pd-xray-cwl_pbso4-lab_pawley": {
-      "samples": [
-        "PbSO₄ [Pnma]"
-      ],
-      "origin": "Laboratory X-ray",
-      "detail": "Rietveld round-robin data · Pawley fit · Cell and space group, no atoms",
-      "values": {
-        "sampleForm": [
-          "powder"
-        ],
-        "beamMode": [
-          "constant wavelength"
-        ],
-        "probe": [
-          "xray"
-        ],
-        "scatteringType": [
-          "bragg"
-        ],
-        "purpose": [
-          "refinement"
-        ],
-        "fittingMode": [
-          "single"
-        ],
-        "facilities": [
-          ""
-        ],
-        "instruments": [
-          ""
-        ],
-        "dimensionality": [
-          "1d"
-        ],
-        "polarisation": [
-          "__not_applicable__"
-        ],
-        "structure": [
-          "crystal"
-        ]
-      },
-      "searchAliases": [
-        "pd-xray-cwl_pbso4-lab_pawley",
-        "PbSO₄ [Pnma] · Laboratory X-ray",
-        "Rietveld round-robin data · Pawley fit · Cell and space group, no atoms"
-      ],
-      "sources": [
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/project.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/analysis/analysis.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/experiments/lab.edi",
-        "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/structures/pbso4.edi"
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/project.edi",
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/analysis/analysis.edi",
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/experiments/bm11.edi",
+        "docs/user/cli/pd-xray-cwl_sucrose-11bm/project/structures/sucrose.edi"
       ]
     },
     "pd-xray-cwl_ceo2-round-robin": {
       "samples": [
         "CeO₂ [Fm-3m]"
       ],
-      "origin": "Laboratory X-ray",
-      "detail": "Size-strain round robin · the standard",
+      "origin": "Standard and sample, laboratory X-ray",
+      "detail": "Instrument from a standard · Size and surface roughness of a sample",
       "values": {
         "sampleForm": [
           "powder"
@@ -1257,7 +1214,7 @@
           "refinement"
         ],
         "fittingMode": [
-          "single"
+          "independent"
         ],
         "facilities": [
           ""
@@ -1273,71 +1230,24 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld",
+          "le bail"
         ]
       },
       "searchAliases": [
         "pd-xray-cwl_ceo2-round-robin",
-        "CeO₂ [Fm-3m] · Laboratory X-ray",
-        "Size-strain round robin · the standard"
+        "CeO₂ [Fm-3m] · Standard and sample, laboratory X-ray",
+        "Instrument from a standard · Size and surface roughness of a sample"
       ],
       "sources": [
         "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/project.edi",
         "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/analysis/analysis.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/sample.edi",
         "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/experiments/standard.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/annealed.edi"
-      ]
-    },
-    "pd-xray-cwl_ceo2-round-robin_sample": {
-      "samples": [
-        "CeO₂ [Fm-3m]"
-      ],
-      "origin": "Laboratory X-ray",
-      "detail": "Size-strain round robin · the sample",
-      "values": {
-        "sampleForm": [
-          "powder"
-        ],
-        "beamMode": [
-          "constant wavelength"
-        ],
-        "probe": [
-          "xray"
-        ],
-        "scatteringType": [
-          "bragg"
-        ],
-        "purpose": [
-          "refinement"
-        ],
-        "fittingMode": [
-          "single"
-        ],
-        "facilities": [
-          ""
-        ],
-        "instruments": [
-          ""
-        ],
-        "dimensionality": [
-          "1d"
-        ],
-        "polarisation": [
-          "__not_applicable__"
-        ],
-        "structure": [
-          "crystal"
-        ]
-      },
-      "searchAliases": [
-        "pd-xray-cwl_ceo2-round-robin_sample",
-        "CeO₂ [Fm-3m] · Laboratory X-ray",
-        "Size-strain round robin · the sample"
-      ],
-      "sources": [
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/project.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/analysis/analysis.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/experiments/sample.edi",
-        "docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project/structures/broadened.edi"
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/annealed.edi",
+        "docs/user/cli/pd-xray-cwl_ceo2-round-robin/project/structures/broadened.edi"
       ]
     },
     "pd-xray-cwl_lam7o3-p021": {
@@ -1379,6 +1289,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1436,6 +1349,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1491,6 +1407,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1545,6 +1464,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1600,6 +1522,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1655,6 +1580,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1708,6 +1636,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1761,6 +1692,9 @@
         ],
         "structure": [
           "crystal"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [
@@ -1815,6 +1749,9 @@
         "structure": [
           "crystal",
           "magnetic"
+        ],
+        "calculation": [
+          "rietveld"
         ]
       },
       "searchAliases": [

@@ -137,9 +137,13 @@ QtObject {
         }
         return 1;
     }
-    // The badge glyph after a shared or constrained value (ValueBadge), at its widest weight: the Value column holds it
-    // besides the value, never the Start column (the owner, 2026-12-08).
-    readonly property real valueBadgeSpace: Math.ceil(autoBold.advanceWidth("\uE000"))
+    // The mark after a shared or constrained value (ValueMark): one glyph of the icon face at the small icon size. The
+    // Value column holds it besides the value, never the Start column (the owner, 2026-12-08).
+    readonly property real valueBadgeSpace: Math.ceil(markMetrics.advanceWidth(EaStyle.Fonts.icon("ed:value-shared").text))
+    readonly property FontMetrics markMetrics: FontMetrics {
+        font.family: EaStyle.Fonts.icon("ed:value-shared").family
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+    }
     readonly property real autoValueColumn: Math.ceil(autoBold.advanceWidth("-0.00000")) + 2 * tableCellMargin
     readonly property real autoUncertaintyColumn: Math.ceil(autoPlain.advanceWidth("0.00000")) + 2 * tableCellMargin
     readonly property real autoChangeColumn: Math.ceil(autoPlain.advanceWidth("\u2212100.0%")) + 2 * tableCellMargin
@@ -166,10 +170,8 @@ QtObject {
     readonly property real sideBarBaseWidth: Math.ceil(autoIndexColumn + nameBudget + autoValueColumn + valueBadgeSpace + autoUncertaintyColumn + autoUnitColumn + autoFreeColumn + 5 * EaStyle.Sizes.tableColumnSpacing + autoChrome)
     // The narrower widths the sidebar's width button names (SideBarWidthButton), each the full width less the columns
     // it leaves out of the Parameters table (noteSideBarSteps): {bounds, values, compact}.
-    // When a sidebar group last began to fold or unfold, and how long that takes (the base's 500 ms and a margin):
-    // tables keep their room until it ends (DataTable.placeRoom).
-    property double sideBarFoldedAt: 0
-    readonly property int sideBarFoldMs: 550
+    // How long a sidebar group folds or unfolds and its chevron turns (SideBarColumn), the base's 500 ms.
+    readonly property int sideBarFoldMs: 500
     property var sideBarSteps: ({})
     function noteSideBarSteps(steps: var) {
         const full = steps => steps.steps !== undefined && steps.steps.length > 0 ? steps.steps[0] : 0;
@@ -284,8 +286,26 @@ QtObject {
     readonly property real listItemPadding: 16
     // Between the input boxes of one group, as between a chart toolbar's buttons (the owner's note 23).
     readonly property real inputSpacing: toolbarSpacing
-    // The messages dialog's fixed width (edi ADR-0017 §14): about the Preferences dialog's.
+    // The messages dialog's fixed width (edi ADR-0017 §14): about the Preferences dialog's. Other dialogs wrap their
+    // text at it, and are narrower when their text is shorter.
     readonly property real messagesDialogContentWidth: unit * 38
+    // A dialog's content width: its widest item at its natural width, at most messagesDialogContentWidth, where long
+    // text wraps; no room beyond the content (the owner, 2026-12-21). An item counts from its x, so a note under a
+    // check box keeps its indent; a number is a width already worked out. A hidden or transparent item does not count.
+    function fittedWidth(items: var): real {
+        return fittedWidthUpTo(items, messagesDialogContentWidth);
+    }
+    // The same for a window of tables or cards, which gives its own cap, where it wraps or scrolls instead.
+    function fittedWidthUpTo(items: var, cap: real): real {
+        let widest = 0;
+        for (const item of items) {
+            if (typeof item === "number")
+                widest = Math.max(widest, item);
+            else if (item && item.visible && item.opacity > 0)
+                widest = Math.max(widest, item.x + item.implicitWidth);
+        }
+        return Math.min(cap, Math.ceil(widest));
+    }
     // The padding of a dialog's choice rows that read as one group (Save project as: Folder, Zip archive), closer
     // together than the usual rows (owner, 2026-10-25).
     readonly property real choiceRowPadding: Math.round(unit * 0.35)

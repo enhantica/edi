@@ -1,8 +1,9 @@
 # 0089. Series views: Evolution by Shared and Per experiment, Map and Stacked by rows
 
-- **Status:** Proposed
+- **Status:** Accepted, except "Compare with" (point 2) and the map of more than 10 experiments (point 3), which the
+  owner withdrew ([ADR-0116](0116-shared-parameters-and-the-parametric-mode.md), Consequences)
 - **Date:** 2026-11-15
-- **Implementation:** ⬜ Not implemented
+- **Implementation:** ✅ Implemented, without the two withdrawn parts
 - **Priority:** High
 - **Forward constraint (binding on new features):** a series view draws from the two results files and from
   per-pattern summaries built for the rows on screen; it never reads every pattern, never keeps a pattern per point,
@@ -49,7 +50,11 @@ table to draw curves per dataset from. Displayed-resolution reductions are edi's
    highest intensity per pixel column over the shown range on the shared axis, the merged row the per-column extreme
    over its experiments. A worker builds them as rows come on screen, reading each pattern once for it, and keeps them
    in a cache of at most 64 MiB, dropped when the views are hidden. Nothing is stored in the project. A pattern read
-   for a summary is released once summarised.
+   for a summary is released once summarised. The limit counts the excluded ranges of each row beside its points. Above
+   it, the rows no view shows go first and are read again when shown. If the rows shown exceed it alone, each keeps its
+   widest excluded ranges for the shading and every break of its line. The others come back once the rows shown leave
+   room for them. The limit holds after every change of what a row keeps: a read, another axis, a new calculation or
+   background.
 6. **Derived values in the tables.** The Linked structures table keeps its weight fraction column; the moments table
    gains read-only |M|, θ and φ columns with their s.u. under the red s.u. rule (ADR-0085). Every derived value and
    s.u. the app shows (tables, Evolution, report) is crysta's one result for it, taken through the constraints from the

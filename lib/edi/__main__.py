@@ -75,6 +75,7 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
     )
     collection.add_argument(
         '--source',
+        type=_given,
         metavar='URL_OR_FOLDER',
         default=None,
         help='the collection: a base URL or a folder holding index.json (default: '
@@ -90,7 +91,11 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
     fetching = actions.add_parser('fetch', help="copy or download an entry's file into a folder")
     fetching.add_argument('id')
     fetching.add_argument(
-        '--into', metavar='DIR', default='.', help='the folder to write into (default: .)'
+        '--into',
+        type=_given,
+        metavar='DIR',
+        default='.',
+        help='the folder to write into (default: .)',
     )
 
     source_help = (
@@ -107,17 +112,21 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
         'download-data', help='download an entry by id or listing number; a project is unpacked'
     )
     download_data.add_argument('name', help='the entry id, or its number in list-data')
-    download_data.add_argument('-d', '--destination', metavar='DIR', default='data')
+    download_data.add_argument('-d', '--destination', type=_given, metavar='DIR', default='data')
     list_tutorials = subcommands.add_parser('list-tutorials', help='list the tutorials, numbered')
     download_tutorial = subcommands.add_parser(
         'download-tutorial', help='download a tutorial by id or listing number'
     )
     download_tutorial.add_argument('name', help='the tutorial id, or its number in list-tutorials')
-    download_tutorial.add_argument('-d', '--destination', metavar='DIR', default='tutorials')
+    download_tutorial.add_argument(
+        '-d', '--destination', type=_given, metavar='DIR', default='tutorials'
+    )
     download_tutorial.add_argument('--ipynb', action='store_true', help='the notebook (default)')
     download_tutorial.add_argument('--py', action='store_true', help='the Python script')
     download_all = subcommands.add_parser('download-all-tutorials', help='download every tutorial')
-    download_all.add_argument('-d', '--destination', metavar='DIR', default='tutorials')
+    download_all.add_argument(
+        '-d', '--destination', type=_given, metavar='DIR', default='tutorials'
+    )
     for parser in (download_data, download_tutorial, download_all):
         parser.add_argument('-o', '--overwrite', action='store_true')
     for parser, help_text in (
@@ -127,7 +136,9 @@ def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
         (download_tutorial, tutorials_help),
         (download_all, tutorials_help),
     ):
-        parser.add_argument('--source', metavar='URL_OR_FOLDER', default=None, help=help_text)
+        parser.add_argument(
+            '--source', type=_given, metavar='URL_OR_FOLDER', default=None, help=help_text
+        )
 
 
 LOG_LEVELS = ('error', 'warning', 'info', 'debug')
@@ -147,6 +158,16 @@ def take_log_level(argv: list[str]) -> tuple[str, list[str]]:
             kept.append(argument)
         index += 1
     return level, kept
+
+
+def _given(value: str) -> str:
+    """A path or name on the command line; an empty one (an unset shell variable) is refused.
+
+    Taken as not given, it would save a fit into the input project.
+    """
+    if not value:
+        raise argparse.ArgumentTypeError('the value is empty')
+    return value
 
 
 def _positive_count(value: str) -> int:
@@ -169,6 +190,16 @@ def _magnetic_index(value: str) -> int:
     return index
 
 
+def _add_overwrite(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        '--overwrite',
+        action='store_true',
+        help='save over what another program changed in the project meanwhile, or put beside it '
+        'in its .zip; without it the project is left as it is and the files are named, and a '
+        'fit is kept in a new folder beside the project',
+    )
+
+
 def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.ArgumentParser) -> None:
     for parser in (fit, calc):
         parser.add_argument(
@@ -176,15 +207,16 @@ def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.Argume
             type=_thread_count,
             default=0,
             metavar='auto|N',
-            help='threads per calculation (default: auto)',
+            help='threads per calculation (default: auto); never changes the results',
         )
     fit.add_argument(
         '--parallel-fits',
         type=_positive_count,
         default=1,
         metavar='N',
-        help='scan files fitted together (default: 1); each uses one thread and in a sequential '
-        "scan each group starts from the preceding group's result",
+        help="scan files fitted together, when more than the project's parallel fits (default: "
+        "those, else 1); in a sequential scan each group starts from the preceding group's "
+        'result, so the count can change the results',
     )
     fit.add_argument(
         '--cores',
@@ -192,7 +224,8 @@ def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.Argume
         default=None,
         metavar='auto|N',
         help="cores for fitting, spent as the fitting mode needs them, as the app's Cores for "
-        'fitting does (auto: every core); given, it replaces --threads and --parallel-fits',
+        'fitting does (auto: every core); given, it replaces --threads and --parallel-fits; '
+        'never changes the results',
     )
 
 
@@ -275,6 +308,31 @@ def _add_magnetic_commands(subcommands: argparse._SubParsersAction) -> None:
         )
 
 
+def _add_undo_command(subcommands: argparse._SubParsersAction) -> None:
+    undo = subcommands.add_parser('undo', help='undo the last fit of a project directory')
+    undo.add_argument('project', help='project directory previously fitted (and saved)')
+    undo.add_argument(
+        '--dry',
+        action='store_true',
+        help='preview: report what undo would restore without writing anything',
+    )
+    _add_overwrite(undo)
+    undo.add_argument(
+        '--verbosity',
+        choices=('off', 'compact', 'full'),
+        default='compact',
+        help="how much to report: 'off' prints nothing, 'compact' the summary, 'full' adds "
+        'every restored parameter (default: compact)',
+    )
+    undo.add_argument(
+        '--report',
+        choices=('machine', 'human'),
+        default='machine',
+        help="which channel to print: 'machine' (the default) is the versioned key=value record "
+        "byte-comparable with `crysta undo`; 'human' is the readable view",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog='python -m edi',
@@ -336,10 +394,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fit.add_argument(
         '--output',
+        type=_given,
         metavar='DIR',
         help='save the project into DIR, a folder that must not exist yet, and write the results '
         'there; a .zip project is written back only this way',
     )
+    _add_overwrite(fit)
     # The forward calculation, mirroring `crysta <project-dir> calc`. The output is the
     # versioned record=calc machine record, byte-comparable with crysta's by construction
     # (both render through crysta's own emitter).
@@ -373,36 +433,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     calc.add_argument(
         '--output',
+        type=_given,
         metavar='DIR',
         help='save the project into DIR, a folder that must not exist yet, and write the results '
         'there; a .zip project is written back only this way',
     )
     export = subcommands.add_parser(
-        'export', help='write a project folder as one .zip archive (edi ADR-0052)'
+        'export',
+        help='write a copy for another program: export PROGRAM PROJECT DIRECTORY [--fixed]; '
+        'or a project folder as one .zip archive: export PROJECT -o FILE (edi ADR-0052)',
     )
-    export.add_argument('project', help='project directory, its project.edi, or a .zip')
-    export.add_argument('-o', '--output', required=True, metavar='FILE', help='the .zip to write')
-    undo = subcommands.add_parser('undo', help='undo the last fit of a project directory')
-    undo.add_argument('project', help='project directory previously fitted (and saved)')
-    undo.add_argument(
-        '--dry',
-        action='store_true',
-        help='preview: report what undo would restore without writing anything',
+    export.add_argument(
+        'arguments',
+        nargs='+',
+        metavar='ARGUMENT',
+        help='PROGRAM PROJECT DIRECTORY, or PROJECT with -o; PROJECT is a project directory, '
+        'its project.edi, or a .zip',
     )
-    undo.add_argument(
-        '--verbosity',
-        choices=('off', 'compact', 'full'),
-        default='compact',
-        help="how much to report: 'off' prints nothing, 'compact' the summary, 'full' adds "
-        'every restored parameter (default: compact)',
+    export.add_argument('-o', '--output', type=_given, metavar='FILE', help='the .zip to write')
+    export.add_argument(
+        '--fixed', action='store_true', help='with PROGRAM: nothing is free in the copy'
     )
-    undo.add_argument(
-        '--report',
-        choices=('machine', 'human'),
-        default='machine',
-        help="which channel to print: 'machine' (the default) is the versioned key=value record "
-        "byte-comparable with `crysta undo`; 'human' is the readable view",
-    )
+    _add_undo_command(subcommands)
     instrument = subcommands.add_parser(
         'instrument', help="load or save an experiment's instrument (edi ADR-0129)"
     )
@@ -433,6 +485,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     report.add_argument(
         '--output',
+        type=_given,
         metavar='PATH',
         default=None,
         help="write the HTML report to PATH instead of saving the ticked formats; the project's "
@@ -511,7 +564,7 @@ def run_fit(args: argparse.Namespace) -> int:
     # written only once the output is where they say it is.
     terminal: list[str] = []
     try:
-        code, project = _fit_and_keep(args, terminal)
+        code, project, unfitted = _fit_and_keep(args, terminal)
     except BaseException:
         try:
             _settle(args)
@@ -523,6 +576,9 @@ def run_fit(args: argparse.Namespace) -> int:
     sys.stdout.flush()
     if code == _EXIT_CANCELLED:
         print(_resume_hint(project, dry=args.dry, output=kept), file=sys.stderr)
+    elif unfitted:
+        print(f'edi fit: {unfitted}', file=sys.stderr)
+        return 1
     return code
 
 
@@ -539,7 +595,7 @@ def _settle(args: argparse.Namespace) -> str | None:
     args.staged = None
     if staged is not None and getattr(args, 'saved', False):
         try:
-            _publish(staged, str(args.output))
+            _publish(staged, str(args.output), args.project)
         except (ValueError, OSError) as error:
             raise ValueError(f'{error}; this run is kept in {staged}') from None
         return str(args.output)
@@ -549,7 +605,7 @@ def _settle(args: argparse.Namespace) -> str | None:
     return None
 
 
-def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, edi.Project]:
+def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, edi.Project, str]:
     with contextlib.ExitStack() as stack:
         project = _open(args)
         name = Path(args.output if args.staged is not None else args.project).name
@@ -559,31 +615,48 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
                 stack.enter_context(tempfile.TemporaryDirectory(prefix='edi-dry-'))
             )
         verbosity = _VERBOSITY[args.verbosity]
+        # The fit's results files are written once the project is saved: a refused save changes
+        # no file.
+        record = stack.enter_context(_native._HeldFitRecord())
+
+        def keep(outcome: edi.FitResultBase) -> None:
+            # The fitted project is saved as soon as the fit ends and before anything reports it:
+            # the values the files round can change how the fit ended, and the save gives `outcome`
+            # that ending. The human channel narrates the save; the machine channel's stdout is
+            # the versioned record and nothing else. --dry and a cancelled fit save nothing.
+            if _exit_code(outcome):
+                return
+            if args.dry:
+                record.write(outcome)
+                return
+            project._save_fitted(outcome, args.overwrite)
+            record.write(outcome)
+            if args.staged is None and not project.location.is_dir():
+                # A project opened from one file works in an unpacked folder: the file is written
+                # again from that folder, with the results files in it.
+                project._save_silent(args.overwrite, True)
+            if args.report == 'human':
+                # Said once it is true; a new output is in place only when the run is settled.
+                where = args.output if args.staged is not None else project.location
+                saved = f"Saving project to '{where}'\n"
+                if args.staged is not None:
+                    terminal.append(saved)
+                else:
+                    sys.stdout.write(saved)
 
         with _CancelOnSigint():
             held = _HELD.set(terminal)
             try:
                 if args.report == 'human':
-                    code = _run_human(project, verbosity, name)
+                    code = _run_human(project, verbosity, name, keep=keep)
                 else:
-                    code = _run_machine(project, verbosity, stream=args.stream)
+                    code = _run_machine(project, verbosity, stream=args.stream, keep=keep)
             finally:
                 _HELD.reset(held)
-        # Persist the fitted project by default (results and the pre-fit snapshot are already in
-        # the model). The human channel narrates the save; the machine channel writes silently,
-        # keeping stdout the versioned record and nothing else. Under --dry this is skipped. A
-        # cancelled fit (exit 130) saves nothing.
-        if code == 0 and not args.dry:
-            if args.report == 'human' and args.staged is not None:
-                print(f"Saving project to '{args.output}'")
-                project._save_silent()
-            elif args.report == 'human':
-                project.save()
-            else:
-                project._save_silent()
         # With --output everything was written into the private copy; _settle makes it the
         # output in one rename that never replaces anything.
-        return code, project
+        # The scan's notes are read here, while the folder a dry run wrote them to is still there.
+        return code, project, project._scan_unfitted_reason()
 
 
 # The conventional exit status of a run stopped by SIGINT (128 + 2).
@@ -638,9 +711,15 @@ def _resume_hint(project: edi.Project, *, dry: bool, output: str | None = None) 
     )
 
 
-def _fit(project: edi.Project, **kwargs: object):
-    """Fit the project via the analysis facade (joint or single per its fitting mode)."""
-    return project.analysis.fit(**kwargs)
+def _fit(project: edi.Project, *, keep=None, **kwargs: object):
+    """Fit the project via the analysis facade (joint or single per its fitting mode).
+
+    `keep`, given the outcome, saves the project before anything reports the fit.
+    """
+    outcome = project.analysis.fit(**kwargs)
+    if keep is not None:
+        keep(outcome)
+    return outcome
 
 
 def _is_scan(project: edi.Project) -> bool:
@@ -670,8 +749,10 @@ def _cancel(cancel) -> dict:
 _HELD: contextvars.ContextVar[list[str] | None] = contextvars.ContextVar('_HELD', default=None)
 
 
-def _run_human(project: edi.Project, verbosity, project_name: str, *, clock=time.monotonic) -> int:
-    return _exit_code(human_fit(project, verbosity, project_name, clock=clock))
+def _run_human(
+    project: edi.Project, verbosity, project_name: str, *, clock=time.monotonic, keep=None
+) -> int:
+    return _exit_code(human_fit(project, verbosity, project_name, clock=clock, keep=keep))
 
 
 def _terminal_columns(*, tty: bool) -> int:
@@ -690,12 +771,14 @@ def human_fit(
     *,
     clock=time.monotonic,
     cancel=None,
+    keep=None,
 ) -> edi.FitResultBase:
     """Fit `project`, printing the human report, and return the fit's outcome.
 
     `python -m edi fit` prints it, and `project.analysis.fit()` in a notebook. Under
     `python -m edi fit` the lines that report the ended fit wait in `_HELD`, printed once the
-    fit's output is kept; the progress lines are printed as they come.
+    fit's output is kept; the progress lines are printed as they come. `keep`, given the outcome,
+    saves the project before those lines are made, so they tell what was saved.
     """
     put = sys.stdout.write if (held := _HELD.get()) is None else held.append
     # The human report streams for a SINGLE fit: the header + pre-fit row on `on_start`, each
@@ -713,13 +796,14 @@ def human_fit(
             # subscription. The no-op subscribers write nothing.
             outcome = _fit(
                 project,
+                keep=keep,
                 **_cancel(cancel),
                 on_scan_start=lambda _preamble: None,
                 on_file_complete=lambda _record: None,
             )
         else:
             outcome = _fit(
-                project, **_cancel(cancel)
+                project, keep=keep, **_cancel(cancel)
             )  # run the fit, print nothing — the OFF contract
         return outcome
 
@@ -822,6 +906,7 @@ def human_fit(
         if stream_iterations:
             outcome = _fit(
                 project,
+                keep=keep,
                 **_cancel(cancel),
                 on_scan_start=on_scan_start,
                 on_file_complete=on_file_complete,
@@ -830,6 +915,7 @@ def human_fit(
         else:
             outcome = _fit(
                 project,
+                keep=keep,
                 **_cancel(cancel),
                 on_scan_start=on_scan_start,
                 on_file_complete=on_file_complete,
@@ -842,13 +928,23 @@ def human_fit(
         if state['measured'] == 0 or tty:
             final = _row(tally.last_chi2, tally.last_file, state['measured'], final_row=True)
             put(final + '\n')
-        skipped = _skipped_line(project)
-        if skipped:
-            put(skipped + '\n')
+        put(edi._edi._scan_outcome_line(outcome))
+        for line in (_skipped_line(project), *_pattern_lines(outcome)):
+            put(line + '\n' if line else '')
         sys.stdout.flush()
         return outcome
 
-    return _single_fit(project, verbosity, project_name, cancel, put)
+    return _single_fit(project, verbosity, project_name, cancel, put, keep)
+
+
+def _pattern_lines(outcome: edi.FitResultBase) -> list[str]:
+    """Where a scan's fit saved its patterns, and why it could not save them all."""
+    lines = []
+    if outcome.patterns_saved:
+        lines.append(f'Patterns saved in analysis/patterns: {outcome.patterns_saved}')
+    if outcome.patterns_problem:
+        lines.append(f'The patterns were not all saved: {outcome.patterns_problem}')
+    return lines
 
 
 def _skipped_line(project: edi.Project) -> str:
@@ -868,11 +964,11 @@ def _skipped_line(project: edi.Project) -> str:
     out = []
     if files or points:
         out.append(
-            f'Skipped: {files} file(s) with no intensity above zero, '
+            f'Skipped: {files} file(s) with no intensity above zero or whose fit could not start, '
             f'{points} point(s) with a negative intensity'
         )
     if refused:
-        out.append(f'Refused: {len(refused)} file(s), recorded as failed')
+        out.append(f'Refused: {len(refused)} file(s), skipped or recorded as failed')
         out.extend(f'  {name}: {why}' for name, why in refused[:10])
         if len(refused) > 10:
             out.append(f'  ... and {len(refused) - 10} more')
@@ -928,7 +1024,9 @@ def _stream_single_fit(project: edi.Project, verbosity, project_name: str) -> in
     return _exit_code(_single_fit(project, verbosity, project_name))
 
 
-def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None, put=None):
+def _single_fit(
+    project: edi.Project, verbosity, project_name: str, cancel=None, put=None, keep=None
+):
     put = sys.stdout.write if put is None else put
     # The `change` basis is the previous row's reduced chi2; iteration 1's basis is the pre-fit
     # row's, so it shows its improvement over the initial model. Boxed for the callbacks.
@@ -946,16 +1044,20 @@ def _single_fit(project: edi.Project, verbosity, project_name: str, cancel=None,
         sys.stdout.flush()
         previous[0] = record.reduced_chi_square
 
-    outcome = _fit(project, on_iteration=on_iteration, on_start=on_start, **_cancel(cancel))
+    outcome = _fit(
+        project, on_iteration=on_iteration, on_start=on_start, keep=keep, **_cancel(cancel)
+    )
     put(edi.summary_line(outcome, variant))
     put(edi.sample_broadening_summary(project))
     if verbosity == edi.VerbosityEnum.FULL:
         put(edi.parameter_table(outcome, project))
+    if outcome._results_problem:
+        put(f'The results table was not replaced: {outcome._results_problem}\n')
     sys.stdout.flush()
     return outcome
 
 
-def _run_machine(project: edi.Project, verbosity, *, stream: bool) -> int:
+def _run_machine(project: edi.Project, verbosity, *, stream: bool, keep=None) -> int:
     # The machine channel is the versioned contract on stdout. With --stream, a record=progress is
     # written (flushed) after each accepted step, BEFORE the terminal record=fit; without it, the
     # output is byte-identical to a non-streamed run so the conformance is unaffected. At
@@ -966,9 +1068,9 @@ def _run_machine(project: edi.Project, verbosity, *, stream: bool) -> int:
             sys.stdout.write(edi.progress_report(record))
             sys.stdout.flush()
 
-        outcome = _fit(project, on_iteration=on_iteration)
+        outcome = _fit(project, keep=keep, on_iteration=on_iteration)
     else:
-        outcome = _fit(project)
+        outcome = _fit(project, keep=keep)
     # `end=''` because the core's reports are already newline-terminated, and an extra blank line
     # would be a spurious diff against `crysta fit`.
     # Given `terminal`, the record waits there for the caller, who writes it once the fit's output
@@ -1003,6 +1105,8 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
         if save_output:
             args.staged = _private_folder(str(args.output), args.made)
             project._save_as_silent(str(args.staged))
+            # While the fit runs too, the copy is no more open than the project (ADR-0137).
+            _native._set_new_folder_access(args.staged, _project_folder(args.project))
             args.saved = True
     elif Path(args.project).suffix.lower() == '.zip' and not args.dry:
         print(
@@ -1015,13 +1119,25 @@ def _open(args: argparse.Namespace, *, save_output: bool = True) -> edi.Project:
 
 
 def run_export(args: argparse.Namespace) -> int:
-    """Write the project's folder as one .zip archive, the same archive every surface writes."""
+    """Write a copy for another program, or the project's folder as one .zip archive.
+
+    The copy is the native `edi export`'s; the archive is the one every surface writes.
+    """
+    if args.output is None:
+        if len(args.arguments) != 3:
+            raise ValueError('export needs PROGRAM PROJECT DIRECTORY, or PROJECT -o FILE')
+        program, project, directory = args.arguments
+        print(edi.Project.load(project).export(program, directory, fixed=args.fixed))
+        return 0
+    if len(args.arguments) != 1 or args.fixed:
+        raise ValueError('export -o FILE takes one PROJECT and no --fixed')
+    project = args.arguments[0]
     found = Path(args.output).absolute().resolve()
-    for given in {Path(args.project).absolute(), Path(_project_folder(args.project)).absolute()}:
+    for given in {Path(project).absolute(), Path(_project_folder(project)).absolute()}:
         item = given.resolve()
         if found == item or item in found.parents:
             raise ValueError(f'--output {args.output} is the input project or lies inside it')
-    edi.Project.load(args.project).export_zip(args.output)
+    edi.Project.load(project).export_zip(args.output)
     return 0
 
 
@@ -1095,15 +1211,17 @@ def run_magnetic(args: argparse.Namespace) -> int:
         return _print_magnetic_groups(graph, args)
     if args.output is None and Path(args.project).suffix.lower() == '.zip':
         raise ValueError('give --output DIR to add candidates to a copy of an archive')
-    if args.output is not None and (args.output.exists() or args.output.is_symlink()):
-        raise ValueError(f'output path already exists: {args.output}')
+    if args.output is not None:
+        target = _output_path(args.output)
+        if target.exists() or target.is_symlink():
+            raise ValueError(f'output path already exists: {args.output}')
     result = edi.add_magnetic_candidates(
         project, args.parent, graph, args.node, not args.zero_moments, args.parameters
     )
     if args.output is None:
         project.save()
     else:
-        _save_as_new(project, args.output)
+        _save_as_new(project, args.output, args.project)
     for name in result['added']:
         print(f'Added {name}')
     for name in result['without_intensity']:
@@ -1183,9 +1301,17 @@ def _project_folder(project: str) -> str:
     return str(path.parent) if path.is_file() and path.suffix.lower() == '.edi' else project
 
 
+def _output_path(output: str | Path) -> Path:
+    """The folder --output names, with `..` taken from the text as the native command does.
+
+    So `sub/../result` is `result`, and no folder `sub` is made on the way to it.
+    """
+    return Path(os.path.normpath(Path(output).absolute()))
+
+
 def _check_output(output: str, source: str) -> None:
     """Refuse an --output that exists or overlaps the input: only a new folder is written."""
-    target = Path(output).absolute()
+    target = _output_path(output)
     found = target.resolve()
     for given in {Path(source).absolute(), Path(_project_folder(source)).absolute()}:
         item = given.resolve()
@@ -1193,11 +1319,9 @@ def _check_output(output: str, source: str) -> None:
             raise ValueError(
                 f'--output {output} is the input project or overlaps it: give a new folder'
             )
-    # A stopped save of that folder leaves its path empty, the earlier project beside it: that
-    # project comes back first, so it is never taken for a free path (ADR-0137).
-    _native._recover_project_writes(str(target))
     if target.exists() or target.is_symlink():
         raise ValueError(_EXISTS.format(output=output))
+    _check_stopped_save(target, output)  # looked at again when the result is put there
 
 
 _EXISTS = '--output {output} already exists: give a new folder'
@@ -1207,13 +1331,32 @@ _RENAME_EXCL = 4  # macOS renamex_np
 _AT_FDCWD = -100
 
 
-def _publish(source: Path, output: str) -> None:
+def _publish(source: Path, output: str, project: str) -> None:
     """Move the finished folder to --output, refusing if anything is there by now.
+
+    It takes the permissions of the folder of ``project``, the command's input (ADR-0137).
 
     The rename itself refuses, so nothing at the path is ever replaced, emptied or removed, and
     on a refusal the path is never touched again.
     """
-    target = Path(output).absolute()
+    target = _output_path(output)
+    _native._set_new_folder_access(source, _project_folder(project))
+    # Held from the last look to the rename, so no save of a project there can start in between.
+    with _native._ProjectLock(str(target), settle=False):
+        _check_stopped_save(target, output)
+        _rename_no_replace(source, target, output)
+
+
+def _check_stopped_save(target: Path, output: str) -> None:
+    """A stopped save leaves its path empty, the earlier project beside it: not a free name."""
+    if _native._stopped_save_beside(str(target)):
+        raise ValueError(
+            f'--output {output}: a save was stopped there; open that project to get it back, '
+            'or give a new folder'
+        )
+
+
+def _rename_no_replace(source: Path, target: Path, output: str) -> None:
     if os.name == 'nt':
         try:
             source.rename(target)  # Windows never renames over an existing entry
@@ -1233,21 +1376,27 @@ def _publish(source: Path, output: str) -> None:
     code = ctypes.get_errno()
     if code in {errno.EEXIST, errno.ENOTEMPTY}:
         raise ValueError(_EXISTS.format(output=output))
+    if code in {errno.EINVAL, errno.ENOSYS, errno.ENOTSUP}:
+        raise ValueError(
+            f'--output {output}: this drive cannot add a folder without the risk of replacing '
+            'one; give a .zip or .h5 file there, or a folder on this computer'
+        )
     raise OSError(code, os.strerror(code), str(target))
 
 
-def _save_as_new(project: edi.Project, output: Path) -> None:
+def _save_as_new(project: edi.Project, output: Path, source: str) -> None:
     """Save As a folder that must not exist: saved privately beside it, then moved there.
 
     The rename never replaces what appeared at the path meanwhile. A .zip or .h5 is one file,
-    written to a name nothing holds by the same rule.
+    written to a name nothing holds by the same rule. ``source`` is the command's input.
     """
     if output.suffix.lower() in {'.zip', '.h5'}:
         print(f"Saving project to '{output}'")
+        target = _output_path(output)
         try:
-            project._save_as_new_archive(output)
+            project._save_as_new_archive(target)
         except edi.IoError:
-            if output.exists() or output.is_symlink():
+            if target.exists() or target.is_symlink():
                 raise ValueError(_EXISTS.format(output=output)) from None
             raise
         return
@@ -1256,7 +1405,7 @@ def _save_as_new(project: edi.Project, output: Path) -> None:
     staged = _private_folder(str(output), made)
     try:
         project._save_as_silent(str(staged))
-        _publish(staged, str(output))
+        _publish(staged, str(output), source)
     except BaseException:
         shutil.rmtree(staged, ignore_errors=True)
         _remove_made(made)
@@ -1272,7 +1421,7 @@ def _make_parents(output: str) -> list[Path]:
     made: list[Path] = []
     for _ in range(100):
         missing = []
-        parent = Path(output).absolute().parent
+        parent = _output_path(output).parent
         while not parent.exists():
             missing.append(parent)
             parent = parent.parent
@@ -1308,11 +1457,11 @@ def _private_folder(output: str, made: list[Path]) -> Path:
     the way are made when missing, also when another run removes one it made meanwhile; the ones
     made here are added to `made`.
     """
-    parent = Path(output).absolute().parent
+    target = _output_path(output)
     for _ in range(100):
         made.extend(_make_parents(output))
         try:
-            return Path(tempfile.mkdtemp(prefix=f'.{Path(output).name}.', dir=parent))
+            return Path(tempfile.mkdtemp(prefix=f'.{target.name}.', dir=target.parent))
         except FileNotFoundError:
             continue
     raise OSError(f'cannot make a private folder beside {output}')
@@ -1573,14 +1722,19 @@ def _write_series(
         ]
         read = {path: path.read_bytes().decode('utf-8') for path in targets if path is not None}
     series: dict[Path, dict[str, tuple]] = {}
+    left_out: dict[Path, list[str]] = {}
     for index, name, values in pending:
         series.setdefault(targets[index], {})[name] = values
+        # The file has no place to say that a pattern is not physical, so it is not written.
+        if blocks[index].data.calculated_not_physical:
+            left_out.setdefault(targets[index], []).append(name)
     # Every document is made before any is written, each replaced whole as project output (edi
     # ADR-0039), as the engine's calc does.
     documents = {
-        path: edi._with_calculated_series(read[path], banks) for path, banks in series.items()
+        path: edi._with_calculated_series(read[path], banks, left_out.get(path, []))
+        for path, banks in series.items()
     }
-    banks = list(series.values())
+    banks = [(values, left_out.get(path, [])) for path, values in series.items()]
     # All of them or none: a refused calc leaves every file as it was.
     if documents:
         _output.write_project_files(
@@ -1588,10 +1742,46 @@ def _write_series(
             list(documents.items()),
             newline='',
             based_on=[read[path] for path in documents] if staged is None else None,
-            rebase=lambda index, current: edi._with_calculated_series(current, banks[index]),
+            rebase=lambda index, current: edi._with_calculated_series(current, *banks[index]),
             check=unchanged if staged is None else None,
         )
     return documents
+
+
+def _name_left_out(blocks: list, pending: list, documents: dict[Path, str]) -> dict[Path, str]:
+    """Name each experiment whose pattern was not written; the documents that hold a new one."""
+    left_out = [name for index, name, _ in pending if blocks[index].data.calculated_not_physical]
+    for name in left_out:
+        print(
+            f"edi calc: the calculated pattern of experiment '{name}' is not physical "
+            '(negative surface roughness factor) and was not written to its file',
+            file=sys.stderr,
+        )
+    return {} if len(left_out) == len(pending) else documents
+
+
+def _background_rows(experiment) -> list[float]:
+    """Every number of a background: a point's position or a term's order, then its values."""
+    rows = [(row.position, row.parameters) for row in experiment.background]
+    rows += [(row.order, row.parameters) for row in experiment.background_terms]
+    return [
+        number for place, values in rows for number in (place, *(each.value for each in values))
+    ]
+
+
+def _name_estimated(blocks: list, earlier: dict[int, list[float]]) -> None:
+    """Say in one line which files keep a background other than the one calc estimated and used."""
+    names = [
+        f"'{blocks[index].name}'"
+        for index, rows in earlier.items()
+        if _background_rows(blocks[index]) != rows
+    ]
+    if names:
+        print(
+            f'edi calc: {", ".join(names)} calculated with a newly estimated background; '
+            f'the {"file keeps its" if len(names) == 1 else "files keep their"} earlier one',
+            file=sys.stderr,
+        )
 
 
 def _calc(
@@ -1611,7 +1801,12 @@ def _calc(
     # ADR-0040: an experiment in auto background mode estimates its points or terms first when
     # its data or settings changed. The estimate is used in memory only, as crysta's calc does:
     # calc writes nothing but the calculated series, so authored text in the experiment files
-    # stays as it was, and a calc refused later has written nothing.
+    # stays as it was, and a calc refused later has written nothing. Calc says so at its end.
+    earlier = {
+        index: _background_rows(experiment)
+        for index, experiment in enumerate(blocks)
+        if experiment.data is not None
+    }
     project.analysis.calculate()
     total_points = 0
     checksum = 0.0
@@ -1645,7 +1840,9 @@ def _calc(
         with _native._ProjectLock(str(root)) if root.is_dir() else contextlib.nullcontext():
             documents = _write_series(project, blocks, targets, pending, staged, source)
             unchanged()
-            _publish(staged, str(args.output))
+            _publish(staged, str(args.output), args.project)
+    documents = _name_left_out(blocks, pending, documents)
+    _name_estimated(blocks, earlier)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
     verbosity = _VERBOSITY[args.verbosity]
     if getattr(args, 'report', 'machine') == 'human':
@@ -1672,10 +1869,9 @@ def run_undo(args: argparse.Namespace) -> int:
     restored, was_no_op = project._undo_fit()
     verbosity = _VERBOSITY[args.verbosity]
     if not args.dry and not was_no_op:
+        project._save_silent(args.overwrite)
         if args.report == 'human':
-            project.save()
-        else:
-            project._save_silent()
+            print(f"Saving project to '{project.location}'")
     if verbosity == edi.VerbosityEnum.OFF:
         return 0
     if args.report == 'machine':
@@ -1825,7 +2021,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in plain:
         try:
             return plain[args.command](args)
-        except (edi.IoError, ValueError, OSError) as error:
+        # RuntimeError: a core refusal without a class of its own (a refused report file).
+        except (edi.IoError, ValueError, OSError, RuntimeError) as error:
             print(f'edi {args.command}: {error}', file=sys.stderr)
             return 1
     try:
@@ -1834,7 +2031,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == 'calc':
             return run_calc(args)
         return run_fit(args)
-    except (edi.IoError, ValueError, OSError) as error:
+    except (edi.IoError, ValueError, OSError, RuntimeError) as error:
         # The record is contract content and goes to stdout; the prose explanation is not, and goes
         # to stderr beside the non-zero exit. At --verbosity off the record is empty and nothing is
         # written, exactly as a successful fit prints nothing there.

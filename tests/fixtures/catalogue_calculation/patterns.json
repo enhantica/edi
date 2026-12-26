@@ -1,0 +1,941 @@
+{
+  "crysta": "9a7dca458405601cb9a92d4e3da6b8527e2cfc61",
+  "edi": "eac62855bf2a4f36b72b99bb06308f822659156a",
+  "patterns": {
+    "pd-neut-cwl_ceb6-d20": {
+      "banks": [
+        {
+          "intensities": "ab07e0b879cacdbb3a0221351907915fb31bcd4871b39bb5384b6e207d728cf5",
+          "name": "d20",
+          "points": 1536
+        }
+      ],
+      "checksum": "2913.491875"
+    },
+    "pd-neut-cwl_cosio-d20": {
+      "banks": [
+        {
+          "intensities": "64ac26a49aed4325b318ac6eb7ef3e2910570ef0720baae812c303edbc0a363f",
+          "name": "d20",
+          "points": 1418
+        }
+      ],
+      "checksum": "616776.3777"
+    },
+    "pd-neut-cwl_cosio-d20_2k": {
+      "banks": [
+        {
+          "intensities": "1821114370a19a378efc23297e55a67e272f08d0086577e5458c85de38081024",
+          "name": "d20",
+          "points": 1506
+        }
+      ],
+      "checksum": "722527.3233"
+    },
+    "pd-neut-cwl_cosio-d20_scan": {
+      "banks": [
+        {
+          "intensities": "84ed1defbf0ac70b61734cfa4f3708f2fceebb4021f8ef11c5c8cad19017d900",
+          "name": "d20",
+          "points": 1506
+        }
+      ],
+      "checksum": "645269.7574"
+    },
+    "pd-neut-cwl_cosio-d20_scan-162f": {
+      "banks": [
+        {
+          "intensities": "2d7bffccf9d358e8e8be00cab642f62e1c330fda686e25be055d60ff2c9e2dea",
+          "name": "d20",
+          "points": 1507
+        }
+      ],
+      "checksum": "750714.5491"
+    },
+    "pd-neut-cwl_cosio-d20_scan-213f": {
+      "banks": [
+        {
+          "intensities": "e8e1ef5ae8ff2697ccb63d5b01bbcacf0b722d4ce25db67d5ff4c9c1f31defa6",
+          "name": "d20",
+          "points": 1506
+        }
+      ],
+      "checksum": "689858.0564"
+    },
+    "pd-neut-cwl_cosio-d20_scan-324f": {
+      "banks": [
+        {
+          "intensities": "2d7bffccf9d358e8e8be00cab642f62e1c330fda686e25be055d60ff2c9e2dea",
+          "name": "d20",
+          "points": 1507
+        }
+      ],
+      "checksum": "750714.5491"
+    },
+    "pd-neut-cwl_cosio-d20_scan-3f": {
+      "banks": [
+        {
+          "intensities": "b47bfc6fb40852a80af81bf2e50b33972bb11c457de9e7791ca1ea1f1c18e83c",
+          "name": "d20",
+          "points": 1507
+        }
+      ],
+      "checksum": "746931.6278"
+    },
+    "pd-neut-cwl_cosio-d20_start-1": {
+      "banks": [
+        {
+          "intensities": "c3d33840c646c97e4c36d1d84e7c193f50fc8f12eb83688196ebaff8d67050e5",
+          "name": "d20",
+          "points": 1418
+        }
+      ],
+      "checksum": "1337347.797"
+    },
+    "pd-neut-cwl_cosio-d20_start-4": {
+      "banks": [
+        {
+          "intensities": "bc65dce2d2184538999b844cc669fd51fe3cc1b7bed3295f315cbcf01fda4dd9",
+          "name": "d20",
+          "points": 1418
+        }
+      ],
+      "checksum": "907315.135"
+    },
+    "pd-neut-cwl_ho2banio5-d1b": {
+      "banks": [
+        {
+          "intensities": "1f1c21283808214fe480faf91b467686e9580c000d7a05373757b5bb70da1fb2",
+          "name": "pattern",
+          "points": 400
+        }
+      ],
+      "checksum": "5082601.313"
+    },
+    "pd-neut-cwl_hs-hrpt": {
+      "banks": [
+        {
+          "intensities": "187fef10e248577b777dad929cb6b076042a6c3da2ff294ba7080670bc03059e",
+          "name": "hrpt",
+          "points": 3220
+        }
+      ],
+      "checksum": "2553257.388"
+    },
+    "pd-neut-cwl_lab6-11b-echidna_basic": {
+      "banks": [
+        {
+          "intensities": "570dd9be27303e26445f34b5a2b63f9c240784a286aacc29b7c64f9639f0d58c",
+          "name": "echidna",
+          "points": 3200
+        }
+      ],
+      "checksum": "4089740.029"
+    },
+    "pd-neut-cwl_lab6-11b-echidna_tch-fcj": {
+      "banks": [
+        {
+          "intensities": "31fff1d3bb9a43657ead8138a7a90897db19c8843e9970b360fc6c832ff0992c",
+          "name": "echidna",
+          "points": 3200
+        }
+      ],
+      "checksum": "5031108.991"
+    },
+    "pd-neut-cwl_lamn-3t2": {
+      "banks": [
+        {
+          "intensities": "90ebd7ff017bf1257582eb1693deba19d4eb7f1e183367de2e3128e41a4cdad4",
+          "name": "pattern",
+          "points": 2510
+        }
+      ],
+      "checksum": "118948.0054"
+    },
+    "pd-neut-cwl_lbco-hrpt": {
+      "banks": [
+        {
+          "intensities": "642292aa50965985f3ea2280d9363d295aa9fd36fb496024746a2e836853ba9b",
+          "name": "hrpt",
+          "points": 3098
+        }
+      ],
+      "checksum": "717601.0988"
+    },
+    "pd-neut-cwl_lbco-hrpt_h5": {
+      "banks": [
+        {
+          "intensities": "642292aa50965985f3ea2280d9363d295aa9fd36fb496024746a2e836853ba9b",
+          "name": "hrpt",
+          "points": 3098
+        }
+      ],
+      "checksum": "717601.0988"
+    },
+    "pd-neut-cwl_lbco-hrpt_le-bail": {
+      "banks": [
+        {
+          "intensities": "642292aa50965985f3ea2280d9363d295aa9fd36fb496024746a2e836853ba9b",
+          "name": "hrpt",
+          "points": 3098
+        }
+      ],
+      "checksum": "717601.0988"
+    },
+    "pd-neut-cwl_lbco-hrpt_nexus": {
+      "banks": [
+        {
+          "intensities": "642292aa50965985f3ea2280d9363d295aa9fd36fb496024746a2e836853ba9b",
+          "name": "hrpt",
+          "points": 3098
+        }
+      ],
+      "checksum": "717601.0988"
+    },
+    "pd-neut-cwl_lbco-hrpt_start-2": {
+      "banks": [
+        {
+          "intensities": "032164c437a7991e45b24b8f021ccabcc49c9cd3b0889638a72da2f7485ec5ff",
+          "name": "hrpt",
+          "points": 3098
+        }
+      ],
+      "checksum": "777681.912"
+    },
+    "pd-neut-cwl_lbco-hrpt_start-4": {
+      "banks": [
+        {
+          "intensities": "dc1a9d8dfb9b9418f68cac1490983d2a2ac6fec09477ac2f556bf158ea445a0a",
+          "name": "hrpt",
+          "points": 3098
+        }
+      ],
+      "checksum": "588538.2918"
+    },
+    "pd-neut-cwl_lbco-hrpt_web": {
+      "banks": [
+        {
+          "intensities": "642292aa50965985f3ea2280d9363d295aa9fd36fb496024746a2e836853ba9b",
+          "name": "hrpt",
+          "points": 3098
+        }
+      ],
+      "checksum": "717601.0988"
+    },
+    "pd-neut-cwl_lbco_simulation": {
+      "banks": [
+        {
+          "intensities": "5d8020cc5bb7dfcfb3df1cde44c5b772e6043541b09b67fdcc93cd6dc53cb385",
+          "name": "hrpt",
+          "points": 3001
+        }
+      ],
+      "checksum": "306349.4362"
+    },
+    "pd-neut-cwl_lmo-echidna": {
+      "banks": [
+        {
+          "intensities": "3af123a9c8e59820c6b6ea9cf9c16345d57572cdfe25bfccd28cedbb699ea4a4",
+          "name": "echidna",
+          "points": 3200
+        }
+      ],
+      "checksum": "2453912.891"
+    },
+    "pd-neut-cwl_nio-d20_synthetic": {
+      "banks": [
+        {
+          "intensities": "1ad4c2ff09070b73131743d2a206afca61b06d2aa25f564add8076b195b0e8ed",
+          "name": "d20",
+          "points": 1401
+        }
+      ],
+      "checksum": "525703.3179"
+    },
+    "pd-neut-cwl_y2o3-spodi": {
+      "banks": [
+        {
+          "intensities": "a2b7411aea426ae2828aeb981519492028c9683f79e6cb8bbdfcdaaa28a761e7",
+          "name": "spodi",
+          "points": 3060
+        }
+      ],
+      "checksum": "17023383.05"
+    },
+    "pd-neut-cwl_y2o3_beta-adp": {
+      "banks": [
+        {
+          "intensities": "0f2ab5270908428db773707e561efa9991d1e4a2850031cf7edd6e7a4830fc33",
+          "name": "y2o3",
+          "points": 3060
+        }
+      ],
+      "checksum": "26423153.79"
+    },
+    "pd-neut-cwl_yalo3-al2o3-spodi": {
+      "banks": [
+        {
+          "intensities": "271a36ff2904717fbfe51b63ab010decb3dd1cd390ca6e8869e4fe485db12be0",
+          "name": "spodi",
+          "points": 2959
+        }
+      ],
+      "checksum": "15981984.02"
+    },
+    "pd-neut-cwl_yap-spodi_3k": {
+      "banks": [
+        {
+          "intensities": "c5e2b1e831b7e679d9c82b8cf080fa70cbcc22a4b06851a837eb40942239db81",
+          "name": "spodi",
+          "points": 2959
+        }
+      ],
+      "checksum": "16973649.61"
+    },
+    "pd-neut-tof_cecoal-polaris": {
+      "banks": [
+        {
+          "intensities": "3f523f83f819be4cdfee1022521c829c8081da8beff1a7d8d6193794cca23d80",
+          "name": "polaris",
+          "points": 3693
+        }
+      ],
+      "checksum": "131065977.9"
+    },
+    "pd-neut-tof_cecoal-polaris_chebyshev": {
+      "banks": [
+        {
+          "intensities": "e9e34ee6011d05b85d44d3e53dd9cbdd4189f52ac08b3a10dcb8d742dcb3845a",
+          "name": "polaris",
+          "points": 3693
+        }
+      ],
+      "checksum": "121375827.7"
+    },
+    "pd-neut-tof_ceo2-pearl": {
+      "banks": [
+        {
+          "intensities": "ada7ea8cae06e8e876e02363b418ab4265facc3c2b69117daa9183df21c23917",
+          "name": "pearl",
+          "points": 2524
+        }
+      ],
+      "checksum": "8269643.554"
+    },
+    "pd-neut-tof_ceo2-pearl_polynomial": {
+      "banks": [
+        {
+          "intensities": "3d30b58d7ffc37b22c4d26ef36c6dd6790a72920a6a66a0d37709af8288a11d5",
+          "name": "pearl",
+          "points": 2524
+        }
+      ],
+      "checksum": "9106680.987"
+    },
+    "pd-neut-tof_diamond-dream_basic": {
+      "banks": [
+        {
+          "intensities": "9506b45a64e5f93378e2e7ddc4d9e8f2cffd8c0e49c1d3bd9861d59dd42f18d1",
+          "name": "dream",
+          "points": 2000
+        }
+      ],
+      "checksum": "3034.185084"
+    },
+    "pd-neut-tof_diamond-dream_mcstas": {
+      "banks": [
+        {
+          "intensities": "b758d224bd90fdcdf9d416abce61d6bb6b60597a08ff2e86af4c67d0870fe7fc",
+          "name": "dream",
+          "points": 2000
+        }
+      ],
+      "checksum": "2195.820993"
+    },
+    "pd-neut-tof_ferrite-austenite-beer": {
+      "banks": [
+        {
+          "intensities": "ba07f457e6e8e8a1eb235955aa7e4b58cb8d110c5cbc834c2c2f49b0010da792",
+          "name": "expt_n2",
+          "points": 2999
+        },
+        {
+          "intensities": "1e61b8a58d1b60e448e142690bb4f4e2da7d30aaab0662ddc71aef7325a49da4",
+          "name": "expt_s2",
+          "points": 2999
+        }
+      ],
+      "checksum": "38581.87467"
+    },
+    "pd-neut-tof_ferrite-austenite-beer_joint": {
+      "banks": [
+        {
+          "intensities": "281f189918edcc692546514a248e37e8c1b5104dada2d575a8b2abe1546e2c73",
+          "name": "expt_n2",
+          "points": 2999
+        },
+        {
+          "intensities": "2b5409b9c74bd04b43990ba8909eaa33c706390f6fff0da58d8f1599422c047f",
+          "name": "expt_s2",
+          "points": 2999
+        }
+      ],
+      "checksum": "30713.25172"
+    },
+    "pd-neut-tof_ho2bacuo5-wish": {
+      "banks": [
+        {
+          "intensities": "482424f582f1adf81a61062a92c79ffb1ac0d627d608f896cff9af7241ac6b4c",
+          "name": "wish_2_9",
+          "points": 4187
+        },
+        {
+          "intensities": "1c387927a5e21016e6934742d30ba50256c331e3bcd79862707fccdfc5faf1b2",
+          "name": "wish_3_8",
+          "points": 3972
+        },
+        {
+          "intensities": "ad448fbe3825d392c840a1cc3469e458a5aaf25cad7e88533f62417ddb074095",
+          "name": "wish_4_7",
+          "points": 4044
+        },
+        {
+          "intensities": "dff4a44a1045a9ecfe11fdca44c78f2aa6fa05a04125d96fc256ec682fb1e09f",
+          "name": "wish_5_6",
+          "points": 4116
+        }
+      ],
+      "checksum": "6077001"
+    },
+    "pd-neut-tof_lamn-pol-str": {
+      "banks": [
+        {
+          "intensities": "c6392fca8d6b464360c844a9268b671622909a99b1b91e323f1d67618a30d08b",
+          "name": "pattern",
+          "points": 3789
+        }
+      ],
+      "checksum": "1731168.251"
+    },
+    "pd-neut-tof_lbco-si-mcstas": {
+      "banks": [
+        {
+          "intensities": "4195296e2bbca5c300e882d8134d298f95c7e52b913ba9421b79824f4c78f635",
+          "name": "mcstas",
+          "points": 1000
+        }
+      ],
+      "checksum": "170.7832159"
+    },
+    "pd-neut-tof_ncaf-wish": {
+      "banks": [
+        {
+          "intensities": "db1774a7abd4ad2870ace8db25e2e6524b1e5854edc1868fa7795034387cd844",
+          "name": "wish_1_10",
+          "points": 4182
+        },
+        {
+          "intensities": "c3c3d701559ca42373e05bdef7fd649a00684a7eec261d2ac6ac55a9db48001b",
+          "name": "wish_2_9",
+          "points": 4166
+        },
+        {
+          "intensities": "30c18d578f419850a19707cf7cc42a9e265096a0cd1bf8303dfb4454b664a15d",
+          "name": "wish_3_8",
+          "points": 3970
+        },
+        {
+          "intensities": "bf9a2348fe9745cd6ad0806d50f1455d479e7c705714b72b8c9ee3fe190a9a31",
+          "name": "wish_4_7",
+          "points": 4043
+        },
+        {
+          "intensities": "1d41977c6e7b7b58bb4dc97db83f1186d79628d0de2986b30b1c2152065af567",
+          "name": "wish_5_6",
+          "points": 4114
+        }
+      ],
+      "checksum": "10188089.56"
+    },
+    "pd-neut-tof_ncaf-wish-2bank_start-3": {
+      "banks": [
+        {
+          "intensities": "8a38c0398a5503658de1939ee64f3535f2b842019c68bf0f08db416f1a972423",
+          "name": "wish_4_7",
+          "points": 4043
+        },
+        {
+          "intensities": "ee467c1f280047f1805570b526821ed823d1fbb686971ed8b0f014f52f5ba880",
+          "name": "wish_5_6",
+          "points": 4121
+        }
+      ],
+      "checksum": "4189270.888"
+    },
+    "pd-neut-tof_ncaf-wish-3bank_start-5": {
+      "banks": [
+        {
+          "intensities": "e8125e3d07e9185d991c2138e19ecc24ed1ea67723ca03580263611bfe6ae578",
+          "name": "wish_2_9",
+          "points": 4166
+        },
+        {
+          "intensities": "3dc16cb664ed06876cc986ae4e9017e9d7851e6fa5daaf1f5786279319838f36",
+          "name": "wish_4_7",
+          "points": 4043
+        },
+        {
+          "intensities": "45def8424c03b2c86b1da5fdbbc3eea439ea50b715aacdf697309aa6be812285",
+          "name": "wish_5_6",
+          "points": 4114
+        }
+      ],
+      "checksum": "2134117.542"
+    },
+    "pd-neut-tof_ncaf-wish-5bank_scan-6p": {
+      "banks": [
+        {
+          "intensities": "2e41c4520285f7e19edf46d9db7f519fbcd3c6aaf20653b8794a490d5d8deb1b",
+          "name": "wish_1_10",
+          "points": 4182
+        },
+        {
+          "intensities": "c8cffff7a7887da63ac8f54e37662f04bf153dcee0c968cab578191b09940dcf",
+          "name": "wish_2_9",
+          "points": 4166
+        },
+        {
+          "intensities": "4a4859a9838b10fb9dc2b36ec45048eee8baf3337a48490182d0ab43503c278f",
+          "name": "wish_3_8",
+          "points": 3970
+        },
+        {
+          "intensities": "41aed7dad981d01cd468f347194edb358e6cd67819969009d5558fc2b5b399c6",
+          "name": "wish_4_7",
+          "points": 4043
+        },
+        {
+          "intensities": "72bb0da475a858844978e5b8d50cb0c807d0adbb08685e776a1e6525d9e22d19",
+          "name": "wish_5_6",
+          "points": 4114
+        }
+      ],
+      "checksum": "10156361.01"
+    },
+    "pd-neut-tof_ncaf-wish-5bank_start-5": {
+      "banks": [
+        {
+          "intensities": "e163239df2d8d7d0f5ce05db405d4df91555181d5362788c3ea464e7a8162865",
+          "name": "wish_1_10",
+          "points": 4182
+        },
+        {
+          "intensities": "95a3675d7eb1b89163b16a88246f101b06d116e2cc1685104d749ef0397e5932",
+          "name": "wish_2_9",
+          "points": 4166
+        },
+        {
+          "intensities": "d069605c33e80c4746bf52a1f5842ec4b6720ab69dd5ff7bfc0e69795666dbea",
+          "name": "wish_3_8",
+          "points": 3970
+        },
+        {
+          "intensities": "81f5eb217ab434ad4a38bca3a8c78dd4bc271cb9559e012d8900ac4d2cc0dce7",
+          "name": "wish_4_7",
+          "points": 4043
+        },
+        {
+          "intensities": "e839e2671e6cc2cf83fe149adbb37b792e9fa4123ab5aae5dc152f01468390bc",
+          "name": "wish_5_6",
+          "points": 4114
+        }
+      ],
+      "checksum": "4575329.17"
+    },
+    "pd-neut-tof_ncaf-wish-5bank_start-fullprof": {
+      "banks": [
+        {
+          "intensities": "2e41c4520285f7e19edf46d9db7f519fbcd3c6aaf20653b8794a490d5d8deb1b",
+          "name": "wish_1_10",
+          "points": 4182
+        },
+        {
+          "intensities": "c8cffff7a7887da63ac8f54e37662f04bf153dcee0c968cab578191b09940dcf",
+          "name": "wish_2_9",
+          "points": 4166
+        },
+        {
+          "intensities": "4a4859a9838b10fb9dc2b36ec45048eee8baf3337a48490182d0ab43503c278f",
+          "name": "wish_3_8",
+          "points": 3970
+        },
+        {
+          "intensities": "41aed7dad981d01cd468f347194edb358e6cd67819969009d5558fc2b5b399c6",
+          "name": "wish_4_7",
+          "points": 4043
+        },
+        {
+          "intensities": "72bb0da475a858844978e5b8d50cb0c807d0adbb08685e776a1e6525d9e22d19",
+          "name": "wish_5_6",
+          "points": 4114
+        }
+      ],
+      "checksum": "10156361.01"
+    },
+    "pd-neut-tof_ncaf-wish-5bank_synthetic-100p": {
+      "banks": [
+        {
+          "intensities": "2e41c4520285f7e19edf46d9db7f519fbcd3c6aaf20653b8794a490d5d8deb1b",
+          "name": "wish_1_10",
+          "points": 4182
+        },
+        {
+          "intensities": "c8cffff7a7887da63ac8f54e37662f04bf153dcee0c968cab578191b09940dcf",
+          "name": "wish_2_9",
+          "points": 4166
+        },
+        {
+          "intensities": "4a4859a9838b10fb9dc2b36ec45048eee8baf3337a48490182d0ab43503c278f",
+          "name": "wish_3_8",
+          "points": 3970
+        },
+        {
+          "intensities": "41aed7dad981d01cd468f347194edb358e6cd67819969009d5558fc2b5b399c6",
+          "name": "wish_4_7",
+          "points": 4043
+        },
+        {
+          "intensities": "72bb0da475a858844978e5b8d50cb0c807d0adbb08685e776a1e6525d9e22d19",
+          "name": "wish_5_6",
+          "points": 4114
+        }
+      ],
+      "checksum": "10156361.01"
+    },
+    "pd-neut-tof_si-sepd": {
+      "banks": [
+        {
+          "intensities": "1aa71ee5d16f9d66565a5d7db976cf2517688f203faf3b34a8c9558eb5c35425",
+          "name": "sepd",
+          "points": 5600
+        }
+      ],
+      "checksum": "1651095.007"
+    },
+    "pd-neut-tof_si-sepd_ikeda-carpenter": {
+      "banks": [
+        {
+          "intensities": "ec8ff4492b7a35ed67a063607edec55d4d07935c7719417343e27123d1562a96",
+          "name": "sepd",
+          "points": 5600
+        }
+      ],
+      "checksum": "1651051.468"
+    },
+    "pd-neut-tof_si-sepd_start-2": {
+      "banks": [
+        {
+          "intensities": "4e980b665c282d3d4efe7aef940533fb61ebb91127e8ff661b6b7099a2c12829",
+          "name": "sepd",
+          "points": 5600
+        }
+      ],
+      "checksum": "49262.0505"
+    },
+    "pd-neut-tof_si-sepd_start-5": {
+      "banks": [
+        {
+          "intensities": "4b7d3aaf14afd2bcc158692da2f2ce271f67567764a5b5477e6810fcbd264558",
+          "name": "sepd",
+          "points": 5600
+        }
+      ],
+      "checksum": "980683.605"
+    },
+    "pd-neut-tof_y2cugamn4o12-wish_scan-32p": {
+      "banks": [
+        {
+          "intensities": "36e08599f10f942b025a49a9ddcd380e93b787262da1e72243a80b0bb07b2e61",
+          "name": "wish_2_9",
+          "points": 4399
+        },
+        {
+          "intensities": "5a987da4a1941b726816a95287d6e320880c03ab452dca38d8060bf15dd77ade",
+          "name": "wish_3_8",
+          "points": 3973
+        },
+        {
+          "intensities": "8e4ca529198995c6239ed79a9d710d6fbb86a8e2b88cc3b7f803f63d6c5428b4",
+          "name": "wish_4_7",
+          "points": 4045
+        },
+        {
+          "intensities": "68b2026f3a6f408b8a1c2cb44457c576c914b88951eaa1882f48fd470c5d45f6",
+          "name": "wish_5_6",
+          "points": 4117
+        }
+      ],
+      "checksum": "5570.452093"
+    },
+    "pd-neut-xray-cwl_pbso4-d1a-lab": {
+      "banks": [
+        {
+          "intensities": "9e620f34f37bb710d38c60f567e749d81cc13aab7dfcbab9a1e4c7cf51eb587b",
+          "name": "d1a",
+          "points": 2910
+        },
+        {
+          "intensities": "1c78726446fab0fb2fcba166b6edb9a55cdc2b7a7ffe672e41eb0e4db5846f6a",
+          "name": "lab",
+          "points": 6001
+        }
+      ],
+      "checksum": "4054042.669"
+    },
+    "pd-xray-cwl_ceo2-round-robin": {
+      "banks": [
+        {
+          "intensities": "249ef76bba0ed0a27127e3ed00fd24fdc87f13ce92b28588e2ece6c8d2110dbd",
+          "name": "standard",
+          "points": 13001
+        }
+      ],
+      "checksum": "1140705329"
+    },
+    "pd-xray-cwl_ceo2-round-robin_sample": {
+      "banks": [
+        {
+          "intensities": "79182d8295cd7218024fc4e450331771adcd5260c1c7c30bb3415946bb685e15",
+          "name": "sample",
+          "points": 13001
+        }
+      ],
+      "checksum": "1139296381"
+    },
+    "pd-xray-cwl_lam7o3-p021": {
+      "banks": [
+        {
+          "intensities": "e7e976da4967daa44f3919aee3f974dacc7c1859a29b29bc59a2e14624ce3158",
+          "name": "p021",
+          "points": 1459
+        }
+      ],
+      "checksum": "744046.024"
+    },
+    "pd-xray-cwl_latp-bm01_scan": {
+      "banks": [
+        {
+          "intensities": "5cb3b3864f80cf96852671c4b3ff357a322eaf3e3839657882edb7192a270862",
+          "name": "bm01",
+          "points": 3163
+        }
+      ],
+      "checksum": "1.281850725e+11"
+    },
+    "pd-xray-cwl_latp_scan-4f": {
+      "banks": [
+        {
+          "intensities": "5cb3b3864f80cf96852671c4b3ff357a322eaf3e3839657882edb7192a270862",
+          "name": "bm01",
+          "points": 3163
+        }
+      ],
+      "checksum": "1.281850725e+11"
+    },
+    "pd-xray-cwl_lif_single": {
+      "banks": [
+        {
+          "intensities": "65dc0f51cf953cd28c26bb427ec82f3781436195566d8a47f766b7147dff587e",
+          "name": "cu_ka",
+          "points": 6001
+        }
+      ],
+      "checksum": "14055.42142"
+    },
+    "pd-xray-cwl_pbso4-lab": {
+      "banks": [
+        {
+          "intensities": "1c78726446fab0fb2fcba166b6edb9a55cdc2b7a7ffe672e41eb0e4db5846f6a",
+          "name": "lab",
+          "points": 6001
+        }
+      ],
+      "checksum": "2874238.225"
+    },
+    "pd-xray-cwl_pbso4-lab_pawley": {
+      "banks": [
+        {
+          "intensities": "8093893fbaab4876138266ddb2caa90a0cf8207849cdb878b9ea6f57ead6d5b5",
+          "name": "lab",
+          "points": 6001
+        }
+      ],
+      "checksum": "2418239.571"
+    },
+    "pd-xray-cwl_pbso4-lab_round-robin": {
+      "banks": [
+        {
+          "intensities": "1090ca2f40d8101d07cb680603a46b6487e8599aa7bd218266e6813710ace345",
+          "name": "pbsox",
+          "points": 6001
+        }
+      ],
+      "checksum": "2279120.493"
+    },
+    "pd-xray-cwl_sucrose-11bm": {
+      "banks": [
+        {
+          "intensities": "ba9c96ce02175603c0774e27f5d9775a7278c2d49ad95ec2e33550bb9b71c74c",
+          "name": "bm11",
+          "points": 22053
+        }
+      ],
+      "checksum": "100094445"
+    },
+    "sc-neut-cwl_cosio-heidi": {
+      "banks": [
+        {
+          "intensities": "d57835a418d9ca70b89ad26eaa5c2f08dd9dc97939bab37aad4b7773a0132451",
+          "name": "heidi_2k5",
+          "points": 1424
+        },
+        {
+          "intensities": "c25c6c5bd0bc509b28e996dcfe9c37c9047c4398f4dc293068ad5e1d06810db6",
+          "name": "heidi_300k",
+          "points": 1624
+        },
+        {
+          "intensities": "31af504c99088e4b30bd85cadb5801c1e66f9a85aead23821792c7d708a936c3",
+          "name": "heidi_55k",
+          "points": 1465
+        }
+      ],
+      "checksum": "242432.996"
+    },
+    "sc-neut-cwl_pr2nio4-5c2": {
+      "banks": [
+        {
+          "intensities": "c39bd76b93dcfccbf4d5d307036d1178a73c35d8bb4d929acbb6955a99525321",
+          "name": "llb_5c2",
+          "points": 198
+        }
+      ],
+      "checksum": "34728.17606"
+    },
+    "sc-neut-cwl_pr2nio4-5c2_basic": {
+      "banks": [
+        {
+          "intensities": "2f69d8190944301dde7a7e6a0c956018a5bf54a0b759da38232c54970716192e",
+          "name": "pr2nio4",
+          "points": 198
+        }
+      ],
+      "checksum": "21108.44651"
+    },
+    "sc-neut-cwl_tb2ti2o7-heidi": {
+      "banks": [
+        {
+          "intensities": "1fcca067e5b269ffc1bb27d5c93597db4fe7b1bc5fb0f9b01f0362f697b52905",
+          "name": "heidi",
+          "points": 220
+        }
+      ],
+      "checksum": "88494.85336"
+    },
+    "sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp": {
+      "banks": [
+        {
+          "intensities": "ea47574a6a9e47a775c82baaf26aab875130db682bf4b6b2e9feb048f3e92699",
+          "name": "heidi",
+          "points": 220
+        }
+      ],
+      "checksum": "102485.0126"
+    },
+    "sc-neut-cwl_tb2ti2o7-heidi_basic": {
+      "banks": [
+        {
+          "intensities": "4ad3f9bf8b530753978b53218fc146b8a8f30cd9f4f8dc833bf6fd8d0db8546a",
+          "name": "heidi",
+          "points": 220
+        }
+      ],
+      "checksum": "116221.8346"
+    },
+    "sc-neut-cwl_tb2ti2o7-heidi_exclusions": {
+      "banks": [
+        {
+          "intensities": "4ad3f9bf8b530753978b53218fc146b8a8f30cd9f4f8dc833bf6fd8d0db8546a",
+          "name": "heidi",
+          "points": 220
+        }
+      ],
+      "checksum": "116221.8346"
+    },
+    "sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction": {
+      "banks": [
+        {
+          "intensities": "0cc606225472fe8bf6cd3a6890d5a6d9bc317409419ba6add2ce08148efdd024",
+          "name": "heidi",
+          "points": 220
+        }
+      ],
+      "checksum": "124884.3703"
+    },
+    "sc-neut-cwl_tb2ti2o7-heidi_simulation": {
+      "banks": [
+        {
+          "intensities": "60e4019dd665d79f71c9d0d4c38821e41b606f7ecf6f549224a51ceccf369810",
+          "name": "heidi",
+          "points": 211
+        }
+      ],
+      "checksum": "85237.83541"
+    },
+    "sc-neut-tof_taurine-senju": {
+      "banks": [
+        {
+          "intensities": "38b5fcb5431173a2903186f4708506554206b0eb5376fa46097aef4d0e43422b",
+          "name": "senju_1",
+          "points": 286
+        },
+        {
+          "intensities": "e9268b7363f9c34b323be03f868bb808e3d2189ff94e97e4cd57291c4cb18fe4",
+          "name": "senju_2",
+          "points": 255
+        },
+        {
+          "intensities": "2a3a43ef4128a91abb0fa2cba457e589620e1932aa7c0a35b1e013c26fc021be",
+          "name": "senju_3",
+          "points": 276
+        },
+        {
+          "intensities": "009230d79415276efa7866ed6087dec6409f65d1c3909699118efabcee2092f5",
+          "name": "senju_4",
+          "points": 221
+        },
+        {
+          "intensities": "534baac4c7494de17f4aea05c10f5bb7e393f429cff55de20cf52a28713cc5fd",
+          "name": "senju_5",
+          "points": 242
+        },
+        {
+          "intensities": "6b8cc040450058bfa0fa4afab3c9e73a61c6ab6ae9abbb15673b72af22772683",
+          "name": "senju_6",
+          "points": 260
+        }
+      ],
+      "checksum": "76528.49003"
+    },
+    "sc-neut-tof_taurine-unknown_basic": {
+      "banks": [
+        {
+          "intensities": "945228898ecc426c2c52665b2c587f4edc95866ea0ae19e7c7186ca8b9982feb",
+          "name": "senju",
+          "points": 171
+        }
+      ],
+      "checksum": "2917.084861"
+    }
+  }
+}

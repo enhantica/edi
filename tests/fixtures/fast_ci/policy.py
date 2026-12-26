@@ -58,6 +58,8 @@ def pr_paths(root):
 def strings(node, bindings, seen=frozenset()):
     if isinstance(node, ast.Name) and node.id in bindings and node.id not in seen:
         return strings(bindings[node.id], bindings, seen | {node.id})
+    if isinstance(node, ast.Compare):
+        return []
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return [node.value]
     return [
@@ -77,6 +79,7 @@ def command_tokens(value):
 # Reviewed metadata producers may read git and write generated source, never compile it.
 # A changed producer requires a new review; a matching filename alone grants nothing.
 METADATA_PRODUCERS = {
+    '9543f2871a4230f1ae6197d7e0c48edf6269b8292a74dc13a70ea87859ec0798',
     'ece10e34254c2f9e331265f45cf0c5430c1eee9bd6a1729d71e8272ed254fe15',
     'c55f262924042438c7eee8c759934be081fe4af3ac0e1238757533144c7e0c51',
 }

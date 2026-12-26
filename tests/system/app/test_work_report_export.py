@@ -9,15 +9,17 @@ import pytest
 
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
+frozen_actor_probe = native.frozen_actor_probe
+
 SCENARIOS = json.loads(
     (native.ROOT / 'tests/fixtures/work_report_export/reference.json').read_text()
 )['scenarios']
 
 
 @pytest.fixture(scope='module')
-def report_observations(tmp_path_factory):
+def report_observations(tmp_path_factory, frozen_actor_probe):
     folder = tmp_path_factory.mktemp('work-report-exports')
-    lifetime = native.main_actor.__wrapped__(folder)
+    lifetime = native.main_actor.__wrapped__(folder, frozen_actor_probe)
     create = next(lifetime)
     try:
         yield {scenario['id']: observe_report(create, folder, scenario) for scenario in SCENARIOS}

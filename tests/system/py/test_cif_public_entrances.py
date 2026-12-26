@@ -19,6 +19,7 @@ QML = """import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import "SaveOutcome.js" as SaveOutcome
 TestCase {
     name: "CifConsumption"
     when: true
@@ -36,8 +37,9 @@ TestCase {
         if (data.tag === "control")
             verify(accepted, "The Load CIF control must import its valid authored structure");
         if (accepted)
-            verify(Session.saveAs(Probe.referenceUrl(data.output)),
-                   "Accepted CIF declarations reach the real application save boundary");
+            SaveOutcome.verifySave(
+                this, Session, () => Session.saveAs(Probe.referenceUrl(data.output)),
+                "Accepted CIF declarations reach the real application save boundary");
         else
             verify(messages.length > before || Session.project.lastError.length > 0,
                    "A refused Load CIF supplies its diagnostic");
@@ -119,6 +121,7 @@ def observe(tmp_path, route, kind, payloads, *, native=False):
     else:
         shutil.copytree(ROOT / 'tests/fixtures/loop_parameter_ids/line-segment', tmp_path / 'base')
         actor = tmp_path / 'tst_import.qml'
+        shutil.copyfile(ROOT / 'tests/unit/app/SaveOutcome.js', tmp_path / 'SaveOutcome.js')
         actor.write_text(QML)
         binary = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
         assert binary.is_file(), 'Public app gates require the built production Qt test host'

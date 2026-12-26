@@ -50,7 +50,11 @@ def capture_results(tmp_path_factory):
                 ))
                 if operation == 'import-scan':
                     actions.append('expand:group.datasets')
-                    highlights = [f'datasets.file.{i}' for i in range(len(names))]
+                    highlights = [
+                        f'datasets.{role}.{index}'
+                        for index in range(len(names))
+                        for role in ('name', 'file')
+                    ]
                 else:
                     actions.append(f'save-as:{saved}')
                     highlights = ['experiments.datasets.0']
@@ -99,8 +103,15 @@ def test_capture_import_outcome_follows_its_own_read(capture_results, operation)
     scene = next(scene for scene in manifest['scenes'] if scene['id'] == 'loaded-data')
     layout = json.loads((output / scene['metadata']).read_text(encoding='utf-8'))
     if operation == 'import-scan':
-        actual = [layout['items'][f'datasets.file.{i}']['label'] for i in range(len(names))]
-        assert actual == names, 'The Datasets table shows the fixture files admitted by the scan'
+        # The Name cell already displays the stem, so the adjacent Data file cell shows the suffix.
+        items = layout['items']
+        actual = [
+            items[f'datasets.name.{index}']['label'] + items[f'datasets.file.{index}']['label']
+            for index in range(len(names))
+        ]
+        assert actual == names, (
+            'The capture shows both the name and suffix of each admitted fixture file'
+        )
     else:
         assert 'experiments.datasets.0' in layout['items'], (
             'The captured experiment exposes its dataset chip after the single-file load'

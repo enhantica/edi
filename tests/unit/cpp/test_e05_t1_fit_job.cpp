@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "e04_t9_support.hpp"
+#include "../../project_copy.hpp"
 #include "edi/calculation.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -152,8 +153,10 @@ void consistency(edi::Project& p, const edi::FitResultBase& result) {
         if (result.values.contains(entry.path)) {
             CHECK_MESSAGE((near(entry.parameter->value, result.values.at(entry.path))),
                           " gate 4 final values and table use the same fit result");
-            CHECK_MESSAGE((near(entry.parameter->uncertainty.get().value_or(0.0),
-                                result.uncertainty.at(entry.path))),
+            const double expected = result.uncertainty.at(entry.path);
+            const auto& actual = entry.parameter->uncertainty.get();
+            CHECK_MESSAGE((std::isnan(expected) ? actual.is_unknown()
+                                               : actual.is_known() && near(*actual.number(), expected)),
                           " gate 4 final errors and table use the same fit result");
         }
     auto fresh = edi::snapshot_for_work(p).project;
@@ -255,6 +258,44 @@ TEST_CASE("E05-T1 gates 1 2 4 single and joint fit streams preserve all deliveri
     }
 #else
     FAIL_CHECK(" gates 1 2 4 require the packet's core FitJob ordered fit stream");
+#endif
+}
+
+// At most one frame is the contract of Hooks::frame: the job calculates the next only after frame_shown, which this
+// case never calls. That one does arrive is a pin of today's output for this small project.
+TEST_CASE("FitJob frame hook gets one frame of one pattern per experiment until frame_shown") {
+#if E05_T1_FIT_JOB
+    for (const auto& mode : {"single", "joint"}) {
+        INFO(mode);
+        auto live = e05_t1::small(mode);
+        e04_t9::OwnerQueue queue;
+        e05_t1::Trace trace;
+        const auto owner = std::this_thread::get_id();
+        edi::work::Worker worker([&](auto d) { queue.post(std::move(d)); },
+                                 {{}, [&](const auto& e) { trace.add(e); }});
+        std::optional<edi::FitReport> final;
+        int frames = 0;
+        edi::FitJob fit(
+            live, worker,
+            {{},
+             {},
+             [&](const auto& frame) {
+                 CHECK_MESSAGE((std::this_thread::get_id() == owner),
+                               " a frame arrives on the owner thread");
+                 CHECK_MESSAGE((!final), " a frame arrives before the final delivery");
+                 CHECK_MESSAGE((frame.size() == live.experiments.size()),
+                               " a frame holds one pattern per experiment");
+                 ++frames;
+             },
+             [&](const auto& result) { final = result; }});
+        fit.start();
+        while (!final) queue.one();
+        trace.finished();
+        queue.drain();
+        CHECK_MESSAGE((frames == 1), " no second frame arrives before frame_shown");
+    }
+#else
+    FAIL_CHECK(" the frame hook needs the core FitJob");
 #endif
 }
 
@@ -449,6 +490,73 @@ TEST_CASE("E05-T1 gates 4 6 a hidden fitted-input edit defeats stale publication
 #endif
 }
 
+TEST_CASE("An unadopted or cancelled fit preserves both accepted result files") {
+#if E05_T1_FIT_JOB
+    for (const bool staged : {false, true}) {
+        for (const bool cancel : {false, true}) {
+            INFO(staged, cancel);
+            auto live = e05_t1::small();
+            const auto directory = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
+                                   "fixtures/background_estimate/projects/fitted-auto-fast-line-segment";
+            test_support::ProjectCopy scratch(directory);
+            live.path = scratch.path().string();
+            const auto accepted = live.fit();
+            REQUIRE_MESSAGE(accepted.n_points_fitted > 0, "A completed fit supplies the prior accepted record");
+            const auto result_files = [&] {
+                std::vector<std::string> bytes;
+                for (const char* leaf : {"results.csv", "results_experiments.csv"}) {
+                    std::ifstream file(scratch.path() / "analysis" / leaf, std::ios::binary);
+                    bytes.emplace_back(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+                }
+                return bytes;
+            };
+            const auto before = result_files();
+            REQUIRE_MESSAGE(std::ranges::all_of(before, [](const auto& text) { return !text.empty(); }),
+                            "Both independently inspected accepted results files exist");
+            auto& scale = live.experiment().linked_structure().scale;
+            scale.value = 0.63 * scale.value.get();
+            // Make the next solve genuinely different from its predecessor while the holder controls publication.
+            auto observations = live.experiment().data->intensity_meas.get();
+            for (double& value : observations) value *= 1.125;
+            live.experiment().data->intensity_meas = observations;
+            e04_t9::OwnerQueue queue;
+            e04_t9::Barrier solver;
+            e05_t1::Trace trace;
+            edi::work::Worker worker([&](auto delivery) { queue.post(std::move(delivery)); },
+                                     {{}, [&](const auto& event) { trace.add(event); }});
+            std::optional<edi::FitReport> final;
+            bool held = false;
+            const auto checkpoint = [&] {
+                if (!std::exchange(held, true)) solver.block();
+                return false;
+            };
+            edi::FitJob fit(live, worker, {{}, {}, {}, [&](const auto& report) { final = report; }}, {}, checkpoint);
+            const bool started = staged ? fit.start_sequence({}) : fit.start();
+            REQUIRE_MESSAGE(started, "The selected ordinary or staged worker admits the next real fit");
+            solver.entered();
+            const double edited = 1.49 * scale.value.get();
+            if (cancel)
+                fit.cancel();
+            else
+                scale.value = edited;
+            solver.release();
+            while (!final) queue.one();
+            trace.finished();
+            queue.drain();
+            CHECK_MESSAGE((final->status == (cancel ? edi::FitStatus::CANCELLED : edi::FitStatus::SUPERSEDED)),
+                          "The held worker reports cancellation or the deliberate live edit defeating adoption");
+            if (!cancel)
+                CHECK_MESSAGE(live.experiment().linked_structure().scale.value.get() == edited,
+                              "A deliberate concurrent input edit wins over a later fit publication");
+            CHECK_MESSAGE(result_files() == before,
+                          "Neither cancellation nor supersession rewrites either accepted results file");
+        }
+    }
+#else
+    FAIL_CHECK("Preserving the accepted results requires the production fit worker");
+#endif
+}
+
 TEST_CASE("E05-T1 gate 5 scan calculation-only and invalid inputs are unchanged refusals") {
 #if E05_T1_FIT_JOB
     for (const auto& reason :
@@ -488,7 +596,7 @@ TEST_CASE("E05-T1 gate 6 data and Bragg hover contain all independently specifie
     source.x = std::make_shared<const std::vector<double>>(std::vector<double>{12.371});
     source.meas = std::make_shared<const std::vector<double>>(std::vector<double>{83.637});
     source.bkg = std::make_shared<const std::vector<double>>(std::vector<double>{7.251});
-    source.calc = std::make_shared<const std::vector<double>>(std::vector<double>{78.121});
+    source.calc = {std::make_shared<const std::vector<double>>(std::vector<double>{78.121}), false};
     source.resid = std::make_shared<const std::vector<double>>(std::vector<double>{5.516});
     edi::PatternSeries point;
     point.kind = edi::SeriesKind::Measured;

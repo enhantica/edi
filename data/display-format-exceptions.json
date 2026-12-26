@@ -7,12 +7,12 @@
   },
   {
    "file": "core/src/report_model.cpp",
-   "match": "value << std::setprecision(3) << *record.stopping_value;",
+   "match": "std::format(\"{:.3g}\", *record.stopping_value)",
    "reason": "the quantity the fit measured when its stop rule fired, a property of the run with no item"
   },
   {
    "file": "core/src/report_model.cpp",
-   "match": "std::snprintf(r, sizeof r, \"%.2f\", marks.correlation);",
+   "match": "std::format(\"{:.2f}\", marks.correlation)",
    "reason": "a correlation coefficient in the s.u. note, which no item holds"
   },
   {
@@ -42,12 +42,12 @@
   },
   {
    "file": "core/src/duration_text.cpp",
-   "match": "\"%.0f\", seconds",
+   "match": "std::format(\"{:.0f}\", seconds)",
    "reason": "a duration, which has no dictionary item"
   },
   {
    "file": "core/src/duration_text.cpp",
-   "match": "\"%.2g\", seconds",
+   "match": "std::format(\"{:.2g}\", seconds)",
    "reason": "a duration, which has no dictionary item"
   },
   {
@@ -227,17 +227,17 @@
   },
   {
    "file": "core/src/report.cpp",
-   "match": "std::snprintf(mantissa, sizeof(mantissa), \"%.2f\", value / std::pow(10.0, power));",
+   "match": "std::format(\"{:.2f}\", value / std::pow(10.0, power))",
    "reason": "the CLI and report tables' power-of-ten form for a number outside the decimal range, a mantissa beside its exponent; a number in range keeps its item's format"
   },
   {
    "file": "core/src/report.cpp",
-   "match": "std::snprintf(digits, sizeof(digits), \"%.2e\", value);",
+   "match": "std::format(\"{:.2e}\", value)",
    "reason": "the displayed form of the same rule: three significant digits, written with a power of ten only where that is shorter"
   },
   {
    "file": "core/src/report.cpp",
-   "match": "std::snprintf(written, sizeof(written), \"%.5e\", value);",
+   "match": "std::format(\"{:.5e}\", value)",
    "reason": "the same rule in an input field: up to six significant digits, so a calibration of 2401 is not shown as 2400"
   },
   {
@@ -287,7 +287,7 @@
   },
   {
    "file": "core/src/report.cpp",
-   "match": "std::snprintf(digits, sizeof(digits), \"%.3g\", value);",
+   "match": "std::format(\"{:.3g}\", value)",
    "reason": "the shared table-number presentation rule prevents a nonzero value being shown as zero; otherwise the caller's item-formatted decimal is preserved"
   },
   {
@@ -307,18 +307,38 @@
   },
   {
    "file": "core/src/fullprof_export.cpp",
-   "match": "const auto number = [](double x) { return std::format(\"{:.6g}\", x); };",
-   "reason": "the plain-text fit summary written beside a FullProf project for that program's users; a file writer"
-  },
-  {
-   "file": "core/src/fullprof_export.cpp",
-   "match": "const auto percent = [](double x) { return std::format(\"{:.2f} %\", 100. * x); };",
-   "reason": "the agreement factors in the plain-text fit summary beside a FullProf project; a file writer"
+   "match": "out << std::format(\"{} {:.4f} {:.4f} 2\\n\", symbol, shift[0], shift[1]);",
+   "reason": "the FullProf control file writer: a scattering type's f' and f'' with the four decimals FullProf's own files give them"
   },
   {
    "file": "core/src/fullprof_import.cpp",
+   "match": "share, std::format(\"for {} f' = {:.2f} and f'' = {:.2f} in {}, {:.2f} and {:.2f} in EasyDiffraction, \"",
+   "reason": "tabulated f' and f'' of an element and a share of intensity in an import note, which no item holds"
+  },
+  {
+   "file": "core/src/pattern_export.cpp",
+   "match": "value, std::chars_format::fixed);",
+   "reason": "every digit of a number in a pattern's CSV file, without an exponent, to count its decimals; a file writer"
+  },
+  {
+   "file": "core/src/pattern_export.cpp",
+   "match": "value, std::chars_format::fixed,",
+   "reason": "a calculated intensity in a pattern's CSV file, with the decimals of the file's measured ones (edi ADR-0145); a file writer"
+  },
+  {
+   "file": "core/src/program_export.cpp",
+   "match": "const auto number = [](double x) { return std::format(\"{:.6g}\", x); };",
+   "reason": "the plain-text fit summary written beside an exported project for the other program's users; a file writer"
+  },
+  {
+   "file": "core/src/program_export.cpp",
+   "match": "const auto percent = [](double x) { return std::format(\"{:.2f} %\", 100. * x); };",
+   "reason": "the agreement factors in the plain-text fit summary beside an exported project; a file writer"
+  },
+  {
+   "file": "core/src/project_import.cpp",
    "match": "text << std::setprecision(std::numeric_limits<double>::max_digits10) << value;",
-   "reason": "a number read from a FullProf file turned into project text at full precision, so nothing is lost; not a displayed value"
+   "reason": "a number read from an imported project turned into project text at full precision, so nothing is lost; not a displayed value"
   },
   {
    "file": "app/qml/Pages/Analysis/ParametersGroup.qml",
@@ -384,6 +404,46 @@
    "file": "app/qml/Globals/NumberText.qml",
    "match": "return rounded.toFixed(Math.min(100, Math.max(0, digits - 1 - place)));",
    "reason": "plain-decimal text for a derived value that has no dictionary item and no s.u. (mode bookkeeping, derived moments), to the significant digits the caller passes"
+  },
+  {
+   "file": "core/src/gsas_project.cpp",
+   "match": "const auto number = [](double v) { return std::format(\"{:.17g}\", v); };",
+   "reason": "a GSAS-II relation's numbers turned into project text at full precision, so nothing is lost; not a displayed value"
+  },
+  {
+   "file": "app/qml/Components/AtomTypeDialog.qml",
+   "match": "String(Number(Number(x).toPrecision(3)))",
+   "reason": "an isotope's abundance and cross sections in the picker's reference table, constants with no item"
+  },
+  {
+   "file": "app/qml/Components/AtomTypeDialog.qml",
+   "match": "String(Number(x.toFixed(6)))",
+   "reason": "a tabulated scattering length in the picker's reference table, a constant with no item"
+  },
+  {
+   "file": "app/qml/Components/AtomTypeDialog.qml",
+   "match": "x.toFixed(Math.max(2, digits.length))",
+   "reason": "a tabulated scattering length in the picker's reference table, a constant with no item"
+  },
+  {
+   "file": "app/src/pattern_model.cpp",
+   "match": "QString::number(axis[other], 'g', digits)",
+   "reason": "finds how many digits keep two neighbouring positions apart (ADR-0017), not shown"
+  },
+  {
+   "file": "app/src/pattern_model.cpp",
+   "match": "return QString::number(value, 'g', digits);",
+   "reason": "a converted or generated position's own digits, which the data table keeps whole (ADR-0017)"
+  },
+  {
+   "file": "app/src/project_view_model.cpp",
+   "match": "QString::number(now, 'g', 10), QString::number(was->second, 'g', 10)",
+   "reason": "the values the assistant tried and the ones it got back, told to it with the digits it can compare with its own request"
+  },
+  {
+   "file": "app/tests/load_attempt_tests.cpp",
+   "match": "value.get(), 'g', 12)",
+   "reason": "a test's record of what the project holds, compared with itself after an undo, never shown"
   }
  ],
  "names": [
@@ -703,9 +763,9 @@
    "reason": "the moment arrows' colour preference, each arrow in its atom's colour, not the polyhedra colour option"
   },
   {
-   "file": "app/qml/Pages/Structure/AppearanceGroup.qml",
+   "file": "app/qml/Components/StructureToolbar.qml",
    "literal": "Cell",
-   "reason": "a view toggle, an app-only setting (I1)"
+   "reason": "a view toggle tooltip, an app-only setting (I1)"
   },
   {
    "file": "core/src/cryspy_export.cpp",
@@ -724,6 +784,26 @@
   },
   {
    "file": "core/src/gsas_project.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "S/L",
+   "reason": "GSAS's name for a profile coefficient in an EXP file, matched while reading, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_exp_project.cpp",
+   "literal": "Pawley",
+   "reason": "GSAS's name for an EXP phase type that a read error gives, not the refinement method label"
+  },
+  {
+   "file": "core/src/jana_project.cpp",
    "literal": "Uiso",
    "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
   },
@@ -849,8 +929,8 @@
   },
   {
    "file": "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
-   "literal": "Instrument file",
-   "reason": "the dialog's own choice title, written before the experiment that would carry the dictionary label exists"
+   "literal": "Instrument",
+   "reason": "the title of the section with the instrument file and its values, not the instrument category's title"
   },
   {
    "file": "core/src/gsas_project.cpp",
@@ -861,6 +941,86 @@
    "file": "lib/src/bindings.cpp",
    "literal": "Microstructure",
    "reason": "the Python API's class name for the microstructure block, not a displayed label"
+  },
+  {
+   "file": "core/src/adapter.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/gpx_project.cpp",
+   "literal": "Laue class",
+   "reason": "a key of a GSAS-II project's space-group record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Absorption",
+   "reason": "a key of a GSAS-II project's histogram record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Background",
+   "reason": "a key of a GSAS-II project's histogram record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Bonds",
+   "reason": "a key of a GSAS-II project's phase record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Cell",
+   "reason": "a key of a GSAS-II project's phase record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Constraints",
+   "reason": "a key of a GSAS-II project's project record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Data source",
+   "reason": "a key of a GSAS-II project's phase record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Extinction",
+   "reason": "a key of a GSAS-II project's phase record, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "None",
+   "reason": "GSAS-II's own value for a phase setting left unset, not a displayed label"
+  },
+  {
+   "file": "core/src/gsas_export.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/jana_export.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/maud_export.cpp",
+   "literal": "Isotropic",
+   "reason": "MAUD's own name for its size and strain model, not a displayed label"
+  },
+  {
+   "file": "core/src/maud_export.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "core/src/topas_export.cpp",
+   "literal": "Uiso",
+   "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
+  },
+  {
+   "file": "app/tests/load_attempt_tests.cpp",
+   "literal": "Rwp",
+   "reason": "what a test looks for in the title of the report's chart"
   }
  ]
 }

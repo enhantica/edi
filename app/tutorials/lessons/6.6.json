@@ -33,7 +33,7 @@
         },
         {
           "title": "Read the Experiments table",
-          "text": "The **Experiments** table lists one WISH experiment. Its datasets are the 32 points, with four banks per point. For your own files, open **Load** and choose **Folder as a series…** and choose **Series of joint fits**.",
+          "text": "The **Experiments** table lists one WISH experiment. Its datasets are the 32 points, with four banks per point. For your own files, open **Load** and choose **From a folder on this computer…**, then **One experiment per file name pattern, each a scan**.",
           "page": "experiment",
           "target": "experiments.list",
           "tab": "basic"

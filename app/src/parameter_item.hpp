@@ -15,6 +15,12 @@ namespace edi_app {
 
 class ProjectEditor;
 
+// The core's `refusal` as a field shows it. A range refusal names the item as the file does (length_a); here it has the
+// `name` and `units` of the field, whose parameter is `spec`, or the dictionary's for a moment component and the values
+// a load asks for. Any other refusal is returned as it is.
+QString field_refusal(const QString& refusal, const edi::ParameterSpec* spec = nullptr, const QString& name = {},
+                      const QString& units = {});
+
 // One core parameter as the pages see it: every view of the parameter binds this one object.
 // Writes go through the core (assign_value, D5); the registry publishes the core state after
 // every change and each property signals only when its own value changed (I3).
@@ -47,6 +53,9 @@ class ParameterItem : public QObject {
     // Which group of rows no fit can vary it belongs to, the Analysis table's show-filters (FitGroup); None when
     // fittable.
     Q_PROPERTY(int fitGroup READ fitGroup NOTIFY fitGroupChanged)
+    // In the constraint group because crysta computes it from other values (an anisotropic site's Iso/eq), not
+    // because a user constraint names it: its mark is the square root, not the head and shoulders (edi ADR-0116 §8).
+    Q_PROPERTY(bool computed READ isComputed NOTIFY computedChanged)
     // True for an auto-mode background's point intensity or term coefficient (ADR-0040): the estimate owns the value,
     // so a page shows it locked and a value write refuses; it can still be freed or fixed.
     Q_PROPERTY(bool estimated READ isEstimated NOTIFY estimatedChanged)
@@ -105,7 +114,7 @@ class ParameterItem : public QObject {
     // another (edi::su_marks, edi ADR-0085); the reason says which, one line each.
     Q_PROPERTY(bool suFlagged READ suFlagged NOTIFY suFlaggedChanged)
     Q_PROPERTY(QString suReason READ suReason NOTIFY suReasonChanged)
-    // The last fit could not compute its s.u.: the cell reads "undefined" in the warning colour with its icon.
+    // The last fit could not compute its s.u.: the cell shows the warning icon alone, the reason on hover.
     Q_PROPERTY(bool suUndefined READ suUndefined NOTIFY suUndefinedChanged)
     // One unit of the last digit the item's display format shows: the slider's step (edi::display_step).
     Q_PROPERTY(double sliderStep READ sliderStep NOTIFY sliderStepChanged)
@@ -139,9 +148,10 @@ class ParameterItem : public QObject {
     bool isFittable() const { return fittable_; }
     QString fitReason() const { return fit_reason_; }
     int fitGroup() const { return fit_group_; }
+    bool isComputed() const { return computed_; }
     bool isMethodIdle() const { return method_idle_; }
     // Set by the registry at each publish from the parameter's mark (edi::refresh_fittability).
-    void setFittability(bool fittable, const QString& reason, int group, bool method_idle = false);
+    void setFittability(bool fittable, const QString& reason, int group, bool method_idle = false, bool computed = false);
     bool isDescriptorValue() const { return own_ != nullptr; }
     // A descriptor row's value, as the model holds it now; set by the registry before each publish.
     void setDescriptorValue(double value);
@@ -271,6 +281,7 @@ class ParameterItem : public QObject {
     void methodIdleChanged();
     void fitReasonChanged();
     void fitGroupChanged();
+    void computedChanged();
     void estimatedChanged();
     void placeholderChanged();
     void domainWarningChanged();
@@ -305,7 +316,7 @@ class ParameterItem : public QObject {
     std::unique_ptr<edi::Parameter> own_;  // a descriptor row's value; parameter_ points at it
     edi::Parameter* parameter_;
     double value_;
-    std::optional<double> uncertainty_;
+    crysta::Uncertainty uncertainty_;
     bool free_;
     bool shared_ = false;
     bool shared_follower_ = false;
@@ -317,6 +328,7 @@ class ParameterItem : public QObject {
     bool method_idle_ = false;
     QString fit_reason_;
     int fit_group_ = NoGroup;
+    bool computed_ = false;
     bool estimated_ = false;
     bool placeholder_ = false;
     QString domain_warning_;

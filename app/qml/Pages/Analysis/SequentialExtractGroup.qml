@@ -118,7 +118,10 @@ Column {
                 objectName: `sequentialExtract.required.${row.index}`
                 on: row.model.required
                 ToolTip.text: row.model.required ? qsTr("Required: a dataset whose file has no match for this pattern fails") : qsTr("Not required: a dataset whose file has no match leaves this column empty")
-                onClicked: group.rules.setRequired(row.index, !row.model.required)
+                onClicked: {
+                    if (!group.rules.setRequired(row.index, !row.model.required))
+                        Session.reportRefusal(Session.project.lastError);
+                }
             }
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
@@ -126,7 +129,7 @@ Column {
                 fontIcon: "ed:fit-skipped-or-superseded"
                 background: Item {}
                 ToolTip.text: qsTr("Remove this rule")
-                onClicked: group.rules.remove(row.index)
+                onClicked: Session.reportRefusal(group.rules.remove(row.index))
             }
         }
     }
@@ -151,7 +154,7 @@ Column {
             objectName: "sequentialExtract.append"
             fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Append new rule") : qsTr("Append")
-            onClicked: group.rules.append()
+            onClicked: Session.reportRefusal(group.rules.append())
         }
         EaElements.SideBarButton {
             objectName: "sequentialExtract.duplicate"
@@ -159,7 +162,7 @@ Column {
             fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected rule") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add a rule first")
-            onClicked: group.rules.duplicate(Math.max(table.currentIndex, 0))
+            onClicked: Session.reportRefusal(group.rules.duplicate(table.chosenRow))
         }
     }
 }

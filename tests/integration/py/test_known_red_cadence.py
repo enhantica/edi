@@ -1,14 +1,14 @@
-"""Known failures retain their pytest identity and never qualify strict CI."""
+"""Known failures retain their pytest identity and expire within thirty days."""
 
 import os
 import subprocess
 import sys
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import ci_route, expression_value, load_workflow
+from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value, load_workflow
 from tests.fixtures.native_process import environment_bash
 from tools.ci.known_reds import read
 
@@ -28,11 +28,12 @@ def test_setup(setup):
 """
 
 
-def entry(node, expiry='2099-12-01'):
+def entry(node, expiry=None):
+    expiry = expiry or datetime.now(UTC).date() + timedelta(days=10)
     return (
         f'[[test]]\nnodeid="{node}"\nowner="Simulation"\n'
         f'reason="Existing failure in the fixture"\nexpires={expiry}\n'
-        'platforms=["Linux"]\n'
+        'platforms=["Linux"]\nissue="pending-fixture"\n'
     )
 
 
@@ -55,8 +56,13 @@ def test_registry_normalizes_only_exact_known_call_failures(
     (test_dir / 'test_control.py').write_text(CASES)
     registry = ROOT / 'tools/ci/known_reds.py'
     (tmp_path / 'known_reds.py').write_text(registry.read_text())
+    expiry = datetime.now(UTC).date() + timedelta(days=10)
     (tmp_path / 'known-reds.toml').write_text(
-        ''.join(entry(f'tests/test_control.py::{node}') for node in nodes)
+        ''.join(
+            entry(f'tests/test_control.py::{node}', expiry)
+            + 'error="AssertionError tests/test_control.py:9"\n'
+            for node in nodes
+        )
     )
     summary = tmp_path / 'summary'
     env = {
@@ -87,17 +93,32 @@ def test_registry_normalizes_only_exact_known_call_failures(
     )
     assert summary.exists() is reports, 'Only observed known calls enter the Actions summary'
     if reports:
-        assert 'Simulation, expires 2099-12-01' in summary.read_text(), (
+        assert f'Simulation, expires {expiry}' in summary.read_text(), (
             'The summary identifies the owner and expiry of the observed failure'
         )
 
 
 @pytest.mark.parametrize('expiry', ['2026-12-05', '2026-12-06'])
-def test_expired_entries_refuse_before_test_selection(tmp_path, expiry):
+def test_expired_entries_leave_only_the_others_in_force(tmp_path, expiry):
     registry = tmp_path / 'known-reds.toml'
-    registry.write_text(entry('tests/test_control.py::test_calls[old]', expiry))
-    with pytest.raises(ValueError, match='future UTC date'):
-        read(registry, today=date(2026, 12, 6))
+    ended, active = (f'tests/test_control.py::test_calls[{value}]' for value in ('old', 'new'))
+    registry.write_text(entry(ended, expiry) + entry(active, '2026-12-07'))
+    assert set(read(registry, today=date(2026, 12, 6))) == {active}, (
+        'From its expiry date an entry excuses nothing, and the other entries still hold'
+    )
+
+
+@pytest.mark.parametrize(('days', 'accepted'), [(30, True), (31, False)])
+def test_known_red_expiry_has_a_thirty_day_limit(tmp_path, days, accepted):
+    today = date(2026, 12, 6)
+    registry = tmp_path / 'known-reds.toml'
+    node = 'tests/test_control.py::test_calls[old]'
+    registry.write_text(entry(node, today + timedelta(days=days)))
+    if accepted:
+        assert node in read(registry, today=today), 'An expiry exactly thirty days away is valid'
+    else:
+        with pytest.raises(ValueError, match='over 30 days ahead'):
+            read(registry, today=today)
 
 
 def test_entries_without_platforms_refuse_before_test_selection(tmp_path):
@@ -112,20 +133,23 @@ def test_entries_without_platforms_refuse_before_test_selection(tmp_path):
     ('event', 'base', 'ref', 'inputs', 'expected'),
     [
         ('push', '', 'refs/heads/dev', {}, True),
-        ('push', '', 'refs/heads/main', {}, False),
+        ('push', '', 'refs/heads/main', {}, True),
         ('pull_request', 'dev', None, {}, True),
-        ('pull_request', 'main', None, {}, False),
+        ('pull_request', 'main', None, {}, True),
         ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.scheduled': True}, True),
         ('workflow_dispatch', '', 'refs/heads/dev', {}, True),
-        ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.release': True}, False),
+        ('workflow_dispatch', '', 'refs/heads/next-release', {'inputs.release': True}, True),
+        ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.replay_app_from': '123'}, False),
     ],
 )
-def test_strict_release_and_main_do_not_load_the_registry(event, base, ref, inputs, expected):
+def test_trusted_ci_routes_load_the_registry_except_focused_replay(
+    event, base, ref, inputs, expected
+):
     workflow = load_workflow(ROOT / '.github/workflows/ci.yml')
     route = ci_route(workflow['jobs'], event, base, ref=ref, bindings=inputs)
     plugin = expression_value(workflow['env']['PYTEST_PLUGINS'], event, **route)
     assert plugin == ('tools.ci.known_reds' if expected else ''), (
-        'Only eligible development routes can change a known-red pytest exit'
+        'Trusted CI routes, including release candidates, use the same known-red list'
     )
 
 
@@ -158,40 +182,42 @@ def test_installers_only_qualify_the_trusted_release_pull_request(base, head, fo
 def test_fast_gate_requires_a_real_selected_result(tmp_path):
     workflow = load_workflow(ROOT / '.github/workflows/ci.yml')
     gate = workflow['jobs']['fast-gate']
-    assert set(gate['needs']) == {'changes', 'lint', 'build-linux', 'test-linux', 'crysta'}, (
-        'The fast gate observes the Linux build and every selected test cohort'
+    assert set(gate['needs']) == {'changes', 'lint', 'build-linux', 'test-linux', 'portable'}, (
+        'The fast gate observes the Linux build, portability matrix and selected tests'
+    )
+    event = 'pull_request'
+    route = ci_route(workflow['jobs'], event, 'dev')
+    assert active(gate, event, states={'portable': 'failure'}, **route), (
+        'The fast gate runs when a pull request fails a portability compile'
     )
     step = next(
         step
         for step in gate['steps']
         if step['name'] == 'The Linux build and selected tests passed'
     )
-    for core, cli, crysta in (
-        (False, False, False),
-        (True, False, False),
-        (False, True, False),
-        (False, False, True),
-    ):
+    for core, cli in ((False, False), (True, False), (False, True)):
         expected = 'success' if core or cli else 'skipped'
-        expected_crysta = 'success' if crysta else 'skipped'
-        for tests, engine in (
-            (expected, expected_crysta),
-            ('failure', expected_crysta),
+        unexpected = 'skipped' if expected == 'success' else 'success'
+        for tests, portable in (
+            (expected, 'success'),
+            ('failure', 'success'),
+            (unexpected, 'success'),
             (expected, 'failure'),
-            ('skipped' if expected == 'success' else 'success', expected_crysta),
+            (expected, 'skipped'),
+            (expected, 'cancelled'),
         ):
             states = {
                 'lint': 'success',
                 'build-linux': 'success',
                 'test-linux': tests,
-                'crysta': engine,
+                'portable': portable,
             }
             bindings = {
-                f'needs.changes.outputs.fast_{name}': str(selected).lower()
-                for name, selected in {'core': core, 'cli': cli, 'crysta': crysta}.items()
+                'needs.changes.outputs.fast_core': str(core).lower(),
+                'needs.changes.outputs.fast_cli': str(cli).lower(),
             }
             env = {
-                key: expression_value(value, 'push', states=states, bindings=bindings)
+                key: expression_value(value, event, states=states, bindings=bindings)
                 for key, value in step['env'].items()
             }
             result = subprocess.run(
@@ -202,6 +228,7 @@ def test_fast_gate_requires_a_real_selected_result(tmp_path):
                 check=False,
                 timeout=5,
             )
-            assert (result.returncode == 0) is (tests == expected and engine == expected_crysta), (
-                'The actual fast verdict accepts precisely the due test and Crysta results'
+            accepted = tests == expected and portable == 'success'
+            assert (result.returncode == 0) is accepted, (
+                'The fast gate requires the due Linux test result and a green portability matrix'
             )

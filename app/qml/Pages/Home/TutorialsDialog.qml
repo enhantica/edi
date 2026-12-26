@@ -47,7 +47,7 @@ AppDialog {
     objectName: "tutorials"
     title: qsTr("Tutorials")
     standardButtons: Dialog.Close
-    contentWidth: Math.min(Math.max(AppSizes.messagesDialogContentWidth, dialog.neededWidth), dialog.widthCap)
+    contentWidth: Math.min(dialog.neededWidth, dialog.widthCap)
     // The cap read from the window as the dialog opens, not bound to it: the dialog's own size feeds the window's
     // overlay, so a binding would loop.
     onAboutToShow: {

@@ -22,7 +22,7 @@ inputs:
     description: A site that keeps earlier content, whose commits are listed as well and recorded in it
     default: ''
   base:
-    description: A crysta branch whose head is listed too and checked out beside, for a comparison
+    description: A crysta commit, or a branch for its head, listed too and checked out beside, for a comparison
     default: ''
   full-history:
     description: Fetch every crysta commit and tag, for a job that reads the history
@@ -30,14 +30,19 @@ inputs:
 runs:
   using: composite
   steps:
+    # With no repository named, the token would read every repository the app is installed on.
+    - name: Refuse a source repository that is not named
+      shell: bash
+      run: |
+        python3 tools/ci/crysta_fetch.py --source
     - name: Mint a crysta read token
       id: token
-      uses: actions/create-github-app-token@v2
+      uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349  # v2.2.2
       with:
         app-id: ${{ inputs.app-id }}
         private-key: ${{ inputs.private-key }}
-        owner: enhantica
-        repositories: crysta
+        owner: ${{ github.repository_owner }}
+        repositories: ${{ env.CRYSTA_SOURCE }}
         permission-contents: read
     - name: Fetch, list and prove the output filter
       shell: bash

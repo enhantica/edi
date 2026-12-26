@@ -34,6 +34,18 @@ class IoError : public std::runtime_error {
     explicit IoError(const std::string& message) : std::runtime_error(message) {}
 };
 
+/// A save refused because another program changed the project's files (project_files.hpp).
+class ChangedElsewhere : public IoError {
+   public:
+    ChangedElsewhere(const std::string& refusal, const std::string& advice)
+        : IoError(refusal + " " + advice), refusal_size_(refusal.size()) {}
+    /// The refusal without the advice that ends it.
+    std::string found() const { return std::string(what()).substr(0, refusal_size_); }
+
+   private:
+    std::size_t refusal_size_;
+};
+
 namespace detail {
 // The file whose reading failed most recently on this thread (reading_file); empty when none did.
 std::string& failed_file();
@@ -190,6 +202,12 @@ std::vector<std::string> data_block_names(const std::string& text);
 // A file's text cut into its data blocks as the reader cuts it, anything before the first header kept with the first;
 // a text of one block or none comes back whole.
 std::vector<std::string> data_block_sections(const std::string& text);
+/// Whether `text` opens with the CIF 2.0 heading `#\#CIF_2.0` (after an optional byte-order mark), and the text
+/// without that line. A save writes the heading first; the Text tab never shows it (the owner, 2026-12-18), and an
+/// apply of a text without it puts it back when the file has it (ProjectViewModel::applyText).
+bool has_cif2_heading(const std::string& text);
+std::string without_cif2_heading(const std::string& text);
+std::string with_cif2_heading_line(const std::string& text);
 // ADR-0134: the membership rows made true again after blocks were removed or replaced: a row naming no block goes, and
 // an experiment left with one unlabelled block loses its row, as a reopen reads it.
 void settle_experiment_datasets(Project& project);
@@ -283,15 +301,19 @@ struct ModeFamilyTextResult {
 // A Text tab's edit read as opening a project reads it (edi ADR-0017 §7): the project saved to a scratch
 // folder, its file at `relative` replaced by `text`, and the folder loaded, every check of an open run on it.
 // The project is not touched; the copy keeps its path. Throws the loader's refusal.
+// A text that changes the observations of an experiment holding measured data is refused, unless `changed_data` takes the
+// names of those experiments.
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
                                const WarningSink& on_warning = {},
                                std::vector<std::string>* changed_modes = nullptr,
-                               ModeFamilyTextResult* mode_families = nullptr);
+                               ModeFamilyTextResult* mode_families = nullptr,
+                               std::vector<std::string>* changed_data = nullptr);
 // The same, each warning with its source file, so the caller can tell the applied file's warnings from others'.
 Project project_with_file_text(const Project& project, const std::string& relative, const std::string& text,
                                const SourcedWarningSink& on_warning,
                                std::vector<std::string>* changed_modes = nullptr,
-                               ModeFamilyTextResult* mode_families = nullptr);
+                               ModeFamilyTextResult* mode_families = nullptr,
+                               std::vector<std::string>* changed_data = nullptr);
 
 // The crystal system of a space-group setting, named by crysta (its resolver and
 // per-setting freedom map); throws what crysta's resolver throws for an unknown setting.
@@ -328,6 +350,10 @@ std::vector<std::array<int, 9>> space_group_rotations(const SpaceGroup& space_gr
 // presence round-trips — a complete project stays complete, a model-only one stays model-only.
 void save_project(const Project& project, const std::string& directory);
 
+// The same for a copy kept in the background, to be opened again: every value has all its digits, so the copy
+// calculates and can be fitted as the project, and nothing is calculated while it is written.
+void save_project_copy(const Project& project, const std::string& directory);
+
 // Save the project to `directory` and make it the project's directory (Project.path and
 // metadata.path) — the binding's save_as rule: the last-modified time advances before the write and
 // is restored if the write fails, and the directory is remembered only after it succeeds. The app's
@@ -343,6 +369,25 @@ void adopt_save_location(Project& project, const std::string& directory);
 
 /// The file a linked experiment reads (`_data_source.path`) in a project at `project_root`.
 std::string linked_data_file(const std::string& project_root, const std::string& data_path);
+/// The same for `project`: from its folder, or from where it was unpacked while it has none.
+std::string linked_data_file(const Project& project, const std::string& data_path);
+/// Records the SHA-256 of each linked file outside the project's folder that has none recorded yet, a series' HDF5
+/// file too, so every later archive write of the project keeps the file it was first written with (ADR-0069).
+void record_linked_file_digests(Project& project);
+/// The one read of an outside linked file whose SHA-256 an archive recorded (ADR-0069): a read-only copy of the bytes
+/// that were checked, so a file changed or replaced afterwards never reaches a reader, and a fit reads one version
+/// throughout. The file's size, modification time and change time are kept from the check and compared on each call;
+/// when any of them moved, the file is hashed again. Throws IoError ("Data not found") when it is not there or not
+/// the recorded file.
+std::string checked_linked_file(const std::string& file, const std::string& digest);
+/// Refuses an HDF5 series whose file outside the project is not the one its recorded SHA-256 names.
+void require_recorded_series_file(const Project& project);
+/// The file an HDF5 series reads its points from when that file is an outside link with a recorded SHA-256: the
+/// checked copy (checked_linked_file). Empty for any other series. Throws IoError when the file is not the recorded one.
+std::string recorded_series_view(const Project& project);
+/// The outside file and recorded SHA-256 recorded_series_view checks, for a reader that holds neither the project nor
+/// its listing's path (a dataset read off the GUI thread). Empty for any other series.
+std::pair<std::string, std::string> recorded_series_link(const Project& project);
 
 /// Whether the experiment holds its measured data now: a powder its pattern, a single crystal reflection rows (its
 /// list is there even when empty). A linked experiment that does not is waiting for its file.
@@ -372,25 +417,41 @@ bool is_gsas_data_file(const std::string& path);
 /// converted when they are loaded and kept in the project. The text names the file `name`, when the one at `path` is a
 /// copy of it.
 std::string gsas_data_refusal(const std::string& path, const std::string& name = {});
+/// The same for a diffractometer data file (edi/instrument_data.hpp, ADR-0141): Bruker, PANalytical, Rigaku, STOE or ILL.
+std::string instrument_data_refusal(const std::string& path, const std::string& name = {});
+/// The same for a Bruker data file only.
+std::string bruker_data_refusal(const std::string& path, const std::string& name = {});
+/// Whether the file at `path` is converted when it is loaded, so a project copies it and never links it: a GSAS data
+/// file or a diffractometer data file (instrument_data_maker), by what it holds.
+bool is_converted_data_file(const std::string& path);
 /// The kind of measured data a file's name says it holds, by its extension in either case.
 enum class MeasuredFileType {
     None,         ///< no measured data
     Text,         ///< columns of numbers: a pattern, or a single crystal's reflections
     Reflections,  ///< .int and .hkl, reflections only
     Hdf5,         ///< NeXus and HDF5 patterns
-    Gsas          ///< GSAS data files (gsas_data_extensions)
+    Gsas,         ///< GSAS data files (gsas_data_extensions)
+    Bruker,       ///< Bruker .brml files; a Bruker or STOE .raw file has GSAS's extension and is told by what it holds
+    Panalytical,  ///< PANalytical .xrdml files
+    Rigaku        ///< Rigaku .ras and .rasx files
 };
 /// The extensions of MeasuredFileType::Text and Reflections, with their dots.
 const std::vector<std::string>& text_data_extensions();
 /// The usual extensions of GSAS data files, with their dots. The reader goes by what a file holds (is_gsas_data_file).
 const std::vector<std::string>& gsas_data_extensions();
+/// The extensions of Bruker data files, with their dots. .raw is GSAS's too: the reader goes by what a file holds
+/// (is_bruker_data_file).
+const std::vector<std::string>& bruker_data_extensions();
+/// The extensions of every diffractometer maker's data files (ADR-0141), with their dots: Bruker's and STOE's .raw, .brml,
+/// .xrdml, .ras and .rasx. ILL's .dat is a text extension; such a file is told by what it holds.
+const std::vector<std::string>& instrument_data_extensions();
 MeasuredFileType measured_file_type(const std::string& name);
 /// The one rule for which files of a folder are its measurements, for a folder on this computer and at a web address,
 /// when it is loaded and when a linked one is listed again: every file but None. A folder loaded as powder data leaves out
 /// Reflections too: FullProf writes them beside the patterns. A .raw file is left out by its name, as diffractometers write
-/// binary files of that name beside their patterns.
+/// binary files of that name beside their patterns. Which of them load is the reader's answer (folder_measurement_refusal).
 bool is_folder_measurement(const std::string& name, SampleFormEnum sample);
-/// The same for a file that can be read: a .raw file with a GSAS BANK record is a measurement too.
+/// The same for a file that can be read: a .raw file with a GSAS BANK record or a Bruker magic is a measurement too.
 bool is_folder_measurement_file(const std::string& path, SampleFormEnum sample);
 /// Either of the two for a file a saved project links, from this computer or downloaded: the project opens without those
 /// data, keeps the link and says why, and its other links are read.
@@ -399,7 +460,9 @@ std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::
 /// or a single crystal's reflections. Throws IoError when it cannot be read, or holds several datasets (a FullProf
 /// file's codes), which are copied into the project as separate experiments instead, or is refused by moving_axis_refusal. A powder grid is held to the
 /// Ikeda-Carpenter domain (refuse_ikeda_carpenter_domain, naming `where`, else `path`) before the experiment takes it.
-void read_linked_file(BraggPdExperiment& experiment, const std::string& path, const std::string& where = {});
+/// `uncertainties` takes what the reader says of the file's uncertainties, empty when nothing.
+void read_linked_file(BraggPdExperiment& experiment, const std::string& path, const std::string& where = {},
+                      std::string* uncertainties = nullptr);
 /// Refuses an Ikeda-Carpenter experiment outside crysta's profile domain over its own time-of-flight grid, as every
 /// load does: throws IoError naming `where`. Nothing for any other profile.
 void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const std::string& where);
@@ -409,6 +472,10 @@ void refuse_ikeda_carpenter_domain(const BraggPdExperiment& experiment, const st
 /// checked when it gets one.
 void refuse_ikeda_carpenter_grid(const BraggPdExperiment& experiment, const PdDataBase& data,
                                  const std::string& where);
+
+/// `name`, a path inside the project, with '/' between its parts: a Windows caller may pass '\\', which no file name
+/// holds (safe_names.cpp reserves it), so both separators name the same file.
+std::string project_relative_name(std::string name);
 
 /// Whether a save writes `relative` (a '/'-separated path inside the project) again instead of carrying it: the
 /// writer's own boundary, as crysta's linked-data ADR states it; a staged save checks what it carried against it
@@ -446,7 +513,30 @@ bool adopt_values(Project& project, const Project& saved);
 // adopted the same way. After a rewrite, verifies parameter values/s.u.s and bank settings from the final
 // original files. Throws IoError when readback fails or disagrees with the adopted scientific inputs. `rewritten`,
 // when given, gains the carried files a second write changed (a scan's run record), as save_project_as reports them.
-bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten = nullptr);
+// `fit_records` receives a held fit's result files, written again from the project.
+bool adopt_saved_project(Project& project, const std::string& directory, std::vector<std::string>* rewritten = nullptr,
+                         std::vector<std::string>* fit_records = nullptr);
+/// Save `project` over its own folder, `directory`, so that folder never holds less than the settled state: the
+/// sequence above runs in a scratch folder (a scan's data are read where they are, not copied), and only its result is
+/// written, once. A refusal before that leaves the folder as it was.
+void save_settled_project(Project& project, const std::string& directory);
+/// save_settled_project of `copy`, a copy of `project`, over the project's own files in `directory`. Refused, naming the
+/// files, when another program changed them since `project` was opened or last saved (project_files.hpp), unless
+/// `overwrite`; `advice` ends that refusal.
+void save_copy_in_place(const Project& project, Project& copy, const std::string& directory, bool overwrite,
+                        const std::string& advice);
+/// What a command says to do about such a refusal.
+inline constexpr const char* kOverwriteCommand =
+    "Run the command again: it then reads the changed files. With --overwrite it saves even when they change meanwhile";
+/// save_copy_in_place over the project's own folder, with its last-modified time advanced. Throws with the project as
+/// it was when the save fails.
+void save_project_in_place(Project& project, bool overwrite = false);
+/// The same after a fit: `outcome` takes what the save recorded (take_saved_outcome), so report the fit after it.
+/// A fit refused that way is kept (keep_fit_beside).
+void save_fitted_project(Project& project, FitResultBase& outcome, bool overwrite = false);
+/// A finished fit is not lost with a refused save: the fitted project is saved into a new folder beside `place`, its
+/// folder or archive, named after it with `-fitted`. Returns the refusal to give, which names that folder.
+std::string keep_fit_beside(const Project& project, const std::string& place, const ChangedElsewhere& refusal);
 /// Take what `settled`, a copy of `project` that went through the save sequence (adopt_saved_project), holds: its
 /// values and its calculated columns, records and geometry, assigned field by field so every object of `project`
 /// stays where it is. Reads and writes no file.
@@ -455,9 +545,13 @@ void adopt_settled_project(Project& project, const Project& settled);
 // The delegated write — converts the model and calls crysta::save_project. Implemented in
 // the adapter (the one crysta-touching TU); edi-only signature (ADR-0003). With `source`, the
 // project's files are carried from that folder instead of its own, and no scan data with them.
+// What the files are for: the project itself, a copy (save_project_copy), or a text to show, rounded as a save rounds
+// but without calculating whether the rounded values still calculate.
+enum class SaveFor { Project, Copy, Text };
 void save_project_via_crysta(const Project& project, const std::string& directory,
                              const std::string* source = nullptr,
-                             std::vector<std::string>* migrated_results = nullptr);
+                             std::vector<std::string>* migrated_results = nullptr,
+                             SaveFor purpose = SaveFor::Project);
 void remember_saved_scan_names(Project& project);
 enum class SavedScanFile { Other, PointResults, BankResults };
 // Write a staged file, translating the headers of retained result tables when needed.
@@ -481,7 +575,8 @@ std::shared_ptr<void> lock_projects(const std::vector<std::string>& roots);
 /// ADR-0137: puts the folder `staged` (beside `root`, on the same disk) in place of the project folder `root` through
 /// crysta's journalled folder swap, the project's lock held by the caller: until the new folder is in place the
 /// earlier one stays under the swap's journal, so a stop leaves it where the next lock holder puts it back.
-/// `check_previous` runs on the earlier folder once it is aside and throws to put it back. Throws.
+/// `check_previous` runs on the earlier folder once it is aside and throws to put it back. An earlier project with a
+/// folder this user may not write into is refused before anything moves. Throws.
 void publish_folder(const std::string& staged, const std::string& root,
                     const std::function<void(const std::string&)>& check_previous = {});
 /// ADR-0137: replaces every (file, text) of `files` and takes away every file of `removed` that is there, inside the
@@ -498,6 +593,9 @@ void finish_project_aside(const std::shared_ptr<void>& aside);
 /// ADR-0137: settles, under the project's lock, a write set a stopped writer left part way in `root`; throws, keeping
 /// its record, when it cannot.
 void recover_project_writes(const std::string& root);
+/// Whether a save of the project folder `path` was stopped while it swapped folders, its earlier project kept beside
+/// that name. Only looks: recover_project_writes, which an open runs, puts the project back.
+bool stopped_save_beside(const std::string& path);
 /// Settles everything a stopped writer left part way in the project at `root`, as a load does before it reads: the
 /// write set (recover_project_writes), then an interrupted results publication. A reader that looks at the files before
 /// it loads calls this first, so it looks at what the load reads. Throws when either cannot be settled.
@@ -510,10 +608,20 @@ std::string scan_file_text(const Project& project, const std::string& text, Save
 // project's values, with due background estimates deferred, as a save that adopted rounded values keeps them. A project
 // holding no fit result, or one crysta cannot calculate, is left as it is.
 void refresh_agreement_records(Project& project);
+/// While the returned object lives, this thread's calculations repeat no warning the calculation behind `project`'s
+/// results gave, for a save that calculates its rounded values again.
+std::shared_ptr<void> hold_known_warnings(const Project& project);
+// The fit's two results files written again into `directory` from the saved values (ADR-0026), once the save's files are
+// final, by a project that still keeps its last fit's result. Any other project is left as it is. Returns their paths in
+// `directory`, none when nothing was written.
+std::vector<std::string> write_fit_record_again(Project& project, const std::string& directory);
 
 // The project's report as a CIF, written by crysta from the project a save would write: every item under its default
 // CIF name, values with their s.u. Throws std::invalid_argument when crysta cannot convert the project.
 std::string cif_report_text(const Project& project);
+// Structure `index` alone, as that report writes it: no experiment, fit or relation of the project goes with it. Throws
+// std::invalid_argument for values of a fit that ended with a negative surface roughness factor.
+std::string cif_structure_text(const Project& project, std::size_t index);
 
 // Save report's write (ADR-0036 §7): `reports/report.edi` of `directory` alone, from the project's report settings and
 // saved-report rows, when its text changes, through crysta's writer; whether it wrote.
@@ -525,10 +633,32 @@ std::string report_settings_text(const Project& project);
 // What an apply of `text`, a new text of the project file `relative`, would not apply as given, each item by its current
 // name in lower case: the items `read` (the project read with it) does not write back, which an apply would lose, an
 // output item counting only when `current` (the file now) holds it; and the items given more than once.
-struct UnappliedItems {
-    std::vector<std::string> unknown;
-    std::vector<std::string> repeated;
+/// An item a text states that the read does not write back, or one its block states twice: the name as given, the
+/// block it is in (its index among the text's blocks and its name, empty for a file of one block) and the line of that
+/// block's text, counted as the reader counts it (the file's CIF 2.0 heading first), the item is on.
+struct UnappliedItem {
+    std::string name;
+    std::string block_name;
+    int block = 0;
+    int line = 0;
 };
+struct UnappliedItems {
+    std::vector<UnappliedItem> unknown;
+    std::vector<UnappliedItem> repeated;
+};
+/// Every tag of `text` (an item name as the reader names it, in lower case) with its block and line, as the lexer
+/// reads it: a comment or a value spelling a tag is none. `block` says the file is a structure's or an experiment's.
+std::vector<UnappliedItem> text_tag_items(const std::string& text, bool block);
+/// What the reader says of a text: its refusal, or its warnings.
+using TextReader = std::function<std::vector<std::string>(const std::string& text)>;
+/// Where the reader's `refusal` of `text` belongs when it names no line itself (a value is checked after the lexer): the
+/// one change from `current`, the file as it is now, which reads. Of several, the one without which `read` no longer says
+/// it. The place counts as `text_tag_items` counts; empty when no one change is the reason, or without `read`.
+std::optional<UnappliedItem> text_refusal_item(const std::string& text, const std::string& current,
+                                               const std::string& refusal, bool block, const TextReader& read = {});
+/// The reader's refusal of `text` read as one block of the file `where` (an experiment's when `experiment`), or empty
+/// when it reads: how the Text tab tells which block of a file of several a refusal names its line in.
+std::string text_block_refusal(const std::string& text, const std::string& where, bool experiment);
 UnappliedItems unapplied_items(const Project& read, const std::string& relative, const std::string& text,
                                const std::string& current,
                                const ModeFamilyTextResult& mode_families = {});
@@ -609,10 +739,12 @@ void restore_positional_dependents(Structure& structure,
 // prior). A token contradicting the model's free tied set refuses. Implemented in the adapter
 // (ADR-0003);
 // `where` names the analysis file for error messages.
-void seed_positional_start_companions(
-    Project& project,
-    const std::vector<std::pair<Parameter*, std::optional<std::string>>>& rows,
-    const std::string& where);
+struct TiedStartRow {
+    Parameter* parameter = nullptr;
+    bool none = false;  // its `.` cells are no uncertainty (`_fit_start_state`), not an unknown one
+    std::optional<std::string> tied;
+};
+void seed_positional_start_companions(Project& project, const std::vector<TiedStartRow>& rows, const std::string& where);
 
 // Review-10 F2: the loader's own numeric rule — finite, full-token, classic-locale — exported
 // so every serialized number the adapter parses (the start_tied payload) crosses the SAME
@@ -626,6 +758,9 @@ double parse_edi_double(const std::string& text, const std::string& where);
 // std::invalid_argument. The factory and the public type setter route every supported
 // selection through this, so a mutated model always matches what both loaders accept.
 void apply_absorption_family(AbsorptionBase& absorption, const std::string& token);
+// The surface roughness model switched to `token`, its two parameters started at 0 when they hold no value yet; the other
+// model's keep theirs. An unknown word throws std::invalid_argument. The loader and the selector share it.
+void apply_surface_roughness_type(SurfaceRoughnessBase& roughness, const std::string& token);
 // A single crystal's extinction switched to `token`: the items of that type kept, a missing one
 // started at 0 (a missing distribution Gaussian), the rest removed; an unknown type throws
 // std::invalid_argument. The loader, the app's selector and the Python `type` setter share it.
@@ -655,6 +790,11 @@ void copy_fit_result(Project& to, const Project& from);
 // from its counterpart in another copy of the project.
 void copy_fit_share(ExperimentBase& to, const ExperimentBase& from) noexcept;
 void clear_fit_share(ExperimentBase& experiment);
+// Everything the last fit left on `copy`, a copy of `original` that no fit has seen: the shares above, the uncertainties
+// the fit gave and its start values. Values, free flags and uncertainties that came with a file stay. `project` holds
+// the original (null for one no project holds); its fit's list says what that fit varied.
+void drop_fit_results(ExperimentBase& copy, const ExperimentBase& original, const Project* project);
+void drop_fit_results(Structure& copy, const Structure& original, const Project* project);
 void clear_fit_result(Project& project);
 // `tag` when its category belongs only to a powder pattern, which a single crystal refuses by name; else empty.
 // crysta's list, the one both loaders refuse from.
@@ -721,6 +861,8 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
 // each preset the loaded experiment's field when present. A plain text file gives none.
 struct InstrumentPreset {
     std::optional<double> wavelength;          // Å
+    std::optional<double> wavelength_2;        // Å, an X-ray tube's second line, given with its ratio
+    std::optional<double> wavelength_2_to_1_ratio;  // 0 when the file says the beam has one wavelength
     std::optional<double> d_to_tof_offset;     // µs
     std::optional<double> d_to_tof_linear;     // µs/Å
     std::optional<double> d_to_tof_quadratic;  // µs/Å²
@@ -745,6 +887,10 @@ struct PlainDataRows {
     // A NeXus axis kept as it is for the popup ("Q" or "d"); empty when converted (DataKind::defer_axis).
     std::string pending_axis{};
     std::size_t unweighted = 0;  // a GSAS file's points with a positive intensity and no uncertainty, left out
+    std::vector<std::string> x_text{};  // each x as a text file writes it (PdDataBase::axis_text)
+    // What the reader did with the uncertainties the file gives, in crysta's words: the column counts as missing, points
+    // were left out of the fit, or wider bins would help. Empty when there is nothing to say.
+    std::string uncertainties{};
 };
 PlainDataRows read_plain_data(const std::string& path);
 
@@ -774,6 +920,9 @@ struct PlainDataLoad {  // NOLINT(bugprone-exception-escape): an experiment's mo
     // A GSAS file's banks took none of the detector settings of an experiment without a d-to-TOF calibration, and it had some.
     bool settings_left_out = false;
     bool start_angle = false;  // a GSAS time-of-flight file gives no angle for some bank, which keeps the start value
+    // PlainDataRows::uncertainties; of several banks each different one, with its bank. Of reflections, whose uncertainties
+    // are never changed: that they are all alike or practically zero.
+    std::string uncertainties{};
 };
 /// A dataset's detector banks by their names in the file (`bank1`), and whether the file becomes a new experiment beside it.
 struct DatasetBanks {
@@ -831,8 +980,13 @@ struct DataFileRead {
     PlainDataRows pattern;
     std::shared_ptr<const ReflectionRead> reflection;
     bool gsas = false;  // a GSAS file's pattern, whose x and intensities depend on the beam mode it was read for
+    bool instrument = false;  // a diffractometer data file's pattern (ADR-0141), read only at constant wavelength
 };
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path, const std::string& source_path);
+/// Why the file at `path`, a measurement of a folder by its name, is not one: the reader's own refusal for this kind of
+/// experiment, without the file's folder. Empty when the file loads. How many files of a folder pass decides whether it
+/// is refused, loaded as one file or asked about, wherever it comes from.
+std::string folder_measurement_refusal(const DataKind& kind, const std::string& path);
 bool read_fits(const DataFileRead& read, const BraggPdExperiment& experiment);
 PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFileRead read, bool take_file_name,
                                    const DatasetBanks& banks = {});

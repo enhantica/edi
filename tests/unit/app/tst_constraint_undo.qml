@@ -4,6 +4,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import RelationUndoReference 1.0
+import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 
 TestCase {
@@ -19,8 +20,8 @@ TestCase {
         Session.closeProject();
         appWindow = application.createObject(null);
         verify(appWindow !== null, "Undo must be exercised in the production controller");
-        Session.openProject(Probe.repoUrl("tests/fixtures/constraint_expressions/project"));
-        verify(Session.hasProject, "The independent declaration fixture must open");
+        const fixture = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/constraint_expressions/project"));
+        verify(Session.openProject(fixture), "The independent declaration fixture opens from a disposable copy");
         tryVerify(() => !Session.project.calculating, 10000, "The initial implied values must settle before editing");
         verify(RelationUndoObserver.seedPriorUncertainty(Session.project), "The undo witness needs prior uncertainties that serialization omits");
     }

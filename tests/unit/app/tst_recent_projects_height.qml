@@ -41,9 +41,14 @@ TestCase {
         const headers = Render.cells(table.headerItem);
         compare(headers.length, 4, "Recent projects retains its four table columns");
         compare(headers[2].text, "", "The status icon column has no header");
-        const status = Ui.control(Probe, app, "recentProjects.status.0");
-        const remove = Ui.control(Probe, app, "recentProjects.remove.0");
-        verify(status !== null && remove !== null, "Recent projects retains status and remove controls");
+        // The page is loaded in the background, so its rows may be drawn a moment after the group opens.
+        let status = null;
+        let remove = null;
+        tryVerify(() => {
+            status = Ui.control(Probe, app, "recentProjects.status.0");
+            remove = Ui.control(Probe, app, "recentProjects.remove.0");
+            return status !== null && remove !== null;
+        }, 5000, "Recent projects retains status and remove controls");
         verify(status.mapToItem(table, 0, 0).x < remove.mapToItem(table, 0, 0).x, "The status icon precedes the remove control");
         verify(status.toolTip.length > 0, "The headerless status remains explained by its tooltip");
     }
@@ -67,12 +72,13 @@ TestCase {
         tryCompare(table, "count", seededCount, 2000, "The settings-backed table loads every seeded project");
         tryVerify(() => table.roomColumn && table.roomColumn.height > 0 && table.roomShown > 2,
                   3000, "The populated table lays out more than two rows in its live sidebar viewport");
-        const small = {viewport: table.roomColumn.height, rows: table.roomShown, height: table.height};
         function contained() {
             const bottom = table.mapToItem(app.contentItem, 0, table.height).y;
             return bottom <= app.contentItem.height;
         }
-        verify(contained(), "Recent projects remains within the smaller visible application");
+        // The group still moves to its place while its table is filled, for about 0.4 s.
+        tryVerify(contained, 1000, "Recent projects remains within the smaller visible application");
+        const small = {viewport: table.roomColumn.height, rows: table.roomShown, height: table.height};
         for (let expansion = 0; expansion < 2; ++expansion) {
             app.height = 950;
             tryVerify(() => table.roomColumn.height > small.viewport, 3000,

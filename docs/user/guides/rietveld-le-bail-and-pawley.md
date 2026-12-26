@@ -68,6 +68,9 @@ For a Le Bail or Pawley structure:
 
 ## Fits and files
 
+- **A fit needs at least one free parameter**, as for Rietveld: the intensities alone do not count. With every
+  parameter fixed, **Fit** in the app shows a wand and offers **Auto fit**; Python and the command line refuse the fit
+  with "no free parameters".
 - **Joint fits** share the cell; each experiment keeps its own intensities.
 - **Sequential scans** carry the intensities from one dataset to the next. Each dataset's values are saved in
   `analysis/results_intensities.csv`, and `analysis/results_intensity_counts.csv` says how many each structure has in
@@ -92,5 +95,5 @@ For a Le Bail or Pawley structure:
   codeword, so it is fitted when that codeword frees it.
 - **cryspy:** the export writes Rietveld phases only, so it refuses a Le Bail or Pawley structure.
 
-Two example projects show the methods: `docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail` (Le Bail, with the atoms kept for
-the switch back) and `docs/user/cli/pd-xray-cwl_pbso4-lab_pawley` (Pawley, without atoms).
+Two example projects show the methods: `docs/user/cli/pd-xray-cwl_ceo2-round-robin` (Le Bail, an instrument fitted on a
+standard) and `docs/user/cli/pd-xray-cwl_sucrose-11bm` (Pawley, without atoms).

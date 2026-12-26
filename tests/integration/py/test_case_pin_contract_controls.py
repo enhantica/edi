@@ -87,6 +87,31 @@ def test_a_changed_start_fails_until_re_pinned_with_a_reason(authored_history):
     )
 
 
+def test_a_start_listed_on_its_own_needs_its_commit_and_a_reason(authored_history):
+    root, project, previous = authored_history
+    (project / 'project.edi').write_text('data_changed\n', newline='\n')
+    git(root, 'add', '--', 'docs/user/cli/' + CASE + '/project/project.edi')
+    git(root, 'commit', '--quiet', '-m', 'Change the authored start')
+    starts = root / 'tests/fixtures/tutorial_cases/starts.json'
+    starts.parent.mkdir(parents=True)
+
+    def listed(commit, reason):
+        starts.write_text(
+            json.dumps({'starts': {CASE: {'commit': commit, 'reason': reason}}, 'renewals': {}}),
+            newline='\n',
+        )
+        return pinned_start(CASE, root)
+
+    current = git(root, 'rev-parse', 'HEAD')
+    assert listed(current, 'Authored control')['authored_control'] == QUANTITY, (
+        'A changed start is accepted once its own commit and reason are listed'
+    )
+    with pytest.raises(AssertionError, match='changing any starting file'):
+        listed(previous, 'Authored control')
+    with pytest.raises(AssertionError, match='explicit nonblank reason'):
+        listed(current, ' ')
+
+
 @pytest.mark.parametrize('damage', ['missing', 'extra', 'content'])
 def test_every_start_tree_change_invalidates_the_old_regression_pin(authored_history, damage):
     root, project, _ = authored_history
@@ -161,6 +186,26 @@ def test_malformed_regression_pin_cannot_make_a_false_green(authored_history, da
             }[damage]
     path.write_text(json.dumps(document), newline='\n')
     with pytest.raises(AssertionError, match='Gate 2:'):
+        pinned_start(CASE, root)
+
+
+@pytest.mark.parametrize('reason', ['The fit now ends at a limit of the model', ' ', None])
+def test_changed_values_need_a_new_block_that_says_why(authored_history, reason):
+    root, _, _ = authored_history
+    path = root / 'docs/user/cli' / CASE / 'expected.json'
+    document = json.loads(path.read_text())
+    document['quantities']['authored_control']['value'] *= 2
+    document['source']['rerun'] = {'kind': 'fit-rerun', 'reason': reason or ''}
+    if reason is None:
+        del document['source']['rerun']['reason']
+    path.write_text(json.dumps(document), newline='\n')
+    if reason and reason.strip():
+        pinned_start(CASE, root)
+        document['quantities']['authored_control']['value'] *= 2
+        git(root, 'add', '--', 'docs/user/cli/' + CASE + '/expected.json')
+        git(root, 'commit', '--quiet', '-m', 'Renew the authored value with its reason')
+        path.write_text(json.dumps(document), newline='\n')
+    with pytest.raises(AssertionError, match='fresh source provenance and a re-pin reason'):
         pinned_start(CASE, root)
 
 

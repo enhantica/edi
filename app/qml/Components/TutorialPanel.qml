@@ -8,6 +8,7 @@ import QtQuick.Templates as T
 import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
+import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
@@ -100,6 +101,10 @@ Popup {
     // The step the reason belongs to: it shows until the step changes, through every placing of the card.
     property int waitStep: -1
     readonly property bool waiting: waitText !== "" && waitStep === step
+    // Next asked for a fit that has neither started nor been refused yet.
+    property bool fitAsked: false
+    // Why that fit was refused, the card's reason until a fit can run.
+    property string fitRefusal: ""
     // Along the callout's edge facing the control, where the pointer points from.
     property point arrowAnchor: Qt.point(0, 0)
     readonly property real pointerAt: panel.side === "above" || panel.side === "below" ? panel.arrowAnchor.x - panel.x : panel.arrowAnchor.y - panel.y
@@ -811,8 +816,8 @@ Popup {
             (panel.locate("parameters.clearFilters") as T.AbstractButton)?.click();
             return;
         case "fit-running":
-            if (project !== null && !project.fit.running && project.readyForEdit())
-                project.fit.start();
+            if (project !== null && !project.fit.running)
+                panel.askFit();
             return;
         case "fit-stopped":
             if (project !== null && project.fit.running)
@@ -827,12 +832,10 @@ Popup {
                     panel.closeResults();
                 return;
             }
-            // A fit asked for while the project still recalculates is refused; it is asked again until it runs.
-            // Pressed only once the project takes it: an edit still being published would refuse it with a message.
+            // While the project still recalculates the fit is asked for again, until it runs or is refused.
             if (project !== null && !project.fit.running) {
-                if (project.readyForEdit())
-                    project.fit.start();
-                if (!project.fit.running) {
+                panel.askFit();
+                if (panel.fitAsked && !project.fit.waitingForData) {
                     fitAgain.tries = 0;
                     fitAgain.start();
                 }
@@ -908,11 +911,20 @@ Popup {
                     panel.press(button);
                 return;
             }
+        case "web-asked":
         case "web-dialog":
             {
                 // "structure", "experiment" or "data": the menu's From online database… entry chosen, or "address": the
                 // data menu's From web address…. The status bar's Next is a
                 // press outside the menu, which closes it, so the menu is opened again first when it has closed.
+                // Over measured data the app asks first (edi ADR-0149): "web-asked" is done once that question is up,
+                // and "web-dialog" then agrees to it with its OK, as the user does.
+                const asked = panel.replaceQuestion();
+                if (asked !== null) {
+                    if (check.startsWith("web-dialog:"))
+                        asked.click();
+                    return;
+                }
                 const name = panel.webEntries[argument];
                 const entry = panel.locate(name) as T.AbstractButton;
                 if (entry !== null && entry.visible) {
@@ -987,12 +999,17 @@ Popup {
                 // "aliases.append=2": the button pressed until its list has that many rows.
                 const equals = argument.indexOf("=");
                 const name = argument.slice(0, equals);
-                const button = panel.locate(name) as T.AbstractButton;
+                const wanted = Number(argument.slice(equals + 1));
                 // Pressed only while its list is seen to hold fewer rows: a list not found counts -1, and pressing
-                // then would append a row on every Next.
-                const count = panel.rowCount(name);
-                if (button !== null && button.enabled && count >= 0 && count < Number(argument.slice(equals + 1)))
+                // then would append a row on every Next. A press that adds no row at once ends it.
+                for (let before = -1, count = panel.rowCount(name); count > before && count < wanted; ) {
+                    const button = panel.locate(name) as T.AbstractButton;
+                    if (button === null || !button.enabled)
+                        return;
                     button.click();
+                    before = count;
+                    count = panel.rowCount(name);
+                }
                 return;
             }
         case "magnetic-group":
@@ -1096,6 +1113,11 @@ Popup {
                     filter.datablockFilter = panel.datablockKey(filter, argument);
                 return;
             }
+        case "shown-experiment":
+            // "lab": the experiment of the card's own row shown, as a click on the row shows it.
+            if (project !== null && !panel.holds(check))
+                project.selectExperimentGroup(Number(panel.current.target.split(".").pop()));
+            return;
         case "fitting-mode":
             if (project !== null)
                 project.analysis.fittingMode = argument;
@@ -1167,6 +1189,29 @@ Popup {
                 const adps = structure !== null ? structure.atomSiteAdps : null;
                 for (let row = 0; adps !== null && row < adps.rowCount(); ++row)
                     adps.setType(row, argument);
+                return;
+            }
+        case "atom-type":
+            {
+                // "0=La": the atom type of site 1. Through the Atom type window when the step's site has it open, typed
+                // and taken as Enter takes it, so the window closes as a choice closes it; a window open for another
+                // site is closed without a choice. Else set in the structure, as the window's choice sets it.
+                const equals = argument.indexOf("=");
+                const row = Number(argument.slice(0, equals));
+                const type = argument.slice(equals + 1);
+                const sites = structure !== null ? structure.atomSites : null;
+                if (sites === null || row >= sites.rowCount())
+                    return;
+                const search = panel.locate("atomType.search", false) as T.TextField;
+                const typeWindow = search !== null && search.visible && ItemLocator.shown(search) ? panel.dialogOwner(panel.popupOf(search)) : null;
+                if (typeWindow !== null && typeWindow.siteRow === row) {
+                    search.text = type;
+                    search.accepted();
+                } else if (typeWindow !== null) {
+                    typeWindow.reject();
+                }
+                if (!panel.holds(check))
+                    sites.setText(row, "typeSymbol", type);
                 return;
             }
         case "zoomed":
@@ -1443,6 +1488,9 @@ Popup {
                 const entry = panel.locate(argument);
                 return entry !== null && entry.visible;
             }
+        case "web-asked":
+            // The question before measured data are replaced is up; with no data to replace, the window itself.
+            return panel.replaceQuestion() !== null || panel.holds("web-dialog:" + argument);
         case "web-dialog":
             {
                 if (argument === "address")
@@ -1549,6 +1597,8 @@ Popup {
                 const filter = panel.parameterFilter();
                 return filter !== null && filter.datablockFilter === panel.datablockKey(filter, argument);
             }
+        case "shown-experiment":
+            return experiment !== null && experiment.name === argument;
         case "fitting-mode":
             return project !== null && project.analysis.fittingMode === argument;
         case "max-iterations":
@@ -1593,6 +1643,14 @@ Popup {
                 if (points === null || points.rowCount() !== wanted.length)
                     return false;
                 return wanted.every(([position, intensity], row) => Math.abs(Number(points.text(row, "position")) - Number(position)) < 0.0005 && near(points.item(row, "intensity") as ParameterItem, intensity));
+            }
+        case "atom-type":
+            {
+                // The site's type in the structure, however it was chosen: a tile, an isotope row or a typed symbol.
+                const equals = argument.indexOf("=");
+                const row = Number(argument.slice(0, equals));
+                const sites = structure !== null ? structure.atomSites : null;
+                return sites !== null && row < sites.rowCount() && sites.text(row, "typeSymbol").toLowerCase() === argument.slice(equals + 1).toLowerCase();
             }
         case "adp-type":
             {
@@ -1733,7 +1791,7 @@ Popup {
         const menu = header !== null ? header.menu : null;
         if (menu && menu.visible && !check.startsWith("free-choice"))
             menu.close();
-        if (check.startsWith("web-dialog") || check.startsWith("menu-closed"))
+        if (/^(web-asked|web-dialog|menu-closed)/.test(check))
             return;
         for (const name of Object.values(panel.webEntries)) {
             const entry = panel.locate(name);
@@ -1909,6 +1967,13 @@ Popup {
         panel.place();
     }
 
+    // The chart toolbar whose More chart options the step opened, closed when the step ends.
+    property ToolbarLines revealedToolbar: null
+    function closeRevealedToolbar() {
+        panel.revealedToolbar?.closeTutorialControl();
+        panel.revealedToolbar = null;
+    }
+
     function revealControl() {
         const window = Overlay.overlay.Window.window;
         const name = panel.current.target;
@@ -1927,10 +1992,23 @@ Popup {
         const eligible = item => panel.onCurrentTabs(item) && (tab < 0 || [-1, tab].includes(panel.sidebarTabOf(item)));
         const folded = item => panel.ancestors(item).some(ancestor => ancestor instanceof SideBarGroup && ancestor.visible && ancestor.collapsed);
         const item = visible && eligible(visible) && visible.visible ? visible : candidates.find(candidate => eligible(candidate) && (candidate.visible || folded(candidate))) ?? null;
-        if (!item)
+        if (!item) {
+            // A report figure is made only once it comes near the view: its record is scrolled to, and the figure is
+            // found at a later look, when it is made.
+            const preview = /^report\.(pattern|structure)\.\d+$/.test(name) ? panel.locate("report.preview", false) : null;
+            if (preview !== null && typeof preview.showFigure === "function")
+                preview.showFigure(name);
             return;
+        }
 
         const ancestors = panel.ancestors(item);
+        const toolbar = ancestors.find(ancestor => ancestor instanceof ToolbarLines) as ToolbarLines;
+        if (toolbar?.overflow.includes(item)) {
+            // Its copy in More chart options is found once they have opened.
+            if (toolbar.revealTutorialControl(item))
+                panel.revealedToolbar = toolbar;
+            return;
+        }
         for (const group of ancestors) {
             if (group instanceof SideBarGroup && group.collapsible && group.collapsed && group.visible && (group !== item || !action))
                 group.collapsed = false;
@@ -1967,14 +2045,21 @@ Popup {
             // each style's SwipeView is a type of its own.
             if (!viewport || parent.parent instanceof T.SwipeView || !panel.isWithin(item, viewport.contentItem))
                 continue;
+            // A sidebar's lines of folded groups and its open group's title stay over the content that scrolls: a control
+            // is brought clear of them, and a title in a line is in view as it is.
+            const column = viewport as EaComponents.SideBarColumn;
+            const group = item as SideBarGroup;
+            if (column && group && (group.inLine || group === column.lastTitle))
+                continue;
+            const above = column && !group ? column.coveredAbove : 0, below = column && !group ? column.coveredBelow : 0;
             const point = item.mapToItem(viewport.contentItem, 0, 0);
-            const scroll = (current, start, size, view, origin, content) => {
-                const end = start + Math.min(size, view);
-                const wanted = start < current ? start : end > current + view ? end - view : current;
+            const scroll = (current, start, size, view, origin, content, before, after) => {
+                const end = start + Math.min(size, view - before - after);
+                const wanted = start < current + before ? start - before : end > current + view - after ? end - view + after : current;
                 return Math.max(origin, Math.min(origin + Math.max(0, content - view), wanted));
             };
-            const x = scroll(viewport.contentX, point.x, item.width, viewport.width, viewport.originX, viewport.contentWidth);
-            const y = scroll(viewport.contentY, point.y, item.height, viewport.height, viewport.originY, viewport.contentHeight);
+            const x = scroll(viewport.contentX, point.x, item.width, viewport.width, viewport.originX, viewport.contentWidth, 0, 0);
+            const y = scroll(viewport.contentY, point.y, item.height, viewport.height, viewport.originY, viewport.contentHeight, above, below);
             if (viewport.contentX !== x)
                 viewport.contentX = x;
             if (viewport.contentY !== y)
@@ -1998,7 +2083,32 @@ Popup {
         return String(check ?? "").split(";").map(clause => clause.trim()).filter(Boolean);
     }
 
+    // Next's fit. Asked for only once the project takes it: an edit still being published would refuse it.
+    function askFit() {
+        panel.fitAsked = true;
+        panel.fitRefusal = "";
+        if (Session.project.readyForEdit())
+            Session.project.fit.start();
+    }
+    function endFitAsk() {
+        fitAgain.stop();
+        panel.fitAsked = false;
+    }
+    // The refusal of the fit Next asked for is said on the card, so the window shows no popup for it: true then.
+    function takeFitRefusal(message) {
+        if (!panel.fitAsked)
+            return false;
+        RunLog.note(`tutorial fit refused: ${message}`);
+        panel.endFitAsk();
+        panel.fitRefusal = message;
+        panel.waitStep = panel.step;
+        panel.updateWait();
+        return true;
+    }
+
     function clearWait() {
+        panel.endFitAsk();
+        panel.fitRefusal = "";
         panel.waitStep = -1;
         panel.waitText = "";
     }
@@ -2012,7 +2122,7 @@ Popup {
             return;
         }
         const hint = panel.waitReason(clause);
-        panel.waitText = panel.repeatsInstruction(clause, hint) ? "" : hint;
+        panel.waitText = panel.fitRefusal !== "" ? qsTr("The fit did not run. %1").arg(panel.fitRefusal) : panel.repeatsInstruction(clause, hint) ? "" : hint;
     }
 
     function waitReason(check) {
@@ -2118,6 +2228,8 @@ Popup {
             return qsTr("Click Save report first.");
         case "adp-type":
             return qsTr("Choose %1 as every site's displacement type first.").arg(argument);
+        case "atom-type":
+            return qsTr("Choose %1 as the type of the highlighted site first.").arg(value);
         case "sites":
             return qsTr("Enter the atom sites this step lists first.");
         case "background-points":
@@ -2186,7 +2298,10 @@ Popup {
             return qsTr("Press Create a new project first.");
         case "project":
             return qsTr("Create the project with OK first.");
+        case "web-asked":
         case "web-dialog":
+            if (panel.replaceQuestion() !== null)
+                return qsTr("Click OK in the question first.");
             if (argument === "address")
                 return qsTr("Choose From web address… in the Load menu first.");
             return qsTr("Choose From online database… in the Load menu first.");
@@ -2276,6 +2391,8 @@ Popup {
             return qsTr("Choose %1 as the datablock filter first.").arg(argument);
         case "category":
             return qsTr("Choose %1 as the category filter first.").arg(argument);
+        case "shown-experiment":
+            return qsTr("Click the row of %1 first.").arg(argument);
         case "fitting-mode":
             return qsTr("Choose %1 in the Mode list under Fitting mode.").arg(panel.optionLabel("fittingMode.type", argument));
         case "max-iterations":
@@ -2318,6 +2435,15 @@ Popup {
             data: "experiments.load.dataWeb",
             address: "experiments.load.dataAddress"
         })
+    // The OK of the question asked before a load replaces measured data or a scan (edi ADR-0149), while it is shown.
+    function replaceQuestion() {
+        for (const name of ["datasets.replaceData.ok", "datasets.replaceScan.ok"]) {
+            const ok = panel.locate(name, false) as T.AbstractButton;
+            if (ok !== null && ok.visible && ItemLocator.shown(ok))
+                return ok;
+        }
+        return null;
+    }
     // The button whose menu holds `entry`: the group's Load ▾ ("structures.load" of "structures.load.web"); measured
     // Data loads from the selected calculation-only experiment's Load data button.
     function menuButton(entry) {
@@ -2413,6 +2539,10 @@ Popup {
         }
         return false;
     }
+    // The More chart options button of the toolbar a control is named after.
+    function moreOf(name) {
+        return name.includes(".toolbar.") ? name.replace(/[^.]+$/, "more") : "";
+    }
     function locate(name, revealParameter = true) {
         const window = Overlay.overlay ? Overlay.overlay.Window.window : null;
         if (!window || !name)
@@ -2435,6 +2565,12 @@ Popup {
             const menuControl = ItemLocator.find(window, name + ".overflow");
             if (menuControl)
                 return menuControl;
+            // Moved into its toolbar's More chart options while they are closed: the control itself, kept out of sight.
+            const more = panel.moreOf(name);
+            const toolbar = more ? ItemLocator.find(window, more)?.parent as ToolbarLines : null;
+            const moved = toolbar?.overflow.find(control => control.objectName === name);
+            if (moved)
+                return moved;
         }
         const host = panel.current ? ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`) : null;
         if (host && host.parent) {
@@ -2613,8 +2749,8 @@ Popup {
             return again;
         }
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
-        // opens it again, so the step keeps its callout.
-        const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : "");
+        // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
+        const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : panel.moreOf(panel.current.target));
         const opener = via ? ItemLocator.find(window, via) : null;
         return shown(opener) ? opener : null;
     }
@@ -3444,12 +3580,12 @@ Popup {
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
         ++panel.projectChooserVisit;
+        panel.closeRevealedToolbar();
         panel.afterStaging = null;
         panel.clearWait();
         // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
         readyAgain.stop();
         readyAgain.tries = 0;
-        fitAgain.stop();
         panel.outlineBox?.endPulse();
         panel.draggedStep = -1;
         panel.dragOffset = Qt.point(0, 0);
@@ -3466,9 +3602,9 @@ Popup {
     }
     onClosed: {
         panel.anchored = false;
+        panel.closeRevealedToolbar();
         readyAgain.stop();
         readyAgain.tries = 0;
-        fitAgain.stop();
         panel.retireFilesPicker();
         ++panel.run;
         Session.cancelTutorialFiles();
@@ -3624,12 +3760,42 @@ Popup {
         target: Session.project ? Session.project.fit : null
         enabled: panel.tutorial !== null
         function onRunningChanged() {
-            if (Session.project.fit.running)
+            if (Session.project.fit.running) {
                 panel.fitRunning = true;
+                panel.endFitAsk();
+                panel.fitRefusal = "";
+            }
             panel.countFit();
+        }
+        // A fit waiting for its data starts by itself. Once the wait is over it runs, is refused or was stopped.
+        function onWaitingForDataChanged() {
+            if (Session.project.fit.waitingForData)
+                fitAgain.stop();
+            else
+                Qt.callLater(panel.endFitAsk);
+        }
+        // A question before the fit: the answer is the user's, so the fit is not asked for again.
+        function onPatternOutputAsked() {
+            panel.endFitAsk();
+        }
+        // What refused the fit is mended.
+        function onAvailableChanged() {
+            if (Session.project.fit.available)
+                panel.fitRefusal = "";
+        }
+        function onUserFitLockedChanged() {
+            if (!Session.project.fit.userFitLocked)
+                panel.fitRefusal = "";
         }
         function onOutcomeChanged() {
             panel.countFit();
+        }
+    }
+    Connections {
+        target: Session.project
+        enabled: panel.tutorial !== null
+        function onOneWayAsked() {
+            panel.endFitAsk();
         }
     }
     // The background points were estimated: the list replaced or its points moved.
@@ -3756,7 +3922,7 @@ Popup {
         onTriggered: {
             const fit = Session.project ? Session.project.fit : null;
             if (fit === null || fit.running || ++tries > 240 || !panel.current || !["fitted", "fit-done"].includes(panel.current.check) || panel.fitsDone > panel.fitsAtStep) {
-                stop();
+                panel.endFitAsk();
                 return;
             }
             if (Session.project.readyForEdit())

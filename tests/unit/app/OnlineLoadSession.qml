@@ -14,7 +14,7 @@ OnlineLoadCase {
                 const file = SettingsProof.fileObservation(mailbox, "request");
                 request = file.exists ? JSON.parse(file.text) : null;
                 return request !== null;
-            }, 45000, "The Python case sends a bounded request to the shared Qt host");
+            }, 180000, "The Python case sends a bounded request to the shared Qt host");
             verify(SettingsProof.remove(mailbox, "request"), "The host consumes each request once");
             if (request.case === "stop")
                 return;

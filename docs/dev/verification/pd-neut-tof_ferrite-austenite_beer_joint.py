@@ -75,11 +75,4 @@ if not fitted < start:
 
 # %%
 for bank in BANKS:
-    experiment = project.experiments[bank]
-    verify.plot_pattern_comparison(
-        experiment,
-        reference=verify.restrict_to_included(experiment, experiment.data.intensity_meas),
-        candidate=verify.restrict_to_included(experiment, experiment.data.intensity_calc),
-        reference_label='measured',
-        candidate_label=verify.engine_label('crysta'),
-    )
+    project.display.pattern(bank)

@@ -66,8 +66,15 @@ FOREIGN_DIALECT_SOURCES = {
     'core/src/cryspy_project.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/cryspy_export.cpp': "cryspy's .rcif tags (ADR-0099)",
     'core/src/gpx_records.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",
+    'core/src/gpx_writer.cpp': "Python pickle names in GSAS-II's .gpx (ADR-0097)",
+    'core/src/gsas_export.cpp': "GSAS-II's .gpx record names (ADR-0097)",
+    'core/src/gsas_exp_project.cpp': "GSAS's .EXP record keys (ADR-0142)",
+    'core/src/jana_export.cpp': "Jana's job records in its exports (ADR-0146)",
+    'core/src/maud_export.cpp': "MAUD's .par analysis tags in its exports (ADR-0146)",
     'core/src/maud_instrument.cpp': "MAUD's .par and instrument tags (ADR-0129)",
+    'core/src/maud_project.cpp': "MAUD's .par analysis tags (ADR-0142)",
     'core/src/nexus_read.cpp': 'NeXus dataset names in HDF5 files (ADR-0130)',
+    'core/src/topas_export.cpp': "TOPAS's parameter names in its .inp jobs (ADR-0146)",
 }
 # External CIF names the instrument reader accepts without storing their categories (ADR-0129).
 INSTRUMENT_SOURCE_TAGS = {
@@ -96,6 +103,7 @@ NOT_MODEL = {
     'Membership': 'a collection membership record (ADR-0016)',
     'RowLink': "a row's link to its collection's record",
     'Epoch': 'a stamp: the identity of a write',
+    'EntityId': 'the identity undo and redo follow a structure or an experiment by',
     'CategoryRow': 'the row token of a non-loop category',
     'HolderSlot': "a one-row category's link to the structure it belongs to",
     'Written': 'a cell view',
@@ -120,6 +128,7 @@ NOT_MODEL = {
     'Table': "a table class's value columns, row anchors, column stamps and hold records",
     'OneRow': 'the table view of a non-loop category',
     'ComputedColumn': 'a shared column crysta published',
+    'FittedMembers': "a fit's list of parameters on its way to or from a record",
     'CrystalliteQuantity': "a derived result: a shape model's crystallite value with its s.u.",
     'EditRecord': "a project's editor record",
     'GeometrySource': 'what a stored geometry was computed from',
@@ -155,6 +164,7 @@ NOT_MODEL = {
     'JointRoundScope': "a fit's progress hook, held while the fit runs, never stored",
     'BankMetric': 'a fit report',
     'FitResultBase': 'a fit report',
+    'SeriesPointResult': 'a fit report',
     'LeastSquaresFitResult': 'a fit report',
     'MagneticDescription': (
         "a structure's magnetic description held as written, one value crysta reads and writes"
@@ -182,9 +192,21 @@ NOT_STORAGE = {
     'Structure::geometry_source': 'what the stored geometry was computed from',
     'ExperimentBase::computed_source': 'what the computed categories were computed from',
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',
+    'PdDataBase::axis_text': (
+        'how the file read spells each position; the axis column has the values (ADR-0017)'
+    ),
+    'PdDataBase::negative_roughness': 'whether its curve is no pattern of a real surface',
+    'PdDataBase::warnings': 'what the calculation warned of, so a save repeats none',
+    'Project::fitted_dataset': 'the dataset a single fit is about to fit; its record names it',
+    'Project::shown_dataset': 'whether the values shown are a fitted scan dataset',
+    'Project::shown_not_physical': 'how the fit of the shown scan dataset ended',
+    'Project::message_scope': 'which open project crysta messages are printed for',
     'ExperimentBase::description_chosen': 'whether the user may choose its description (ADR-0054)',
     'ExperimentBase::pending_axis': "a NeXus axis held until the load's answers convert it",
     'ExperimentBase::admission': 'the reflections its last fit admitted, never saved',
+    'ExperimentBase::extracted_intensities_before_fit': (
+        'the rows the last fit replaced, for undo; never saved'
+    ),
     'Project::edits_': "the project's editor record",
     'Project::experiment_datasets': (
         'which experiment file holds each dataset block, saved as the file layout (ADR-0134)'
@@ -207,8 +229,13 @@ NOT_STORAGE = {
     ),
     'FitResultRecord::scan_results': "a scan's results by file, shared, not saved (ADR-0034)",
     'FitResultRecord::start_adjustments': 'the starting values the fit moved off zero, not saved',
-    'FitResultRecord::undefined_su': 'the free parameters without a computed s.u., not saved',
-    'FitResultRecord::undefined_su_names': 'the same parameters by unique name, not saved',
+    'FitResultRecord::members_recorded': (
+        'whether the held result names what its fit varied; an older file has no such loop, which '
+        'is how a load tells'
+    ),
+    'FitResultRecord::shown_fitted_names': 'what the fit shown now varied, not saved',
+    'FitResultRecord::rank_undetermined': 'those the rank could not tell apart, not saved',
+    'FitResultRecord::rank_deficiency': 'how many of those must be fixed, not saved',
     'AtomSiteMoment::spherical_form': (
         'whether the moment uses the spherical columns, inferred from its file row'
     ),
@@ -220,6 +247,7 @@ NOT_STORAGE = {
 PARTS = {
     'detail::RowLink': "the row's link to its collection",
     'detail::Epoch': "the row's identity as a calculation input",
+    'detail::EntityId': "the object's identity in the undo history",
     'detail::CategoryRow': "the row token of the object's non-loop categories",
     'detail::DataSource': "a handed-out object's link to its experiment",
     'detail::HolderSlot': 'the structure a one-row category belongs to',
@@ -631,7 +659,7 @@ class Census:
 
     def parameter_problems(self) -> None:
         """Record a parameter attribute that is not a cell view, as its value is."""
-        cells = {'value', 'uncertainty', 'free', 'start_value', 'start_uncertainty'}
+        cells = {'value', 'uncertainty', 'free', 'start_value', 'start_uncertainty', 'fitted'}
         for member in self.known.get('Parameter', {'members': []})['members']:
             if member['name'] in cells and not VIEW.match(member['type']):
                 self.problems.append(

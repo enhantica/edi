@@ -33,6 +33,12 @@ from package import (
     stage_voice_model,
     windows_signing,
 )
+from plan import (  # tools/release, which package puts on the path
+    NEXT_NOTES,
+    is_version,
+    preview_notes,
+    version_key,
+)
 
 __all__ = ('deployed_package_names',)
 
@@ -253,11 +259,16 @@ def check_microphone_use() -> None:
 # Qt Multimedia's media plugins play and record media files through FFmpeg and its codecs. The app
 # only records from the microphone, which Qt Multimedia does without a plugin (ADR-0107). Linux and
 # Windows never deploy them (EXCLUDE_PLUGIN_TYPES in app/CMakeLists.txt); macdeployqt cannot skip a
-# plugin type, so on macOS the plugins and the libraries only they load are removed here.
+# plugin type, so on macOS the plugins and the libraries only they load are removed here. So is the
+# macOS style plugin: it only draws Qt Widgets, which nothing else in the app loads.
 def drop_media_plugins(bundle: Path) -> list[str]:
-    """Remove the bundle's media plugins and every library only they load; return what went."""
-    plugins = bundle / 'Contents/PlugIns/multimedia'
-    if not plugins.is_dir():
+    """Remove media and widget style plugins and the libraries only they load; return what went."""
+    unused = [
+        folder.resolve()
+        for folder in (bundle / 'Contents/PlugIns/multimedia', bundle / 'Contents/PlugIns/styles')
+        if folder.is_dir()
+    ]
+    if not unused:
         return []
     native = {
         path.resolve()
@@ -287,12 +298,15 @@ def drop_media_plugins(bundle: Path) -> list[str]:
                     todo.append(library)
         return found
 
-    from_plugins = reached({path for path in native if path.is_relative_to(plugins.resolve())})
+    from_plugins = reached({
+        path for path in native if any(path.is_relative_to(folder) for folder in unused)
+    })
     dropped = from_plugins - reached(native - from_plugins)
     for path in sorted(dropped):
         if path.exists():
             path.unlink()
-    shutil.rmtree(plugins)
+    for folder in unused:
+        shutil.rmtree(folder)
     for path in sorted(bundle.rglob('*')):
         if path.is_symlink() and not path.exists():
             path.unlink()
@@ -535,9 +549,29 @@ def resolve_qt_prefix(qt: Path | None) -> Path:
     return qt / 'Library' if SYSTEM == 'windows' else qt
 
 
+def released_notes() -> str | None:
+    """The release notes file at the newest release tag, or None when that release had none."""
+    tags = subprocess.check_output(
+        ['git', '-C', str(ROOT), 'tag', '--list', 'v*'], text=True
+    ).split()
+    releases = [tag for tag in tags if is_version(tag[1:])]
+    if not releases:
+        raise RuntimeError('A test build needs the release tags: fetch them first')
+    release = max(releases, key=lambda tag: version_key(tag[1:]))
+    shown = subprocess.run(
+        ['git', '-C', str(ROOT), 'show', f'{release}:{NEXT_NOTES}'],
+        capture_output=True,
+        encoding='utf-8',
+        check=False,
+    )
+    return shown.stdout if shown.returncode == 0 else None
+
+
 def write_preview_history(work: Path, version: str, commit: str) -> Path:
+    """A test build's history: its notes list only what changed since the last release."""
     history = work / 'preview-history.json'
-    notes = json.loads((ROOT / 'data/installer-preview-notes.json').read_text(encoding='utf-8'))
+    current = (ROOT / NEXT_NOTES).read_text(encoding='utf-8')
+    notes = preview_notes(current, released_notes())
     date = (
         os.environ.get('EDI_INSTALLER_PREVIEW_DATE')
         or datetime.datetime.now(datetime.UTC).date().isoformat()
@@ -604,6 +638,48 @@ def check_windows_code_page(stage: Path) -> None:
         run([sys.executable, ROOT / 'tools/ci/windows_manifest.py', *own])
 
 
+def common_flags() -> list[str]:
+    """The CMake flags the CLI, the wheel and the app builds share."""
+    common = [
+        '-G',
+        'Ninja',
+        '-DCMAKE_BUILD_TYPE=Release',
+        f'-DPython_EXECUTABLE={sys.executable}',
+        '-DCMAKE_OSX_DEPLOYMENT_TARGET=' + os.environ.get('MACOSX_DEPLOYMENT_TARGET', '14.0'),
+        # edi's own C++ warnings as errors when CI asks (ADR-0093), MSVC's /W4 set on Windows.
+        '-DEDI_WERROR=' + os.environ.get('EDI_WERROR', 'OFF'),
+    ]
+    if SYSTEM == 'windows':
+        common.extend([
+            '-DCMAKE_CXX_FLAGS=' + WINDOWS_CXX_FLAGS,
+            '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL',
+        ])
+    return common
+
+
+def build_cli_only(crysta: Path, work: Path, version: str) -> None:
+    """Build and qualify only the CLI and the wheel, as the Tests nightly does.
+
+    It takes the newest NumPy, so one that breaks the wheel shows here before a release pins it.
+    """
+    from standalone_cli import build_cli  # noqa: PLC0415 - versioned packaging only
+
+    identity = release_identity(version, None)
+    crysta, work = crysta.resolve(), work.resolve()
+    if not (crysta / 'include/crysta/model.hpp').is_file():
+        raise RuntimeError('The crysta source checkout is missing')
+    prefix = acquire_sdk(crysta)
+    build_cli(
+        prefix,
+        work,
+        common_flags(),
+        version,
+        identity['commit'],
+        PLATFORM_ID,
+        newest_numpy=True,
+    )
+
+
 def build(  # noqa: PLR0915 - the build's steps in order, each one call
     crysta: Path,
     work: Path,
@@ -623,20 +699,7 @@ def build(  # noqa: PLR0915 - the build's steps in order, each one call
     qt = resolve_qt_prefix(qt)
     prefix = acquire_sdk(crysta)
     app, stage = work / 'app', work / 'stage'
-    common = [
-        '-G',
-        'Ninja',
-        '-DCMAKE_BUILD_TYPE=Release',
-        f'-DPython_EXECUTABLE={sys.executable}',
-        '-DCMAKE_OSX_DEPLOYMENT_TARGET=' + os.environ.get('MACOSX_DEPLOYMENT_TARGET', '14.0'),
-        # edi's own C++ warnings as errors when CI asks (ADR-0093), MSVC's /W4 set on Windows.
-        '-DEDI_WERROR=' + os.environ.get('EDI_WERROR', 'OFF'),
-    ]
-    if SYSTEM == 'windows':
-        common.extend([
-            '-DCMAKE_CXX_FLAGS=' + WINDOWS_CXX_FLAGS,
-            '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL',
-        ])
+    common = common_flags()
     if version:
         from standalone_cli import build_cli  # noqa: PLC0415 - versioned packaging only
 
@@ -692,7 +755,7 @@ def build(  # noqa: PLR0915 - the build's steps in order, each one call
     if SYSTEM == 'macos':
         check_microphone_use()
         for name in drop_media_plugins(stage / 'EasyDiffraction.app'):
-            print('left out with the media plugins:', name, flush=True)
+            print('left out with the unused plugins:', name, flush=True)
         drop_macos_build_rpaths(stage / 'EasyDiffraction.app')
         check_macos_load_paths(stage / 'EasyDiffraction.app')
         sign_macos_app(stage / 'EasyDiffraction.app')
@@ -787,6 +850,11 @@ def main() -> None:
         '--release-plan', type=Path, default=os.environ.get('EDI_RELEASE_PLAN') or None
     )
     parser.add_argument(
+        '--cli-only',
+        action='store_true',
+        help='Build and qualify only the CLI and the wheel; needs --version',
+    )
+    parser.add_argument(
         '--collection',
         type=Path,
         help='A copy of the edi-data collection installed as the offline copy',
@@ -794,6 +862,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.check_compiler:
         check_compiler(args.crysta_source, args.work)
+        return
+    if args.cli_only:
+        if not args.version:
+            parser.error('--cli-only needs --version')
+        build_cli_only(args.crysta_source, args.work, args.version)
         return
     build(
         args.crysta_source,

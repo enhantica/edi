@@ -118,7 +118,8 @@ EaElements.StatusBar {
         room: !bar.onHome && bar.items.indexOf(projectItem) < bar.roomFor
         keyIcon: "ed:project"
         keyText: Session.categoryTitle("metadata")
-        valueText: bar.project && !Session.untitled ? bar.project.name : qsTr("Undefined")
+        // Hidden until the project has a name.
+        valueText: bar.project && !Session.untitled ? bar.project.name : ""
         ToolTip.text: qsTr("Current project")
     }
     StatusBarItem {
@@ -196,10 +197,13 @@ EaElements.StatusBar {
         visible: bar.assistantStatusNeeded && !bar.onHome
         implicitWidth: (assistantRule.visible ? assistantRule.width + fitArea.spacing : 0) + (assistantAreaLoader.visible ? (assistantGroup.area ? assistantGroup.area.implicitWidth : 0) : 0) + (visibleMode.visible ? visibleMode.implicitWidth : 0) + (visibleStop.visible ? visibleStop.implicitWidth : 0) + contentSpacing
         width: Math.min(implicitWidth, Math.max(0, bar.width - 2 * EaStyle.Sizes.fontPixelSize))
-        height: Math.max((assistantGroup.area ? assistantGroup.area.implicitHeight : 0), (assistantGroup.area ? assistantGroup.area.iconExtent : 0), visibleStop.implicitHeight)
+        height: Math.max((assistantGroup.area ? assistantGroup.area.lineExtent : 0), (assistantGroup.area ? assistantGroup.area.iconExtent : 0), visibleStop.implicitHeight)
         // After the fit area and before the tutorial strip (the owner, 2026-11-02).
-        anchors.right: openingProgress.visible ? openingProgress.left : tutorialStrip.visible ? tutorialStrip.left : parent.right
-        anchors.rightMargin: openingProgress.visible || tutorialStrip.visible ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
+        // A sibling is anchored to only once both are the bar's: the items are moved there as they are made.
+        readonly property bool besideOpening: openingProgress.visible && openingProgress.parent === parent
+        readonly property bool besideTutorial: tutorialStrip.visible && tutorialStrip.parent === parent
+        anchors.right: besideOpening ? openingProgress.left : besideTutorial ? tutorialStrip.left : parent.right
+        anchors.rightMargin: besideOpening || besideTutorial ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
         Rectangle {
             id: assistantRule
@@ -230,7 +234,7 @@ EaElements.StatusBar {
                 assistantAreaLoader.visible = Qt.binding(() => area.presented && area.working);
             }
             width: visible ? Math.max(0, parent.width - (assistantRule.visible ? assistantRule.width + fitArea.spacing : 0) - (visibleStop.visible ? visibleStop.width : 0) - (visibleMode.visible ? visibleMode.width : 0) - assistantGroup.contentSpacing) : 0
-            height: assistantGroup.area ? Math.max(assistantGroup.area.implicitHeight, assistantGroup.area.iconExtent) : 0
+            height: assistantGroup.area ? Math.max(assistantGroup.area.lineExtent, assistantGroup.area.iconExtent) : 0
             anchors.left: parent.left
             anchors.leftMargin: assistantRule.visible ? assistantRule.width + fitArea.spacing : 0
             anchors.verticalCenter: parent.verticalCenter
@@ -252,9 +256,10 @@ EaElements.StatusBar {
                 implicitWidth: assistantGroup.buttonExtent
                 implicitHeight: implicitWidth
                 radius: height / 2
-                color: AppColors.statusButtonBackground
+                // On, it looks like the composer's button and its listening microphone (the owner, 2026-11-28).
+                color: visibleMode.checked ? EaStyle.Colors.themeAccent : AppColors.statusButtonBackground
                 border.width: AppSizes.assistantControlBorderWidth // The original Success badge's outline thickness.
-                border.color: AppColors.statusButtonBorder
+                border.color: visibleMode.checked ? EaStyle.Colors.themeAccent : AppColors.statusButtonBorder
             }
             contentItem: EaElements.Label {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(visibleMode.fontIcon)
@@ -264,7 +269,7 @@ EaElements.StatusBar {
                 font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                color: visibleMode.checked ? EaStyle.Colors.themeAccent : visibleMode.foregroundColor()
+                color: visibleMode.checked ? EaStyle.Colors.textOnFill : visibleMode.foregroundColor()
             }
             ToolTip.text: qsTr("Show actions")
             Accessible.name: ToolTip.text
@@ -319,8 +324,10 @@ EaElements.StatusBar {
         objectName: "statusBar.fit"
         parent: bar
         // Left of the assistant's group when it shows, else of the tutorial strip, else at the bar's right end.
-        anchors.right: assistantGroup.visible ? assistantGroup.left : tutorialStrip.visible ? tutorialStrip.left : parent.right
-        anchors.rightMargin: assistantGroup.visible || tutorialStrip.visible ? spacing : EaStyle.Sizes.fontPixelSize
+        readonly property bool besideAssistant: assistantGroup.visible && assistantGroup.parent === parent
+        readonly property bool besideTutorial: tutorialStrip.visible && tutorialStrip.parent === parent
+        anchors.right: besideAssistant ? assistantGroup.left : besideTutorial ? tutorialStrip.left : parent.right
+        anchors.rightMargin: besideAssistant || besideTutorial ? spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
         spacing: AppSizes.statusItemSpacing
         // Shown whenever the Analysis page is, for its Fit button, and while a fit runs or after one; hidden while a
@@ -369,22 +376,25 @@ EaElements.StatusBar {
             id: statusItem
             objectName: "statusBar.fit.outcome"
             readonly property string outcome: bar.fit ? bar.fit.outcome : ""
-            readonly property bool outdated: bar.fit !== null && bar.fit.outOfDate
+            // So does a result of fitted values that were changed since (edi ADR-0152).
+            readonly property bool outdated: bar.fit !== null && (bar.fit.outOfDate || (bar.fit.changedSinceFit || []).length > 0)
+            // The dataset of a fit the project does not hold the data of, and that its numbers are not checked.
+            readonly property string note: bar.fit ? bar.fit.recordNote : ""
             shown: !bar.onHome && fitArea.summary && outcome !== ""
             // The state alone with its icon, never a "Status" key (the owner, 2026-11-16).
             showKey: false
             keyIcon: outdated ? "ed:outdated-fit-result" : FitOutcomes.icon(outcome)
             keyText: ""
-            valueText: outdated ? qsTr("Outdated") : FitOutcomes.word(outcome)
+            valueText: outdated ? qsTr("Outdated") : note !== "" ? qsTr("%1, not checked").arg(FitOutcomes.word(outcome)) : FitOutcomes.word(outcome)
             iconColor: outdated ? EaStyle.Colors.orange : FitOutcomes.color(outcome, EaStyle.Colors.statusBarIconForeground)
             valueColor: outdated ? EaStyle.Colors.orange : FitOutcomes.textColor(outcome)
             // The last fit's results table, also for a project opened with one.
-            clickable: bar.fit !== null && bar.fit.results.count > 0
+            clickable: bar.fit !== null && (bar.fit.results.count > 0 || outcome === "notApplied")
             framed: clickable
             // A hand-back names its stage here; the word above stays short.
-            readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the stages before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome)
-            ToolTip.text: outdated ? qsTr("These results are from before your parameter changes: click to see them") : clickable ? qsTr("%1: click to see the results").arg(meaning) : meaning
-            onClicked: fitResultsDialog.open()
+            readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the stages before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome) + note
+            ToolTip.text: outdated ? (bar.fit.changedSinceFit || []).length > 0 ? qsTr("Changed since the fit: %1. Click to see its results").arg(bar.fit.changedSinceFit.join(", ")) : qsTr("These results are from before your parameter changes: click to see them") : outcome === "notApplied" ? qsTr("%1: click to try again").arg(meaning) : clickable ? qsTr("%1: click to see the results").arg(meaning) : meaning
+            onClicked: outcome === "notApplied" ? unappliedFitDialog.open() : fitResultsDialog.open()
         }
         Row {
             objectName: "statusBar.fit.values"
@@ -403,6 +413,7 @@ EaElements.StatusBar {
                 keyIcon: "ed:fit-agreement-2"
                 keyText: qsTr("χ²")
                 holdKey: fitArea.runs
+                holding: fitArea.running
                 reservedText: fitArea.scanning ? "000.00" : ""
                 // The values before and after the fit with no spaces round the arrow (the owner, 2026-10-13).
                 valueText: bar.fit ? bar.fit.goodnessOfFit.replace(/\s*→\s*/g, "→") : ""
@@ -411,6 +422,8 @@ EaElements.StatusBar {
             }
             FitStatusItem {
                 id: filesItem
+                holdKey: fitArea.runs
+                holding: fitArea.running
                 shown: fitArea.scanSummary
                 showKey: bar.keysFit
                 keyIcon: "ed:files-fitted"
@@ -425,6 +438,7 @@ EaElements.StatusBar {
                 keyIcon: "ed:files-whose-fit-converged"
                 keyText: qsTr("OK")
                 holdKey: fitArea.runs
+                holding: fitArea.running
                 reservedText: bar.fit ? "0".repeat(String(bar.fit.scanTotal).length) : ""
                 valueText: bar.fit ? String(bar.fit.scanOk) : ""
                 iconColor: bar.fit && bar.fit.scanOk > 0 ? EaStyle.Colors.green : EaStyle.Colors.statusBarIconForeground
@@ -438,6 +452,7 @@ EaElements.StatusBar {
                 keyIcon: "ed:close"
                 keyText: qsTr("Failed")
                 holdKey: fitArea.runs
+                holding: fitArea.running
                 reservedText: okItem.reservedText
                 valueText: bar.fit ? String(bar.fit.scanFailed) : ""
                 iconColor: bar.fit && bar.fit.scanFailed > 0 ? EaStyle.Colors.red : EaStyle.Colors.statusBarIconForeground
@@ -446,6 +461,8 @@ EaElements.StatusBar {
             }
             FitStatusItem {
                 id: iterationsItem
+                holdKey: fitArea.runs
+                holding: fitArea.running
                 shown: fitArea.summary && !fitArea.scanSummary && valueText !== ""
                 showKey: bar.keysFit
                 keyIcon: "ed:fit-iterations"
@@ -460,6 +477,7 @@ EaElements.StatusBar {
                 keyIcon: "ed:fit-time"
                 keyText: qsTr("Time")
                 holdKey: fitArea.runs
+                holding: fitArea.running
                 reservedText: fitArea.running ? "000s" : ""
                 valueText: bar.fit ? bar.fit.elapsed : ""
                 ToolTip.text: fitArea.running ? qsTr("Time since the fit started") : qsTr("Time the fit took")
@@ -472,6 +490,7 @@ EaElements.StatusBar {
                 keyIcon: "ed:time-remaining"
                 keyText: qsTr("ETA")
                 holdKey: fitArea.runs
+                holding: fitArea.running
                 reservedText: "000s"
                 valueText: bar.fit ? bar.fit.eta : ""
                 ToolTip.text: qsTr("Time the scan's remaining files will take")
@@ -495,13 +514,15 @@ EaElements.StatusBar {
             objectName: "statusBar.fit.progress"
             // A Fit that waits for the scan's list counts as fitting; fitted counts only the files that were fitted, never
             // ones skipped.
-            fitting: fitArea.running || fitArea.loading || (bar.fit !== null && bar.fit.waitingForData)
+            fitting: fitArea.running || fitArea.loading || (bar.fit !== null && (bar.fit.waitingForData || !!bar.fit.stagedText))
             fittedCount: !fitArea.running || bar.fit.parametric ? 0 : fitArea.scanning ? bar.fit.scanFitted : 0
             // A download's count, for a fit that waits for it or a scan that fits its files meanwhile, or on its own.
             readonly property bool downloadShown: bar.project !== null && !fitArea.loading && (!bar.fit.running || fitArea.scanning)
             downloadLocal: downloadShown ? bar.project.downloadLocal : 0
             downloadTotal: downloadShown ? bar.project.downloadTotal : 0
-            width: EaStyle.Sizes.fontPixelSize * 20
+            // A shown staged fit's stage is never cut: the bar grows for it, and its note gives way.
+            leadingText: !fitArea.loading && bar.fit !== null && bar.fit.stagedText !== "" ? bar.fit.shownStageName : ""
+            width: Math.max(EaStyle.Sizes.fontPixelSize * 20, leadingWidth)
             // As tall as the status item's hover frame (the owner, 2026-10-13).
             height: statusItem.frameHeight
             anchors.verticalCenter: parent.verticalCenter
@@ -581,8 +602,9 @@ EaElements.StatusBar {
         id: openingProgress
         objectName: "statusBar.opening"
         parent: bar
-        anchors.right: tutorialStrip.visible ? tutorialStrip.left : parent.right
-        anchors.rightMargin: tutorialStrip.visible ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
+        readonly property bool besideTutorial: tutorialStrip.visible && tutorialStrip.parent === parent
+        anchors.right: besideTutorial ? tutorialStrip.left : parent.right
+        anchors.rightMargin: besideTutorial ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
         visible: bar.opening && !bar.onHome
         width: Math.max(EaStyle.Sizes.fontPixelSize * 20, Math.ceil(openingProgress.textWidth + 2 * openingProgress.height))
@@ -604,7 +626,7 @@ EaElements.StatusBar {
         parent: Overlay.overlay
         modal: true
         title: qsTr("Nothing is selected")
-        contentWidth: Math.min(AppSizes.messagesDialogContentWidth, AppSizes.unit * 28)
+        contentWidth: Math.min(AppSizes.unit * 28, AppSizes.fittedWidth([autoFitText]))
         contentHeight: autoFitText.implicitHeight
         EaElements.Label {
             id: autoFitText
@@ -632,6 +654,116 @@ EaElements.StatusBar {
                         bar.fit.startAuto();
                 }
             }
+        }
+    }
+    // A scan's fit that would save many pattern files asks first (edi ADR-0145).
+    Connections {
+        target: bar.fit
+        function onPatternOutputAsked(files, size) {
+            patternOutputDialog.fit = bar.fit;
+            patternOutputDialog.files = files;
+            patternOutputDialog.size = size;
+            patternOutputDialog.open();
+        }
+    }
+    // Every edit Undo cannot take back asks here first (edi ADR-0149). The window's overlay is read on the bar: a
+    // Connections has no window, and a question made without a parent never showed.
+    readonly property Item questionLayer: Overlay.overlay
+    Connections {
+        target: bar.project
+        function onOneWayAsked(question, name, title, consequence) {
+            const project = bar.project;
+            const dialog = noWayBackComponent.createObject(bar.questionLayer, {
+                objectName: name,
+                title: title,
+                consequence: consequence,
+                answer: yes => {
+                    if (project === bar.project)
+                        project.answerOneWay(question, yes);
+                }
+            }) as NoWayBackDialog;
+            dialog.open();
+        }
+    }
+    Component {
+        id: noWayBackComponent
+        NoWayBackDialog {}
+    }
+    // A fit whose run record could not be written waits here (edi ADR-0149). Closed, it opens again from the status.
+    Connections {
+        target: bar.project
+        function onUnappliedFitChanged() {
+            if (bar.project.unappliedFit !== "")
+                unappliedFitDialog.open();
+            else
+                unappliedFitDialog.close();
+        }
+    }
+    AppDialog {
+        id: unappliedFitDialog
+
+        objectName: "statusBar.fit.unappliedDialog"
+        parent: Overlay.overlay
+        modal: true
+        title: qsTr("The fit is not applied")
+        standardButtons: Dialog.Retry | Dialog.Discard
+        contentWidth: AppSizes.messagesDialogContentWidth
+        contentHeight: unappliedFitText.implicitHeight
+        onAboutToShow: standardButton(Dialog.Retry).text = qsTr("Try again")
+        onAccepted: if (bar.project !== null)
+            bar.project.applyUnappliedFit()
+        onDiscarded: {
+            close();
+            if (bar.project !== null)
+                bar.project.discardUnappliedFit();
+        }
+        EaElements.Label {
+            id: unappliedFitText
+            objectName: "statusBar.fit.unappliedDialog.text"
+            width: unappliedFitDialog.contentWidth
+            wrapMode: Text.Wrap
+            text: qsTr("The scan's run record, analysis/scan-run.json, could not be written: %1\n\nThe project is as it was before the fit, and the result is kept. Try again once the file can be written, or save the project to another folder first.").arg(bar.project !== null ? bar.project.unappliedFit : "")
+        }
+    }
+    AppDialog {
+        id: patternOutputDialog
+
+        property FitViewModel fit: null
+        property int files: 0
+        property string size: ""
+
+        // The project the question was about, or none once another is open.
+        function answer(savePatterns: bool): void {
+            if (fit !== null && fit === bar.fit)
+                fit.startAnswered(savePatterns);
+        }
+
+        objectName: "statusBar.fit.patternsDialog"
+        parent: Overlay.overlay
+        modal: true
+        // -1 files: a linked scan whose datasets are counted only as its fit reads them.
+        title: files < 0 ? qsTr("Save the pattern files?") : qsTr("Save %1 pattern files?").arg(files)
+        standardButtons: Dialog.Yes | Dialog.No | Dialog.Cancel
+        contentWidth: AppSizes.fittedWidth([patternOutputText])
+        contentHeight: patternOutputText.implicitHeight
+        onAboutToShow: {
+            standardButton(Dialog.Yes).text = qsTr("Continue");
+            // The base's No icon, a cross, reads as Cancel.
+            const no = standardButton(Dialog.No) as EaElements.Button;
+            no.text = qsTr("Fit without saving");
+            no.fontIcon = "ed:fit";
+        }
+        onAccepted: answer(true)
+        Component.onCompleted: standardButton(Dialog.No).clicked.connect(() => {
+            patternOutputDialog.close();
+            patternOutputDialog.answer(false);
+        })
+        EaElements.Label {
+            id: patternOutputText
+            objectName: "statusBar.fit.patternsDialog.text"
+            width: patternOutputDialog.contentWidth
+            wrapMode: Text.Wrap
+            text: patternOutputDialog.files < 0 ? qsTr("This fit will write a CSV file for each dataset it fits to analysis/patterns/.") : qsTr("This fit will write %1 CSV files, %2, to analysis/patterns/.").arg(patternOutputDialog.files).arg(patternOutputDialog.size)
         }
     }
     FitResultsDialog {

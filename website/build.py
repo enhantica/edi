@@ -28,6 +28,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import yaml
+from check_changelog import problems as changelog_problems
 from checks.gui_capture import validate_bundle
 from checks.gui_topics import validate_topics
 from contributors import load as load_contributors
@@ -46,6 +47,7 @@ from render_parameter_reference import render as render_parameter_reference
 from render_release_notes import latest_release
 from render_release_notes import render as render_release_notes
 from render_tutorials import publish_tutorials
+from render_verification import render_verification
 from render_workflow import render as render_workflow
 
 ROOT = Path(__file__).resolve().parent
@@ -339,6 +341,18 @@ def _write_redirects(root: Path, base_url: str, *, skip_notebooks: bool = False)
 DOCS_HOSTS = {'easydiffraction.org', 'www.easydiffraction.org', 'enhantica.github.io'}
 
 
+def _own_page(root: Path, base_url: str | None, value: str) -> bool:
+    """Whether an absolute address is a page or file of this build, outside its dev/ folder."""
+    if not base_url or not value.startswith(base_url):
+        return False
+    target = (root / unquote(urlsplit(value[len(base_url) :]).path)).resolve()
+    if target.is_dir():
+        target /= 'index.html'
+    return (
+        target.is_file() and target.is_relative_to(root) and target.parts[len(root.parts)] != 'dev'
+    )
+
+
 def _check_links(root: Path, base_url: str | None) -> None:
     prefix = urlsplit(base_url).path.rstrip('/') if base_url else ''
     errors = []
@@ -354,6 +368,7 @@ def _check_links(root: Path, base_url: str | None) -> None:
                 parsed = urlsplit(value)
                 # The public site does not link to the contributor docs (owner, 2026-11-10): no
                 # page outside dev/ points into /dev/, on this site's hosts or by a relative path.
+                # A site published under /dev/ still names its own pages there.
                 public = self.file.relative_to(root).parts[:1] != ('dev',)
                 local = (self.file.parent / unquote(parsed.path)).resolve()
                 into_dev = (parsed.netloc in DOCS_HOSTS and '/dev/' in parsed.path + '/') or (
@@ -362,7 +377,7 @@ def _check_links(root: Path, base_url: str | None) -> None:
                     and parsed.path
                     and local.is_relative_to(root / 'dev')
                 )
-                if public and into_dev:
+                if public and into_dev and not _own_page(root, base_url, value):
                     dev_links.append(f'{self.file.relative_to(root)}: {value}')
                 if parsed.scheme or parsed.netloc or not parsed.path:
                     continue
@@ -439,8 +454,9 @@ def _check_navigation(config_data: dict) -> None:
         if found != stages:
             raise SystemExit(f'{interface}: Analysis workflow must contain {stages}')
     physics = next(entry['Physics'] for entry in config_data['nav'] if 'Physics' in entry)
-    if [next(iter(entry)) for entry in physics] != ['Start here', 'Physical models']:
-        raise SystemExit('Physics: groups must be Start here and Physical models')
+    groups = [next(iter(entry)) for entry in physics]
+    if groups != ['Start here', 'Physical models', 'Verification']:
+        raise SystemExit('Physics: groups must be Start here, Physical models and Verification')
     print('Shared interface workflow navigation: PASS', flush=True)
 
 
@@ -1077,9 +1093,10 @@ def _feedback_dialog_texts(qml: str) -> dict:
         for key in ('name', 'email', 'affiliation')
     }
     # The privacy line as the app shows it without the log, system details and AI work report,
-    # which only the app sends: the last choice before the shared sentence.
+    # which only the app sends: who reads the message, the last choice, then the shared sentence.
     privacy = one(
-        r'text: \(includeBox\.checked \?.*: qsTr\("([^"]*)"\)\)+ '
+        r'text: qsTr\("([^"]*)"\) \+ " " \+ '
+        r'\(includeBox\.checked \?.*: qsTr\("([^"]*)"\)\)+ '
         r'\+ " " \+ qsTr\("([^"]*)"\)',
         'the privacy line',
     )
@@ -1087,7 +1104,7 @@ def _feedback_dialog_texts(qml: str) -> dict:
     # sending, sent (then "But …" for a file the service did not keep), too many, not sent with a
     # reason, no connection, refused with a reason, failed.
     line = one(
-        r'objectName: "feedback\.status"[^\n]*\n(?:[^\n]*\n){0,6}?'
+        r'objectName: "feedback\.status"[^\n]*\n(?:[^\n]*\n){0,12}?'
         r'\s*text: dialog\.sending \?([^\n]*)',
         'the status line',
     )
@@ -1136,7 +1153,10 @@ def _feedback_dialog_texts(qml: str) -> dict:
                 'the message prompt',
             ).group(1)
         ),
-        'privacy': f'{privacy.group(1)} {privacy.group(2)}',
+        'tooLong': one(
+            r'objectName: "feedback\.text\.error"[^}]*?qsTr\("([^"]+)"\)', 'the message limit line'
+        ).group(1),
+        'privacy': ' '.join(privacy.groups()),
     }
 
 
@@ -1160,8 +1180,8 @@ def _write_feedback_form(built: Path) -> None:
         f'window.edFeedbackForm = {json.dumps(form, ensure_ascii=False)};\n'
         'window.edFeedbackPayload = (function () {\n'
         f'{payload}\n'
-        '  return { filesProblem, reportText, unconfirmedFiles, maxFiles, maxFileBytes,\n'
-        '           maxTotalBytes };\n'
+        '  return { filesProblem, textProblem, reportText, unconfirmedFiles, maxFiles,\n'
+        '           maxFileBytes, maxTotalBytes };\n'
         '})();\n',
         encoding='utf-8',
     )
@@ -1317,6 +1337,15 @@ def _with_latest_release(page: str, releases: list[list[dict]]) -> str:
     return page.replace('<!-- latest-release -->', latest_release(releases), 1)
 
 
+def _check_changelog(output: Path, releases: list[list[dict]] | None) -> None:
+    """What's new lists every release once, newest version first, each change on its own line."""
+    if releases is None:
+        return  # the placeholder page of a build without the release list
+    html = (output / 'changelog/index.html').read_text(encoding='utf-8')
+    if found := changelog_problems(html, releases):
+        raise SystemExit("What's new: " + '; '.join(found))
+
+
 def _local_releases() -> list[list[dict]] | None:
     """Fetch the release list for a local build as pages.yml does, cached for an hour.
 
@@ -1412,6 +1441,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
     if args.concept == 'all' and output.exists():
         shutil.rmtree(output)
     changelog = ROOT / 'surfaces/docs/changelog.md'
+    releases = None
     desktop = ROOT / 'surfaces/docs/application/desktop.md'
     cli = ROOT / 'surfaces/docs/cli/standalone.md'
     home = ROOT / 'surfaces/docs/index.md'
@@ -1447,6 +1477,11 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
                     base_url=args.base_url,
                 )
             )
+            render_verification(
+                require_outputs=args.require_outputs,
+                skip=args.no_notebooks,
+                base_url=args.base_url,
+            )
         if args.github_releases:
             releases = json.loads(args.github_releases.read_bytes())
             _render_release_pages(originals, releases)
@@ -1459,6 +1494,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
         for path, original in originals.items():
             path.write_text(original, encoding='utf-8')
     if 'surfaces' in names:
+        _check_changelog(output, releases)
         _publish_package_index(output, releases if args.github_releases else [])
         shutil.rmtree(output / 'assets/tutorials/notebooks', ignore_errors=True)
         publish_tutorials(

@@ -81,19 +81,20 @@ def assert_loaded_dependents(project, loaded):
     actual = after.background_terms[2].coef
     assert not actual.free, 'A saved dependent bracket must not become a free flag'
     original = before.background_terms[2].coef
-    _, written_su = saved_pair(original.value, original.uncertainty)
-    assert actual.uncertainty == pytest.approx(written_su, rel=5e-6), (
-        'Dependent uncertainty reloads at independently derived written precision'
+    # The opened project may work the uncertainty out again from the rounded numbers of the file,
+    # so both are compared at the two digits a file holds. One digit would take 0.52 for 0.59.
+    _, expected = saved_pair(original.value, original.uncertainty, 'iucr_99')
+    _, reopened = saved_pair(actual.value, actual.uncertainty, 'iucr_99')
+    assert reopened == pytest.approx(expected, rel=5e-6), (
+        'A dependent uncertainty is the same after reopening, to the two digits a file holds'
     )
 
 
 def assert_no_su(project, *, reloaded=False):
     fixed = project.structures[0].atom_sites[0].adp_iso
     if reloaded:
-        # The retained numeric grammar loads a bare fixed value with present zero s.u.
-        assert fixed.uncertainty == 0.0, (
-            'A bare fixed value must reload with zero s.u. under the retained numeric grammar'
-        )
+        # A bare fixed value states no uncertainty (ADR-0152).
+        assert fixed.uncertainty is None, 'A bare fixed value must reload without an uncertainty'
     else:
         assert fixed.uncertainty is None, (
             'The latest fit must clear an unrelated fixed parameter s.u. in memory'
@@ -191,8 +192,8 @@ def test_unchecking_free_then_fitting_clears_su_and_undo_restores_it(tmp_path, m
     )
     project.save_as(tmp_path / 'saved')
     reloaded = ENGINE.Project.load(tmp_path / 'saved')
-    assert bank_experiment(reloaded).background_terms[0].coef.uncertainty == 0.0, (
-        'A cleared fixed uncertainty must reload as zero under the retained bare-value grammar'
+    assert bank_experiment(reloaded).background_terms[0].coef.uncertainty is None, (
+        'A cleared fixed uncertainty must reload as none'
     )
     # Before: CLI undo saved the fixed s.u. and expected a reload to recover it.
     # After: fixed independent values serialize bare; inspect the restored live memory.
@@ -209,11 +210,16 @@ def test_unchecking_free_then_fitting_clears_su_and_undo_restores_it(tmp_path, m
     ), 'Undo must restore the prior propagated dependent uncertainty before it is saved as v(su)'
     reloaded.save_as(tmp_path / 'undone')
     copied = ENGINE.Project.load(tmp_path / 'undone')
-    assert bank_experiment(copied).background_terms[0].coef.uncertainty == 0.0, (
+    assert bank_experiment(copied).background_terms[0].coef.uncertainty is None, (
         'Saving after undo must write a fixed independent value bare, omitting its live s.u.'
     )
     assert_file_uncertainties(tmp_path / 'undone')
     assert_loaded_dependents(reloaded, copied)
+    # The save writes into the live project too, so the two above may agree on a wrong number.
+    undone = bank_experiment(copied).background_terms[2].coef
+    assert saved_pair(undone.value, undone.uncertainty, 'iucr_99')[1] == pytest.approx(
+        saved_pair(undone.value, dependent_before, 'iucr_99')[1], rel=5e-6
+    ), 'Saving after undo must keep the dependent uncertainty from before the undone fit'
 
 
 def test_cli_fit_clears_fixed_uncertainty_on_disk(tmp_path):
@@ -222,7 +228,7 @@ def test_cli_fit_clears_fixed_uncertainty_on_disk(tmp_path):
     project.save_as(tmp_path / 'cli')
     assert (
         ENGINE.Project.load(tmp_path / 'cli').structures[0].atom_sites[0].adp_iso.uncertainty
-        == 0.0
+        is None
     ), 'The CLI input must already write a fixed independent value bare under the file contract'
     result = subprocess.run(
         [*local_cli(), 'fit', str(tmp_path / 'cli')],

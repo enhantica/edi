@@ -5,6 +5,7 @@
 #if __has_include("crysta/dictionary_items.hpp")
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <limits>
 #include <locale>
@@ -14,8 +15,12 @@
 #include <utility>
 #include <vector>
 
+#include "cif_lexer.hpp"
 #include "crysta/dictionary_items.hpp"
+#include "crysta/identity.hpp"
 #include "crysta/su_format.hpp"
+#include "edi/categories.hpp"
+#include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_spec.hpp"
 #include "edi/report.hpp"
@@ -162,6 +167,8 @@ std::string category_tooltip(std::string_view id) {
     return end == std::string::npos ? text : text.substr(0, end + 1);
 }
 
+bool has_category(std::string_view id) { return crysta::find_dictionary_category(id) != nullptr; }
+
 std::pair<int, std::size_t> category_order(std::string_view id) {
     const crysta::DictionaryCategory* found = crysta::find_dictionary_category(id);
     return found != nullptr ? std::pair{found->order, found->declared}
@@ -185,8 +192,10 @@ namespace {
 // keys and rows) or multi-line value, with its category's id and whether that category is an output one.
 struct TextUnit {
     bool output = false;
+    bool loop = false;
     std::string id;
     std::vector<std::string> lines;
+    std::size_t begin = 0, end = 0;  // where its lines stand in the text
 };
 struct TextUnits {
     std::vector<std::string> head;
@@ -203,50 +212,107 @@ std::string category_of(const std::string& line) {
     return std::string(tag.substr(1, end == std::string_view::npos ? end : end - 1));
 }
 
+// The text's lines, each with its place. A line ends in LF, CRLF or a lone CR, as the project reader takes them.
+std::vector<std::pair<std::size_t, std::string>> text_lines(const std::string& text) {
+    std::vector<std::pair<std::size_t, std::string>> lines;
+    for (std::size_t at = 0; at < text.size();) {
+        const std::size_t end = std::min(text.find_first_of("\r\n", at), text.size());
+        lines.emplace_back(at, text.substr(at, end - at));
+        at = end + (text.compare(end, 2, "\r\n") == 0 ? 2 : 1);
+    }
+    return lines;
+}
+
+// `text` from its first character that is no blank.
+std::string unindented(const std::string& text) { return text.substr(std::min(text.find_first_not_of(" \t"), text.size())); }
+
+// Whether `text` starts with `word`, given in small letters: CIF's own words stand in either case.
+bool starts_with_word(std::string_view text, std::string_view word) {
+    return text.size() >= word.size() && std::equal(word.begin(), word.end(), text.begin(), [](char expected, char found) {
+        return expected == (found >= 'A' && found <= 'Z' ? static_cast<char>(found - 'A' + 'a') : found);
+    });
+}
+bool opens_loop(const std::string& text) {
+    return starts_with_word(text, "loop_") && (text.size() == 5 || text[5] == ' ' || text[5] == '\t');
+}
+
 TextUnits text_units(const std::string& text, const std::vector<std::string>& fixed = {}) {
     TextUnits out;
-    std::istringstream in(text);
-    std::vector<std::string> lines;
-    for (std::string line; std::getline(in, line);) {
-        lines.push_back(line);
-    }
-    bool body = std::none_of(lines.begin(), lines.end(), [](const std::string& line) { return line.starts_with("data_"); });
+    const auto lines = text_lines(text);
+    const auto opens_block = [](const std::string& line) { return starts_with_word(line, "data_"); };
+    bool next_block = false;
     bool in_text_field = false;
+    // The heading is the first data_ line outside a text field: a line of a description can start so too.
+    std::size_t before_body = 0;
+    for (std::size_t i = 0; i < lines.size() && before_body == 0; ++i) {
+        if (lines[i].second.starts_with(';'))
+            in_text_field = !in_text_field;
+        else if (!in_text_field && opens_block(lines[i].second))
+            before_body = i + 1;
+    }
+    in_text_field = false;
     bool in_loop_keys = false;
-    for (const std::string& line : lines) {
-        if (!body) {
+    bool after_blank = false;
+    const auto name_loop = [&](const std::string& key) {
+        TextUnit& unit = out.units.back();
+        if (!unit.id.empty() || !key.starts_with('_')) return;
+        unit.id = category_of(key);
+        unit.output = category_is_output(unit.id);
+    };
+    for (const auto& [at, line] : lines) {
+        if (before_body > 0) {
             out.head.push_back(line);
-            body = line.starts_with("data_");
+            --before_body;
             continue;
         }
+        const auto add = [&out, begin = at, &added = line] {
+            TextUnit& unit = out.units.back();
+            if (unit.lines.empty()) unit.begin = begin;
+            unit.lines.push_back(added);
+            unit.end = begin + added.size();
+        };
         if (in_text_field) {
-            out.units.back().lines.push_back(line);
+            add();
             in_text_field = !line.starts_with(';');
             continue;
         }
-        if (line.empty()) {
-            in_loop_keys = false;
+        const std::string start = unindented(line);
+        if (!next_block && !out.head.empty() && opens_block(start)) {
+            out.units.push_back({});
+            next_block = true;
+        }
+        if (next_block) {  // its items are not the first block's, so they stay one piece without a category
+            add();
             continue;
         }
-        if (line == "loop_") {
+        if (start.empty()) {
+            after_blank = true;
+            continue;
+        }
+        if (opens_loop(start)) {
             out.units.push_back({});
+            out.units.back().loop = true;
+            name_loop(unindented(start.substr(5)));
             in_loop_keys = true;
-        } else if (line.starts_with('_') && in_loop_keys) {
-            if (out.units.back().lines.size() == 1) {
-                out.units.back().id = category_of(line);
-                out.units.back().output = category_is_output(out.units.back().id);
+        } else if (start.starts_with('_')) {
+            // After a blank line a name with a value is an item, and a bare one still the loop's.
+            const std::string tag = start.substr(0, start.find_first_of(" \t"));
+            const std::string rest = unindented(start.substr(tag.size()));
+            in_loop_keys = in_loop_keys && (!after_blank || rest.empty() || rest.starts_with('#'));
+            if (in_loop_keys) {
+                name_loop(start);
+            } else {
+                const std::string id = category_of(start);
+                out.units.push_back({category_is_output(id) || item_is_set_by_program(tag), false, id, {}, 0, 0});
             }
-        } else if (line.starts_with('_')) {
-            const std::string id = category_of(line);
-            const std::string tag = line.substr(0, line.find_first_of(" \t"));
-            out.units.push_back({category_is_output(id) || item_is_set_by_program(tag), id, {}});
         } else if (out.units.empty()) {
             out.units.push_back({});
-        } else {
+        } else if (!start.starts_with('#')) {
             in_loop_keys = false;
         }
+        after_blank = false;
         in_text_field = line.starts_with(';');
-        out.units.back().lines.push_back(line);
+        add();
     }
     for (TextUnit& unit : out.units) {
         unit.output = unit.output || std::find(fixed.begin(), fixed.end(), unit.id) != fixed.end();
@@ -257,9 +323,8 @@ TextUnits text_units(const std::string& text, const std::vector<std::string>& fi
 // A unit after `previous` as a save writes it: one category's items one after another, one blank line between
 // categories and around each loop (the owner, 2026-10-27).
 void append_unit(std::string& out, const TextUnit* previous, const TextUnit& unit) {
-    const bool loop = !unit.lines.empty() && unit.lines.front() == "loop_";
-    const bool together = previous != nullptr && !loop && !previous->lines.empty() &&
-                          previous->lines.front() != "loop_" && previous->id == unit.id && !unit.id.empty();
+    const bool together = previous != nullptr && !unit.loop && !previous->lines.empty() && !previous->loop &&
+                          previous->id == unit.id && !unit.id.empty();
     if (!out.empty() && !together && !out.ends_with("\n\n")) {
         out += '\n';
     }
@@ -280,48 +345,97 @@ void append_units(std::string& out, const TextUnits& split, bool output) {
     }
 }
 
-// A line's values: words, a quoted text (its quotes removed) or a bracketed list, each one value.
-std::vector<std::string> line_values(const std::string& line) {
-    std::vector<std::string> values;
-    std::size_t i = 0;
-    while (i < line.size()) {
-        if (line[i] == ' ' || line[i] == '\t') {
-            ++i;
-            continue;
-        }
-        std::size_t end = i;
-        if (line[i] == '\'' || line[i] == '"') {
-            end = line.find(line[i], i + 1);
-            end = end == std::string::npos ? line.size() : end;
-            values.push_back(line.substr(i + 1, end - i - 1));
-            i = end + 1;
-            continue;
-        }
-        if (line[i] == '[') {
-            int depth = 0;
-            for (; end < line.size(); ++end) {
-                depth += line[end] == '[' ? 1 : line[end] == ']' ? -1 : 0;
-                if (depth == 0) {
-                    break;
-                }
-            }
-            end = std::min(end + 1, line.size());
-        } else {
-            end = line.find_first_of(" \t", i);
-            end = end == std::string::npos ? line.size() : end;
-        }
-        values.push_back(line.substr(i, end - i));
-        i = end;
+// Where the quoted text that opens at `at` closes: at the same quote with white space or the end after it.
+std::size_t closing_quote(const std::string& text, std::size_t at) {
+    std::size_t end = text.find(text[at], at + 1);
+    while (end != std::string::npos && end + 1 < text.size() &&
+           std::string_view(" \t\r\n").find(text[end + 1]) == std::string_view::npos) {
+        end = text.find(text[at], end + 1);
     }
-    return values;
+    return end;
 }
 
-// A value as the writer spells one: quoted when it is empty or holds a space or a quote.
-std::string written_value(const std::string& value) {
-    if (!value.empty() && value.find_first_of(" \t'\"") == std::string::npos) {
+// The names of an item or a loop and its values, a loop's row after row, as the project reader takes them: comments
+// left out, and a text field one value. The tokens stand in `written`, the unit after a heading of `heading` characters.
+struct UnitValues {
+    std::string written;
+    std::size_t heading = 0;
+    std::vector<cif_lexer::Token> names, values;
+};
+UnitValues unit_values(const std::string& text, const TextUnit& unit) {
+    // The heading decides what `[`, `{` and three quotes open. A block cut from a file of several has lost it, and only
+    // a file with the CIF 2.0 one holds a list.
+    const std::size_t end = cif_lexer::cif2_heading_end(text);
+    for (const std::string& heading : {end == std::string::npos ? std::string() : text.substr(0, end), std::string("#\\#CIF_2.0\n")}) {
+        UnitValues out{heading + text.substr(unit.begin, unit.end - unit.begin), heading.size(), {}, {}};
+        try {
+            std::vector<cif_lexer::Token> tokens = cif_lexer::tokenize(out.written, {});
+            for (std::size_t k = unit.loop ? 1 : 0; k < tokens.size(); ++k) {
+                const bool bare = !tokens[k].quoted && !tokens[k].compound;
+                const bool name = bare && tokens[k].text.starts_with('_');
+                // What follows the values on their line is another item's.
+                if ((name && !out.values.empty()) || (bare && opens_loop(tokens[k].text))) break;
+                (name ? out.names : out.values).push_back(std::move(tokens[k]));
+            }
+            // Of any other number of values it is not known which is whose, so none is shown and none is changed.
+            const std::size_t width = out.names.size();
+            const bool whole = unit.loop ? width > 0 && out.values.size() % width == 0 : width == 1 && out.values.size() <= 1;
+            return whole ? out : UnitValues{};
+        } catch (const IoError&) {
+            continue;
+        }
+    }
+    return {};  // not CIF: the reader refuses this text and says why
+}
+
+// An item's name in its category, `_cell.length_a` giving `length_a`.
+std::string name_of(const cif_lexer::Token& tag) { return tag.text.substr(tag.text.find('.') + 1); }
+
+bool is_text_field(const cif_lexer::Token& value, const std::string& written) {
+    return value.quoted && written[value.offset] == ';';
+}
+
+// A value as an editor shows it: a list as written, any other without its quotes.
+std::string shown_value(const cif_lexer::Token& value, const std::string& written) {
+    return value.compound ? written.substr(value.offset, value.end - value.offset) : value.text;
+}
+
+// A text field, as crysta writes a long description: a line break inside a paragraph is a space, an empty line a
+// paragraph break.
+std::string paragraphs(const std::string& field) {
+    std::string value;
+    std::size_t breaks = 0;
+    std::istringstream in(field);
+    for (std::string piece; std::getline(in, piece);) {
+        if (piece.empty()) {
+            breaks += value.empty() ? 0U : 1U;
+            continue;
+        }
+        if (!value.empty()) value += breaks > 0 ? std::string(breaks, '\n') : std::string(" ");
+        breaks = 0;
+        value += piece;
+    }
+    return value;
+}
+
+// `value` spelled so that it reads back as the same text, in a file with the CIF 2.0 heading and in one without. crysta
+// says which text needs quotes. A bare `?` or `.` stands for no value, as the file shows it, and a list (`was` is the
+// spelling it replaces) stays one.
+std::string written_value(const std::string& value, const std::string& was) {
+    if (value == "?" || value == "." || (value.starts_with('[') && was.starts_with('['))) return value;
+    // CIF 2.0 opens a table with `{`, which crysta's rule leaves bare.
+    if (value.find_first_of("'\"") == std::string::npos && !value.starts_with('{') &&
+        crysta::is_representable_id(value) && crysta::bare_is_legal(value)) {
         return value;
     }
-    return (value.find('"') == std::string::npos ? "\"" : "'") + value + (value.find('"') == std::string::npos ? "\"" : "'");
+    const bool holds_double = value.find('"') != std::string::npos;
+    for (const char quote : {holds_double ? '\'' : '"', holds_double ? '"' : '\''}) {
+        const std::string spelled = quote + value + quote;
+        // Three quotes at the start open a longer string in CIF 2.0.
+        const bool longer = spelled.starts_with(std::string(3, quote));
+        if (!longer && closing_quote(spelled, 0) == spelled.size() - 1) return spelled;
+    }
+    return "\n;" + value + "\n;";  // a text field
 }
 
 }  // namespace
@@ -342,112 +456,62 @@ TextCategory text_category(const std::string& text, std::string_view id) {
         if (unit.id != id || unit.lines.empty()) {
             continue;
         }
-        if (unit.lines.front() == "loop_") {
+        const UnitValues read = unit_values(text, unit);
+        const std::string& written = read.written;
+        const std::size_t width = read.names.size();
+        for (const cif_lexer::Token& name : read.names) out.names.push_back(name_of(name));
+        if (unit.loop) {
             out.loop = true;
-            std::vector<std::string> values;
-            for (std::size_t k = 1; k < unit.lines.size(); ++k) {
-                const std::string& line = unit.lines[k];
-                if (line.starts_with('_') && values.empty()) {
-                    out.names.push_back(line.substr(line.find('.') + 1));
-                } else {
-                    const std::vector<std::string> more = line_values(line);
-                    values.insert(values.end(), more.begin(), more.end());
-                }
-            }
-            for (std::size_t k = 0; !out.names.empty() && k + out.names.size() <= values.size(); k += out.names.size()) {
-                out.rows.emplace_back(values.begin() + static_cast<std::ptrdiff_t>(k),
-                                      values.begin() + static_cast<std::ptrdiff_t>(k + out.names.size()));
+            for (std::size_t k = 0; k < read.values.size(); k += width) {
+                std::vector<std::string>& row = out.rows.emplace_back();
+                for (std::size_t n = 0; n < width; ++n) row.push_back(shown_value(read.values[k + n], written));
             }
             continue;
         }
-        // One item: its name, then its value on the line, or the lines of a text field after it.
-        const std::string& line = unit.lines.front();
-        const std::size_t dot = line.find('.');
-        const std::size_t end = line.find_first_of(" \t");
-        out.names.push_back(line.substr(dot + 1, end == std::string::npos ? std::string::npos : end - dot - 1));
-        std::string value;
-        if (unit.lines.size() > 1 && unit.lines[1].starts_with(';')) {
-            // A text field, as crysta writes a long description: a line break inside a paragraph is a space, an
-            // empty line a paragraph break.
-            std::size_t breaks = 0;
-            value.clear();
-            std::vector<std::string> field{unit.lines[1].substr(1)};
-            if (unit.lines.size() > 2) {
-                field.insert(field.end(), unit.lines.begin() + 2, unit.lines.end() - 1);
-            }
-            for (const std::string& piece : field) {
-                if (piece.empty()) {
-                    breaks += value.empty() ? 0U : 1U;
-                    continue;
-                }
-                if (!value.empty()) {
-                    value += breaks > 0 ? std::string(breaks, '\n') : std::string(" ");
-                }
-                breaks = 0;
-                value += piece;
-            }
-        } else {
-            const std::vector<std::string> values = line_values(end == std::string::npos ? std::string() : line.substr(end));
-            value = values.empty() ? std::string() : values.front();
-        }
+        if (width == 0) continue;
         if (out.rows.empty()) {
             out.rows.emplace_back();
         }
-        out.rows.front().push_back(value);
+        const bool given = !read.values.empty();
+        const bool field = given && is_text_field(read.values.front(), written);
+        out.rows.front().push_back(!given  ? std::string()
+                                   : field ? paragraphs(read.values.front().text)
+                                           : shown_value(read.values.front(), written));
     }
     return out;
 }
 
 std::string with_text_value(const std::string& text, std::string_view id, std::size_t row, std::string_view name,
                             const std::string& value) {
-    TextUnits split = text_units(text);
-    const std::string tag = "_" + std::string(id) + "." + std::string(name);
-    for (TextUnit& unit : split.units) {
+    for (const TextUnit& unit : text_units(text).units) {
         if (unit.id != id || unit.lines.empty()) {
             continue;
         }
-        if (unit.lines.front() != "loop_") {
-            if (unit.lines.front() == tag || unit.lines.front().starts_with(tag + " ") ||
-                unit.lines.front().starts_with(tag + "\t")) {
-                unit.lines = {tag + " " + written_value(value)};
-            }
+        const UnitValues read = unit_values(text, unit);
+        const std::string& written = read.written;
+        const std::size_t width = read.names.size();
+        const auto found = std::ranges::find(read.names, name, name_of);
+        const auto column = static_cast<std::size_t>(found - read.names.begin());
+        if (column == width || (unit.loop && row >= read.values.size() / width)) {
             continue;
         }
-        const TextCategory category = text_category(std::string("data_x\n") + [&unit] {
-            std::string lines;
-            for (const std::string& line : unit.lines) {
-                lines.append(line).push_back('\n');
-            }
-            return lines;
-        }(), id);
-        const auto column = std::find(category.names.begin(), category.names.end(), name);
-        if (column == category.names.end() || row >= category.rows.size()) {
-            continue;
+        // Only the value's own characters change; the comments, the other values and the layout are the user's.
+        const std::size_t place = unit.loop ? row * width + column : 0;
+        const bool given = place < read.values.size();
+        std::size_t begin = given ? read.values[place].offset : found->end;
+        const std::size_t end = given ? read.values[place].end : found->end;
+        std::string spelled = written_value(value, written.substr(begin, end - begin));
+        if (spelled.starts_with('\n')) {  // a text field, which starts its line
+            while (written[begin - 1] == ' ' || written[begin - 1] == '\t') --begin;
+            if (written[begin - 1] == '\n') spelled.erase(0, 1);
+        } else if (!unit.loop && (!given || is_text_field(read.values[place], written)) &&
+                   written.find_first_not_of(" \t\r\n", found->end) >= begin) {  // on the item's line
+            begin = found->end;
+            spelled.insert(0, 1, ' ');
         }
-        std::vector<std::vector<std::string>> rows = category.rows;
-        rows[row][static_cast<std::size_t>(column - category.names.begin())] = value;
-        unit.lines = {"loop_"};
-        for (const std::string& key : category.names) {
-            unit.lines.push_back("_" + std::string(id) + "." + key);
-        }
-        for (const std::vector<std::string>& values : rows) {
-            std::string line;
-            for (const std::string& v : values) {
-                line += (line.empty() ? "" : " ") + (v.starts_with('[') ? v : written_value(v));
-            }
-            unit.lines.push_back(line);
-        }
+        return text.substr(0, unit.begin + begin - read.heading) + spelled + text.substr(unit.begin + end - read.heading);
     }
-    std::string out;
-    for (const std::string& line : split.head) {
-        out.append(line).push_back('\n');
-    }
-    const TextUnit* previous = nullptr;
-    for (const TextUnit& unit : split.units) {
-        append_unit(out, previous, unit);
-        previous = &unit;
-    }
-    return out;
+    return text;
 }
 
 std::vector<std::string> fixed_categories(const ExperimentBase& experiment) {
@@ -476,7 +540,7 @@ std::string with_output_categories(const std::string& edited, const std::string&
 
 std::string display_text(const Parameter& parameter, const std::string& su_rule, std::string_view variant) {
     const crysta::DictionaryItem& found = item(uid_of(spec_of(parameter)));
-    return crysta::display_text(parameter.value, parameter.uncertainty.get(),
+    return crysta::display_text(parameter.value, parameter.uncertainty.get().number(),
                                 parameter.dependence == Dependence::SymmetryFixed, found, rule_of(su_rule),
                                 variant);
 }
@@ -643,17 +707,29 @@ bool written_exactly(const SaveSpelling& spelling, const Project& project, const
             }
         }
     }
-    return false;
+    if (spelling.exact_values.empty()) {
+        return false;
+    }
+    // named_slots hands out pointers; nothing is changed.
+    const auto slots = named_slots(const_cast<Project&>(project));
+    const auto slot = std::ranges::find(slots, &parameter, &NamedSlot::parameter);
+    return slot != slots.end() && std::ranges::find(spelling.exact_values, slot->unique_name) != spelling.exact_values.end();
 }
 
 std::string file_text(std::string_view uid, double value) {
-    return crysta::written_text(value, std::nullopt, false, crysta::Dependence::Independent, item(uid),
+    return crysta::written_text(value, crysta::Uncertainty::none(), false, crysta::Dependence::Independent, item(uid),
                                 crysta::SuRule::Iucr19)
         .value;
 }
 
 std::string fixed_text(double value, int decimals) {
     return crysta::format_display(value, crysta::DisplayFormat{crysta::DisplayFormat::Kind::Fixed, decimals});
+}
+
+std::string undetermined_text(double value) {
+    char digits[32];
+    const auto end = std::to_chars(digits, digits + sizeof(digits), value, std::chars_format::general, 7).ptr;
+    return std::string(digits, end);
 }
 
 std::optional<std::string> exact_fraction(double value) { return crysta::exact_fraction(value); }

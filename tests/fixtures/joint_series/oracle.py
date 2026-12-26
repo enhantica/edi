@@ -51,11 +51,25 @@ def reported_pair(value, sigma):
             digits = Decimal(10)
         shown = number.quantize(place, rounding=ROUND_HALF_UP)
         if number and not shown:
+            # Two digits of its own, down to 10^-12 of the s.u.; a zero has no sign.
             own_place = Decimal(1).scaleb(number.copy_abs().adjusted() - 1)
-            shown = number.quantize(own_place, rounding=ROUND_HALF_UP)
-        return float(shown), float(digits * place)
+            own = number.quantize(own_place, rounding=ROUND_HALF_UP)
+            if abs(own) * 10**12 >= digits * place:
+                shown = own
+        return float(shown or abs(shown)), float(digits * place)
     place = Decimal(1).scaleb(number.copy_abs().adjusted() - 5)
     return float(number.quantize(place, rounding=ROUND_HALF_UP)), float(error)
+
+
+def reported_token(exact):
+    """Spell an exact ``value(s.u.)`` as ADR-0092 writes it, for an s.u. below 1."""
+    value, sigma = exact.removesuffix(')').split('(')
+    error = Decimal(sigma)
+    place = Decimal(1).scaleb(error.adjusted() - 1)
+    digits = (error / place).to_integral_value(rounding=ROUND_CEILING)
+    if digits == 100:
+        place, digits = place * 10, Decimal(10)
+    return f'{Decimal(value).quantize(place, rounding=ROUND_HALF_UP)}({digits})'
 
 
 def reported(actual_value, actual_error, value, sigma):

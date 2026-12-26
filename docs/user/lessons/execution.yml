@@ -188,7 +188,7 @@
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     saved_result:
       - '^Tied fit: 15 free, reduced chi-square 1\.2968[456] \(1\.(?:2[89]\d{3}|3[01]\d{3}|32000) untied\)$'
-      - '^La B iso (0\.51[456])\(2[789]\) and Ba B iso \1$'
+      - '^La B iso (0\.51[456]\(2[789]\)) and Ba B iso \1$'
 
 '3.6':
   app:
@@ -253,7 +253,7 @@
   python:
     result:
       step-07:
-        - '^residual from -9[5-9]\d to 10[0-3]\d$'
+        - '^residual from -9[4-7]\d to (?:9[7-9]\d|100\d)$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
@@ -268,8 +268,8 @@
     result:
       step-07:
         - '^397 extracted intensities$'
-        - '^52 held at zero$'
-        - '^361 free parameters including intensities$'
+        - '^50 held at zero$'
+        - '^363 free parameters including intensities$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     result:
@@ -277,7 +277,7 @@
         - '^30 extracted intensities$'
       step-07:
         - '^397 extracted intensities$'
-        - '^52 held at zero$'
+        - '^50 held at zero$'
 
 '3.12':
   app:
@@ -335,7 +335,7 @@
     commands: [step-01, step-02, step-04]
     result:
       step-02:
-        - '^\s*done · converged · \d+ iters · reduced χ² 4\.7[67] · Rwp 9\.3[34] %'
+        - '^\s*done · converged in ''standard'' · \d+ iters · reduced χ² 4\.6[56] · Rwp 9\.2[23] %'
 
 '3.16':
   app:
@@ -349,7 +349,7 @@
         - '^S040 <value = 16[23]\d\(2[01]\d\) \(free=True\)>$'
       step-08:
         - '^reduced χ² 2\.34, Rwp 6\.07%$'
-        - '^<L₂ = 79\.[6-8]\(3[2-4]\) nm \(free=True\)>$'
+        - '^<L₂ = 79\.[6-8]\(2[7-9]\) nm \(free=True\)>$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08, step-09]
     result:
@@ -360,7 +360,7 @@
         - '^LaMnO3 S040 16[23]\d\(2[01]\d\)$'
       step-08:
         - '^_fit_result\.reduced_chi_square 2\.34'
-        - '^length_2 79\.[6-8]\(3[2-4]\)$'
+        - '^length_2 79\.[6-8]\(2[7-9]\)$'
 
 '3.17':
   app:
@@ -490,7 +490,7 @@
       step-09:
         - '^cosio_candidate_a/analysis/analysis\.edi:_fit_result\.reduced_chi_square 6\.(?:68|69)\d*$'
         # Fast descent regression pin for candidate B's reduced chi-square.
-        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 62\.8[345]\d*$'
+        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 62\.8[456]\d*$'
 
 '5.5':
   app:

@@ -5,12 +5,11 @@ import json
 import re
 import sys
 from html import escape
-from operator import itemgetter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/release'))
 import versions
-from note_sections import section_name
+from note_sections import SECTION_NAMES
 
 DOCS = Path(__file__).resolve().parent / 'surfaces/docs'
 INTERFACES = json.loads(
@@ -62,17 +61,28 @@ def _label_legacy_note(match: re.Match[str]) -> str:
 
 
 def _flatten_headings(body: str) -> str:
-    """Show the section icons and names without adding them to the table of contents."""
+    """Show the section icons and names without adding them to the table of contents.
+
+    The blank line after a name keeps the notes below it a list: a list cannot follow a paragraph
+    directly, and some notes have none after their heading.
+    """
     lines, fenced = [], False
     for line in body.splitlines():
         if line.lstrip().startswith(('```', '~~~')):
             fenced = not fenced
         heading = None if fenced else HEADING.match(line)
-        lines.append(_section_heading(section_name(heading[1])) if heading else line)
-    return '\n'.join(lines)
+        if heading:
+            lines.extend(['', _section_heading(heading[1]), ''])
+        else:
+            lines.append(line)
+    return '\n'.join(lines).strip()
 
 
-def _section_heading(name: str) -> str:
+def _section_heading(heading: str) -> str:
+    """A section's icon and name; one written by hand, such as Known problem, has no icon."""
+    if heading not in SECTION_NAMES:
+        return f'**{heading}**'
+    name = SECTION_NAMES[heading]
     code = GLYPHS[SECTION_ICONS[name]]
     return f'**<span class="ed-icon" aria-hidden="true">&#{code};</span> {name}**'
 
@@ -95,20 +105,30 @@ def _day(release: dict) -> str:
 def _title(release: dict) -> str:
     """The release title, as GitHub shows it: ``v26.17 · 26 Nov 2026``."""
     version = release['tag_name'].removeprefix('v')
-    return escape(versions.release_title(version, _date(release), preview=release['prerelease']))
+    return escape(versions.release_title(version, _date(release)))
 
 
-def latest_release(pages: list[list[dict]]) -> str:
-    """The home page line naming the latest published release, or nothing before the first."""
-    releases = [
+def _version_key(release: dict) -> tuple[int, int, int, int]:
+    return versions.version_key(release['tag_name'].removeprefix('v'))
+
+
+def _published(pages: list[list[dict]]) -> list[dict]:
+    """The releases without previews and drafts, the highest version first."""
+    releases = (
         release
         for page in pages
         for release in page
         if not release['draft'] and not release['prerelease']
-    ]
+    )
+    return sorted(releases, key=_version_key, reverse=True)
+
+
+def latest_release(pages: list[list[dict]]) -> str:
+    """The home page line naming the latest published release, or nothing before the first."""
+    releases = _published(pages)
     if not releases:
         return ''
-    latest = max(releases, key=itemgetter('published_at'))
+    latest = releases[0]
     tag = latest['tag_name']
     # Users read a YY.N version without the tag's "v".
     shown = tag.removeprefix('v') if versions.is_new(tag.removeprefix('v')) else tag
@@ -119,12 +139,8 @@ def latest_release(pages: list[list[dict]]) -> str:
 
 
 def render(pages: list[list[dict]]) -> str:
-    """List public releases by publication date, with previews clearly marked."""
-    releases = sorted(
-        (release for page in pages for release in page if not release['draft']),
-        key=itemgetter('published_at'),
-        reverse=True,
-    )
+    """List the releases by version, newest first, without previews."""
+    releases = _published(pages)
     sections = [
         # The navigation shows each About page's icon (the nav-icon check).
         "---\nicon: fa5/bullhorn\n---\n\n# What's new",

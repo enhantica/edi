@@ -48,7 +48,7 @@ original could. Three facts shape the decision:
    `EasyApplication.Logic.Maintenance`) over an explicit file list. Upstream files are built byte-identical except the
    declared replacement seams: ParamTextField for parameter menu terminology and units (ADR-0029), TextInput for its
    focused colour, ToolTip for text wrapped at one width (owner, 2026-10-25), ProjectDescriptionDialog, Fonts for edi's font inventory (§10), Sizes for a sidebar width the app
-   window sets (ADR-0017 §12), and Colors, ParamComboBox, TextField, TextArea and ListView for the text roles (ADR-0140), and SideBar and SideBarColumn for their layers; configuration refuses another commit or local changes under `src/`. The pinned
+   window sets (ADR-0017 §12), and Colors, ParamComboBox, TextField, TextArea and ListView for the text roles (ADR-0140), SideBar and SideBarColumn for their layers, and RadioButton for its dot and its disabled look (ADR-0017 §4); configuration refuses another commit or local changes under `src/`. The pinned
    commit is downloaded as GitHub's archive of it, checked against a committed SHA-256, with a message and a timeout (a
    git clone inside CMake could hang without a word). An offline copy (`EDI_GUI_COMPONENTS_SRC`) is a git clone at the
    pin with an unmodified `src/`, or any other copy whose `src/` files match a committed SHA-256 of the pinned tree.
@@ -78,7 +78,7 @@ original could. Three facts shape the decision:
 6. **What enters a project.** Structures and experiments enter only from `.edi` block files (the core's
    `load_structure_edi_file` / `load_experiment_edi_files`): the project format's schema is required, an
    experiment file must declare all four type axes and powder + bragg, a batch is checked whole before
-   anything is added, and a project holds one structure. Opening a project directory keeps the loader's
+   anything is added, and a project can hold several structures (ADR-0025). Opening a project directory keeps the loader's
    presence-tracked axes. Editability follows edi's library: what `import edi` lets a user set is editable;
    what it derives or does not let a user set is read-only.
 

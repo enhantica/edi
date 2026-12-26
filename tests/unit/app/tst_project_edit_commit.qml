@@ -6,6 +6,7 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 
 TestCase {
     id: test
@@ -96,5 +97,107 @@ TestCase {
         verify(match !== null, "A save contains the edited metadata item in project.edi");
         const value = match[1].trim().replace(/^(['"])(.*)\1$/, "$2");
         compare(value, wanted, "The saved metadata item contains the new user text rather than the old field value");
+    }
+
+    function test_app_bar_save_applies_text_and_refuses_a_bad_edit() {
+        page.visible = false;
+        Ui.click(test, Probe, appWindow, "appBar.tab.structure");
+        Ui.selectSidebarTab(test, Ui.page(appWindow).item, "text");
+        let editor;
+        tryVerify(() => {
+            editor = Ui.control(Probe, appWindow, "text.view");
+            return editor && !editor.readOnly;
+        }, 5000, "The Structure Text tab exposes the editable project block");
+        const structure = Session.project.currentStructure;
+        const structureFile = "structures/phase.edi";
+        const newValue = 5.4317;
+        const lengthItem = /(^_cell\.length_a[ \t]+)\S+/m;
+        const edited = editor.text.replace(lengthItem, (_, tag) => tag + newValue);
+        verify(edited !== editor.text, "The accepted edit changes the independently selected cell length");
+        editor.text = edited;
+        Ui.click(test, Probe, appWindow, "appBar.button.save");
+        tryCompare(structure.cell.lengthA, "value", newValue, 5000, "App-bar Save applies the changed Text tab to the model");
+        tryCompare(Session.project, "modified", false, 5000, "App-bar Save finishes writing the edited project");
+        const written = SettingsProof.fileObservation(projectUrl, structureFile);
+        verify(written.exists, "App-bar Save leaves the edited structure document on disk");
+        verify(/^data_phase[ \t]*$/m.test(written.text), "The saved file contains the edited Structure data block");
+        const savedLength = written.text.match(/^_cell\.length_a[ \t]+(\S+)/m);
+        verify(savedLength !== null, "The edited structure document contains its saved cell length");
+        compare(Number(savedLength[1].replace(/\([^()]+\)$/, "")), newValue, "The edited cell length is written to the structure document");
+
+        const accepted = editor.text;
+        const atomLines = accepted.split("\n");
+        const firstAtom = atomLines.findIndex(line => /^A\s+La\s/.test(line));
+        const secondAtom = atomLines.findIndex(line => /^B\s+La\s/.test(line));
+        verify(firstAtom >= 0 && secondAtom > firstAtom, "The Structure Text tab has both authored atom rows");
+        const loop = atomLines.lastIndexOf("loop_", firstAtom);
+        const headers = atomLines.slice(loop + 1, firstAtom).map(line => line.trim()).filter(line => /^_atom_site\./.test(line));
+        const coordinate = headers.indexOf("_atom_site.fract_x");
+        verify(loop >= 0 && coordinate > 0, "The authored numeric cell has its own atom-loop column");
+        const corruptCoordinate = line => line.trim().split(/\s+/).map((token, column) =>
+            column === coordinate ? "invalid_coordinate" : token).join(" ");
+        const equalErrors = [...atomLines];
+        equalErrors[firstAtom] = corruptCoordinate(atomLines[firstAtom]);
+        equalErrors[secondAtom] = corruptCoordinate(atomLines[secondAtom]);
+        const secondError = [...equalErrors];
+        secondError[firstAtom] = atomLines[firstAtom];
+        const addedRow = [...atomLines];
+        const addedCells = corruptCoordinate(atomLines[secondAtom]).split(" ");
+        addedCells[0] = "C";
+        addedRow.splice(secondAtom + 1, 0, addedCells.slice(0, coordinate).join(" "), addedCells.slice(coordinate).join(" "));
+        const refusals = [
+            {
+                draft: accepted + "\n_cel1.length_a 'unclosed_structure_value\n",
+                marker: "unclosed_structure_value",
+                reason: /unterminated.*quoted/i
+            },
+            {
+                draft: accepted.replace(lengthItem, "$1not_a_number"),
+                marker: "not_a_number",
+                reason: /invalid number.*not_a_number/i
+            },
+            {
+                draft: equalErrors.join("\n"),
+                marker: "invalid_coordinate",
+                reason: /invalid number.*invalid_coordinate/i,
+                exactLine: firstAtom + 1
+            },
+            {
+                draft: secondError.join("\n"),
+                marker: "invalid_coordinate",
+                reason: /invalid number.*invalid_coordinate/i,
+                exactLine: secondAtom + 1
+            },
+            {
+                draft: addedRow.join("\n"),
+                marker: "invalid_coordinate",
+                reason: /invalid number.*invalid_coordinate/i,
+                exactLine: secondAtom + 3
+            }
+        ];
+        for (const {
+            draft,
+            marker,
+            reason,
+            exactLine
+        } of refusals) {
+            const line = exactLine ?? (1 + draft.split("\n").findIndex(value => value.includes(marker)));
+            verify(line > 0 && draft.split("\n")[line - 1].includes(marker), "The expected line contains the authored bad value: " + marker);
+            editor.text = draft;
+            Ui.click(test, Probe, appWindow, "appBar.button.save");
+            let refusal;
+            tryVerify(() => {
+                refusal = Probe.rows(Session.loadWarnings).find(row => row.severity === "error" && row.message.includes(structureFile) && reason.test(row.message));
+                return !!refusal;
+            }, 5000, "Messages explains why Save refused the structure edit: " + marker);
+            compare(editor.text, draft, "The refused edit remains available for correction: " + marker);
+            compare(structure.cell.lengthA.value, newValue, "Refusing invalid text preserves the last applied value: " + marker);
+            const afterRefusal = SettingsProof.fileObservation(projectUrl, structureFile);
+            compare(afterRefusal.base64, written.base64, "Refusing invalid text leaves the edited structure bytes intact: " + marker);
+            const reportedLine = new RegExp("\\bline\\s+" + line + "\\b", "i");
+            verify(reportedLine.test(refusal.message), "Messages names edited line " + line + ": " + refusal.message);
+            editor.text = accepted;
+            tryVerify(() => !Probe.rows(Session.loadWarnings).some(row => row.severity === "error" && row.message.includes(structureFile)), 5000, "Restoring the accepted text clears its refusal before the next edit");
+        }
     }
 }

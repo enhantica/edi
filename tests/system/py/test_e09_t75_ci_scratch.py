@@ -1,44 +1,56 @@
-"""Seq44: a killed CI job must not strand currency clones or SDK downloads."""
+"""Cancellation at source fetch and SDK download stays inside runner scratch."""
 
-from __future__ import annotations
-
+import os
+import shutil
 import sys
+from pathlib import Path
 
 import pytest
 
+from tests.fixtures.e09_t75_archive_take import ROOT, archive_take, take_command
 from tests.fixtures.e09_t75_scratch import directories, exercise, observe_tool
-from tests.fixtures.native_process import environment_bash
-from tests.integration.py.test_e09_t75_sdk_consumer import consumer
-from tests.system.py.test_e09_t75_pin_currency import currency_world
+from tests.fixtures.native_process import python_program
+from tests.integration.py.test_crysta_source_archive import engine, git  # noqa: F401
 
 
 @pytest.mark.parametrize('ending', ['finish', 'fail', 'term', 'kill'])
-def test_currency_clone_lifetime_crosses_the_public_check(tmp_path, ending):
-    build, _ = currency_world(tmp_path, 'unpaired-ancestor')
-    directories(tmp_path, build.env)
-    git = tmp_path / 'bin/git'
-    git.write_text('#!/bin/sh\nexec ' + build.git + ' "$@"\n', newline='\n')
-    git.chmod(0o755)
-    observe_tool(git, "'clone' in a")
-    exercise(
-        [environment_bash(), 'tools/ci/crysta-source.sh', '--currency'],
-        build.edi,
-        build.env,
-        ending,
+def test_source_fetch_scratch_is_contained_in_runner_temp(tmp_path, engine, ending):  # noqa: F811
+    remote, pin = engine
+    host = tmp_path / 'edi'
+    scripts = host / 'tools/ci'
+    scripts.mkdir(parents=True)
+    for name in ('crysta_fetch.py', 'public_log.py', 'source_lists.py', 'portable_paths.py'):
+        shutil.copyfile(ROOT / 'tools/ci' / name, scripts / name)
+    (host / 'cmake').mkdir()
+    (host / 'cmake/EdiGuiBase.cmake').touch()
+    git(host, 'init', '-q')
+    git(host, 'add', '--', 'tools/ci')
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    system_git = shutil.which('git')
+    proxy = python_program(
+        bin_dir / 'git',
+        f'import os, sys\nos.execv({system_git!r}, [{system_git!r}, *sys.argv[1:]])',
     )
+    env = {
+        **os.environ,
+        'PATH': os.pathsep.join((str(bin_dir), os.environ['PATH'])),
+        'GITHUB_SERVER_URL': remote.parents[1].as_uri(),
+        'TOKEN': 'local-source-fixture',
+    }
+    _, job = directories(tmp_path, env)
+    env['GITHUB_ENV'] = str(job / 'environment')
+    observe_tool(proxy, "'fetch' in a")
+    exercise([sys.executable, str(scripts / 'crysta_fetch.py'), pin], host, env, ending)
 
 
 @pytest.mark.parametrize('ending', ['finish', 'fail', 'term', 'kill'])
-def test_download_staging_lifetime_crosses_the_public_sdk_entry(tmp_path, ending):
-    env, repo, _ = consumer(tmp_path, platform='linux-64', download=True, prepare_only=True)
-    directories(tmp_path, env)
-    observe_tool(
-        tmp_path / 'bin/curl',
-        "'https://api.github.com/repos/enhantica/crysta/releases/assets/1001' in a",
-    )
-    exercise(
-        [sys.executable, 'tools/ci/crysta_sdk.py', 'fetch', '--platform', 'linux-64'],
-        repo,
-        env,
-        ending,
-    )
+def test_archive_download_scratch_is_contained_in_runner_temp(tmp_path, ending):
+    _, env = archive_take(tmp_path)
+    _, job = directories(tmp_path, env)
+    destination = job / 'archives'
+    destination.mkdir()
+    observe_tool(Path(tmp_path / 'bin/gh'), "a[:2] == ['run', 'download']")
+    if ending == 'fail':
+        (tmp_path / 'mode').write_text('interrupted')
+    exercise(take_command(destination), ROOT, env, ending)

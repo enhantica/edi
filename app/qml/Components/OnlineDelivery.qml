@@ -23,7 +23,7 @@ QtObject {
     signal delivered
     // A load with copy or link asked was refused, at once or after the window had closed.
     signal refused(string reason)
-    // A file to be linked turned out to be a GSAS data file, which is always copied: nothing was loaded yet.
+    // A file to be linked turned out to be a GSAS or Bruker data file, which is always copied: nothing was loaded yet.
     signal copyNeeded(string reason)
     signal datasetsReady(var files, var experiment, var origins)
     signal seriesReady(url file, var experiment, int patterns)
@@ -145,7 +145,7 @@ QtObject {
                 delivery.forget();
         }
         function onFilesReady(files, project, target, origins) {
-            if (!delivery.active || delivery.project === null || project !== delivery.project)
+            if (!delivery.active || delivery.project === null || project !== delivery.project || !project.takesChanges())
                 return;
             if (delivery.search.kind === "data") {
                 delivery.delivered();
@@ -179,6 +179,8 @@ QtObject {
                 delivery.message = qsTr("The project changed while the download was running; nothing was loaded");
                 return;
             }
+            if (!project.takesChanges())
+                return;
             // A refused load says why once (the owner, 2026-11-04): under the address, or in the project's dialog.
             let done = false;
             if (kind === "structure") {
@@ -231,9 +233,11 @@ QtObject {
             AppState.onlineEntryLoaded(kind, entry.id);
         delivery.delivered();
     }
-    // A file to be linked is checked on a worker first, as a GSAS data file is always copied.
+    // A file to be linked is checked on a worker first, as GSAS and Bruker data files are always copied.
     function loadInto(target, file, entry) {
         const request = delivery.copyAsked && !delivery.copy ? delivery.project.checkFilesTogether([file], true) : 0;
+        if (request < 0)
+            return;
         if (request === 0) {
             delivery.startLoad(target, file, entry);
             return;
@@ -268,13 +272,14 @@ QtObject {
             if (delivery.waitingTarget === null)
                 delivery.message = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
             else if (checked.gsas)
-                delivery.copyNeeded(qsTr("This is a GSAS data file. It is converted when it is loaded, so it is always copied into the project. Press OK to copy it."));
+                delivery.copyNeeded(qsTr("This is a GSAS or Bruker data file. It is converted when it is loaded, so it is always copied into the project. Press OK to copy it."));
             else
                 delivery.startLoad(delivery.waitingTarget, checked.file, checked.entry);
         }
     }
     function startLoad(target, file, entry) {
-        delivery.project.setDataJoin(delivery.joining ? target : null);
+        if (target !== delivery.project.newExperimentTarget)
+            delivery.project.setDataJoin(delivery.joining ? target : null);
         const started = delivery.attempt(() => delivery.copyAsked ? delivery.project.loadDataStored(target, file, entry.origin, delivery.copy) : delivery.project.loadDataInto(target, file, entry.origin));
         if (started)
             delivery.settleLoaded("data", entry);
@@ -300,7 +305,6 @@ QtObject {
                 return;
             }
             delivery.project.noteDownloaded(counted.file, counted.entry.origin);
-            delivery.project.setDataJoin(delivery.joining ? target : null);
             delivery.delivered();
             delivery.seriesReady(counted.file, target, patterns);
         }

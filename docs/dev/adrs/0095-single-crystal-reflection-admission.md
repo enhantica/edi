@@ -29,7 +29,12 @@ range, absent, merged, then the cutoff on the merged F². edi holds the settings
    I/σ is above 3. The table's last column shows each reflection's status (used, below the cutoff, excluded, absent)
    with the reason in its tooltip; a click there excludes the reflection by its indices or puts it back. The
    Excluded regions group of a single crystal has an axis column.
-4. **One source.** The view reads `edi::reflection_admission`, which calls crysta's admission on the project the
+4. **Merge and anisotropic Larson extinction rule each other out.** That extinction gives equivalent reflections
+   different values, which a merged reflection no longer has. While reflections are merged, the extinction selector
+   greys Anisotropic Larson; while that type is chosen, the merge selector greys every mode but None; each greyed
+   option says why on hover. A project that holds both opens and calculates, and crysta refuses its fit. The
+   isotropic extinction types go with any merge mode.
+5. **One source.** The view reads `edi::reflection_admission`, which calls crysta's admission on the project the
    fit would build: no path in edi chooses or merges reflections itself.
 
 ## Consequences

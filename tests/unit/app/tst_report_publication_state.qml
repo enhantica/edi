@@ -86,7 +86,7 @@ Rectangle {
             report.writesPdf = true;
             project.undo();
             compare(report.writesPdf, false, "Undo really reverses the later report setting without undoing saved output");
-            const destination = data.saveAs ? SettingsProof.emptyDirectory() : location;
+            const destination = data.saveAs ? SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project") : location;
             verify(data.saveAs ? Session.saveAs(destination) : Session.save(), "The later actual project Save or Save as succeeds");
             const persisted = SettingsProof.text(destination, "reports/report.edi");
             function rows(text) {

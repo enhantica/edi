@@ -18,59 +18,45 @@ SideBarGroup {
     onVisibleChanged: ApplicationInfo.finishUiEvent(13, undefined)
     onCollapsedChanged: ApplicationInfo.finishUiEvent(14, undefined)
 
-    // The sidebar column the group sits in, found from its parents: the table takes the room left under the groups
-    // above it, as the Examples table fills the sidebar, and the column scrolls past that.
-    property Flickable column: null
-    function findColumn() {
-        for (let item = parent; item; item = item.parent)
-            if (item instanceof Flickable)
-                return item;
-        return null;
+    // Removes a row. What the browser would delete with it is asked about first; the answer is for the row's project,
+    // wherever its row is by then.
+    function forget(path: string) {
+        const loss = RecentProjects.loss(path);
+        if (loss === "") {
+            RecentProjects.forget(RecentProjects.rowOf(path));
+            return;
+        }
+        const name = RecentProjects.nameOf(path);
+        const consequence = loss === "project" ? qsTr("The project %1 will be deleted from this browser.") : path.startsWith("kept:") ? qsTr("The unsaved changes kept for %1 will be deleted.") : qsTr("The unsaved changes kept for %1 will be deleted. Its files on this computer stay.");
+        const dialog = forgetQuestion.createObject(Overlay.overlay, {
+            title: loss === "project" ? qsTr("Delete project?") : qsTr("Delete unsaved changes?"),
+            consequence: consequence.arg(name),
+            answer: yes => {
+                const row = RecentProjects.rowOf(path);
+                if (yes && row >= 0)
+                    RecentProjects.forget(row);
+            }
+        }) as NoWayBackDialog;
+        dialog.open();
     }
-    onParentChanged: column = findColumn()
-    Component.onCompleted: column = findColumn()
+    Component {
+        id: forgetQuestion
+        NoWayBackDialog {
+            objectName: "recentProjects.forget"
+        }
+    }
 
     Column {
         DataTable {
             id: table
 
-            property real spareHeight: 0
-
-            // From the column's height and where the table starts in it, never from the table's own height, so a
-            // new row count cannot move the room it was taken from (as the single-crystal reflection table).
-            function place() {
-                if (!group.column || !group.column.contentItem || group.collapsed)
-                    return;
-                const top = mapToItem(group.column.contentItem, 0, 0).y;
-                spareHeight = Math.floor(group.column.height - top - group.bottomPadding - EaStyle.Sizes.fontPixelSize);
-            }
-
             objectName: "recentProjects.list"
-            Component.onCompleted: Qt.callLater(place)
-            Connections {
-                target: group.column
-                function onHeightChanged() {
-                    table.place();
-                }
-                function onContentHeightChanged() {
-                    Qt.callLater(table.place);
-                }
-            }
-            Connections {
-                target: group
-                function onCollapsedChanged() {
-                    Qt.callLater(table.place);
-                }
-            }
             // The opened project moves to the top and the rows are written anew in place: the current row follows its
             // path, not its old number, or another project would stay marked.
             function markPath(path: string) {
-                for (let i = 0; i < RecentProjects.rows.count; ++i) {
-                    if (RecentProjects.rows.get(i).path === path) {
-                        currentIndex = i;
-                        return;
-                    }
-                }
+                const row = RecentProjects.rowOf(path);
+                if (row >= 0)
+                    currentIndex = row;
             }
             Connections {
                 target: Session
@@ -149,8 +135,8 @@ SideBarGroup {
                     objectName: `recentProjects.remove.${row.index}`
                     fontIcon: "ed:fit-skipped-or-superseded"
                     background: Item {}
-                    ToolTip.text: row.inBrowser ? qsTr("Delete from this browser") : qsTr("Remove from recent projects")
-                    onClicked: RecentProjects.forget(row.index)
+                    ToolTip.text: row.inBrowser ? qsTr("Delete from this browser") : row.path.startsWith("kept:") ? qsTr("Delete the unsaved changes") : qsTr("Remove from recent projects")
+                    onClicked: group.forget(row.path)
                 }
             }
         }

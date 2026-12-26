@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cerrno>
 #include <charconv>
 #include <filesystem>
 #include <fstream>
@@ -16,21 +17,24 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
+#include "crysta/project_output.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "cif_lexer.hpp"
 #include "identity_bridge.hpp"
 #include "unicode_text.hpp"
+#include "whole_file.hpp"
 
 namespace edi::instrument_text {
 
 using Row = std::vector<double>;
 
 inline std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-    return text;
+    return ascii_lower(std::move(text));
 }
 
 // The whitespace-separated words of a line, up to a `!` or `#` comment.
@@ -123,6 +127,52 @@ inline std::optional<std::string> python_ascii(std::string_view text) {
     return out.substr(first, out.find_last_not_of(' ') - first + 1);
 }
 
+// The digits of `text` from `at` on, which moves past them. With `underscores`, one between two digits is skipped, and
+// one anywhere else marks the number as `broken`.
+inline std::string digit_run(std::string_view text, std::size_t& at, bool underscores, bool& broken) {
+    const auto is_digit = [&](std::size_t i) { return i < text.size() && text[i] >= '0' && text[i] <= '9'; };
+    std::string run;
+    while (at < text.size()) {
+        if (is_digit(at)) {
+            run += text[at++];
+        } else if (underscores && text[at] == '_' && !run.empty() && is_digit(at + 1)) {
+            ++at;
+        } else {
+            break;
+        }
+    }
+    if (underscores && at < text.size() && text[at] == '_') broken = true;
+    return run;
+}
+
+// The exponent at `at`, if one stands there: its digits go to `power`, and `down` says it is negative. False when it
+// has a letter or a sign but no digits.
+inline bool scan_exponent(std::string_view text, std::size_t& at, Grammar grammar, std::string& power, bool& down,
+                          bool& broken) {
+    const char letter = ascii_lower(text[at]);
+    const bool marker = letter == 'e' || (grammar == Grammar::fortran && letter == 'd');
+    if (marker) {
+        ++at;
+    }
+    if (marker || (grammar == Grammar::fortran && (letter == '+' || letter == '-'))) {
+        down = at < text.size() && text[at] == '-';
+        if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
+        power = digit_run(text, at, grammar == Grammar::python, broken);
+        if (power.empty()) return false;
+    }
+    return true;
+}
+
+// The exponent as a number, negative when `down`. Its leading zeros say nothing; past fifteen digits it only says
+// "beyond any double".
+inline long long exponent_value(std::string power, bool down) {
+    const std::size_t lead = power.find_first_not_of('0');
+    power = lead == std::string::npos ? std::string() : power.substr(lead);
+    long long exponent = power.empty() ? 0 : power.size() > 15 ? 1'000'000'000'000'000LL : std::stoll(power);
+    if (down) exponent = -exponent;
+    return exponent;
+}
+
 inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar, bool integer = false) {
     std::string ascii;
     if (grammar == Grammar::python) {
@@ -143,43 +193,16 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
     Written out;
     out.negative = at < text.size() && text[at] == '-';
     if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
-    const auto is_digit = [&](std::size_t i) { return i < text.size() && text[i] >= '0' && text[i] <= '9'; };
-    const auto digits = [&] {
-        std::string run;
-        while (at < text.size()) {
-            if (is_digit(at)) {
-                run += text[at++];
-            } else if (underscores && text[at] == '_' && !run.empty() && is_digit(at + 1)) {
-                ++at;
-            } else {
-                break;
-            }
-        }
-        if (underscores && at < text.size() && text[at] == '_') broken = true;
-        return run;
-    };
-    const std::string whole = digits();
+    const std::string whole = digit_run(text, at, underscores, broken);
     std::string fraction;
     if (!integer && at < text.size() && text[at] == '.') {
         ++at;
-        fraction = digits();
+        fraction = digit_run(text, at, underscores, broken);
     }
     if (whole.empty() && fraction.empty()) return std::nullopt;
     std::string power;
     bool down = false;
-    if (!integer && at < text.size()) {
-        const char letter = static_cast<char>(std::tolower(static_cast<unsigned char>(text[at])));
-        const bool marker = letter == 'e' || (grammar == Grammar::fortran && letter == 'd');
-        if (marker) {
-            ++at;
-        }
-        if (marker || (grammar == Grammar::fortran && (letter == '+' || letter == '-'))) {
-            down = at < text.size() && text[at] == '-';
-            if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
-            power = digits();
-            if (power.empty()) return std::nullopt;
-        }
-    }
+    if (!integer && at < text.size() && !scan_exponent(text, at, grammar, power, down, broken)) return std::nullopt;
     if (broken || at != text.size()) return std::nullopt;
     std::string mantissa = whole + fraction;
     const std::size_t first = mantissa.find_first_not_of('0');
@@ -188,11 +211,7 @@ inline std::optional<Written> scan_number(std::string_view raw, Grammar grammar,
         out.value = out.negative ? -0. : 0.;
         return out;
     }
-    // The exponent's leading zeros say nothing; past fifteen digits it only says "beyond any double".
-    const std::size_t lead = power.find_first_not_of('0');
-    power = lead == std::string::npos ? std::string() : power.substr(lead);
-    long long exponent = power.empty() ? 0 : power.size() > 15 ? 1'000'000'000'000'000LL : std::stoll(power);
-    if (down) exponent = -exponent;
+    long long exponent = exponent_value(power, down);
     exponent -= static_cast<long long>(fraction.size());
     mantissa = mantissa.substr(first);
     const std::size_t last = mantissa.find_last_not_of('0');
@@ -305,11 +324,9 @@ struct Source {
     Grammar grammar = Grammar::cif;  // the format's number grammar, which every numeric field is read by
 
     explicit Source(std::string file) : path(std::move(file)) {
-        std::ifstream in(path, std::ios::binary);
-        if (!in) throw IoError("cannot read the instrument file " + path);
-        std::ostringstream text;
-        text << in.rdbuf();
-        split(text.str());
+        const std::optional<std::string> text = detail::whole_file(path);
+        if (!text) throw IoError("cannot read the instrument file " + path);
+        split(*text);
     }
 
     Source(std::string file, const std::string& text) : path(std::move(file)) { split(text); }
@@ -442,12 +459,50 @@ inline InstrumentFile instrument_file(const std::string& path, const std::string
     return out;
 }
 
-// Writes a whole file, or refuses.
+// Writes a whole file, or refuses and leaves the one that was there as it was: the text goes into
+// a new file beside it and onto the disk before it takes the name. The file keeps its permissions,
+// and a link stays a link.
 inline void write_text(const std::string& path, const std::string& text) {
-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    if (!file) throw IoError("cannot write " + path);
-    file << text;
-    if (!file) throw IoError("cannot write " + path);
+    namespace fs = std::filesystem;
+    const auto refused = [&path] { return IoError("cannot write " + path); };
+    std::error_code error;
+    const bool there = fs::exists(path, error);
+    const fs::path target = there ? fs::canonical(path, error) : fs::path(path);
+    if (error) throw refused();
+    if (there &&
+        !fs::is_regular_file(target, error)) {  // a device or a pipe holds nothing to lose
+        std::ofstream stream(target, std::ios::binary);
+        stream << text << std::flush;
+        if (!stream) throw refused();
+        return;
+    }
+    // A file the user may not write is not replaced either, though its folder would allow it.
+    if (there && !std::ofstream(target, std::ios::binary | std::ios::app)) throw refused();
+    fs::path draft;
+    int file = -1;
+    for (int i = 0; file < 0 && i < 100; ++i) {  // a name nobody uses
+        draft = target;
+        draft += ".edi-new" + std::to_string(i);
+        file = crysta::output::open_new_file(draft);
+        if (file < 0 && errno != EEXIST) break;
+    }
+    if (file < 0) throw refused();
+    try {
+        if (!crysta::output::write_and_close(file, text)) throw refused();
+        if (there) crysta::output::keep_file_access(draft, target);
+        crysta::output::flush_to_disk(draft);
+        fs::rename(draft, target);
+    } catch (const std::exception&) {
+        fs::remove(draft, error);
+        throw IoError("cannot write " + path + ": the disk did not take the whole file" +
+                      (there ? ", and the earlier one is unchanged" : ""));
+    }
+    try {
+        crysta::output::flush_to_disk(target.has_parent_path() ? target.parent_path()
+                                                               : fs::path("."));
+    } catch (const std::exception&) {
+        return;  // the file is whole either way; some network drives cannot flush a folder
+    }
 }
 
 inline double held(const OptionalParameter& parameter) { return parameter ? parameter->value.get() : 0.; }

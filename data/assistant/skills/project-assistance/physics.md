@@ -292,7 +292,7 @@ For the anisotropic form,
 $$x_{\rm aniso}=x_{11}h^2+x_{22}k^2+x_{33}l^2+x_{12}hk+x_{13}hl+x_{23}kl,\qquad
 x_{\rm eff}=\frac{x_{\rm aniso}}{4(\sin\theta/\lambda)^2},$$
 
-and substitute $x_{\rm eff}$ for $x$ in the same intensity factor. The cross coefficients are entered in the polynomial as written, without an additional factor of two. The implementation returns the identity at vanishing $\sin2\theta$ or a nonpositive empirical radicand; such a result is not evidence for a physically justified coefficient choice.
+and substitute $x_{\rm eff}$ for $x$ in the same intensity factor. The cross coefficients are entered in the polynomial as written, without an additional factor of two. This form gives equivalent reflections different values, so it needs the reflections as measured: it cannot be fitted together with a **Merge** other than None. The implementation returns the identity at vanishing $\sin2\theta$ or a nonpositive empirical radicand; such a result is not evidence for a physically justified coefficient choice.
 
 ## Applicability
 
@@ -664,9 +664,8 @@ $D$ supplies the diagonal scaling/damping convention; $\lambda$ controls damping
 | Descent selector | Meaning |
 | --- | --- |
 | `fast_descent` | The default: gain-ratio damping within each step |
-| `auto` | `fast_descent_and_ladder` for a single or joint fit, `fast_descent` for each point of a sequential fit |
 | `ladder` | Damping-ladder LM search |
-| `fast_descent_and_ladder` | Fast descent and the ladder run briefly from the start; the lower continues |
+| `combined` | Fast descent and the ladder run briefly from the start and the lower continues; each point of a sequential fit runs `fast_descent` |
 
 The project records its descent, positive relative objective tolerance and positive iteration budget. A budget stop is not the same as convergence. Some strategies have restrictions when bounds are declared; inspect the reported diagnostic rather than assuming every combination is supported.
 

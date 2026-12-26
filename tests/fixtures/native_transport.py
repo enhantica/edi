@@ -110,7 +110,7 @@ def world(tmp_path, platform, event, *, matching_pin=True, export_source=False):
     payloads = {
         'build/ci/.crysta-linked-sha': (pin + '\n').encode(),
         'build/ci/python/edi/_edi.py': ('__build_commit__ = ' + repr(head) + '\n').encode(),
-        'build/ci/cli/easydiffraction': b'#!/bin/sh\necho "edi protocol witness"\n',
+        'build/ci/cli/easydiffraction': b'#!/bin/sh\necho "edi 26.21.0"\n',
         'build/ci/core/edi_tests': b'#!/bin/sh\necho unit-protocol-witness\n',
         'build/ci/core/edi_integration_tests': b'#!/bin/sh\necho integration-protocol-witness\n',
     }

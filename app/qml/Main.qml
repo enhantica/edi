@@ -167,7 +167,8 @@ EaComponents.ApplicationWindow {
         EaElements.ToolButton {
             objectName: "appBar.button.save"
             // Not while a save is running: the project takes no change until it is done (edi ADR-0069).
-            enabled: Session.project !== null && Session.project.modified && !Session.project.saving
+            // A Text tab's unapplied edit is a change too: Save applies it first (edi ADR-0017 §7).
+            enabled: Session.project !== null && (Session.project.modified || AppState.textEdit !== null && AppState.textEdit.dirty) && !Session.project.saving
             highlighted: true
             fontIcon: "ed:save"
             // A disabled control's tooltip says why and how to enable it (the owner, 2026-11-02).
@@ -175,23 +176,24 @@ EaComponents.ApplicationWindow {
             Accessible.name: qsTr("Save the project")
             onClicked: window.saveProject()
         },
-        // Undo: the newest recorded change, an edit of the aliases or constraints or a fit, in the order they
-        // were made (edi ADR-0024); a fit restores its pre-fit state (edi undo_fit, one level).
+        // Undo and Redo: the newest change either way, named by what it changed (edi ADR-0149).
         EaElements.ToolButton {
             objectName: "appBar.button.undo"
-            enabled: Session.project !== null && Session.project.canUndo
+            // Or for the assistant's own click, on the one step it prepared.
+            enabled: Session.project !== null && (Session.project.undoPrepared || (window.undoBlocked === "" && Session.project.canUndo))
             fontIcon: "ed:undo"
-            ToolTip.text: enabled ? qsTr("Undo the last change") : qsTr("Nothing to undo: edit the project, its aliases or constraints, or run a fit first")
+            ToolTip.text: enabled ? qsTr("Undo: %1").arg(Session.project.undoLabel) : window.undoBlocked !== "" ? window.undoBlocked : qsTr("Nothing to undo: edit the project or run a fit first")
             Accessible.name: qsTr("Undo the last change")
             onClicked: Session.project.undo()
         },
         EaElements.ToolButton {
             objectName: "appBar.button.redo"
             visible: !window.compactAppBar
-            enabled: false
+            enabled: window.undoBlocked === "" && Session.project !== null && Session.project.canRedo
             fontIcon: "ed:redo"
-            ToolTip.text: qsTr("Redo is not available yet")
+            ToolTip.text: enabled ? qsTr("Redo: %1").arg(Session.project.redoLabel) : window.undoBlocked !== "" ? window.undoBlocked : qsTr("Nothing to redo: undo a change first")
             Accessible.name: qsTr("Redo the last undone change")
+            onClicked: Session.project.redo()
         },
         EaElements.ToolButton {
             objectName: "appBar.button.reset"
@@ -226,14 +228,14 @@ EaComponents.ApplicationWindow {
         objectName: "update.launchFailed"
         property bool maintenance: false
         title: maintenance ? qsTr("The Maintenance Tool did not open") : qsTr("The updater did not open")
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([updateFailureText])
         contentHeight: updateFailureText.implicitHeight
         standardButtons: Dialog.Ok
         EaElements.Label {
             id: updateFailureText
             text: DesktopUpdates.status
             wrapMode: Text.Wrap
-            width: AppSizes.messagesDialogContentWidth
+            width: updateLaunchFailed.contentWidth
         }
     }
 
@@ -435,8 +437,10 @@ EaComponents.ApplicationWindow {
         parent: Overlay.overlay
         anchors.fill: parent
         wordmark: homePage.wordmark
-        Component.onCompleted: if (Preferences.introAnimationOn)
-            Qt.callLater(homeIntro.start)
+        Component.onCompleted: if (Preferences.introAnimationOn) {
+            homeIntro.pending = true;
+            Qt.callLater(homeIntro.start);
+        }
     }
 
     contentArea: [
@@ -600,10 +604,12 @@ EaComponents.ApplicationWindow {
     EaElements.RemotePointer {
         id: assistantPointer
         objectName: "assistant.actionPointer"
-        moveDuration: 500
-        pressDuration: 100
-        clickRelaxation: 500
-        showHideDuration: 500
+        // The assistant matrix plays the same moves faster (actionPace); a person sees the designed pace.
+        readonly property real pace: ApplicationInfo.assistantBuilt ? Session.assistant.actionPace : 1
+        moveDuration: 500 * pace
+        pressDuration: 100 * pace
+        clickRelaxation: 500 * pace
+        showHideDuration: 500 * pace
         parent: Overlay.overlay.parent
         z: Overlay.overlay.z + 1
         enabled: false
@@ -708,10 +714,13 @@ EaComponents.ApplicationWindow {
 
         roomWidth: window.width
     }
-    // The run log's line for each page opened (edi ADR-0062).
+    // Opening Structure by its tab starts untitled work (edi ADR-0017 §13); then the run log's line for each page opened
+    // (edi ADR-0062).
     Connections {
         target: EaGlobals.Vars
         function onAppBarCurrentIndexChanged() {
+            // After the click: the started work disables the tab while its page is built.
+            Qt.callLater(() => ApplicationInfo.startUntitledOnProjectPage(EaGlobals.Vars.appBarCurrentIndex));
             RunLog.note(`page: ${["home", "project", "structure", "experiment", "analysis", "report"][EaGlobals.Vars.appBarCurrentIndex] ?? EaGlobals.Vars.appBarCurrentIndex}`);
         }
     }
@@ -773,6 +782,7 @@ EaComponents.ApplicationWindow {
     // Saving (edi ADR-0017 §13): the core writes (Session.save / saveAs -> edi::save_project_as); a refusal
     // shows the core's message.
     function saveProject() {
+        window.finishTyping();
         ApplicationInfo.saveCurrentProject();
     }
     // Save project as asks first, on every surface (edi ADR-0052 §6, §9). A browser that cannot write the disk offers
@@ -850,6 +860,59 @@ EaComponents.ApplicationWindow {
         sequences: [StandardKey.Save]
         onActivated: window.saveProject()
     }
+    // Why Undo and Redo wait: a fit, a save or a dataset being read.
+    readonly property string undoBlocked: Session.project !== null ? Session.project.undoBlocked : ""
+    // Not while a text field has the focus: it keeps its own undo.
+    readonly property bool textFocused: window.activeFocusItem !== null && "cursorPosition" in window.activeFocusItem
+    // A field commits its text on Return or when the focus leaves it. A save and the unsaved-changes question need the
+    // text now, so the focus leaves the field and comes back to it, for the typing to go on. Not during a save, when the
+    // project would refuse the text.
+    property Item typedField: null  // a property, as it turns null if the commit rebuilds the field's row
+    function finishTyping(): void {
+        if (!window.textFocused || Session.project === null || Session.project.saving)
+            return;
+        window.typedField = window.activeFocusItem;
+        window.typedField.focus = false;
+        window.typedField?.forceActiveFocus();
+        window.typedField = null;
+    }
+    Shortcut {
+        sequences: [StandardKey.Undo]
+        enabled: !window.textFocused && window.undoBlocked === "" && Session.project !== null && Session.project.canUndo
+        onActivated: Session.project.undo()
+    }
+    Shortcut {
+        sequences: [StandardKey.Redo]
+        enabled: !window.textFocused && window.undoBlocked === "" && Session.project !== null && Session.project.canRedo
+        onActivated: Session.project.redo()
+    }
+    // A browser file chooser asked for after the user's click has passed waits for a click of its own
+    // (WebStorage.onClick): this asks for it, and its OK opens the chooser inside that click.
+    Connections {
+        target: WebStorage
+        function onClickNeeded(what) {
+            clickNeededDialog.what = what;
+            Qt.callLater(() => clickNeededDialog.open());
+        }
+    }
+    AppDialog {
+        id: clickNeededDialog
+        objectName: "clickNeeded"
+        property string what: ""
+        parent: Overlay.overlay
+        modal: true
+        enterAccepts: true
+        title: qsTr("Ready")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        contentWidth: AppSizes.messagesDialogContentWidth
+        onAccepted: WebStorage.clicked()
+        onRejected: WebStorage.declineClick()
+        EaElements.Label {
+            width: clickNeededDialog.contentWidth
+            wrapMode: Text.Wrap
+            text: clickNeededDialog.what
+        }
+    }
     Shortcut {
         sequences: ["Ctrl+Shift+S"]
         // As the Save menu's EasyDiffraction folder entry, or a .zip copy where the browser writes no folder.
@@ -871,6 +934,12 @@ EaComponents.ApplicationWindow {
         function onOpenProjectRequested(zip) {
             const tutorialRun = tutorialPanel.ownsProjectChooser(zip) ? tutorialPanel.run : -1;
             const browserGuard = WebFiles.available ? tutorialPanel.browserChooserGuard(zip) : null;
+            // In the browser the project is picked on this click, which its picker needs, and opens once the changes
+            // are dealt with.
+            if (WebFiles.available && browserGuard === null && tutorialRun < 0) {
+                Session.pickWebProject(zip ? "file" : "folder", pick => AppState.afterChanges(() => Session.openPickedWebProject(pick), () => Session.dropPickedWebProject(pick)));
+                return;
+            }
             const choose = () => {
                 if (WebFiles.available) {
                     const kind = zip ? "file" : "folder";
@@ -891,6 +960,10 @@ EaComponents.ApplicationWindow {
         }
         function onImportProjectRequested(importer) {
             AppState.afterChanges(() => {
+                if (WebFiles.available) {
+                    Session.expectImport(WebFiles.openFiles(importer.webAccept, importer.webSeveral), importer.program);
+                    return;
+                }
                 importDialog.importer = importer;
                 Qt.callLater(() => importDialog.open());
             });
@@ -900,9 +973,15 @@ EaComponents.ApplicationWindow {
     // Unsaved changes are saved or discarded before the project is replaced, closed or the app quits (edi ADR-0052): a
     // project's temporary folder goes with it.
     property bool quitting: false
-    onClosing: close => ApplicationInfo.projectWindowClosing(close)
+    onClosing: close => {
+        window.finishTyping();
+        ApplicationInfo.projectWindowClosing(close);
+    }
     Connections {
         target: AppState
+        function onBeforeChanges() {
+            window.finishTyping();
+        }
         function onChangesQuestion(action, abandoned) {
             ApplicationInfo.projectChangesQuestion(action, abandoned);
         }
@@ -995,6 +1074,9 @@ EaComponents.ApplicationWindow {
             function onWebSaveFinished(saved) {
                 ApplicationInfo.projectWebSaveFinished(saved);
             }
+            function onDeferredSaveSettled(saved) {
+                ApplicationInfo.projectDeferredSaveSettled(saved);
+            }
             function onUntitledSettled(id, state) {
                 ApplicationInfo.projectUntitledSettled(id, state);
             }
@@ -1024,6 +1106,12 @@ EaComponents.ApplicationWindow {
         }
     }
 
+    // The copies of untitled projects edi stopped before saving, offered once the window shows and the start's intro is
+    // over.
+    RecoveryDialog {
+        waiting: !window.visible || homeIntro.running || homeIntro.pending
+    }
+
     // Save as (edi ADR-0052): the format and whether to keep working where the project is (a copy) come from Get
     // started's Save menu (saveWith), then the system's dialog for the folder or the .zip. The dialog itself opens only
     // for the assistant's delegated save, which presses its OK.
@@ -1050,8 +1138,8 @@ EaComponents.ApplicationWindow {
         readonly property bool diskWritable: !WebFiles.available || WebStorage.diskAccess
         title: qsTr("Save project as")
         standardButtons: Dialog.Ok | Dialog.Cancel
-        // About half the usual dialog width, never narrower than its content (owner, 2026-10-25).
-        contentWidth: Math.max(saveAsChoiceColumn.implicitWidth, Math.round(AppSizes.messagesDialogContentWidth / 2))
+        // As wide as its content (the owner, 2026-12-21; it was at least half the usual width).
+        contentWidth: saveAsChoiceColumn.implicitWidth
         contentHeight: saveAsChoiceColumn.implicitHeight
         onAboutToShow: {
             h5 = false;
@@ -1069,6 +1157,7 @@ EaComponents.ApplicationWindow {
         function saveWith(asZip, asCopy, asH5 = false) {
             if (Session.project === null)
                 return;
+            window.finishTyping();
             window.assistantSaveIntent = "";
             linkedData = Session.project.hasLinkedData();
             dataChoice = Session.project.presetSaveData();
@@ -1131,14 +1220,26 @@ EaComponents.ApplicationWindow {
                 width: 1
                 height: EaStyle.Sizes.fontPixelSize
             }
-            EaElements.CheckBox {
-                objectName: "saveAs.copy"
-                enabled: saveAsChoice.diskWritable
-                text: qsTr("Save a copy")
-                checked: saveAsChoice.copy
-                onToggled: saveAsChoice.copy = checked
-                // The check box draws the app's tooltip from this text itself.
-                ToolTip.text: qsTr("Write the project there and keep working where it is")
+            Row {
+                EaElements.CheckBox {
+                    objectName: "saveAs.copy"
+                    enabled: saveAsChoice.diskWritable
+                    text: qsTr("Stay in this project")
+                    checked: saveAsChoice.copy
+                    onToggled: saveAsChoice.copy = checked
+                    Accessible.description: saveAsCopyHint.text
+                    // The check box draws the app's tooltip from this text itself.
+                    ToolTip.text: qsTr("Write the project there and keep working where it is")
+                }
+                EaElements.Label {
+                    id: saveAsCopyHint
+                    objectName: "saveAs.copy.hint"
+                    Accessible.ignored: true
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+                    color: EaStyle.Colors.textSecondary
+                    text: qsTr("save a copy")
+                }
             }
             Item {
                 width: 1
@@ -1230,6 +1331,8 @@ EaComponents.ApplicationWindow {
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as a folder") : qsTr("Save the project as a folder")
         fileMode: FileDialog.SaveFile
+        // An existing name is refused by edi (ADR-0052).
+        options: FileDialog.DontConfirmOverwrite
         acceptLabel: qsTr("Save")
         onAccepted: {
             if (!ApplicationInfo.takeProjectSavePicker())
@@ -1255,10 +1358,12 @@ EaComponents.ApplicationWindow {
             let place = window.assistantSaveIntent === "" ? DialogFolders.retarget("saveProject", target) : target;
             if (saveAsChoice.h5)
                 place = place.toString().replace(/\.zip$/, ".h5");
+            selectedNameFilter.index = 0;  // the format asked for, not the one last looked through
             ApplicationInfo.openProjectSavePicker(place);
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as one file") : qsTr("Save the project as one file")
         fileMode: FileDialog.SaveFile
+        options: FileDialog.DontConfirmOverwrite
         defaultSuffix: saveAsChoice.h5 ? "h5" : "zip"
         nameFilters: saveAsChoice.h5 ? [qsTr("NeXus projects (*.h5)"), qsTr("Zip archives (*.zip)")] : [qsTr("Zip archives (*.zip)"), qsTr("NeXus projects (*.h5)")]
         acceptLabel: qsTr("Save")
@@ -1286,6 +1391,9 @@ EaComponents.ApplicationWindow {
         function onFailed(request, message) {
             ApplicationInfo.windowFailure(0, message);
         }
+        function onFilesOpened(request, files) {
+            Session.importUploaded(request, files);
+        }
     }
     // The web app's saves (edi ADR-0052 §9): where the project went, and what a failed write says.
     Connections {
@@ -1303,8 +1411,8 @@ EaComponents.ApplicationWindow {
         function onWebDownloaded(name, fromFile) {
             ApplicationInfo.windowWebDownloaded(name, fromFile);
         }
-        function onWebSaveFailed(message) {
-            ApplicationInfo.windowFailure(0, message);
+        function onWebSaveFailed(message, details) {
+            ApplicationInfo.windowFailure(5, message, details);
         }
     }
     // Where a save into the browser's storage leaves the project: kept there, which the browser may clear, or, where it
@@ -1318,7 +1426,8 @@ EaComponents.ApplicationWindow {
         parent: Overlay.overlay
         title: kept ? qsTr("Saved in this browser only") : qsTr("Not saved")
         standardButtons: Dialog.Apply | Dialog.Ok
-        contentWidth: AppSizes.messagesDialogContentWidth
+        // The icon, the gap and the text's natural width.
+        contentWidth: AppSizes.fittedWidth([browserSavedIcon.implicitWidth + browserSavedRow.spacing + browserSavedText.implicitWidth])
         contentHeight: browserSavedRow.implicitHeight
         Component.onCompleted: ApplicationInfo.windowBrowserWarningReady()
         onApplied: ApplicationInfo.windowBrowserWarningApplied()
@@ -1329,6 +1438,7 @@ EaComponents.ApplicationWindow {
 
             // Centred on the text, however many lines it wraps to (owner, 2026-10-25).
             EaElements.Label {
+                id: browserSavedIcon
                 objectName: "webStorageWarning.icon"
                 anchors.verticalCenter: parent.verticalCenter
                 readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:messages")
@@ -1339,6 +1449,7 @@ EaComponents.ApplicationWindow {
                 text: resolvedIcon.text
             }
             EaElements.Label {
+                id: browserSavedText
                 objectName: "webStorageWarning.text"
                 width: browserSaved.contentWidth - x
                 wrapMode: Text.Wrap
@@ -1400,7 +1511,7 @@ EaComponents.ApplicationWindow {
     Connections {
         target: AppState
         function onCreateFailed() {
-            createError.open();
+            createError.present();
         }
     }
     ErrorDialog {
@@ -1415,7 +1526,7 @@ EaComponents.ApplicationWindow {
         target: Session
         function onRefused(message) {
             refusalError.message = message;
-            refusalError.open();
+            refusalError.present();
         }
     }
     ErrorDialog {
@@ -1442,7 +1553,7 @@ EaComponents.ApplicationWindow {
         property bool large: false
         property bool linked: false
         title: saveData.linked ? qsTr("Linked data") : qsTr("Large save")
-        contentWidth: AppSizes.messagesDialogContentWidth
+        contentWidth: AppSizes.fittedWidth([saveDataText])
         contentHeight: saveDataText.implicitHeight
         onRejected: Session.answerSaveData(saveData.request, "cancel")
 
@@ -1452,8 +1563,16 @@ EaComponents.ApplicationWindow {
             wrapMode: Text.Wrap
             text: !saveData.linked ? qsTr("This save writes %1 (%2 files).").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files) : saveData.large ? qsTr("This save writes %1 (%2 files). Keep the data linked instead?").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files) : qsTr("This save writes %1 (%2 files) with the linked data. Copy the data into the project?").arg(Qt.locale("C").formattedDataSize(saveData.bytes)).arg(saveData.files)
         }
-        // One role keeps the buttons in the order written, the save last; an accept role would also take the focus.
+        // One role keeps the buttons in the order written: Cancel first and the save last, as in every dialog; an accept
+        // role would also take the focus.
         footer: EaElements.DialogButtonBox {
+            EaElements.Button {
+                objectName: "save.dataChoice.cancel"
+                fontIcon: "ed:close"
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: saveData.reject()
+            }
             EaElements.Button {
                 objectName: "save.dataChoice.linked"
                 visible: saveData.linked
@@ -1464,13 +1583,6 @@ EaComponents.ApplicationWindow {
                     saveData.close();
                     Session.answerSaveData(saveData.request, "linked");
                 }
-            }
-            EaElements.Button {
-                objectName: "save.dataChoice.cancel"
-                fontIcon: "ed:close"
-                text: qsTr("Cancel")
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: saveData.reject()
             }
             EaElements.Button {
                 objectName: "save.dataChoice.copy"
@@ -1484,8 +1596,63 @@ EaComponents.ApplicationWindow {
             }
         }
     }
+    // Another program changed the project's files, or its archive holds files that are not the project's (edi ADR-0137):
+    // only the user decides whether a save goes over them.
+    AppDialog {
+        id: saveOverwrite
+        objectName: "save.overwrite"
+        property int request: 0
+        property string found: ""
+        title: qsTr("Save over other files?")
+        contentWidth: AppSizes.fittedWidth([saveOverwriteText])
+        contentHeight: saveOverwriteText.implicitHeight
+        onRejected: Session.answerSaveOverwrite(saveOverwrite.request, false)
+
+        EaElements.Label {
+            id: saveOverwriteText
+            objectName: "save.overwrite.text"
+            width: saveOverwrite.contentWidth
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: saveOverwrite.found + "\n" + qsTr("Save as… keeps both, under another name. Overwrite keeps only the project as you see it.")
+        }
+        footer: EaElements.DialogButtonBox {
+            EaElements.Button {
+                objectName: "save.overwrite.cancel"
+                fontIcon: "ed:close"
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: saveOverwrite.reject()
+            }
+            EaElements.Button {
+                objectName: "save.overwrite.saveAs"
+                fontIcon: "ed:save-project-as"
+                text: qsTr("Save as…")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    saveOverwrite.reject();
+                    Qt.callLater(() => window.saveProjectAs());
+                }
+            }
+            EaElements.Button {
+                objectName: "save.overwrite.overwrite"
+                fontIcon: "ed:save"
+                text: qsTr("Overwrite")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    saveOverwrite.close();
+                    Session.answerSaveOverwrite(saveOverwrite.request, true);
+                }
+            }
+        }
+    }
     Connections {
         target: Session
+        function onSaveOverwriteNeeded(request, text) {
+            saveOverwrite.request = request;
+            saveOverwrite.found = text;
+            saveOverwrite.open();
+        }
         function onSaveDataChoiceNeeded(request, bytes, files, large, linked) {
             saveData.request = request;
             saveData.linked = linked;
@@ -1549,7 +1716,9 @@ EaComponents.ApplicationWindow {
             ApplicationInfo.windowAutomaticResults();
         }
         function onRefused(message) {
-            ApplicationInfo.windowFailure(3, message);
+            // A fit the tutorial's Next asked for says it on the tutorial's card.
+            if (!tutorialPanel.takeFitRefusal(message))
+                ApplicationInfo.windowFailure(3, message);
         }
         function onResultsUnreadable(message) {
             ApplicationInfo.windowFailure(4, message);

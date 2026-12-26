@@ -106,6 +106,6 @@ WorkflowPage {
             source: page.project ? page.project.metadataText : null
         }
     }
-    continueText: project ? qsTr("Continue") : qsTr("Continue without project")
+    continueText: qsTr("Continue")
     onContinueClicked: AppState.open(AppState.Page.Structure)
 }

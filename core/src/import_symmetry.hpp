@@ -8,6 +8,7 @@
 
 namespace edi {
 struct Structure;
+class Project;
 struct AtomSite;
 struct SampleBroadening;
 namespace detail {
@@ -15,6 +16,24 @@ namespace detail {
 // declaration. Returns its letter only; the existing completion checks still
 // require all supplied coordinates, occupancy and ADPs to remain exact.
 std::string inferred_wyckoff_letter(const Structure& structure,const AtomSite& site);
+// Puts each site of a crystal structure on its Wyckoff position's representative (crysta::place_sites): a site written
+// at another image of its position moves there with its s.u.s, free flags and tensor, and a rounded special coordinate
+// becomes exact. A magnetic structure and one with mode families stay as written.
+void place_sites(Structure& structure);
+// The same for a whole project, once its relations and saved results are read: a site one of them names stays at the
+// image it is written at, where its relations, starts and s.u.s hold.
+void place_sites(Project& project);
+// A site of a text without a Wyckoff letter, its coordinates as they are spelled there.
+struct TypedSite {
+    std::string id;
+    std::array<std::string, 3> fract;
+};
+// Puts each of them on the special position its few digits mean (0.33 for 1/3), by crysta's rule (typed_position), and
+// returns crysta's sentence for each one moved. For text somebody typed or another program printed, never for a project
+// opened again. A magnetic structure and one with mode families stay as written.
+std::vector<std::string> place_typed_sites(Structure& structure, const std::vector<TypedSite>& typed);
+// Gives each site without a letter the one its coordinates have, and moves none.
+void assign_letters(Structure& structure);
 // File import dialects may use a known alternate spelling of one exact setting.
 std::optional<SpaceGroupSettingName> unambiguous_space_group_alias(const std::string& name);
 std::optional<double> import_atomic_mass(const std::string& type_symbol);

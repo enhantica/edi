@@ -26,19 +26,19 @@ TestCase {
     readonly property var cwlWidth: ["broad_gauss_u", "broad_gauss_v", "broad_gauss_w"]
     readonly property var tch: ["broad_lorentz_x", "broad_lorentz_y"]
     readonly property var mixing: ["mixing_eta_0", "mixing_eta_1"]
-    readonly property var tofWidth: ["broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_gauss_size", "broad_gauss_strain"]
-    readonly property var tofLorentz: ["broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_lorentz_size", "broad_lorentz_strain"]
+    readonly property var tofWidth: ["broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2"]
+    readonly property var tofLorentz: ["broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2"]
     readonly property var tofDecay: ["rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1"]
     readonly property var profiles: ({
-        "cwl-gaussian": cwlWidth,
-        "cwl-lorentzian": cwlWidth,
-        "cwl-pseudo-voigt": cwlWidth.concat(mixing),
-        "cwl-pseudo-voigt-berar-baldinozzi": cwlWidth.concat(mixing, ["asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit"]),
-        "cwl-tch-pseudo-voigt": cwlWidth.concat(tch),
-        "cwl-tch-pseudo-voigt-fcj": cwlWidth.concat(tch, ["asym_fcj_1", "asym_fcj_2"]),
-        "tof-jorgensen": tofWidth.concat(tofDecay),
-        "tof-jorgensen-von-dreele": tofWidth.concat(tofDecay, tofLorentz),
-        "tof-pseudo-voigt": tofWidth.concat(tofLorentz)
+        "cwl_gaussian": cwlWidth,
+        "cwl_lorentzian": cwlWidth,
+        "cwl_pseudo_voigt": cwlWidth.concat(mixing),
+        "cwl_pseudo_voigt_berar_baldinozzi": cwlWidth.concat(mixing, ["asym_bb_a0", "asym_bb_b0", "asym_bb_a1", "asym_bb_b1", "asym_bb_limit"]),
+        "cwl_tch_pseudo_voigt": cwlWidth.concat(tch),
+        "cwl_tch_pseudo_voigt_fcj": cwlWidth.concat(tch, ["asym_fcj_sl", "asym_fcj_dl"]),
+        "tof_jorgensen": tofWidth.concat(tofDecay),
+        "tof_jorgensen_von_dreele": tofWidth.concat(tofDecay, tofLorentz),
+        "tof_pseudo_voigt": tofWidth.concat(tofLorentz)
     })
 
     // The correction families specify their numerical fields in ADR-0049 and the Crysta dictionary.
@@ -147,7 +147,11 @@ TestCase {
             const background = backgroundFields[experiment.backgroundType];
             verify(profile !== undefined, "The census declares the fields of the selected peak profile: " + experiment.peakType);
             verify(background !== undefined, "The census declares the fields of the selected background family: " + experiment.backgroundType);
-            checkGroup(basic, missing, context, "peak", "peak", ["type"].concat(profile));
+            const peak = openGroup(basic, missing, context, "peak_profile");
+            if (peak) {
+                const fields = profile.map(name => (mixing.includes(name) ? "peak_profile." : "instrument_profile.") + name);
+                checkFields(peak, missing, context, ["peak_profile.function"].concat(fields));
+            }
             const group = checkGroup(basic, missing, context, "background", "background", ["type"].concat(background));
             if (experiment.backgroundType === "line-segment")
                 checkTable(group, missing, context, "background.list", experiment.background, ["background.intensity"]);
@@ -161,7 +165,7 @@ TestCase {
             const absorption = absorptionFields[experiment.absorptionType];
             verify(absorption !== undefined, "The census declares the fields of the selected absorption family: " + experiment.absorptionType);
             checkGroup(extras, missing, context, "absorption", "absorption", ["type"].concat(absorption));
-            checkGroup(extras, missing, context, "peak", "peak", ["cutoff_fwhm"]);
+            checkGroup(extras, missing, context, "peak_profile", "peak_profile", ["cutoff_widths"]);
             if (cwl) {
                 const texture = openGroup(extras, missing, context, "preferred_orientation");
                 checkTable(texture, missing, context, "preferredOrientation.list", experiment.preferredOrientation,
@@ -177,13 +181,20 @@ TestCase {
             "The Experiment page is built for the shipped example: " + data.tag);
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         const project = Session.project;
-        const banks = project.bankLabels;
-        verify(banks.length > 0, "The shipped example supplies at least one experiment template: " + data.tag);
+        // A scan's experiment rows are runs. Its templates come from the selected experiment or its banks.
+        const banks = project.scan ? project.bankLabels : [];
+        const count = project.scan ? Math.max(1, banks.length) : project.experiments.count;
+        verify(count > 0, "The shipped example supplies at least one experiment template: " + data.tag);
         const missing = [];
-        for (let bank = 0; bank < banks.length; ++bank) {
-            project.currentBank = bank;
-            tryVerify(() => project.currentExperiment && project.currentExperiment.name === banks[bank], 5000,
-                "Each loaded experiment is selected, including every bank of a joint example: " + banks[bank]);
+        for (let index = 0; index < count; ++index) {
+            const name = project.scan ? (banks[index] ?? project.currentExperiment?.name)
+                                      : project.experiments.text(index, "name");
+            if (!project.scan)
+                project.currentExperimentIndex = index;
+            else if (banks.length)
+                project.currentBank = index;
+            tryVerify(() => name && project.currentExperiment?.name === name, 5000,
+                "Each loaded experiment or scan bank can be selected: " + data.tag + " " + name);
             checkExperiment(Ui.page(app), project.currentExperiment, missing);
         }
         verify(missing.length === 0, "Every type-declared parameter is visible in its Experiment group: " + missing.join(", "));

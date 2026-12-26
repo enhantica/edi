@@ -30,33 +30,49 @@ def require_pointer_driver(runner):
 
 class NativeActor:
     def __init__(self, folder, file, selections, *, timeout=20):
+        self.folder = folder
+        self.file = file
         self.selections = selections
         self.timeout = timeout
         self.index = 0
         self.failures = 0
-        self.log_path = folder / 'native-owner-stream.txt'
-        self.permit = Path(str(self.log_path) + '.permit')
-        self.permit.write_text('')
-        runner = Path(
+        self.hosts = 0
+        self.first = 0
+        self.lost = False
+        self.runner = Path(
             os.environ.get(
                 'EDI_APP_TEST_RUNNER',
                 ROOT / 'build/app/app' / ('edi_app_tests' + ('.exe' if os.name == 'nt' else '')),
             )
         )
-        require_pointer_driver(runner)
+        require_pointer_driver(self.runner)
         if file == 'tst_tooltip_contract.qml':
-            assert runner_has_method(runner, 'armAll'), (
+            assert runner_has_method(self.runner, 'armAll'), (
                 'ADR-0076: competing owners require the compiled multi-popup delay clock'
             )
-        self.console = (folder / 'native-console.txt').open('w')
+        self._start()
+
+    def _start(self):
+        """Open a host for the rows from the current one on."""
+        self.hosts += 1
+        self.first = self.index
+        self.failures = 0
+        part = '' if self.hosts == 1 else f'-{self.hosts}'
+        self.log_path = self.folder / f'native-owner-stream{part}.txt'
+        self.permit = Path(str(self.log_path) + '.permit')
+        self.permit.write_text('')
+        self.console = (self.folder / f'native-console{part}.txt').open('w')
         self.process = subprocess.Popen(
             [
-                str(runner),
+                str(self.runner),
                 '-input',
-                str(ROOT / 'tests/unit/app' / file),
-                *selections,
+                str(ROOT / 'tests/unit/app' / self.file),
+                *self.selections[self.index :],
                 '-o',
                 str(self.log_path) + ',txt',
+                # QtTest's message cap can suppress the ready/done protocol mid-stream.
+                '-maxwarnings',
+                '0',
             ],
             stdout=self.console,
             stderr=subprocess.STDOUT,
@@ -64,9 +80,9 @@ class NativeActor:
         )
         self.reader = None
         try:
-            self._until('NATIVE_OWNER_READY ', selections[0])
+            self._until('NATIVE_OWNER_READY ', self.selections[self.index])
         except BaseException:
-            self.close()
+            self._stop()
             raise
 
     def _until(self, prefix, selected):
@@ -107,13 +123,22 @@ class NativeActor:
         assert self.index < len(self.selections) and selected == self.selections[self.index], (
             'ADR-0076: each Python row executes its own native input once in collection order'
         )
-        if self.index:
+        # A row that is late or ends its host fails alone: the next row gets a host of its own.
+        row, self.index = self.index, self.index + 1
+        lost, self.lost = self.lost, True
+        if lost:
+            self._stop()
+            self.index = row
+            try:
+                self._start()
+            finally:
+                self.index = row + 1
+        elif row > self.first:
             self._until('NATIVE_OWNER_READY ', selected)
         pending = self.permit.with_suffix('.next')
         pending.write_text(selected)
         pending.replace(self.permit)
         output = self._until('NATIVE_OWNER_DONE ', selected)
-        self.index += 1
         suite, rest = selected.split('::', 1)
         name, separator, tag = rest.partition(':')
         marker = f'::{suite}::{name}' + (f'({tag})' if separator else '()')
@@ -121,6 +146,7 @@ class NativeActor:
         if not any(line.startswith(('PASS ', 'FAIL!', 'SKIP')) for line in rows):
             output += self._until(None, marker)
             rows = [line for line in output.splitlines() if marker in line]
+        self.lost = False
         failed = any(line.startswith('FAIL!') for line in rows)
         self.failures += int(failed)
         assert not any(line.startswith('SKIP') for line in rows), (
@@ -132,8 +158,7 @@ class NativeActor:
 
         return output
 
-    def close(self):
-        complete = self.index == len(self.selections)
+    def _stop(self, *, complete=False):
         try:
             if complete:
                 self.process.wait(timeout=10)
@@ -146,12 +171,18 @@ class NativeActor:
                 self.process.wait(timeout=5)
             if self.reader:
                 self.reader.close()
-            self.console.close()
+                self.reader = None
+            if not self.console.closed:
+                self.console.close()
+
+    def close(self):
+        complete = self.index == len(self.selections) and not self.lost
+        self._stop(complete=complete)
         if complete:
             output = self.log_path.read_text(encoding='utf-8', errors='backslashreplace')
             totals = re.findall(r'Totals: (\d+) passed, (\d+) failed, (\d+) skipped', output)
             assert totals and tuple(map(int, totals[-1])) == (
-                len(self.selections) - self.failures + 2,
+                len(self.selections) - self.first - self.failures + 2,
                 self.failures,
                 0,
             ), 'ADR-0076: native totals retain every requested row and both lifecycle controls'

@@ -54,6 +54,7 @@
 #include "codex_agent.hpp"
 #include "demo_driver.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "project_view_model.hpp"
 #include "row_table_model.hpp"
 #include "run_log.hpp"
@@ -438,6 +439,7 @@ int run(int argc, char** argv) {
     finish_each_garbage_collection();
     select_freetype_engine(argc, argv);
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     QGuiApplication::setOrganizationName(settings_organisation());
     QGuiApplication::setApplicationName(QStringLiteral("EasyDiffraction"));
     use_design_font();

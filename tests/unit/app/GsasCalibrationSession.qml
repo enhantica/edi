@@ -7,16 +7,15 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import GsasDraftValidation 1.0
 import "MeasuredLoad.js" as MeasuredLoad
+import "SaveOutcome.js" as SaveOutcome
 import "UiInteraction.js" as Ui
 
 GsasMeasuredSession {
     function chooseFiles(project, files, asSeries) {
         openPage({page: AppState.Page.Experiment, group: "experiments"});
         const group = pageControl("group.experiments");
-        if (asSeries)
-            group.askSeries(files);
-        else
-            group.askDatasets(project.currentExperiment, files);
+        // The separate series entry gave way to choosing an organization in the one files dialog.
+        group.askDatasets(project.currentExperiment, files);
         let choice;
         tryVerify(() => {
             settle();
@@ -151,7 +150,8 @@ GsasMeasuredSession {
     function check_series_difc() {
         const project = prepare(false);
         project.askDataLoadOptions = true;
-        verify(Session.saveAs(gsasInput.project), "The joint series has its own project directory for native copies");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(gsasInput.project),
+                               "The joint series has its own project directory for native copies");
         const groups = gsasInput.groups;
         const files = [].concat(...Array.from(groups, group => group.points));
         MeasuredLoad.run(this, app, project, () => {
@@ -161,14 +161,16 @@ GsasMeasuredSession {
             for (let index = 0; index < groups.length; ++index)
                 changeVisibleField(fields[index], groups[index].difc);
         }, {uncheck: ["excludedRegions", "background", "scale"]});
-        verify(Session.save(), "The answered series and its native data copies can be saved");
+        SaveOutcome.verifySave(this, Session, () => Session.save(),
+                               "The answered series and its native data copies can be saved");
         Session.closeProject();
         for (const file of files)
             verify(SettingsProof.remove(mailbox, file.file), "The saved series will no longer be able to read an original GSAS file");
         verify(Session.openProject(gsasInput.project), "The copied series reopens with its own data and calibration");
         const reopened = Session.project;
         verify(reopened.series, "The reopened project keeps the series of joint fits");
-        compare(reopened.analysis.fittingMode, "sequential", "The series fits its groups jointly at each sequential point");
+        // Loading formerly selected Sequential. The saved series starts in Single until chosen otherwise.
+        compare(reopened.analysis.fittingMode, "single", "Loading and reopening the grouped scans retain Single");
         compare(reopened.seriesPointCount, 2, "Both copied joint points remain available");
         compare(reopened.bankLabels.length, 2, "The two copied groups remain separate");
         for (let point = 0; point < 2; ++point) {

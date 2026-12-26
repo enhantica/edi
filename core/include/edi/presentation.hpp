@@ -33,12 +33,33 @@ enum class SeriesKind : std::uint8_t { Measured, Calculated, Background, Residua
 // One excluded region of the experiment, as [min, max] on the x axis. Never decimated.
 struct ExcludedBand {
     double x_min = 0.0, x_max = 0.0;
+    bool unmeasured = false;  // a run of points that were not measured, not a region of the user's
 };
 
 // The immutable buffers of one experiment, captured on the model's owner thread. Plain data: a
 // renderer, or a test, may build one by hand.
 struct PatternSource {
     using Column = std::shared_ptr<const std::vector<double>>;
+    // A calculated curve with its mark: a painted reflection has a negative surface roughness factor, so the curve is
+    // no specimen's pattern and no file takes it. One object, made only from both, so no copy of the samples loses it.
+    // It reads as its samples, null for no curve.
+    class Curve {
+       public:
+        Curve() = default;
+        Curve(Column samples, bool negative_roughness)
+            : samples_(std::move(samples)), negative_roughness_(negative_roughness) {}
+        const Column& samples() const { return samples_; }
+        bool negative_roughness() const { return negative_roughness_; }
+        // The same curve on other samples: reversed, or less its background.
+        Curve on(Column samples) const { return {std::move(samples), negative_roughness_}; }
+        explicit operator bool() const { return samples_ != nullptr; }
+        const std::vector<double>& operator*() const { return *samples_; }
+        const std::vector<double>* operator->() const { return samples_.get(); }
+
+       private:
+        Column samples_;
+        bool negative_roughness_ = false;
+    };
     struct Phase {
         std::string structure_id, label;
         std::size_t place = 0;  // the structure's place in the project's list: its row and colour
@@ -51,7 +72,8 @@ struct PatternSource {
     };
     std::string x_title;                   // `2θ (deg)` or `TOF (µs)`
     std::string x_item;                    // the dictionary item of x, whose format its readouts take
-    Column x, meas, su, calc, bkg, resid;  // null: the column is absent
+    Column x, meas, su, bkg, resid;  // null: the column is absent
+    Curve calc;
     std::vector<Phase> phases;
     // Each linked structure's calculated curve above the background (crysta's component_intensities_net), in the
     // order the experiment links them; captured with the calculated columns.
@@ -66,9 +88,23 @@ struct PatternSource {
         Column base;
     };
     std::vector<Component> components;
+    // What a CSV and an .edi file write for each enabled linked structure, in link order (ADR-0145): its nuclear part,
+    // and its magnetic part when it has one (a magnetic Rietveld structure seen by neutrons). A structure without one,
+    // a Le Bail or Pawley one included, has its whole curve as the nuclear part. The chart's `components` mark
+    // structures for display and are not this. Native axis only.
+    struct Contributions {
+        std::vector<std::string> structures;
+        std::vector<Column> nuclear;
+        std::vector<Column> magnetic;  // null: the structure has no magnetic part
+    };
+    Contributions contributions;
     std::vector<ExcludedBand> excluded;
     // A single crystal's calculated F², one per measured reflection in its order (it has no pattern).
     Column refln_calc;
+    // Whether the calculated curve is no specimen's pattern; nothing where there is no calculated curve.
+    std::optional<bool> calc_not_physical() const {
+        return calc ? std::optional<bool>(calc.negative_roughness()) : std::nullopt;
+    }
     std::size_t experiment_place = 0;  // the experiment's place in the project's list: its colour
     bool current = false;              // the computed columns describe the model now
     bool d_available = false;          // a current d column, so the pattern can be shown on the d axis
@@ -132,6 +168,14 @@ std::vector<double> single_crystal_nuclear_share(const Project& project, std::si
 // nuclear reflections (F² above zero) and its magnetic ones (|M⊥|² above zero), the magnetic phase
 // marked `magnetic` and placed after every structure, at its structure's place among them. A row whose F² and |M⊥|² are
 // both not a number (a Le Bail or Pawley structure, which calculates neither part) is one tick of its structure.
+// The contributions of one powder experiment, from its computed component columns (structure_components' inputs). A
+// structure has a magnetic part when the split columns are there and it is a magnetic Rietveld structure of
+// `project`. Without component columns, a single enabled linked structure's curve is `calc` less `bkg`.
+PatternSource::Contributions pattern_contributions(const Project& project, const ExperimentBase& experiment,
+                                                   std::span<const std::string> order, std::span<const double> net,
+                                                   std::span<const double> magnetic, std::span<const double> nuclear,
+                                                   const PatternSource::Column& calc, const PatternSource::Column& bkg);
+
 std::vector<PatternSource::Phase> group_reflections(std::span<const std::string> structure_id,
                                                     std::span<const double> position,
                                                     std::span<const std::int32_t> index_h,

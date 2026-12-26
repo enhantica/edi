@@ -2,7 +2,9 @@ import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
+import "RenderedTable.js" as Render
 
 TestCase {
     id: test
@@ -24,6 +26,7 @@ TestCase {
     }
     function cleanupTestCase() {
         Session.closeProject();
+        Probe.releaseScratchProjects();
         appWindow.destroy();
     }
     function open(path) {
@@ -45,18 +48,53 @@ TestCase {
     }
     function jointCategory(expected) {
         const present = Probe.rows(Session.project.analysis.categories).some(row => row.categoryId === "joint_fit");
-        compare(present, expected, "The Joint-fit weights group must exist only while joint mode is active");
+        compare(present, expected, "Joint-fit weights require joint mode and several experiments");
+    }
+    function test_extras_order_data() {
+        const single = "tests/fixtures/e04_t1/editable-project";
+        const several = "docs/user/cli/pd-neut-tof_ncaf-wish/project";
+        const scan = "tests/fixtures/correlations/scan-sequential";
+        const scanGroups = ["sequential_fit", "sequential_fit_extract"];
+        return [
+            {tag: "single", mode: "single", project: single, groups: []},
+            {tag: "joint", mode: "joint", project: several, groups: ["joint_fit"]},
+            {tag: "independent-experiments", mode: "independent", project: several, groups: ["sequential_fit"]},
+            {tag: "sequential", mode: "sequential", project: scan, groups: scanGroups},
+            {tag: "independent-scan", mode: "independent", project: scan, groups: scanGroups},
+            {tag: "single-from-scan", mode: "single", project: scan, groups: scanGroups},
+            {tag: "joint-scan", mode: "joint", project: scan, groups: scanGroups}
+        ];
+    }
+    function test_extras_order(data) {
+        const project = SettingsProof.copyProject(Probe.repoUrl(data.project));
+        verify(Session.openProject(project), "The Extras-order witness opens a scratch copy of its project");
+        Session.project.analysis.fittingMode = data.mode;
+        tryCompare(Session.project.analysis, "fittingMode", data.mode, 2000, "The expected fitting mode is active");
+        Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
+        const page = Ui.page(appWindow);
+        Ui.selectSidebarTab(test, page, "extras");
+        const orderedGroups = ["minimizer", "fitting_mode", "joint_fit", "sequential_fit", "sequential_fit_extract", "alias", "constraint"];
+        const expected = ["minimizer", "fitting_mode", ...data.groups, "alias", "constraint"];
+        verify(waitForPolish(appWindow.contentItem) && waitForRendering(appWindow.contentItem), "The real Analysis Extras rows finish layout");
+        const groups = Render.descendants(page).filter(item => item.shownTier === "Extras" && item.shown && Ui.inPane(item) && orderedGroups.includes(item.categoryId));
+        const actual = groups.sort((left, right) => left.mapToItem(page, 0, 0).y - right.mapToItem(page, 0, 0).y).map(item => item.categoryId);
+        compare(actual, expected, "Fitting and mode-specific groups precede Aliases and Constraints in Analysis Extras");
     }
     function test_single_to_joint_and_undo() {
         open("tests/fixtures/e04_t1/editable-project");
         options([["single", "Single experiment"]]);
         jointCategory(false);
         verify(Session.project.duplicateExperiment(), "The mode witness must grow to several experiments through a real project edit");
-        options([["joint", "Joint: all patterns as one fit"], ["independent", "Independent: each from the same start"]]);
+        // A multi-experiment project formerly offered Joint and Independent only. Single stays available.
+        options([["single", "Single experiment"], ["joint", "Joint: all patterns as one fit"], ["independent", "Independent: each from the same start"]]);
         Session.project.analysis.fittingMode = "joint";
         jointCategory(true);
+        // The mode and the added experiment are two edits, each with its own Undo step (ADR-0149).
         Session.project.undo();
-        tryCompare(Session.project.analysis, "fittingMode", "single", 2000, "Undoing the added experiment must restore the applicable single mode");
+        tryCompare(Session.project.analysis, "fittingMode", "single", 2000, "The first Undo must restore the single mode");
+        jointCategory(false);
+        Session.project.undo();
+        tryVerify(() => Probe.rows(Session.project.experiments).length === 1, 2000, "The second Undo must take the added experiment back");
         options([["single", "Single experiment"]]);
         jointCategory(false);
     }

@@ -24,13 +24,18 @@ from tests.fixtures.loop_parameter_ids.reference_paths import (
 )
 
 
-def _model_parameters(project: object, source: Path) -> dict[str, list[float]]:
+def _model_parameters(project: object, source: Path) -> dict[str, list[float | None]]:
     """The post-fit model parameter table, keyed by the outcome's own path grammar."""
-    mapped: dict[str, list[float]] = {}
+    mapped: dict[str, list[float | None]] = {}
     reference = reference_paths(source)
 
     def record(path: str, parameter: object) -> None:
-        mapped[path] = [float(parameter.value), float(parameter.uncertainty)]
+        # A value that was not fitted, such as a cell length held fixed, has no uncertainty.
+        uncertainty = parameter.uncertainty
+        mapped[path] = [
+            float(parameter.value),
+            None if uncertainty is None else float(uncertainty),
+        ]
 
     for field in ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma'):
         record(f'structure.cell.{field}', getattr(project.structure.cell, field))
@@ -87,6 +92,9 @@ def main() -> int:
     model_parameters = _model_parameters(project, Path(sys.argv[1]))
     assert outcome.values.keys() <= model_parameters.keys(), (
         'The post-fit model table must include every live joint result key'
+    )
+    assert all(model_parameters[path][1] is not None for path in outcome.values), (
+        'Every fitted value of the model must have an uncertainty'
     )
     payload = {
         'status': str(outcome.status).rsplit('.', maxsplit=1)[-1].lower(),

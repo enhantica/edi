@@ -13,6 +13,8 @@ sys.path.insert(0, str(ROOT / 'tools/checks'))
 
 import per_pr_runtimes as runtime  # noqa: E402
 
+FLOOR = 0.01  # seconds
+
 
 def covers(path: str, selection: str) -> bool:
     """A pytest file or directory argument covers exactly this path or its children."""
@@ -41,9 +43,10 @@ def weights(bank: Path, arguments: list[str]) -> dict[str, float]:
     if not timers:
         raise ValueError('core durations: no measured Python node in the selected core suite')
     by_file = Counter(files.values())
-    # The bank keeps module setup separate. Share it over that module's measured nodes.
+    # The bank keeps module setup separate. Share it over that module's measured nodes. A node the
+    # bank times at 0 still costs something: pytest-split puts every zero on the same part.
     return {
-        node: round(elapsed + setup.get(files[node], 0) / by_file[files[node]], 6)
+        node: max(FLOOR, round(elapsed + setup.get(files[node], 0) / by_file[files[node]], 6))
         for node, elapsed in timers.items()
     }
 

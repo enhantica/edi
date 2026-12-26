@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_project_and_report_utc_conversion_is_portable(tmp_path):
     (tmp_path / 'CMakeLists.txt').write_text(
         'cmake_minimum_required(VERSION 3.26)\nproject(utc_fixture LANGUAGES CXX)\n'
-        'add_executable(utc main.cpp)\ntarget_compile_features(utc PRIVATE cxx_std_17)\n'
+        'add_executable(utc main.cpp)\ntarget_compile_features(utc PRIVATE cxx_std_20)\n'
         f'target_include_directories(utc PRIVATE "{(ROOT / "core/src").as_posix()}")\n'
         'if(MSVC)\ntarget_compile_options(utc PRIVATE /EHsc)\nendif()\n'
     )

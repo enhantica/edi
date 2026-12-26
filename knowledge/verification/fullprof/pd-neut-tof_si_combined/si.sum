@@ -1,0 +1,41 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.40 - Feb2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 22/12/2026  Time: 20:49:50.167                              
+
+ => PCR file code: si
+ => DAT file code: si                   -> Relative contribution: 1.0000                                                            
+ => Title: Si, Jorgensen-Von Dreele with size and strain, one calculated pattern
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => Abcisa variable is T.O.F. in microsecs
+ => The    9th default profile function was selected
+
+ => Data supplied in free format for pattern:  1
+ => Absorption correction type: 0
+ => Base of peaks: 2.0*HW*   30.00
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 1
+ => The density (volumic mass) of phase 1 is:    2.329 g/cm3
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  1
+     -----------------------------------------------------
+
+ => Phase:  1     Si
+ => Bragg R-factor:   0.00       Vol:  160.222( 0.000)  Fract(%):  100.00( 0.00)
+ => Rf-factor=  0.00             ATZ:         224.724   Brindley:  1.0000
+
+ 
+              CPU Time:     0.430 seconds
+                            0.007 minutes
+
+ => Run finished at:     Date: 22/12/2026  Time: 20:49:50.606                              

@@ -31,6 +31,74 @@ TEST_CASE("Assistant sequence applies the signed correlation boundary and priori
                             "A strong pair among accepted terms must hand back the sequence");
 }
 
+TEST_CASE("A correlation from one limit of the model spares two terms accepted before, and no other") {
+    using edi::fit_sequence_rules::correlation_drops;
+    using Names = std::vector<std::string>;
+    const std::string u = "experiment.instrument_profile.broad_gauss_u";
+    const std::string v = "experiment.instrument_profile.broad_gauss_v";
+    const std::string x = "experiment.instrument_profile.broad_lorentz_x";
+    const std::string y = "experiment.instrument_profile.broad_lorentz_y";
+    const std::string zero = "experiment.instrument.calib_twotheta_offset";
+    const std::string cell = "structure.cell.length_a";
+    const bool one_limit = true;
+
+    for (const double correlation : {-0.998, 0.998}) {
+        CAPTURE(correlation);
+        CHECK_MESSAGE(correlation_drops({u, v}, {y}, {{u, v, correlation, one_limit}}, {}).empty(),
+                      "Two accepted terms that one limit correlates must keep the step");
+        CHECK_THROWS_AS_MESSAGE(correlation_drops({u, v}, {y}, {{u, v, correlation, false}}, {}),
+                                std::domain_error,
+                                "Two accepted terms that no single limit names must hand back");
+        CHECK_MESSAGE(
+            correlation_drops({u}, {v}, {{u, v, correlation, one_limit}}, {}) == Names{v},
+            "A new term must be dropped although one limit names it with an accepted one");
+        CHECK_MESSAGE(
+            correlation_drops({v}, {u}, {{u, v, correlation, one_limit}}, {}) == Names{u},
+            "The new term must be dropped wherever it stands in the pair");
+        CHECK_MESSAGE(
+            correlation_drops({}, {x, y}, {{x, y, correlation, one_limit}}, {}) == Names{y},
+            "Of two new terms one must be dropped although one limit names both");
+        CHECK_MESSAGE(
+            correlation_drops({u, v}, {v}, {{u, v, correlation, one_limit}}, {}) == Names{v},
+            "A term tried again must be dropped although it was accepted before");
+    }
+    const edi::fit_sequence_rules::Pair tied{u, v, -0.999, one_limit};
+    const edi::fit_sequence_rules::Pair free{zero, cell, 0.997, false};
+    CHECK_THROWS_AS_MESSAGE(correlation_drops({u, v, zero, cell}, {y}, {tied, free}, {}),
+                            std::domain_error,
+                            "A pair the data correlate must hand back beside a pair from a limit");
+    CHECK_THROWS_AS_MESSAGE(correlation_drops({u, v, zero, cell}, {y}, {free, tied}, {}),
+                            std::domain_error,
+                            "The order of the pairs must not decide");
+    CHECK_MESSAGE(correlation_drops({u, v, x}, {y}, {tied, {x, y, 0.995, false}}, {}) == Names{y},
+                  "A spared pair must not keep a new term that another pair drops");
+}
+
+TEST_CASE("A fit that started at a limit keeps two new terms the limit correlates, and no other") {
+    using edi::fit_sequence_rules::correlation_drops;
+    using Names = std::vector<std::string>;
+    const std::string u = "experiment.instrument_profile.broad_gauss_u";
+    const std::string v = "experiment.instrument_profile.broad_gauss_v";
+    const bool one_limit = true;
+    const bool from_limit = true;
+
+    for (const double correlation : {-0.998, 0.998}) {
+        CAPTURE(correlation);
+        CHECK_MESSAGE(
+            correlation_drops({}, {u, v}, {{u, v, correlation, one_limit, from_limit}}, {}).empty(),
+            "Two new terms must stay when the fit started at the limit that names both");
+        CHECK_MESSAGE(
+            correlation_drops({u}, {v}, {{u, v, correlation, one_limit, from_limit}}, {}) == Names{v},
+            "A new term must still be dropped beside an accepted one");
+        CHECK_MESSAGE(
+            correlation_drops({v}, {u}, {{u, v, correlation, one_limit, from_limit}}, {}) == Names{u},
+            "The new term must be dropped wherever it stands in the pair");
+        CHECK_MESSAGE(
+            correlation_drops({}, {u, v}, {{u, v, correlation, false, from_limit}}, {}) == Names{u},
+            "A pair that no single limit names must be judged although the fit started at a limit");
+    }
+}
+
 TEST_CASE("Assistant report converts factors and formats present and missing uncertainties") {
     edi::FitSequenceReport report;
     report.status = "completed";

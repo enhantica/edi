@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Remove from a compiler cache what may not be stored, before the cache is saved.
 
-    python3 tools/ci/ccache_entries.py DIRECTORY
+    python3 tools/ci/ccache_entries.py DIRECTORY [--used-since FILE]
 
 A result keeps the diagnostics its compile printed beside the object, so each result in the
 directory, restored or new, is extracted and its text checked for source lines. One that quotes a
 line or cannot be read is deleted, and so is every file that is neither an entry nor one of
 ccache's own small files with its own content. Exit 1 if that cannot end or there is no cache.
+--used-since first drops the results that nothing has read or written since FILE was written: a
+restored cache otherwise keeps every earlier commit's objects and grows with each save.
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -113,13 +117,26 @@ def clean(root: Path, source: source_lists.Source) -> tuple[int, int] | None:
     return None
 
 
+def drop_unused(root: Path, since: Path) -> None:
+    """Remove the results ccache has not used since a file was written; a hit counts as a use."""
+    age = int(time.time() - since.stat().st_mtime) + 1
+    command = ['ccache', '--dir', root, '--evict-older-than', f'{age}s']
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+
+
 def main() -> int:
     """Delete what may not be saved and say how many."""
-    root = Path(sys.argv[1]).expanduser()
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('directory', type=Path)
+    parser.add_argument('--used-since', type=Path, metavar='FILE')
+    args = parser.parse_args()
+    root = args.directory.expanduser()
     if not root.is_dir() or root.is_symlink():
         print(f'ccache-entries: REFUSED: {root} is not a cache directory', file=sys.stderr)
         return 1
     try:
+        if args.used_since:
+            drop_unused(root, args.used_since)
         source = source_lists.Source()
         source.blobs  # noqa: B018 - a missing list refuses whatever the cache holds
         counted = clean(root, source)
@@ -128,6 +145,9 @@ def main() -> int:
         return 1
     except OSError as error:
         print(f'ccache-entries: REFUSED: {error.filename} cannot be read', file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as error:
+        print(f'ccache-entries: REFUSED: {error}', file=sys.stderr)
         return 1
     if counted is None:
         print('ccache-entries: REFUSED: files kept appearing', file=sys.stderr)

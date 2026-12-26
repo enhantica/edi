@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
@@ -30,7 +31,7 @@ Column {
 
     // Each column, measured or calculated, in its item's display format; the table shows the data, it does not edit it.
     function shown(uid, value) {
-        return ApplicationInfo.formShownValue(uid, value, true);
+        return NumberText.measured(ApplicationInfo.formShownValue(uid, value, true), value);
     }
     // The step, or the smallest and largest steps of an uneven pattern, in the step's display format.
     function increment(summary) {
@@ -72,6 +73,17 @@ Column {
             label: qsTr("Points")
             fieldValue: group.range ? group.range.points : ""
         }
+        // Points with an uncertainty of zero, which no fit takes; shown only where the data hold some. The load's message
+        // counts them without the empty bins.
+        ValueField {
+            objectName: "range.unmeasured"
+            visible: group.range !== null && group.range.unmeasured > 0
+            editable: false
+            accepts: "integer"
+            label: qsTr("Not measured")
+            ToolTip.text: qsTr("Points with an uncertainty of zero, left out of the fit, with the empty bins (no counts, no uncertainty)")
+            fieldValue: group.range ? group.range.unmeasured : ""
+        }
     }
 
     DataTable {
@@ -92,6 +104,13 @@ Column {
         // structure; each as wide as its content, the spare at the right end.
         // The status column is as wide as its header, never cut ("short", not a fixed icon width).
         columnKinds: ["index", "number", "number", "number", "number", "number", "number", "number", "short"].concat(componentNames.map(() => "number"))
+        // The position keeps every digit its file writes, so two neighbouring points never look alike, and a measured
+        // intensity and its s.u. their six (ADR-0017).
+        columnSamples: ({
+                1: group.range ? group.range.longestPosition : "",
+                2: group.range ? group.range.longestIntensity : "",
+                3: group.range ? group.range.longestUncertainty : ""
+            })
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -151,21 +170,22 @@ Column {
                 text: row.index + 1
             }
             NumberLabel {
+                position: true
                 horizontalAlignment: Text.AlignHCenter
-                number: group.shown(group.axisItem, row.model.x)
-                full: NumberText.plainFull(row.model.x)
+                number: row.model.positionText ?? ""
             }
-            NumberLabel {
-                horizontalAlignment: Text.AlignHCenter
-                number: group.shown("data.intensity_meas", row.model.intensityMeas)
-                full: NumberText.plainFull(row.model.intensityMeas)
+            MeasuredCell {
+                objectName: `data.intensityMeas.${row.index}`
+                uid: "data.intensity_meas"
+                measured: row.model.intensityMeas
+                color: row.greyed ? EaStyle.Colors.textReadOnly : EaStyle.Colors.themeForeground
             }
-            NumberLabel {
-                horizontalAlignment: Text.AlignHCenter
+            MeasuredCell {
+                objectName: `data.intensityMeasSu.${row.index}`
+                uid: "data.intensity_meas_su"
+                measured: row.model.intensityMeasSu
                 color: EaStyle.Colors.textSecondary
-                basePixelSize: EaStyle.Sizes.textMinorPixelSize
-                number: group.shown("data.intensity_meas_su", row.model.intensityMeasSu)
-                full: NumberText.plainFull(row.model.intensityMeasSu)
+                font.pixelSize: EaStyle.Sizes.textMinorPixelSize
             }
             NumberLabel {
                 horizontalAlignment: Text.AlignHCenter
@@ -215,5 +235,17 @@ Column {
                 }
             }
         }
+    }
+
+    // A measured intensity or its s.u.: six digits, and a click opens the popup with all of them (ADR-0017).
+    component MeasuredCell: DerivedCell {
+        required property real measured
+
+        computed: false
+        columnAlignment: Text.AlignHCenter
+        shownValue: NumberText.sixDigits(measured)
+        fullValue: NumberText.plainFull(measured)
+        shortName: Session.label(uid)
+        derivedName: group.experiment ? `${group.experiment.name}.${uid}` : uid
     }
 }

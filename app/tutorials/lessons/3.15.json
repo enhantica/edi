@@ -18,18 +18,33 @@
           "check": "examples-search:pd-xray-cwl_ceo2-round-robin"
         },
         {
-          "title": "Open the standard",
-          "text": "Click the **CeO₂ [Fm-3m] · Laboratory X-ray** row described as **Size-strain round robin · the standard**. It opens the structure **annealed** and the experiment **standard** with its measured data.",
+          "title": "Open the example",
+          "text": "Click the **CeO₂ [Fm-3m] · Standard and sample, laboratory X-ray** row. It opens two experiments with their measured data, **standard** with the structure **annealed** and **sample** with **broadened**. The standard is shown.",
           "page": "project",
           "target": "examples.open.pd-xray-cwl_ceo2-round-robin",
           "check": "example:pd-xray-cwl_ceo2-round-robin"
         },
         {
           "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page. The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset, sample displacement, U, V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell of **annealed** is fixed.",
+          "text": "Open the **Analysis** page.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
+        },
+        {
+          "title": "Fit the standard alone",
+          "text": "In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**. In the example's **Independent** mode, Fit fits the standard and the sample, each on its own; now it fits only the shown experiment, **standard**.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "check": "fitting-mode:single",
+          "tab": "extras"
+        },
+        {
+          "title": "Read the free parameters",
+          "text": "The **Parameters** table shows the free instrument terms of **standard**, its 2θ offset, sample displacement, U, V, W, X, Y and the asymmetry S/L and D/L, with its scale and background. The cell of **annealed** is fixed.",
+          "page": "analysis",
+          "target": "parameters.list",
+          "tab": "basic"
         },
         {
           "title": "Run the calibration fit",
@@ -40,8 +55,8 @@
         },
         {
           "title": "Read the calibration result",
-          "expectChi2": 4.77,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.77.",
+          "expectChi2": 4.65,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.65. The app shows a note that the Gaussian peak width is near 0. This holds only for the last peaks, near 140°, where the Lorentzian width is about 15 times larger. At lower angles both widths are fitted well, so the calibration can be used over the measured range.",
           "page": "analysis",
           "target": "fit.results.list"
         },

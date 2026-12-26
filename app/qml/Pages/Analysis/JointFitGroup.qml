@@ -10,8 +10,8 @@ import edi.app
 
 // `joint_fit`: each experiment's weight in a joint fit, editable. The rows are the
 // project's experiments, so a weight is written through the experiment's own `datasetWeight` setter; a
-// refused weight returns the cell to the stored value and shows why. Shown in every mode: the loop is
-// written in every mode, and a loop is a table; the weights act in joint mode.
+// refused weight returns the cell to the stored value and shows why. Shown in joint mode, except for a
+// scan of one experiment, which has nothing to weigh.
 DataTable {
     id: table
 

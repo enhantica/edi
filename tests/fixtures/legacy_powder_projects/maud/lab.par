@@ -1,0 +1,121 @@
+data_lab
+#subordinateObject_Diffraction Instrument
+
+_diffrn_measurement_device 'Diffraction Instrument'
+
+_diffrn_measurement_device_type 'Diffraction Instrument'
+_maud_optional_intensity_factor 1.0
+_pd_proc_intensity_incident 80.50761048226708 #positive #min 0.0 #max 10000.0
+
+
+#subordinateObject_none cal
+
+_inst_intensity_calibration 'none cal'
+
+
+#end_subordinateObject_none cal
+
+
+#subordinateObject_Instrument disalignment
+
+_inst_angular_calibration 'Instrument disalignment'
+
+
+loop_
+_riet_par_2-theta_offset
+  -0.01233059 #min -5.679102 #max 0.1
+
+
+#end_subordinateObject_Instrument disalignment
+
+
+#subordinateObject_Bragg-Brentano
+
+_pd_instr_geometry 'Bragg-Brentano'
+
+_diffrn_radiation_monochromator Monochromator
+_pd_instr_2theta_monochr_post 26.57
+_pd_instr_dist_src/samp 185.0
+_pd_instr_monochr_pre_spec none
+_pd_instr_2theta_monochr_pre 0
+_pd_instr_divg_eq_src/samp 0.0
+_pd_instr_divg_slit_auto false
+_pd_instr_divg_ax_src/samp 0.5
+_diffrn_radiation_polarisn_norm 0 #min 0.0 #max 360.0
+_diffrn_radiation_polarisn_ratio 0 #min 0.0 #max 1.0
+
+#end_subordinateObject_Bragg-Brentano
+
+
+#subordinateObject_Theta-2Theta
+
+_diffrn_measurement_method 'Theta-2Theta'
+
+
+#end_subordinateObject_Theta-2Theta
+
+
+#subordinateObject_X-ray tube
+
+_diffrn_radiation_type 'X-ray tube'
+
+_diffrn_dynamical_scattering_correction true
+_diffrn_dynamical_scattering_correction_crystallite false
+
+loop_
+_diffrn_radiation_wavelength
+_diffrn_radiation_wavelength_wt
+1.5405981 1
+1.544497 0.5
+
+
+#end_subordinateObject_X-ray tube
+
+
+#subordinateObject_Scintillation
+
+_diffrn_radiation_detector 'Scintillation'
+
+
+#end_subordinateObject_Scintillation
+
+
+#subordinateObject_Caglioti PV
+
+_diffrn_inst_broadening 'Caglioti PV'
+
+_riet_caglioti_d_dep true
+_riet_asymmetry_tan_dep true
+_riet_omega/chi_broadening_convoluted false
+_riet_par_asymmetry_truncation 0.4
+_riet_par_asymmetry_reciprocal false
+
+loop_
+_riet_par_asymmetry_value
+  72.17134 #min 5.0 #max 1000.0
+  -.229337 #min -1.6177785 #max 2.064033
+
+loop_
+_riet_par_caglioti_value
+  0.00252935 #min -0.1 #max 0.1
+  0.002716717 #min -12.053001 #max 2.6195843
+  0.002312246 #min -12.053001 #max 2.6195843
+
+loop_
+_riet_par_gaussian_value
+  0 #min -1.0 #max 2.0
+  0.012 #min -0.108 #max 0.132
+
+
+#end_subordinateObject_Caglioti PV
+
+
+#subordinateObject_none abs
+
+_exptl_absorpt_correction_type 'none abs'
+
+
+#end_subordinateObject_none abs
+
+
+#end_subordinateObject_Diffraction Instrument

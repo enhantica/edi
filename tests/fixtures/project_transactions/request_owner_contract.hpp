@@ -6,7 +6,7 @@ struct OwnerBoundary {
 };
 OwnerBoundary* ownerBoundary = nullptr;
 void ownerCoreAttempt() {
-    if (QThread::currentThread() != QCoreApplication::instance()->thread()) return;
+    if (!probeMainThread) return;
     if (ownerBoundary && ownerBoundary->entered && !ownerBoundary->retiring)
         ++ownerBoundary->writes;
 }
@@ -119,6 +119,10 @@ QJsonObject ownerAtSettlement(const QString& source, const QStringList& spec) {
     } reset;
     boundarySaveRequest(session, route, target);
     turn();
+    // A save asked for during a drag waits until the drag ends and its last change is calculated (ADR-0149).
+    if (original && !attempted) original->setAdjusting(false);
+    pumpUntil([&] { return attempted || !session.saveGoesOn(); },
+              "The held save goes on or ends after its change is calculated");
     const auto reportsBeforeAnswer = questions.count();
     // A retired request must not have created any question or storage job that
     // another user could later answer as if it belonged to the successor.

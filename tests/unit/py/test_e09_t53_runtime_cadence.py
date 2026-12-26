@@ -39,7 +39,7 @@ def _strings(value: object) -> set[str]:
 
 def _seed_manifest(audit: Any, path: Path, nodeid: str, seconds: float = 0.060) -> None:
     path.write_text(
-        audit.render_manifest({nodeid: seconds}, ['Recorded from: prior-green.log']),
+        audit.render_manifest({nodeid: seconds}),
         encoding='utf-8',
     )
 
@@ -88,9 +88,14 @@ def test_owner_cadence_has_only_quick_and_full_entry_points() -> None:
     }
     assert len(quick) == 1, 'the cadence needs exactly one quick/CI-PR group'
     assert len(full) == 1, 'the cadence needs exactly one full/merge group'
-    assert set(groups) == quick | full | {'app', 'browser', 'nightly-only', 'weekly-only'}, (
-        'Quick/full retain cadence; app, browser, nightly and weekly are execution cohorts'
-    )
+    assert set(groups) == quick | full | {
+        'app',
+        'browser',
+        'nightly-only',
+        'weekly-only',
+        'macos-platform',
+        'windows-platform',
+    }, 'Quick and full coexist with the platform, app, browser and scheduled groups'
     assert groups['nightly-only']['tiers'] == ['integration/py', 'system'], (
         'the nightly cohort retains its declared integration and system tiers'
     )
@@ -112,10 +117,13 @@ def test_owner_cadence_has_only_quick_and_full_entry_points() -> None:
         groups['weekly-only']['paths'],
         groups['weekly-only']['task'],
     ) == (
-        ['integration/py'],
-        ['tests/integration/py/test_cif_import_contract.py'],
+        ['integration/py', 'system'],
+        [
+            'tests/integration/py/test_cif_import_contract.py',
+            'tests/system/py/test_cif_public_entrances.py',
+        ],
         'group-weekly-only',
-    ), 'The weekly group names exactly the CIF matrix and its integration entry point'
+    ), 'The weekly group names both CIF matrices and their local entry point'
     assert not set(groups['weekly-only']['paths']) & set(groups['nightly-only']['paths']), (
         'The weekly CIF matrix stays outside the nightly cohort'
     )
@@ -183,13 +191,9 @@ def test_banked_measurement_does_not_expire_when_collection_is_unchanged(tmp_pat
     existing = 'tests/unit/py/test_alpha.py::test_fast'
     manifest = tmp_path / 'per-pr-runtimes.tsv'
     _seed_manifest(audit, manifest, existing)
-    text = manifest.read_text(encoding='utf-8')
-    text = re.sub(
-        r'(?m)^# measured_utc = \S+$',
-        '# measured_utc = 2000-01-01T00:00:00Z',
-        text,
+    assert not re.search(r'\d{4}-\d{2}-\d{2}T', manifest.read_text(encoding='utf-8')), (
+        'the table states no measurement time that could expire or conflict in a merge'
     )
-    manifest.write_text(text, encoding='utf-8')
 
     assert audit.load_manifest(manifest)[1] == {existing: 0.060}, (
         'banked measurements must remain valid without an aggregate expiry date'

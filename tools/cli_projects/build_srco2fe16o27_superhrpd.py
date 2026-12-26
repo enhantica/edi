@@ -40,17 +40,43 @@ def read_profiles(archive: Path) -> gemmi.cif.Document:
 
 
 def write_topas(archive: Path, destination: Path) -> None:
-    """Write TOPAS's calculated intensities, one compressed text column per pattern."""
+    """Write TOPAS's calculated intensities and their published axis, one column per file."""
     data = read_profiles(archive)
     destination.mkdir(parents=True, exist_ok=True)
-    for bank, (block, _axis, _field, points) in BANKS.items():
-        column = data[block].find_loop('_pd_calc_intensity_total')
-        if len(column) != points:
-            msg = f'{block} has {len(column)} calculated points, expected {points}'
-            raise ValueError(msg)
-        # No time stamp in the header, so the same input gives the same bytes.
-        text = '\n'.join(column) + '\n'
-        (destination / f'{bank}.txt.gz').write_bytes(gzip.compress(text.encode(), mtime=0))
+    for bank, (block, axis, _field, points) in BANKS.items():
+        for name, tag in (
+            (bank, '_pd_calc_intensity_total'),
+            (f'{bank}_axis', f'_pd_meas_{axis}'),
+        ):
+            column = data[block].find_loop(tag)
+            if len(column) != points:
+                msg = f'{block} has {len(column)} values of {tag}, expected {points}'
+                raise ValueError(msg)
+            # No time stamp in the header, so the same input gives the same bytes.
+            text = '\n'.join(column) + '\n'
+            (destination / f'{name}.txt.gz').write_bytes(gzip.compress(text.encode(), mtime=0))
+
+
+def write_model(refined: Path, destination: Path) -> None:
+    """Copy a refined project without its measured patterns: each keeps only its range."""
+    with ZipFile(refined) as source:
+        for name in source.namelist():
+            if name.endswith('/'):
+                continue
+            path = destination / Path(*Path(name).parts[1:])
+            text = source.read(name).decode('utf-8')
+            if path.parent.name == 'experiments':
+                field = BANKS[path.stem][2]
+                text, _, rows = text.partition(f'loop_\n_data.{field}\n')
+                axis = [row.split()[0] for row in rows.splitlines() if row and row[0] != '_']
+                step = (float(axis[-1]) - float(axis[0])) / (len(axis) - 1)
+                text += (
+                    f'_data_range.{field}_min {axis[0]}\n'
+                    f'_data_range.{field}_max {axis[-1]}\n'
+                    f'_data_range.{field}_step {step:.6g}\n'
+                )
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding='utf-8')
 
 
 def build(archive: Path, destination: Path) -> None:
@@ -73,15 +99,21 @@ def build(archive: Path, destination: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('archive', type=Path, help='published in5078sup2.zip')
+    parser.add_argument('archive', type=Path, help='published in5078sup2.zip, or the project ZIP')
     parser.add_argument('destination', type=Path, help='new Edi project directory')
     parser.add_argument(
         '--topas',
         action='store_true',
-        help="write TOPAS's calculated intensities to the destination instead",
+        help="write TOPAS's calculated intensities and axes to the destination instead",
+    )
+    parser.add_argument(
+        '--model',
+        action='store_true',
+        help='write the refined project ZIP given as archive without its measured patterns',
     )
     args = parser.parse_args()
-    (write_topas if args.topas else build)(args.archive, args.destination)
+    write = write_model if args.model else write_topas if args.topas else build
+    write(args.archive, args.destination)
 
 
 if __name__ == '__main__':

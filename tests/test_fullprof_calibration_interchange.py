@@ -62,6 +62,25 @@ def _source(path, res, extra=''):
     return path
 
 
+_TOF_LAW = (
+    'NPROF 9\n'
+    'TOFRG 1000 5 20000\n'
+    'D2TOF 2950 1.5\n'
+    'TWOTH 91\n'
+    'SIGMA 5 3.5 26\n'
+    'GAMMA 0.13 0.37 2.1\n'
+    'ALFBE 0.31 0.23 0.16 0.1\n'
+    'END\n'
+)
+_TOF_ROWS = '0.5 60 1 0.3 0.2 0\n1.5 80 2 0.3 0.2 0\n'
+
+
+def _tof_project():
+    return _initial_project(
+        native.cif_text(native.TOF_LAW | native.sample_terms(True), {}), tof=True
+    )
+
+
 def _cli():
     extension = find_spec('edi._edi')
     assert extension is not None and extension.origin is not None
@@ -222,9 +241,9 @@ def test_pcr_checks_wavelength_values_before_file_overrides(tmp_path, field):
 @pytest.mark.parametrize(
     ('index', 'width', 'sample'),
     [
-        (0, 'broad_gauss_u', 'broad_gauss_strain'),
-        (3, 'broad_lorentz_x', 'broad_lorentz_strain'),
-        (4, 'broad_lorentz_y', 'broad_lorentz_size'),
+        (0, 'broad_gauss_u', 'strain_gauss'),
+        (3, 'broad_lorentz_x', 'strain_lorentz'),
+        (4, 'broad_lorentz_y', 'size_lorentz'),
     ],
 )
 @pytest.mark.parametrize('paired', [False, True])
@@ -261,13 +280,19 @@ def _linked_width_project(tmp_path, *, paired, mode, width, sample):
     bank = start / 'experiments/bank.edi'
     tag = f'_peak_correction.{width}' if paired else f'_instrument_profile.{width}'
     key = tag.lstrip('_')
-    text = re.sub(rf'(?m)^({re.escape(tag)}|_peak\.{sample}) .*\n', '', bank.read_text())
-    bank.write_text(text + f'\n{tag} 0.02()\n_peak.{sample} 0.01\n', encoding='utf-8')
+    text = re.sub(rf'(?m)^{re.escape(tag)} .*\n', '', bank.read_text())
+    values = dict.fromkeys(['size_gauss', 'size_lorentz', 'strain_gauss', 'strain_lorentz'], 0)
+    values[sample] = 0.01
+    items = {'structure_id': 'phase', 'size_model': 'isotropic', 'strain_model': 'isotropic'}
+    items |= values
+    row = 'loop_\n' + ''.join(f'_microstructure.{item}\n' for item in items)
+    row += ' '.join(map(str, items.values())) + '\n'
+    bank.write_text(f'{text}\n{tag} 0.02()\n{row}', encoding='utf-8')
     expression = '0.005 + 0.25*u' if mode == 'adds' else '0.03 - u'
-    aliases = f'u bank.{key}\nstrain bank.peak.{sample}\n'
+    aliases = f'u bank.{key}\nstrain bank.microstructure.phase.{sample}\n'
     relations = f'combine "strain = {expression}" true\n'
     if mode == 'survives_elsewhere':
-        aliases += 'size bank.peak.broad_gauss_size\n'
+        aliases += 'size bank.microstructure.phase.size_gauss\n'
         relations += 'keep "size = u" true\n'
     analysis = start / 'analysis/analysis.edi'
     analysis.write_text(
@@ -372,9 +397,13 @@ def test_native_cw_fullprof_export_preserves_active_width_law(
     if companions:
         assert f'IRESO={res}' in companions[0].read_text()
     assert reread.experiment.instrument_profile.broad_lorentz_z.value == pytest.approx(z)
-    assert reread.experiment.instrument_profile.broad_lorentz_x.value == pytest.approx(
+    # A pcr's own X is read as the phase's strain, an instrument file's as the instrument's
+    # (ADR-0129).
+    (phase,) = reread.experiment.microstructure if res == 0 else (None,)
+    read = phase.strain_lorentz if phase else reread.experiment.instrument_profile.broad_lorentz_x
+    assert read.value == pytest.approx(
         project.experiment.instrument_profile.broad_lorentz_x.value
-    )
+    ), 'The exported X comes back in the place its file belongs to'
     project.calculate()
     reread.calculate()
     original, restored = project.experiment.data, reread.experiment.data
@@ -391,7 +420,7 @@ def test_native_cw_fullprof_export_preserves_active_width_law(
         ('+.124e1', True),
         ('0x1.4p0', False),
         ('1.24Q0', False),
-        ('1.24-0', False),
+        ('1.24-0', True),  # Fortran reads an exponent without its letter
     ],
 )
 def test_fullprof_pcr_and_irf_use_the_same_decimal_notation(tmp_path, token, valid):
@@ -479,7 +508,7 @@ def test_tof_fullprof_carries_calibration_and_profile_codes(tmp_path, paired):
         bank.load_instrument_file(str(source))
     bank.instrument.calib_d_to_tof_linear.free = True
     bank.instrument_profile.broad_gauss_sigma_1.free = True
-    bank.peak.broad_gauss_size.free = False
+    bank.microstructure[0].size_gauss.free = False
     start, output = tmp_path / 'start', tmp_path / 'output'
     project.save_as(str(start))
 
@@ -947,8 +976,12 @@ def test_assigning_measured_data_replaces_a_calculation_range(tmp_path, irregula
     experiment.data = edi.PdCwlData(
         two_theta=axis, intensity_meas=counts, intensity_meas_su=errors
     )
-    with pytest.raises(ValueError, match='new experiment'):
-        experiment.data = _measured(axis, counts + 1)
+    # Other data can take the place of measured data (ADR-0126).
+    experiment.data = _measured(axis, counts + 1)
+    np.testing.assert_allclose(experiment.data.intensity_meas, counts + 1)
+    experiment.data = edi.PdCwlData(
+        two_theta=axis, intensity_meas=counts, intensity_meas_su=errors
+    )
     experiment.linked_structures[0].scale.free = True
     folder = tmp_path / 'sample'
     assert '_data_range.' not in _native_file(project, folder).read_text()
@@ -995,3 +1028,217 @@ def test_standalone_fullprof_refuses_the_thermal_offset_that_cif_keeps(tmp_path)
     receiver = _initial_project(native.cif_text(fields | {tag: 0}, {}), tof=True)
     receiver.experiment.load_instrument_file(str(cif))
     assert float(_native_calibration(receiver, tmp_path / 'reopened')[tag]) == fields[tag]
+
+
+# Each file below breaks one rule of FullProf's record format. The wording of the refusals is a pin
+# of today's output.
+@pytest.mark.parametrize(
+    ('old', 'new', 'message'),
+    [
+        pytest.param(
+            'SIGMA 5 3.5 26\n',
+            'SIGMA 5 3.5 26 0.5\n',
+            'a non-zero Sigma-Q is not read',
+            id='sigma-q',
+        ),
+        pytest.param(
+            'ALFBE 0.31 0.23 0.16 0.1\n',
+            'ALFBE 0.31 0.23 0.16 0.1 0.2 0\n',
+            'alph-Q, beta-Q are not read',
+            id='alpha-q',
+        ),
+        pytest.param(
+            'NPROF 9\n', 'NPROF 10\n', 'NPROF 10 is not read with Res=5', id='other-profile'
+        ),
+        pytest.param(
+            'TOFRG 1000 5 20000\n',
+            'TOFRG 20000 5 1000\n',
+            'TOFRG is not a minimum',
+            id='falling-range',
+        ),
+        pytest.param('TWOTH 91\n', '', 'it needs D2TOF and TWOTH', id='no-angle'),
+        pytest.param(
+            'GAMMA 0.13 0.37 2.1\n', '', 'it needs SIGMA, GAMMA and ALFBE', id='no-gamma'
+        ),
+        pytest.param(
+            'END\n',
+            'LIST_SIG_GAM_ALF_BET_SHIFT\nEND\n',
+            'the look-up table holds no rows',
+            id='empty-table',
+        ),
+        pytest.param(
+            'END\n',
+            'LIST_SIG_GAM_ALF_BET_SHIFT 3\n' + _TOF_ROWS + 'END\n',
+            'holds 2 rows, not its stated 3',
+            id='short-table',
+        ),
+        pytest.param(
+            'TOFRG 1000 5 20000\n',
+            'LIST_SIG_GAM_ALF_BET_SHIFT\n' + _TOF_ROWS,
+            'no column heading or N_POINTS declares it',
+            id='table-without-axis',
+        ),
+        pytest.param(
+            'END\n',
+            '! TOF Sigma^2 Gamma Alpha Beta Shift\nLIST_SIG_GAM_ALF_BET_SHIFT\n'
+            + _TOF_ROWS
+            + 'END\n',
+            'knots are times of flight',
+            id='table-by-time',
+        ),
+    ],
+)
+def test_tof_irf_refuses_what_its_records_do_not_state(tmp_path, old, new, message):
+    assert old in _TOF_LAW
+    source = tmp_path / 'bank.irf'
+    source.write_text('! IRESO=5\n' + _TOF_LAW.replace(old, new), encoding='utf-8')
+    with pytest.raises(native.ERRORS, match=message):
+        _tof_project().experiment.load_instrument_file(str(source))
+
+
+_WIDTHS = '0.012 0.001 0.028 0.02 0.014 0.031\n'
+
+
+# As above: the rule is FullProf's, the wording a pin of today's output.
+@pytest.mark.parametrize(
+    ('res', 'text', 'message'),
+    [
+        pytest.param(1, 'PROF 5 0 0 0\n' + _WIDTHS, 'PROF 5: only PROF 7', id='other-profile'),
+        pytest.param(1, 'CTHM 1.5\n' + _WIDTHS, 'unsupported directive CTHM', id='cthm-above-1'),
+        pytest.param(
+            1,
+            'N_POINTS 2\n' + _WIDTHS,
+            'N_POINTS starts a table, which only Res=4 reads',
+            id='table-of-a-law',
+        ),
+        pytest.param(
+            4,
+            '61\n10 0.25 0.05\n',
+            'a Res=4 table holds at most 60 points',
+            id='too-many-points',
+        ),
+        pytest.param(
+            4,
+            '2\n170 0.47 0.13\n10 0.25 0.05\n',
+            'the Res=4 table is not in',
+            id='falling-angles',
+        ),
+        pytest.param(
+            4,
+            '2\n10 0.25 0.05 0\n170 0.47 0.13 0\n',
+            'a Res=4 row is',
+            id='fourth-column',
+        ),
+        pytest.param(
+            4,
+            '2\n10 0.25 0.05\n',
+            'the Res=4 table holds 1 rows, not its stated 2',
+            id='short-table',
+        ),
+        pytest.param(1, 'PROF 7 0 0 0\n', 'no U V W X Y Z row', id='no-widths'),
+        pytest.param(
+            1,
+            _WIDTHS + '0.02 0.001 0.028 0.02 0.014 0.031\n',
+            'a second wavelength with its own width law',
+            id='second-widths',
+        ),
+        pytest.param(
+            1,
+            'JOBT NEUT\nWAVE 1.04 1.12 0.35\n' + _WIDTHS,
+            'a neutron file has one wavelength',
+            id='neutron-doublet',
+        ),
+        pytest.param(
+            1,
+            'IRFTYPE TCH_pV_IRF2\n' + _WIDTHS,
+            'and the file is read as Res=1',
+            id='law-of-another-res',
+        ),
+    ],
+)
+def test_cw_irf_refuses_what_its_records_do_not_state(tmp_path, res, text, message):
+    source = tmp_path / 'bank.irf'
+    source.write_text(f'! IRESO={res}\n' + text, encoding='utf-8')
+    with pytest.raises(native.ERRORS, match=message):
+        _cw_project().experiment.load_instrument_file(str(source))
+
+
+def test_tof_irf_law_records_reach_their_items(tmp_path):
+    # FullProf's column order: Dtt1 Dtt2; Sigma-2 -1 -0; Gamma-2 -1 -0; alph0 beta0 alph1 beta1.
+    source = tmp_path / 'bank.irf'
+    source.write_text('! IRESO=5\n' + _TOF_LAW, encoding='utf-8')
+    bank = _tof_project().experiment
+    bank.load_instrument_file(str(source))
+    assert bank.instrument.setup_twotheta_bank.value == pytest.approx(91)
+    assert bank.instrument.calib_d_to_tof_linear.value == pytest.approx(2950)
+    assert bank.instrument.calib_d_to_tof_quadratic.value == pytest.approx(1.5)
+    profile = bank.instrument_profile
+    assert profile.broad_gauss_sigma_2.value == pytest.approx(5)
+    assert profile.broad_gauss_sigma_1.value == pytest.approx(3.5)
+    assert profile.broad_gauss_sigma_0.value == pytest.approx(26)
+    assert profile.broad_lorentz_gamma_1.value == pytest.approx(0.37)
+    assert profile.rise_alpha_0.value == pytest.approx(0.31)
+    assert profile.decay_beta_0.value == pytest.approx(0.23)
+    assert profile.rise_alpha_1.value == pytest.approx(0.16)
+    assert profile.decay_beta_1.value == pytest.approx(0.1)
+
+
+def test_cw_irf_keyed_row_of_res_2_is_scaled_to_degrees(tmp_path):
+    # A keyed row is in powers of 2θ/100: X is divided by 100², Y by 100, the rest stays.
+    source = tmp_path / 'bank.irf'
+    records = 'IRFTYPE TCH_pV_IRF2\nUVWXYZ 0.012 0.001 0.028 200 1.4 0.031\n'
+    source.write_text('! IRESO=2\n' + records, encoding='utf-8')
+    bank = _cw_project().experiment
+    bank.load_instrument_file(str(source))
+    profile = bank.instrument_profile
+    assert profile.broad_gauss_u.value == pytest.approx(0.012)
+    assert profile.broad_gauss_w.value == pytest.approx(0.028)
+    assert profile.broad_lorentz_x.value == pytest.approx(0.02)
+    assert profile.broad_lorentz_y.value == pytest.approx(0.014)
+    assert profile.broad_lorentz_z.value == pytest.approx(0.031)
+
+
+# FullProf's Cthm stands for a monochromator on characteristic radiation, K = 0.5, so K = 0.53 has
+# no place. With K = 0.5 it is cos^2 of the monochromator angle: 0 at 90 degrees, which FullProf
+# reads as no polarization. The message texts are pins of today's output.
+@pytest.mark.parametrize(
+    ('coefficient', 'monochromator', 'message'),
+    [
+        (0.53, 0, 'only characteristic X-ray polarization is representable'),
+        (0.5, 90, 'ambiguous zero Cthm polarization'),
+    ],
+)
+def test_fullprof_export_refuses_a_polarization_it_cannot_write(
+    tmp_path, coefficient, monochromator, message
+):
+    fields = native.CW_LAW | {
+        '_scattering_source.xray_form_factor': 'it1992',
+        '_scattering_source.xray_dispersion': 'sasaki1989',
+        '_instrument.setup_polarization_coefficient': coefficient,
+        '_instrument.setup_monochromator_twotheta': monochromator,
+        native.RATIO: 0,
+        native.SECOND: 0,
+    }
+    project = _initial_project(native.cif_text(fields, {}), tof=False)
+    start, output = tmp_path / 'start', tmp_path / 'output'
+    project.save_as(str(start))
+    result = _export(start, output)
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert not output.exists()
+
+
+# A .pcr names its resolution file as one unquoted word, so a name with a blank becomes a numbered
+# one. Both names are pins of today's output.
+@pytest.mark.parametrize(
+    ('name', 'written'), [('bank.irf', 'bank.irf'), ('my bank.irf', 'pattern_1.irf')]
+)
+def test_paired_irf_keeps_a_portable_name_or_takes_a_numbered_one(tmp_path, name, written):
+    project = _cw_project()
+    source = _source(tmp_path / name, 1, 'WAVE 1.04 1.12 0\n')
+    project.experiment.load_instrument_file(str(source))
+    start, output = tmp_path / 'start', tmp_path / 'output'
+    project.save_as(str(start))
+    result = _export(start, output)
+    assert result.returncode == 0, result.stderr
+    assert [path.name for path in output.glob('*.irf')] == [written]

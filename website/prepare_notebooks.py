@@ -278,8 +278,10 @@ def notebook_from_source(source: Path, *, wheel: dict | None = None) -> dict:
             after.append({'cell_type': 'markdown', 'metadata': {}, 'source': rest})
         notebook['cells'][title + 1 : title + 1] = after
     # Colab opens this notebook and the ZIP carries the same cells, so both end with the report,
-    # unless the tutorial shows its charts and tables step by step with project.display.
-    if not any('project.display' in ''.join(cell['source']) for cell in notebook['cells']):
+    # unless the tutorial shows its charts and tables step by step with project.display, or is a
+    # verification page, which shows its own comparison.
+    shown = ('project.display', 'show_pattern_comparison')
+    if not any(call in ''.join(cell['source']) for cell in notebook['cells'] for call in shown):
         notebook['cells'].extend(dict(cell) for cell in REPORT_CELLS)
     # The project comes from the collection, not from a repository path, in every notebook.
     load = f"project = edi.Project.load('../cli/{source.stem}/project')"

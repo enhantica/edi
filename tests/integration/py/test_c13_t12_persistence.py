@@ -121,13 +121,10 @@ def test_persisted_name_refuses_before_publication(tmp_path, name, kind):
     model = project(tmp_path / 'input')
     getattr(model, kind).name = name
     destination = tmp_path / 'published'
-    destination.mkdir()
-    (destination / 'sentinel').write_bytes(b'unchanged destination\x00')
     before = snapshot(tmp_path)
-    named(lambda: model.save_as(destination), name)
-    assert snapshot(tmp_path) == before, (
-        ' domain refusal leaves destination and staging listing unchanged'
-    )
+    named(lambda: model.save_as(destination), f"{kind} datablock name '{name}'")
+    assert not destination.exists(), 'An invalid identity cannot publish a project folder'
+    assert snapshot(tmp_path) == before, 'Domain refusal preserves the source and leaves no output'
 
 
 @pytest.mark.parametrize('name', ['wish_1_10', '1000236', 'pd-neut', '_x', ''])

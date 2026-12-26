@@ -173,7 +173,7 @@ TestCase {
         set([false, false, false, false]);
         const powder = Probe.rows(Session.project.experiments).findIndex(row => row.name === "powder");
         verify(powder >= 0, "The context-change witness contains its authored powder experiment");
-        Session.project.removeExperiment(powder);
+        Ui.agreeToRemoval(test, Session.project, powder);
         const expected = Show.inventory(true, false);
         exact(expected, [false, false, false, false], ["phase.cell.length_a"]);
         counts(expected, ["phase.cell.length_a"]);

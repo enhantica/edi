@@ -34,10 +34,19 @@ class ParameterRegistry : public QObject {
     ParameterRegistry(ProjectEditor& editor, QObject* parent);
 
     void rebuild(edi::Project& project);
+    /// Whether a calculation or a fit replaced background rows since rebuild: the items of those rows name rows that are gone.
+    bool backgroundReplaced(const edi::Project& project) const;
     void publish(edi::Project& project);
     /// The fields' values alone, during a slider drag: the spelling, fittability and warnings follow on release.
     void publishValues();
     const QList<ParameterItem*>& items() const { return items_; }
+    // A finished fit's values that are not physical, by path, each with the value and the reason (edi ADR-0152): the
+    // cell is red while it holds that value.
+    struct FitWarning {
+        double value = 0.0;
+        QString message;
+    };
+    void setFitWarnings(const edi::Project& project, std::map<QString, FitWarning> warnings);
     ParameterItem* find(const edi::Parameter* parameter) const;
     // Whether these already-published fileValue/fileSu pairs describe this exact
     // live owner. Inspection never recalculates its save-spelling decision.
@@ -73,10 +82,13 @@ class ParameterRegistry : public QObject {
     void setSpelling(const edi::Project& project, const edi::SaveSpelling& spelling);
     bool spelling_deferred_ = false;
     void refreshDefiniteness(const edi::Project& project);
+    std::map<QString, FitWarning> fit_warnings_;
     ProjectEditor& editor_;
     QList<ParameterItem*> items_;
+    std::vector<std::weak_ptr<const void>> background_rows_;
     std::map<std::pair<const edi::Parameter*, std::string>, ParameterItem*> by_key_;
     std::unordered_map<const edi::Parameter*, ParameterItem*> by_parameter_;
+
 };
 
 }  // namespace edi_app

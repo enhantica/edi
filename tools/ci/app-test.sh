@@ -20,6 +20,10 @@ if ! compgen -G "tests/unit/app/tst_*.qml" > /dev/null; then
 fi
 mkdir -p "$ROOT/build/app"
 log="$ROOT/build/app/app-test.log"
+# CI runs the tier one file at a time, in parts, and keeps each function's outcome (tools/ci/qt_tier.py).
+if [ "$#" -eq 0 ] && [ -n "${EDI_OUTCOMES:-}" ]; then
+    exec python3 tools/ci/qt_tier.py "$runner" --part "${EDI_APP_TEST_PART:-1/1}"
+fi
 set +e
 "$runner" "$@" 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}

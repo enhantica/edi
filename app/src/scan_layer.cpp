@@ -18,6 +18,7 @@
 #include <limits>
 #include <numeric>
 
+#include "edi/data_load.hpp"
 #include "edi/palette.hpp"
 #include "edi/presentation.hpp"
 #include "edi/scan_views.hpp"
@@ -33,21 +34,9 @@ edi::YScale scale_of(const QString& scale) {
                                             : edi::YScale::Linear;
 }
 
-// Whether an excluded region reaches into the span between two x values.
-bool excluded_between(const ScanViewModel::Pattern& pattern, double a, double b) {
-    const double low = std::min(a, b), high = std::max(a, b);
-    return std::any_of(pattern.excluded_shown.begin(), pattern.excluded_shown.end(),
-                       [low, high](const std::pair<double, double>& range) {
-                           return range.first <= high && range.second >= low;
-                       });
-}
+// Whether no fit takes a pattern's point.
+bool left_out(const ScanViewModel::Pattern& pattern, std::size_t i) { return i < pattern.out.size() && pattern.out[i] != 0; }
 
-// A pattern's points as the views draw them. With only the included range (the owner, 2026-10-22), a point inside an
-// excluded region is taken out and a break goes between two neighbouring points with one between them, so no line or
-// pixel joins across it; otherwise, every point.
-struct DrawnPattern {
-    std::vector<double> x, intensity;
-};
 // A point's value as the views draw it: less the pattern's background there when subtracting and it has one.
 double drawn_value(const ScanViewModel::Pattern& pattern, std::size_t i, bool subtract) {
     if (subtract && i < pattern.background.size() && std::isfinite(pattern.background[i])) {
@@ -56,30 +45,22 @@ double drawn_value(const ScanViewModel::Pattern& pattern, std::size_t i, bool su
     return pattern.intensity[i];
 }
 
-DrawnPattern drawn_pattern(const ScanViewModel::Pattern& pattern, bool included_only, bool subtract) {
-    constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
-    const std::size_t points = std::min(pattern.shown.size(), pattern.intensity.size());
-    DrawnPattern out;
-    out.x.reserve(points);
-    out.intensity.reserve(points);
-    const bool gaps = included_only && !pattern.excluded_shown.empty();
-    for (std::size_t i = 0; i < points; ++i) {
-        const double x = pattern.shown[i];
-        if (gaps && i > 0 && excluded_between(pattern, pattern.shown[i - 1], x)) {
-            out.x.push_back(kNaN);
-            out.intensity.push_back(kNaN);
-        }
-        out.x.push_back(x);
-        out.intensity.push_back(gaps && ScanViewModel::excludedAt(pattern, x) ? kNaN
-                                                                              : drawn_value(pattern, i, subtract));
-    }
-    return out;
+// A pattern's line as the views draw, measure and read it. With only the included range (the owner, 2026-10-22), an
+// excluded point is taken out and a break goes where an excluded region parts two of the others, so no line or pixel joins
+// across it and no fitted point is lost to it; otherwise, every point, each at its own place in the pattern.
+edi::ScanLine drawn_line(const ScanViewModel::Pattern& pattern, bool included_only, bool subtract) {
+    std::vector<double> values(pattern.intensity.size());
+    for (std::size_t i = 0; i < values.size(); ++i) values[i] = drawn_value(pattern, i, subtract);
+    return edi::scan_line(pattern.shown, values, pattern.out, pattern.breaks, included_only);
 }
 
-// With only the included range, whether a pixel column (or a reduced trace's point) centred at x, `width` wide, reaches
-// into an excluded region: it is left empty, so a column joining two sides of a gap never shows across it.
-bool column_excluded(const ScanViewModel::Pattern& pattern, bool included_only, double x, double width) {
-    return included_only && excluded_between(pattern, x - width / 2.0, x + width / 2.0);
+// The line a hover reads with only the included range: parted at every point no fit takes. The drawn one runs on past a
+// few unmeasured points (edi::line_gaps), where there is no intensity to tell.
+edi::ScanLine read_line(const ScanViewModel::Pattern& pattern, bool subtract) {
+    std::vector<double> values(pattern.intensity.size());
+    for (std::size_t i = 0; i < values.size(); ++i) values[i] = drawn_value(pattern, i, subtract);
+    return edi::scan_line(pattern.shown, values, pattern.out,
+                          edi::line_breaks(pattern.x, pattern.out, pattern.excluded), true);
 }
 
 }  // namespace
@@ -334,6 +315,8 @@ void ScanLayer::setModel(ScanViewModel* model) {
     place();
     recolour();
     emit modelChanged();
+    ++reduction_changes_;
+    emit drawnRevisionChanged();
     redraw();
 }
 
@@ -511,6 +494,13 @@ void ScanLayer::setSpacing(double spacing) {
     place();
 }
 
+void ScanLayer::setEdgeMargin(double pixels) {
+    if (edge_margin_ == pixels) return;
+    edge_margin_ = pixels;
+    emit edgeMarginChanged();
+    place();
+}
+
 void ScanLayer::setScale(const QString& scale) {
     if (scale != scale_) {
         scale_ = scale;
@@ -524,6 +514,8 @@ void ScanLayer::geometryChange(const QRectF& next, const QRectF& previous) {
     QQuickPaintedItem::geometryChange(next, previous);
     lines_->setSize(next.size());
     top_->setSize(next.size());  // a child of the lines, over them at the same place
+    // The margin is pixels on the plot's height, so a new height places the stack again.
+    if (next.height() != previous.height()) place();
     redraw();
 }
 
@@ -614,12 +606,14 @@ void ScanLayer::measure() {
             if (range.generation != pattern.generation) {
                 range = Range{};
                 range.generation = pattern.generation;
-                for (std::size_t i = 0; i < pattern.intensity.size(); ++i) {
-                const double shown = edi::to_display(drawn_value(pattern, i, subtract_background_), scale);
-                const double x = i < pattern.shown.size() ? pattern.shown[i] : std::nan("");
-                if (!std::isfinite(shown) || (included_only_ && ScanViewModel::excludedAt(pattern, x))) {
-                    continue;
-                }
+                const edi::ScanLine drawn = drawn_line(pattern, included_only_, subtract_background_);
+                for (std::size_t i = 0; i < drawn.x.size(); ++i) {
+                    const double shown = edi::to_display(drawn.intensity[i], scale);
+                    const double x = drawn.x[i];
+                    // A point with no place on the axis shown is not drawn, so it sets no colour and no height.
+                    if (!std::isfinite(shown) || !std::isfinite(x)) {
+                        continue;
+                    }
                     range.low = std::min(range.low, shown);
                     range.high = std::max(range.high, shown);
                     if (visible_only && x >= from && x <= to) {
@@ -650,12 +644,16 @@ void ScanLayer::measure() {
 }
 
 // The stacked baselines (edi ADR-0041 §4): the datasets in the order of their rows, each the spacing's height tall and
-// the i-th at i steps (edi::stacked_placement on the plot's height, 1), so the stack fills the plot exactly.
+// the i-th at i steps (edi::stacked_placement on the plot's height, 1), so the stack fills the plot but for the margin
+// kept clear at its bottom and top (edgeMargin).
 void ScanLayer::place() {
     const std::vector<double> rows = model_ ? model_->rows() : std::vector<double>{};
-    if (placed_spacing_ == spacing_ && placed_rows_ == rows) return;
+    // The margin on the plot's height of 1: the pixels asked for, at most a tenth of the plot each side.
+    const double margin = height() > 0.0 ? std::min(0.1, std::max(0.0, edge_margin_) / height()) : 0.0;
+    if (placed_spacing_ == spacing_ && placed_margin_ == margin && placed_rows_ == rows) return;
     placed_rows_ = rows;
     placed_spacing_ = spacing_;
+    placed_margin_ = margin;
     std::vector<std::size_t> order;
     for (std::size_t set = 0; set < rows.size(); ++set) {
         if (std::isfinite(rows[set])) {
@@ -664,13 +662,13 @@ void ScanLayer::place() {
     }
     std::stable_sort(order.begin(), order.end(), [&rows](std::size_t a, std::size_t b) { return rows[a] < rows[b]; });
     const double count = static_cast<double>(order.size());
-    const edi::StackedPlacement placement = edi::stacked_placement(order.size(), 1.0, spacing_);
+    const edi::StackedPlacement placement = edi::stacked_placement(order.size(), 1.0, spacing_, margin);
     pattern_height_ = placement.height;
     baselines_.assign(rows.size(), std::numeric_limits<double>::quiet_NaN());
     for (std::size_t i = 0; i < order.size(); ++i) {
-        baselines_[order[i]] = static_cast<double>(i) * placement.step;
+        baselines_[order[i]] = placement.bottom + static_cast<double>(i) * placement.step;
     }
-    const double top = std::max(0.0, count - 1.0) * placement.step + pattern_height_;
+    const double top = placement.bottom + std::max(0.0, count - 1.0) * placement.step + pattern_height_;
     if (top != stack_top_) {
         stack_top_ = top;
         emit stackTopChanged();
@@ -716,33 +714,39 @@ int ScanLayer::datasetNear(double x, double y) const {
     int nearest = -1;
     double best = std::numeric_limits<double>::infinity();
     for (const auto set : drawn_datasets_) {
-        const Reduction& reduction = reductions_[set];
+        const Reduction* const made = drawnReduction(set);
+        if (made == nullptr) continue;
+        const Reduction& reduction = *made;
         double low = std::numeric_limits<double>::infinity(), high = -low;
         const auto take = [&low, &high](double v) {
             low = std::min(low, v);
             high = std::max(high, v);
         };
-        for (std::size_t k = 0; k < reduction.x.size(); ++k) {
-            const double xa = static_cast<double>(reduction.x[k]), va = static_cast<double>(reduction.v[k]);
-            if (!std::isfinite(xa) || !std::isfinite(va)) {
-                continue;
-            }
-            if (xa >= from && xa <= to) {
-                take(va);
-            }
-            if (k + 1 == reduction.x.size()) {
-                continue;
-            }
-            const double xb = static_cast<double>(reduction.x[k + 1]), vb = static_cast<double>(reduction.v[k + 1]);
-            if (!std::isfinite(xb) || !std::isfinite(vb) || xb == xa) {
-                continue;
-            }
-            for (const double at : {from, to}) {
-                if (at > std::min(xa, xb) && at < std::max(xa, xb)) {
-                    take(va + (vb - va) * (at - xa) / (xb - xa));
+        const auto cover = [&](const std::vector<float>& xs, const std::vector<float>& vs) {
+            for (std::size_t k = 0; k < xs.size(); ++k) {
+                const double xa = static_cast<double>(xs[k]), va = static_cast<double>(vs[k]);
+                if (!std::isfinite(xa) || !std::isfinite(va)) {
+                    continue;
+                }
+                if (xa >= from && xa <= to) {
+                    take(va);
+                }
+                if (k + 1 == xs.size()) {
+                    continue;
+                }
+                const double xb = static_cast<double>(xs[k + 1]), vb = static_cast<double>(vs[k + 1]);
+                if (!std::isfinite(xb) || !std::isfinite(vb) || xb == xa) {
+                    continue;
+                }
+                for (const double at : {from, to}) {
+                    if (at > std::min(xa, xb) && at < std::max(xa, xb)) {
+                        take(va + (vb - va) * (at - xa) / (xb - xa));
+                    }
                 }
             }
-        }
+        };
+        cover(reduction.x, reduction.v);
+        cover(reduction.excluded_x, reduction.excluded_v);  // the dimmed stretches are drawn too
         if (!std::isfinite(low)) {
             continue;
         }
@@ -770,6 +774,13 @@ ScanLayer::ReductionKey ScanLayer::reductionKey() const {
     const double ratio = mode_ == QLatin1String("map") || window() == nullptr ? 1.0 : window()->effectiveDevicePixelRatio();
     return {x_min_, x_max_, std::max(1, static_cast<int>(std::ceil(width() * ratio))), included_only_,
             subtract_background_, static_cast<int>(scale_of(scale_))};
+}
+
+const ScanLayer::Reduction* ScanLayer::drawnReduction(std::size_t dataset) const {
+    if (!model_ || dataset >= reductions_.size() || dataset >= model_->patterns().size()) return nullptr;
+    if (reduced_mode_ != mode_ || !(reduced_for_ == reductionKey())) return nullptr;
+    const Reduction& made = reductions_[dataset];
+    return made.generation != 0 && made.generation == model_->patterns()[dataset].generation ? &made : nullptr;
 }
 
 // Each dataset's reduction for the range shown at the plot's pixel columns (device pixels for the Stacked lines), made
@@ -822,8 +833,10 @@ void ScanLayer::reduce() {
         }
     }
     model_->request(this, std::move(shown));
+    const int changes_before = reduction_changes_;
     if (!(key == reduced_for_) || reduced_mode_ != mode_) {
         reductions_.clear();
+        ++reduction_changes_;
         lines_fed_generations_.clear();
         reduced_for_ = key;
         reduced_mode_ = mode_;
@@ -831,7 +844,7 @@ void ScanLayer::reduce() {
     reductions_.resize(patterns.size());
     const edi::YScale scale = scale_of(scale_);
     const auto columns = static_cast<std::size_t>(key.columns);
-    const double column_width = (x_max_ - x_min_) / static_cast<double>(columns);
+    const double half_pixel = width() / static_cast<double>(columns) / 2.0;
     constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
     int built = 0;
     bool pending = false;  // a dataset this view draws whose rows have not arrived yet
@@ -856,15 +869,12 @@ void ScanLayer::reduce() {
             continue;
         }
         ++built;
-        const DrawnPattern drawn = drawn_pattern(pattern, included_only_, subtract_background_);
+        const edi::ScanLine drawn = drawn_line(pattern, included_only_, subtract_background_);
         if (mode_ == QLatin1String("map")) {
             const std::vector<float> values = edi::scan_pixel_values(drawn.x, drawn.intensity, x_min_, x_max_, columns);
             reduction.v.resize(values.size());
             for (std::size_t c = 0; c < values.size(); ++c) {
-                const double centre = x_min_ + (static_cast<double>(c) + 0.5) * column_width;
-                reduction.v[c] = column_excluded(pattern, included_only_, centre, column_width)
-                                     ? std::numeric_limits<float>::quiet_NaN()
-                                     : static_cast<float>(edi::to_display(static_cast<double>(values[c]), scale));
+                reduction.v[c] = static_cast<float>(edi::to_display(static_cast<double>(values[c]), scale));
             }
             continue;
         }
@@ -891,10 +901,9 @@ void ScanLayer::reduce() {
                 last_x = kNaN;
                 continue;
             }
-            const bool excluded = column_excluded(pattern, true, trace.x[k], column_width);
-            if (excluded && included_only_) {
-                add(reduction.x, reduction.v, kNaN, kNaN);
-            } else if (excluded) {
+            // With only the included range no excluded point is left to draw.
+            const bool excluded = !included_only_ && left_out(pattern, trace.point[k]);
+            if (excluded) {
                 if (!was_excluded && std::isfinite(last_x)) {
                     add(reduction.excluded_x, reduction.excluded_v, last_x, last_v);
                 }
@@ -905,9 +914,18 @@ void ScanLayer::reduce() {
                     add(reduction.excluded_x, reduction.excluded_v, x, v);
                     add(reduction.excluded_x, reduction.excluded_v, kNaN, kNaN);
                 }
-                add(reduction.x, reduction.v, x, v);
+                // A point alone between two breaks is a line of one pixel: a line of one point draws nothing.
+                const auto part = [&](std::size_t n) {
+                    return !std::isfinite(trace.x[n]) || (!included_only_ && left_out(pattern, trace.point[n]));
+                };
+                if ((k == 0 || part(k - 1)) && (k + 1 == trace.x.size() || part(k + 1))) {
+                    add(reduction.x, reduction.v, x - half_pixel, v);
+                    add(reduction.x, reduction.v, x + half_pixel, v);
+                } else {
+                    add(reduction.x, reduction.v, x, v);
+                }
             }
-            was_excluded = excluded && !included_only_;
+            was_excluded = excluded;
             last_x = x;
             last_v = v;
         }
@@ -917,6 +935,7 @@ void ScanLayer::reduce() {
         reduction_changes_ += built;
         emit traceBuildCountChanged();
     }
+    if (reduction_changes_ != changes_before) emit drawnRevisionChanged();
     // One completed drawing per view refresh, however many passes its rows took to arrive.
     partial_build_ = partial_build_ || built > 0;
     if (partial_build_ && !pending) {
@@ -1037,17 +1056,45 @@ double ScanLayer::valueAt(int dataset, double x) const {
     // The readout is what this view draws (ADR-0102 rule 6): a dataset it does not draw has no value here, whatever is
     // loaded (a click still selects it by its place).
     if (!drawsDataset(dataset)) return kNaN;
+    if (!(x_max_ > x_min_) || width() <= 0.0 || x < x_min_ || x > x_max_) return kNaN;
     const ScanViewModel::Pattern& pattern = model_->patterns()[static_cast<std::size_t>(dataset)];
-    const std::size_t points = std::min(pattern.shown.size(), pattern.intensity.size());
-    for (std::size_t i = 0; i + 1 < points; ++i) {
-        const double xa = pattern.shown[i], xb = pattern.shown[i + 1];
-        if (!std::isfinite(xa) || !std::isfinite(xb) || x < std::min(xa, xb) || x > std::max(xa, xb)) {
-            continue;
-        }
-        const double va = drawn_value(pattern, i, subtract_background_), vb = drawn_value(pattern, i + 1, subtract_background_);
-        return xb == xa ? va : va + (vb - va) * (x - xa) / (xb - xa);
+    if (mode_ == QLatin1String("map")) {
+        // The pixel column's value, by the function that colours it.
+        const edi::ScanLine drawn = included_only_ ? read_line(pattern, subtract_background_)
+                                                   : drawn_line(pattern, false, subtract_background_);
+        const auto columns = static_cast<std::size_t>(reductionKey().columns);
+        const auto column = static_cast<std::size_t>((x - x_min_) / (x_max_ - x_min_) * static_cast<double>(columns));
+        return static_cast<double>(edi::scan_pixel_values(drawn.x, drawn.intensity, x_min_, x_max_, columns)[std::min(columns - 1, column)]);
     }
-    return kNaN;
+    // The Stacked line's own segments as reduce() made them for the painter, on the y scale shown.
+    const Reduction* const made = drawnReduction(static_cast<std::size_t>(dataset));
+    if (made == nullptr) return kNaN;
+    const Reduction& reduction = *made;
+    const auto pixel_of = [&](double value) {
+        return static_cast<double>(static_cast<float>((value - x_min_) / (x_max_ - x_min_) * width()));
+    };
+    const double at = pixel_of(x);
+    if (included_only_) {
+        // In a gap there is no value, but a point alone between two is drawn a pixel wide and answers over it.
+        edi::ScanLine read = read_line(pattern, subtract_background_);
+        std::transform(read.x.begin(), read.x.end(), read.x.begin(), pixel_of);
+        if (!std::isfinite(edi::scan_line_value(read, at))) {
+            double nearest = 0.5 * width() / static_cast<double>(reductionKey().columns), value = kNaN;
+            for (std::size_t i = 0; i < read.x.size(); ++i) {
+                const bool alone = (i == 0 || !std::isfinite(read.x[i - 1])) &&
+                                   (i + 1 == read.x.size() || !std::isfinite(read.x[i + 1]));
+                if (!alone || !(std::abs(read.x[i] - at) <= nearest)) continue;
+                nearest = std::abs(read.x[i] - at);
+                value = read.intensity[i];
+            }
+            return value;
+        }
+    }
+    const auto on = [&](const std::vector<float>& xs, const std::vector<float>& vs) {
+        return edi::scan_line_value({{xs.begin(), xs.end()}, {vs.begin(), vs.end()}}, at);
+    };
+    const double shown = on(reduction.x, reduction.v);
+    return edi::from_display(std::isfinite(shown) ? shown : on(reduction.excluded_x, reduction.excluded_v), scale_of(scale_));
 }
 
 double ScanLayer::curveAt(int dataset, double x) const {
@@ -1079,7 +1126,7 @@ double ScanLayer::peakOf(int dataset) const {
     // The line's highest point in the range shown: a point inside, or where the line joining two neighbouring points
     // crosses an edge of the range (the only part shown when no point is inside), as the line is drawn.
     // With only the included range, as drawn: nothing inside or across an excluded region.
-    const DrawnPattern drawn = drawn_pattern(pattern, included_only_, subtract_background_);
+    const edi::ScanLine drawn = drawn_line(pattern, included_only_, subtract_background_);
     const std::size_t points = drawn.x.size();
     const auto value_at = [&](std::size_t i) {
         return std::isfinite(drawn.x[i]) ? edi::to_display(drawn.intensity[i], scale) : kNaN;

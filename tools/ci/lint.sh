@@ -5,7 +5,7 @@
 set -u
 style=(check format-check entity-path-check)
 policy=(weakref-policy tutorial-exclusions tutorial-code notebook-outputs wheel-packages report-pattern-panes
-        generated-regions motif-sync-test category-census-check parameter-links-check docs-links-check docs-links-test issue-forms no-isodistort-check skill-ui-ids linked-data-owner-check
+        generated-regions motif-sync-test category-census-check parameter-links-check docs-links-check docs-links-test corpus-copy-test issue-forms no-isodistort-check skill-ui-ids linked-data-owner-check
         table-widths-check category-tiers-check structure-controls-check)
 case "${1:-all}" in
     style) tasks=("${style[@]}") ;;
@@ -26,6 +26,26 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(row-buttons)
     fi
+    # Double numbers, sizes and status lines of the ADRs. It only reports; with --gate it fails on a new one.
+    if ! python3 tools/checks/adrs.py --self-test || ! python3 tools/checks/adrs.py; then
+        status=1
+        failed+=(adrs)
+    fi
+    # Measured data and instrument files load through one menu, its file types from the core.
+    if ! python3 tools/checks/load_menus.py; then
+        status=1
+        failed+=(load-menus)
+    fi
+    # One drawing of the radio button, the base's.
+    if ! python3 tools/checks/radio_buttons.py --self-test || ! python3 tools/checks/radio_buttons.py; then
+        status=1
+        failed+=(radio-buttons)
+    fi
+    # Whose outcome and numbers a saved fit holds is answered in one place (ADR-0154).
+    if ! python3 tools/checks/fit_readers.py --self-test || ! python3 tools/checks/fit_readers.py; then
+        status=1
+        failed+=(fit-readers)
+    fi
     # Text takes its colour from the text roles of EaStyle.Colors (ADR-0140).
     if ! python3 tools/checks/text_colours.py --self-test || ! python3 tools/checks/text_colours.py; then
         status=1
@@ -43,7 +63,13 @@ if [ "${1:-all}" != style ]; then
         failed+=(ci-shape)
     fi
     if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
-        -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py -q; then
+        -o addopts= tests/fixtures/ci/check_cadence.py tests/fixtures/ci/check_workflow_conditions.py \
+        tests/fixtures/ci/check_required_steps.py tests/fixtures/ci/check_outcomes.py tests/fixtures/ci/check_system_split.py \
+        tests/fixtures/ci/check_caches.py tests/fixtures/ci/check_crysta_known_reds.py \
+        tests/fixtures/ci/check_job_rules.py tests/fixtures/ci/check_portable_compile.py \
+        tests/fixtures/ci/check_crysta_pin_existing.py tests/fixtures/ci/check_crysta_parts.py \
+        tests/fixtures/ci/check_cpp_portability.py tests/fixtures/ci/check_signing_retry.py \
+        tests/fixtures/ci/check_lesson_cli.py -q; then
         status=1
         failed+=(ci-cadence)
     fi
@@ -59,20 +85,21 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(lesson-timing)
     fi
-    # The workflows take the app key from edi's own secret, CRYSTA_READ_KEY. An older branch must not bring
-    # back the organisation secret's name.
-    if grep -rn ENHANTICA_APP_KEY .github; then
-        echo "lint: use secrets.CRYSTA_READ_KEY, not ENHANTICA_APP_KEY" >&2
+    # Every workflow signs in to the one GitHub App with the repository secret CRYSTA_READ_KEY and asks for a
+    # token of the one repository and right it needs. No branch may bring back another name for that key, nor
+    # the old environment, nor spell the source repository's address (ADR-0148).
+    # One required step's name still does; it leaves with crysta-pin.yml.
+    if grep -rnE 'ENHANTICA_APP_KEY|CRYSTA_SOURCE_KEY|EDI_APP_KEY|environment: crysta-sdk|crysta-sdk'"'"' \}\}' .github \
+        || grep -rnE 'enhantica/crysta\b|repositories: crysta$' .github tools/ci --exclude=lint.sh \
+            | grep -v 'Refuse a commit enhantica/crysta does not have'; then
+        echo "lint: sign in with CRYSTA_READ_KEY and read crysta by vars.CRYSTA_SOURCE in the environment crysta-source (ADR-0148)" >&2
         status=1
         failed+=(app-key-name)
     fi
-    # Pi is edi::kPi from core/include/edi/constants.hpp: M_PI is missing on Windows, and acos(-1) hides
-    # what it means. The hidden test tiers are left to their own lane.
-    if git grep -nE '\bM_PI\b|acos\(-1' -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' '*.mm' ':!third_party' \
-        ':!tests/unit' ':!tests/integration' ':!tests/system'; then
-        echo "lint: spell pi as edi::kPi (edi/constants.hpp), not M_PI or acos(-1)" >&2
+    # C++ that GCC, Clang and MSVC all accept, its constants from std::numbers (ADR-0153).
+    if ! python3 tools/checks/cpp_portability.py; then
         status=1
-        failed+=(pi-constant)
+        failed+=(cpp-portability)
     fi
 fi
 # edi's icon copies against motif's build at the pinned commit (ADR-0127). A fork's pull request cannot read
@@ -86,6 +113,11 @@ if [ "${1:-all}" != style ]; then
     if ! pixi run --locked -e font-tools check-fallback-fonts; then
         status=1
         failed+=(check-fallback-fonts)
+    fi
+    # The web app carries every built-in font in its main file.
+    if ! python3 tools/ci/web_size.py; then
+        status=1
+        failed+=(web-size)
     fi
 fi
 for task in "${tasks[@]}"; do

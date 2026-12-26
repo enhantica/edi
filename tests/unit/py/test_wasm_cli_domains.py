@@ -83,9 +83,15 @@ def test_vehicle_changes_only_the_declared_conditions_before_any_fit(tmp_path):
     )
     domains.verify_vehicle(project, original)
     analysis = project / domains.ANALYSIS
-    assert analysis.read_bytes() == original[domains.ANALYSIS] + domains.solver_suffix(
-        domains.input_bytes()[domains.ANALYSIS]
-    ), 'The backend vehicle declares ladder and chi-square stopping before solving'
+    declared = domains.measured_input(original)[domains.ANALYSIS]
+    assert analysis.read_bytes() == declared + domains.solver_suffix(declared), (
+        'The backend vehicle declares ladder and chi-square stopping before solving'
+    )
+    # Empty brackets mark a value that is fitted and has no uncertainty yet.
+    fitted = sum(path.read_bytes().count(b'()') for path in project.rglob('*.edi'))
+    assert fitted == len(archived) and b'_constraint.' not in analysis.read_bytes(), (
+        'The vehicle fits every value the reference holds, none of them tied to another'
+    )
     analysis.write_bytes(analysis.read_bytes().replace(b'ladder', b'multistart_prune'))
     with pytest.raises(ValueError, match='declared ladder'):
         domains.verify_vehicle(project, original)

@@ -8,14 +8,17 @@ ROUTES = 'tests/system/py/test_c13_t14_fast_ci_routes.py::'
 MIGRATIONS = {
     **{
         BUILD + f'test_desktop_ci_sequence_builds_once_before_checks[{platform}]': [
-            BUILD
-            + f'test_desktop_ci_sequence_builds_once_before_checks[{event}-{enabled}-{platform}]'
-            for event, enabled in (
-                ('pull_request', False),
-                ('push', False),
-                ('schedule', True),
-                ('workflow_dispatch', True),
+            BUILD + f'test_desktop_ci_sequence_builds_once_before_checks[{route}-{platform}]'
+            for route in (
+                'main-push',
+                'scheduled-dev',
+                'manual-dev',
+                'release-pr',
+                'release-dispatch',
+                'task-pr',
+                'dev-push',
             )
+            if platform == 'Linux' or route in {'scheduled-dev', 'manual-dev', 'release-dispatch'}
         ]
         for platform in ('Linux', 'macOS')
     },
@@ -67,9 +70,9 @@ MIGRATIONS = {
 PROJECT = 'tests/integration/app/test_e04_t1_projects.py::'
 REGISTERED = 'test_each_registered_example_executes_in_the_production_host'
 REPLACED_EXAMPLES = {
-    'pd-neut-cwl_cosio-d20_scan-162f': 'pd-neut-cwl_cosio-d20_scan',
-    'pd-neut-cwl_cosio-d20_scan-324f': 'pd-neut-cwl_cosio-d20_scan',
-    'pd-neut-cwl_cosio-d20_scan-3f': 'pd-neut-cwl_cosio-d20_scan',
+    'pd-neut-cwl_cosio-d20_scan-162f': 'pd-neut-cwl_cosio-d20_scan-213f',
+    'pd-neut-cwl_cosio-d20_scan-324f': 'pd-neut-cwl_cosio-d20_scan-213f',
+    'pd-neut-cwl_cosio-d20_scan-3f': 'pd-neut-cwl_cosio-d20_scan-213f',
     'pd-neut-cwl_cosio-d20_start-1': 'pd-neut-cwl_cosio-d20',
     'pd-neut-cwl_cosio-d20_start-4': 'pd-neut-cwl_cosio-d20',
     'pd-neut-cwl_lbco-hrpt_start-2': 'pd-neut-cwl_lbco-hrpt',
@@ -221,3 +224,32 @@ MIGRATIONS[
 ] = [
     'tests/system/py/test_public_content_workflows.py::test_current_public_workflows_keep_the_content_observer'
 ]
+
+SAVE_AS = 'tests/integration/py/test_e02_t2_io_parity_integration.py::'
+MIGRATIONS[
+    SAVE_AS + 'test_e02_t2_save_as_replaces_the_complete_destination_without_stale_files'
+] = [SAVE_AS + 'test_e02_t2_save_as_preserves_an_occupied_project_and_writes_a_complete_copy']
+
+# SDK source and binary transports keep the same scratch-lifetime checks.
+# The table stores no count now, so no edited one can be refused; the audit counts the rows itself.
+TABLE_HEADERS = 'tests/unit/py/test_e09_t74_runtime_headers.py::'
+MIGRATIONS[
+    TABLE_HEADERS + 'test_inventory_writer_keeps_unmeasured_rows_and_rejects_a_hand_edited_header'
+] = [TABLE_HEADERS + 'test_inventory_writer_keeps_unmeasured_rows_and_counts_them']
+
+SDK_SCRATCH = 'tests/system/py/test_e09_t75_ci_scratch.py::'
+SDK_SCRATCH_MIGRATIONS = {
+    SDK_SCRATCH + f'{old}[{ending}]': [SDK_SCRATCH + f'{new}[{ending}]']
+    for old, new in (
+        (
+            'test_currency_clone_lifetime_crosses_the_public_check',
+            'test_source_fetch_scratch_is_contained_in_runner_temp',
+        ),
+        (
+            'test_download_staging_lifetime_crosses_the_public_sdk_entry',
+            'test_archive_download_scratch_is_contained_in_runner_temp',
+        ),
+    )
+    for ending in ('fail', 'finish', 'kill', 'term')
+}
+MIGRATIONS.update(SDK_SCRATCH_MIGRATIONS)

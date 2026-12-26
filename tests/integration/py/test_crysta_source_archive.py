@@ -22,9 +22,34 @@ def git(root, *args):
     ).strip()
 
 
+def source_runner_env(runner, remote):
+    runner.mkdir(exist_ok=True)
+    (runner / 'sitecustomize.py').write_text(
+        'import io, json, urllib.request\n'
+        'def describe_source(request, *, timeout):\n'
+        '    slug = "enhantica/crysta-private"\n'
+        '    if request.full_url != "https://api.example.invalid/repos/" + slug:\n'
+        '        raise OSError("Unrecorded fixture URL")\n'
+        '    return io.BytesIO(json.dumps({\n'
+        '        "id": 1280139964, "private": True, "full_name": slug,\n'
+        '    }).encode())\n'
+        'urllib.request.urlopen = describe_source\n',
+        encoding='utf-8',
+    )
+    return {
+        **os.environ,
+        'GITHUB_SERVER_URL': remote.as_uri(),
+        'GITHUB_API_URL': 'https://api.example.invalid',
+        'GITHUB_REPOSITORY_OWNER': 'enhantica',
+        'CRYSTA_SOURCE': 'crysta-private',
+        'RUNNER_TEMP': str(runner),
+        'PYTHONPATH': str(runner),
+    }
+
+
 @pytest.fixture
 def engine(tmp_path):
-    root = tmp_path / 'local remote' / 'enhantica' / 'crysta'
+    root = tmp_path / 'local remote' / 'enhantica' / 'crysta-private'
     root.mkdir(parents=True)
     git(root, 'init', '-q', '--object-format=sha1')
     (root / 'entry.bin').write_bytes(PAYLOAD)
@@ -185,16 +210,15 @@ def test_source_bootstrap_checks_out_the_pin_filters_output_and_refuses_missing_
         if name == 'portable_paths.py' and not (ROOT / 'tools/ci' / name).exists():
             continue  # The pre-#158 source transport had no portable-path helper.
         shutil.copyfile(ROOT / 'tools/ci' / name, scripts / name)
+    (host / 'cmake').mkdir()
+    (host / 'cmake/EdiGuiBase.cmake').write_text('# The fixture ships no GUI dependency.\n')
     git(host, 'init', '-q')
     git(host, 'add', '--', 'tools/ci')
     runner = tmp_path / 'runner'
-    runner.mkdir()
     environment_file = runner / 'environment'
     placeholder = 'fake-local-source-token'
     env = {
-        **os.environ,
-        'GITHUB_SERVER_URL': root.parents[1].as_uri(),
-        'RUNNER_TEMP': str(runner),
+        **source_runner_env(runner, root.parents[1]),
         'GITHUB_ENV': str(environment_file),
         'TOKEN': placeholder,
     }

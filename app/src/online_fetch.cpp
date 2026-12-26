@@ -84,11 +84,89 @@ edi::online::FileReply download_to_file(const std::string& url, const std::strin
     return download_watched(url, path, limit, {});
 }
 
+namespace {
+// Ends `answer` once nothing more arrives: the reason the file was not kept, or ok.
+void conclude(edi::online::FileReply& answer, const std::string& url, const std::string& path, std::uint64_t limit,
+              bool too_long, bool stopped, bool unwritten) {
+    if (too_long) {
+        answer.error = url + " is longer than the " + std::to_string(limit) + " bytes its link records";
+    } else if (stopped) {
+        answer.error = url + " was not downloaded: the download was stopped";
+    } else if (unwritten) {
+        answer.error = path + " could not be written";
+    } else {
+        answer.ok = true;
+    }
+}
+
+// Keeps one piece of a download; false once nothing more is wanted.
+using TakePiece = std::function<bool(const QByteArray& piece)>;
+
+// Hands a local file to `take` a piece at a time, `total` set to its size. False when it could not be read, with the
+// reason in `answer`.
+bool copy_local_file(const QUrl& address, const std::string& url, std::uint64_t limit, const TakePiece& take, qint64& total,
+                     edi::online::FileReply& answer) {
+    QFile source(address.isLocalFile() ? address.toLocalFile() : QString::fromStdString(url));
+    if (!source.open(QIODevice::ReadOnly)) {
+        answer.error = url + ": " + source.errorString().toStdString();
+        answer.outage = !source.exists();
+        return false;
+    }
+    total = source.size();
+    // At most one byte past what is left, so a file that grew since is refused without reading on.
+    for (;;) {
+        const std::uint64_t left = limit - answer.bytes;
+        const qint64 next = left >= static_cast<std::uint64_t>(kChunkBytes) ? kChunkBytes : static_cast<qint64>(left) + 1;
+        QByteArray piece;
+        if (!read_some(source, next, piece)) {
+            answer.error = url + ": " + source.errorString().toStdString();
+            return false;
+        }
+        if (piece.isEmpty() || !take(piece)) break;
+    }
+    return true;
+}
+
+// Hands what `reply` holds now to `take`, `total` set to the length its host declares; `stopped` may change with each
+// piece. Of a refusal it counts the page's bytes in `error_page`, and sets `cut` when it ends a page that is too long.
+void drain_reply(QNetworkReply& reply, const TakePiece& take, const bool& stopped, qint64& total, qint64& error_page, bool& cut) {
+    const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (!success(status)) {
+        // An error page is read and dropped, never past its first part: its status decides the answer.
+        error_page += reply.read(kErrorBytes + 1 - std::min(error_page, kErrorBytes)).size();
+        if (error_page > kErrorBytes && !cut) {
+            cut = true;
+            reply.abort();
+        }
+        return;
+    }
+    if (const QVariant declared = reply.header(QNetworkRequest::ContentLengthHeader); declared.isValid())
+        total = declared.toLongLong();
+    while (!stopped && reply.bytesAvailable() > 0)
+        if (!take(reply.read(kChunkBytes))) {
+            reply.abort();
+            return;
+        }
+}
+
+// Why `reply` brought no file, and whether its host could not be reached. A page that was `cut` ended with an error of
+// its own, so there the status alone decides.
+void describe_failure(const QNetworkReply& reply, int status, bool cut, const std::string& url, edi::online::FileReply& answer) {
+    answer.error = status > 0 && !success(status) ? url + " answered " + std::to_string(status)
+                                                  : url + ": " + reply.errorString().toStdString();
+    answer.outage = cut ? status >= 500 : unreachable_error(reply.error(), status);
+}
+}  // namespace
+
 edi::online::FileReply download_watched(const std::string& url, const std::string& path, std::uint64_t limit,
                                         const DownloadGoing& going) {
     edi::online::FileReply answer;
     qint64 total = -1;
-    bool stopped = false;
+    bool stopped = going && !going(0, total);
+    if (stopped) {
+        answer.error = url + " was not downloaded: the download was stopped";
+        return answer;
+    }
     QFile out(QString::fromStdString(path));
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         answer.error = path + " could not be written";
@@ -98,11 +176,14 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
     bool too_long = false;
     bool unwritten = false;
     // Appends what arrived, as long as it stays within the limit.
-    const auto take = [&](const QByteArray& piece) {
+    const TakePiece take = [&](const QByteArray& piece) {
         if (static_cast<std::uint64_t>(piece.size()) > limit - answer.bytes) {
             too_long = true;
             return false;
         }
+        // Asked again before each piece, so nothing is written for a download nobody waits for.
+        stopped = going && !going(static_cast<qint64>(answer.bytes), total);
+        if (stopped) return false;
         if (out.write(piece) != piece.size()) {
             unwritten = true;
             return false;
@@ -112,24 +193,7 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
         return !stopped;
     };
     if (!address.isValid() || !address.scheme().startsWith(QLatin1String("http"))) {
-        QFile source(address.isLocalFile() ? address.toLocalFile() : QString::fromStdString(url));
-        if (!source.open(QIODevice::ReadOnly)) {
-            answer.error = url + ": " + source.errorString().toStdString();
-            answer.outage = !source.exists();
-            return answer;
-        }
-        total = source.size();
-        // At most one byte past what is left, so a file that grew since is refused without reading on.
-        for (;;) {
-            const std::uint64_t left = limit - answer.bytes;
-            const qint64 next = left >= static_cast<std::uint64_t>(kChunkBytes) ? kChunkBytes : static_cast<qint64>(left) + 1;
-            QByteArray piece;
-            if (!read_some(source, next, piece)) {
-                answer.error = url + ": " + source.errorString().toStdString();
-                return answer;
-            }
-            if (piece.isEmpty() || !take(piece)) break;
-        }
+        if (!copy_local_file(address, url, limit, take, total, answer)) return answer;
     } else {
         // This worker thread's own manager and loop: the GUI thread is never involved, and nothing is held in memory.
         QNetworkProxyFactory::setUseSystemConfiguration(true);
@@ -141,25 +205,7 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
         reply->setReadBufferSize(kChunkBytes);  // Qt holds at most this much before it is drained
         qint64 error_page = 0;
         bool cut = false;
-        const auto drain = [&] {
-            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (!success(status)) {
-                // An error page is read and dropped, never past its first part: its status decides the answer.
-                error_page += reply->read(kErrorBytes + 1 - std::min(error_page, kErrorBytes)).size();
-                if (error_page > kErrorBytes && !cut) {
-                    cut = true;
-                    reply->abort();
-                }
-                return;
-            }
-            if (const QVariant declared = reply->header(QNetworkRequest::ContentLengthHeader); declared.isValid())
-                total = declared.toLongLong();
-            while (!stopped && reply->bytesAvailable() > 0)
-                if (!take(reply->read(kChunkBytes))) {
-                    reply->abort();
-                    return;
-                }
-        };
+        const auto drain = [&] { drain_reply(*reply, take, stopped, total, error_page, cut); };
         QEventLoop loop;
         QObject::connect(reply.get(), &QNetworkReply::readyRead, &loop, drain);
         QObject::connect(reply.get(), &QNetworkReply::finished, &loop, &QEventLoop::quit);
@@ -178,22 +224,12 @@ edi::online::FileReply download_watched(const std::string& url, const std::strin
         if (!too_long && !unwritten && !stopped) drain();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (!too_long && !unwritten && !stopped && (reply->error() != QNetworkReply::NoError || !success(status))) {
-            answer.error = status > 0 && !success(status) ? url + " answered " + std::to_string(status)
-                                                          : url + ": " + reply->errorString().toStdString();
-            answer.outage = cut ? status >= 500 : unreachable_error(reply->error(), status);
+            describe_failure(*reply, status, cut, url, answer);
             return answer;
         }
     }
     out.close();
-    if (too_long) {
-        answer.error = url + " is longer than the " + std::to_string(limit) + " bytes its link records";
-    } else if (stopped) {
-        answer.error = url + " was not downloaded: the download was stopped";
-    } else if (unwritten || out.error() != QFileDevice::NoError) {
-        answer.error = path + " could not be written";
-    } else {
-        answer.ok = true;
-    }
+    conclude(answer, url, path, limit, too_long, stopped, unwritten || out.error() != QFileDevice::NoError);
     return answer;
 }
 #endif

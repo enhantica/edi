@@ -14,6 +14,7 @@ import pytest
 from edi import verification
 
 from tests.fixtures import experiment_blocks
+from tests.fixtures.example_catalogue.fullprof_hold_references import retained_quantities
 from tests.fixtures.example_catalogue.fullprof_profile import read_profile
 from tests.fixtures.metadata_transition import descent_sources, schema_six_inputs, task_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
@@ -373,7 +374,8 @@ def _assert_cosio_hold_y(case):
 
 
 def assert_cli_expectations(case, expected):
-    values = expected['quantities']
+    values = retained_quantities(case, expected['quantities'])
+    expected = {**expected, 'quantities': values}
     source = reference(case)
     if case in SINGLE_CRYSTAL:
         assert_single_crystal_expectations(case, expected, source)

@@ -625,7 +625,8 @@ Object pattern_inputs(const edi::PatternSource& source,const QString& id) {
         {"phase_id",QString::fromStdString(phase.structure_id)},{"positions",column(phase.position)}});
     return {{"dataset_id",id},{"axis_kind",QString::fromStdString(source.x_item)},
         {"current",source.current},{"x",column(source.x)},{"measured",column(source.meas)},
-        {"calculated",column(source.calc)},{"sigma",column(source.su)},{"background",column(source.bkg)},
+        {"calculated",column(source.calc.samples())},{"calculated_not_physical",source.calc.negative_roughness()},
+        {"sigma",column(source.su)},{"background",column(source.bkg)},
         {"excluded",excluded},{"phases",phases}};
 }
 
@@ -1048,12 +1049,12 @@ int main(int argc,char** argv) {
         }
         return match;
     };
-    auto find=[&](const QString& name)->QObject* {
+    auto find_among=[&](const auto& candidates,const QString& name)->QObject* {
         // Readonly observers include nonvisual/zero-size objects and deliberate
         // hidden-state checks. They are NOT physical-input readiness proofs.
         QObject* sole=nullptr;QObject* current=nullptr;int count=0,current_count=0;
-        for(auto* object:objects(window)) {
-            if(object->objectName()!=name)continue;
+        for(QObject* object:candidates) {
+            if(!object || object->objectName()!=name)continue;
             sole=object;++count;
             auto* item=qobject_cast<QQuickItem*>(object);
             if(item && item->window()==window && item->isVisible() && item->isEnabled()) {
@@ -1064,6 +1065,7 @@ int main(int argc,char** argv) {
         if(current_count>1)return nullptr;
         return count==1?sole:nullptr; // Exact unique observation only; never first-of-many.
     };
+    auto find=[&](const QString& name)->QObject* {return find_among(objects(window),name);};
     auto dispatch_click = [&](QQuickItem* target, QQuickWindow* recipient, const QPoint& point) {
         if (!dispatch_trace) {
             QTest::mouseClick(recipient, Qt::LeftButton, Qt::NoModifier, point);
@@ -1127,10 +1129,21 @@ int main(int argc,char** argv) {
     QPointer<edi_app::CodexAgent> usage_observed_agent;
     Array ui_sequence;
     UiInputObserver ui_inputs;
+    // The app types a whole text at once, so its keys share one walk over the window's objects.
+    QList<QPointer<QObject>> watched;
+    QPointer<QObject> typed_into;
     auto ui_record=[&](const QString& kind,QEvent* event=nullptr) {
         if(!window || !observed)return;
-        auto* panel=find("assistant.popup");auto* toggle=find("assistant.toggle");
-        auto* dialog=find("createProject.dialog");auto* create=qobject_cast<QQuickItem*>(find("project.create"));
+        const QStringList names{"assistant.popup","assistant.toggle","createProject.dialog","project.create"};
+        auto* focus=QGuiApplication::focusObject();
+        const bool typing=event && event->type()==QEvent::KeyPress;
+        if(!typing || !focus || typed_into!=focus) {
+            watched.clear();
+            for(auto* object:objects(window))if(names.contains(object->objectName()))watched.push_back(object);
+        }
+        typed_into=typing?focus:nullptr;
+        auto* panel=find_among(watched,names[0]);auto* toggle=find_among(watched,names[1]);
+        auto* dialog=find_among(watched,names[2]);auto* create=qobject_cast<QQuickItem*>(find_among(watched,names[3]));
         Object row{{"kind",kind},{"project_present",observed->project()!=nullptr},
             {"assistant_preference",preferences->property("assistantShown").toBool()},
             {"assistant_selected",toggle&&toggle->property("assistantSelected").toBool()},
@@ -1192,14 +1205,18 @@ int main(int argc,char** argv) {
                 if(!owner_current() || !original_item || !original_window || window!=original_window)throw std::runtime_error("original snapshot owner retired during input hit-test");
                 const auto interaction_row=parameter_interaction_row(item,original_window);
                 if(!owner_current() || !original_item || !original_window || window!=original_window)throw std::runtime_error("original snapshot owner retired during row layout observation");
+                // An empty text has no ink to look at, only its place in the layout.
+                const bool inkless=item->boundingRect().isEmpty();
+                const QRectF whole=inkless?QRectF(0,0,item->width(),item->height()):item->boundingRect();
+                const QRectF shown=inkless?exposed_layout_rect(item):exposed_rect(item);
                 controls.push_back(Object{{"name",object->objectName()},{"visible",item->isVisible()},
                     {"enabled",item->isEnabled()},{"same_window",item->window()==window},{"input_reachable",reachable},{"custom_containment_mask",item->containmentMask()!=nullptr},
                     {"text_property_owner",property_owner_reachable(item,"text")},{"layout_exposed",!exposed_layout_rect(item).isEmpty()},
                     {"bounding_rect",Array{item->boundingRect().x(),item->boundingRect().y(),item->boundingRect().width(),item->boundingRect().height()}},
                     {"width",item->width()},{"height",item->height()},
                     {"x",item->mapToScene(QPointF()).x()},{"y",item->mapToScene(QPointF()).y()},
-                    {"exposed",!exposed_rect(item).isEmpty()},
-                    {"fully_exposed",exposed_rect(item).contains(item->boundingRect())},
+                    {"exposed",!shown.isEmpty()},
+                    {"fully_exposed",shown.contains(whole)},
                     {"parameter_path",object->property("item").value<QObject*>()?
                         object->property("item").value<QObject*>()->property("path").toString():QString()}});
                 if(!interaction_row.isEmpty()) {
@@ -1281,7 +1298,7 @@ int main(int argc,char** argv) {
                 for(const auto& term:bank->background_terms) terms.push_back(Object{
                     {"id",QString::fromStdString(term->id.value())},{"order",term->order.get()},
                     {"coefficient",term->coef.value.get()},{"free",term->coef.free.get()},
-                    {"uncertainty",term->coef.uncertainty.get()?QJsonValue(*term->coef.uncertainty.get()):QJsonValue()}});
+                    {"uncertainty",term->coef.uncertainty.get().is_known()?QJsonValue(*term->coef.uncertainty.get().number()):QJsonValue()}});
                 row["term_rows"]=terms;
                 row["input_first"]=input_rows;backgrounds[backgrounds.size()-1]=row;
             }
@@ -1295,7 +1312,7 @@ int main(int argc,char** argv) {
                      {"cell_a",model.structures.size()!=1?QJsonValue():QJsonValue(model.structures.front()->cell.length_a.value.get())},
                      {"cell_a_free",model.structures.size()!=1?QJsonValue():QJsonValue(model.structures.front()->cell.length_a.free.get())},
                      {"report_embedded",observed->project()->report()->embedLibraries()},
-                     {"can_undo",observed->project()->canUndo()}};
+                     {"can_undo",observed->project()->canUndo()},{"can_redo",observed->project()->canRedo()}};
         }
         return {{"alive",true},
                 {"environment",Object{{"documents_root",QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)},
@@ -1324,6 +1341,16 @@ int main(int argc,char** argv) {
                 {"project",project},{"texts",texts},{"controls",controls},{"fit_starts",observed_fit_starts},
                 {"disclosures",disclosures},{"width",window->width()},{"height",window->height()}};
     };
+    const auto runs_directly=[](const QProcess& process,const QString& runtime) {
+        return QFileInfo(process.program()).canonicalFilePath()==runtime;
+    };
+    // The app starts a runtime through its guard (assistant_guard_launch.cpp): app pid, runtime, its arguments.
+    const auto runs_guarded=[](const QProcess& process,const QString& runtime) {
+        const auto guard=QFileInfo(edi_app::assistant_guard_executable()).canonicalFilePath();
+        return !guard.isEmpty() && QFileInfo(process.program()).canonicalFilePath()==guard &&
+            process.arguments().value(0)==QString::number(QCoreApplication::applicationPid()) &&
+            process.arguments().value(1)==runtime;
+    };
     auto close_owned_session_write=[&](QPointer<edi_app::FitViewModel> interrupted_fit={}) {
         if(!observed || !window || qEnvironmentVariable("EDI_TEST_CODEX_PEER_INPUT").isEmpty())
             throw std::runtime_error("controlled write fault requires the original scripted-fixture Main owner");
@@ -1333,16 +1360,10 @@ int main(int argc,char** argv) {
         const auto fixture=QFileInfo(qEnvironmentVariable("EDI_TEST_CODEX_PEER_INPUT")).canonicalPath();
         if(expected.isEmpty() || fixture.isEmpty() || QFileInfo(expected).canonicalPath()!=fixture)
             throw std::runtime_error("write fault refuses any process outside the exact owned fixture directory");
-        const auto guard=QFileInfo(edi_app::assistant_guard_executable()).canonicalFilePath();
         for(auto* candidate:vm->findChildren<edi_app::CodexAgent*>()) {
             if(candidate->parent()!=vm || candidate->outputOwnerState()!=edi_app::CodexAgent::OutputOwnerState::Live)continue;
             for(auto* process:candidate->findChildren<QProcess*>(QString(),Qt::FindDirectChildrenOnly)) {
-                if(process->state()!=QProcess::Running)continue;
-                const auto program=QFileInfo(process->program()).canonicalFilePath();
-                const bool guarded=!guard.isEmpty() && program==guard &&
-                    process->arguments().value(0)==QString::number(QCoreApplication::applicationPid()) &&
-                    process->arguments().value(1)==expected;
-                if(program!=expected && !guarded)continue;
+                if(process->state()!=QProcess::Running || (!runs_directly(*process,expected) && !runs_guarded(*process,expected)))continue;
                 if(child)throw std::runtime_error("ambiguous owned scripted runtime child");
                 child=process;agent=candidate;
             }
@@ -1724,6 +1745,9 @@ int main(int argc,char** argv) {
                 try {
                     opened=kind=="example"?observed->openExample(input["target"].toString()):observed->openProject(QUrl::fromLocalFile(input["target"].toString()));
                 }catch(const std::exception& e){operation_error=QString::fromUtf8(e.what());}
+                // Opening an example only asks for it: the project changes once its copy has been read.
+                QElapsedTimer wait;wait.start();
+                while(kind=="example" && opened && original && observed->project()==original && wait.elapsed()<5000)drain(1);
                 QObject::disconnect(changed);QObject::disconnect(about_connection);drain(40);
                 const bool retired_destroyed=original.isNull();
                 const bool protected_while_live=reader->done.load()?reader->after:preserved();
@@ -2184,7 +2208,7 @@ int main(int argc,char** argv) {
                     for(const auto& entry:edi::parameter_entries(source)) {
                         const auto& item=*entry.parameter;const auto uncertainty=item.uncertainty.get();
                         rows.append(Object{{"path",QString::fromStdString(entry.path)},{"value",item.value.get()},
-                            {"uncertainty",uncertainty?QJsonValue(*uncertainty):QJsonValue()},
+                            {"uncertainty",uncertainty.is_known()?QJsonValue(*uncertainty.number()):QJsonValue()},
                             {"free",item.free.get()},{"dependence",static_cast<int>(item.dependence)}});
                     }
                     return rows;
@@ -2800,7 +2824,7 @@ int main(int argc,char** argv) {
                 for(auto* candidate:vm->findChildren<edi_app::CodexAgent*>()) {
                     if(candidate->parent()!=vm || candidate->outputOwnerState()!=edi_app::CodexAgent::OutputOwnerState::Live)continue;
                     for(auto* process:candidate->findChildren<QProcess*>(QString(),Qt::FindDirectChildrenOnly)) {
-                        if(process->state()!=QProcess::Running || QFileInfo(process->program()).canonicalFilePath()!=expected)continue;
+                        if(process->state()!=QProcess::Running || (!runs_directly(*process,expected) && !runs_guarded(*process,expected)))continue;
                         if(child)throw std::runtime_error("ambiguous owned scripted usage child");
                         child=process;agent=candidate;
                     }
@@ -2814,6 +2838,17 @@ int main(int argc,char** argv) {
                     if(line.startsWith("PPid:"))parent=line.mid(5).trimmed().toLongLong();
 #endif
                 if(parent!=QCoreApplication::applicationPid())throw std::runtime_error("actual original usage child OS parent unproved on this platform");
+                // Behind the guard, the scripted peer is the guard's only child.
+                auto peer=pid;
+#if defined(Q_OS_LINUX)
+                if(runs_guarded(*child,expected)) {
+                    QFile children(QStringLiteral("/proc/%1/task/%1/children").arg(pid));
+                    const auto started=children.open(QIODevice::ReadOnly)?children.readAll().simplified().split(' '):QList<QByteArray>();
+                    if(started.size()!=1 || started.front().isEmpty())
+                        throw std::runtime_error("the guard's one scripted usage peer was not proved");
+                    peer=started.front().toLongLong();parent=pid;
+                }
+#endif
                 if(usage_observed_agent!=agent) {
                     usage_observed_agent=agent;
                     const QPointer<edi_app::CodexAgent> originalAgent(agent);
@@ -2834,7 +2869,7 @@ int main(int argc,char** argv) {
                 }
                 result=edi_app::CodexAgentTestAccess::usageQueue(*agent);
                 result["events"]=usage_transport_events;
-                const Object ownership{{"host_pid",QCoreApplication::applicationPid()},{"peer_pid",static_cast<double>(pid)},
+                const Object ownership{{"host_pid",QCoreApplication::applicationPid()},{"peer_pid",static_cast<double>(peer)},
                     {"peer_parent",static_cast<double>(parent)},{"original_vm_child",true},{"program",expected},
                     {"actual_bytes_to_write",static_cast<double>(child->bytesToWrite())},
                     {"optional_usage_backpressured",agent->optionalUsageBackpressured()}};

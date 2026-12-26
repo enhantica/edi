@@ -54,9 +54,11 @@ AppDialog {
     // A new address was asked for, which replaces the one before it.
     signal submitted
     signal datasetsReady(var files, var experiment, var origins, bool joining, bool copy)
-    signal seriesReady(url file, var experiment, int patterns, bool copy)
+    signal seriesReady(url file, var experiment, int patterns, bool copy, bool joining)
 
     function openFor(kind, experiment, joining = false) {
+        if (dialog.project === null || !dialog.project.takesChanges())
+            return;
         dialog.kind = kind;
         dialog.targetExperiment = experiment ?? null;
         dialog.joining = joining;
@@ -96,7 +98,7 @@ AppDialog {
         }
     }
     function load() {
-        if (!dialog.canLoad)
+        if (!dialog.canLoad || !dialog.project.takesChanges())
             return;
         delivery.message = "";
         dialog.tried = address.text;
@@ -109,13 +111,19 @@ AppDialog {
     // Modeless in a tutorial, whose card and Next are outside it.
     modal: !AppState.tutorialRunning
     title: kind === "structure" ? qsTr("Load structure from web address") : kind === "experiment" ? qsTr("Load experiment from web address") : qsTr("Load measured data from web address")
-    contentWidth: AppSizes.messagesDialogContentWidth * 1.35
+    // As wide as its note or check box; at least 30 units, so the address field shows a whole ordinary link, not its start.
+    contentWidth: Math.max(AppSizes.unit * 30, AppSizes.fittedWidth([note, copyBox]))
     contentHeight: column.implicitHeight
     // Closed, a download in flight ends: it neither writes nor reports.
     onClosed: {
         delivery.forget();
         dialog.search.cancelLoads();
+        // Closed without files, it takes the answer about replacing measured data with it.
+        if (dialog.kind === "data" && !dialog.delivering)
+            dialog.project?.forgetReplacing();
+        dialog.delivering = false;
     }
+    property bool delivering: false
 
     OnlineDelivery {
         id: delivery
@@ -125,19 +133,22 @@ AppDialog {
         joining: dialog.joining
         copyAsked: true
         copy: copyBox.checked
-        onDelivered: dialog.close()
+        onDelivered: {
+            dialog.delivering = true;
+            dialog.close();
+        }
         onRefused: reason => dialog.showRefusal(reason)
         onCopyNeeded: reason => {
             copyBox.checked = true;
             dialog.showRefusal(reason);
         }
         onDatasetsReady: (files, experiment, origins) => dialog.datasetsReady(files, experiment, origins, dialog.joining, copyBox.checked)
-        onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns, copyBox.checked)
+        onSeriesReady: (file, experiment, patterns) => dialog.seriesReady(file, experiment, patterns, copyBox.checked, dialog.joining)
     }
 
     Column {
         id: column
-        width: dialog.contentWidth
+        width: dialog.availableWidth
         spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
         EaElements.TextField {

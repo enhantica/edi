@@ -51,8 +51,8 @@ def test_interface_labels_render_once():
     )
     published = {
         'draft': False,
-        'prerelease': True,
-        'name': 'v2026.11.0 (5 Nov) preview',
+        'prerelease': False,
+        'name': 'v2026.11.0 (5 Nov)',
         'tag_name': 'v2026.11.0',
         'published_at': '2026-11-05T12:00:00Z',
         'html_url': 'https://github.com/enhantica/edi/releases/tag/v2026.11.0',

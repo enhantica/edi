@@ -1,10 +1,10 @@
 # 0126. Loading measured data: essential values and automatic options
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-30
-- **Implementation:** 🟡 Partially implemented — the popup on every load route, the essential values, the three steps,
-  their Settings switch and the Excluded regions group's Estimate are in the app; the direct-beam detector is crysta's;
-  the Python surface and the documentation follow
+- **Implementation:** ✅ Implemented — the popup on every load route, the essential values, the three steps, their
+  Settings switch, the Excluded regions group's Estimate, Python's `excluded_regions.auto_detect()` and the
+  documentation page; the direct-beam detector is crysta's
 - **Priority:** High
 - **Forward constraint (binding on new features):** a new way to load measured data, or a new value a file can carry,
   goes through this ADR's one popup and one list of essential values: the popup is shown after the route's reads
@@ -57,7 +57,13 @@ background and the scale belong to the loaded data, in the order regions, backgr
 
    The radiation probe and the sample form are the experiment's type, chosen at Create experiment or taken from an
    online entry before the file is read, so they are never asked here. The same list serves the assistant's
-   essential-fact question cards (ADR-0058).
+   essential-fact question cards (ADR-0058). A load the assistant starts opens no popup: a value the file does not
+   give refuses that load, the refusal names the value, and the assistant asks for it or sets it before loading
+   again (the owner, 2026-12-17).
+
+   Create experiment shows the same values as fields under its instrument file, with their start values, checked by the
+   same rules: Create is off while one is refused. A typed value is written as supplied. A start value left as it is
+   stays unsupplied without data, so a later load asks for it.
 
 2. **One popup after the reads, before the apply.** Measurement swaps in a measured experiment are left to a later change.
    Every route that first loads measured data into an experiment
@@ -143,19 +149,107 @@ background and the scale belong to the loaded data, in the order regions, backgr
    inside the independent 5.30° to 6.10°; FullProf's reference project excluded 0 to 6°. Other excluded regions (sample-environment peaks, detector gaps) are not detected; the
    detector's result type takes them later.
 
+   **Points that were not measured** (zero counts and a zero uncertainty at the ends of a padded file, any point with a
+   zero uncertainty inside the pattern) form regions too, for every powder: one for each run of neighbouring points, from
+   its first point to its last, with the reason *not measured*. A run of one point starts and ends at it. A point counts as
+   not measured when its uncertainty is exactly zero in a pattern that has some positive uncertainty, whatever its counts.
+   A point with a nonzero uncertainty is never excluded for this reason; a reader of measured files stores one that is
+   practically zero as zero (below).
+
+   These points are not a choice and not rows of the project. `excluded_region` holds the user's regions only. One function,
+   `point_exclusions`, says for each row of the data whether it is out and why: it lies in a region of the user's, or it was
+   not measured. The fit, the background estimate, the calculated values and their status, the charts, the report, the scan
+   views and every export ask it. The ranges of unmeasured points are made from its answer only to be listed or drawn. So:
+
+   - Of two rows at one x, the measured one stays in the fit and the other is left out. No range holds that x, since it
+     would take both. A plain or NeXus file, which keeps one row for each x, keeps the measured one.
+   - An unmeasured point needs no d-spacing. A time-of-flight file can be padded from before the calibration's offset: the
+     calibration is checked over the measured points, when a project or a file is read, when the popup's answers are taken
+     and for each file of a scan. A measured point there is refused. In a NeXus file on a Q axis an unmeasured
+     channel at Q = 0 becomes the angle 0.
+
+   - The popup's box covers only the direct beam and the noisy ends. The unmeasured points are left out whether or not it is
+     checked, and the note under the box says so. Messages names them, also those that a stored region
+     covers, apart from what the box did to the stored regions. This holds for a NeXus axis in Q or d too, once the
+     answers convert it.
+   - The sidebar lists them after the user's regions, as rows named *not measured* that cannot be edited or removed. The
+     report's table of excluded regions lists them too.
+   - Up to five runs are named one by one. A pattern with low counts can have hundreds of empty bins, so above five one line
+     stands for them all: how many points in how many places, from the first to the last. `unmeasured_lines` decides this
+     for Messages, the sidebar and the report. In Python `experiment.unmeasured_regions` always gives every run.
+   - A view judges each point by its own row, never by where it falls on the axis shown, and shades a region only over points
+     that have a place there: on d, Q or sinθ/λ a run without d-spacings is not shaded. A point without
+     a place there sets no colour and no height either.
+   - With only the included range shown, a line breaks where an excluded range lies between two fitted points, whether or
+     not a point was measured in it. The break takes no fitted point away. A run of up to three unmeasured points, as empty
+     bins between low counts, is no gap (`line_gaps`): the measured line and the calculated curves run on past it, and it
+     does not divide a peak in the misfit summary.
+     With only the included range shown, a hover in the Map or Stacked view still tells no intensity there.
+   - A series row that merges several experiments asks each point's own experiment. A range is excluded there where one of
+     them leaves it out and none has neighbouring fitted points of its own on both sides of it. This is decided on the
+     whole pattern, before it is thinned for the view, so the rows are read again after a region is edited.
+   - A saved project does not list them. Its data keep the zeros they come from, and `_data.calc_status` marks them `excl`.
+   - Data that replace others bring their own unmeasured points, and the user's regions stay.
+   - A stored region equal to an unmeasured run is the user's. A file does not tell one somebody drew from one an earlier
+     build stored, so it stays, can be edited and removed, and still applies when other data measure that point.
+   - Each file of a scan or of a series of joint fits is judged by its own points, together with the user's regions.
+
+   **Only an uncertainty the file gives can be zero for this reason.** One rule reads it for every format
+   (`crysta::judge_uncertainties`). The column is judged first, then single points:
+
+   | uncertainty in the file | what the load makes of it |
+   |---|---|
+   | the same in every row | not a measured one: √y for the whole column, with a message |
+   | zero or tiny in every row, or a mix | the same |
+   | zero or tiny at single points beside usable ones | not measured: kept with a zero, out of the fit; the message gives their number |
+   | intensity and uncertainty 0 (an empty bin) | the same; among few counts the message advises wider bins |
+   | small, but not tiny | kept |
+   | negative | √y, and the message gives their number |
+
+   "The same in every row" is not said of fewer than ten rows, nor of intensities so equal that measured uncertainties
+   would be equal too. "Tiny" is a σ/√y below 1/100 000 of its median over the file, and a column is tiny when the median
+   of σ/y is below 1e-9. Both medians leave out the points below a millionth of the highest intensity: the tails of a
+   calculated pattern without background would set them. √y at an intensity of zero is that of the smallest positive
+   intensity, or 1 for whole counts.
+   crysta's ADR on plain data files has the reasons. An uncertainty derived from the counts (two columns, GSAS `STD` and
+   `FXY`, a diffractometer file, a NeXus file without errors) is never judged: a bin with no counts was measured, and is
+   left out as a nonpositive intensity where the reader leaves those out. The uncertainties in a project file
+   meet the rule when it is opened, with the same message, except that equal positive values stay as written: a
+   project may weigh its points alike, and the reader that wrote the file has judged its data already. A written zero is
+   not told again.
+
+   **Reflections of a single crystal keep the uncertainties their file gives**, and the fit weighs them so (the owner,
+   2026-12-24). When these are the same for every reflection, or practically zero for some or all of them, by the limits
+   above, the load says so and changes nothing.
+
+   **One message for a file** says what was done with its uncertainties, in crysta's words for every format: in the app
+   after the load, for the first file of a scan too, and in Python as a warning. Opening a project does not repeat how
+   many points were left out. The experiment shows it: *Not measured* beside the number of points in the app,
+   `unmeasured_points` in Python, and the first line of a fit on both command lines. This number counts the empty bins (no
+   counts, no uncertainty) too, and says so; the message of the load leaves them out, by the table above. A fit of a scan
+   judges each file by itself; a warning names the file it starts from and holds for the files after it until the next
+   one.
+
 5. **Python and the CLI.** The essential values and the detector are callable from Python
    (`experiment.excluded_regions.auto_detect()`, mirroring `background.auto_estimate`); the project file needs no new
-   field: the three steps write ordinary excluded regions, `_background_estimate.mode` and phase scales, so the CLI
-   and Python reach the same state as the popup.
+   field: the three steps write ordinary excluded regions (those of measured points), `_background_estimate.mode` and phase scales, so the CLI
+   and Python reach the same state as the popup. Where no popup asks (a project's file and its linked data,
+   `ExperimentFactory.from_data_path`, a TOPAS, FullProf or GSAS import, the assistant) nothing is added: the points that were
+   not measured follow from the data. An export to another program leaves these points out of its data file and writes the
+   user's regions only. A region for each run is no general way: FullProf 8.50 stops above 30 regions in a pattern and
+   refines no background point that lies in one, the Jana2020 export writes no regions, and the MAUD export none
+   beside a zero shift. An unmeasured point inside a region of the user's is written with it, with an uncertainty of 1,
+   unless it has no d-spacing (a time of flight at or before the calibration's offset, an angle of 0).
 
-6. **Messages.** Each step says what it did: the value set with its unit, the region added or what it replaced, the
-   background estimated (with why the calculated peaks were used or not, as ADR-0040 §7), and the scale's own notes
+6. **Messages.** Each step says what it did: the value set with its unit, the region added or what it replaced, with
+   its reason (the direct beam, a noisy end), the regions removed when the new data ask for none, the points that were not
+   measured, the background estimated (with why the calculated peaks were used or not, as ADR-0040 §7), and the scale's own notes
    (ADR-0094 §2 and §3).
 
 ## Consequences
 
-- The first calculation after a load is close to the data without hand work, and every automatic change is visible
-  and undoable with the load.
+- The first calculation after a load is close to the data without hand work, and every automatic change is visible.
+  A first load can be undone; a load that replaces measured data asks first and cannot be undone (ADR-0149).
 - ADR-0094 §1's unconditional scale on load becomes the default of a checked box; the behaviour with the box checked
   is unchanged. ADR-0040's rejected alternative "estimate on load" is answered: the estimate is a visible choice.
 - A load now waits for the user between its reads and its apply. `wait_for_load` keeps its contract (the data is
@@ -164,13 +258,15 @@ background and the scale belong to the loaded data, in the order regions, backgr
   shows the popup uses `wait_for_load_question` and answers it in its next step (`fill:` the wavelength, `choose:OK`).
 - A load reads the files in one job and prepares the options in a second; between them the popup, with the target's
   removal still watched; a drop or Cancel at any point removes a copied scan's folder.
-- A placeholder is not saved: a project saved with an untouched 1 Å wavelength reloads it as a value somebody
-  supplied, and the next data load does not ask.
+- An untouched start value is saved as unknown (`?`), so the next data load asks for it.
 
 ## Alternatives considered
 
 | Alternative | Verdict |
 |---|---|
+| Let the box also decide about the points that were not measured | Rejected: unchecked, it left points without a weight in the project, where the background estimate read them and the fit refused them. |
+| Store a region for each run of unmeasured points, and drop those with the same bounds when the data change | Rejected: a region the user drew with those bounds was dropped with them, and removing a stored row left the calculated output out of step with the fit. |
+| Leave those points to the regions alone | Rejected: removing a region, or a scan's file with another dead channel, brought them back with an invented weight. |
 | Ask the essential values on the Main tab after the load, as before | Rejected: the first calculation then runs with the 1 Å start value, and the user has to know to look. |
 | Checkboxes checked only when the experiment holds nothing yet | Rejected by the owner (2026-11-30): on a fresh load nothing exists yet, and the regions, background and scale belong to the data being loaded, so every load offers all three. |
 | A box that names what it replaces ("Replace the 2 excluded regions with the detected ones") | Rejected by the owner (2026-11-30): the regions, background and scale belong to the loaded data, so a checked step simply computes them for the new data; the explanation line says that. |

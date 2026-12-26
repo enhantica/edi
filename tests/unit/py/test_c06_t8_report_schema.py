@@ -1,10 +1,11 @@
-"""ADR-0057's version projection preserves captured quantities and closed readers."""
+"""The versioned machine record preserves captured quantities and closed readers."""
 
 from __future__ import annotations
 
 import ast
 import hashlib
 import json
+import re
 import zipfile
 from itertools import pairwise
 from pathlib import Path
@@ -45,7 +46,7 @@ def _restore_capture(text):
         rows = text.splitlines()
         index = next(i for i, line in enumerate(rows) if line.startswith('rwp='))
         assert rows[index + 1 : index + 4] == UNKNOWN.splitlines(), (
-            'ADR-0057 places the three new rows directly after Rwp'
+            'The fit record places the three rows directly after Rwp'
         )
         text = text.replace(UNKNOWN, '')
     return text.replace('schema=9\n', 'schema=8\n', 1)
@@ -58,11 +59,41 @@ def _restore_mapping(mapping):
         index = keys.index('rwp')
         expected = [line.split('=', 1) for line in UNKNOWN.splitlines()]
         assert keys[index + 1 : index + 4] == [key for key, _value in expected], (
-            'ADR-0057 places the three new rows directly after Rwp'
+            'The fit record places the three rows directly after Rwp'
         )
         for key, value in expected:
             assert mapping.pop(key) == value, 'Unobserved stop metadata must be explicit'
     mapping['schema'] = '8'
+
+
+def _manifest_records(text):
+    decoder = json.JSONDecoder()
+    if '\n  "cases": [' not in text:
+        marker = '\n  "record": '
+        start = text.index(marker) + len(marker)
+        record, end = decoder.raw_decode(text, start)
+        yield None, start, end, '  ', record
+        return
+    marker = '\n      "record": '
+    for match in re.finditer(r'\n      "id": ("[^"\n]+"),', text):
+        start = text.index(marker, match.end()) + len(marker)
+        record, end = decoder.raw_decode(text, start)
+        yield json.loads(match[1]), start, end, '      ', record
+
+
+def _restore_manifest(text):
+    # Keep the large parameter arrays verbatim while reversing just the validated records.
+    parts = []
+    offset = 0
+    for _, start, end, indent, record in _manifest_records(text):
+        _restore_mapping(record)
+        parts.extend((
+            text[offset:start],
+            json.dumps(record, indent=2).replace('\n', '\n' + indent),
+        ))
+        offset = end
+    parts.append(text[offset:])
+    return ''.join(parts)
 
 
 def _restore_appended_cases(name, data, appended):
@@ -89,6 +120,7 @@ def _restore_regeneration(name, data, regenerated, prior_digest):
 
 
 def _restore_recaptures(name, data, later, original_digest):
+    data = _restore_appended_cases(name, data, later['post_recapture_appends'])
     regenerated = later['ho2banio5_regeneration']['sha256']
     retake = later['example_start_recapture']['sha256']
     data = _restore_regeneration(name, data, retake, regenerated.get(name, original_digest))
@@ -106,18 +138,18 @@ def _check_schema_nine_captures(later):
     assert retake['source_commit'] == example_starts.REVISION and retake['sha256'].keys() == (
         START_CAPTURE_RECORDS | {'tests/fixtures/e05_t1/cli.json', 'tests/fixtures/e05_t1/cli.hpp'}
     ), 'The shifted fit capture is bound to the committed example retake and both projections'
-    case = json.loads((ROOT / 'tests/fixtures/e05_t1/cli.json').read_text())
+    capture = (ROOT / 'tests/fixtures/e05_t1/cli.json').read_text()
+    records = list(_manifest_records(capture))
     for name, digest in later['native_records'].items():
         data = (ROOT / name).read_bytes()
         archived = _restore_recaptures(name, data, later, digest)
         assert hashlib.sha256(archived).hexdigest() == digest and data.startswith(b'schema=9\n'), (
             'A later native capture binds its own schema-nine epoch and exact captured bytes'
         )
-        rows = [row for row in case['cases'] if row['id'] == Path(name).stem]
+        rows = [record for identity, _, _, _, record in records if identity == Path(name).stem]
         assert (
             len(rows) == 1
-            and dict(line.split('=', 1) for line in data.decode().splitlines())
-            == rows[0]['record']
+            and dict(line.split('=', 1) for line in data.decode().splitlines()) == rows[0]
         ), 'The later schema-nine capture equals its independently committed CLI fixture record'
 
 
@@ -160,15 +192,7 @@ def test_c06_t8_report_projection_preserves_all_captured_bytes():
         )
         text = actual.decode()
         if name.endswith('.json'):
-            manifest = json.loads(text)
-            mappings = (
-                [case['record'] for case in manifest['cases']]
-                if 'cases' in manifest
-                else [manifest['record']]
-            )
-            for mapping in mappings:
-                _restore_mapping(mapping)
-            restored = json.dumps(manifest, indent=2) + '\n'
+            restored = _restore_manifest(text)
         elif name.endswith('.hpp'):
             unknown = ',{"stopping_rule","none"},{"stopping_value","nan"},{"last_shift_su","nan"}'
             assert '{"schema","8"}' not in text, 'Generated C++ fixtures must share schema nine'
@@ -195,18 +219,18 @@ def _reader(path, names):
 @pytest.mark.parametrize(
     'filename', ['test_c09_t9_output_contract_and_cli.py', 'test_c09_t10_streamed_progress.py']
 )
-def test_c06_t8_current_readers_accept_nine_and_refuse_eight(filename):
+def test_c06_t8_current_readers_accept_ten_and_refuse_nine(filename):
     names = ['_parse_record']
     if filename == 'test_c09_t10_streamed_progress.py':
         names.append('_split_records')
     reader = _reader('tests/system/py/' + filename, names)
     wire = (
-        'schema=9\nrecord=progress\niter=1\nrwp=0.125\nreduced_chi_square=2.5\nelapsed_ms=1.000\n'
+        'schema=10\nrecord=progress\niter=1\nrwp=0.125\nreduced_chi_square=2.5\nelapsed_ms=1.000\n'
     )
     _, values = reader['_parse_record'](wire)
-    assert values['schema'] == '9', 'The live record reader must accept the new contract version'
+    assert values['schema'] == '10', 'The live record reader must accept the new contract version'
     with pytest.raises(AssertionError):
-        reader['_parse_record'](wire.replace('schema=9', 'schema=8'))
+        reader['_parse_record'](wire.replace('schema=10', 'schema=9'))
     if '_split_records' in reader:
         assert reader['_split_records'](wire + wire) == [wire, wire], (
             'The stream boundary must follow the current version without dropping records'

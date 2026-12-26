@@ -9,6 +9,7 @@
 #   cpp-cppcheck.sh <k>/<n>   part k of n (CI's `static · <platform> · k/n`): part 1 makes the three calls whole
 #   cpp-cppcheck.sh list      the files they take as units (tools/ci/static_checks.py), without running cppcheck
 #   cpp-cppcheck.sh capture   the three calls, keeping cppcheck's output and the databases in build/static-capture
+#   cpp-cppcheck.sh apart     nothing: that part only runs clang-tidy's analyzer (cpp-tidy.sh apart)
 #
 # cppcheck runs without --quiet, so it names each file as it starts it; a run writes the units of those files to
 # build/static/processed/cppcheck.txt (capture: build/static-capture), and `list` writes build/static/list/cppcheck.txt;
@@ -35,6 +36,7 @@ while read -r path; do
     [ -n "$path" ] && deferred+=("--suppress=*:$path")
 done < <(grep -v '^#' "$list" || [ $? -eq 1 ])
 mode="${1:-all}"
+[ "$mode" != apart ] || exit 0
 static_checks() { python3 tools/ci/static_checks.py "$@"; }
 case "$mode" in
     all) out=build/static/processed header="part 1/1" ;;

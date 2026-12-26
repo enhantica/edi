@@ -20,6 +20,10 @@ T.ComboBox {
     property color popupBackgroundColor: _popupBackgroundColor()
 
     property int textFormat: Text.RichText
+    // Rich text is never elided, so a text without markup is drawn as plain text.
+    function formatFor(text: string): int {
+        return textFormat === Text.RichText && !/[<&]/.test(text) ? Text.PlainText : textFormat;
+    }
     property int elide: Text.ElideMiddle
 
     property var contentItemLabel: contentItemLabel
@@ -94,7 +98,7 @@ T.ComboBox {
 
         font.family: control.font.family
 
-        textFormat: control.textFormat
+        textFormat: control.formatFor(text)
         elide: control.elide
 
         text: (control.textRole ? (Array.isArray(control.model) ? delegate.model.modelData[control.textRole] : delegate.model[control.textRole]) : delegate.model.modelData).split('$TEXT_COLOR').join(EaStyle.Colors.themeForegroundMinor).split('$ICON_COLOR').join(EaStyle.Colors.isDarkPalette ? Qt.darker(EaStyle.Colors.themeForegroundMinor, 1.2) : Qt.lighter(EaStyle.Colors.themeForegroundMinor, 1.2)).split('$ICONS_FAMILY').join(EaStyle.Fonts.iconsFamily)
@@ -142,7 +146,7 @@ T.ComboBox {
         font: control.font
         verticalAlignment: Text.AlignVCenter
 
-        textFormat: control.textFormat
+        textFormat: control.formatFor(text)
         elide: control.elide
 
         ///selectionColor: control.Material.accentColor

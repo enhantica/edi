@@ -19,8 +19,8 @@ no database server.
 ## Decision
 
 - **One Load menu per page.** The Structure and Experiment pages each show one row of three buttons: Load ▾, Create,
-  Duplicate. The Experiment menu has two groups, a full experiment and measured data for the selected experiment (or a
-  new one when none is selected); each group offers From file…, From online database… and From web address…. The Structure menu offers the same
+  Duplicate. The Experiment menu brings a whole experiment; measured data are loaded into an existing experiment
+  from its Datasets cell. Both offer From file…, From online database… and From web address…. The Structure menu offers the same
   for a structure. Each item shows its formats or sources in grey after its name; anything longer is a tool tip. Load
   data… left the experiments table row; its Data file cell shows the file name or "— no data yet".
 - **A web address has its own window** (the owner, 2026-12-10): the address, Cancel and OK, with Copy data into the
@@ -28,8 +28,12 @@ no database server.
   status code alone; a load refused after the window closed, at once or later, brings it back with the address and the
   reason. A folder, here and on this computer, is judged by all its measurements
   (`edi::is_folder_measurement`: the text, NeXus and HDF5, and GSAS types, and for a single crystal `.int` and `.hkl`,
-  which FullProf also writes beside powder patterns): as separate experiments every one is loaded, as a scan they must be
-  one kind of text or GSAS file, and a file that cannot be used refuses the load by name. One that serves an `index.json` is a
+  which FullProf also writes beside powder patterns). The reader that loads them says which are readable
+  (`edi::folder_measurement_refusal`): with none the load is refused, one loads as a single file does, and several are
+  asked about. The others are left out and named in the details, and so is a file a web folder lists and no longer has
+  (404 or 410); one an index lists refuses the load. A file of a listed or a GitHub folder whose name edi does not save
+  (ADR-0075) is left out and named too. As separate experiments every readable one is loaded,
+  as a scan they must be one kind of text or GSAS file. One that serves an `index.json` is a
   collection, to be added as a source. A file given in the wrong place, here, From file… or dropped on the window, is refused with what it
   holds and where it loads, worded once in `app/src/file_places.cpp`; a CIF given for a structure or an experiment, which it
   may hold, and a type edi does not know keep the loader's own refusal. Both windows hand their files on through `OnlineDelivery`.
@@ -38,8 +42,8 @@ no database server.
   (Hill notation), elements and space group; a collection takes ID, name, formula and space group for structures and
   ID, name, radiation, technique and instrument for experiments and data. Loading downloads the entry's file into a
   temporary file and hands it to the project's ordinary loaders, `loadStructure`, `loadExperiments` and `loadData`:
-  there is no second reader. Measured data without a selected experiment creates one, taking the probe and beam mode
-  from the entry's radiation and technique. When a source cannot be reached, the popup says so and offers the next
+  there is no second reader. Load brings a whole experiment; measured data are loaded into an existing experiment
+  from its Datasets cell. When a source cannot be reached, the popup says so and offers the next
   source that holds the same kind. Unreachable is decided by the failure's class, never by a list of codes: a
   transport, proxy or server failure, or any 5xx answer; a 404 or a refused request is an answer, reported as such.
 - **A sources table in Preferences.** Two rows are built in: COD (`https://www.crystallography.net/cod`) and
@@ -107,10 +111,9 @@ no database server.
   digest its index entry records before a loader sees it; a mismatch is refused with the file named. A file path in
   an index follows one portable grammar (segments of letters, digits, `.`, `_`, `~` and `-`, each starting with a
   letter or digit, joined by single slashes), so no drive, scheme, backslash or parent segment reaches a join.
-- Measured data, from a file or from the web, goes into the selected experiment or replaces what it holds (its type
-  and parameters stay, Undo brings the data back); a new experiment always starts from Create experiment, so with no
-  experiment selected the Load menu's measured-data line reads "Create an experiment first to load data into it" and
-  its two items are greyed (the owner, 2026-11-04). The former "New experiment type" group is gone.
+- Load brings a whole experiment; measured data, from a file or from the web, are loaded into an existing experiment
+  from its Datasets cell, or replace what it holds (its type and parameters stay). A first load can be undone; a load
+  that replaces measured data asks first and cannot be undone (ADR-0149). The former "New experiment type" group is gone.
 - When no source holding projects can be read, the Examples list says so above the rows and opening an example
   fails with the sources' errors; nothing is cached, and the next Open reads the sources again before giving up.
 - An example open is asynchronous: the request keeps a tutorial's aside intent and the project it was made against,
@@ -123,4 +126,4 @@ no database server.
 ## Amendment, 2026-12: button names
 
 The group buttons say what they load: Load structure and Load experiment (Load where the whole label does not fit).
-The Datasets group has one Load data button; Create experiment's sections use Load data and Load resolution.
+The Datasets group has one Load data button; Create experiment's sections use Load data and Load instrument file.

@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "9a7dca458405601cb9a92d4e3da6b8527e2cfc61"
+CRYSTA_COMMIT = "7339cea684a1791700c033ff3bfbdef4aea8cdbf"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -228,6 +228,8 @@ mesa-llvmpipe = "26.*"
 # libraries, and the Vulkan loader it loads is the environment's libvulkan-loader.
 libgles-devel = "1.7.*"
 libglu = "9.0.*"
+# Clang's own standard library, for the pull request's compile with Clang and libc++ (ADR-0153).
+libcxx-devel = "22.*"
 
 # CMake initialises its compiler launcher from these at configure time, so app-build and the app
 # environment's crysta build (build-crysta.sh) both compile through ccache.
@@ -272,6 +274,7 @@ app-test-skill-targets = { cmd = "python tools/checks/assistant_skill_targets.py
 app-test-assistant-ui = { cmd = "bash tools/ci/app-test-target.sh edi_assistant_ui_tests app/edi_assistant_ui_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_assistant_ui_tests && python -m pytest tests/integration/app/test_provider_runtime.py tests/system/app/test_claude_account_journey.py --noconftest -o addopts= -q", depends-on = ["app-build"] }
 app-test-trial-lock = { cmd = "bash tools/ci/app-test-target.sh edi_trial_lock_tests app/edi_trial_lock_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_trial_lock_tests", depends-on = ["app-build"] }
 app-test-load-attempts = { cmd = "bash tools/ci/app-test-target.sh edi_load_attempt_tests app/edi_load_attempt_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_load_attempt_tests", depends-on = ["app-build"] }
+app-test-online-search = { cmd = "bash tools/ci/app-test-target.sh edi_online_search_tests app/edi_online_search_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_online_search_tests", depends-on = ["app-build"] }
 # Voice input on the tiny model, staged in build/voice-models/ first (tests/fixtures/assistant_voice/README.md).
 app-test-voice = { cmd = "bash tools/ci/app-test-target.sh edi_voice_input_tests app/edi_voice_input_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_voice_input_tests", depends-on = ["app-build"] }
 app-test-audio-capture = { cmd = "bash tools/ci/app-test-target.sh edi_audio_capture_tests app/edi_audio_capture_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_audio_capture_tests", depends-on = ["app-build"] }
@@ -290,7 +293,11 @@ onboarding-probes = "python tests/fixtures/onboarding/build_native.py log_probe 
 onboarding-capture = { cmd = "rm -rf build/onboarding-capture && python tests/fixtures/onboarding/capture_bundle.py", depends-on = [{ task = "app-build", environment = "app" }] }
 # The observer the system tier's tutorial tests read project storage through, linked from the app build, and the app
 # build files its receipt names packed beside it for the system jobs (tools/ci/tutorial_transaction_inputs.py).
-tutorial-transactions = { cmd = "python -m tests.fixtures.project_transactions.build --root . --native build/app --output build/tutorial-transactions && python tools/ci/tutorial_transaction_inputs.py pack", depends-on = ["app-build"] }
+tutorial-transactions = { cmd = "python -m tests.fixtures.project_transactions.build --root . --native build/app --output build/tutorial-transactions && python -m tests.fixtures.plain_data.host --native build/app --output build/tutorial-transactions/plain-data && python tools/ci/tutorial_transaction_inputs.py pack", depends-on = ["app-build"] }
+# The scan tests' observed app, linked to the same app build: only what its observers change is compiled again.
+scan-host = "python -m tests.fixtures.scan_app.link_probe --native build/app --output build/tutorial-transactions/scan-app --sdk build/crysta-prefix --engine-source build/crysta-src"
+# The thread selector's observed desktop app, linked the same way for its own job.
+selector-host = "python -m tests.fixtures.thread_selector.link --native build/app --output build/tutorial-transactions/selector-desktop --sdk build/crysta-prefix --engine-source build/crysta-src --handed-on"
 # Before the system tier: unpacks those files in a system job, or builds the observer locally when it is missing or
 # older than the app build.
 tutorial-transactions-ready = "python tools/ci/tutorial_transaction_inputs.py ensure"
@@ -329,9 +336,13 @@ plot-bench-compare = { cmd = ["python", "app/tools/plot_bench_compare.py"] }
 # app-build's recovery from a stale build/app (another environment's compilers): CI's last app step.
 app-build-recovery = { cmd = ["bash", "tools/ci/app-build-recovery.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
 # ADR-0023: the multithreaded WebAssembly site. `wasm-toolchain` installs Emscripten and Qt's wasm kit once
-# (~/.cache/edi-wasm); `wasm-build` builds crysta and the app and packs the site zip into
+# (~/.cache/edi-wasm); `wasm-build` builds the app and packs the site zip into
 # build/wasm (`wasm-build multithread` builds without packing).
 wasm-toolchain = { cmd = ["bash", "tools/ci/wasm-toolchain.sh"] }
+# crysta compiled for the browser or with ThreadSanitizer, packed for wasm-build and tsan-worker (ADR-0147):
+# `CRYSTA_SRC=<crysta checkout> pixi run -e app crysta-compile wasm32`.
+crysta-compile = { cmd = ["bash", "tools/ci/crysta-compile.sh"] }
+crysta-browser-observers = { cmd = ["bash", "tools/ci/crysta-browser-observers.sh"] }
 wasm-build = { cmd = ["bash", "tools/ci/wasm-build.sh"], depends-on = [{ task = "crysta-sdk", environment = "default" }, { task = "wasm-toolchain", environment = "app" }] }
 # Every app gate, for verify-quick / verify-full, which reach it through `app-verify` in the default
 # environment (so the default environment stays Qt-free).
@@ -447,23 +458,30 @@ nightly-only-tests = { cmd = [
     "tests/system/py/test_tutorial_command_line_workflows.py",
     "tests/system/py/test_tutorial_recipe_native_states.py",
     "tests/system/py/test_tutorial_assistant_create.py",
+    "tests/system/slow/test_fit_sequence_one_fit.py",
+    "tests/system/slow/test_fit_sequence_tensor_and_moments.py",
+    "tests/system/slow/test_fullprof_magnetic_phase.py",
     "tests/system/slow/seeded_series.py",
     "tests/system/slow/wish_mode_fullprof.py",
     "tests/system/slow/ho2banio5_cli_variants.py",
+    "tests/system/slow/rank_catalogue_regression.py",
     "tests/system/slow/fullprof_held_pawley.py",
+    "tests/system/slow/assistant_fit_fullprof.py",
     "-q",
 ], depends-on = ["core-build"] }
-# The weekly-only group is the CIF import matrix: about 140,000 short tests, two hours serial.
+# The weekly-only group is the two CIF matrices: about 215,000 short tests, six hours serial.
 weekly-only-tests = { cmd = [
     "python", "-m", "pytest",
     "tests/integration/py/test_cif_import_contract.py",
+    "tests/system/py/test_cif_public_entrances.py",
     "-q",
 ], depends-on = ["core-build"] }
 # CI runs the same selection as parallel jobs (owner, 2026-10-08): `core-tests` (unit and integration) in
-# the core job, and `system-tests-part <part>` for each third of the system tier, split by recorded test
+# the core job, and `system-tests-part <part>` for each part of the system tier, split by recorded test
 # times (tools/ci/system-tests-part.sh). Together they are exactly quick-tests' selection, except that only the
-# nightly schedule runs the nightly-only group and the Sunday schedule the weekly-only group.
+# full runs take the nightly-only group, and the release candidate and the macOS full run the weekly-only group.
 core-tests = { cmd = ["bash", "tools/ci/core-tests.sh"], depends-on = ["core-build"] }
+selector-tests = { cmd = ["bash", "tools/ci/selector-tests.sh"], depends-on = ["core-build"] }
 system-tests-part = { cmd = ["bash", "tools/ci/system-tests-part.sh"], depends-on = ["joint-series-prepare", "core-build", { task = "onboarding-probes", environment = "app" }, { task = "tutorial-transactions-ready", environment = "app" }] }
 # The integration tests whose wiring vectors need the real app, on the test runner the app job built
 # (EDI_APP_TEST_RUNNER); the core job, which has no app, skips them.
@@ -527,7 +545,7 @@ notebook-lint-check = "ruff check docs/dev/verification/"
 # chains AND in CI's pull-request `cli-projects` job (a gate never lives in only one of the two).
 # The whole set, never a subset — subsetting on runtime is the owner's call. First, every catalogue case
 # must have all its forms (ADR-0048) and the app's example index must match the registry's records (ADR-0031).
-cli-projects = { cmd = "python tools/checks/example_catalogue.py --check && python tools/docs/feature_applicability.py --check && python tools/dev/example_metadata.py --check && python tools/comparison/fit_quality.py --check && python tools/checks/cli_projects.py && python tools/checks/save_round_trip.py && python -m pytest tests/fixtures/magnetic_family_loading/check_loader.py tests/fixtures/long_cell_fit/check_long_cell.py tests/fixtures/calc_recovery/check_project_edi_alias.py tests/fixtures/sc_fit_record/check_selected_population.py tests/fixtures/sc_fit_record/check_admission_cell.py --noconftest -o addopts= -q", depends-on = ["core-build"] }
+cli-projects = { cmd = "python tools/checks/example_catalogue.py --check && python tools/docs/feature_applicability.py --check && python tools/docs/python-reference.py --check && python tools/dev/example_metadata.py --check && python tools/comparison/fit_quality.py --check && python tools/checks/cli_projects.py && python tools/checks/save_round_trip.py && python -m pytest tests/fixtures/magnetic_family_loading/check_loader.py tests/fixtures/long_cell_fit/check_long_cell.py tests/fixtures/calc_recovery/check_project_edi_alias.py tests/fixtures/sc_fit_record/check_selected_population.py tests/fixtures/sc_fit_record/check_admission_cell.py tools/docs/test_python_reference.py --noconftest -o addopts= -q", depends-on = ["core-build"] }
 # --- the fast per-PR physics signal ----------------------------------------- The
 # independent-reference signal a crysta pull request runs against edi, rehomed: the retired
 # `tests/simulation` page-executing tier is replaced by cross-engine parity at system level, which
@@ -563,7 +581,7 @@ wasm-parallel-check = { cmd = ["bash", "tools/ci/wasm-parallel-check.sh"] }
 # The cadence entry points: `verify-quick` — the static checks, the core build, the audit and
 # the quick group — runs ONCE before handing to review; `verify-full` (== `verify`, the mount
 # `verify:` command and the x-ship gate) runs ONCE when ready to merge, after the accept.
-verify-quick = { depends-on = ["check", "format-check", "weakref-policy", "entity-path-check", "tutorial-exclusions", "tutorial-code", "notebook-outputs", "wheel-packages", "report-pattern-panes", "issue-forms", "cli-stream-parity", "category-census-check", "label-registry-check", "core-build", "python-surface-superset", "python-surface-check", "cli-vocabulary-check", "display-sources-check", "per-pr-audit", "crysta-consumer", "cli-projects", "group-quick", "py-cov-unit", "generated-regions", "app-verify"] }
+verify-quick = { depends-on = ["check", "format-check", "weakref-policy", "entity-path-check", "cpp-portability-check", "tutorial-exclusions", "tutorial-code", "notebook-outputs", "wheel-packages", "report-pattern-panes", "issue-forms", "cli-stream-parity", "category-census-check", "label-registry-check", "core-build", "python-surface-superset", "python-surface-check", "cli-vocabulary-check", "display-sources-check", "per-pr-audit", "crysta-consumer", "cli-projects", "group-quick", "py-cov-unit", "generated-regions", "app-verify"] }
 # Gate the audit: every collected test must have a recorded runtime backing its tier. Collection
 # imports `edi._edi`, so without core-build the audit dies with
 # `ImportError: edi's compiled extension ... is not importable`. It passed locally and inside
@@ -574,6 +592,8 @@ weakref-policy = { cmd = ["python", "tools/checks/weakref_policy.py"] }
 # ADR-0016: no entity path is composed from a name in edi — in verify-quick,
 # verify-full and the CI lint step, so the two gate sets stay equal.
 entity-path-check = { cmd = ["python", "tools/checks/entity_path_convention.py"] }
+# ADR-0153: standard C++20 that every compiler accepts; the CI lint job runs it through tools/ci/lint.sh.
+cpp-portability-check = { cmd = ["python", "tools/checks/cpp_portability.py"] }
 # ADR-0018: every category has its schema, and the committed census is the generated one —
 # in verify-quick, verify-full and the CI lint job's static policy step.
 category-census-check = { cmd = ["python", "tools/checks/category_census.py"] }
@@ -586,6 +606,7 @@ structure-controls-check = "python tools/checks/structure_controls.py && python 
 parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
 docs-links-check = { cmd = ["python", "tools/docs/docs_links.py"] }
 docs-links-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/docs/test_docs_links.py"] }
+corpus-copy-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/testing/test_corpus_copy.py"] }
 # ADR-0104: every visible label has a registry row, and the rows match their sources, crysta's dictionary among them,
 # which core-build fetches at the pinned commit — in verify-quick, verify-full and CI's checks after the native build.
 label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check && python tools/checks/parameter_names.py", depends-on = ["core-build"] }
@@ -608,8 +629,9 @@ no-isodistort-check = { cmd = "python tools/checks/no_isodistort_access.py && py
 skill-ui-ids = { cmd = ["python", "tools/checks/skill_ui_ids.py"] }
 # The published wheel's top-level package is easydiffraction, the name a notebook imports (ADR-0079).
 wheel-packages = { cmd = ["python", "tools/checks/wheel_packages.py"] }
-# The report's pattern chart keeps the app's three framed panes (report.js against PatternChart.qml).
-report-pattern-panes = { cmd = ["node", "tools/checks/report_pattern_panes.mjs"] }
+# The report's pattern chart keeps the app's three framed panes (report.js against PatternChart.qml), and the wheel
+# zooms its structure view alike at every page zoom.
+report-pattern-panes = { cmd = "node tools/checks/report_pattern_panes.mjs && node tools/checks/report_structure_zoom.mjs" }
 # The standalone easydiffraction fit and python -m edi fit print the same fit output.
 cli-stream-parity = { cmd = ["python", "tools/checks/cli_stream_parity.py"], depends-on = ["core-build"] }
 # Re-measure and rewrite the manifest (serial, so per-test numbers are attributable).
@@ -674,6 +696,8 @@ docs-build = "mkdocs build --strict"
 notebooks-run = { cmd = ["python", "website/run_notebooks.py"], depends-on = ["core-build"] }
 # The lessons' notebooks of sections 1-5, written from their records (edi ADR-0119) and run the same way.
 lessons-run = { cmd = ["python", "website/run_notebooks.py", "--lessons"], depends-on = ["core-build"] }
+# The Physics > Verification pages of docs/user/verification, run into build/verification for their site pages.
+verification-run = { cmd = ["python", "website/run_notebooks.py", "--verification"], depends-on = ["core-build"] }
 # The same against a local crysta checkout, built as app-with-crysta builds it, for development only
 # (`pixi run notebooks-run-with-crysta ../crysta`; docs/dev/local-crysta.md).
 notebooks-run-with-crysta = { cmd = ["bash", "tools/dev/notebooks-with-crysta.sh"] }
@@ -704,7 +728,7 @@ verify = { depends-on = ["verify-full"] }
 # `verify-full` is the merge-time FULL chain (the `full` group replaces the former per-commit
 # selection; `verify` == `verify-full` — the mount `verify:` command and the x-ship gate, run
 # ONCE after the accept). `verify-quick` is the review-time chain.
-verify-full = { depends-on = ["check", "format-check", "weakref-policy", "entity-path-check", "tutorial-exclusions", "tutorial-code", "notebook-outputs", "wheel-packages", "report-pattern-panes", "issue-forms", "cli-stream-parity", "category-census-check", "label-registry-check", "core-build", "python-surface-superset", "python-surface-check", "cli-vocabulary-check", "display-sources-check", "per-pr-audit", "crysta-consumer", "cli-projects", "group-full", "py-cov-unit", "notebook-tests", "generated-regions", "docs-build", "tsan-worker", "app-verify"] }
+verify-full = { depends-on = ["check", "format-check", "weakref-policy", "entity-path-check", "cpp-portability-check", "tutorial-exclusions", "tutorial-code", "notebook-outputs", "wheel-packages", "report-pattern-panes", "issue-forms", "cli-stream-parity", "category-census-check", "label-registry-check", "core-build", "python-surface-superset", "python-surface-check", "cli-vocabulary-check", "display-sources-check", "per-pr-audit", "crysta-consumer", "cli-projects", "group-full", "py-cov-unit", "notebook-tests", "generated-regions", "docs-build", "tsan-worker", "app-verify"] }
 # The merge-Linux equivalence set: the full chain itself (`verify` now IS the full chain,
 # so the two are one). `tools/ci/local-ci.sh` runs this.
 merge-tasks = { depends-on = ["verify-full"] }

@@ -1,9 +1,10 @@
 # 0129. Instrument resolution and sample broadening
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-05
-- **Implementation:** 🟡 Partially implemented — the model, its `.edi` items, the roles and the adapter are
-  in core; the instrument file formats, Python, the command line and the app follow
+- **Implementation:** ✅ Implemented — the model, its `.edi` items, the roles, the adapter, the instrument file
+  formats, Python, the command line and the app, which shows one Peak profile group and not the two of decision 6
+  ([ADR-0129 (size and strain)](0129-crystallite-size-and-strain-per-phase.md) point 6)
 - **Priority:** High
 - **Forward constraint (binding on new features):** a peak width enters an experiment either as instrument resolution
   or as sample broadening, never as a sum of both. A new instrument format reads into the instrument items, the
@@ -30,35 +31,42 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    `_instrument_profile.broad_lorentz_law`), a resolution table (`_instrument_profile.kind table` and the `_instrument_profile_table` loop), the TOF
    calibration law and its crossover items, `_instrument_file` with its `_instrument_file_item` loop, and the
    `_peak_correction` and `_instrument_correction` corrections. The sample broadening is the `role: sample` items and
-   the per-phase rows of ADR-0128. Item names, units and tokens are crysta's dictionary rows.
+   the per-phase rows of [ADR-0129 (size and strain)](0129-crystallite-size-and-strain-per-phase.md). Item names, units and tokens are crysta's dictionary rows.
 2. **Role.** `ParameterSpec` carries the dictionary's `role` (`instrument`, `sample` or none), read from crysta's
    dictionary, so one vocabulary decides what an instrument file holds and which sidebar group
    shows an item.
 3. **Instrument file.** `_instrument_file` records the file a resolution came from (name, format, bank, note) and
    `_instrument_file_item` lists the items it supplied, with the values it gave. The values are ordinary parameters:
    loading fixes them, and they are then edited and freed as any other. The file's name stays recorded whatever is
-   changed later, with no mark on a changed value. A calibrated experiment keeps its peak profile: another profile
-   takes another instrument file or a new experiment.
+   changed later, with no mark on a changed value.
    **Amended 2026-12-10:** there is no instrument lock. `_instrument_file.locked` from an older project is read and
    ignored, and its items without a file name are dropped, so the project opens editable.
+   **Amended 2026-12-24:** the lock on the peak function goes too, as the owner's decision of 2026-12-10 meant. The app's
+   Function selector stays usable beside a file or a table. A message names the file's items the new function does not
+   use; the file and its record keep them, and Undo brings them back. A function the pattern cannot be calculated with
+   is taken back with its reason, as any such change. A table stays and gives the widths. Python, which
+   has no Undo, and the Text tab still refuse another function for a calibrated experiment.
+   **Amended by ADR-0149:** a line shift or X-ray term the record lists keeps its line at zero, and a file without
+   the line takes the listed value, with a message.
 4. **No folding.** A file's part is kept as the file gave it, on its own law or table. A project-local change to the
    instrument is a correction, added by crysta as FullProf adds pcr and IRF values, and exists only beside a file.
 5. **Adapter.** The adapter passes the instrument items, the laws, the table, the corrections, the crossover items
    and the instrument file record to crysta as they are, and the sample terms separately; it never adds one to
    another. A pure CW profile carries only its own Gaussian or Lorentzian sample pair.
 6. **App.** The experiment sidebar shows two groups, "Peak profile · Instrument" (the profile selector and the
-   resolution terms; the group an instrument file fills, its locked selector naming the file) and "Peak profile ·
-   Sample" (ADR-0128's per-phase size and strain models). The instrument group is a six-column grid with one row
+   resolution terms; the group an instrument file fills) and "Peak profile ·
+   Sample" (the per-phase models of ADR-0129, size and strain). The instrument group is a six-column grid with one row
    per component family: CW U V W X Y Z (X, Y and Z are instrument terms, filled from a file and fitted on a
    standard), the asymmetry, the free mixing; TOF σ, γ, then α β, then the crossover terms. A table kind shows its
-   table and no law fields. An old project's TCH X and Y move to each phase's Isotropic terms when it loads, and
-   its instrument X, Y and Z are then 0. Both groups lay out as the other sidebar groups do (ADR-0017): the same
+   table and no law fields. The TCH X and Y of a file below schema 5 stay widths and move to the phases
+   only when the file states separate widths (ADR-0143). Both groups lay out as the other sidebar groups do (ADR-0017): the same
    selector rows, field grid, captions and states, and no extra notes.
    The Experiments table's **Instrument file** cell and its menu follow one state table for every row. The cell
-   shows the loaded file's name, or Load ▾, as the Datasets cell of an experiment without data does. The menu has the same two
-   items in every row, under the heading Instrument file.
+   shows the loaded file's name, or Load ▾, as the Datasets cell of an experiment without data does. The menu has the same
+   items in every row, under the heading Instrument file: a load line for each program edi reads (ADR-0017 §4) and
+   Save instrument file as….
 
-   | Row's instrument | Cell | Load instrument file… | Save instrument file as… |
+   | Row's instrument | Cell | Load lines | Save instrument file as… |
    | --- | --- | --- | --- |
    | loaded from a file | the file's name ▾ | enabled | enabled |
    | any other powder instrument: a new experiment's, or fitted or edited in the project | Load ▾ | enabled | enabled |
@@ -68,14 +76,14 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    The banks of an experiment or a series, and files of several banks, follow
    [ADR-0135](0135-instrument-files-per-bank.md).
 
-   "Load instrument file…" is enabled whenever the core allows a file (`can_load_instrument_file`: a powder Bragg
+   The load lines are enabled whenever the core allows a file (`can_load_instrument_file`: a powder Bragg
    experiment). A file loaded over an instrument replaces it, whether it came from another file or a fit, and keeps
    the measured data, for example to start a new calibration from last month's file. A load that would
    remove a term an enabled constraint or a Shared group still uses, or give an experiment a resolution that does not
    use a term of a Shared group in effect (a table for the law's widths), is refused, naming them, and changes nothing:
    the file is first loaded into a copy of the project, checked by crysta's relation check and the Shared check. "Save instrument file as…" is
    enabled whenever the row holds an instrument resolution.
-7. **Instrument sources.** Use "Load instrument file…" to set up a new experiment, before or after loading its
+7. **Instrument sources.** Use a load line to set up a new experiment, before or after loading its
    observations, or to replace an experiment's instrument.
    The supported sources are other programs' files and a CIF with an instrument block, of which edi takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
@@ -260,7 +268,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    are read when opening their native project. Measurement swaps and cross-project calibration transfer are left
    to a later change. To fit another sample, export the standard's fitted instrument and
    load it into a new experiment before loading the sample's observations.
-   Set the experiment type before loading its instrument or observations. Changing the profile of a file calibration or clearing a calibrated term takes another instrument file or a
+   Set the experiment type before loading its instrument or observations. Clearing a calibrated term takes another instrument file or a
    new experiment.
 8. **FullProf.** A standalone IRF reads its heading's Res or IRESO declaration, including the
    equals and colon spellings. A pcr beside an `.irf` imports as the file plus the pcr's own terms: U and X are the

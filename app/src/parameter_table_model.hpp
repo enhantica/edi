@@ -2,8 +2,12 @@
 #ifndef EDI_APP_PARAMETER_TABLE_MODEL_HPP
 #define EDI_APP_PARAMETER_TABLE_MODEL_HPP
 
+#include <QSet>
 #include <QSortFilterProxyModel>
 #include <QtQml/qqmlregistration.h>
+
+#include <optional>
+#include <utility>
 
 #include "row_table_model.hpp"
 
@@ -49,6 +53,10 @@ class ParameterTableModel : public RowTableModel {
     void setIntensityCounts(int pawley, int le_bail);
     // The structures the scoped experiment does not enable: their rows are not shown in its view.
     void setScopeHiddenStructures(const QSet<QString>& structures) { scope_hidden_structures_ = structures; }
+    // While a staged fit runs: how many parameters its current fit frees and holds, which the counts show. The fit's
+    // own copy may hold rows the project gets only with the result, so they do not add up to the table's. Nothing once
+    // it has ended. Takes effect at once.
+    void setFitCounts(std::optional<std::pair<int, int>> counts);
     void sync();
     // A parameter's number in the table, from 1; 0 when it is not listed (ProjectViewModel::parameterNumber).
     int numberOf(const ParameterItem* parameter) const;
@@ -72,12 +80,16 @@ class ParameterTableModel : public RowTableModel {
     int pawley_ = 0;
     int le_bail_ = 0;
     QSet<QString> scope_hidden_structures_;
+    std::optional<std::pair<int, int>> fit_counts_;
     int free_count_ = 0;
     int fixed_count_ = 0;
     bool any_uncertainty_ = false;
     int not_fittable_count_ = 0;
     QList<int> group_counts_{0, 0, 0, 0};
 };
+
+// What the filters read of one row (parameter_table_model.cpp).
+struct FilterRow;
 
 // One entry of an Analysis filter picker (datablocks or categories): the filter key, its title with the parameter
 // count, its icon, whether it stands for a whole datablock kind (shown bold), and for a datablock entry its kind and
@@ -178,6 +190,8 @@ class ParameterFilterModel : public QSortFilterProxyModel {
    private:
     // Rebuilds the pickers' lists and counts from the current selections; one that is no longer listed returns to all.
     void refresh();
+    // The rows the show-filters leave, each with whether the name and the free/fixed filters leave it too.
+    QList<FilterRow> shownRows() const;
     bool shownByGroup(bool free, int group) const;
     // Not measured in this fit shown, symmetry, constraints and setup values not (the owner's defaults).
     QList<bool> shown_groups_{true, false, false, false};

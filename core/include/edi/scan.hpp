@@ -43,9 +43,18 @@ struct ScanDatasets {
         std::string reason;
     };
     std::vector<IncompletePoint> incomplete;
+    /// Whether `key` is an incomplete point's. A row an earlier run wrote for it is the scan's own, not another scan's,
+    /// and counts for nothing: the next fit takes it out.
+    bool is_incomplete(const std::string& key) const {
+        for (const IncompletePoint& point : incomplete)
+            if (point.key == key) return true;
+        return false;
+    }
     /// What keeps the checked views of linked data this listing names (online::VerifiedView): a worker reading
     /// through a copy of the listing keeps its files whatever cache upkeep runs meanwhile. Empty for local data.
     std::shared_ptr<const void> hold;
+    /// An HDF5 series: `directory` is its one file and `files` its point keys, whether or not the file is there now.
+    bool series = false;
     bool joint() const { return !experiments.empty(); }
 };
 
@@ -68,14 +77,18 @@ std::string scan_file_refusal(const std::string& path);
 /// Why the measured files of one folder are no scan, or empty: a scan takes one kind of file, text or GSAS. The file that differs
 /// is named, with scan_file_refusal's reason where it has one. What a file holds counts, not its extension alone.
 std::string scan_folder_refusal(const std::vector<std::string>& paths);
-/// Throws scan_file_refusal's text for the first such file of `project`'s declared scan, every file checked: each way a
-/// project takes a scan asks this before it does, and a fit before it starts. Nothing for a project without a scan, with
-/// an HDF5 series, or whose files cannot be listed, which no reader reaches either. `stop` ends it early.
+/// What a fit asks before it starts: throws scan_file_refusal's text for the first such file of `project`'s declared scan
+/// whose extension names another format than text. No other file is opened, as a long scan would wait for all of them: the
+/// fit checks each one when it reaches it, and leaves out one of another format with its reason. A Joint fit of the scan
+/// reads all its files first and has every one checked. Nothing for a project without a scan, with an HDF5 series, or
+/// whose files cannot be listed, which no reader reaches either. `stop` ends it early.
 void check_scan_files(const Project& project, const std::function<bool()>& stop = {});
-/// check_scan_files for a scan or a series being loaded, and each text file also needs a row the scan can read: a file with
-/// only a header is named here, before the project takes any. A fit does not ask it, so a saved scan keeps fitting the
-/// files before such a one.
+/// Each way a project takes a scan or a series asks this before it does: throws scan_file_refusal's text for the first
+/// such file, every file checked, and each text file also needs a row the scan can read: a file with only a header is
+/// named here, before the project takes any. A fit does not ask it, so a saved scan keeps fitting its other files.
 void check_new_scan_files(const Project& project, const std::function<bool()>& stop = {});
+/// The same check of `paths`, the files a scan is about to take.
+void check_new_scan_files(const std::vector<std::string>& paths, const std::function<bool()>& stop = {});
 /// The datasets of `project`'s scan as `demand`'s file list names them, before the project reads from it.
 ScanDatasets demand_datasets(const Project& project, const ScanDemand& demand);
 
@@ -86,6 +99,10 @@ void recover_scan_publication(const std::string& directory);
 /// Every file of the scan's folder its datasets name: a scan's files, or a series' files of every point, incomplete
 /// points included. What copying a linked scan into the project carries and what its size counts (ADR-0088 point 3).
 std::vector<std::string> scan_data_files(const ScanDatasets& datasets);
+/// The files on disk a scan is read from, by path: each file scan_data_files names, inside the scan's folder, or for
+/// a series in one HDF5 file that one file, whose points are keys inside it and never files of a folder. What a save
+/// receipt hashes, what the project's size counts and what checking the scan reads.
+std::vector<std::string> scan_source_files(const ScanDatasets& datasets);
 
 /// ADR-0088 point 4: for each point key of a series of joint fits, whether a file it was fitted from has changed since:
 /// a `results_experiments.csv` row of the point records a size or modification time the file no longer has, or the
@@ -153,8 +170,9 @@ struct ScanResultIndex {
         std::vector<std::string> extracted;  ///< the extract rules' cells, in rule order
         std::string termination;  ///< why its fit stopped, from the result row, or a legacy ledger; empty when not recorded
         /// From crysta's `analysis/scan-notes.csv`: the file's rows skipped for a negative intensity, whether the
-        /// whole file was skipped for having no intensity above zero (it then has no row), and why its fit refused
-        /// (its row is a failed one, with `nan` where the fit produced nothing).
+        /// whole file was skipped, for having no intensity above zero or a fit that could not start (it then has no
+        /// row), and why its fit refused (a file that has a row has a failed one, with `nan` where the fit produced
+        /// nothing).
         std::size_t negative_points = 0;
         bool skipped = false;
         std::string refusal;
@@ -174,10 +192,13 @@ struct ScanResultIndex {
     /// The fixed inputs a point's fit used: `input.<column>` cells after every other column, a value without an
     /// s.u., by the parameter's results column name (the `input.` taken off).
     std::vector<ScanFactorColumn> inputs;
+    /// What each point's fit started from: `start.<column>` cells, a value without an s.u., by the results column name
+    /// (a bank's own as `<bank>.<column>`); none in an older file, and empty where a row records none.
+    std::vector<ScanFactorColumn> starts;
     std::vector<Row> rows;      ///< by dataset place
     std::int64_t end = 0;       ///< the offset after the last complete row (0: no file)
     std::size_t fitted = 0;     ///< datasets with a row
-    std::size_t skipped = 0;    ///< datasets skipped for having no intensity above zero
+    std::size_t skipped = 0;    ///< datasets skipped: no intensity above zero, or the fit could not start
     std::int64_t notes_end = 0; ///< the offset after the last complete notes line read (0: none read)
 };
 /// A results file that is there must read whole; `writing`: a run is appending to it, so a last line still being
@@ -212,11 +233,15 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
 /// results index, so by the same rule. Throws std::invalid_argument with the index's own message when the results or
 /// the notes cannot be read by their rules.
 struct ScanNotesReport {
-    std::size_t skipped = 0;          ///< datasets skipped for having no intensity above zero
+    std::size_t fitted = 0;           ///< datasets whose results row holds a fit that was not refused, converged or not
+    std::size_t skipped = 0;          ///< datasets skipped: no intensity above zero, or the fit could not start
     std::size_t negative_points = 0;  ///< rows skipped for a negative intensity, over every dataset
     std::vector<std::pair<std::string, std::string>> refused;  ///< (file, why) per refused dataset
 };
 ScanNotesReport scan_notes_report(const Project& project);
+/// Why the project's scan fitted none of its files, by the first cause noted: what `edi fit` ends with, as a failure.
+/// Empty when a file was fitted, by this run or an earlier one, and for a fit that is no scan.
+std::string scan_unfitted_reason(const Project& project);
 /// The file a row names: its `file_path` cell is `<data_dir>/<file>` as crysta writes it, or the bare file name;
 /// empty for any other path (a file of another directory is not this scan's, whatever its name).
 std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::string>& cells);
@@ -306,7 +331,7 @@ BankSeries group_series_by_bank(const std::vector<SeriesBank>& banks, const std:
 void declare_series_on_banks(Project& project, const std::string& data_dir, const std::vector<SeriesGroup>& groups);
 
 /// Writes the one bank of the GSAS file `from` into `directory` as `<stem>.xye` with copy_scan_file, its rows and
-/// uncertainties checked as a scan's, and returns that name: the fit of a series reads plain columns. `whole_name`
+/// uncertainties taken as a load's, and returns that name: the fit of a series reads plain columns. `whole_name`
 /// keeps the extension, `<name>.xye`, for groups that only their extensions tell apart; `as`, when given, is the name
 /// to write instead of the source's, as in copy_scan_file.
 std::string copy_gsas_point(const std::string& from, const std::string& directory, bool whole_name = false,
@@ -364,11 +389,12 @@ std::vector<double> series_point_scales(const Project& project, const std::strin
                                         const SeriesPointCheck& check);
 
 /// ADR-0088: what a series of joint fits' point wrote for its experiments' own parameters, from
-/// `analysis/results_experiments.csv`, by unique parameter name: the value and its s.u. (none where the row says `nan`).
+/// `analysis/results_experiments.csv`, by unique parameter name: the value and its s.u., unknown where the row says
+/// `nan`.
 /// Empty before the point is fitted, or for a scan of one experiment.
 struct SeriesPointValue {
     double value = 0.0;
-    std::optional<double> uncertainty;
+    crysta::Uncertainty uncertainty;
 };
 std::map<std::string, SeriesPointValue> series_point_values(const Project& project, const std::string& point,
                                                             const SeriesPointCheck& check);
@@ -399,9 +425,16 @@ ScanColumns series_row_columns(const Project& project, const ScanDatasets& datas
 
 /// ADR-0089 point 5: one row of a series as a pattern on the d axis for the Stacked and Map views: the point's pattern
 /// of each experiment in `experiments` (places in project order), put on d as series_row_columns does and divided by
-/// its entry in `scales`, the experiments' points together in order of d. Throws as series_row_columns does.
+/// its entry in `scales`, the experiments' points together in order of d. Each point keeps its experiment's place and
+/// whether that experiment's excluded regions leave it out: at one d another experiment's point can be fitted. `excluded`
+/// is what some experiment leaves out, its unmeasured points included, and none covers with neighbouring fitted points of
+/// its own; `breaks` marks the fitted points it parts from the one before (line_breaks). Throws as series_row_columns does.
 struct SeriesRowPattern {
     std::vector<double> d, intensity;
+    std::vector<int> experiment;    // its place in the project
+    std::vector<char> out;          // 1 where that experiment's excluded regions hold it
+    std::vector<char> breaks;
+    std::vector<std::pair<double, double>> excluded;  // on d, in order
 };
 SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& datasets, std::size_t point,
                                     const std::vector<std::size_t>& experiments, const std::vector<double>& scales,

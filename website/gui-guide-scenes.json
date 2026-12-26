@@ -18,6 +18,7 @@
   "application/project/standard-uncertainties.md": {
     "Choose uncertainty formatting": "guide-project-uncertainties"
   },
+  "application/project/project-experiments.md": {},
   "application/structure/index.md": {
     "Structure viewer controls": "07-structure-loaded"
   },
@@ -214,5 +215,6 @@
     "Use this group": "group-refln"
   },
   "application/experiment/fitted-reflections.md": {},
-  "application/experiment/magnetic-reflections.md": {}
+  "application/experiment/magnetic-reflections.md": {},
+  "application/experiment/surface-roughness.md": {}
 }

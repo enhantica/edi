@@ -9,6 +9,7 @@ import OnboardingAcceptance 1.0
 import EdiOnlineHttpFixture 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
+import "MeasuredLoad.js" as MeasuredLoad
 
 PopupContractSession {
     function workflowFile(name) { return Qt.resolvedUrl("../../fixtures/experiment_workflow/" + name); }
@@ -29,7 +30,7 @@ PopupContractSession {
     }
     function parameters(experiment) {
         const result = {};
-        for (const name of ["instrument", "peak", "peakAsymmetry", "peakBackToBack", "peakGaussian", "peakLorentzian", "peakOther", "absorption", "extinction", "background", "backgroundTerms", "excludedRegions", "preferredOrientation", "linkedStructures"]) {
+        for (const name of ["instrument", "peak", "peakAsymmetry", "peakBackToBack", "peakGaussian", "peakLorentzian", "peakOther", "absorption", "surfaceRoughness", "extinction", "background", "backgroundTerms", "excludedRegions", "preferredOrientation", "linkedStructures"]) {
             const model = experiment[name];
             if (!model) continue;
             result[name] = Probe.rows(model).map(row => {
@@ -53,14 +54,27 @@ PopupContractSession {
             tryVerify(() => project.startedDataLoad() > previous && project.dataLoadQuestion.active,
                       5000, "The requested observations reach the load options");
             const load = project.startedDataLoad();
-            const essentials = project.dataLoadQuestion.essentials
-                .filter(value => value.source === "" && value.present)
-                .map(value => project.dataLoadAnswer(value.item, value.value));
-            verify(project.applyDataLoad(essentials, false, false, false),
-                   "Keep the experiment inputs while accepting the observations");
+            let options;
+            tryVerify(() => {
+                settle();
+                options = Probe.objectsNamed(app, "dataLoad.options").find(item => item.opened);
+                return options !== undefined;
+            }, 5000, "The user can answer the real load-options dialog");
+            for (const name of ["excludedRegions", "background", "scale"]) {
+                const step = findChild(options.contentItem, "dataLoad." + name);
+                if (step && step.visible && step.checked)
+                    click(step);
+            }
+            const accept = options.standardButton(Dialog.Ok);
+            verify(accept.enabled, "The existing essential values are valid for these observations");
+            click(accept);
             tryVerify(() => settlements.length > 0, 5000,
                       "The data request reports its terminal outcome");
             compare(settlements, [[load, true]], "The requested observations are published");
+            tryVerify(() => {
+                settle();
+                return !Probe.objectsNamed(app, "dataLoad.options").some(item => item.visible);
+            }, 5000, "The load-options dialog closes before the next request");
         } finally {
             project.dataLoadSettled.disconnect(record);
         }
@@ -107,8 +121,8 @@ PopupContractSession {
         const create = Ui.experimentDialog(this, app, "experiments.createDialog");
         compare(["sampleForm", "beamMode", "radiationProbe", "scatteringType"].map(axis => Ui.experimentTypeField(this, create, axis).token),
                 ["powder", "constant wavelength", "neutron", "bragg"], "The first Create dialog shows the owner-declared default type");
-        click(create.standardButton(Dialog.Ok));
-        tryCompare(create, "visible", false, 2000, "Accepting the Create dialog releases the experiment page");
+        click(Ui.dialogButton(create, "experiments.createDialog.create"));
+        tryVerify(() => { settle(); return !create.visible; }, 5000, "Accepting the Create dialog releases the experiment page");
         const experiment = project.currentExperiment;
         verify(experiment !== null, "The actual Create experiment action selects its new experiment");
         compare(typeOf(experiment).slice(0, 4), ["powder", "constant wavelength", "neutron", "bragg"],
@@ -120,7 +134,7 @@ PopupContractSession {
         for (const name of ["sampleForm", "beamMode", "radiationProbe"])
             verify(Ui.experimentTypeField(this, type, name).enabled, "The Type popup remains editable while the experiment has no data");
         type.close();
-        tryCompare(type, "visible", false, 2000, "The Type popup closes before loading measurements");
+        tryVerify(() => { settle(); return !type.visible; }, 2000, "The Type popup closes before loading measurements");
         experiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
         MeasuredLoad.run(this, app, project, () =>
             verify(project.loadDataInto(experiment, workflowFile("replacement.xye")), "The new experiment accepts its first measured dataset"), {uncheck: ["excludedRegions", "background", "scale"]});
@@ -132,7 +146,7 @@ PopupContractSession {
         for (const name of ["sampleForm", "beamMode", "radiationProbe"])
             verify(!Ui.experimentTypeField(this, type, name).enabled, "Measured data fixes the selected experiment's type selectors");
         type.close();
-        tryCompare(type, "visible", false, 2000, "The measured type check leaves the shared window ready for the next case");
+        tryVerify(() => { settle(); return !type.visible; }, 2000, "The measured type check leaves the shared window ready for the next case");
     }
     function check_no_new_type_group_data() { return ["none", "selected"].map(tag => ({tag:tag})); }
     function check_no_new_type_group(data) {
@@ -163,9 +177,13 @@ PopupContractSession {
         compare(wavelength.value, 1.79, "The retained target uses a non-default wavelength before replacement");
         compare(broadening.value, 0.231, "The retained target uses a non-default profile parameter before replacement");
         verify(project.currentExperimentIndex > 0, "Replacement exercises a selected experiment after another row");
+        const description = project.description;
+        const editedDescription = "An independent edit before replacing the measurements";
+        project.description = editedDescription;
+        verify(project.canUndo, "The description has its own earlier Undo step");
         return {index:project.currentExperimentIndex, count:project.experiments.count,
                 old:measured(held), type:typeOf(held), parameters:parameters(held),
-                input:held.text.inputText, reference:reference};
+                input:held.text.inputText, reference:reference, description, editedDescription};
     }
     function proveReplacement(before) {
         const project = Session.project;
@@ -178,31 +196,59 @@ PopupContractSession {
         compare(typeOf(current), before.type, "Replacement retains all type axes");
         compare(parameters(current), before.parameters, "Replacement keeps the numerical inputs");
         compare(measured(current), before.reference, "Replacement matches the independent first load");
+        const replacementText = current.text.inputText;
+        compare(project.description, before.editedDescription, "Replacement preserves the earlier description edit");
+        verify(project.canUndo, "Replacing measured data leaves the earlier Undo step available");
         project.undo();
+        tryVerify(() => !project.calculating, 5000, "Undo finishes publishing the earlier edit");
+        compare(project.description, before.description, "Undo takes back the earlier description edit");
         compare(project.experiments.count, before.count, "Undo retains both experiments");
-        compare(typeOf(project.currentExperiment), before.type, "Undo restores the type");
-        compare(parameters(project.currentExperiment), before.parameters, "Undo restores the numerical inputs");
-        compare(measured(project.currentExperiment), before.old, "One Undo restores all previous observations");
-        compare(project.currentExperiment.text.inputText, before.input, "Undo restores the saved experiment body");
+        compare(project.currentExperimentIndex, before.index, "Undo retains the selected experiment");
+        compare(typeOf(project.currentExperiment), before.type, "Undo preserves the type");
+        compare(parameters(project.currentExperiment), before.parameters, "Undo preserves the numerical inputs");
+        compare(measured(project.currentExperiment), before.reference, "Undo preserves the replacement observations");
+        compare(project.currentExperiment.text.inputText, replacementText, "Undo preserves the replacement experiment body");
+    }
+    function replacementQuestion() {
+        let dialog;
+        tryVerify(() => {
+            settle();
+            dialog = Probe.objectsNamed(app, "datasets.replaceData").find(item => item.opened);
+            return dialog !== undefined;
+        }, 5000, "The app asks before replacing data that Undo cannot restore");
+        compare(dialog.title, "Replace measured data");
+        return dialog;
     }
     function check_replace_model() {
         const before = prepareReplacement();
         const project = Session.project;
-        loadWithoutAdjusting(project, () =>
-            verify(project.loadDataInto(project.currentExperiment, workflowFile("replacement.xye")),
-                   "The selected measured row accepts replacement data"));
+        const start = () => verify(!project.loadDataInto(project.currentExperiment, workflowFile("replacement.xye")),
+                                  "Replacement waits for the user's answer before starting");
+        start();
+        click(replacementQuestion().standardButton(Dialog.Cancel));
+        compare(measured(project.currentExperiment), before.old, "Cancel retains all original observations");
+        compare(parameters(project.currentExperiment), before.parameters, "Cancel retains the numerical inputs");
+        compare(project.currentExperiment.text.inputText, before.input, "Cancel retains the original experiment body");
+        loadWithoutAdjusting(project, () => {
+            start();
+            click(replacementQuestion().standardButton(Dialog.Ok));
+        });
         proveReplacement(before);
     }
     function replacementAction(index, actionName) {
         openPage({page:AppState.Page.Experiment, group:"experiments"});
-        click(pageControl("experiments.dataMore." + index));
-        const menu = findChild(pageItem(), "experiments.load.dataMenu");
-        verify(menu !== null, "The measured row opens its own data menu");
-        tryCompare(menu, "opened", true, 3000, "The replacement menu opens from the row ellipsis");
+        compare(Session.project.currentExperimentIndex, index, "The requested row still owns replacement");
+        click(pageControl("experiments.datasets." + Session.project.currentExperimentGroup));
+        let menu;
+        tryVerify(() => {
+            settle();
+            menu = Probe.objectsNamed(app, "experiments.load.dataMenu").find(item => item.opened);
+            return menu !== undefined;
+        }, 3000, "The replacement menu opens from the dataset cell");
         const items = Array.from({length:menu.count}, (_, i) => menu.itemAt(i));
         verify(items.some(item => item.text === "Replace measured data"),
                "The measured row labels the action as replacement");
-        const action = items.find(item => item.objectName === "experiments.load." + actionName);
+        const action = items.find(item => item.objectName === "experiments.load.data" + actionName);
         verify(action && action.enabled, "The replacement menu offers " + actionName);
         return action;
     }
@@ -211,7 +257,8 @@ PopupContractSession {
         const before = prepareReplacement();
         const project = Session.project;
         if (data.tag === "web") {
-            click(replacementAction(before.index, "dataWeb"));
+            click(replacementAction(before.index, "Web"));
+            click(replacementQuestion().standardButton(Dialog.Ok));
             onlineDialog = findChild(pageItem(), "onlineLoad");
             verify(onlineDialog !== null, "The row opens the actual online dialog");
             tryCompare(onlineDialog, "opened", true, 3000, "The online replacement dialog opens");
@@ -236,7 +283,9 @@ PopupContractSession {
             loadWithoutAdjusting(project, () => loadResult(0));
             tryCompare(search, "busy", false, 3000, "The web replacement callback completes");
         } else {
-            click(replacementAction(before.index, "dataFile"));
+            // The local-files source replaces the Text columns menu action.
+            click(replacementAction(before.index, "Files"));
+            click(replacementQuestion().standardButton(Dialog.Ok));
             let choosers;
             tryVerify(() => {
                 choosers = Array.from(SettingsProof.projectFileDialogs(app, false));

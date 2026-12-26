@@ -14,6 +14,8 @@ import pytest
 from tests.fixtures import phase_scan
 from tests.fixtures.scan_csv import legacy_scan
 
+FOREIGN_HEADER = 'file_path,fit_result.reduced_chi_square,linked_structure.gone.scale\n'
+
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
 @pytest.mark.parametrize('history', ['all-skipped', 'fitted'])
@@ -74,6 +76,7 @@ def test_native_resume_accepts_complete_retained_history(tmp_path, mode, history
     if history == 'all-skipped':
         assert notes.read_bytes() == before, 'All-skipped history retains its exact notes'
         assert not completed, 'The all-skipped history has no fitted point to seed a new pass'
+        assert not output.exists(), 'A second pass that fits no file writes no results either'
     else:
         with output.open(newline='') as stream:
             repeated = list(csv.DictReader(stream))
@@ -81,6 +84,85 @@ def test_native_resume_accepts_complete_retained_history(tmp_path, mode, history
             'A complete fitted history starts a fresh generation for all measured datasets'
         )
         assert not notes.exists(), 'The new successful generation drops the obsolete note'
+
+
+def test_a_scan_without_fitted_files_can_be_fitted_after_a_parameter_was_fixed(tmp_path):
+    directory = phase_scan.materialize(tmp_path / 'project', 'sequential')
+    files = sorted((directory / 'experiments/scan').glob('*.xy'))
+    measured = files[1].read_bytes()
+    for data in files:
+        data.write_text(''.join(f'{x:.17g} 0 1\n' for x in phase_scan.support.grid()))
+    for _ in range(2):
+        engine.Project.load(directory).analysis.fit()
+
+    files[1].write_bytes(measured)
+    project = engine.Project.load(directory)
+    kept, fixed = project.free_parameters
+    fixed.free = False
+    project.analysis.fit()
+    with (directory / 'analysis/results.csv').open(newline='') as stream:
+        rows = list(csv.DictReader(stream))
+    assert [Path(row['file_path']).name for row in rows] == [files[1].name], (
+        'The one file with intensities is fitted, whatever is free now'
+    )
+    assert kept.free and rows[0]['fit_result.success'] == 'True', 'Its fit succeeds'
+    with (directory / 'analysis/scan-notes.csv').open(newline='') as stream:
+        noted = {Path(row['file_path']).name for row in csv.DictReader(stream)}
+    assert noted == {files[0].name, files[2].name}, 'The other two files are still noted'
+
+
+@pytest.mark.parametrize('mode', ['sequential', 'independent'])
+def test_a_results_file_without_rows_counts_as_no_results(tmp_path, mode):
+    directory = phase_scan.materialize(tmp_path / 'project', mode)
+    output = directory / 'analysis/results.csv'
+    # An earlier version left such a file, with the columns that were fitted then.
+    output.write_text(FOREIGN_HEADER)
+    engine.Project.load(directory).analysis.fit()
+    with output.open(newline='') as stream:
+        reader = csv.DictReader(stream)
+        rows = list(reader)
+    assert [Path(row['file_path']).name for row in rows] == ['01.xy', '02.xy', '03.xy'], (
+        'A header alone holds no result, so the scan is fitted from its first file'
+    )
+    assert 'linked_structure.gone.scale' not in reader.fieldnames, (
+        'The results have the columns of this fit'
+    )
+
+
+@pytest.mark.parametrize('mode', ['sequential', 'independent'])
+def test_a_results_file_with_a_row_of_other_columns_is_refused(tmp_path, mode):
+    directory = phase_scan.materialize(tmp_path / 'project', mode)
+    output = directory / 'analysis/results.csv'
+    output.write_text(FOREIGN_HEADER + 'experiments/scan/01.xy,1.5,2.5\n')
+    before = {p.name: p.read_bytes() for p in (directory / 'analysis').iterdir() if p.is_file()}
+    with pytest.raises(ValueError, match=r'results\.csv'):
+        engine.Project.load(directory).analysis.fit()
+    after = {p.name: p.read_bytes() for p in (directory / 'analysis').iterdir() if p.is_file()}
+    assert after == before, 'One row is a result to keep, so nothing is written'
+
+
+@pytest.mark.parametrize('mode', ['sequential', 'independent'])
+@pytest.mark.parametrize(
+    ('unreadable', 'reason'),
+    [(False, 'no intensity above zero'), (True, r'01\.xy')],
+    ids=['no-intensity', 'unreadable'],
+)
+def test_a_new_pass_that_can_fit_no_file_keeps_the_earlier_results(
+    tmp_path, mode, unreadable, reason
+):
+    directory = phase_scan.materialize(tmp_path / 'project', mode)
+    engine.Project.load(directory).analysis.fit()
+    for data in (directory / 'experiments/scan').glob('*.xy'):
+        rows = ''.join(f'{x:.17g} 0 1\n' for x in phase_scan.support.grid())
+        data.write_text('not a pattern\n' if unreadable else rows)
+    before = {p.name: p.read_bytes() for p in (directory / 'analysis').iterdir() if p.is_file()}
+    assert before['results.csv'].count(b'01.xy') == 1, 'The first pass leaves results to keep'
+    completed = []
+    with pytest.raises(ValueError, match=reason):
+        engine.Project.load(directory).analysis.fit(on_file_complete=completed.append)
+    assert not completed, 'A refused pass reports no file as fitted'
+    after = {p.name: p.read_bytes() for p in (directory / 'analysis').iterdir() if p.is_file()}
+    assert after == before, 'A refused pass keeps the results and the notes that were there'
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])

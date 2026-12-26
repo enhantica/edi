@@ -3,6 +3,7 @@
 """Run the app's Qt Quick Test cases a list names, on Windows, keeping crash dumps.
 
     python tools/ci/windows_app_cases.py --runner EXE --cases FILE --dumps DIR --logs DIR
+    python tools/ci/windows_app_cases.py --cases FILE --list LIST   add the calls to CI's tests
 
 Each line of the list that is not a comment (`#`) is the arguments of one call of edi_app_tests,
 run from the repository root with edi's info messages on, so a log shows each click and step.
@@ -23,6 +24,10 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import outcomes
+
 ROOT = Path(__file__).resolve().parents[2]
 LOCAL_DUMPS = r'SOFTWARE\Microsoft\Windows\Windows Error Reporting'
 # The categories edi logs under (app/src/run_log.cpp and the edi.* ones), at Info and above.
@@ -35,6 +40,11 @@ def calls(cases: Path) -> list[list[str]]:
     """The runner arguments of each line that is not blank or a comment."""
     lines = [line.strip() for line in cases.read_text(encoding='utf-8').splitlines()]
     return [shlex.split(line) for line in lines if line and not line.startswith('#')]
+
+
+def name(arguments: list[str]) -> str:
+    """A call's name among CI's tests."""
+    return f'tests/windows-app-cases.txt::{shlex.join(arguments)}'
 
 
 def keep_dumps(runner: str, folder: Path) -> None:
@@ -149,13 +159,20 @@ def call(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n', 1)[0])
-    parser.add_argument('--runner', type=Path, required=True, help='edi_app_tests.exe')
+    parser.add_argument('--runner', type=Path, help='edi_app_tests.exe')
     parser.add_argument('--cases', type=Path, required=True, help='the list of calls')
-    parser.add_argument('--dumps', type=Path, required=True, help='where crash dumps go')
-    parser.add_argument('--logs', type=Path, required=True, help="where each call's output goes")
+    parser.add_argument('--dumps', type=Path, help='where crash dumps go')
+    parser.add_argument('--logs', type=Path, help="where each call's output goes")
+    parser.add_argument('--list', dest='target', help='list the calls and run nothing')
     parser.add_argument('--timeout', type=float, default=900, help='seconds a call may take')
     parser.add_argument('--expected-commit', default='', help='build commit in the runner output')
     args = parser.parse_args()
+    if args.target:
+        rows = [(name(arguments), True) for arguments in calls(args.cases)]
+        outcomes.append_list(args.target, 'windows', rows)
+        return 0
+    if not (args.runner and args.dumps and args.logs):
+        parser.error('a run needs --runner, --dumps and --logs')
     if sys.platform != 'win32':
         print('windows_app_cases: runs the app on Windows only', file=sys.stderr)
         return 2
@@ -174,7 +191,16 @@ def main() -> int:
         keep_dumps(runner.name, dumps)
     except OSError as error:
         print(f'windows_app_cases: crash dumps are off: {error}', flush=True)
-    results = [call(runner, arguments, number, args) for number, arguments in enumerate(todo, 1)]
+    target, results = outcomes.writer('windows'), []
+    for number, arguments in enumerate(todo, 1):
+        if target:
+            target.start(name(arguments))
+        results.append(call(runner, arguments, number, args))
+        _, code, seconds, ran = results[-1]
+        if target:
+            good = code == '0' and ran
+            why = '' if good else f'exit {code}, {ran} cases'
+            target.end(name(arguments), 'passed' if good else 'failed', seconds, why)
     failed = False
     for arguments, code, seconds, ran in results:
         verdict = 'ok' if code == '0' and ran else 'FAILED'

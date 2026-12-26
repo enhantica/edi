@@ -2,7 +2,7 @@
 """Put crysta's source at one commit on a CI runner and list it for the output checks.
 
     TOKEN=... python3 tools/ci/crysta_fetch.py SHA [--history] [--receipts FOLDER] [--site FOLDER]
-                                               [--base BRANCH] [--full-history]
+                                               [--base BRANCH|SHA] [--full-history]
 
 Fetches the commit into $RUNNER_TEMP/crysta, refuses any other, writes the lists source_lists.py
 reads, proves the output filter with them and names the checkout and the lists to the later steps.
@@ -10,8 +10,9 @@ A job that publishes what another commit of edi made lists every commit edi's hi
 (`--history`), less the lines edi's release tags held, and those its receipts were written against
 (`--receipts`) as well. A site carries the list of the commits its content was checked against and
 is published with it (`--site`), so what it keeps is compared with the source that content was made
-from. A comparison against another crysta commit (`--base`, the performance A/B against crysta
-main) gets that branch's head listed too and checked out beside, in $RUNNER_TEMP/crysta-base. A job
+from. A comparison against another crysta commit (`--base`, the performance A/B against a released
+engine) gets that commit, or that branch's head, listed too and checked out beside, in
+$RUNNER_TEMP/crysta-base. A job
 that reads crysta's history, such as the wheel build whose version comes from crysta's tags,
 fetches every commit and tag (`--full-history`); only the listed commits are checked out. Nothing a
 child process prints is passed on: it could be the source.
@@ -29,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.request
 import zipfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -37,16 +39,62 @@ import source_lists
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVER = os.environ.get('GITHUB_SERVER_URL', 'https://github.com')
-REPOSITORY = 'enhantica/crysta'
 COLLECTION = 'enhantica/edi-data'
+# The upstream QML and Python base the app ships unmodified, at the commit edi pins (ADR-0015).
+GUI_COMPONENTS = 'easyscience/gui-components'
+GUI_PIN = re.compile(r'set\(EDI_GUI_COMPONENTS_SHA ([0-9a-f]{40})\)')
+SOURCE_ID = 1280139964  # crysta's private source repository, whatever its name
 SITE_PINS = 'crysta-commits.json'
 PIN = re.compile(rb'^CRYSTA_COMMIT *= *"([0-9a-f]{40})"', re.MULTILINE)
 CATEGORY_CENSUS = 'data/category-census.json'
+# A listed line has a letter, so a line without one holds none, unless an escape spells it.
+MAY_QUOTE = re.compile(rb'[A-Za-z&\\]')
 CENSUS_IDENTIFIER = re.compile(rb'"[A-Za-z_][A-Za-z_0-9]*",?')
 
 
 class RefusedError(Exception):
     """The source cannot be fetched, proven or listed."""
+
+
+def source_name() -> str:
+    """The source repository's name, the organization variable CRYSTA_SOURCE."""
+    name = os.environ.get('CRYSTA_SOURCE', '')
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', name):
+        raise RefusedError('CRYSTA_SOURCE does not name a repository')
+    return name
+
+
+def repository() -> str:
+    """The source repository as owner/name."""
+    owner = os.environ.get('GITHUB_REPOSITORY_OWNER', '')
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', owner):
+        raise RefusedError('GITHUB_REPOSITORY_OWNER does not name an owner')
+    return f'{owner}/{source_name()}'
+
+
+def prove_source(token: str) -> None:
+    """Refuse unless GitHub answers for the private source itself (ADR-0148).
+
+    An old name keeps answering after a rename and later names another repository, so the
+    answer's id, visibility and full name are checked, not the name that was asked for.
+    """
+    api = os.environ.get('GITHUB_API_URL', 'https://api.github.com')
+    if not api.startswith(('https://', 'http://')):
+        raise RefusedError('GITHUB_API_URL is not a web address')
+    request = urllib.request.Request(  # noqa: S310 - the scheme is checked above
+        f'{api}/repos/{repository()}',
+        headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json'},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+            answer = json.load(response)
+    except (OSError, ValueError) as error:
+        raise RefusedError(
+            f'GitHub did not describe the source repository ({type(error).__name__})'
+        ) from error
+    got = (answer.get('id'), answer.get('private'), str(answer.get('full_name', '')).lower())
+    if got != (SOURCE_ID, True, repository().lower()):
+        raise RefusedError('the repository GitHub answered for is not the private crysta source')
 
 
 def remove(folder: Path) -> None:
@@ -83,12 +131,18 @@ def credentials(token: str) -> dict[str, str]:
     }
 
 
-def branch_head(where: Path, branch: str, token: str) -> str:
-    """The commit a crysta branch is at now."""
+def base_commit(where: Path, branch: str, token: str) -> str:
+    """The commit a comparison names: itself, or the one a crysta branch is at now."""
+    if re.fullmatch(r'[0-9a-f]{40}', branch):
+        return branch
     if not re.fullmatch(r'[A-Za-z0-9._/-]+', branch):
         raise RefusedError('the base is not a branch name')
     out = git(
-        where, 'ls-remote', f'{SERVER}/{REPOSITORY}', f'refs/heads/{branch}', **credentials(token)
+        where,
+        'ls-remote',
+        f'{SERVER}/{repository()}',
+        f'refs/heads/{branch}',
+        **credentials(token),
     )
     heads = [line.split()[0].decode() for line in out.splitlines() if line.strip()]
     if len(heads) != 1 or not re.fullmatch(r'[0-9a-f]{40}', heads[0]):
@@ -104,10 +158,10 @@ def fetch(home: Path, sha: str, also: set[str], token: str, *, full: bool = Fals
     wanted = [sha, *sorted(also - {sha})]
     if full:
         # As crysta's own CI checks it out: every branch as origin/*, every tag, all history.
-        git(home, 'remote', 'add', 'origin', f'{SERVER}/{REPOSITORY}')
+        git(home, 'remote', 'add', 'origin', f'{SERVER}/{repository()}')
         scope = ('--tags', 'origin', '+refs/heads/*:refs/remotes/origin/*')
     else:
-        scope = ('--depth', '1', f'{SERVER}/{REPOSITORY}')
+        scope = ('--depth', '1', f'{SERVER}/{repository()}')
     git(home, 'fetch', '-q', *scope, *wanted, **credentials(token))
     git(home, 'checkout', '-q', '--detach', sha)
     if git(home, 'rev-parse', 'HEAD').decode().strip() != sha:
@@ -252,14 +306,20 @@ def lists(home: Path, pins: set[str], public: list[tuple[Path, str]]) -> Lists:
     within = source_lists.Source(lines)
     known: set[str] = set()
     inside: set[str] = set()
+    seen: set[bytes] = set()
     for where, ids in shown.items():
         known |= ids
         for data in opened(contents(where, ids)):
             known.add(source_lists.blob_id(data))
-            lines -= bare(data, settings=True)
-            if source_lists.is_text(data):
-                for line in data.splitlines():
-                    inside.update(within.hits(line))
+            if not source_lists.is_text(data):
+                continue
+            # Measured data repeats millions of lines, most of them numbers; each is read once.
+            fresh = {line for line in data.splitlines() if MAY_QUOTE.search(line)} - seen
+            seen |= fresh
+            for line in fresh:
+                text = line.strip()
+                lines -= {text, *source_lists.values(text)}
+                inside.update(within.hits(line))
     listed = {
         entry: line
         for line in lines
@@ -332,6 +392,22 @@ def collection(home: Path) -> list[tuple[Path, str]]:
     return [(home, 'FETCH_HEAD')]
 
 
+def gui_components(home: Path) -> list[tuple[Path, str]]:
+    """The gui-components commit the app ships; its generic lines are not crysta's."""
+    pin = GUI_PIN.search((ROOT / 'cmake/EdiGuiBase.cmake').read_text(encoding='utf-8'))
+    if pin is None:
+        return []
+    remove(home)
+    home.mkdir(parents=True)
+    try:
+        git(home, 'init', '-q')
+        git(home, 'remote', 'add', 'origin', f'{SERVER}/{GUI_COMPONENTS}')
+        git(home, 'fetch', '-q', '--depth', '1', 'origin', pin[1], GIT_TERMINAL_PROMPT='0')
+    except RefusedError:
+        return []
+    return [(home, 'FETCH_HEAD')]
+
+
 def deployed(folder: Path) -> set[str]:
     """The crysta commits the site here was checked against; none before the first such record."""
     record = folder / SITE_PINS
@@ -345,6 +421,7 @@ def prepare(temp: Path, args: argparse.Namespace) -> int:
     """Fetch, list and prove; name the checkout and the lists to the later steps."""
     if not re.fullmatch(r'[0-9a-f]{40}', args.sha):
         raise RefusedError('the commit is not a full id')
+    prove_source(os.environ['TOKEN'])
     pins, published = {args.sha}, []
     if args.history:
         pins |= history(ROOT)
@@ -354,12 +431,17 @@ def prepare(temp: Path, args: argparse.Namespace) -> int:
     if args.site:
         pins |= deployed(args.site)
         (args.site / SITE_PINS).write_text(json.dumps(sorted(pins)) + '\n', encoding='utf-8')
-    base = branch_head(temp, args.base, os.environ['TOKEN']) if args.base else None
+    base = base_commit(temp, args.base, os.environ['TOKEN']) if args.base else None
     if base:
         pins.add(base)
     home = temp / 'crysta'
     fetch(home, args.sha, pins, os.environ['TOKEN'], full=args.full_history)
-    public = [*checkout(ROOT), *published, *collection(temp / 'edi-data-published')]
+    public = [
+        *checkout(ROOT),
+        *published,
+        *collection(temp / 'edi-data-published'),
+        *gui_components(temp / 'gui-components-published'),
+    ]
     made = lists(home, pins, public)
     environment = {
         'CRYSTA_SRC': str(home),
@@ -386,13 +468,31 @@ def refused(temp: Path, reason: str) -> int:
 def main() -> int:
     """Prepare the runner; on any failure the source is removed again."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('sha')
+    parser.add_argument('sha', nargs='?')
+    parser.add_argument('--source', action='store_true', help='print the source and stop')
+    parser.add_argument(
+        '--prove-source',
+        action='store_true',
+        help='check what GitHub answers, with TOKEN, and stop',
+    )
     parser.add_argument('--history', action='store_true')
     parser.add_argument('--receipts', type=Path)
     parser.add_argument('--site', type=Path)
     parser.add_argument('--base')
     parser.add_argument('--full-history', action='store_true')
     args = parser.parse_args()
+    if args.source or args.prove_source:
+        try:
+            repository()
+            if args.prove_source:
+                prove_source(os.environ.get('TOKEN', ''))
+            print(source_name())
+        except RefusedError as error:
+            print(f'crysta-fetch refused: {error}', file=sys.stderr)
+            return 1
+        return 0
+    if not args.sha:
+        parser.error('a crysta commit is required')
     temp = Path(os.environ['RUNNER_TEMP'])
     try:
         count = prepare(temp, args)

@@ -39,6 +39,8 @@ std::string uid_of(const ParameterSpec& spec);
 
 /// Whether the dictionary has an item with this uid.
 bool has_item(std::string_view uid);
+/// Whether the dictionary has a category of this id.
+bool has_category(std::string_view id);
 /// The dictionary's type of item `uid`: `float`, `int`, `bool`, `string` or `enum`; empty for an item it does not
 /// hold.
 std::string item_dtype(std::string_view uid);
@@ -172,11 +174,12 @@ std::unordered_map<const Parameter*, std::string> parameter_variants(const Struc
 /// The same for one experiment, in a project or not.
 std::unordered_map<const Parameter*, std::string> parameter_variants(const ExperimentBase& experiment);
 
-/// What a save of a project writes exactly (crysta's save_spelling): every value, or the cell of each named structure,
-/// whose rounded values would not load. A field shows the value as the save writes it.
+/// What a save of a project writes exactly (crysta's save_spelling): every value, or the cell of each named structure
+/// and each named value, which rounded would not load or not calculate. A field shows the value as the save writes it.
 struct SaveSpelling {
     bool all_exact = false;
-    std::vector<std::string> exact_cells;  ///< structure names
+    std::vector<std::string> exact_cells;   ///< structure names
+    std::vector<std::string> exact_values;  ///< unique names of parameters
 };
 SaveSpelling save_spelling(const Project& project);
 /// Widget spelling validates the inputs' round trip only. Never reconstructs a calculated pattern;
@@ -188,6 +191,10 @@ bool written_exactly(const SaveSpelling& spelling, const Project& project, const
 /// A number with `decimals` decimals, as `fixed N` shows one: for a table column that keeps one number of decimals
 /// for every row, chosen from its values.
 std::string fixed_text(double value, int decimals);
+
+/// A value whose s.u. the data could not determine, so no s.u. rounds it: seven significant digits, which keep what the
+/// data do fix readable, such as the sum of two parameters they cannot tell apart.
+std::string undetermined_text(double value);
 
 /// The exact fraction a value the space group fixes shows as (`1/3`), or nullopt.
 std::optional<std::string> exact_fraction(double value);

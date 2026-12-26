@@ -34,6 +34,8 @@ EaComponents.SideBarColumn {
     property bool edited: false
     // Why the last apply was refused, shown until the text is applied or put back.
     property string refusal: ""
+    // What this tab says of it: nothing when the project has shown it itself.
+    readonly property string ownRefusal: Session.project !== null ? Session.project.notYetShown(refusal) : refusal
     // The file whose text the view shows, and the unapplied edits of the blocks left with one kept, by file: a block
     // left with its edit kept shows it again when it is shown again.
     property string shownFile: ""
@@ -74,7 +76,15 @@ EaComponents.SideBarColumn {
         ApplicationInfo.textTabSettleEdit(then, abandoned);
     }
     // The one tab with an unapplied edit is the one AppState settles (a tab left with its edit asks first).
-    onDirtyChanged: ApplicationInfo.textTabDirtyChanged(false)
+    onDirtyChanged: {
+        ApplicationInfo.textTabDirtyChanged(false);
+        // Typed back to the block's text: the refusal leaves with the edit, in the tab and in Messages.
+        if (!tab.dirty && !tab.showing) {
+            tab.refusal = "";
+            if (Session.project !== null && tab.source !== null && tab.source.file !== "")
+                Session.project.dropTextRefusal(tab.source.file);
+        }
+    }
     Component.onDestruction: ApplicationInfo.textTabDirtyChanged(true)
     onShownTextChanged: ApplicationInfo.textTabChanged(0)
     // Another block: its own text shows, and the edit of the one left is kept while the user is asked; kept, that
@@ -99,12 +109,13 @@ EaComponents.SideBarColumn {
             EaAnimations.ThemeChange {}
         }
 
-        // Show, then ✓, over the text's top right corner (the owner, 2026-10-25 and 2026-10-27).
+        // Show, then the apply button, over the text's top left corner (the owner, 2026-10-25, 2026-10-27 and
+        // 2026-12-18: at the left on every Text tab).
         Row {
             id: controls
 
             anchors.top: parent.top
-            anchors.right: parent.right
+            anchors.left: parent.left
             anchors.margins: AppSizes.textViewPadding
             spacing: AppSizes.toolbarSpacing
             z: 1
@@ -123,27 +134,29 @@ EaComponents.SideBarColumn {
                         showBox.currentIndex = Qt.binding(() => showBox.shownIndex);
                     })
             }
+            // Square, the Show selector's height, with the icon set's apply glyph (the owner, 2026-12-18).
             ChartToolButton {
                 id: applyButton
 
                 objectName: "text.apply"
+                height: showBox.height
+                width: height
                 enabled: tab.editable && tab.dirty
                 alert: true
-                fontIcon: "ed:files-whose-fit-converged"
-                // What it does, or why it cannot: one text, which the button shows disabled too.
-                toolTip: tab.everything ? qsTr("Switch Show to Editable to edit the text") : !tab.dirty ? qsTr("Edit the text to apply it") : qsTr("Apply the edited text to the project")
+                fontIcon: "ed:confirm"
+                toolTip: qsTr("Apply the text to the project")
                 onClicked: tab.applyEdit()
             }
         }
         // Why the last apply was refused, over the text under the controls; the edited text stays as it was.
         Rectangle {
             anchors.top: controls.bottom
-            anchors.right: parent.right
+            anchors.left: parent.left
             anchors.topMargin: AppSizes.textViewPadding / 2
-            anchors.rightMargin: AppSizes.textViewPadding
+            anchors.leftMargin: AppSizes.textViewPadding
             width: Math.min(parent.width - 2 * AppSizes.textViewPadding, refusalLabel.implicitWidth + 2 * AppSizes.textViewPadding)
             height: refusalLabel.height + AppSizes.textViewPadding
-            visible: tab.refusal !== "" && tab.dirty
+            visible: tab.ownRefusal !== "" && tab.dirty
             color: EaStyle.Colors.contentBackground
             border.color: EaStyle.Colors.red
             border.width: EaStyle.Sizes.borderThickness
@@ -157,11 +170,11 @@ EaComponents.SideBarColumn {
                 width: parent.width - 2 * AppSizes.textViewPadding
                 wrapMode: Text.Wrap
                 color: EaStyle.Colors.red
-                text: tab.refusal
+                text: tab.ownRefusal
             }
         }
 
-        // The controls sit at the frame's top right corner; the text and its scroll bar start below them, so no line runs
+        // The controls sit at the frame's top left corner; the text and its scroll bar start below them, so no line runs
         // under them (the owner, 2026-12-12).
         Item {
             id: textFrame

@@ -30,6 +30,34 @@ function confirm(test, app, options = {}) {
     test.mouseClick(ok, ok.width / 2, ok.height / 2);
 }
 
+function answerOneWay(test, question, accept) {
+    test.verify(question !== null && question !== undefined,
+                "ADR-0149: the production window owns the one-way question");
+    test.tryVerify(() => question.opened, 5000,
+                   "ADR-0149: the one-way question is shown before it is answered");
+    test.verify(test.waitForPolish(question.contentItem),
+                "The one-way question lays out its visible actions");
+    const button = question.standardButton(accept ? Controls.Dialog.Ok : Controls.Dialog.Cancel);
+    test.verify(button?.visible && button.enabled, "The one-way question offers the requested action");
+    test.mouseClick(button, button.width / 2, button.height / 2);
+}
+
+function removeExperiments(test, app, project) {
+    // One question for each experiment with measured data; each must go before the next is asked about.
+    for (let left = project.experiments.count; left > 0; --left) {
+        project.removeExperiment(0);
+        if (project.experiments.count === left) {
+            const asked = () => test.findChild(app, "experiments.removeData");
+            test.tryVerify(() => asked() !== null, 5000,
+                           "ADR-0149: removing an experiment with measured data asks first");
+            answerOneWay(test, asked(), true);
+            test.tryVerify(() => asked() === null, 5000, "The answered question closes before the next removal");
+        }
+        test.tryCompare(project.experiments, "count", left - 1, 5000,
+                        "The agreed removal takes exactly one experiment out of the project");
+    }
+}
+
 function confirmModel(test, project) {
     test.tryVerify(() => project.dataLoadQuestion.active, 10000,
                    "ADR-0126: the model-only test reaches the measured-data question");
@@ -50,7 +78,7 @@ function run(test, app, project, start, options = {}) {
             confirm(test, app, options);
         else
             confirmModel(test, project);
-        test.tryVerify(() => settlements.length === 1, 15000,
+        test.tryVerify(() => settlements.length > 0, options.settling ?? 15000,
                        "ADR-0110: the measured-data load reaches its terminal outcome");
         test.compare(settlements, [[load, true]],
                      "ADR-0110: the requested measured data is published successfully: " + project.lastError);

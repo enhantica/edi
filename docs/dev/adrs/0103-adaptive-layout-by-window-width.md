@@ -41,8 +41,11 @@ built from it was accepted on 2026-11-21.
    the Analysis parameter table's columns (W4); nothing else.
 
 2. **Content by priority, as it fits.** What does not fit gives way by priority, in the schemes that already exist
-   rather than a new one: the Analysis parameter table drops whole columns by its priority list (decision 4; every
-   other table keeps its columns and its numbers lose digits), the chart toolbar moves controls to
+   rather than a new one: the Analysis parameter table drops whole columns by its priority list (decision 4), and
+   so do the results of Load online, the COD search and the collection, by the same rule (2026-12-18): a structure
+   search gives up Reference, Cell, Space group, then Formula; a collection search Instrument, Description, Technique,
+   Radiation, then Formula. Their ID and Name stay at every width, and the columns shown keep their whole titles. Every
+   other table keeps its columns and its numbers keep their digits, the chart toolbar moves controls to
    its ⋯ popup by its priority list (`toolbar_row.cpp`, ADR-0090 point 7), and the status bar gives way from the end
    (ADR-0017 §17). All three follow the room they have, so they adapt to every width without a per-range cut-off
    (amended 2026-11-21 to the accepted proposal). In the compact range the app bar shows the pages as icons only and
@@ -55,7 +58,8 @@ built from it was accepted on 2026-11-21.
    its widest tab bar on one line; from it the sidebar is at the side, below it at the bottom.
 
    - **W1** Auto depends on the window width only: the same to the pixel on every page, before and after a fit, with
-     and without a project.
+     and without a project. One exception: while the Parameters table shows the Shared column (Joint mode), Auto and
+     Full are wider by that column ([ADR-0116](0116-shared-parameters-and-the-parametric-mode.md) point 9).
    - **W2** Full is edi main's rule, the window's right edge to the centre of the Experiment button, the same to the
      pixel on every page.
    - **W3** At the switch width the sidebar is at most half the window and shows Name, Value, s.u. and Free.
@@ -120,15 +124,18 @@ built from it was accepted on 2026-11-21.
    - **T7** A sidebar table takes the room that keeps the whole sidebar in view (the owner, 2026-11-24): the sidebar's
      height less everything else in it (group titles, the rest of its group, the open groups after it), each group
      counted at the height it rests at, so a group still opening already counts as open. A table whose rows fit shows
-     them all. One whose rows do not fit shows whole rows and half the next as the cue that it scrolls, and only the
-     table scrolls. The sidebar scrolls only when that would leave a table under 2.5 rows; the table then shows 2.5.
-     Open tables share the room: one needing less than an equal share keeps all its rows and leaves the rest to the
-     others. A row taller than the table's own (an example whose description wraps) counts at its own height. It is one
-     rule for every sidebar table (`DataTable.placeRoom`); no table sets its own row count. A table is drawn from its
-     first frame at that height and does not change while nothing around it opens, closes or
-     resizes.
-   - **T8** Numbers show at most six significant digits. A number wider than its column keeps its text and is drawn
-     smaller ([ADR-0017](0017-app-gui-design.md) §21); it is never cut and never loses digits.
+     them all. One whose rows do not fit takes the height that is left to the pixel, its last row cut where the height
+     ends, and only the table scrolls; its scroll bar is the cue (the owner, 2026-12-24, replacing "whole rows and half
+     the next"). The folded groups around the open one give up their titles' height for it
+     where they do not all fit ([ADR-0017](0017-app-gui-design.md) §3). The sidebar scrolls only when a table would
+     have under 2.5 rows; the table then shows those. Open tables share the room: one needing less than an equal share
+     keeps all its rows and leaves the rest to the others. A row taller than the table's own (an example whose
+     description wraps) counts at its own height. It is one rule for every sidebar table (`SideBarColumn.plan`); no
+     table sets its own row count. A table is drawn from its first frame at that height and does not change while
+     nothing around it opens, closes or resizes.
+   - **T8** Numbers show at most six significant digits. In a table a number keeps its digits and is drawn
+     smaller if it must ([ADR-0017](0017-app-gui-design.md) §21); in a row of fields it shows fewer digits, never fewer
+     than two, and the popup shows all. It is never cut.
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
      left, controls centred) ± 1 px.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10
@@ -136,9 +143,9 @@ built from it was accepted on 2026-11-21.
    - **T11** The row-number column shows at every width.
    - **T12** The vertical scroll bar shows exactly when the content is taller than the view.
 
-   Only the Analysis parameter table drops columns, whole ones by its priority (Change, Max, Min, Start, then the
-   unit); every other table keeps its columns, each number column as wide as its widest value at the table's font
-   size, so a number is never drawn smaller to fit (the owner, 2026-12-12). A table never scrolls sideways, with three
+   Only the Analysis parameter table (Change, Max, Min, Start, then the unit) and the results of Load online (decision
+   2) drop columns, whole ones by their priority; every other table keeps its columns, each number column as wide as its widest value at the table's font
+   size, so a number is drawn smaller only if it must (the owner, 2026-12-12). A table never scrolls sideways, with three
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
@@ -152,10 +159,10 @@ built from it was accepted on 2026-11-21.
    (2) nothing moves after it is shown, sidebar width, column widths, table heights, cell positions; (3) columns show;
    (4) where the spare goes; (5) breathing room.
 
-   **Never:** a number or header cut or ending in "…"; a fixed label cut; text under a combo arrow or another control;
-   two sibling controls overlapping; a sideways scroll bar in the sidebar (but the three tables above); a vertical
-   scroll bar with nothing to scroll; a sidebar or column width change after a project is shown; a table growing row by
-   row; a cell drawn at another column's x; a unit in bold; a header repeating its group's title.
+   **Never:** a number or header cut or ending in "…"; N1 a fixed label cut; N2 text under a combo arrow or another control;
+   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the three tables above); N5 a vertical
+   scroll bar with nothing to scroll; N6 a sidebar or column width change after a project is shown; N7 a table growing row by
+   row; N8 a cell drawn at another column's x; N9 a unit in bold; N10 a header repeating its group's title.
 
    **What the rules do not count, and why it is not a violation** (each is in the layout check where its rule is):
 

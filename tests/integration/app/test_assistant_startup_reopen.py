@@ -88,8 +88,11 @@ def capture_saved_conversation(folder):
         # Capture what Save itself persisted before teardown can write a fresh association.
         saved_settings = home / 'settings-at-save.ini'
         saved_settings.write_bytes(settings.read_bytes())
-        workspace = Path(native._session_wire(actor, 'thread/start')[-1]['params']['cwd'])
-        data_home = Path(actor.last['test_settings']['app_local_data'])
+        # On macOS the app names its data folder under /var and the workspace under /private/var.
+        workspace = Path(
+            native._session_wire(actor, 'thread/start')[-1]['params']['cwd']
+        ).resolve()
+        data_home = Path(actor.last['test_settings']['app_local_data']).resolve()
         workspace_parent = workspace.parent.parent.relative_to(data_home)
         manifest = native._capture_exact_cache_manifest(actor, 'after-second-save')
         sources = native._finish_genuine_restart_sources(actor, manifest)

@@ -69,11 +69,13 @@ class FileRead {
 };
 
 /// The entries a listing shows, numbered from 1 in diffraction-lib's order: entries with an `order` (a tutorial's
-/// learning order) first, by it, then the rest by id.
+/// learning order) first, by it, then the rest by id. With a `kind`, only its entries; each keeps its number in the
+/// whole listing.
 std::vector<const Entry*> listing(const Index& index, const std::string& kind = {});
 
-/// The entry a user names: an id, or a number from `listing(index, kind)`. Refuses an unknown id or a number out of
-/// range, naming what is valid. A number is a row on screen, never stored.
+/// The entry a user names: an id, else its number in `listing(index)`, whatever `kind` is. Refuses an unknown id, a
+/// number out of range and an entry that is not of `kind`, naming what is valid. A number is a row on screen, never
+/// stored.
 const Entry& resolve(const Index& index, const std::string& name, const std::string& kind = {});
 
 /// Where an entry's file goes under `destination`: the file itself, `<destination>/<file name>`, and for a project
@@ -93,11 +95,13 @@ Placement placement(const std::string& destination, const Entry& entry, const Fi
 
 /// Store verified bytes at their placement and answer the path a user opens: the unpacked project folder for an
 /// archive, else the file. An existing file or folder is kept unless `overwrite`; a kept data file must still match
-/// the index or it is replaced, while an existing tutorial is kept as it is, since the user may have edited it.
+/// the index or it is replaced, while an existing tutorial is kept as it is, since the user may have edited it. A
+/// project folder named by its id alone is never replaced unless `overwrite` (see `stored`).
 std::string store(const Placement& where, const File& file, std::string_view bytes, bool overwrite);
 
 /// The path `store` would answer if a placement can be used without reading anything: the unpacked project folder, or
-/// the file when it exists and matches the index; empty otherwise.
+/// the file when it exists and matches the index; empty otherwise. Throws IoError when the index records no digest for
+/// a project and its folder exists without being a complete download, since it may be the user's own.
 std::string stored(const Placement& where, const File& file);
 
 
@@ -179,8 +183,9 @@ std::string read_index(std::vector<std::string>& sources, const Transport& trans
 std::string fetch(const std::vector<std::string>& sources, const std::string& index_text, const std::string& id,
                   const std::string& into, const Transport& transport);
 
-/// Download the entry `name` (an id or a listing number of `kind`) and answer the path a user opens. The file of
-/// `format` is taken, or the entry's first. A kept file or folder is reused unless `overwrite` (see `store`).
+/// Download the entry `name` of `kind` (an id or a listing number, see `resolve`) and answer the path a user opens. The
+/// file of `format` is taken, or the entry's first. A kept file or folder is reused unless `overwrite` (see `store`).
+/// Throws IoError, unless `overwrite`, when another entry's file has the same name and the file there can be that one.
 std::string download(const std::vector<std::string>& sources, const std::string& index_text, const std::string& name,
                      const std::string& kind, const std::string& format, const std::string& destination,
                      bool overwrite, const Transport& transport);

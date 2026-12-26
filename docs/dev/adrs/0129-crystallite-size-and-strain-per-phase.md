@@ -1,6 +1,6 @@
 # ADR-0129: Crystallite size and strain per phase
 
-**Status:** Proposed
+**Status:** Accepted; implemented
 
 Amends [ADR-0096](0096-fullprof-project-import.md) and [ADR-0097](0097-gsas-ii-project-import.md).
 Extends [ADR-0116](0116-shared-parameters-and-the-parametric-mode.md).
@@ -27,7 +27,8 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    with neither a size nor a strain model has no row. The Miller axis of a Uniaxial size
    (`size_index_h`, `size_index_k`, `size_index_l`) is in `_microstructure`, since those models have no shape row; `_microstructure_shape`
    holds the shape, its orthorhombic cylinder axis, lengths, angles and τ. Python also reaches a phase's shape items
-   from its `microstructure` row. An experiment saves as `_edi.schema_version 6`. The computed
+   from its `microstructure` row. An experiment saves as `_edi.schema_version 6`, or 7 with
+   a surface roughness ([0154](0154-surface-roughness-group.md)). The computed
    `_refln` size and strain columns and the shape's crystallite values are written by crysta.
 3. **Calculation.** The adapter passes the rows to crysta beside the linked structures. A row or
    coefficient naming a structure the experiment does not link is refused, as for texture.
@@ -82,8 +83,9 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group.
 7. **TCH X and Y.** A constant-wavelength TCH profile's Lorentzian width X tan θ + Y / cos θ adds to each phase's
    Lorentzian strain and size terms, which have the same angle dependence. X, Y and Z stay instrument terms in Peak
-   profile · Instrument, filled from an instrument file and fittable on a standard. An older project's X and Y were
-   fitted to the sample, so reading an older file (below schema 5, with no `_microstructure` loop) adds a
+   profile · Instrument, filled from an instrument file and fittable on a standard. The TCH X and Y of a
+   file below schema 5 stay widths and move to the phases only when the file states separate widths (ADR-0143).
+   Reading a file that states them (with no `_microstructure` loop) adds a
    non-zero or free X to every linked phase's Lorentzian strain and Y to its Lorentzian size, with the free flag,
    and leaves X and Y at 0 and fixed. The old parameter names read as the first phase's copy, and with several phases
    the copies are one shared group, as in item 5, so the pattern and the fit do not change. A kind stays on the

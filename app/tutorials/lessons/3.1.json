@@ -41,7 +41,7 @@
         },
         {
           "title": "Check the experiment type",
-          "text": "The type settings already match the HRPT data: **Sample form** is **Powder**, **Beam mode** is **Constant wavelength** (HRPT measures at one wavelength), **Probe** is **Neutron** and **Scattering type** is **Bragg**, the sharp peaks that the crystal's lattice planes give. For X-ray or time-of-flight data you would choose the other value here. Leave **Data** and **Instrument file** below them: this lesson loads the data later. Once the experiment has data, its type is fixed.",
+          "text": "The type settings already match the HRPT data: **Sample form** is **Powder**, **Beam mode** is **Constant wavelength** (HRPT measures at one wavelength), **Probe** is **Neutron** and **Scattering type** is **Bragg**, the sharp peaks that the crystal's lattice planes give. For X-ray or time-of-flight data you would choose the other value here. Leave **Instrument** and **Data** below them: this lesson loads the data later. Once the experiment has data, its type is fixed.",
           "page": "experiment",
           "tab": "basic",
           "target": "experiments.createDialog.type"
@@ -71,7 +71,7 @@
         },
         {
           "title": "Choose the online database",
-          "text": "Choose **From online database…**",
+          "text": "Choose **From EasyDiffraction database…**",
           "page": "experiment",
           "target": "experiments.load.dataWeb",
           "check": "web-dialog:data"

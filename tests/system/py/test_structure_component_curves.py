@@ -2,7 +2,6 @@
 
 import importlib
 import math
-import re
 import shutil
 from pathlib import Path
 
@@ -53,7 +52,6 @@ def test_two_structure_curves_match_independent_scale_zero_controls(tmp_path, ba
     assert list(experiment.data.component_presentation_order) == order, (
         'Component columns name the linked structures in the independent BEER fixture order'
     )
-    assert len(order) == 2, 'The BEER reference vehicle contains two distinct structures'
     assert len(components) == len(experiment.data.intensity_calc), (
         'The two-structure vehicle publishes one component list for every data point'
     )
@@ -86,15 +84,22 @@ def test_two_structure_curves_match_independent_scale_zero_controls(tmp_path, ba
     close_vectors([row[1] for row in changed], [row[1] for row in components])
     saved = tmp_path / 'saved'
     project.save_as(saved)
+    changed = project.experiments[bank].data.component_intensities_net
     text = (saved / 'experiments' / f'{bank}.edi').read_text()
     assert text.startswith('#\\#CIF_2.0\n'), (
         'Calculated component lists are saved with the CIF2 heading'
     )
-    assert '_pd_calc.component_intensities_net' in text, (
-        'The saved data loop includes the component lists'
+    assert '_data.intensity_calc_nuclear' in text, (
+        'The saved experiment data loop carries both nuclear component curves'
     )
-    assert re.search(r'_pd_calc_overall.component_presentation_order\s+\[', text), (
-        'The saved presentation order names the members of every point list'
+    assert '_data.intensity_calc_magnetic' not in text, (
+        'The BEER fixture has no magnetic contribution column'
+    )
+    assert '_pd_calc.component_intensities_net' not in text, (
+        'Native saves write their component curves under the data items'
+    )
+    assert '_pd_calc_overall.component_presentation_order' not in text, (
+        'Native saves derive component order from the linked structures'
     )
     project = engine.Project.load(saved)
     reopened = project.experiments[bank]

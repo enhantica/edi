@@ -2,9 +2,8 @@
 
 from tests.fixtures.e09_t75_workflow import STORE_ACTION, artifact_options
 
-CRYSTA_SDK_ARTIFACT = (
-    "edi-crysta-sdk-${{ matrix.platform }}${{ inputs.diagnostic && '-diagnostic' || '' }}"
-)
+CRYSTA_SDK_ARTIFACT = 'edi-crysta-sdk-${{ matrix.platform }}'
+NATIVE_PRODUCERS = ('native-linux', 'native-macos', 'native-windows')
 
 # Calendar routes are the published v2026.11.14 contract (ADRs 0071/0072).
 # Native and SDK transport extend those routes under ADR 0083.
@@ -14,16 +13,59 @@ ROUTES = {
             {'build/edi-native-artifact'},
             ('pixi run core-build', 'tools/ci/edi_native.py pack --out build/edi-native-artifact'),
         )
-        for platform in ('build-linux', 'build-macos')
+        for platform in NATIVE_PRODUCERS
     },
-    ('ci.yml', 'build-windows', 'edi-native-win-64'): (
-        {'build/edi-native-artifact'},
-        ('pixi run core-build', 'tools/ci/edi_native.py pack --out build/edi-native-artifact'),
-    ),
     ('crysta-sdk.yml', 'build', CRYSTA_SDK_ARTIFACT): (
         {'crysta-sdk-archives'},
-        ('cpp-ci sdk-pack', 'SDK checksum does not bind the requested archive'),
+        ('crysta_sdk_record.py show --archives crysta-sdk-archives',),
     ),
+    ('crysta-sdk.yml', 'compiled', CRYSTA_SDK_ARTIFACT): (
+        {'crysta-sdk-archives'},
+        ('crysta_sdk_record.py show --archives crysta-sdk-archives',),
+    ),
+    ('ci.yml', 'docs', 'docs-site-${{ github.run_attempt }}'): (
+        {'website/_build'},
+        ('pixi run site-build --require-outputs',),
+    ),
+    ('ci.yml', 'wheel-linux', 'tutorial-wheel-${{ github.run_attempt }}'): (
+        {'build/installer/easydiffraction-*.whl'},
+        ('tools/installer/build.py --cli-only', '--work build/installer'),
+    ),
+    ('ci.yml', 'wheelhouse-linux', 'tutorial-wheelhouse-${{ github.run_attempt }}'): (
+        {'wheelhouse'},
+        ('pip download --only-binary=:all:', '--dest wheelhouse ipykernel nbclient'),
+    ),
+    **{
+        (
+            'ci.yml',
+            platform,
+            '${{ steps.moc.outputs.artifact }}',
+        ): ({'build/moc-artifact'}, ('tools/ci/moc_artifact.py pack',))
+        for platform in ('build-linux', 'build-macos', 'build-windows')
+    },
+    **{
+        (
+            'ci.yml',
+            platform,
+            'edi-app-test-${{ env.APP_PLATFORM }}-${{ steps.app-artifact.outputs.attempt }}',
+        ): ({'build/edi-app-artifact'}, ('tools/ci/app_test_artifact.py pack',))
+        for platform in ('build-linux', 'build-macos')
+    },
+    (
+        'ci.yml',
+        'build-windows',
+        'edi-app-test-Windows-${{ steps.windows-build.outputs.app_attempt }}',
+    ): (
+        {'build/edi-windows-app-artifact'},
+        ('tools/ci/windows_app_artifact.py', 'tools/ci/app-windows-build.py'),
+    ),
+    **{
+        ('crysta-archives.yml', 'resolve', f'edi-crysta-sdk-{platform}'): (
+            {f'archives/{platform}'},
+            ('crysta_archives.py take --sha "$SHA" --archives archives',),
+        )
+        for platform in ('linux-64', 'osx-arm64', 'win-64', 'wasm32', 'linux-64-tsan')
+    },
     ('installers.yml', 'installers', 'installer-${{ runner.os }}-${{ github.run_attempt }}'): (
         {'build/installer/delivery'},
         (
@@ -83,13 +125,14 @@ ROUTES = {
         {'release-plan'},
         ('tools/release/prepare.py --repo "$GITHUB_REPOSITORY" --output release-plan',),
     ),
-    ('pages.yml', 'docs', 'pages-docs'): (
-        {'site'},
+    ('pages.yml', 'docs', 'pages-docs-${{ github.run_attempt }}'): (
+        {'website/_build'},
         (
             'pixi run pages-check',
-            'pixi run notebooks-run',
+            'pixi run notebook-prepare',
+            'pixi run --skip-deps notebooks-run',
             'pixi run site-build --require-outputs',
-            'cp -R website/_build/. site/',
+            'tools/ci/docs_release.py stamp website/_build',
         ),
     ),
     ('pages.yml', 'wasm', 'pages-webapp'): (
@@ -122,18 +165,30 @@ def reviewed_delivery(filename, name, job, upload):
     if key not in ROUTES:
         return False
     paths, proofs = ROUTES[key]
-    if key == ('pages.yml', 'docs', 'pages-docs') and upload.get('uses') == STORE_ACTION:
-        # The checked route prepares explicitly, then runs the same notebooks without deps.
-        index = proofs.index('pixi run notebooks-run')
-        proofs = (
-            *proofs[:index],
-            'pixi run notebook-prepare',
-            'pixi run --skip-deps notebooks-run',
-            *proofs[index + 1 :],
-        )
     if set(options.get('path', '').splitlines()) != paths:
         return False
-    ordinary = upload.get('if') in {None, 'success()', '${{ success() }}'}
+    condition = upload.get('if')
+    ordinary = condition in {None, 'success()', '${{ success() }}'}
+    if filename == 'crysta-archives.yml':
+        platform = options['name'].removeprefix('edi-crysta-sdk-')
+        ordinary = condition == f"contains(format(' {{0}} ', inputs.platforms), ' {platform} ')"
+    docs_handoff = key == ('ci.yml', 'docs', 'docs-site-${{ github.run_attempt }}')
+    if docs_handoff:
+        ordinary = condition == "${{ !cancelled() && steps.site.outcome == 'success' }}"
+    producer = None
+    if filename == 'ci.yml' and name in {'build-linux', 'build-macos', 'build-windows'}:
+        producer = {
+            'build/moc-artifact': 'moc',
+            'build/edi-app-artifact': 'app-artifact',
+            'build/edi-windows-app-artifact': 'windows-build',
+        }.get(next(iter(paths)))
+        if producer:
+            ordinary = (
+                upload.get('uses') == STORE_ACTION
+                and upload['with'].get('if-no-files-found') == 'error'
+                and condition
+                == '${{ !cancelled() && steps.' + producer + ".outcome == 'success' }}"
+            )
     diagnostic = upload.get('if') == 'always()' and options['name'].startswith('installer-check-')
     if (
         not (ordinary or diagnostic)
@@ -143,13 +198,47 @@ def reviewed_delivery(filename, name, job, upload):
     if sum(artifact_options(step).get('name') == options['name'] for step in job['steps']) != 1:
         return False
     before = job['steps'][: job['steps'].index(upload)]
+    if producer:
+        condition = {
+            'moc': "${{ needs.changes.outputs.mode == 'full' && !cancelled()"
+            " && steps.static-list.outcome == 'success' }}",
+            'app-artifact': "${{ needs.changes.outputs.mode == 'full' && !cancelled()"
+            " && steps.apphost.outcome == 'success' }}",
+            'windows-build': "${{ !cancelled() && steps.app-source.outcome == 'success' }}",
+        }[producer]
+        before = [
+            step
+            for step in before
+            if step.get('id') == producer
+            and step.get('if') == condition
+            and not step.get('continue-on-error')
+        ]
+        if len(before) != 1:
+            return False
+    else:
+        before = [
+            step
+            for step in before
+            if (
+                enabled(step)
+                or (
+                    docs_handoff
+                    and step.get('id') == 'site'
+                    and not step.get('continue-on-error')
+                    and step.get('if')
+                    == (
+                        "${{ env.NIGHTLY == 'true' && "
+                        "(!cancelled() && steps.tutorials.outcome == 'success') }}"
+                    )
+                )
+            )
+            and (filename == 'crysta-sdk.yml' or 'cache-hit' not in str(step.get('if', '')))
+        ]
     programs = [
         '\n'.join(
             line for line in step.get('run', '').splitlines() if not line.lstrip().startswith('#')
         )
         for step in before
-        if enabled(step)
-        and (filename == 'crysta-sdk.yml' or 'cache-hit' not in step.get('if', ''))
     ]
     return all(
         any(proof in program for program in programs) for proof in proofs
@@ -157,7 +246,7 @@ def reviewed_delivery(filename, name, job, upload):
 
 
 def job_admission(filename, name, job):
-    if filename == 'ci.yml' and name in {'build-linux', 'build-macos', 'build-windows'}:
+    if filename == 'ci.yml' and name in NATIVE_PRODUCERS:
         from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415 - avoid import cycle
             producer_boundary,
         )

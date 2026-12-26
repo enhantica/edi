@@ -10,7 +10,7 @@ import sys
 from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
 import edi
 import edi.__main__ as cli
@@ -59,7 +59,7 @@ def _run_edi(*arguments: str, timeout: int = 600) -> subprocess.CompletedProcess
 def _split_records(text: str) -> list[str]:
     assert text.endswith('\n'), 'machine records must be newline-terminated'
     lines = text.splitlines()
-    starts = [index for index, line in enumerate(lines) if line == 'schema=9']
+    starts = [index for index, line in enumerate(lines) if line == 'schema=10']
     assert starts, text
     assert starts[0] == 0, text
     starts.append(len(lines))
@@ -78,8 +78,8 @@ def _parse_record(text: str) -> tuple[list[str], dict[str, str]]:
         keys.append(key)
         values[key] = value
     assert keys[:2] == ['schema', 'record']
-    assert values['schema'] == '9', (
-        "the _parse_record requirement must hold: values['schema'] == '9'"
+    assert values['schema'] == '10', (
+        "the _parse_record requirement must hold: values['schema'] == '10'"
     )
     return keys, values
 
@@ -139,7 +139,7 @@ def test_c09_t10_surviving_core_formats_keep_nontrivial_iteration_change() -> No
 
     progress = edi.progress_report(first)
     assert progress == (
-        'schema=9\nrecord=progress\niter=1\nrwp=0.1811\n'
+        'schema=10\nrecord=progress\niter=1\nrwp=0.1811\n'
         'reduced_chi_square=16.8435\nelapsed_ms=0.000\n'
     ), 'the progress record must preserve its machine-readable schema'
 
@@ -172,6 +172,15 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
     class FakeProject:
         fitting_mode = 'single'
 
+        @staticmethod
+        def _dry_run_into(directory: str) -> None:
+            assert Path(directory).is_dir(), 'The CLI supplies a private dry-run directory'
+            events.append('dry-run')
+
+        @staticmethod
+        def _scan_unfitted_reason() -> str:
+            return ''
+
         @property
         def analysis(self) -> FakeProject:
             return self
@@ -185,7 +194,18 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
                 on_iteration(row)
                 events.append(f'after-{row.iteration}')
             events.append('fit-return')
-            return SimpleNamespace()
+            return SimpleNamespace(_results_problem='')
+
+    class HeldRecord:
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            events.append('release')
+
+        @staticmethod
+        def write(_outcome: object) -> None:
+            events.append('results')
 
     class FakeProjectType:
         @staticmethod
@@ -193,12 +213,14 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
             return FakeProject()
 
     monkeypatch.setattr(cli.edi, 'Project', FakeProjectType)
+    monkeypatch.setattr(cli._native, '_HeldFitRecord', HeldRecord)
     monkeypatch.setattr(cli.edi._edi, '_metric_variant', lambda _project: 'Rwp')
     monkeypatch.setattr(cli.edi, 'stream_header', lambda _p, _name, _variant: 'HEADER\n')
     monkeypatch.setattr(
         cli.edi, 'iteration_line', lambda row, _previous, _variant: f'ROW {row.iteration}'
     )
     monkeypatch.setattr(cli.edi, 'summary_line', lambda _outcome, _variant: 'SUMMARY\n')
+    monkeypatch.setattr(cli.edi, 'sample_broadening_summary', lambda _project: '')
     monkeypatch.setattr(cli.edi, 'parameter_table', lambda _outcome, _project: 'PARAMETERS\n')
     spy = _FlushSpy()
     monkeypatch.setattr(cli.sys, 'stdout', spy)
@@ -214,11 +236,14 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
     spy.flush()
     assert spy.chunks == ['HEADER\n', 'ROW 1\n', 'ROW 2\n', 'SUMMARY\n']
     assert events == [
+        'dry-run',
         'fit-enter',
         'after-start',
         'after-1',
         'after-2',
         'fit-return',
+        'results',
+        'release',
     ]
 
 

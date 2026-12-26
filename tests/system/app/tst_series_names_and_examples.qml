@@ -62,7 +62,8 @@ TestCase {
             verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true),
                    "The four data files enter the ordinary series of joint fits loader");
         });
-        compare(project.analysis.fittingMode, "joint", "The series uses the joint fitting mode");
+        // Before: grouping selected Joint. After: Analysis starts in Single and saves that mode.
+        compare(project.analysis.fittingMode, "single", "Grouping files into scans leaves Analysis in Single");
         const names = Probe.rows(project.experiments).map(row => row.name);
         compare(names.length, 2, "Two independent point files per bank yield two experiments");
         verify(names.every(name => name.length > 0 && !name.includes(".")) && names[0] !== names[1],
@@ -72,7 +73,7 @@ TestCase {
         verify(Session.openProject(source), "The saved series reopens from its normal project files");
         compare(Probe.rows(Session.project.experiments).map(row => row.name).sort(), names.sort(),
                 "The reopened series retains both generated experiment names");
-        compare(Session.project.analysis.fittingMode, "joint", "Save and reopen retain the joint series mode");
+        compare(Session.project.analysis.fittingMode, "single", "Save and reopen retain Single mode for the grouped scans");
         const analysis = SettingsProof.text(source, "analysis/analysis.edi");
         verify(analysis.includes("run*.bank1.xye") && analysis.includes("run*.bank2.xye"),
                "Saving the experiment names keeps the original file patterns for both banks");

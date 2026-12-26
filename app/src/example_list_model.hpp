@@ -57,7 +57,7 @@ class ExampleListModel : public RowTableModel {
     Q_PROPERTY(QString filterValue READ filterValue WRITE setFilterValue NOTIFY filterValueChanged)
     Q_PROPERTY(edi_app::RowTableModel* filterProperties READ filterProperties CONSTANT)
     Q_PROPERTY(edi_app::RowTableModel* filterOptions READ filterOptions CONSTANT)
-    // The five selectors' values (purpose, fitting mode, sample form, probe, beam mode), all applied at once; changes
+    // The selectors' values (ExampleFilters' facets), all applied at once; changes
     // with every refresh, so the selectors' option lists follow the search and each other.
     Q_PROPERTY(int facetRevision READ facetRevision NOTIFY facetsChanged)
    public:

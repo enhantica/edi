@@ -52,7 +52,7 @@ jobs:
   replay:
     if: github.repository == 'enhantica/edi'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 23
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: '4'
       EDI_WERROR: 'ON'

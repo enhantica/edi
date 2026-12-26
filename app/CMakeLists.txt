@@ -18,7 +18,7 @@ if(EDI_APP_ASSISTANT)
     include(${PROJECT_SOURCE_DIR}/cmake/EdiAssistantMath.cmake)
     set(EDI_APP_ASSISTANT_SOURCES
         src/assistant_view_model.hpp src/assistant_view_model.cpp
-        src/assistant_widget_input.hpp src/assistant_widget_input.cpp
+        src/shown_clock.hpp src/assistant_widget_input.hpp src/assistant_widget_input.cpp
         src/assistant_result.hpp src/assistant_result.cpp
         src/assistant_file_primitives.hpp src/assistant_file_primitives.cpp
         src/assistant_work_report.hpp src/assistant_work_report.cpp
@@ -28,6 +28,7 @@ if(EDI_APP_ASSISTANT)
         src/assistant_thread_settings.hpp src/assistant_thread_settings.cpp)
     set(EDI_APP_ASSISTANT_QML
         qml/Components/AssistantPanel.qml
+        qml/Components/AssistantSpin.qml
         qml/Components/AssistantWorking.qml
         qml/Components/AssistantWorkingClock.qml
         qml/Components/AssistantMessage.qml
@@ -44,11 +45,14 @@ if(EDI_APP_ASSISTANT)
     set(EDI_APP_ASSISTANT_RESOURCES resources/logo/AssistantWorking.svg resources/logo/AssistantSpinner.svg)
     set(EDI_APP_ASSISTANT_LICENCES ${PROJECT_SOURCE_DIR}/third_party/jkqtmathtext/LICENSE
                                    ${PROJECT_SOURCE_DIR}/third_party/jkqtmathtext/lib/jkqtmathtext/resources/xits/OFL.txt)
+    # Their names beside the app, in the same order, as THIRD-PARTY-NOTICES gives them: LICENSE is edi's own text.
+    set(EDI_APP_ASSISTANT_LICENCE_NAMES JKQtPlotter-LICENSE XITS-OFL.txt)
 else()
     set(EDI_APP_ASSISTANT_SOURCES)
     set(EDI_APP_ASSISTANT_QML)
     set(EDI_APP_ASSISTANT_RESOURCES)
     set(EDI_APP_ASSISTANT_LICENCES)
+    set(EDI_APP_ASSISTANT_LICENCE_NAMES)
 endif()
 
 # Voice input in the assistant's message box (ADR-0107): the speech recogniser and the microphone, built with the
@@ -115,6 +119,7 @@ qt_add_library(edi_app_module STATIC)
 qt_add_qml_module(edi_app_module
     URI edi.app
     VERSION 1.0
+    ${EDI_QML_NO_CACHEGEN}
     # The chart controller's series properties are Qt Graphs types, and the structure view's instance
     # tables and mesh are Qt Quick 3D types: the module names both dependencies so that its type record
     # resolves them.
@@ -135,6 +140,7 @@ qt_add_qml_module(edi_app_module
         ${EDI_APP_VOICE_SOURCES}
         src/example_list_model.hpp src/example_list_model.cpp
         src/engine_setup.hpp src/engine_setup.cpp
+        src/neutral_formats.hpp
         src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp
         src/run_log.hpp src/run_log.cpp
         src/graphics_adapter.hpp src/graphics_adapter.cpp
@@ -192,14 +198,17 @@ qt_add_qml_module(edi_app_module
         src/fit_view_model.hpp src/fit_view_model.cpp
         src/parameter_table_model.hpp src/parameter_table_model.cpp
         src/report_view_model.hpp src/report_view_model.cpp
+        src/pattern_export_view_model.hpp src/pattern_export_view_model.cpp
         src/report_pdf.hpp src/report_pdf.cpp
-        src/project_view_model.hpp src/project_view_model.cpp
+        src/project_view_model.hpp src/project_view_model.cpp src/new_experiment.cpp
+        src/recovery_copy.hpp src/recovery_copy.cpp
         src/session.hpp src/session.cpp
         src/untitled_operation.hpp src/untitled_operation.cpp
         src/load_attempt.hpp src/load_attempt.cpp
         src/online_sources.hpp src/online_sources.cpp
         src/collection_origin.hpp
         src/data_file_types.hpp
+        src/file_families_list.hpp src/file_families_list.cpp
         src/file_places.hpp src/file_places.cpp
         src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
@@ -216,12 +225,15 @@ qt_add_qml_module(edi_app_module
         feedback/Payload.js
         feedback/Likes.js
         qml/Components/AppDialog.qml
+        qml/Components/AtomTypeDialog.qml
         qml/Components/ErrorDialog.qml
         qml/Components/LikesBar.qml
         qml/Components/AttentionEntrance.qml
+        qml/Components/RecoveryDialog.qml
         qml/Components/SurveyBar.qml
         qml/Components/BarButton.qml
         qml/Components/AppPreferencesDialog.qml
+        qml/Components/LoadFileMenu.qml
         qml/Components/LoadMenuHeader.qml
         qml/Components/LoadMenuItem.qml
         qml/Components/TableFileSelector.qml
@@ -234,6 +246,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ChoiceRadioButton.qml
         qml/Components/CategoryGroup.qml
         qml/Components/SideBarGroup.qml
+        qml/Components/SideBarLine.qml
         qml/Components/SideBarWidthButton.qml
         qml/Components/PerformanceGroup.qml
         qml/Components/ComboCell.qml
@@ -245,12 +258,14 @@ qt_add_qml_module(edi_app_module
         qml/Components/ChipMenuCell.qml
         qml/Components/LoadCellButton.qml
         qml/Components/EnableToggle.qml
+        qml/Components/EssentialFields.qml
         qml/Components/RowButtonCell.qml
         qml/Components/TagRowsWidth.qml
         qml/Components/DataLoadOptionsDialog.qml
         qml/Components/FeedbackDialog.qml
         qml/Components/EmptyStateLabel.qml
         qml/Components/DataTable.qml
+        qml/Components/DialogScrollArea.qml
         qml/Components/DigitText.qml
         qml/Components/FitStatusItem.qml
         qml/Components/FitProgressBar.qml
@@ -261,6 +276,8 @@ qt_add_qml_module(edi_app_module
         qml/Components/AdaptiveLabel.qml
         qml/Components/HeaderLabel.qml
         qml/Components/ChartToolButton.qml
+        qml/Components/CheckRowBox.qml
+        qml/Components/SaveDataButton.qml
         qml/Components/SaveImageButton.qml
         qml/Components/CellLabel.qml
         qml/Components/ChartToolbar.qml
@@ -274,12 +291,15 @@ qt_add_qml_module(edi_app_module
         qml/Components/MainView.qml
         qml/Components/MeasCalcChart.qml
         qml/Components/NumberLabel.qml
+        qml/Components/NoUncertaintyMark.qml
         qml/Components/DerivedCell.qml
         qml/Components/ModeAmplitudeCell.qml
         qml/Components/ModeTable.qml
         qml/Components/ParameterCell.qml
         qml/Components/ParameterField.qml
         qml/Components/ValueBadge.qml
+        qml/Components/ValueMark.qml
+        qml/Components/CutValue.qml
         qml/Components/ParameterGrid.qml
         qml/Components/PaletteStrip.qml
         qml/Components/KVectorPopup.qml
@@ -292,6 +312,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/SingleCrystalTable.qml
         qml/Components/ChartView.qml
         qml/Components/CorrelationChart.qml
+        qml/Components/SearchField.qml
         qml/Components/SearchableComboBox.qml
         qml/Components/SelectedPatternLine.qml
         qml/Components/SelectorField.qml
@@ -327,6 +348,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ToolbarLines.qml
         qml/Components/ValueField.qml
         qml/Components/WarningToolTip.qml
+        qml/Components/NoWayBackDialog.qml
         qml/Components/WarningsDialog.qml
         qml/Components/Wordmark.qml
         qml/Components/WordmarkWithVersion.qml
@@ -390,6 +412,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Experiment/ReflectionColumnsGroup.qml
         qml/Pages/Experiment/ReflectionsGroup.qml
         qml/Pages/Experiment/ScatteringSourceGroup.qml
+        qml/Pages/Experiment/SurfaceRoughnessGroup.qml
         qml/Pages/Home/AboutDialog.qml
         qml/Pages/Home/CitationDialog.qml
         qml/Pages/Home/HomePage.qml
@@ -571,6 +594,10 @@ qt_add_resources(edi_app_module "edi_documentation_script" PREFIX "/edi/docs"
 # fittable parameter.
 qt_add_resources(edi_app_module "edi_labels" PREFIX "/edi" BASE ${CMAKE_CURRENT_SOURCE_DIR}/data
                  FILES data/labels.tsv data/parameter_names.tsv)
+# The Atom type dialog's periodic table and the isotopes' natural abundances (data/isotopes/PROVENANCE.md).
+qt_add_resources(edi_app_module "edi_isotopes" PREFIX "/edi" BASE ${PROJECT_SOURCE_DIR}/data
+                 FILES ${PROJECT_SOURCE_DIR}/data/isotopes/periodic_table.tsv
+                 ${PROJECT_SOURCE_DIR}/data/isotopes/abundances.tsv)
 qt_add_resources(edi_app_module "edi_example_metadata" PREFIX "/edi/examples"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/examples FILES ${CMAKE_CURRENT_SOURCE_DIR}/examples/metadata.json
                  ${CMAKE_CURRENT_SOURCE_DIR}/examples/tags.json)
@@ -599,9 +626,15 @@ qt_add_resources(edi_app_module "edi_changelog" PREFIX "/edi" BASE ${PROJECT_SOU
 # Stored uncompressed, so the texts stay readable in the binary itself as well.
 qt_add_resources(edi_app_module "edi_licences" PREFIX "/" BASE ${PROJECT_SOURCE_DIR}
                  OPTIONS --no-compress FILES ${EDI_APP_LICENCE_FILES})
+set(EDI_APP_LICENCE_COPIES)
 foreach(file IN LISTS EDI_APP_LICENCE_FILES)
     get_filename_component(name ${file} NAME)
+    list(FIND EDI_APP_ASSISTANT_LICENCES ${file} index)
+    if(index GREATER -1)
+        list(GET EDI_APP_ASSISTANT_LICENCE_NAMES ${index} name)
+    endif()
     configure_file(${file} ${CMAKE_CURRENT_BINARY_DIR}/${name} COPYONLY)
+    list(APPEND EDI_APP_LICENCE_COPIES ${CMAKE_CURRENT_BINARY_DIR}/${name})
 endforeach()
 
 # The HTML report's chart libraries (ADR-0036), which a saved report carries when asked: in the desktop app's resources
@@ -664,7 +697,7 @@ if(NOT EMSCRIPTEN)
     target_include_directories(edi_time_left_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     set_target_properties(edi_time_left_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE
         QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-    qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp)
+    qt_add_executable(edi_scan_save_tests EXCLUDE_FROM_ALL tests/scan_save_tests.cpp tests/set_aside_folder_tests.cpp)
     target_link_libraries(edi_scan_save_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
     target_include_directories(edi_scan_save_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_definitions(edi_scan_save_tests PRIVATE EDI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -731,7 +764,7 @@ file(GLOB EDI_APP_TEST_SUPPORT CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/uni
 # The implementation's own support for its visible cases in tests/fixtures/app_cases (`edi_app_tests -input tests/fixtures/app_cases`).
 list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_project.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_web_server.cpp)
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_download_server.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_uploads.cpp)
 # The runner prints the commit it was built from (`<sha>-dirty` when tracked files differed), so the latency
 # bank attributes the frame times it prints to a revision; regenerated on every build, as lib's.
 set(EDI_APP_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_app_build_commit.cpp")
@@ -827,7 +860,7 @@ if(NOT EMSCRIPTEN)
     qt_add_resources(edi_app installer_smoke PREFIX /edi/installer-smoke
         BASE "${smoke_project}" FILES ${smoke_files})
 endif()
-install(FILES ${EDI_APP_LICENCE_FILES} DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT desktop)
+install(FILES ${EDI_APP_LICENCE_COPIES} DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT desktop)
 
 # The EasyDiffraction data collection (enhantica/edi-data), installed with the desktop app: examples open from it at
 # once, and the online collection is asked in the background only for what is new or changed (edi ADR-0068). A file
@@ -891,7 +924,7 @@ if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT)
 endif()
 if(NOT EMSCRIPTEN)
     target_sources(edi_app_module PRIVATE src/assistant_provider.hpp src/codex_agent.hpp src/codex_agent.cpp
-        src/assistant_guard_launch.hpp src/assistant_guard_launch.cpp
+        src/assistant_guard_launch.hpp src/assistant_guard_launch.cpp src/assistant_guard_exit_code.hpp
         src/assistant_process.hpp src/assistant_process.cpp
         src/assistant_json_rpc.hpp src/assistant_json_rpc.cpp
         src/assistant_providers.hpp src/assistant_providers.cpp
@@ -925,6 +958,10 @@ qt_add_executable(edi_trial_lock_tests tests/trial_lock_tests.cpp)
 target_link_libraries(edi_trial_lock_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::QuickTest)
 target_compile_definitions(edi_trial_lock_tests PRIVATE EDI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_sources(edi_trial_lock_tests PRIVATE "${EDI_APP_BUILD_COMMIT_CPP}")
+if(WIN32)
+    target_sources(edi_trial_lock_tests PRIVATE tests/recovery_folder_acl_windows.cpp)
+    target_link_libraries(edi_trial_lock_tests PRIVATE advapi32)
+endif()
 add_dependencies(edi_trial_lock_tests edi_app_build_commit)
 set_target_properties(edi_trial_lock_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
 if(TARGET edi_assistant_native)
@@ -940,6 +977,17 @@ add_dependencies(edi_load_attempt_tests edi_app_build_commit)
 set_target_properties(edi_load_attempt_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
 if(TARGET edi_assistant_native)
     target_link_libraries(edi_load_attempt_tests PRIVATE edi_assistant_native)
+endif()
+
+# The search of an online database, in the search object and in its dialog, against a server on this machine (ADR-0068).
+qt_add_executable(edi_online_search_tests EXCLUDE_FROM_ALL tests/online_search_paging_tests.cpp tests/online_search_more_tests.cpp)
+target_link_libraries(edi_online_search_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
+target_include_directories(edi_online_search_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_sources(edi_online_search_tests PRIVATE "${EDI_APP_BUILD_COMMIT_CPP}")
+add_dependencies(edi_online_search_tests edi_app_build_commit)
+set_target_properties(edi_online_search_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
+if(TARGET edi_assistant_native)
+    target_link_libraries(edi_online_search_tests PRIVATE edi_assistant_native)
 endif()
 
 # Voice input from a recorded speech through the tiny model, with no microphone (ADR-0107).
@@ -1007,6 +1055,7 @@ if(NOT EMSCRIPTEN)
     # The assistant UI tests run the offline provider probe cases themselves, through the real guard.
     add_dependencies(edi_assistant_ui_tests edi_assistant_guard)
     target_compile_definitions(edi_assistant_ui_tests PRIVATE EDI_ASSISTANT_GUARD_PATH="$<TARGET_FILE:edi_assistant_guard>")
+    target_sources(edi_assistant_ui_tests PRIVATE tests/connection_services_tests.cpp tests/copilot_follow_up_tests.cpp)
     qt_add_executable(edi_assistant_lifetime_host tests/assistant_lifetime_host.cpp)
     target_link_libraries(edi_assistant_lifetime_host PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS})
     if(TARGET edi_assistant_native)

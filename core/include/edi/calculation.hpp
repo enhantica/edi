@@ -55,6 +55,8 @@ struct WorkSnapshot {
     // the thread it runs on. Empty for a calculation nothing traces; LivePreview sets it. The two events are
     // the calculation's own, so a caller that times the call sees both inside its interval.
     std::function<void(work::EventKind)> trace{};
+    // Whether `calculate` first runs the background estimates that are due.
+    DueEstimates estimates = DueEstimates::Run;
 };
 
 // What one calculation produced, for `publish`.

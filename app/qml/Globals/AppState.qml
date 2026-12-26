@@ -71,8 +71,9 @@ QtObject {
     // (easydiffractionbeta: loading a project enables the workflow pages together).
     property int reached: AppState.Page.Home
 
+    // Start opens the way to Project and Structure: work can begin without a project (edi ADR-0017 §13).
     readonly property bool projectPageEnabled: reached >= AppState.Page.Project || Session.hasProject
-    readonly property bool structurePageEnabled: reached >= AppState.Page.Structure || Session.hasProject
+    readonly property bool structurePageEnabled: projectPageEnabled
     // A page is made once it is reached; its tab is enabled while the project allows it: Experiment, Analysis and
     // Summary (Report) need a structure, Analysis and Summary an experiment too, and removing the last one disables
     // them again (the owner, 2026-10-08). A page stays made while its tab is disabled, so it keeps its state.
@@ -102,6 +103,8 @@ QtObject {
     // Run `action` (opening, creating or closing a project, quitting) once the open project's unsaved changes are
     // dealt with: at once when there are none, else after the window asks to save or discard them.
     signal changesQuestion(var action, var abandoned)
+    // Before the unsaved changes are looked for: the window finishes the text being typed, which is a change too.
+    signal beforeChanges
     // The assistant's `action` closes the open project, saved or not: the user answers first. `closing` says why: "create"
     // (its new project) or "conversation" (a chosen conversation's own project).
     signal closeQuestion(var action, var abandoned, string closing)
@@ -114,6 +117,7 @@ QtObject {
     // Opening, closing and quitting still do.
     // `closing`: the assistant's action, which asks even when nothing is unsaved (closeQuestion).
     function afterChanges(action, abandoned, creating, closing) {
+        beforeChanges();
         ApplicationInfo.afterProjectChanges(action, abandoned, creating === true, closing ?? "");
     }
     // The Text tab holding an edit not yet applied, or null. What would replace what it shows (another project,
@@ -160,6 +164,15 @@ QtObject {
         ApplicationInfo.openWorkflowPage(page);
     }
 
+    // The dialogs open now, and the level `dialog`, about to open, takes: that of the highest of them. At one level Qt
+    // shows the one opened last on top.
+    property var openDialogs: []
+    function dialogOpening(dialog): real {
+        const below = openDialogs.filter(other => other && other !== dialog && other.visible);
+        openDialogs = [...below, dialog];
+        return below.reduce((level, other) => Math.max(level, other.z), 0);
+    }
+
     // The untitled project's first Save (the owner, 2026-11-19): the Project page opens and its Create project dialog
     // names the project and saves it. `id`: the untitled operation that asked (a guard Save), which the dialog answers;
     // without one the dialog opens its own.
@@ -169,7 +182,7 @@ QtObject {
         untitledSaveRequested(id > 0 ? id : 0);
     }
 
-    // Clear returns to Home without a project; opening Project starts untitled work (edi ADR-0017 §13).
+    // Clear returns to Home without a project; opening Structure starts untitled work (edi ADR-0017 §13).
     function reset() {
         ApplicationInfo.resetWorkflow();
     }
@@ -187,5 +200,16 @@ QtObject {
         // An exit that started earlier (an Escape just before) is still running, and Qt starts no second one: it is
         // ended here too, and the overlay forgets the focus target the popup left (PopupRetirement).
         PopupRetirement.retire(popup);
+    }
+
+    // The level of the popup `item` is in (a dialog's, above the page), 0 on the page itself. Qt gives it to a drop-down
+    // in a dialog and to a tooltip declared on its control, not to a menu nor to a tooltip made by a Loader, which then
+    // open behind the dialog. `overlay` is the window's.
+    function popupLevel(item: Item, overlay: Item): real {
+        for (let at = item; at; at = at.parent) {
+            if (at.parent === overlay)
+                return at.z;
+        }
+        return 0;
     }
 }

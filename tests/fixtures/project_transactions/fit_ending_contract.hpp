@@ -70,7 +70,7 @@ QJsonArray fitEndingParameters(const edi::Project& source) {
         values.append(
             QJsonObject{{"path", QString::fromStdString(entry.path)},
                         {"value", double(p.value)},
-                        {"uncertainty", p.uncertainty ? QJsonValue(*p.uncertainty) : QJsonValue()},
+                        {"uncertainty", knownNumber(p.uncertainty)},
                         {"free", bool(p.free)}});
     }
     return values;
@@ -247,8 +247,24 @@ QJsonObject fitEndingBoundary(const QString& source, const QStringList& spec) {
         firstDurable = fitEndingParameters(first);
         firstDescription = QString::fromStdString(first.metadata.description);
     }
+    // The fit's result files are written on a worker after its terminal callback. A save asked
+    // while they are must start nothing and say why; the control asks once they are there.
+    const bool duringWrite = fit->finishing();
+    QString duringWriteError;
+    bool duringWriteStarted = false;
+    if (duringWrite) {
+        session.setLastError({});
+        const auto jobsBefore = jobs.size();
+        const auto stagesBefore = stageKinds.size();
+        request();
+        duringWriteError = session.lastError();
+        duringWriteStarted = jobs.size() != jobsBefore || stageKinds.size() != stagesBefore;
+    }
+    pumpUntil([&] { return !fit->finishing(); }, "A finished fit ends writing its result files");
     // This control is additional evidence, never a substitute for the first save's result.
+    session.setLastError({});
     const bool retry = request();
+    const auto retryError = session.lastError();
     finishPolicyIo();
     settle(session);
     auto readback = readPublished();
@@ -271,7 +287,11 @@ QJsonObject fitEndingBoundary(const QString& source, const QStringList& spec) {
             {"dirtyAfterTerminal", dirtyAfterTerminal},
             {"jobsAtTerminal", static_cast<qint64>(jobsAtTerminal)},
             {"stagesAtTerminal", stagesAtTerminal},
+            {"duringWrite", duringWrite},
+            {"duringWriteError", duringWriteError},
+            {"duringWriteStarted", duringWriteStarted},
             {"retry", retry},
+            {"retryError", retryError},
             {"final", fitEndingParameters(owner->project())},
             {"durable", fitEndingParameters(readback)},
             {"modified", owner->modified()},

@@ -113,7 +113,7 @@ Rectangle {
             tryVerify(() => !project.calculating && Probe.datasetReady(project), 5000, "The restored scan also projects a different dataset before its later Save");
             const rows = text => text.split("loop_").slice(1).join("loop_");
             compare(rows(project.reportText.text), rows(published), "Snapshot restoration preserves all latest saved rows including saved time and digest");
-            const destination = data.saveAs ? SettingsProof.emptyDirectory() : location;
+            const destination = data.saveAs ? SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project") : location;
             verify(data.saveAs ? Session.saveAs(destination) : Session.save(), "The restored scan reaches the actual Save or Save as writer");
             compare(rows(SettingsProof.text(destination, "reports/report.edi")), rows(published), "Fit Undo, settings Undo and Reset Undo cannot restore obsolete artifact rows");
             Session.closeProject();

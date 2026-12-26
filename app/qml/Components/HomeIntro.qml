@@ -23,6 +23,8 @@ Item {
 
     required property Wordmark wordmark
     property bool running: false
+    // Asked to start, and not started yet: what waits for the intro waits for this too.
+    property bool pending: false
     readonly property var seasonalEffects: ({
             "snowy-cuff-long": {
                 motion: Seasonal.decemberIntro,
@@ -104,6 +106,7 @@ Item {
         const season = Holidays.homeSeasons.forDay(ApplicationInfo.copenhagenCalendarDay());
         seasonalEffect = season ? seasonalEffects[season.intro] || null : null;
         running = true;
+        pending = false;
         wordmark.opacity = 0;
         play.start();
     }

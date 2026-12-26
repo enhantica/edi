@@ -94,8 +94,8 @@ void check_trial(const std::string& metric, const std::string& form, bool witnes
     if (angle) {
         // Independent unit-axis basis: a=(1,0,0), b=(cos gamma,sin gamma,0),
         // c=(cos beta,(cos alpha-cos beta*cos gamma)/sin gamma,positive cz).
-        const double mx = form == "cartesian" ? 2 : std::sqrt(2.0);
-        const double my = form == "cartesian" ? 1 : std::sqrt(2.0);
+        const double mx = form == "cartesian" ? 2 : std::numbers::sqrt2;
+        const double my = form == "cartesian" ? 1 : std::numbers::sqrt2;
         const double mz = witness ? 0 : my;
         const double moved = (90 + 10 * (mx - 1)) * std::numbers::pi / 180;
         const double alpha = metric == "angle_alpha" ? moved : std::numbers::pi / 2;
@@ -126,7 +126,8 @@ void check_trial(const std::string& metric, const std::string& form, bool witnes
             edit.writes.size() == 3,
             "R3-F2 the unconstrained P1 length control returns all independent components");
         for (const auto& [axis, value] : edit.writes) {
-            const double expected = form == "cartesian" ? (axis == 0 ? 2 : 1) : std::sqrt(2.0);
+            const double expected =
+                form == "cartesian" ? (axis == 0 ? 2 : 1) : std::numbers::sqrt2;
             CHECK_MESSAGE(value == doctest::Approx(expected),
                           "R3-F2 length-only relations retain the closed-form requested moment");
         }

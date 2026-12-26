@@ -27,6 +27,8 @@ struct Location {
     std::string link_url;
     /// The file, or the folder's files in bytewise name order; subfolders are not listed.
     std::vector<LocatedFile> files;
+    /// The folder's files that are left out because edi does not save their names (ADR-0075), by name, fit to show.
+    std::vector<std::string> left_out;
     /// A folder serving an edi `index.json`, read as a collection (ADR-0068): its location and index.
     std::optional<Index> index;
     std::string index_base;
@@ -43,8 +45,13 @@ std::optional<GitHubAddress> parse_github(const std::string& address);
 bool is_commit(const std::string& ref);
 
 /// The file links an HTTP directory listing at `base` names in that folder: relative links of one segment, not
-/// queries, fragments, parents or subfolders; each resolved against `base`, by bytewise name, each once.
-std::vector<LocatedFile> listing_files(const std::string& base, const std::string& html);
+/// queries, fragments, parents or subfolders; each resolved against `base`, by bytewise name, each once. Files whose
+/// names edi does not save go to `left_out` instead, as in Location.
+std::vector<LocatedFile> listing_files(const std::string& base, const std::string& html,
+                                       std::vector<std::string>* left_out = nullptr);
+
+/// The sentence that says `left_out` (not empty) are left out and why, with the first as the example.
+std::string left_out_names_text(const std::vector<std::string>& left_out);
 
 /// Resolving one address. Drive it until `done()`: read `url()`, then report `answered(bytes)` or
 /// `failed(message, outage)`; a refusal such as a 404 is `failed(..., false)`.

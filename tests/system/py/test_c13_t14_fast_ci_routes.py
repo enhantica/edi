@@ -141,12 +141,13 @@ def workflow_control():
                 'steps': [
                     {'run': 'pixi run -e app app-build'},
                     {
-                        'uses': 'actions/upload-artifact@v4',
+                        'uses': 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
                         'with': {'name': 'normal-app', 'path': 'build/app/app/edi_app'},
                     },
                 ]
             },
             'system': {
+                'name': 'system · ${{ matrix.platform }} · ${{ matrix.part }}/1',
                 'strategy': {'matrix': {'include': [{'platform': 'Linux', 'part': 1}]}},
                 'needs': 'app',
                 'steps': [
@@ -337,7 +338,12 @@ def test_nightly_only_observers_are_absent_from_actual_pr_shards_and_retained_ni
     }
     assert required <= set(paths), 'Every assigned separate-build observer must be declared off PR'
     workflow = yaml.safe_load((root / '.github/workflows/ci.yml').read_text())
-    for release in (False, True) if event == 'workflow_dispatch' else (False,):
+    if platform == 'macOS':
+        assert 'system-macos' not in workflow['jobs'], (
+            'The platform-filtered macOS route has no separate system shards'
+        )
+        return
+    for release in (False, True) if event == 'workflow_dispatch' and not core_only else (False,):
         arguments = shard_selection(
             root,
             tmp_path / str(release),
@@ -352,7 +358,8 @@ def test_nightly_only_observers_are_absent_from_actual_pr_shards_and_retained_ni
             for argument in arguments
             if argument.startswith('--ignore=')
         }
-        if event == 'schedule' or release:
+        full = event == 'workflow_dispatch' and not core_only
+        if full or (event == 'schedule' and 'schedule' in workflow[True]):
             assert not required & ignored, (
                 'Nightly and release retain every separate-build observer'
             )

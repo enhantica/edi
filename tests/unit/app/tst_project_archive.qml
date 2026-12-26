@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import QtQuick.Controls
 import "UiInteraction.js" as Ui
+import "SaveOutcome.js" as SaveOutcome
 import "RenderedTable.js" as Render
 import edi.app
 import EdiAcceptance 1.0
@@ -240,13 +241,18 @@ TestCase {
             verify(!Session.needsSaveAs, "A writable opened ZIP supports ordinary Save without asking for a new destination");
             const first = SettingsProof.projectArchiveBytes(input);
             Session.project.name = "zip-open-edited";
-            clickControl("appBar.button.save");
+            SaveOutcome.verifySave(this, Session, () => {
+                clickControl("appBar.button.save");
+                return !Session.saveGoesOn();
+            }, "The actual Save button finishes the opened archive write");
             compare(Session.lastError, "", "The actual Save button writes the opened ZIP without a refusal");
             const choice = findChild(app, "saveAs.choice");
             verify(choice !== null && !choice.visible, "Ordinary Save of a writable opened ZIP does not ask for a new destination");
             const archive = SettingsProof.projectArchiveBytes(input);
             verify(archive !== first, "Saving an edit actually replaces the same opened ZIP bytes");
-            verify(!Session.project.modified && !Session.project.canUndo, "ZIP Save leaves the adopted model clean without an Undo step");
+            verify(!Session.project.modified, "ZIP Save leaves the adopted model clean");
+            // A save makes no step of its own and keeps the earlier ones (ADR-0149).
+            verify(Session.project.canUndo, "The edit made before the ZIP Save can still be undone");
             evidence({
                 kind: "opened-rewrite",
                 original: SettingsProof.projectFolderBytes(Session.projectDirectoryUrl(Session.project.path)),
@@ -278,8 +284,8 @@ TestCase {
     function test_save_pending() {
         verify(Session.openProject(Probe.repoUrl("docs/user/cli/sc-neut-tof_taurine-senju/project")), "Pending Save starts on the real taurine project");
         verify(Session.project.calculating, "Save is exercised during actual pending opening work");
-        const destination = SettingsProof.emptyDirectory();
-        verify(Session.saveAs(destination), "Save waits for coherent rounded results before publishing");
+        const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination), "Save waits for coherent rounded results before publishing");
         const before = JSON.stringify(Probe.rows(Session.project.currentExperiment.pattern));
         verify(!Session.project.modified && !Session.project.canUndo, "Pending Save finishes clean and adds no Undo step");
         Session.closeProject();
@@ -515,8 +521,8 @@ TestCase {
         const source = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + projectName + "/project"));
         verify(SettingsProof.write(source, "reports/opaque.html", "<p>Independent carried report</p>\n"), "The cross-surface archive fixture contains an independent report");
         verify(Session.openProject(source), "The save operation starts on the independently committed real project");
-        const folder = SettingsProof.emptyDirectory();
-        verify(Session.saveAs(folder), "A canonical saved folder supplies the independent archive member bytes");
+        const folder = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "canonical-project");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(folder), "A canonical saved folder supplies the independent archive member bytes");
         return folder;
     }
     function evidence(value) {
@@ -606,7 +612,7 @@ TestCase {
         application();
         const folder = canonicalProject(data.projectName);
         const original = SettingsProof.projectFolderBytes(folder), location = Session.projectLocation, path = Session.project.path;
-        const destination = data.zip ? SettingsProof.childUrl(SettingsProof.emptyDirectory(), "copy.zip") : SettingsProof.emptyDirectory();
+        const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), data.zip ? "copy.zip" : "copy");
         const started = Date.now();
         saveChoice(data.zip, true, destination);
         const finished = Date.now();
@@ -652,7 +658,7 @@ TestCase {
         verify(first.length > 0, "Save as Zip archive publishes its first real archive");
         Session.project.name = "zip-next-save";
         verify(Session.project.modified, "The next ZIP Save exercises a real model edit");
-        verify(Session.save(), "The next Save rewrites the current ZIP successfully");
+        SaveOutcome.verifySave(this, Session, () => Session.save(), "The next Save rewrites the current ZIP successfully");
         const second = SettingsProof.projectArchiveBytes(archive);
         verify(second.length > 0 && second !== first, "The next Save actually replaces the ZIP bytes");
         compare(Session.projectLocation, SettingsProof.localPath(archive), "Repeated Save keeps the same ZIP location");
@@ -741,7 +747,7 @@ TestCase {
     function test_save_folder_choice() {
         application();
         canonicalProject(cases[2]);
-        const destination = SettingsProof.emptyDirectory();
+        const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
         saveChoice(false, false, destination);
         compare(Session.projectLocation, SettingsProof.localPath(destination), "Folder Save as makes the selected folder the persistent project location");
         verify(!Session.needsSaveAs, "A folder chosen with Choose or Save supports ordinary later Saves");

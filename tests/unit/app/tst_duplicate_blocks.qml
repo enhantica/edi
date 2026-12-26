@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 
 TestCase {
@@ -121,17 +122,17 @@ TestCase {
         chooseSource(kind);
         clickDuplicate(kind);
         compare(current(kind).name, name + "_copy2", "Duplicating the original again must select copy2 without overwriting copy");
-        const saved = "build/test-tmp/duplicate-" + data.tag;
-        verify(Session.saveAs(Probe.repoUrl(saved)), "Save must write every duplicated block");
-        const file = saved + "/" + kind + "s/" + name + "_copy2.edi";
-        const bytes = Probe.readFile(file);
+        const saved = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "duplicate-" + data.tag);
+        verify(Session.saveAs(saved), "Save must write every duplicated block: " + Session.lastError);
+        const file = kind + "s/" + name + "_copy2.edi";
+        const bytes = SettingsProof.text(saved, file);
         verify(bytes.startsWith("data_" + name + "_copy2"), "Save must write the new duplicate’s own .edi file");
-        open(saved);
+        verify(Session.openProject(saved), "The newly saved duplicate project must reopen");
         compare(count(kind), initial + 2, "Reload must retain both saved duplicates");
         const rows = Probe.rows(kind === "structure" ? Session.project.structures : Session.project.experiments);
         verify(rows.some(row => row.name === name + "_copy2"), "Reload must preserve the numbered duplicate name");
         verify(Session.save(), "Reloaded duplicates must save in place");
-        compare(Probe.readFile(file), bytes, "Saving after reload must preserve every duplicate category byte");
+        compare(SettingsProof.text(saved, file), bytes, "Saving after reload must preserve every duplicate category byte");
     }
     function test_scan_disables_experiment_duplicate() {
         open("tests/fixtures/correlations/scan-sequential");

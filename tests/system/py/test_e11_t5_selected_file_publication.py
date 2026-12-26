@@ -5,6 +5,7 @@ import json
 
 import test_e11_t5_dev_native_integration as base
 
+frozen_actor_probe = base.frozen_actor_probe
 main_actor = base.main_actor
 MARKER = 'e11.selectedFiles.publication271'
 OBSERVER = """import QtQuick

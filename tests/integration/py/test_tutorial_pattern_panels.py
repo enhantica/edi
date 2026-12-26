@@ -12,6 +12,7 @@ import subprocess
 
 import pytest
 
+from tests.fixtures.public_verification import comparison_data, comparison_states
 from tests.fixtures.tutorial_cases.contract import ROOT
 
 
@@ -148,3 +149,47 @@ def test_panel_observer_rejects_missing_frames_joined_domains_and_shared_trace_a
         broken['traces'][0]['xaxis'] = 'x'
     with pytest.raises(AssertionError, match='Gate 9:'):
         assert_app_panel_structure(broken)
+
+
+def test_comparison_difference_keeps_counts_per_pixel_after_plot_resize_zoom_and_reset(tmp_path):
+    data = comparison_data([15, 16, 17, 18, 19], [2, 100, 4, 60, 2], [2, 35, 4, 20, 2])
+    states = comparison_states(ROOT, tmp_path, data)
+    assert states['resized']['height'] != states['first']['height'], (
+        'The observer reached a new chart height'
+    )
+    assert states['zoomed']['main']['range'] != states['resized']['main']['range'], (
+        'Box zoom changes the intensity span before checking both scales'
+    )
+    assert states['reset']['main']['range'] != states['zoomed']['main']['range'], (
+        'The toolbar resets the zoomed intensity range'
+    )
+    mismatches = []
+    for stage, axes in states.items():
+        scales = []
+        for axis in (axes['main'], axes['difference']):
+            low, high = axis['range']
+            bottom, top = axis['domain']
+            scales.append((high - low) / ((top - bottom) * axes['height']))
+        if scales[0] != pytest.approx(scales[1], rel=1e-6):
+            mismatches.append((stage, scales))
+    assert not mismatches, 'Both panes show the same counts per pixel at each interaction'
+    low, high = states['first']['difference']['range']
+    assert low <= min(data['difference']['y']) <= max(data['difference']['y']) <= high, (
+        'The original scale shows the full appreciably disagreeing profile'
+    )
+
+
+def test_comparison_box_zoom_keeps_every_visible_residual_in_view(tmp_path):
+    data = comparison_data([15, 16, 17, 18, 19], [2, 100, 4, 60, 2], [2, 35, 27, 20, 2])
+    bounds = [15.8, 17.4]
+    state = comparison_states(ROOT, tmp_path, {**data, 'zoom': bounds})['zoomed']
+    assert state['x'] == bounds, 'The chart applies the selected horizontal box zoom'
+    residuals = [
+        y
+        for x, y in zip(data['x'], data['difference']['y'], strict=True)
+        if bounds[0] <= x <= bounds[1]
+    ]
+    low, high = state['difference']['range']
+    assert low <= min(residuals) and max(residuals) <= high, (
+        'Box zoom keeps the positive and negative residuals in its visible interval in view'
+    )

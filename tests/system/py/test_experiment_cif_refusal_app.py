@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -17,6 +18,7 @@ QML = """import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import "SaveOutcome.js" as SaveOutcome
 TestCase {
     name: "ExperimentCifRefusal"
     when: true
@@ -25,14 +27,16 @@ TestCase {
         verify(Session.hasProject, "The native project opens before experiment loading");
         verify(Session.project.loadExperiments([Probe.referenceUrl("extra.edi")]),
                "The production native loader accepts a native experiment control");
-        verify(Session.saveAs(Probe.referenceUrl("control")),
-               "The native experiment control reaches the complete save boundary");
+        SaveOutcome.verifySave(this, Session,
+                               () => Session.saveAs(Probe.referenceUrl("control")),
+                               "The native experiment control reaches the complete save boundary");
         Session.closeProject();
         Session.openProject(Probe.referenceUrl("project"));
         verify(Session.hasProject, "The original native project is reopened for batch refusal");
         const beforeCount = Probe.rows(Session.project.experiments).length;
-        verify(Session.saveAs(Probe.referenceUrl("before")),
-               "Every native model byte reaches its before-import save boundary");
+        SaveOutcome.verifySave(this, Session,
+                               () => Session.saveAs(Probe.referenceUrl("before")),
+                               "Every native model byte reaches its before-import save boundary");
         const beforeWarnings = Probe.rows(Session.loadWarnings).length;
         const names = JSON.parse(Probe.readReferenceFile("batch.json"));
         const paths = names.map(name => Probe.referenceUrl(name));
@@ -41,8 +45,9 @@ TestCase {
         const messages = Probe.rows(Session.loadWarnings).slice(beforeWarnings)
                              .map(row => row.message);
         const afterCount = Probe.rows(Session.project.experiments).length;
-        verify(Session.saveAs(Probe.referenceUrl("after")),
-               "The whole project remains saveable after the refused batch");
+        SaveOutcome.verifySave(this, Session,
+                               () => Session.saveAs(Probe.referenceUrl("after")),
+                               "The whole project remains saveable after the refused batch");
         verify(Probe.appendNotes(Probe.referenceUrl("outcome.json"), JSON.stringify({
                    accepted, error, messages, beforeCount, afterCount})),
                "The production loader records its actual terminal outcome");
@@ -62,6 +67,7 @@ def test_native_experiment_loader_imports_a_mixed_cif_batch(tmp_path, style, ord
     (tmp_path / 'batch.json').write_text(json.dumps(paths))
     (tmp_path / 'outcome.json').touch()
     script = tmp_path / 'tst_experiment_refusal.qml'
+    shutil.copyfile(ROOT / 'tests/unit/app/SaveOutcome.js', tmp_path / 'SaveOutcome.js')
     script.write_text(QML)
     binary = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert binary.is_file(), 'Experiment refusal uses the real application test host'
@@ -94,9 +100,21 @@ def test_native_experiment_loader_imports_a_mixed_cif_batch(tmp_path, style, ord
     loaded = edi.Project.load(tmp_path / 'after')
     checks.imported_values(loaded.experiments['cif_experiment'])
     after = native.saved_model(tmp_path / 'after')
-    for name, contents in native.saved_model(tmp_path / 'before').items():
-        assert after[name] == contents, (
-            'Mixed CIF admission retains every pre-existing native model byte: ' + name
+    # A save of a changed project writes every file in today's version, so the save after a
+    # native import is the reference.
+    control = native.saved_model(tmp_path / 'control')
+    for name in native.saved_model(tmp_path / 'before'):
+        assert after[name] == control[name], (
+            'Mixed CIF admission writes every pre-existing file as a native import does: ' + name
+        )
+    before = edi.Project.load(tmp_path / 'before')
+    for phase in before.structures.names:
+        old, new = (
+            [(p.name, p.value, p.free) for p in project.structures[phase].parameters]
+            for project in (before, loaded)
+        )
+        assert old and new == old, (
+            'Mixed CIF admission leaves the values and Free flags of a structure: ' + phase
         )
     assert (tmp_path / 'input.edi').read_text() == case.text(style), (
         'The app never normalizes or rewrites its supplied CIF input'

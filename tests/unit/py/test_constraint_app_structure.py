@@ -17,6 +17,32 @@ def source(path):
     return re.sub(r'//[^\n]*|/\*.*?\*/', '', text, flags=re.DOTALL)
 
 
+def test_each_pointer_click_is_emitted_after_a_checked_press():
+    producers = {
+        path.name: source(path.relative_to(APP)) for path in (APP / 'src').glob('assistant*.cpp')
+    }
+    cue = r'\bemit\s+(?:\w+[.>])?pointerPressed\s*\('
+    owners = {name for name, body in producers.items() if re.search(cue, body)}
+    assert owners == {'assistant_widget_input.cpp'}, (
+        'All shown click cues must come from the component that observes target delivery'
+    )
+    phases = re.split(r'\bcase\s+Step::\w+\s*:', producers['assistant_widget_input.cpp'])
+    checked_press = re.compile(
+        r'if\s*\(\s*!mouse\(QEvent::MouseButtonPress,[^;{}]*?\)\s*\{[^{}]*\breturn\s*;\s*\}'
+        r'\s*(?:if\s*\([^{};]*\)\s*return\s*;\s*)?\Z'
+    )
+    unchecked = [
+        phase_number
+        for phase_number, phase in enumerate(phases)
+        for prefix in re.split(cue, phase)[:-1]
+        if not checked_press.search(prefix)
+    ]
+    assert not unchecked, (
+        'Each click cue requires a successful checked mouse press. '
+        f'Cue phases without one: {unchecked}'
+    )
+
+
 def test_excluded_regions_are_in_the_basic_category_tier():
     text = source('src/category_list_model.cpp')
     assert re.search(r'QStringLiteral\("excluded_region"\)\s*,\s*\{\s*T::Basic\b', text), (
@@ -156,10 +182,16 @@ def test_relation_tables_expose_live_append_duplicate_and_remove_actions(compone
     if component == 'AliasesGroup':
         assert 'ComboBox' in group, 'alias rows must provide a suitable-parameter combobox'
     else:
-        assert re.search(r'onClicked[^\n]*(?:enable|toggle|Enabled)', group), (
-            'constraint rows must expose a live enable action before removal'
+        enable = re.search(
+            r'objectName: `constraint\.enabled\.[^`]*`(?:(?!objectName:).)*?onClicked:\s*\{'
+            r'[^}]*\.setEnabled\(row\.index, !row\.model\.enabled\)[^}]*reportRefusal\([^}]*\}',
+            group,
+            re.DOTALL,
         )
-        assert re.search(r'(?:enable|toggle|Enabled)[^}]*}.*\.remove\(', group, re.DOTALL), (
+        assert enable, (
+            'constraint rows must expose a live enable action that says why it was refused'
+        )
+        assert '.remove(' not in group[: enable.end()] and '.remove(' in group[enable.end() :], (
             'the enable action must appear before the remove action in each constraint row'
         )
 
@@ -184,6 +216,80 @@ def test_linked_structures_are_explicitly_moved_to_the_end_of_presentation_order
     ), 'Crystal groups sort first and retain the dictionary order and declaration tie-breaker'
     assert '"linked_structure"' not in order + body, (
         'Linked structures have no separate ordering rule outside the dictionary'
+    )
+
+
+def assert_shared_preview_route(apply_edit, write_edit):
+    before_write, recorded_write, after_write = apply_edit.partition(
+        'EditOutcome result = writeEdit(change, structural, false);'
+    )
+    assert (
+        recorded_write
+        and before_write.count('{') == before_write.count('}')
+        and before_write.rstrip().endswith(';')
+    ), 'The ordinary recorded edit must unconditionally capture its shared writer result'
+    assert re.findall(r'\breturn\b\s*([^;]*);', before_write) == [
+        'writeEdit(change, structural, restoring)',
+        'writeEdit(change, structural, false)',
+        'writeEdit(change, false, false)',
+    ] and not re.search(r'\b(?:goto|throw)\b', before_write), (
+        'Restores, view and empty edits, nested edits, and continuing drags must forward the '
+        'same typed change to the shared writer before leaving applyEdit'
+    )
+    assert re.findall(r'\breturn\b\s*([^;]*);', after_write) == [
+        'result',
+        'result',
+    ] and after_write.rstrip().endswith('return result;'), (
+        'The recorded path must return the outcome of the shared writer on every exit'
+    )
+
+    publication = re.search(
+        r'\btry\s*\{\s*'
+        r'if\s*\(!applying_view_ && !applying_setting_\)\s*noteShownBeforeEdit\(\);\s*'
+        r'(?:const\s+[^;{}]+;\s*)*'
+        # A project not calculated yet is copied first, for an edit whose calculation is refused.
+        r'if\s*\(!calculated_once_ && !uncalculated_ && !applying_view_\)\s*'
+        r'uncalculated_ = std::make_unique<edi::Project>\(\*project_\);\s*'
+        r'if\s*\(restores\)\s*preview_->restore\(change, applied, applied_result\);\s*'
+        r'else\s*preview_->apply\(change, applied, applied_result\);',
+        write_edit,
+    )
+    assert publication, (
+        'The shared writer must pass the same typed change and both receipts to preview '
+        'for ordinary edits and restores'
+    )
+    before_preview = write_edit[: publication.start()]
+    refusals = re.sub(r'refuse\(runningFitRefusal\(\)\)', 'refuse(fit)', before_preview)
+    guards = ' '.join(refusals.split())
+    assert (
+        before_preview.count('{') == before_preview.count('}')
+        and before_preview.rstrip().endswith(';')
+        and re.findall(r'\breturn\b\s*([^;]*);', refusals)
+        == [
+            'result',  # Inside the refusal callback.
+            'refuse(held)',
+            'refuse(fit)',
+            'refuse(critical)',
+            'refuse(pending)',
+            'refuse(full)',
+        ]
+        and all(
+            guard in guards
+            for guard in (
+                'if (fit_ != nullptr && fit_->running() && !scan_projection) return refuse(fit);',
+                '!critical.isEmpty()) return refuse(critical);',
+                '!locating_missing_ && !pending.isEmpty()) return refuse(pending);',
+                '!full.isEmpty()) return refuse(full);',
+                (
+                    'if (!restoring) if (const QString held = holdForShownFit(change); '
+                    '!held.isEmpty()) return refuse(held);'
+                ),
+            )
+        )
+        and not re.search(r'\b(?:goto|throw)\b', before_preview)
+    ), (
+        'The writer checks shown-fit admission before the running stage can mask its refusal, '
+        'then checks the ordinary guards before forwarding the same edit to preview'
     )
 
 
@@ -243,9 +349,7 @@ def test_alias_picker_uses_core_candidates_and_the_closed_edit_door():
     assert 'applyEdit(change, structural)' in body('apply'), (
         'Ordinary edits and recorded relations converge on the same edit execution path'
     )
-    assert 'preview_->apply(change, applied, applied_result)' in body('applyEdit'), (
-        'The common edit door submits the same typed change and application receipts to preview'
-    )
+    assert_shared_preview_route(body('applyEdit'), body('writeEdit'))
     constraints = source('qml/Pages/Analysis/ConstraintsGroup.qml')
     assert re.search(
         r'columnKinds:\s*\["index",\s*"name",\s*"name",\s*"control",\s*"control"\]',

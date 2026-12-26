@@ -22,9 +22,6 @@ DataTable {
     readonly property bool timeOfFlight: experiment !== null && experiment.beamMode === ExperimentViewModel.TimeOfFlight
     // Measured reflections can be left out by their indices; calculated ones cannot.
     readonly property bool measured: experiment !== null && !experiment.calculationOnly
-    // The height the table may take: its own and the room the sidebar leaves under it. Its rows fill it, with half
-    // a row as a scroll cue; without it the table keeps the default number of rows.
-    property real spareHeight: 0
 
     // A column title that sorts the rows by its column on a click, again in reverse on a second, and marks the
     // sorted column with its direction. A column of a `.edi` item is titled by the item's dictionary label and units
@@ -53,7 +50,7 @@ DataTable {
     // A reflection's values, each in its item's display format (edi ADR-0051); the normalised residual, no item's
     // value, to two decimals.
     function shown(uid, value) {
-        return ApplicationInfo.reflectionShown(uid, value, false);
+        return NumberText.measured(ApplicationInfo.reflectionShown(uid, value, false), value);
     }
     function residual(value) {
         return ApplicationInfo.reflectionShown(undefined, value, true);
@@ -226,7 +223,7 @@ DataTable {
             onClicked: {
                 row.activated();
 
-                table.experiment.toggleExcludedReflection(row.model.h, row.model.k, row.model.l);
+                Session.reportRefusal(table.experiment.toggleExcludedReflection(row.model.h, row.model.k, row.model.l));
             }
         }
     }

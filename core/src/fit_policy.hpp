@@ -13,6 +13,11 @@
 
 #include <cstddef>
 #include <functional>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "crysta/model.hpp"
@@ -56,13 +61,30 @@ struct RefinedValue {
     ResolvedParameter resolved;
     double value;
     double uncertainty;
+    std::string label;  // crysta's label for the value, the key the machine record uses
 };
 
 // Write the refined value/esd back onto the edi model Parameters (every label already resolved).
 void write_back(const std::vector<RefinedValue>& refined);
 
+// Removes the unknown uncertainty a fit left: it says only that the last fit gave none.
+void clear_undefined_uncertainty(Parameter& parameter);
+void clear_undefined_uncertainties(Project& project);
+// The parameters the project's recorded fit varied, by its own list. Read before the record is cleared.
+std::set<const Parameter*> fitted_parameters(Project& project);
+// Removes the start the last fit left: that of a parameter it varied (`fitted`) and every start with an uncertainty. A
+// start value alone is a user's and stays.
+void clear_fit_start(Parameter& parameter, bool fitted);
+void clear_fit_starts(Project& project, const std::set<const Parameter*>& fitted);
+// Removes the fit result alone: the values, their uncertainties and their starts stay.
+void clear_fit_record(Project& project);
+
+// Whether the experiment's pattern takes the structure: an enabled link names it, or leaves the lone one unnamed.
+bool takes_structure(const Project& project, const ExperimentBase& experiment, const std::string& name);
+
 // While one lives, a fit on this thread leaves the project's results files alone: the fit of one experiment for the
-// independent mode is not the project's fit.
+// independent mode is not the project's fit. Such a fit may also have Le Bail or Pawley intensities alone to follow, as
+// another experiment of the run has the free parameters.
 class WithoutFitRecord {
    public:
     WithoutFitRecord();
@@ -75,9 +97,23 @@ class WithoutFitRecord {
     bool before_;
 };
 
-// While one lives, a fit on this thread keeps the writing of the project's results files here instead of doing it: the
-// app shows the fit first and writes its record after, on the same worker. What is kept and not written by then is
-// written when it ends.
+// While one lives, an independent fit on this thread gives each named experiment its own iteration limit: what that
+// experiment has left of its budget, not the smallest of all of them.
+class BankIterationLimits {
+   public:
+    explicit BankIterationLimits(std::map<std::string, int> limits);
+    ~BankIterationLimits();
+    BankIterationLimits(const BankIterationLimits&) = delete;
+    BankIterationLimits& operator=(const BankIterationLimits&) = delete;
+    static const std::map<std::string, int>* active();
+
+   private:
+    std::map<std::string, int> limits_;
+    const std::map<std::string, int>* before_;
+};
+
+// While one lives, a fit on this thread keeps the writing of the project's results files here instead of doing it, so
+// the files are written only once the project has taken the fit. What nobody takes is dropped.
 class FitRecordLater {
    public:
     FitRecordLater();
@@ -85,20 +121,44 @@ class FitRecordLater {
     FitRecordLater(const FitRecordLater&) = delete;
     FitRecordLater& operator=(const FitRecordLater&) = delete;
     static bool active();
+    // Whether the innermost live one keeps a writing already.
+    static bool holds();
     // Into the innermost live one; the latest kept replaces an earlier one.
-    static void keep(std::function<void()> write);
-    bool pending() const { return static_cast<bool>(write_); }
-    void write();
+    // The writer takes the outcome the caller reports: a save can have changed how the fit ended.
+    // Returns why the results table in the folder is still of an earlier fit, or nothing.
+    using Write = std::function<std::string(const FitResultBase&)>;
+    static void keep(Write write);
+    Write take() { return std::exchange(write_, {}); }
 
    private:
     FitRecordLater* before_;
-    std::function<void()> write_;
+    Write write_;
 };
 
+// How an experiment agrees with its model as it stands, over the points a fit of it would use: calculated, never
+// fitted, with its own background points even when an estimate is due. `chi_square` is absent when there is none.
+struct PresentAgreement {
+    std::optional<double> chi_square;
+    double observation_weight = 0.0;  // sum of w yobs^2, the Rwp denominator
+    std::size_t n_points = 0;
+    std::optional<double> rp;  // sum |yobs - ycalc| / sum |yobs| over the same points
+};
+PresentAgreement present_agreement(const Project& alone);
+
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
-// all from the project's current values, and writes every result back only when every fit has succeeded.
+// all from the project's current values, and writes every result back only when every fit has succeeded. `only` fits
+// that one experiment, as the single mode does in a project of several.
+//
+// What `on_start` and `on_iteration` report: each experiment's own fit in turn; or, for a staged fit, whose objective is
+// the pooled result (ADR-0124), one start, every iteration and the result pooled over every measured experiment: one not
+// fitted yet stands at its start, a finished one at its end, one with nothing free where it is. StartOnly reports the
+// pooled start and fits nothing: the cancelled result carries it. Scope calculates nothing: its banks name the
+// experiments that have something to fit.
+enum class IndependentProgress { PerExperiment, Pooled, StartOnly, Scope };
 FitResultBase fit_experiments_independently(Project& project, const IterationCallback& on_iteration,
-                                            const PreambleCallback& on_start, const CancelCallback& should_cancel);
+                                            const PreambleCallback& on_start, const CancelCallback& should_cancel,
+                                            std::optional<std::size_t> only = {},
+                                            IndependentProgress progress = IndependentProgress::PerExperiment);
 
 }  // namespace edi::detail
 

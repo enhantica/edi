@@ -3,27 +3,43 @@
 #include "parameter_item.hpp"
 
 #include <utility>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QScopeGuard>
+#include <QSet>
 #include <exception>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <map>
+#include <set>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string_view>
 
 #include "analysis_view_model.hpp"
+#include "category_list_model.hpp"
+#include "edi/background_estimate.hpp"
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/edit.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/fit_sequence.hpp"
+#include "edi/fittability.hpp"
 #include "edi/io.hpp"
+#include "edi/pattern_export.hpp"
+#include "edi/report.hpp"
+#include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
+#include "edi/su_text.hpp"
 #include "label_registry.hpp"
+#include "parameter_registry.hpp"
 #include "project_view_model.hpp"
 #include "run_log.hpp"
 #include "scan_session.hpp"
@@ -39,15 +55,6 @@ QString chi(const std::optional<double>& value) { return value.has_value() ? chi
 // The goodness-of-fit's dictionary label (`reduced χ²`).
 QString chi_label() { return QString::fromStdString(edi::label("fit_result.reduced_chi_square")); }
 
-// The status a recorded result names (its exit reason, crysta's status label).
-edi::FitStatus status_of(const edi::FitResultRecord& result) {
-    if (result.exit_reason == "done") return edi::FitStatus::DONE;
-    if (result.exit_reason == "max_iter") return edi::FitStatus::MAX_ITER;
-    if (result.exit_reason == "no_step") return edi::FitStatus::NO_STEP;
-    if (result.exit_reason == "cancelled") return edi::FitStatus::CANCELLED;
-    return result.success ? edi::FitStatus::DONE : edi::FitStatus::ERROR;
-}
-
 // How the fit ended: the outcome key (FitOutcomes.qml draws its icon and colour) and its word, the same in the
 // status bar and the results window.
 QString outcome_key(edi::FitStatus status) {
@@ -55,6 +62,7 @@ QString outcome_key(edi::FitStatus status) {
         case edi::FitStatus::DONE: return QStringLiteral("success");
         case edi::FitStatus::MAX_ITER: return QStringLiteral("maxIterations");
         case edi::FitStatus::NO_STEP: return QStringLiteral("noStep");
+        case edi::FitStatus::NOT_PHYSICAL: return QStringLiteral("notPhysical");
         case edi::FitStatus::CANCELLED: return QStringLiteral("stopped");
         case edi::FitStatus::SUPERSEDED: return QStringLiteral("superseded");
         case edi::FitStatus::UNAVAILABLE:
@@ -68,6 +76,7 @@ QString status_text(edi::FitStatus status) {
         case edi::FitStatus::DONE: return FitViewModel::tr("Success");
         case edi::FitStatus::MAX_ITER: return FitViewModel::tr("Max iterations");
         case edi::FitStatus::NO_STEP: return FitViewModel::tr("No step");
+        case edi::FitStatus::NOT_PHYSICAL: return FitViewModel::tr("Not physical");
         case edi::FitStatus::CANCELLED: return FitViewModel::tr("Stopped");
         case edi::FitStatus::SUPERSEDED: return FitViewModel::tr("Superseded");
         case edi::FitStatus::UNAVAILABLE:
@@ -87,9 +96,7 @@ ShownStatus shown_status(edi::FitStatus status, std::string_view stopping_rule) 
     return {status, stopping_rule == "best_state"};
 }
 
-ShownStatus shown_status(const edi::FitResultRecord& result) {
-    return shown_status(status_of(result), result.stopping_rule);
-}
+ShownStatus shown_status(const edi::FitReading& fit) { return shown_status(fit.status, fit.stopping_rule); }
 
 QString outcome_key(ShownStatus shown) {
     return shown.best_state ? QStringLiteral("bestState") : outcome_key(shown.status);
@@ -100,11 +107,15 @@ QString status_text(ShownStatus shown) {
 }
 
 // A hand-back names the stage it stopped at; the stages before it are kept.
-QString handed_back_text(const edi::FitSequenceReport& sequence) {
-    const auto stage = std::find_if(sequence.stages.rbegin(), sequence.stages.rend(),
-                                    [](const edi::FitSequenceStageOutcome& row) { return row.status == "handed_back"; });
-    if (stage == sequence.stages.rend() || stage->name.empty()) return FitViewModel::tr("Handed back");
-    return FitViewModel::tr("Handed back at the %1 stage").arg(QString::fromStdString(stage->name));
+QString handed_back_text(const edi::FitSequenceReport& sequence, const QList<ParameterItem*>& items) {
+    int number = 0;
+    QString at;
+    for (const auto* stage : sequence.in_order()) {
+        if (stage->status != "skipped") ++number;
+        if (stage->status == "handed_back" && !stage->name.empty())
+            at = FitViewModel::stagedName(number, stage->name, stage->added.empty() ? stage->tried : stage->added, items);
+    }
+    return at.isEmpty() ? FitViewModel::tr("Handed back") : FitViewModel::tr("Handed back at %1").arg(at);
 }
 
 // A fit's time as the status bar shows it: two significant digits, never fewer than the whole seconds (0.41s, 3.2s,
@@ -115,9 +126,7 @@ QString seconds(double value) { return QString::fromStdString(edi::duration_text
 
 }  // namespace
 
-QString recorded_outcome(const edi::FitResultRecord& result) {
-    return result.held() ? outcome_key(shown_status(result)) : QString();
-}
+QString recorded_outcome(const edi::FitReading& fit) { return fit.ended ? outcome_key(shown_status(fit)) : QString(); }
 
 // ---- FitResultListModel --------------------------------------------------------------------------
 
@@ -129,8 +138,8 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     // diffraction-lib's rows (analysis/fit_helpers/reporting.py, _build_fit_results_rows) down to the global reduced
     // χ², from the result the project records; the agreement factors are the second table (edi ADR-0045). The
     // status bar names the minimizer, so the table does not.
-    const edi::FitResultRecord& result = project.fit_result;
-    if (!result.held()) {
+    const edi::FitReading fit = edi::recorded_fit(project);
+    if (!fit.held()) {
         clear();
         return;
     }
@@ -141,14 +150,30 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         rows.append(
             {reinterpret_cast<const void*>(static_cast<std::uintptr_t>(++key)), {icon, metric, value, outcome}});
     };
-    const ShownStatus recorded = shown_status(result);
+    const ShownStatus recorded = shown_status(fit);
     if (sequence_outcome.isEmpty()) {
         row(QString(), tr("Overall status"), status_text(recorded), outcome_key(recorded));
     } else {
         row(QString(), tr("Overall status"), sequence_status, sequence_outcome);
     }
-    row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(result.fitting_time));
-    row(QStringLiteral("redo"), tr("Iterations"), QString::number(result.iterations));
+    // The dataset that decided a scan's or a series' status.
+    if (!fit.where.empty()) row(QString(), tr("Dataset"), QString::fromStdString(fit.where));
+    if (fit.fitting_time) row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(*fit.fitting_time));
+    if (fit.iterations) row(QStringLiteral("redo"), tr("Iterations"), QString::number(*fit.iterations));
+    // A scan's numbers are its datasets', and a parametric series has those of its one fit; the values here are the
+    // start values of both.
+    if (fit.of != edi::FitReading::Of::own_values) {
+        if (fit.n_data_points) row(QString(), tr("Data points"), QString::number(*fit.n_data_points));
+        if (fit.n_free_parameters) row(QString(), tr("Free parameters"), QString::number(*fit.n_free_parameters));
+        if (fit.reduced_chi_square)
+            row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(fit.reduced_chi_square));
+        if (fit.of == edi::FitReading::Of::dataset)
+            row(QString(), tr("Checked"), tr("No: the numbers are the fit's, not those of the saved values"));
+        setTableRows(rows);
+        agreement_->setRecord(project);
+        return;
+    }
+    const edi::FitResultRecord& result = project.fit_result;  // which parameters it left undetermined
     // The extracted intensities, apart from the parameters: Pawley's fitted, Le Bail's shared out from the data (edi
     // ADR-0114 §5). Named by the registry's row for the category and the dictionary's method names.
     const edi::IntensityCounts intensities = edi::extracted_intensity_counts(project);
@@ -163,28 +188,21 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
         row(icon, label, tr("%1 (%2, fitted)").arg(intensities.pawley).arg(method("pawley")));
     if (intensities.le_bail > 0)
         row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
-    row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(result.reduced_chi_square));
-    // The free parameters the fit left without an s.u.: the data cannot separate them (cosio-d20 with Gs free: U, W and
-    // Gs, as Gs sec² = Gs + Gs tan²), so one of them should be fixed (decision 2026-12-11). Named by crysta's list or by
-    // an s.u. that is not a number.
-    QStringList undetermined;
-    for (const edi::NamedParameter& named : edi::named_parameters(project)) {
-        const edi::Parameter& parameter = *named.parameter;
-        if (!parameter.free.get()) continue;
-        const std::optional<double> su = parameter.uncertainty.get();
-        const bool listed = std::find(result.undefined_su_names.begin(), result.undefined_su_names.end(), named.unique_name) !=
-                            result.undefined_su_names.end();
-        if (!listed && !(su.has_value() && std::isnan(*su))) continue;
-        const QString name = parameter_short_name(parameter);
-        const QString shown = name.isEmpty() ? QString::fromStdString(named.unique_name) : name;
-        if (!undetermined.contains(shown)) undetermined << shown;
+    row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(fit.reduced_chi_square));
+    // The parameters the fit varied and left without an s.u., whatever is free now. Where the fit's rank shows why, the
+    // data cannot separate them (cosio-d20 with Gs free: U, W and Gs, as Gs sec² = Gs + Gs tan²), so as many
+    // of them as the rank leaves open must be fixed; otherwise no advice.
+    const edi::UndeterminedNames names = edi::undetermined_names(
+        project, [](const edi::Parameter& parameter) { return parameter_short_name(parameter).toStdString(); });
+    if (!names.ranked.empty())
+        row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
+            QString::fromStdString(edi::rank_text(names.ranked, result.rank_deficiency)));
+    if (!names.others.empty()) {
+        QStringList other;
+        for (const std::string& name : names.others) other << QString::fromStdString(name);
+        row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
+            tr("%1: the fit gave no usable s.u. (none, or zero)").arg(other.join(QStringLiteral(", "))));
     }
-    if (undetermined.size() == 1)
-        row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
-            tr("%1: the data cannot determine it, so it has no s.u.; fix it").arg(undetermined.first()));
-    else if (undetermined.size() > 1)
-        row(QStringLiteral("exclamation-triangle"), tr("Undetermined"),
-            tr("%1: the data cannot separate them, so they have no s.u.; fix one of them").arg(undetermined.join(QStringLiteral(", "))));
     setTableRows(rows);
     agreement_->setRecord(project);
 }
@@ -194,8 +212,8 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
 FitAgreementModel::FitAgreementModel(QObject* parent) : RowTableModel({"label", "place", "values"}, parent) {}
 
 void FitAgreementModel::setRecord(const edi::Project& project) {
-    const edi::FitResultRecord& result = project.fit_result;
-    if (!result.held()) {
+    const edi::FitReading result = edi::recorded_fit(project);
+    if (result.of != edi::FitReading::Of::own_values) {
         clear();
         return;
     }
@@ -230,21 +248,12 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
         column(tr("Used"));
         column(tr("Excluded"));
         column(tr("Absent"));
-        // A crystal with its own share shows its own factors; a record with no shares, its pooled ones. One with shares
-        // has none for a crystal it does not hold.
-        const bool shares = std::any_of(project.experiments.begin(), project.experiments.end(),
-                                        [](const auto& item) { return item->fit_share_held(); });
         QList<Row> rows;
         for (std::size_t i = 0; i < project.experiments.size(); ++i) {
             const edi::ExperimentBase& experiment = *project.experiments[i];
-            const bool own = experiment.fit_share_held();
-            const auto shown = [own, shares](const std::optional<double>& bank, const std::optional<double>& pooled) {
-                return own ? bank : shares ? std::nullopt : pooled;
-            };
-            QStringList values{percent("fit_result.prof_r_factor",
-                                       shown(experiment.fit_prof_r_factor, result.prof_r_factor), form),
-                               percent("fit_result.prof_wr_factor",
-                                       shown(experiment.fit_prof_wr_factor, result.prof_wr_factor), form)};
+            const edi::FitReading fit = edi::recorded_share(project, i);
+            QStringList values{percent("fit_result.prof_r_factor", fit.prof_r_factor, form),
+                               percent("fit_result.prof_wr_factor", fit.prof_wr_factor, form)};
             std::optional<edi::ReflectionAdmission> admitted;
             try {
                 admitted = edi::fitted_reflection_admission(project, i);
@@ -357,14 +366,13 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
     const auto row = [&rows, &key](const QString& label, int place, const QStringList& values) {
         rows.append({reinterpret_cast<const void*>(static_cast<std::uintptr_t>(++key)), {label, place, values}});
     };
-    // The datasets of the fit: those holding their own factors, or, in a record with no per-dataset factors, the
-    // first experiment, as the experiment selector reads it (ExperimentListModel).
-    const bool shares =
-        std::any_of(project.experiments.begin(), project.experiments.end(),
-                    [](const auto& experiment) { return experiment->fit_share_held(); });
-    const auto in_fit = [&](std::size_t i) {
-        return shares ? project.experiments[i]->fit_share_held() : i == 0;
-    };
+    // The datasets of the fit, as the experiment selector reads them (ExperimentListModel).
+    std::vector<edi::FitReading> fits;
+    fits.reserve(project.experiments.size());
+    for (std::size_t i = 0; i < project.experiments.size(); ++i) {
+        fits.push_back(edi::recorded_share(project, i));
+    }
+    const auto in_fit = [&fits](std::size_t i) { return fits[i].held(); };
     std::size_t datasets = 0;
     for (std::size_t i = 0; i < project.experiments.size(); ++i) {
         datasets += in_fit(i) ? 1U : 0U;
@@ -385,13 +393,11 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
             continue;
         }
         const edi::ExperimentBase& experiment = *project.experiments[i];
-        // Without its own factors the one dataset's are the global ones.
-        QStringList values = shares ? QStringList{percent("fit_result_bank.prof_r_factor", experiment.fit_prof_r_factor),
-                                                  percent("fit_result_bank.prof_wr_factor", experiment.fit_prof_wr_factor),
-                                                  percent("fit_result_bank.prof_wr_expected", experiment.fit_prof_wr_expected),
-                                                  percent("fit_result_bank.prof_cr_factor", experiment.fit_prof_cr_factor),
-                                                  percent("fit_result_bank.prof_cwr_factor", experiment.fit_prof_cwr_factor)}
-                                    : global;
+        QStringList values{percent("fit_result_bank.prof_r_factor", fits[i].prof_r_factor),
+                           percent("fit_result_bank.prof_wr_factor", fits[i].prof_wr_factor),
+                           percent("fit_result_bank.prof_wr_expected", fits[i].prof_wr_expected),
+                           percent("fit_result_bank.prof_cr_factor", fits[i].prof_cr_factor),
+                           percent("fit_result_bank.prof_cwr_factor", fits[i].prof_cwr_factor)};
         for (const auto& [name, place] : ordered) {
             QString bragg, f, mag;
             for (const auto& link : experiment.linked_structures) {
@@ -437,12 +443,14 @@ QString outcome_word(const QString& key) {
     if (key == QLatin1String("success")) return FitViewModel::tr("Success");
     if (key == QLatin1String("maxIterations")) return FitViewModel::tr("Max iterations");
     if (key == QLatin1String("noStep")) return FitViewModel::tr("No step");
+    if (key == QLatin1String("notPhysical")) return FitViewModel::tr("Not physical");
     if (key == QLatin1String("bestState")) return FitViewModel::tr("Best state kept");
     if (key == QLatin1String("notConverged")) return FitViewModel::tr("Not converged");
     if (key == QLatin1String("handedBack")) return FitViewModel::tr("Handed back");
     if (key == QLatin1String("stopped")) return FitViewModel::tr("Stopped");
     if (key == QLatin1String("skipped")) return FitViewModel::tr("Skipped");
     if (key == QLatin1String("refused")) return FitViewModel::tr("Refused");
+    if (key == QLatin1String("notApplied")) return FitViewModel::tr("Fit not applied");
     return FitViewModel::tr("Failed");
 }
 
@@ -478,8 +486,11 @@ void FitResultListModel::setScan(const ScanSummary& summary) {
         row(QStringLiteral("check-circle"), tr("Converged"), QString::number(summary.ok));
         row(QStringLiteral("times-circle"), tr("Failed"), QString::number(summary.failed));
     }
+    if (summary.patterns_saved > 0) {
+        row(QStringLiteral("save"), tr("Patterns saved in analysis/patterns"), QString::number(summary.patterns_saved));
+    }
     if (summary.skipped > 0) {
-        row(QStringLiteral("minus-circle"), tr("Skipped (no intensity above zero)"), QString::number(summary.skipped));
+        row(QStringLiteral("minus-circle"), tr("Skipped (not fitted)"), QString::number(summary.skipped));
     }
     if (summary.negative_points > 0) {
         row(QStringLiteral("minus-circle"), tr("Points skipped (negative intensity)"),
@@ -587,6 +598,14 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     hooks.record_written = [this] {
         if (std::exchange(record_writing_, false)) --finishing_;
     };
+    hooks.sequence_counted = [this](const edi::FitSequenceCounts& counts) {
+        if (!owner_.retired_ && running_) owner_.parameters()->setFitCounts(std::make_pair(counts.free, counts.fixed));
+    };
+    hooks.sequence_waits = [this] {
+        if (!staged_waits_ || !staged_waits_()) return false;
+        QTimer::singleShot(100, this, [this] { if (job_) job_->deliver_held(); });
+        return true;
+    };
     preview_worker_ = std::make_unique<edi::work::Worker>([this](edi::work::Delivery delivery) {
         QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
     });
@@ -596,17 +615,24 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     job_->send_every_pattern(pattern_updates_ == kCatchUp);
     showRecord();
     sync();
+    // Single fits the shown experiment, so what it can fit follows the selection.
+    connect(&owner_, &ProjectViewModel::currentExperimentIndexChanged, this, [this] {
+        if (!owner_.retired_ && project_.experiments.size() > 1 && !project_.sequential_fit.declared()) sync();
+    });
 }
 
 void FitViewModel::showRecord() {
-    const edi::FitResultRecord& result = project_.fit_result;
-    if (!result.held()) {
+    const edi::FitReading fit = edi::recorded_fit(project_);
+    if (!fit.held()) {
         return;
     }
-    // A reopened project knows its last fit's χ², not the one before it.
-    setProgress(QString::number(result.iterations), chi(result.reduced_chi_square),
-                status_text(shown_status(result)), recorded_outcome(result));
-    setElapsed(duration(result.fitting_time));
+    record_note_ = fit.of == edi::FitReading::Of::dataset
+                       ? tr(" (%1, not checked on the saved values)").arg(QString::fromStdString(fit.where))
+                       : QString();
+    // A reopened project knows its last fit's χ², not the one before it. A scan's numbers are its datasets'.
+    setProgress(fit.iterations ? QString::number(*fit.iterations) : QString(), chi(fit.reduced_chi_square),
+                status_text(shown_status(fit)) + record_note_, recorded_outcome(fit));
+    setElapsed(fit.fitting_time ? duration(*fit.fitting_time) : QString());
     results_->setRecord(project_);
 }
 
@@ -670,6 +696,7 @@ void FitViewModel::close() {
     invalidateFitUndo();
     accepted_fit_.reset();
     starting_ = undo_target_ = {};
+    replaced_backgrounds_.clear();
     candidate_ = stop_rollback_ = manual_since_accepted_ = false;
     trial_files_.clear();
     pending_accept_.reset();
@@ -691,30 +718,38 @@ std::uint64_t FitViewModel::beginAttempt() noexcept {
     latest_attempt_ = !owner_.retired_ && attempt_serial_ != UINT64_MAX ? ++attempt_serial_ : 0;
     return latest_attempt_;
 }
-std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
+std::uint64_t FitViewModel::prepareNativeCompletion(std::function<void(const edi::FitReport&, bool)> completion,
+                                                    std::uint64_t attempt, quint64 owner) {
     if (!attempt || attempt != latest_attempt_) throw std::runtime_error("The original fit attempt is no longer current");
     if (nativeRunning() || waiting_for_data_ || scan_ending_ || native_completion_ || native_completion_serial_ == UINT64_MAX)
         throw std::runtime_error("A native fit is already owned or its completion identity is exhausted");
     native_attempt_ = attempt;
+    native_owner_ = owner;
+    native_trial_admitted_ = native_opened_trial_ = native_admitted_ = native_scan_ = native_scan_changed_ = false;
+    native_took_files_ = false;
     native_completion_ = std::move(completion); // Callback ownership precedes either real start entrance.
     return ++native_completion_serial_;
 }
 void FitViewModel::discardNativePreparation(std::uint64_t token) noexcept {
     if (native_completion_serial_ == token && !nativeActive()) native_completion_ = {};
 }
-void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
-    startNativeFit(std::nullopt, std::move(completion), attempt);
+void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
+                               quint64 owner) {
+    startNativeFit(std::nullopt, std::move(completion), attempt, owner);
 }
 
 void FitViewModel::startNativeSequence(edi::FitSequenceOptions options,
-                                       std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
-    startNativeFit(std::move(options), std::move(completion), attempt);
+                                       std::function<void(const edi::FitReport&, bool)> completion,
+                                       std::uint64_t attempt, quint64 owner) {
+    startNativeFit(std::move(options), std::move(completion), attempt, owner);
 }
 
 void FitViewModel::startNativeFit(std::optional<edi::FitSequenceOptions> sequence,
-                                  std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
+                                  std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
+                                  quint64 owner) {
     if (!attempt) attempt = beginAttempt();
-    const auto token = prepareNativeCompletion(std::move(completion), attempt);
+    save_patterns_ = true;
+    const auto token = prepareNativeCompletion(std::move(completion), attempt, owner);
     const QPointer<FitViewModel> self(this);
     try { startWithData(attempt, std::move(sequence)); }
     catch (...) {
@@ -724,16 +759,854 @@ void FitViewModel::startNativeFit(std::optional<edi::FitSequenceOptions> sequenc
     if (self) self->discardNativePreparation(token);
 }
 
+const edi::FitSequencePlan* FitViewModel::beginStagedSequence(
+    edi::FitSequenceOptions options, std::uint64_t attempt,
+    std::function<void(const std::vector<edi::FitSequenceStageOutcome>&)> fit_ended) {
+    // Its plan and copy are taken from the project as it holds its data: no step of it waits for a download, and one
+    // without its data is refused in the plan.
+    if (!job_ || job_->running() || job_->sequence_begun() || running_ || waiting_for_data_ || native_completion_)
+        return nullptr;
+    const auto* plan = job_->begin_sequence(std::move(options));
+    if (!plan) return nullptr;
+    staged_fit_ended_ = std::move(fit_ended);
+    staged_finishing_ = false;
+    staged_rows_ = false;
+    staged_number_ = 0;
+    // Its one Undo step goes back to the project as it was now, before the first stage is shown.
+    owner_.noteFitStart();
+    starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
+                 accepted_step_};
+    return plan;
+}
+
+bool FitViewModel::startStagedFit(std::uint64_t attempt) {
+    if (!job_ || !job_->sequence_begun() || job_->running()) return false;
+    staged_quiet_ = true;
+    const auto quiet = qScopeGuard([this] { staged_quiet_ = false; });
+    startWithData(attempt);
+    if (!job_->running())
+        qCInfo(lcApp, "staged fit not started: %s", qPrintable(owner_.criticalEditRefusal(false, false) + " | " +
+               owner_.editReadinessRefusal(false, false)));
+    return job_->running();
+}
+
+void FitViewModel::setStagedText(const QString& text, const QString& end) {
+    const ProjectViewModel::PublicationScope publication(owner_);
+    const bool shown = text != staged_text_;
+    staged_text_ = text;
+    staged_end_ = end;
+    if (shown) emit stagedTextChanged();
+    if (!owner_.retired_) syncStepText();
+}
+
+void FitViewModel::announceStagedFit(const edi::FitSequenceInputs& inputs) {
+    const auto& items = owner_.registry_->items();
+    const auto name = stagedName(inputs.number, inputs.name, inputs.added, items);
+    if (name != staged_name_) {
+        staged_name_ = name;
+        emit stagedNameChanged();
+    }
+    const auto one = inputs.experiments.size() == 1 ? inputs.experiments.front() : std::string();
+    QString text = stagedClick(name, inputs.kind, one, inputs.held, inputs.subset, items);
+    // Short enough for the status bar: the one dataset by its name, several by how many of the project's they are.
+    if (const auto all = project_.experiments.size(), fitted = inputs.experiments.size(); all > 1 && fitted == 1) {
+        if (inputs.kind != "cell") text += QStringLiteral(" · ") + QString::fromStdString(inputs.experiments.front());
+    } else if (all > 1) {
+        text += QStringLiteral(" · ") + (inputs.mode == "independent" ? tr("independent") : tr("joint"));
+        if (fitted < all) text += QLatin1Char(' ') + tr("%1 of %2").arg(fitted).arg(all);
+    }
+    setStagedText(text);
+}
+
+bool FitViewModel::abandonStagedSequence() {
+    setStagedText({});
+    staged_fit_ended_ = {};
+    staged_finishing_ = false;
+    staged_flags_.clear();
+    if (!job_ || !job_->sequence_begun()) return false;
+    const bool shown = job_->sequence_shown();
+    if (job_->abandon_sequence()) {
+        if (shown) showSequenceStart();
+        return true;
+    }
+    staged_abandoning_ = true;
+    job_->cancel();
+    return true;
+}
+
+// An abandoned shown sequence: the start's values are back on the project; the table follows and the pattern is
+// calculated again.
+void FitViewModel::showSequenceStart() {
+    const ProjectViewModel::PublicationScope publication(owner_);
+    if (owner_.retired_) return;
+    owner_.publish(staged_rows_);
+    if (owner_.retired_) return;
+    owner_.preview_->recalculate();
+}
+
+void FitViewModel::finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion,
+                                        std::uint64_t attempt, std::vector<std::pair<std::string, bool>> flags,
+                                        bool relations) {
+    if (!job_ || !job_->sequence_begun()) throw std::runtime_error("No staged fit sequence is open");
+    staged_finishing_ = true;
+    staged_flags_ = std::move(flags);
+    staged_relations_ = relations;
+    staged_fit_ended_ = {};
+    setStagedText({});
+    startNativeFit(std::nullopt, std::move(completion), attempt);  // startImpl takes staged_finishing_
+}
+
+// A kept stage's reduced chi-square before and after; for one that is not kept, the retained fit's, which the pattern
+// on screen is, and the trial's beside it.
+QString FitViewModel::stagedChange(const edi::FitSequenceStageOutcome& outcome) {
+    if (!std::isfinite(outcome.chi_square_after)) return {};
+    if (!std::isfinite(outcome.chi_square_before)) return tr("trial %1").arg(chi(outcome.chi_square_after));
+    if (outcome.status == "accepted" || outcome.status == "reduced")
+        return QStringLiteral("%1 → %2").arg(chi(outcome.chi_square_before), chi(outcome.chi_square_after));
+    return tr("%1 kept, trial %2").arg(chi(outcome.chi_square_before), chi(outcome.chi_square_after));
+}
+
+// What a stage frees, in the app's own words (edi ADR-0124): the one place its shown name comes from. A row says its
+// group's title, or the category's own (nullptr), with the parameters' table names after it when `named`; with an empty
+// title it is the names alone. In the order a name lists them.
+namespace {
+struct StageWords {
+    const char* category;
+    std::initializer_list<const char*> terms;  // what a parameter's name starts with; none: every one
+    const char* title;                         // nullptr: the category's own
+    bool named;
+    const char* titled_as = nullptr;           // with no title: the category whose title the row shows
+};
+const StageWords kStageWords[] = {
+    {"linked_structure", {"scale"}, "", true},
+    {"cell", {}, nullptr, false},
+    {"instrument", {}, "", true},
+    {"background", {}, nullptr, false},
+    {"instrument_profile", {"broad_"}, QT_TRANSLATE_NOOP("FitViewModel", "Peak broadening"), true},
+    {"peak_profile", {"broad_"}, QT_TRANSLATE_NOOP("FitViewModel", "Peak broadening"), true},
+    {"peak_profile", {"mixing_"}, QT_TRANSLATE_NOOP("FitViewModel", "Peak mixing"), true},
+    {"instrument_profile", {"asym_", "rise_", "decay_"}, QT_TRANSLATE_NOOP("FitViewModel", "Peak asymmetry"), true},
+    {"peak_profile", {"asym_", "rise_", "decay_"}, QT_TRANSLATE_NOOP("FitViewModel", "Peak asymmetry"), true},
+    {"absorption", {}, nullptr, false},
+    {"extinction", {}, nullptr, false},
+    {"atom_site", {"fract_"}, QT_TRANSLATE_NOOP("FitViewModel", "Atomic coordinates"), false},
+    {"atom_site", {"occupancy"}, QT_TRANSLATE_NOOP("FitViewModel", "Atomic occupancies"), false},
+    {"atom_site", {"adp_"}, nullptr, false, "atom_site_aniso"},
+    {"atom_site_aniso", {}, nullptr, false},
+};
+}  // namespace
+
+// A parameter's place in the words above and its table name. One the open project does not have, as in an older
+// conversation's report, is read from its path.
+namespace {
+struct StagedTerm {
+    QString category, name, table;
+};
+StagedTerm staged_term(const QString& path, const QList<ParameterItem*>& items) {
+    const auto found = std::find_if(items.begin(), items.end(), [&](const auto* item) { return item->path() == path; });
+    if (found != items.end()) return {(*found)->category(), (*found)->name(), (*found)->tableName()};
+    static const QRegularExpression grammar(QStringLiteral(R"(([a-z_]+)(?:\[[^\]]*\])?\.(\w+)$)"));
+    const auto match = grammar.match(path);
+    if (!match.hasMatch()) return {};
+    StagedTerm term{match.captured(1), match.captured(2), {}};
+    if (term.category == QLatin1String("atom_sites") || term.category == QLatin1String("linked_structures")) term.category.chop(1);
+    const auto uid = term.category + QLatin1Char('.') + term.name;
+    if (const auto* names = find_parameter_names(uid); names && !names->table.contains(QLatin1String("%1"))) term.table = names->table;
+    else {
+        try {
+            term.table = QString::fromStdString(edi::label(uid.toStdString()));
+        } catch (const std::exception&) {
+            term.table = QString(term.name).replace(QLatin1Char('_'), QLatin1Char(' '));
+        }
+    }
+    return term;
+}
+}  // namespace
+
+namespace {
+struct StagedPart {
+    std::size_t order = 0;
+    QString title;
+    bool named = true;
+    QStringList names;
+};
+// The parameters by their groups, in the order a name lists them.
+std::vector<StagedPart> staged_parts(const std::vector<std::string>& paths, const QList<ParameterItem*>& items) {
+    std::vector<StagedPart> parts;
+    for (const auto& path : paths) {
+        const auto term = staged_term(QString::fromStdString(path), items);
+        if (term.category.isEmpty()) continue;
+        const auto row = std::find_if(std::begin(kStageWords), std::end(kStageWords), [&](const auto& words) {
+            return term.category == QLatin1String(words.category) &&
+                   (words.terms.size() == 0 || std::any_of(words.terms.begin(), words.terms.end(), [&](const char* start) { return term.name.startsWith(QLatin1String(start)); }));
+        });
+        const bool listed = row != std::end(kStageWords);
+        const auto title = listed && row->title ? (*row->title ? FitViewModel::tr(row->title) : QString())
+                                                : category_presentation(listed && row->titled_as ? QString::fromLatin1(row->titled_as) : term.category).title;
+        const auto order = static_cast<std::size_t>(row - std::begin(kStageWords));
+        // Two rows of one title, such as the widths of the instrument and of the profile, are one group.
+        auto part = std::find_if(parts.begin(), parts.end(), [&](const auto& known) { return known.title == title && (!title.isEmpty() || known.order == order); });
+        if (part == parts.end()) part = parts.insert(parts.end(), StagedPart{order, title, !listed || row->named, {}});
+        if (!part->names.contains(term.table)) part->names << term.table;
+    }
+    std::stable_sort(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.order < b.order; });
+    return parts;
+}
+// The groups with their terms, "Scale, cell, peak broadening U, V, W".
+QString staged_words(const std::vector<std::string>& paths, const QList<ParameterItem*>& items, bool sentence) {
+    QStringList shown;
+    for (const auto& part : staged_parts(paths, items)) {
+        // A long list of terms says less than its group.
+        const auto names = part.named && (part.title.isEmpty() || part.names.size() <= 4) ? part.names.join(QStringLiteral(", ")) : QString();
+        auto text = part.title.isEmpty() ? names : names.isEmpty() ? part.title : part.title + QLatin1Char(' ') + names;
+        if (text.isEmpty()) continue;
+        // A capital first when it begins a name, and small ones after it but for a name such as TOF.
+        if (sentence && shown.isEmpty()) text[0] = text.at(0).toUpper();
+        else if (text.size() > 1 && text.at(1).isLower()) text[0] = text.at(0).toLower();
+        shown << text;
+    }
+    return shown.join(QStringLiteral(", "));
+}
+QString staged_item_name(const QString& path, const QList<ParameterItem*>& items);
+// What was held, each parameter as the Held table names it.
+QString staged_held(const std::vector<std::string>& paths, const QList<ParameterItem*>& items) {
+    QStringList names;
+    for (const auto& path : paths) names << staged_item_name(QString::fromStdString(path), items);
+    names.removeDuplicates();
+    return names.join(QStringLiteral(", "));
+}
+// A stage by its id alone: the closing fits, and an older report that does not say what the stage added.
+QString staged_id_words(QString id) {
+    static const std::map<QString, const char*> known{
+        {"plateau", QT_TRANSLATE_NOOP("FitViewModel", "All kept parameters")},
+        {"one_fit", QT_TRANSLATE_NOOP("FitViewModel", "All parameters at once")},
+        {"refit", QT_TRANSLATE_NOOP("FitViewModel", "All kept parameters, again")},
+        {"profile", QT_TRANSLATE_NOOP("FitViewModel", "Peak shape")},
+        {"asymmetry", QT_TRANSLATE_NOOP("FitViewModel", "Peak asymmetry")},
+        {"asymmetry_release", QT_TRANSLATE_NOOP("FitViewModel", "Peak asymmetry")},
+        {"coordinates", QT_TRANSLATE_NOOP("FitViewModel", "Atomic coordinates")},
+        {"closing", QT_TRANSLATE_NOOP("FitViewModel", "Remaining parameters")},
+        {"reintroduction", QT_TRANSLATE_NOOP("FitViewModel", "Held parameters")},
+    };
+    const auto key = QString(id).replace(QLatin1Char(' '), QLatin1Char('_'));
+    if (const auto found = known.find(key); found != known.end()) return FitViewModel::tr(found->second);
+    // Stages named by what the dictionary already names.
+    if (key == QLatin1String("wavelength_ratio")) return QString::fromStdString(edi::label("instrument.setup_wavelength_2_to_1_ratio"));
+    if (key == QLatin1String("adp")) return category_presentation(QStringLiteral("atom_site_aniso")).title;
+    if (key == QLatin1String("magnetic")) return category_presentation(QStringLiteral("atom_site_moment")).title;
+    id.replace(QLatin1Char('_'), QLatin1Char(' '));
+    if (!id.isEmpty()) id[0] = id.at(0).toUpper();
+    return id;
+}
+}  // namespace
+
+QString FitViewModel::stagedName(int number, const std::string& stage, const std::vector<std::string>& added,
+                                 const QList<ParameterItem*>& items) {
+    QString text;
+    if (stage != "plateau" && stage != "one_fit" && stage != "refit") text = staged_words(added, items, true);
+    return tr("Stage %1: %2").arg(number).arg(text.isEmpty() ? staged_id_words(QString::fromStdString(stage)) : text);
+}
+
+// One click of a stage: the stage's name, and a note when the click differs from the stage's own first fit.
+QString FitViewModel::stagedClick(const QString& name, const std::string& kind, const std::string& bank, const std::vector<std::string>& held,
+                                  const std::vector<std::string>& subset, const QList<ParameterItem*>& items) {
+    QString note;
+    if (kind == "cell") note = bank.empty() ? tr("cell first") : tr("cell first, %1").arg(QString::fromStdString(bank));
+    else if (kind == "retry") note = held.empty() ? tr("retry") : tr("retry, %1 held").arg(staged_held(held, items));
+    if (const auto freed = staged_words(subset, items, false); !freed.isEmpty()) note += (note.isEmpty() ? QString() : QStringLiteral(" · ")) + freed;
+    return note.isEmpty() ? name : name + QStringLiteral(" · ") + note;
+}
+
+// The rules and reasons of a stage in words.
+namespace {
+QString staged_reason(QString rule) {
+    static const std::map<QString, const char*> known{
+        {"undetermined", QT_TRANSLATE_NOOP("FitViewModel", "not determined by the data")},
+        {"negative", QT_TRANSLATE_NOOP("FitViewModel", "refined below zero")},
+        {"not_lower", QT_TRANSLATE_NOOP("FitViewModel", "did not lower χ²")},
+        {"objective_rose", QT_TRANSLATE_NOOP("FitViewModel", "χ² rose")},
+        {"correlated", QT_TRANSLATE_NOOP("FitViewModel", "strongly correlated")},
+        {"correlation", QT_TRANSLATE_NOOP("FitViewModel", "strongly correlated")},
+        {"correlation_after_retry", QT_TRANSLATE_NOOP("FitViewModel", "still strongly correlated after a retry")},
+        {"scale", QT_TRANSLATE_NOOP("FitViewModel", "scale not above zero")},
+        {"adp_iso", QT_TRANSLATE_NOOP("FitViewModel", "atomic displacement below zero")},
+        {"adp_tensor", QT_TRANSLATE_NOOP("FitViewModel", "displacement tensor not positive definite")},
+        {"occupancy", QT_TRANSLATE_NOOP("FitViewModel", "occupancy outside 0 to 1")},
+        {"extinction", QT_TRANSLATE_NOOP("FitViewModel", "extinction below zero")},
+        {"cell", QT_TRANSLATE_NOOP("FitViewModel", "cell not possible")},
+        {"width", QT_TRANSLATE_NOOP("FitViewModel", "peak width not above zero")},
+        {"non_finite", QT_TRANSLATE_NOOP("FitViewModel", "not a number")},
+        {"non_finite_objective", QT_TRANSLATE_NOOP("FitViewModel", "χ² is not a number")},
+        {"component_degraded", QT_TRANSLATE_NOOP("FitViewModel", "this dataset fits worse")},
+        {"component_metric", QT_TRANSLATE_NOOP("FitViewModel", "this dataset's agreement could not be compared")},
+        {"objective", QT_TRANSLATE_NOOP("FitViewModel", "χ² could not be compared")},
+        {"cell_anchor", QT_TRANSLATE_NOOP("FitViewModel", "this dataset's cell could not be checked")},
+        {"missing_covariance", QT_TRANSLATE_NOOP("FitViewModel", "the uncertainties could not be calculated")},
+        {"engine_refusal", QT_TRANSLATE_NOOP("FitViewModel", "the fit could not run")},
+        {"max_iterations", QT_TRANSLATE_NOOP("FitViewModel", "stopped at the iteration limit")},
+        {"not_converged", QT_TRANSLATE_NOOP("FitViewModel", "did not converge")},
+        {"cancelled", QT_TRANSLATE_NOOP("FitViewModel", "stopped")},
+        {"no_remaining_subset", QT_TRANSLATE_NOOP("FitViewModel", "nothing left to refine")},
+        {"nothing_to_fit", QT_TRANSLATE_NOOP("FitViewModel", "nothing left to refine")},
+        {"no_eligible_parameter", QT_TRANSLATE_NOOP("FitViewModel", "no parameter to refine")},
+        {"fitted_population_changed", QT_TRANSLATE_NOOP("FitViewModel", "the fitted points changed")},
+        {"mixed_site_relation_refused", QT_TRANSLATE_NOOP("FitViewModel", "the constraint of the shared site could not be set")},
+        {"fcj_relation_refused", QT_TRANSLATE_NOOP("FitViewModel", "the constraint of the peak asymmetry could not be set")},
+        {"magnetic_scale_relation_refused", QT_TRANSLATE_NOOP("FitViewModel", "the constraint of the magnetic scale could not be set")},
+        {"no_tie", QT_TRANSLATE_NOOP("FitViewModel", "no constraint to release")},
+        {"relation_only", QT_TRANSLATE_NOOP("FitViewModel", "set by constraints alone")},
+        {"same_selection", QT_TRANSLATE_NOOP("FitViewModel", "the same parameters as before")},
+        {"no_anchor", QT_TRANSLATE_NOOP("FitViewModel", "needs a fixed cell or another dataset")},
+        {"user_apertures", QT_TRANSLATE_NOOP("FitViewModel", "both apertures are given")},
+        {"difference_pattern", QT_TRANSLATE_NOOP("FitViewModel", "not refined with a difference pattern")},
+        {"not_planned", QT_TRANSLATE_NOOP("FitViewModel", "not part of the standard fit")},
+        {"unsupported_fit_kind", QT_TRANSLATE_NOOP("FitViewModel", "this kind of fit is not supported")},
+        {"plateau", QT_TRANSLATE_NOOP("FitViewModel", "χ² no longer changes")},
+        {"one_fit_lower", QT_TRANSLATE_NOOP("FitViewModel", "one fit of everything ended lower")},
+    };
+    // What went before the reason itself, and a held parameter's stage.
+    for (const auto* lead : {"reduced_set_failed:", "check_failed:", "check_unavailable:", "physical_check:"})
+        if (rule.startsWith(QLatin1String(lead))) rule.remove(0, static_cast<qsizetype>(std::strlen(lead)));
+    const auto text = [&](const QString& token) {
+        const auto found = known.find(token);
+        return found == known.end() ? QString() : FitViewModel::tr(found->second);
+    };
+    if (const auto whole = text(rule); !whole.isEmpty()) return whole;
+    const auto head = rule.section(QLatin1Char(':'), 0, 0), rest = rule.section(QLatin1Char(':'), 1).trimmed();
+    // not_converged:max_iterations, calibration:no_anchor
+    if (const auto inner = text(rest); !inner.isEmpty()) return inner;
+    if (auto said = text(head); !said.isEmpty() && !rest.isEmpty()) {
+        if (head == QLatin1String("not_converged")) return said;
+        if (head == QLatin1String("engine_refusal")) return said + QStringLiteral(": ") + rest;
+        // An atom by its label, a dataset or a structure by its name.
+        static const QRegularExpression row(QStringLiteral(R"(\[([^\[\]]*)\]$)"));
+        const auto match = row.match(rest);
+        return (match.hasMatch() ? match.captured(1) : rest) + QStringLiteral(": ") + said;
+    }
+    return rule.replace(QLatin1Char('_'), QLatin1Char(' '));
+}
+}  // namespace
+
+// A parameter as the tables name it, and a reason that lists parameters by their paths.
+namespace {
+QString staged_item_name(const QString& path, const QList<ParameterItem*>& items) {
+    const auto found = std::find_if(items.begin(), items.end(), [&](const auto* item) { return item->path() == path; });
+    if (found == items.end()) {
+        static const QRegularExpression row(QStringLiteral(R"(\[([^\]]*)\]\.\w+$)"));
+        const auto match = row.match(path);
+        const auto term = staged_term(path, items);
+        if (term.category.isEmpty()) return path;
+        return match.hasMatch() ? match.captured(1) + QLatin1Char(' ') + term.table : term.table;
+    }
+    const auto& item = **found;
+    QSet<QString> blocks;
+    for (const auto* other : items)
+        if ((other->blockKind() == QLatin1String("experiment")) == (item.blockKind() == QLatin1String("experiment"))) blocks.insert(other->blockName());
+    QStringList parts{blocks.size() > 1 ? item.blockName() : QString(), item.rowLabel(), item.tableName()};
+    parts.removeAll(QString());
+    return parts.join(QLatin1Char(' '));
+}
+// "rule:path path; rule:path" names its parameters as the tables do, one rule once.
+QString staged_said(const std::string& reason, const QList<ParameterItem*>& items) {
+    std::vector<std::pair<QString, QStringList>> parts;
+    for (const auto& clause : QString::fromStdString(reason).split(QStringLiteral("; "), Qt::SkipEmptyParts)) {
+        QString rule = clause;
+        QStringList names;
+        for (qsizetype colon = clause.indexOf(QLatin1Char(':')); colon >= 0 && names.isEmpty(); colon = clause.indexOf(QLatin1Char(':'), colon + 1)) {
+            for (const auto& path : clause.mid(colon + 1).split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+                // Its last part is a parameter's; an atom's or a dataset's own rule is said by staged_reason.
+                static const QRegularExpression parameter(QStringLiteral(R"(^(structure|experiment)s?\b.*\.\w+$)"));
+                if (!parameter.match(path).hasMatch() || path.endsWith(QLatin1Char(']'))) break;
+                names << staged_item_name(path, items);
+            }
+            if (!names.isEmpty()) rule = clause.left(colon);
+        }
+        const auto text = staged_reason(rule);
+        const auto same = std::find_if(parts.begin(), parts.end(), [&](const auto& part) { return part.first == text; });
+        if (same == parts.end()) parts.emplace_back(text, names);
+        else for (const auto& name : names) if (!same->second.contains(name)) same->second << name;
+    }
+    QStringList shown;
+    for (const auto& [text, names] : parts)
+        shown << (names.isEmpty() ? text : QStringLiteral("%1: %2").arg(names.join(QStringLiteral(", ")), text));
+    return shown.join(QStringLiteral("; "));
+}
+}  // namespace
+
+// Every click of a stage as the chat's steps and the closing table show it. The last one ends the stage, so it carries
+// the stage's result; one before it, a trial that was not kept or a dataset's own cell fit, carries its own.
+QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const edi::FitSequenceStageOutcome& outcome, const QList<ParameterItem*>& items) {
+    const auto name = stagedName(number, outcome.name, outcome.added.empty() ? outcome.tried : outcome.added, items);
+    QList<StagedClick> clicks;
+    const auto subset = [&](std::size_t click) { return click < outcome.subsets.size() ? outcome.subsets[click] : std::vector<std::string>(); };
+    for (std::size_t i = 0; i + 1 < outcome.fits.size(); ++i) {
+        const auto& fit = outcome.fits[i];
+        const auto trial = !std::isfinite(fit.chi_square) ? QString()
+                           : std::isfinite(outcome.chi_square_before) ? tr("%1 kept, trial %2").arg(chi(outcome.chi_square_before), chi(fit.chi_square))
+                                                                      : tr("trial %1").arg(chi(fit.chi_square));
+        clicks.append({stagedClick(name, fit.kind, fit.bank, fit.held, subset(i), items), trial,
+                       fit.reason.empty() ? tr("continued") : tr("rejected: %1").arg(staged_said(fit.reason, items)), fit.rwp, fit.iterations, false});
+    }
+    auto ended = QString::fromStdString(outcome.status).replace(QLatin1Char('_'), QLatin1Char(' '));
+    const auto* last = outcome.fits.empty() ? nullptr : &outcome.fits.back();
+    // What was held without another fit to say so in its note.
+    if (const auto told = last ? last->held.size() : 0; outcome.retry_removed.size() > told)
+        ended = tr("%1, held: %2").arg(ended, staged_held({outcome.retry_removed.begin() + static_cast<std::ptrdiff_t>(told), outcome.retry_removed.end()}, items));
+    // An older report says that a trial was undone and what was held then, not which fits ran.
+    if (!last && outcome.undone && std::isfinite(outcome.chi_square_trial)) ended += tr(", undone trial %1").arg(chi(outcome.chi_square_trial));
+    if (outcome.status != "accepted" && !outcome.reason.empty()) ended += QStringLiteral(": ") + staged_said(outcome.reason, items);
+    if (outcome.many_iterations) ended += QStringLiteral("; ") + tr("anomaly: more iterations than a stage should need");
+    clicks.append({last ? stagedClick(name, last->kind, last->bank, last->held, subset(outcome.fits.size() - 1), items) : name, stagedChange(outcome), ended,
+                   outcome.rwp, last ? last->iterations : outcome.iterations, true});
+    return clicks;
+}
+
+QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const QList<ParameterItem*>& items) {
+    const auto row = [](QStringList cells) {
+        static const QRegularExpression special(QStringLiteral(R"(([\\`*_{}<>#|~$]))"));
+        // A bracket as an entity: the chat reads \[ as the start of a formula.
+        for (auto& cell : cells)
+            cell.replace(special, QStringLiteral("\\\\1")).replace(QLatin1Char('['), QStringLiteral("&#91;")).replace(QLatin1Char(']'), QStringLiteral("&#93;"));
+        return QStringLiteral("| %1 |\n").arg(cells.join(QLatin1String(" | ")));
+    };
+    const auto words = [](const std::string& token) { return QString::fromStdString(token).replace(QLatin1Char('_'), QLatin1Char(' ')); };
+    // A single crystal's factors are R(F²) and wR(F²), which the dictionary names by the sample form; they have no Rexp.
+    const bool crystal = report.family == edi::FitSequenceFamily::SingleCrystalCw || report.family == edi::FitSequenceFamily::SingleCrystalTof;
+    const std::string form = crystal ? edi::token(edi::SampleFormEnum::SINGLE_CRYSTAL) : std::string();
+    const auto factor_name = [&](const char* uid) { return QString::fromStdString(edi::label(uid, form)); };
+    const auto factor_text = [&](const char* uid, const std::optional<double>& value) {
+        return value && std::isfinite(*value) ? QString::fromStdString(edi::shown_text(uid, *value, form) + " " + edi::units_label(uid, form)) : QStringLiteral("—");
+    };
+    QString text;
+    // Several datasets: say whether each stage fitted them one by one or together, as the χ² below pools them either way.
+    if (report.experiments.size() > 1 && report.mode == "independent")
+        text += tr("The datasets were fitted independently: each stage fits each dataset on its own; the χ² below pools them.") + QStringLiteral("\n\n");
+    else if (report.experiments.size() > 1 && report.mode == "joint")
+        text += tr("The datasets were fitted jointly: each stage fits them all together.") + QStringLiteral("\n\n");
+    const auto rows = report.in_order();
+    if (std::all_of(rows.begin(), rows.end(), [](const auto* outcome) { return outcome->status == "skipped"; }))
+        text = tr("No fit ran: %1.").arg(report.reason.empty() ? words(report.status) : staged_said(report.reason, items)) + QLatin1Char('\n');
+    else
+        text = row({tr("Stage"), tr("Kept"), tr("χ² before → after"), factor_name("fit_result.prof_wr_factor"), tr("Iterations"), tr("Outcome")}) + QStringLiteral("| --- | --- | --- | --- | --- | --- |\n");
+    int number = 0;
+    const auto stage = [&](const edi::FitSequenceStageOutcome& outcome) {
+        if (outcome.status == "skipped") return;  // it fitted nothing
+        const bool kept = outcome.status == "accepted" || outcome.status == "reduced";
+        ++number;
+        for (const auto& click : stagedClicks(number, outcome, items)) {
+            const auto factor = factor_text("fit_result.prof_wr_factor", click.rwp);
+            // How many of the parameters it tried the stage kept; a closing fit adds none of its own.
+            const auto count = !click.last || outcome.tried.empty() ? QStringLiteral("—") : tr("%1 of %2").arg(outcome.accepted.size()).arg(outcome.tried.size());
+            text += row({click.name, count, click.change, (click.last && kept) || !click.rwp ? factor : tr("trial %1").arg(factor),
+                         click.iterations < 0 ? QStringLiteral("—") : QString::number(click.iterations), click.ended});
+        }
+    };
+    for (const auto* outcome : rows) stage(*outcome);
+    // The agreement of what was kept, for each dataset and for all of them together; with nothing kept, that of the
+    // last fit, named as a trial the project does not hold.
+    if (report.rwp || report.trial) {
+        const auto agreement = [&](const QString& name, double chi_square, const std::optional<double>& rp, const std::optional<double>& rwp,
+                                   const std::optional<double>& rexp) {
+            QStringList cells{name, std::isfinite(chi_square) ? chi(chi_square) : QStringLiteral("—"), factor_text("fit_result.prof_r_factor", rp),
+                              factor_text("fit_result.prof_wr_factor", rwp)};
+            if (!crystal) cells << factor_text("fit_result.prof_wr_expected", rexp);
+            return row(cells);
+        };
+        QStringList names{tr("Agreement"), factor_name("fit_result.reduced_chi_square"), factor_name("fit_result.prof_r_factor"), factor_name("fit_result.prof_wr_factor")};
+        if (!crystal) names << factor_name("fit_result.prof_wr_expected");
+        text += QLatin1Char('\n') + row(names) + QStringLiteral("| --- | --- | --- | --- |") + (crystal ? QString() : QStringLiteral(" --- |")) + QLatin1Char('\n');
+        if (report.banks.size() > 1)
+            for (const auto& bank : report.banks)
+                // No reduced χ² of its own: the free parameters are not all one dataset's.
+                text += agreement(QString::fromStdString(bank.name), std::numeric_limits<double>::quiet_NaN(), bank.rp, bank.rwp, bank.rexp);
+        if (report.rwp)
+            text += agreement(report.banks.size() > 1 ? tr("All datasets") : tr("Final fit"), report.reduced_chi_square, report.rp, report.rwp, report.rexp);
+        else {
+            // The datasets the trial covered, whenever the run had more than one.
+            QString label = tr("Last trial, not kept");
+            if (report.experiments.size() > 1 && !report.trial->scope.empty()) {
+                QStringList datasets;
+                for (const auto& name : report.trial->scope) datasets << QString::fromStdString(name);
+                label += QStringLiteral(" (") + datasets.join(QStringLiteral(", ")) + QLatin1Char(')');
+            }
+            // Each dataset's own factors, as for a kept fit, so the one that fitted poorly shows.
+            for (const auto& bank : report.trial->banks)
+                text += agreement(tr("%1, not kept").arg(QString::fromStdString(bank.name)), std::numeric_limits<double>::quiet_NaN(),
+                                  bank.rp, bank.rwp, bank.rexp);
+            text += agreement(label, report.trial->reduced_chi_square, report.trial->rp, report.trial->rwp, report.trial->rexp);
+        }
+    }
+    if (edi::fit_sequence_nothing_else(report))
+        text += QLatin1Char('\n') + tr("The one fit of everything was not kept and nothing else could be tried: the last kept result stands.") +
+                QLatin1Char('\n');
+    if (!report.held.empty()) {
+        text += QLatin1Char('\n') + row({tr("Held"), tr("At"), tr("Why")}) + QStringLiteral("| --- | --- | --- |\n");
+        for (const auto& held : report.held) {
+            const auto path = QString::fromStdString(held.path);
+            const auto term = staged_term(path, items);
+            QString value = QStringLiteral("—");
+            if (std::isfinite(held.value)) {
+                try {
+                    value = QString::fromStdString(edi::display_text((term.category + QLatin1Char('.') + term.name).toStdString(), held.value));
+                } catch (const std::exception&) {
+                    value = QString::number(held.value);
+                }
+            }
+            text += row({staged_item_name(path, items), value, staged_reason(QString::fromStdString(held.rule))});
+        }
+    }
+    return text;
+}
+
+// An older conversation saved the report only as its plain text, with every parameter's value: read back, so the chat
+// shows it as a new one. Empty for a text that is not that report.
+QString FitViewModel::savedTables(const QString& saved, const QList<ParameterItem*>& items) {
+    if (saved.startsWith(QLatin1Char('|')) || saved.startsWith(tr("No fit ran"))) return savedMarkdown(saved);
+    if (!saved.startsWith(QLatin1String("Fit: ")) || !saved.contains(QLatin1String("\nParameter | Start | Value | Unit | Stage\n"))) return {};
+    edi::FitSequenceReport report;
+    const auto number = [](const QString& text) {
+        bool ok = false;
+        const double value = text.trimmed().toDouble(&ok);
+        return ok ? value : std::numeric_limits<double>::quiet_NaN();
+    };
+    // "Rp 4.82 %  Rwp 7.08 %  Rexp 1.91 %", a single crystal's "R(F²) 3.10 %  wR(F²) 7.90 %"
+    const auto factor = [&](const QString& line, const std::string& label) -> std::optional<double> {
+        const QRegularExpression at(QStringLiteral("(?:^|\\s)%1 ([0-9.]+) %").arg(QRegularExpression::escape(QString::fromStdString(label))));
+        const auto match = at.match(line);
+        return match.hasMatch() ? std::optional(match.captured(1).toDouble() / 100.0) : std::nullopt;
+    };
+    // The factors by the dictionary's labels, which the report was written with.
+    static const auto rp = edi::label("fit_result.prof_r_factor"), rexp = edi::label("fit_result.prof_wr_expected"),
+                      rwp_label = edi::label("fit_result.prof_wr_factor"),
+                      crystal_r = edi::label("fit_result.prof_r_factor", "single crystal"),
+                      crystal_wr = edi::label("fit_result.prof_wr_factor", "single crystal");
+    const auto factors = [&](const QString& line, auto& into) {
+        into.rp = factor(line, rp), into.rexp = factor(line, rexp);
+        auto rwp = factor(line, rwp_label);
+        if (line.contains(QString::fromStdString(crystal_r))) {
+            report.family = edi::FitSequenceFamily::SingleCrystalCw;
+            into.rp = factor(line, crystal_r);
+            rwp = factor(line, crystal_wr);
+        }
+        return rwp;
+    };
+    const auto paths = [](const QString& list) {
+        std::vector<std::string> out;
+        for (const auto& path : list.split(QStringLiteral(", "), Qt::SkipEmptyParts)) out.push_back(path.trimmed().toStdString());
+        return out;
+    };
+    static const QRegularExpression first(QStringLiteral(R"(^Fit: (\w+)(?: \((.*)\))?$)")), chi_line(QStringLiteral(R"(^Reduced chi-square: (\S+))")),
+        trial_line(QStringLiteral(R"(^Last trial, not kept \(([^;)]*)(?:; datasets? ([^)]*))?\): reduced chi-square (\S+))"));
+    enum class In { Figures, Relations, Parameters, Held, Moments, Stages } in = In::Figures;
+    const auto lines = saved.split(QLatin1Char('\n'));
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        const auto& line = lines.at(i);
+        if (line.isEmpty()) continue;
+        if (line == QLatin1String("Relations")) in = In::Relations;
+        else if (line.startsWith(QLatin1String("Parameter | Start |"))) in = In::Parameters;
+        else if (line == QLatin1String("Held by a rule | Rule")) in = In::Held;
+        else if (line.startsWith(QLatin1String("Moment set by the magnetic modes |"))) in = In::Moments;
+        else if (in == In::Figures) {
+            if (const auto match = first.match(line); match.hasMatch()) {
+                report.status = match.captured(1).toStdString();
+                report.reason = match.captured(2).toStdString();
+            } else if (line.startsWith(QLatin1String("Datasets "))) report.experiments = paths(line.mid(9));
+            else if (const auto value = chi_line.match(line); value.hasMatch()) report.reduced_chi_square = number(value.captured(1));
+            else if (const auto trial = trial_line.match(line); trial.hasMatch()) {
+                report.trial.emplace();
+                report.trial->stage = trial.captured(1).toStdString();
+                report.trial->scope = paths(trial.captured(2));
+                report.trial->reduced_chi_square = number(trial.captured(3));
+                report.trial->rwp = factors(line, *report.trial);
+            } else if (line.startsWith(QString::fromStdString(rp) + QLatin1Char(' ')) || line.startsWith(QString::fromStdString(crystal_r) + QLatin1Char(' '))) report.rwp = factors(line, report);
+            else if (line.startsWith(QLatin1String("  "))) {
+                edi::FitSequenceBank bank;
+                bank.name = line.trimmed().section(report.trial ? QStringLiteral(": ") : QStringLiteral("  "), 0, 0).toStdString();
+                if (const auto rwp = factors(line, bank)) bank.rwp = *rwp;
+                (report.trial ? report.trial->banks : report.banks).push_back(std::move(bank));
+            }
+        } else if (const auto cells = line.split(QStringLiteral(" | ")); in == In::Held && cells.size() == 3)
+            report.held.push_back({cells.at(0).toStdString(), cells.at(1).toStdString(), number(cells.at(2))});
+        // A stage by its χ² before and after, which their heading has in words.
+        else if (cells.size() >= 4 && !line.startsWith(QLatin1Char(' ')) && !line.startsWith(QLatin1String("Stage | Status |")) && cells.at(2).contains(QStringLiteral(" → "))) {
+            in = In::Stages;
+            edi::FitSequenceStageOutcome stage;
+            static const QRegularExpression scoped(QStringLiteral(R"(^(\w+)(?: \((.*)\))?$)"));
+            const auto named = scoped.match(cells.at(0));
+            stage.name = named.captured(1).toStdString();
+            stage.scope = named.captured(2).toStdString();
+            stage.status = cells.at(1).toStdString();
+            stage.chi_square_before = number(cells.at(2).section(QStringLiteral(" → "), 0, 0));
+            stage.chi_square_after = number(cells.at(2).section(QStringLiteral(" → "), 1));
+            // Rwp and the iterations came later than the first saved reports.
+            stage.iterations = -1;
+            if (cells.size() >= 6) {
+                stage.rwp = factor(QString::fromStdString(rwp_label) + QLatin1Char(' ') + cells.at(3), rwp_label);
+                stage.iterations = cells.at(4).section(QLatin1Char(' '), 0, 0).toInt();
+                stage.many_iterations = cells.at(4).contains(QLatin1String("anomaly"));
+            }
+            // The solver's own word for why it stopped follows the reason.
+            auto reason = cells.last();
+            static const QRegularExpression stopped(QStringLiteral(R"((?:^| )[a-z_]+$)"));
+            if (reason.contains(QLatin1Char(' ')) && !reason.contains(QLatin1String("engine_refusal"))) reason.remove(stopped);
+            stage.reason = reason.trimmed().toStdString();
+            for (; i + 1 < lines.size() && lines.at(i + 1).startsWith(QLatin1Char(' ')); ++i) {
+                const auto detail = lines.at(i + 1).trimmed();
+                if (detail.startsWith(QLatin1String("Tried "))) stage.tried = paths(detail.mid(6));
+                else if (detail.startsWith(QLatin1String("Accepted "))) stage.accepted = paths(detail.mid(9));
+                else if (const auto held = detail.indexOf(QLatin1String("retry held ")); detail.startsWith(QLatin1String("Undid trial ")) && held >= 0) {
+                    stage.undone = true;
+                    stage.retry_removed = paths(detail.mid(held + 11));
+                    stage.chi_square_trial = number(detail.mid(12).section(QLatin1Char(' '), 0, 0));
+                }
+            }
+            report.stages.push_back(std::move(stage));
+        }
+    }
+    return stagedTables(report, items);
+}
+
+// The tables as an earlier version drew them: without the values and the link it wrote into them, and with the stages
+// named as now. What is already so stays as it is.
+QString FitViewModel::savedMarkdown(const QString& saved) {
+    QStringList shown;
+    int number = 0;
+    bool stages = false, values = false;
+    for (auto line : saved.split(QLatin1Char('\n'))) {
+        if (line.contains(QLatin1String("](edi:report)"))) continue;
+        if (line.startsWith(QLatin1String("| Parameter |"))) values = true;
+        if (line.startsWith(QLatin1String("| Stage |"))) stages = true;
+        if (line.isEmpty()) stages = values = false;
+        if (values) continue;
+        if (stages && !line.startsWith(QLatin1String("| Stage")) && !line.startsWith(QLatin1String("| ---"))) {
+            static const QRegularExpression numbered(QStringLiteral(R"(^\| \d+: )")), first(QStringLiteral(R"(^\| ([^|]*?) \|)"));
+            ++number;
+            if (numbered.match(line).hasMatch()) line.insert(2, QStringLiteral("Stage "));
+            else if (const auto cell = first.match(line); cell.hasMatch())
+                line.replace(2, cell.capturedLength(1), tr("Stage %1: %2").arg(number).arg(staged_id_words(cell.captured(1).remove(QLatin1Char('\\')))));
+        }
+        shown << line;
+    }
+    while (!shown.isEmpty() && shown.constLast().isEmpty()) shown.removeLast();
+    return shown.join(QLatin1Char('\n')) + QLatin1Char('\n');
+}
+
+QList<ParameterItem*> FitViewModel::parameterItems() const { return owner_.registry_ ? owner_.registry_->items() : QList<ParameterItem*>{}; }
+
+// Which standard fit the project's result is of: the id its adoption wrote into the result's message (edi::FitJob), which
+// a save keeps as it is; empty for any other result.
+QString FitViewModel::resultKeyOf(const edi::FitResultRecord& result) {
+    static const QRegularExpression id(QStringLiteral(R"(, fit ([0-9a-f]{32})$)"));
+    return result.held() ? id.match(QString::fromStdString(result.message)).captured(1) : QString();
+}
+
+// The sequence's own fields of the project around an edit of the assistant's that shows it.
+std::vector<std::pair<std::string, bool>> FitViewModel::stagedOwned() const {
+    return job_ ? job_->sequence_owned() : std::vector<std::pair<std::string, bool>>{};
+}
+void FitViewModel::stagedWrote(const std::vector<std::pair<std::string, bool>>& owned) {
+    if (job_) job_->sequence_wrote(owned);
+}
+
+// Offers the Undo that takes back what a staged fit left and the sequence did not keep: an entry of the project's own
+// history, so the Undo button does it. False when there is nothing to take back. Offered once; called again until it is
+// done.
+bool FitViewModel::offerStagedUndo() {
+    if (owner_.staged_undo_) return true;
+    auto back = job_ ? job_->sequence_back() : std::nullopt;
+    if (!back) return false;
+    // The step goes from the values the sequence keeps to those the stage left, which the project holds now.
+    edi::Project kept(project_);
+    edi::Edit::restore_relations(kept, *back)();
+    const auto everything = edi::Footprint::document();
+    edi::History::Step step;
+    step.folder = edi::link_folder(project_);
+    step.assistant = true;
+    step.changes = edi::changed_slots(edi::capture(kept, everything), edi::capture(project_, everything));
+    auto extra = std::make_shared<ProjectViewModel::StepExtra>();
+    extra->staged_back = true;
+    step.extra = std::move(extra);
+    const edi::History::Id id = owner_.history_.commit(std::move(step));
+    owner_.history_.settle(id);
+    owner_.staged_writes_.push_back({id, *back, *back, {}, false});
+    owner_.staged_undo_ = id;
+    owner_.syncUndo();
+    return true;
+}
+
+// The background the sequence estimated for an experiment that holds none, before its first fit.
+bool FitViewModel::showStagedBackground() {
+    if (!job_) return false;
+    const ProjectViewModel::PublicationScope publication(owner_);
+    if (!job_->show_sequence_background()) return false;
+    staged_rows_ = true;
+    showSequenceStart();
+    return true;
+}
+
+// The values the next staged fit starts from, where they differ from those shown.
+bool FitViewModel::showStagedInputs() {
+    if (!job_) return false;
+    const ProjectViewModel::PublicationScope publication(owner_);
+    auto before = edi::capture_relations(project_);
+    if (!job_->show_sequence_inputs()) return false;
+    owner_.staged_writes_.push_back({owner_.newestStep(), std::move(before), edi::capture_relations(project_), {}, true});
+    showSequenceStart();
+    return true;
+}
+
+// One fit of a staged sequence has ended: the fit is idle again until the next press, and the status bar shows the
+// stage's own reduced chi-square before and after.
+void FitViewModel::stagedFitEnded(const std::vector<edi::FitSequenceStageOutcome>& outcomes) {
+    const ProjectViewModel::PublicationScope publication(owner_);
+    const bool shown = job_->sequence_shown();
+    const bool abandoned = std::exchange(staged_abandoning_, false) && job_->abandon_sequence();
+    submitted_attempt_ = 0;
+    native_completion_ = {};  // a press's completion belongs to its stage only; the sequence answers at its end
+    frame_timer_.stop();
+    follow_timer_.stop();
+    clock_timer_.stop();
+    stage_timer_.stop();
+    pending_frame_.reset();
+    setWorkProgress(std::nullopt);
+    if (owner_.retired_) return;
+    setRunning(false);
+    if (owner_.retired_) return;
+    // What the result is to the sequence, said before the next edit or click.
+    const auto trial = abandoned ? edi::FitTrial::None : job_->sequence_trial();
+    setStagedText(abandoned ? QString() : staged_text_,
+                  trial == edi::FitTrial::Kept           ? tr("accepted")
+                  : trial == edi::FitTrial::Rejected     ? tr("rejected")
+                  : trial == edi::FitTrial::Intermediate ? tr("continues")
+                                                         : QString());
+    if (owner_.retired_) return;
+    // The fit's values and pattern on screen, kept or not; after a stop, the start's back (ADR-0124).
+    if (abandoned) {
+        if (shown) showSequenceStart();
+    } else {
+        const bool noted = owner_.staged_fit_hold_;
+        auto before = noted ? edi::capture_relations(project_) : edi::RelationsUndo{};
+        bool pattern = true;
+        if (job_->show_sequence_stage(&pattern)) {
+            if (noted)
+                owner_.staged_writes_.push_back({owner_.newestStep(), std::move(before), edi::capture_relations(project_), {}, true});
+            // Recorded: the sequence's one step holds these values, or they go back with it.
+            owner_.publishFit(true);
+            if (owner_.retired_) return;
+            if (!pattern) owner_.preview_->recalculate();  // an edit made meanwhile: the pattern is the project's own
+        }
+    }
+    if (owner_.retired_) return;
+    const auto last = std::find_if(outcomes.rbegin(), outcomes.rend(), [](const auto& outcome) { return outcome.status != "skipped"; });
+    staged_number_ += static_cast<int>(std::count_if(outcomes.begin(), outcomes.end(), [](const auto& outcome) { return outcome.status != "skipped"; }));
+    if (last != outcomes.rend())
+        setProgress(QString(), stagedChange(*last),
+                    tr("%1: %2").arg(stagedClicks(staged_number_, *last, owner_.registry_->items()).constLast().name, QString::fromStdString(last->status)),
+                    QString());
+    if (owner_.retired_) return;
+    if (const auto told = staged_fit_ended_) told(outcomes);
+}
+
 void FitViewModel::start() {
     if (!native_completion_ && userFitLocked()) {
         emit refused(tr("The assistant is working: wait for it to finish, or stop it, before you fit"));
         return;
     }
+    noteShownExperiment();
+    if (const QString missing = unfittable_shown_notice(project_); !native_completion_ && !running_ && !missing.isEmpty()) {
+        emit refused(missing);
+        return;
+    }
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
-    if (!native_completion_ && !running_ && !project_.anything_to_fit()) {
+    if (!native_completion_ && !running_ && !edi::fit_has_free(project_)) {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
+    const bool ready = !native_completion_ && !running_ && !waiting_for_data_ && available_;
+    // A scan writes as it goes, so it starts from a project whose last change has been calculated: one that is refused
+    // goes back first (edi ADR-0149).
+    if (ready && edi::fits_a_scan(project_)) {
+        if (owner_.editUndecided()) {
+            if (std::exchange(start_waits_, true)) return;
+            owner_.whenEditsDecided([self = QPointer(this)] {
+                if (self && std::exchange(self->start_waits_, false)) self->start();
+            });
+            return;
+        }
+        // Results that changed on disk are read again. A start that replaces them asks about them as they are now.
+        if (const QString changed = changedResults(); !changed.isEmpty() && !replacesResults()) {
+            emit refused(changed);
+            return;
+        }
+    }
+    if (ready && !mayReplaceResults([this] { startAgreed(); })) return;
+    startAgreed();
+}
+
+QString FitViewModel::changedResults() {
+    QString changed;
+    try {
+        changed = owner_.refuseChangedResults(
+            tr("analysis/%1 changed on disk since edi read it, so the fit was not started. Its results were read again: "
+               "check them, then start the fit again."));
+    } catch (const std::exception& problem) {
+        changed = QString::fromUtf8(problem.what());
+    }
+    // A change from outside ends the assistant's trial as a user's edit does: going back would write the run record it
+    // opened with over the one on disk now.
+    if (!changed.isEmpty()) {
+        dropCandidate();
+        owner_.trial_left_.reset();  // for good: no refused edit brings the trial back
+    }
+    return changed;
+}
+
+void FitViewModel::startAgreed() {
+    ask_after_download_ = false;
+    // Agreed for the results as they are on disk: read as such before the attempt begins.
+    if (replace_agreed_ && *replace_agreed_ == owner_.resultsTarget()) (void)changedResults();
+    if (!native_completion_ && !running_ && !waiting_for_data_ && available_ && askPatternOutput()) return;
+    startUserFit(true);
+}
+
+bool FitViewModel::askPatternOutput(bool downloaded) {
+    if (!edi::fits_a_scan(project_)) return false;
+    const edi::Project& scan = owner_.scanTemplateOrModel();
+    // A parametric fit saves no pattern files (ADR-0145).
+    if (!scan.sequential_fit.save_patterns || edi::fit_kind(scan) == "parametric") return false;
+    // Counts already held, the scan session's datasets and the fit's processed ones: nothing is listed or read here,
+    // on the GUI thread.
+    const ScanSession* session = owner_.scanSession();
+    const std::size_t files = std::max(static_cast<std::size_t>(std::max(0, scan_.files)),
+                                       session != nullptr ? session->datasets().files.size() : std::size_t{0});
+    if (files == 0) {
+        // Linked data not downloaded yet: asked once it is (startWithData). Its datasets are listed only by the fit
+        // itself, so then the question is asked without a count.
+        if (!downloaded) {
+            ask_after_download_ = owner_.hasOnlineLinks();
+            return false;
+        }
+        emit patternOutputAsked(-1, QString());
+        return true;
+    }
+    const std::size_t processed = static_cast<std::size_t>(std::max(0, scan_.processed()));
+    const edi::PatternOutput output =
+        edi::estimate_fit_patterns(scan, files, processed, processed == 0 || out_of_date_ || processed >= files);
+    if (!output.large()) return false;
+    emit patternOutputAsked(static_cast<int>(output.files), PatternExport::sizeText(output.bytes));
+    return true;
+}
+
+void FitViewModel::startAnswered(bool savePatterns) {
+    // The project may have changed while the question was open: what start() refuses is refused here too.
+    noteShownExperiment();
+    if (userFitLocked() || native_completion_ || running_ || !unfittable_shown_notice(project_).isEmpty() ||
+        !edi::fit_has_free(project_)) return;
+    startUserFit(savePatterns);
+}
+
+void FitViewModel::startUserFit(bool save_patterns) {
+    save_patterns_ = save_patterns;
     const QPointer<FitViewModel> self(this);
     try { startWithData(native_completion_ ? native_attempt_ : 0); }
     catch (...) {
@@ -758,8 +1631,52 @@ void FitViewModel::startAuto() {
     }
 }
 
+void FitViewModel::releaseFitTarget() {
+    const QPointer<FitViewModel> self(this);
+    const std::string fitted = std::exchange(fit_target_, std::nullopt).value_or(std::string());
+    noteShownExperiment();
+    if (project_.single_fit_experiment != fitted) owner_.syncParameterTable();
+    if (self && !owner_.retired_) sync();
+}
+
+QString FitViewModel::refusalAfterWait(std::uint64_t attempt, quint64 revision, bool staged) const {
+    QString refusal;
+    if (owner_.revision() != revision || (attempt && attempt != latest_attempt_))
+        refusal = tr("The project changed while its data was downloaded: start the fit again");
+    if (refusal.isEmpty() && owner_.needsCollectionData())
+        refusal = tr("The project's linked data could not be prepared");
+    // What the downloaded files showed: a scan that cannot run says why.
+    if (refusal.isEmpty()) refusal = owner_.scanFitNeedsDownload();
+    if (refusal.isEmpty() && !(available_ || (staged && staged_ready_)))
+        refusal = unavailable_reason_;
+    return refusal;
+}
+
+bool FitViewModel::startAfterWait(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence, QString& refusal) {
+    const QPointer<FitViewModel> self(this);
+    try {
+        startPrepared(attempt, std::move(sequence));
+        if (!self || owner_.retired_ || nativeRunning()) return false;
+        refusal = tr("The native fit did not start");
+    } catch (...) {
+        if (!self) return false;
+        if (nativeRunning()) {
+            try { cancel(); } catch (...) {}
+            return false;  // The worker still owns its report.
+        }
+        refusal = tr("Fitting could not be started");
+        if (!native_completion_) emit refused(refusal);
+    }
+    return true;
+}
+
 void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
     if (waiting_for_data_ || nativeRunning()) return;
+    // The assistant's fit, by either of its routes (its own start, or the visible Fit button its action presses), is
+    // its trial's from here, before the fit takes its start state or waits for data (edi ADR-0055).
+    if (native_completion_ && attempt != 0 && attempt == native_attempt_ && native_owner_ != 0 &&
+        !std::exchange(native_trial_admitted_, true))
+        native_opened_trial_ = admitAssistantFit(native_owner_);
     // The wall time runs from Start: a download of linked data and the preparation are part of the wait.
     if (!running_) {
         clock_.start();
@@ -767,46 +1684,42 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         setElapsed(duration(0.0));
         clock_timer_.start();
     }
-    if (!owner_.hasOnlineLinks()) {
+    // A staged sequence began once its linked data were ready and fits the copy it took then; the live data are
+    // compared when it finishes. So its steps wait for no download, and no late download starts a fit of its own.
+    const bool linked = owner_.hasOnlineLinks();
+    if ((!linked && !backgroundOnItsWay()) || (job_ && job_->sequence_begun())) {
         startPrepared(attempt, std::move(sequence));
         return;
     }
     // Recheck the cache even when a linked file has already been read (ADR-0130).
     const QPointer<FitViewModel> self(this);
-    const auto waiting = ++collection_wait_;
+    const auto waiting = nextWait();
     const quint64 revision = owner_.revision();
-    qCInfo(lcApp, "fit waits for collection data to download");
-    auto ready = [self, waiting, revision, attempt, sequence = std::move(sequence)](const QString& error) mutable {
+    noteShownExperiment();
+    const std::string target = project_.single_fit_experiment;
+    if (linked) qCInfo(lcApp, "fit waits for collection data to download");
+    auto ready = [self, waiting, revision, attempt, target, sequence = std::move(sequence)](const QString& error) mutable {
         if (!self || self->collection_wait_ != waiting) return;
         if (self->owner_.retired_) return;
+        // The experiment shown when the fit was asked for is fitted, whatever is selected since.
+        self->fit_target_ = target;
+        const auto release = qScopeGuard([self] {
+            if (!self || self->owner_.retired_) return;
+            self->releaseFitTarget();
+        });
+        self->sync();
+        if (!self || self->owner_.retired_) return;
         QString refusal = error;
-        if (refusal.isEmpty() && (self->owner_.revision() != revision || (attempt && attempt != self->latest_attempt_)))
-            refusal = tr("The project changed while its data was downloaded: start the fit again");
-        if (refusal.isEmpty() && self->owner_.needsCollectionData())
-            refusal = tr("The project's linked data could not be prepared");
-        // What the downloaded files showed: a scan that cannot run says why.
-        if (refusal.isEmpty()) refusal = self->owner_.scanFitNeedsDownload();
-        if (refusal.isEmpty() && !(self->available_ || (sequence && self->staged_ready_)))
-            refusal = self->unavailable_reason_;
+        if (refusal.isEmpty()) refusal = self->refusalAfterWait(attempt, revision, sequence.has_value());
         // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
         const auto token = self->native_completion_serial_;
         // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
         self->setWaitingForData(false);
         if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
+        // A user fit that could not count its pattern files before the download asks now, and starts once answered.
+        if (refusal.isEmpty() && std::exchange(self->ask_after_download_, false) && self->askPatternOutput(true)) return;
         if (refusal.isEmpty()) {
-            try {
-                self->startPrepared(attempt, std::move(sequence));
-                if (!self || self->owner_.retired_ || self->nativeRunning()) return;
-                refusal = tr("The native fit did not start");
-            } catch (...) {
-                if (!self) return;
-                if (self->nativeRunning()) {
-                    try { self->cancel(); } catch (...) {}
-                    return;  // The worker still owns its report.
-                }
-                refusal = tr("Fitting could not be started");
-                if (!self->native_completion_) emit self->refused(refusal);
-            }
+            if (!self->startAfterWait(attempt, std::move(sequence), refusal)) return;
         } else if (!self->native_completion_) {
             emit self->refused(refusal);
         }
@@ -815,11 +1728,52 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
     };
     try {
         setWaitingForData(true);
-        if (self && !owner_.retired_ && collection_wait_ == waiting) owner_.fetchCollectionData(std::move(ready));
+        if (!self || owner_.retired_ || collection_wait_ != waiting) return;
+        // Arriving data is calculated, and that can estimate a background: the fit starts from the project as it is
+        // after that calculation, or the calculation would count as a change made during the fit.
+        auto settled = [self, waiting, ready = std::move(ready)](const QString& error) mutable {
+            if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
+            // A failed download ends here, and a scan reads its files itself.
+            if (!error.isEmpty() || edi::fits_a_scan(self->project_)) return ready(error);
+            self->onceCalculated(waiting, [ready = std::move(ready), error]() mutable { ready(error); });
+        };
+        if (linked) owner_.fetchCollectionData(std::move(settled));
+        else settled({});
     } catch (...) {
         if (self && collection_wait_ == waiting) setWaitingForData(false);
         throw;
     }
+}
+
+bool FitViewModel::backgroundOnItsWay() const {
+    return owner_.preview_ && owner_.preview_->busy() &&
+           std::ranges::any_of(project_.experiments, [](const auto& experiment) { return edi::background_estimate_due(*experiment); });
+}
+
+// A new wait, or none after Stop: the one before it no longer listens.
+std::uint64_t FitViewModel::nextWait() {
+    disconnect(settling_);
+    return ++collection_wait_;
+}
+
+// Only the wait still under way listens or asks again: a stopped one never takes the next fit's listener away.
+void FitViewModel::onceCalculated(std::uint64_t waiting, std::function<void()> then) {
+    if (collection_wait_ != waiting) return;
+    const QPointer<FitViewModel> self(this);
+    owner_.publishCalculating();
+    if (!self || owner_.retired_ || collection_wait_ != waiting) return;
+    if (!owner_.calculating()) {
+        then();
+        return;
+    }
+    disconnect(settling_);
+    settling_ = connect(&owner_, &ProjectViewModel::calculatingChanged, this, [this, waiting, then = std::move(then)] {
+        if (collection_wait_ != waiting || owner_.calculating()) return;
+        const auto next = then;  // the connection holds what it calls
+        disconnect(settling_);
+        // Asked again once the calculation's own publication is over: that can ask for another.
+        QMetaObject::invokeMethod(this, [this, waiting, next] { onceCalculated(waiting, next); }, Qt::QueuedConnection);
+    });
 }
 
 // The assistant's fit is refused back to the assistant, with the reason; the user's own fit says it in a dialog.
@@ -845,34 +1799,41 @@ void FitViewModel::startPrepared(std::uint64_t attempt, std::optional<edi::FitSe
     startImpl(attempt ? attempt : beginAttempt(), std::move(sequence));
 }
 
-void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
-    const ProjectViewModel::PublicationScope publication(owner_);
-    const QPointer<FitViewModel> writing(this);
-    if (native_completion_) ++fit_writing_;
-    const auto written = qScopeGuard([writing, counted = static_cast<bool>(native_completion_)] {
-        if (writing && counted) --writing->fit_writing_;
-    });
-    if (const QString critical = owner_.criticalEditRefusal(false, static_cast<bool>(native_completion_)); !critical.isEmpty()) {
-        refuse(critical);
-        return;
+bool FitViewModel::mayStart(std::uint64_t attempt, bool sequence) {
+    const bool staged = job_ && job_->sequence_begun() && !job_->running();
+    const bool trial = native_completion_ || staged_quiet_;  // the assistant's own start, which its trial admits
+    // The assistant's refused stage or finish ends its sequence too: left open, the user's next Fit would run the
+    // sequence's next stage. A user's own refused press leaves the assistant's playback alone.
+    const auto refuseStaged = [this, staged, trial](const QString& why) {
+        if (staged && trial) abandonStagedSequence();
+        refuse(why);
+    };
+    // An open sequence's next step is the assistant's to start; a plain Fit pressed meanwhile is not one of them.
+    if (staged && !trial) {
+        refuse(tr("The standard fit is being shown: stop it before starting another fit"));
+        return false;
+    }
+    if (const QString critical = owner_.criticalEditRefusal(false, trial); !critical.isEmpty()) {
+        refuseStaged(critical);
+        return false;
     }
     if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() ||
-        !(available_ || (sequence && staged_ready_))) {
-        return;
+        !(available_ || ((sequence || staged) && staged_ready_))) {
+        return false;
     }
     // A chosen dataset still being read: the model still shows the one before, which is not the one to fit. A scan
     // runs from the template, whatever is shown.
-    if (const QString pending = owner_.editReadinessRefusal(false, static_cast<bool>(native_completion_));
+    if (const QString pending = owner_.editReadinessRefusal(false, trial);
         !pending.isEmpty() && !edi::fits_a_scan(project_)) {
-        refuse(pending);
-        if (owner_.retired_) return;
-        return;
+        refuseStaged(pending);
+        if (owner_.retired_) return false;
+        return false;
     }
-    // A scan runs from the template. With no dataset fitted, or with outdated results (Refit), it starts afresh (the
-    // previous result files, if any, go to Undo); otherwise it continues from the first dataset without a row (edi
-    // ADR-0017 §17, §19).
-    const bool scan = edi::fits_a_scan(project_);
-    // Patterns of an earlier scan still waiting to be drawn are not, and its view is not shown again after them.
+    return true;
+}
+
+// Patterns of an earlier scan still waiting to be drawn are not, and its view is not shown again after them.
+void FitViewModel::dropWaitingPatterns() {
     if (catchingUp()) {
         dropHandedFile();
         frame_shown_ = true;
@@ -880,14 +1841,101 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
     catch_up_.clear();
     caught_up_pending_ = false;
     syncBehind();
+}
+
+bool FitViewModel::prepareScanRun() {
+    const auto agreed = std::exchange(replace_agreed_, std::nullopt);
+    if (owner_.editUndecided()) {
+        refuse(tr("The last change is still being calculated: start the fit again once it is done"));
+        return false;
+    }
+    if (const QString changed = changedResults(); !changed.isEmpty()) {
+        refuse(changed);
+        return false;
+    }
+    if (replacesResults() && owner_.asksOneWay() && (!agreed || *agreed != owner_.resultsTarget())) {
+        refuse(tr("The results changed after you agreed to replace them: start the fit again"));
+        return false;
+    }
+    if (native_completion_) native_took_files_ = true;
+    const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
+                                             scan_.files > 0 && scan_.processed() >= scan_.files);
+    if (!error.isEmpty()) {
+        refuse(error);
+        if (owner_.retired_) return false;
+        return false;
+    }
+    return true;
+}
+
+bool FitViewModel::showScanStarted() {
+    scan_index_refused_ = false;
+    // The job sends the first file's pattern unasked.
+    frame_requested_ = true;
+    frame_shown_ = true;
+    dropHandedFile();
+    setScanRefused(false);
+    if (owner_.retired_) return false;
+    setScanning(true);
+    if (owner_.retired_) return false;
+    setScanCounts(scan_, QString());
+    return !owner_.retired_;
+}
+
+void FitViewModel::showRunStarted(bool scan, bool adopting) {
     if (scan) {
-        const QString error = owner_.prepareScan(scan_.processed() == 0 || out_of_date_,
-                                                 scan_.files > 0 && scan_.processed() >= scan_.files);
-        if (!error.isEmpty()) {
-            refuse(error);
-            if (owner_.retired_) return;
-            return;
-        }
+        if (const QString error = owner_.scanAdmitted(); !error.isEmpty() && !owner_.retired_) emit refused(error);
+        if (owner_.retired_) return;
+    }
+    qCInfo(lcApp, "%s", adopting ? "standard fit: taking its result" : "fit started");
+    if (scan_last_ != scan) {
+        scan_last_ = scan;
+        emit scanSummaryChanged();
+        if (owner_.retired_) return;
+    }
+    if (scan && !showScanStarted()) return;
+    results_->clear();
+    if (owner_.retired_) return;
+    // The last run's iterations go before this one's first step shows.
+    fit_iteration_ = past_iterations_ = 0;
+    setProgress(QString(), QString(), tr("Running"));
+    if (owner_.retired_) return;
+    startFitStep(FitStep::Preparing);
+    if (owner_.retired_) return;
+    if (!std::exchange(clock_from_start_, false)) {
+        clock_.start();
+        setElapsed(duration(0.0));
+    }
+    run_clock_.start();  // the stored scan time counts from here; the shown wall time is the session's only
+    scan_began_ = std::chrono::steady_clock::now();
+    stage_timer_.start();
+    clock_timer_.start();
+    if (owner_.retired_) return;
+    setRunning(true);
+    if (owner_.retired_) return;
+}
+
+void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence) {
+    const ProjectViewModel::PublicationScope publication(owner_);
+    const QPointer<FitViewModel> writing(this);
+    if (native_completion_) ++fit_writing_;
+    const auto written = qScopeGuard([writing, counted = static_cast<bool>(native_completion_)] {
+        if (writing && counted) --writing->fit_writing_;
+    });
+    if (!mayStart(attempt, sequence.has_value())) return;
+    const bool staged = job_ && job_->sequence_begun() && !job_->running();
+    // A scan runs from the template. With no dataset fitted, or with outdated results (Refit), it starts afresh (the
+    // previous result files, if any, are cleared); otherwise it continues from the first dataset without a row (edi
+    // ADR-0017 §17, §19).
+    noteShownExperiment();
+    const bool scan = edi::fits_a_scan(project_);
+    dropWaitingPatterns();
+    if (scan && !prepareScanRun()) return;
+    // Whatever stops the run before the job takes it, the results cleared for it come back.
+    auto unprepared = qScopeGuard([owner = QPointer<ProjectViewModel>(&owner_), scan] {
+        if (scan && owner) owner->scanNotStarted();
+    });
+    if (scan) {
         setFollowing(true);
         if (owner_.retired_) return;
         job_->follow(true);
@@ -903,10 +1951,33 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
 #if EDI_UI_INSTRUMENTATION
     trace_scan_completion_ = {};
 #endif
-    if (!scan) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
-                            accepted_history_depth_};
-    bool admitted = false;
-    if (sequence) {
+    attempted_.reset();
+    if (!scan && !staged) attempted_ = edi::free_parameters(project_);
+    // A staged sequence's Undo goes back to the project before its first stage, taken when it began.
+    if (!scan && !staged) owner_.noteFitStart();
+    if (!scan && !staged) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
+                            accepted_step_};
+    bool admitted = false, adopting = false;
+    if (staged) {
+        if (std::exchange(staged_finishing_, false)) {
+            // Anything on the live project beyond the shown writes means the fits read another project: refuse.
+            if (!job_->rebase_sequence(std::exchange(staged_flags_, {}), staged_relations_)) {
+                const bool shown = job_->sequence_shown();
+                job_->abandon_sequence();
+                if (shown) showSequenceStart();
+                staged_fit_ended_ = {};
+                refuse(tr("The project changed while the standard fit was shown; its result was not adopted"));
+                return;
+            }
+            adopting = true;
+            admitted = job_->finish_sequence();
+        } else {
+            const QPointer<FitViewModel> self(this);
+            admitted = job_->start_sequence_fit([self](const std::vector<edi::FitSequenceStageOutcome>& outcomes) {
+                if (self) self->stagedFitEnded(outcomes);
+            });
+        }
+    } else if (sequence) {
         if (scan) {
             refuse(tr("The standard fitting sequence does not fit a scan"));
             return;
@@ -914,60 +1985,31 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         chi_before_ = std::numeric_limits<double>::quiet_NaN();  // until the sequence reports its start
         admitted = job_->start_sequence(std::move(*sequence));
     } else {
-        admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
+        admitted = job_->start(scan ? owner_.scanTemplate() : nullptr, std::exchange(save_patterns_, true));
+        patterns_saved_ = 0;
     }
     if (!admitted && submitted_attempt_ == attempt) submitted_attempt_ = 0;
+    if (admitted && attempt == native_attempt_) {
+        native_admitted_ = true;
+        native_scan_ = scan;
+        native_scan_changed_ = false;
+    }
     if (owner_.retired_) return;
     if (admitted) {
-        qCInfo(lcApp, "fit started");
-        if (scan_last_ != scan) {
-            scan_last_ = scan;
-            emit scanSummaryChanged();
-            if (owner_.retired_) return;
-        }
-        if (scan) {
-            scan_index_refused_ = false;
-            // The job sends the first file's pattern unasked.
-            frame_requested_ = true;
-            frame_shown_ = true;
-            dropHandedFile();
-            setScanRefused(false);
-            if (owner_.retired_) return;
-            setScanning(true);
-            if (owner_.retired_) return;
-            setScanCounts(scan_, QString());
-            if (owner_.retired_) return;
-        }
-        results_->clear();
-        if (owner_.retired_) return;
-        // The last run's iterations go before this one's first step shows.
-        fit_iteration_ = past_iterations_ = 0;
-        setProgress(QString(), QString(), tr("Running"));
-        if (owner_.retired_) return;
-        startFitStep(FitStep::Preparing);
-        if (owner_.retired_) return;
-        if (!std::exchange(clock_from_start_, false)) {
-            clock_.start();
-            setElapsed(duration(0.0));
-        }
-        run_clock_.start();  // the stored scan time counts from here; the shown wall time is the session's only
-        scan_began_ = std::chrono::steady_clock::now();
-        stage_timer_.start();
-        clock_timer_.start();
-        if (owner_.retired_) return;
-        setRunning(true);
-        if (owner_.retired_) return;
+        unprepared.dismiss();
+        showRunStarted(scan, adopting);
     }
 }
 
 void FitViewModel::cancel() {
     if (waiting_for_data_) {
-        ++collection_wait_;  // the download may go on, but this fit no longer starts after it
+        nextWait();  // the download may go on, but this fit no longer starts after it
         const QPointer<FitViewModel> self(this);
         const auto token = native_completion_serial_;
         setWaitingForData(false);
         if (self && native_completion_serial_ == token)
-            finishDataWait(edi::FitStatus::CANCELLED, tr("The fit was stopped while waiting for linked data"));
+            finishDataWait(edi::FitStatus::CANCELLED, owner_.hasOnlineLinks() ? tr("The fit was stopped while waiting for linked data")
+                                                                             : tr("The fit was stopped before it started"));
         return;
     }
     if (job_ && job_->running()) {
@@ -982,6 +2024,36 @@ void FitViewModel::setWaitingForData(bool waiting) {
     if (waiting) startFitStep(FitStep::Preparing);
     if (self) emit waitingForDataChanged();
 }
+
+namespace {
+// Whether a fit estimated the background anew: other rows, or other values in rows it did not refine.
+bool estimated_again(const edi::ExperimentBase& before, const edi::ExperimentBase& now) {
+    const auto held = [](const edi::Parameter& a, const edi::Parameter& b) { return a.free.get() || a.value.get() == b.value.get(); };
+    return before.background_type != now.background_type || before.background_estimate_inputs != now.background_estimate_inputs ||
+           before.background_origin != now.background_origin || before.background_x_min != now.background_x_min ||
+           before.background_x_max != now.background_x_max ||
+           !std::equal(before.background.begin(), before.background.end(), now.background.begin(), now.background.end(),
+                       [&held](const auto& a, const auto& b) {
+                           return a->id.value() == b->id.value() && a->position.get() == b->position.get() && held(a->intensity, b->intensity);
+                       }) ||
+           !std::equal(before.background_terms.begin(), before.background_terms.end(), now.background_terms.begin(),
+                       now.background_terms.end(), [&held](const auto& a, const auto& b) {
+                           return a->id.value() == b->id.value() && a->order.get() == b->order.get() && held(a->coef, b->coef);
+                       });
+}
+
+// The background with no fit start of its own: an undone fit leaves none.
+edi::BackgroundState earlier_background(const edi::ExperimentBase& experiment) {
+    edi::BackgroundState state = edi::capture_background(experiment);
+    const auto forget = [](edi::Parameter& parameter) {
+        parameter.start_value.reset();
+        parameter.start_uncertainty.reset();
+    };
+    for (auto& point : state.points) forget(point.intensity);
+    for (auto& term : state.terms) forget(term.coef);
+    return state;
+}
+}  // namespace
 
 bool FitViewModel::undo() {
     const ProjectViewModel::PublicationScope publication(owner_);
@@ -1007,26 +2079,44 @@ bool FitViewModel::undo() {
     if (whole) {
         back.emplace(*target.accepted);
         owner_.keepSavedPlace(*back);
+        if (owner_.history_.trial_open()) ProjectViewModel::keepDescriptions(*back, *target.accepted);
     }
-    auto edit = whole ? edi::Edit::replace_project(project, std::move(*back))
+    std::vector<std::pair<edi::ExperimentBase*, const edi::BackgroundState*>> backgrounds;
+    for (const auto& replaced : replaced_backgrounds_)
+        for (const auto& experiment : project.experiments)
+            if (experiment->name.value() == replaced.experiment && edi::background_estimate_basis(*experiment) == replaced.fitted)
+                backgrounds.emplace_back(experiment.get(), &replaced.before);
+    // The parameters of other rows cannot be matched one by one: nothing was edited since this attempt, so the project
+    // as the undone fit started comes back whole.
+    const bool started = input && !whole && target.before && !backgrounds.empty();
+    if (started) {
+        back.emplace(*target.before);
+        owner_.keepSavedPlace(*back);
+        back->report_files = project.report_files;
+    }
+    auto edit = whole || started ? edi::Edit::replace_project(project, std::move(*back))
                 : input ? edi::Edit::undo_fit_to(project, target.before, nullptr) : edi::Edit::undo_fit(project);
+    if (!whole && !started)
+        for (const auto& [experiment, before] : backgrounds)
+            edit = edi::Edit::then(std::move(edit), edi::Edit::restore_background(*experiment, *before));
     const QPointer<FitViewModel> self(this);
     restoring_ = true;
     const auto restoration = qScopeGuard([self] { if (self) self->restoring_ = false; });
-    const bool undone = owner_.applyUndo(edit, whole).isEmpty();
+    const bool undone = owner_.applyUndo(edit, whole || !backgrounds.empty()).isEmpty();
     if (!self) return undone;
     restoring_ = false;
     if (undone && whole) {
         // The undone fit's entry is gone; the trial's setup entries above the accepted fit go with it.
-        accepted_history_depth_ = target.depth;
+        accepted_step_ = target.step;
         dropTrialHistory();
     }
-    if (undone) accepted_history_depth_ = owner_.undo_history_.size();
+    if (undone) accepted_step_ = owner_.newestStep();
     if (undone) {
         if (owner_.retired_) return true;
         // What the Undo left is the accepted baseline now, with its own history depth and no disarm to carry over.
         accepted_fit_ = target.attempt ? std::make_shared<const edi::Project>(project_) : nullptr;
         undo_target_ = {};
+        replaced_backgrounds_.clear();
         candidate_ = manual_since_accepted_ = false;
         trial_files_.clear();
         showRestoredRecord();
@@ -1035,40 +2125,119 @@ bool FitViewModel::undo() {
     return false;
 }
 
+void FitViewModel::markCandidate(quint64 owner) noexcept {
+    if (!accepted_fit_ || restoring_ || manual_since_accepted_) return;  // disarmed until the next accepted fit
+    if (candidate_ && candidate_owner_ != owner) { dropCandidate(); return; }  // another session's edit
+    candidate_ = true;
+    candidate_owner_ = owner;
+}
+
+bool FitViewModel::admitAssistantFit(quint64 owner) {
+    const bool opens = opensTrial();
+    if (opens) owner_.openTrial();
+    markCandidate(owner);
+    return opens && owner_.history_.trial_open();
+}
+
+void FitViewModel::dropCandidate() noexcept {
+    if (restoring_) return;
+    try { owner_.leaveTrial(); } catch (...) { owner_.history_.clear(); }
+    candidate_ = stop_rollback_ = false;
+    manual_since_accepted_ = true;
+    trial_files_.clear();
+}
+
+void FitViewModel::setTrialState(TrialState state) {
+    candidate_ = state.candidate;
+    stop_rollback_ = state.stop_rollback;
+    manual_since_accepted_ = state.manual;
+    candidate_owner_ = state.owner;
+    trial_files_ = std::move(state.files);
+}
+
+bool FitViewModel::opensTrial() const noexcept {
+    return accepted_fit_ && !restoring_ && !manual_since_accepted_ && !owner_.history_.trial_open() &&
+           (!candidate_ || owner_.newestStep() == accepted_step_);
+}
+
+bool FitViewModel::undoesTrial() const noexcept {
+    return undo_target_.attempt == undo_attempt_ && undo_target_.accepted && undo_target_.owned &&
+           owner_.history_.trial_open();
+}
+
 bool FitViewModel::restoreAccepted(quint64 owner) {
     if (!candidate_ || candidate_owner_ != owner || !accepted_fit_ || running_ || owner_.retired_) return false;
     // The candidate and its Undo history stay until the restore has applied: a refused restore spends nothing.
     const auto accepted = accepted_fit_;
     const QPointer<FitViewModel> self(this);
+    if (!owner_.editReadinessRefusal(false, true).isEmpty()) return false;
+    // The scan's run record first, as the project can follow it and it is never written back.
+    if (!owner_.putTrialRecord([self, owner] { if (self) (void)self->restoreAccepted(owner); })) return false;
+    if (!self) return false;
     restoring_ = true;
     const auto restoration = qScopeGuard([self] { if (self) self->restoring_ = false; });
-    // The reports the trial saved: rows the accepted project does not list. Their files go with the rollback.
-    std::vector<std::string> trial_reports;
-    for (const auto& row : project_.report_files) {
-        const std::string name = row->name.value();
-        if (std::none_of(accepted->report_files.begin(), accepted->report_files.end(),
-                         [&name](const auto& kept) { return kept->name.value() == name; }))
-            trial_reports.push_back(name);
-    }
-    const bool reports_changed = trial_reports.size() + accepted->report_files.size() != project_.report_files.size() ||
-                                 !trial_reports.empty();
-    const QString refusal = owner_.restoreProject(*accepted);
+    edi::Project back(*accepted);
+    const std::vector<QString> reports = keepReports(back);
+    const QString refusal = owner_.restoreProject(back);
     if (!self) return false;
-    restoring_ = false;
     if (!refusal.isEmpty() || owner_.retired_) return false;
     // The rejected trial leaves no Undo step behind: Undo continues from the accepted fit, never into the trial.
-    restoreTrialFiles(trial_reports, reports_changed);
+    restoreTrialFiles(reports);
     candidate_ = stop_rollback_ = false;
     dropTrialHistory();
     manual_since_accepted_ = false;
     showRestoredRecord();
+    if (!self || owner_.retired_) return true;
+    owner_.showTrialRecord();
+    if (!self) return true;
+    restoring_ = false;
     return true;
+}
+
+bool FitViewModel::trialToUndo(quint64 owner) const noexcept {
+    return candidate_ && candidate_owner_ == owner && accepted_fit_ && !owner_.retired_;
+}
+
+bool FitViewModel::offerTrialUndo(quint64 owner) {
+    if (!trialToUndo(owner) || running_ || presenting_) return false;
+    withdrawTrialUndo();
+    // A step that changes nothing itself: its Undo is restoreAccepted (ProjectViewModel::undo).
+    auto extra = std::make_shared<ProjectViewModel::StepExtra>();
+    extra->trial_restore = owner;
+    edi::History::Step step;
+    step.folder = edi::link_folder(project_);
+    step.assistant = true;
+    step.extra = std::move(extra);
+    owner_.history_.settle(owner_.history_.commit(std::move(step)));
+    owner_.syncUndo();
+    return true;
+}
+
+void FitViewModel::withdrawTrialUndo() noexcept {
+    const auto* extra = ProjectViewModel::extraOf(owner_.history_.next_undo());
+    if (extra == nullptr || extra->trial_restore == 0) return;
+    owner_.history_.drop(owner_.newestStep());
+    try { owner_.syncUndo(); } catch (...) {}
+}
+
+void FitViewModel::followHistory() {
+    if (accepted_fit_) accepted_fit_ = std::make_shared<const edi::Project>(project_);
+    accepted_step_ = owner_.newestStep();
+    undo_target_ = {};
+    candidate_ = stop_rollback_ = manual_since_accepted_ = false;
+    trial_files_.clear();
+}
+
+void FitViewModel::acceptProject() {
+    accepted_fit_ = std::make_shared<const edi::Project>(project_);
+    followHistory();
+    owner_.recordFitAdoption();
 }
 
 void FitViewModel::showRestoredRecord() {
     // A restore that brought an earlier fit back (the accepted project, with its fit record) shows that fit in the
     // status bar and the results window; one that took the record away clears them.
-    if (project_.fit_result.held()) {
+    if (edi::recorded_fit(project_).held()) {
         showRecord();
         return;
     }
@@ -1077,10 +2246,24 @@ void FitViewModel::showRestoredRecord() {
     results_->setRecord(project_);
 }
 
+void FitViewModel::followLinks(const std::function<void(std::shared_ptr<const edi::Project>&)>& follow) {
+    for (UndoTarget* held : {&starting_, &undo_target_}) {
+        follow(held->before);
+        follow(held->accepted);
+    }
+}
+
 void FitViewModel::saved() {
+    // The save calculates the values it rounded, which can end the recorded fit as not physical.
+    // One of a dataset the project does not hold is history from here on.
+    if (const edi::FitReading fit = edi::recorded_fit(project_);
+        fit.of == edi::FitReading::Of::dataset ||
+        (fit.of == edi::FitReading::Of::own_values && fit.status == edi::FitStatus::NOT_PHYSICAL))
+        showRecord();
     if (!accepted_fit_) return;
+    owner_.history_.accept_trial();
     accepted_fit_ = std::make_shared<const edi::Project>(project_);
-    accepted_history_depth_ = owner_.undo_history_.size();
+    accepted_step_ = owner_.newestStep();
     candidate_ = stop_rollback_ = manual_since_accepted_ = false;
     trial_files_.clear();
 }
@@ -1092,20 +2275,67 @@ void FitViewModel::noteTrialFile(const QString& path) {
     if (trial_files_.count(path) != 0) return;
     QFile file(path);
     if (!file.exists()) {
-        trial_files_.emplace(path, std::nullopt);
+        trial_files_.emplace(path, TrialFile{});
     } else if (file.open(QIODevice::ReadOnly)) {
-        trial_files_.emplace(path, file.readAll());
+        trial_files_.emplace(path, TrialFile{file.readAll(), {}, {}});
     }
     // A file that exists but cannot be read is left out: a rollback must never remove what it could not put back.
 }
 
-void FitViewModel::restoreTrialFiles(const std::vector<std::string>& trial_reports, bool reports_changed) {
-    auto files = std::exchange(trial_files_, {});
+void FitViewModel::noteTrialReport(const QString& path, const QByteArray& bytes, const edi::ReportFile* row) {
+    const auto found = trial_files_.find(path);
+    if (found == trial_files_.end()) return;
+    if (row != nullptr) found->second.row = *row;
+    else found->second.written = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
+}
+
+std::vector<QString> FitViewModel::keepReports(edi::Project& back) const {
+    // A report goes back, its row with its file, where both are still what the trial wrote (edi ADR-0149).
+    const auto same = [](const edi::ReportFile& one, const edi::ReportFile& other) {
+        return one.format == other.format && one.saved == other.saved && one.digest == other.digest &&
+               one.project_last_modified == other.project_last_modified;
+    };
+    const auto row_of = [](const edi::Project& project, const std::string& name) -> const edi::ReportFile* {
+        for (const auto& row : project.report_files)
+            if (row->name.value() == name) return row.get();
+        return nullptr;
+    };
     const QDir reports(QDir(QString::fromStdString(project_.path)).filePath(QStringLiteral("reports")));
-    // A report the trial added is removed unless its earlier bytes were noted, which are put back instead.
-    for (const auto& name : trial_reports) files.try_emplace(reports.filePath(QString::fromStdString(name)), std::nullopt);
-    for (const auto& [path, before] : files) {
-        if (path == reports.filePath(QStringLiteral("report.edi"))) continue;
+    std::vector<QString> going;
+    std::set<std::string> gone;
+    for (const auto& [path, file] : trial_files_) {
+        if (path == reports.filePath(QStringLiteral("report.edi")) || file.written.isEmpty()) continue;
+        const std::string name = QFileInfo(path).fileName().toStdString();
+        QFile now(path);
+        const bool there = now.open(QIODevice::ReadOnly) &&
+                           QCryptographicHash::hash(now.readAll(), QCryptographicHash::Sha256) == file.written;
+        const edi::ReportFile* row = row_of(project_, name);
+        if (there && (file.row ? row != nullptr && same(*row, *file.row) : row == nullptr)) {
+            going.push_back(path);
+            gone.insert(name);
+        } else {
+            emit owner_.message(tr("The report %1 changed since the assistant saved it, so it is kept").arg(path));
+        }
+    }
+    std::vector<edi::ReportFile> rows;
+    for (const auto& row : back.report_files)
+        if (gone.contains(row->name.value()) || row_of(project_, row->name.value()) != nullptr) rows.push_back(*row);
+    for (const auto& row : project_.report_files) {
+        const std::string name = row->name.value();
+        if (gone.contains(name)) continue;
+        const auto kept = std::ranges::find(rows, name, [](const edi::ReportFile& each) { return each.name.value(); });
+        if (kept != rows.end()) *kept = *row;
+        else rows.push_back(*row);
+    }
+    back.report_files = {};
+    for (const edi::ReportFile& row : rows) back.report_files.push_back(row);
+    return going;
+}
+
+void FitViewModel::restoreTrialFiles(const std::vector<QString>& back) {
+    const auto files = std::exchange(trial_files_, {});
+    for (const QString& path : back) {
+        const std::optional<QByteArray>& before = files.at(path).before;
         if (!before) {
             if (QFile::exists(path) && !QFile::remove(path)) qWarning("The trial's file %s could not be removed", qPrintable(path));
             continue;
@@ -1114,8 +2344,8 @@ void FitViewModel::restoreTrialFiles(const std::vector<std::string>& trial_repor
         if (!file.open(QIODevice::WriteOnly) || file.write(*before) != before->size() || !file.commit())
             qWarning("The file %s could not be put back as the accepted state left it", qPrintable(path));
     }
-    // reports/report.edi lists the accepted rows again, as the accepted state's last Save report wrote them.
-    if ((reports_changed || files.count(reports.filePath(QStringLiteral("report.edi"))) != 0) && !project_.path.empty()) {
+    // reports/report.edi lists the project's rows again, as a Save report writes them.
+    if (!files.empty() && !project_.path.empty()) {
         try {
             edi::save_report_settings(project_, project_.path);
         } catch (const std::exception& error) {
@@ -1125,31 +2355,41 @@ void FitViewModel::restoreTrialFiles(const std::vector<std::string>& trial_repor
 }
 
 void FitViewModel::dropTrialHistory() noexcept {
-    auto& history = owner_.undo_history_;
-    if (accepted_history_depth_ < history.size()) {
-        history.erase(history.begin() + static_cast<std::ptrdiff_t>(accepted_history_depth_), history.end());
+    if (owner_.history_.trial_open()) {
+        owner_.history_.reject_trial();
+        try { owner_.markFromHistory(); owner_.syncUndo(); } catch (...) {}
+        return;
+    }
+    if (owner_.newestStep() > accepted_step_) {
+        owner_.history_.drop_after(accepted_step_);
         try { owner_.syncUndo(); } catch (...) {}
     }
 }
 
 void FitViewModel::restoreAcceptedOnStop(quint64 owner) {
+    owner_.discardUnappliedFit();
+    if (owner_.retired_) return;
     if (running_ || presenting_) {
         if (candidate_ && candidate_owner_ == owner) { stop_rollback_ = true; stop_owner_ = owner; }
     }
     else (void)restoreAccepted(owner);
 }
 
-void FitViewModel::sync() {
-    syncScanState();
-    bool undefined = !project_.fit_result.undefined_su.empty();
-    for (const edi::NamedSlot& slot : edi::named_slots(project_)) {
-        if (undefined) break;
-        const std::optional<double> su = slot.parameter->uncertainty.get();
-        undefined = slot.parameter->free.get() && su.has_value() && std::isnan(*su);
+void FitViewModel::noteShownExperiment() {
+    if (fit_target_) {
+        project_.single_fit_experiment = *fit_target_;
+        return;
     }
-    if (undefined != any_undefined_su_) {
-        any_undefined_su_ = undefined;
-        emit anyUndefinedSuChanged();
+    const ExperimentViewModel* shown = owner_.currentExperiment();
+    project_.single_fit_experiment = shown != nullptr ? shown->name().toStdString() : std::string();
+}
+
+void FitViewModel::sync() {
+    noteShownExperiment();
+    syncScanState();
+    if (const auto key = resultKeyOf(project_.fit_result); key != result_key_) {
+        result_key_ = key;
+        emit resultKeyChanged();
         if (owner_.retired_) return;
     }
     // A scan mode runs only in a project whose scan resolves to datasets of one template experiment; a declared
@@ -1197,7 +2437,9 @@ void FitViewModel::sync() {
     QString reason = rest;
     if (!measured) {
         reason = tr("A fit needs measured data: no experiment in this project has any");
-    } else if (loaded && !project_.anything_to_fit()) {
+    } else if (const QString missing = unfittable_shown_notice(project_); !missing.isEmpty()) {
+        reason = missing;
+    } else if (loaded && !edi::fit_has_free(project_)) {
         reason = tr("Select at least one free parameter");
     }
     // A staged fit frees the parameters of each stage itself, so a new project with none free can run one. A scan is
@@ -1212,7 +2454,7 @@ void FitViewModel::sync() {
         unavailable_reason_ = reason;
         emit unavailableReasonChanged();
     }
-    const bool nothing = measured && loaded && !project_.anything_to_fit();
+    const bool nothing = measured && loaded && unfittable_shown_notice(project_).isEmpty() && !edi::fit_has_free(project_);
     if (nothing != nothing_selected_) {
         nothing_selected_ = nothing;
         emit nothingSelectedChanged();
@@ -1235,6 +2477,8 @@ void FitViewModel::started(const edi::FitPreamble& preamble) {
         qCInfo(lcCrysta, "%s", message.c_str());  // a free parameter the fit starts away from 0, in the run log
     }
     if (!scanning_) clock_timer_.start();
+    owner_.checkRunFiles();  // datasets skipped before this one are noted on disk without an event of their own
+    if (owner_.retired_) return;
     if (fit_step_ == FitStep::Preparing) startFitStep(FitStep::Fitting);
     if (owner_.retired_) return;
     chi_before_ = preamble.pre_fit.reduced_chi_square;
@@ -1316,6 +2560,7 @@ void FitViewModel::scanStarted(const edi::ScanPreamble& preamble) {
 ScanSummary FitViewModel::jointView(const ScanSummary& summary) const {
     ScanSummary view = summary;
     view.parametric = parametric_;
+    view.patterns_saved = patterns_saved_;
     if (parametric_) {
         view.iterations = iterations_;
         view.joint_chi = goodness_of_fit_;
@@ -1347,6 +2592,7 @@ void FitViewModel::filesCompleted(const std::vector<edi::ScanFileRecord>& record
 bool FitViewModel::takeFile(const edi::ScanFileRecord& record, ScanSummary& counts) {
     // The index holds this file's row and the notes of the files skipped before it (a skipped file sends no event
     // of its own), retained rows of an earlier run included: fitted and skipped are its counts.
+    (void)owner_.runChangedFiles(true);
     const int dataset = owner_.scanFileFitted(record);
     const ScanSession* session = owner_.scanSession();
     if (session != nullptr && (dataset < 0 || !session->index().error.empty())) {
@@ -1655,10 +2901,38 @@ void FitViewModel::setContinuable(bool continuable) {
     }
 }
 
+bool FitViewModel::replacesResults() const {
+    // Whatever files are there: a run stopped before its first dataset leaves some too.
+    if (!edi::fits_a_scan(project_) || owner_.scanSession() == nullptr || !owner_.scanSession()->holdsResults(project_))
+        return false;
+    return scan_.processed() == 0 || out_of_date_ || scan_.processed() >= scan_.files || owner_.scanRefitsDatasets();
+}
+
+bool FitViewModel::mayReplaceResults(std::function<void()> proceed, std::function<void()> declined) {
+    replace_agreed_.reset();
+    if (!replacesResults()) return true;
+    const auto target = [this] { return owner_.resultsTarget(); };
+    // What a fit that waits for a download or for the pattern question starts with later (startImpl).
+    const auto agreed = [this, target, asked = target(), proceed = std::move(proceed), declined] {
+        if (target() != asked && !mayReplaceResults(proceed, declined)) return;
+        replace_agreed_ = target();
+        proceed();
+    };
+    if (!owner_.agreedOneWay({QStringLiteral("statusBar.fit.againDialog"), tr("Fit every dataset again"),
+                              tr("The new results replace the earlier ones."), target, agreed, std::move(declined)}))
+        return false;
+    replace_agreed_ = target();
+    return true;
+}
+
 void FitViewModel::reset() {
     if (running_ || !can_reset_) {
         return;
     }
+    if (!owner_.agreedOneWay({QStringLiteral("statusBar.fit.resetDialog"), tr("Reset fits"),
+                              tr("The fit results of every dataset are removed."),
+                              [this] { return owner_.resultsTarget(); }, [this] { reset(); }, {}}))
+        return;
     if (const QString error = owner_.resetScan(); !error.isEmpty()) {
         emit refused(error);
     }
@@ -1685,6 +2959,12 @@ void FitViewModel::setOutOfDate(bool out_of_date) {
         emit outOfDateChanged();
         sync();  // outdated results make a fully fitted scan fittable again
     }
+}
+
+void FitViewModel::setChangedSinceFit(const QStringList& names) {
+    if (names == changed_since_fit_) return;
+    changed_since_fit_ = names;
+    emit changedSinceFitChanged();
 }
 
 void FitViewModel::settleScanCounts() {
@@ -1749,13 +3029,17 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     catch (...) { summary_failure = std::current_exception(); }
     setRunning(false);
     if (owner_.retired_) return;
+    owner_.syncFitMarks(ProjectViewModel::FitMarks::Renewed);  // the shown point's result is this run's now
+    if (owner_.retired_) return;
     setScanning(false);
     if (owner_.retired_) return;
     if (summary_failure) std::rethrow_exception(summary_failure);
     if (owner_.out_of_date_held_) owner_.syncOutOfDate();
     if (owner_.retired_) return;
     if (ending.status == edi::FitStatus::ERROR) {
-        emit refused(ending.refusal);
+        // The assistant's own fit has this in its answer: Messages lists it and no window opens (edi ADR-0017 §14).
+        if (ending.completion) emit owner_.assistantRefused(ending.refusal);
+        else emit refused(ending.refusal);
         return;
     }
     if (owner_.evolution() != nullptr) owner_.evolution()->clearIterate();
@@ -1790,8 +3074,74 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
     presented = !owner_.retired_;
 }
 
-void FitViewModel::ended(const edi::FitReport& report) {
+// The step first: a presentation that fails leaves the fit to be undone. A fit whose step cannot be kept, as a file
+// of it is not written, is not adopted, and everyone hears of it as one that was refused.
+std::optional<edi::FitReport> FitViewModel::keepFitStep(const edi::FitReport& given) {
+    std::optional<edi::FitReport> not_applied;
+    // A sequence that kept nothing, such as a stopped one, has nothing to undo and leaves the history as it is.
+    const bool restored = given.sequence != nullptr && given.sequence->project_restored;
+    if (given.adopted() && !restored && submitted_single_joint_ && submitted_attempt_ != 0 && !owner_.retired_) {
+        if (const QString why = owner_.adoptFit(given.sequence != nullptr, given.status != edi::FitStatus::CANCELLED);
+            !why.isEmpty()) {
+            not_applied.emplace();
+            not_applied->refusal = why.toStdString();
+        }
+    }
+    return not_applied;
+}
+
+void FitViewModel::showSavedPatterns(const edi::FitResultBase& result) {
+    patterns_saved_ = static_cast<int>(result.patterns_saved);
+    if (!result.patterns_problem.empty()) {
+        // The fit's results are whole; only its pattern files are not.
+        emit owner_.message(tr("The fitted patterns were not all saved in analysis/patterns: %1")
+                                .arg(QString::fromStdString(result.patterns_problem)));
+    }
+}
+
+std::exception_ptr FitViewModel::finishScan(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
+                                            std::function<void(const edi::FitReport&, bool)>& completion) {
+    ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(run_clock_.elapsed()) / 1000.0,
+                      automatic_results, -1, attempt, 0, {}};
+    const ScanSession* session = owner_.scanSession();
+    const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
+    std::exception_ptr failure;
+    try {
+        if (completion) {
+            ending.completion = [callback = completion, report](bool presented) { callback(report, presented); };
+            completion = {};
+        }
+        if (catchingUp() || report.status == edi::FitStatus::ERROR || (session && !session->index().error.empty())) {
+            scanEnded(ending);
+        } else if (presenting_) {
+            scanEnded(ending, cannot_show());
+        } else {
+            // Publish the final dataset's values and s.u. before announcing completion (ADR-0029).
+            owner_.live_iterate_.reset();
+            const int last = following() && session && !latest_file_.empty() ? session->place(latest_file_) : -1;
+            const int index = last >= 0 ? last : std::max(0, owner_.current_dataset_);
+            ending.projection_dataset = index;
+            dropHandedFile();
+            scan_ending_ = std::move(ending);
+            if (!owner_.viewDataset(index, true)) {
+                if (const auto pending = std::exchange(scan_ending_, std::nullopt)) {
+                    scanEnded(*pending, cannot_show());
+                }
+            }
+        }
+    } catch (...) {
+        failure = std::current_exception();
+        if (auto pending = std::exchange(scan_ending_, std::nullopt)) {
+            try { scanEnded(*pending, cannot_show()); } catch (...) {}
+        }
+    }
+    return failure;
+}
+
+void FitViewModel::ended(const edi::FitReport& given) {
     const ProjectViewModel::PublicationScope publication(owner_);
+    const std::optional<edi::FitReport> not_applied = keepFitStep(given);
+    const edi::FitReport& report = not_applied ? *not_applied : given;
     // From the first announcement of the ending to the last rollback, the fit is still publishing.
     const QPointer<FitViewModel> finishing(this);
     ++finishing_;
@@ -1803,12 +3153,10 @@ void FitViewModel::ended(const edi::FitReport& report) {
     presenting_ = true;
     // Latch actual adoption before the first Qt notification. A later failed attempt
     // cannot borrow an older fit start; an edit during presentation retires both facts.
+    const bool restored = given.sequence != nullptr && given.sequence->project_restored;
     const bool adopted = attempt && report.adopted() && submitted_single_joint_;
     if (adopted) history_attempt_ = attempt;
-    if (attempt == latest_attempt_) undo_attempt_ = adopted ? attempt : 0;
-    // A standard sequence changes values, flags and relations over many fits: its Undo puts back the whole project as
-    // the sequence found it, in one step (ADR-0124).
-    sequence_before_ = adopted && report.sequence && starting_.attempt == attempt ? starting_.before : nullptr;
+    if (attempt == latest_attempt_) undo_attempt_ = adopted && !restored ? attempt : 0;
     // Take the callback before any presentation/receiver can throw or replace the
     // model. FitJob owns this report through the entire completion invocation.
     auto completion = std::exchange(native_completion_, {});
@@ -1825,46 +3173,18 @@ void FitViewModel::ended(const edi::FitReport& report) {
     try { if (visible) presentEnded(report, automatic_results, attempt); } catch (...) { failure = std::current_exception(); }
     --fit_writing_;
     presenting_ = previous_presentation;
+    if (scan_completion && visible && report.result) {
+        showSavedPatterns(*report.result);
+    }
     if (scan_completion && visible && !owner_.retired_ && !failure) {
-        ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(run_clock_.elapsed()) / 1000.0,
-                          automatic_results, -1, attempt, 0, {}};
-        const ScanSession* session = owner_.scanSession();
-        const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
-        try {
-            if (completion) {
-                ending.completion = [callback = completion, report](bool presented) { callback(report, presented); };
-                completion = {};
-            }
-            if (catchingUp() || report.status == edi::FitStatus::ERROR || (session && !session->index().error.empty())) {
-                scanEnded(ending);
-            } else if (presenting_) {
-                scanEnded(ending, cannot_show());
-            } else {
-                // Publish the final dataset's values and s.u. before announcing completion (ADR-0029).
-                owner_.live_iterate_.reset();
-                const int last = following() && session && !latest_file_.empty() ? session->place(latest_file_) : -1;
-                const int index = last >= 0 ? last : std::max(0, owner_.current_dataset_);
-                ending.projection_dataset = index;
-                dropHandedFile();
-                scan_ending_ = std::move(ending);
-                if (!owner_.viewDataset(index, true)) {
-                    if (const auto pending = std::exchange(scan_ending_, std::nullopt)) {
-                        scanEnded(*pending, cannot_show());
-                    }
-                }
-            }
-        } catch (...) {
-            failure = std::current_exception();
-            if (auto pending = std::exchange(scan_ending_, std::nullopt)) {
-                try { scanEnded(*pending, cannot_show()); } catch (...) {}
-            }
-        }
+        failure = finishScan(report, automatic_results, attempt, completion);
     }
     // The adopted fit becomes the accepted state only once its presentation has completed; until then the trial it
     // ends is still open and a failed presentation settles like any other unaccepted ending.
     if (auto accepted = std::exchange(pending_accept_, nullptr); accepted && !failure && !stop_rollback_ && visible && !owner_.retired_) {
         accepted_fit_ = std::make_shared<const edi::Project>(project_);
-        accepted_history_depth_ = owner_.undo_history_.size();
+        owner_.history_.accept_trial();
+        accepted_step_ = owner_.newestStep();
         owner_.recordFitAdoption();  // Find k reads which experiments this kept fit covers (edi ADR-0078)
         candidate_ = stop_rollback_ = manual_since_accepted_ = false;
         trial_files_.clear();
@@ -1878,7 +3198,109 @@ void FitViewModel::ended(const edi::FitReport& report) {
     // accepted state comes back now. The attempt's own facts were already reported or are in its report.
     if (stopped && candidate_ && latest_attempt_ == attempt && visible && !owner_.retired_)
         try { (void)restoreAccepted(stopped_owner); } catch (...) {}
+    if (visible && !owner_.retired_) try { owner_.syncUndo(); owner_.syncUndoBlocked(); } catch (...) {}
     if (failure) std::rethrow_exception(failure); // Existing FitJob retains its report; no fake UI success.
+}
+
+void FitViewModel::presentUnadopted(const edi::FitReport& report, bool automatic_results, double waited) {
+    // Nothing was written: the chart goes back to what the project holds.
+    const bool unapplied = owner_.unapplied_.has_value();
+    if (unapplied) owner_.publish(true);  // the job had put its values into the project
+    if (owner_.retired_) return;
+    owner_.restorePatterns();
+    if (owner_.retired_) return;
+    if (report.shown_start_restored) showSequenceStart();
+    if (owner_.retired_) return;
+    if (unapplied) setProgress(QString(), QString(), tr("Fit not applied"), QStringLiteral("notApplied"));
+    else setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
+    if (owner_.retired_) return;
+    setElapsed(duration(waited));
+    if (owner_.retired_) return;
+    sync();
+    if (owner_.retired_) return;
+    if (unapplied) {
+        owner_.syncUndoBlocked();
+        if (!owner_.retired_ && owner_.record_unsettled_.isEmpty()) emit owner_.unappliedFitChanged();
+        return;
+    }
+    // The assistant's fit has its refusal in its report, for the assistant: only the user's own fit says it here.
+    if (report.status == edi::FitStatus::ERROR && automatic_results) {
+        emit refused(QString::fromStdString(report.refusal));
+        if (owner_.retired_) return;
+    }
+}
+
+void FitViewModel::keepUndoTarget(edi::FitStatus status, std::uint64_t attempt) {
+    undo_target_ = starting_.attempt == attempt ? starting_ : UndoTarget{};
+    replaced_backgrounds_.clear();
+    if (undo_target_.before) {
+        for (const auto& before : undo_target_.before->experiments)
+            for (const auto& now : project_.experiments)
+                if (now->name.value() == before->name.value() && estimated_again(*before, *now))
+                    replaced_backgrounds_.push_back({now->name.value(), earlier_background(*before),
+                                                     edi::background_estimate_basis(*now)});
+    }
+    // A fit stopped part way is not accepted: a candidate it ends goes back to the accepted state.
+    if (status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
+}
+
+void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResultBase& result, double waited) {
+    // The trial steps the solver took before its counted iterations are steps too (crysta's descent probes).
+    const QString steps = result.multistart_probe_iterations > 0
+                              ? tr("%1 + %2 trial").arg(result.iterations).arg(result.multistart_probe_iterations)
+                              : QString::number(result.iterations);
+    // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
+    const bool handed_back = report.sequence && report.sequence->status == "handed_back";
+    // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
+    const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
+    setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
+                handed_back ? handed_back_text(*report.sequence, owner_.registry_->items())
+                            : status_text(shown_status(report.status, result.stopping_rule)),
+                handed_back ? QStringLiteral("handedBack")
+                            : outcome_key(shown_status(report.status, result.stopping_rule)));
+    if (owner_.retired_) return;
+    // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
+    setElapsed(duration(waited));
+    if (owner_.retired_) return;
+    if (handed_back) {
+        results_->setRecord(project_, QStringLiteral("handedBack"), handed_back_text(*report.sequence, owner_.registry_->items()));
+    } else {
+        results_->setRecord(project_);
+    }
+}
+
+void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
+                                  double waited) {
+    // The table, the χ², the chart and the texts all come from this one result, in this one step.
+    owner_.publishFit(submitted_single_joint_ && attempt != 0);
+    if (owner_.retired_) return;
+    if (report.shown_start_restored) showSequenceStart();
+    if (owner_.retired_) return;
+    if (submitted_single_joint_) keepUndoTarget(report.status, attempt);
+    if (!report.result && report.status == edi::FitStatus::DONE) {
+        // A standard fit that only added a relation: the project's earlier fit, if any, is the one to show.
+        showRestoredRecord();
+        if (owner_.retired_) return;
+        sync();
+    }
+    if (!report.result) return;
+    const edi::FitResultBase& result = *report.result;
+    showOutcome(report, result, waited);
+    if (owner_.retired_) return;
+    sync();
+    if (owner_.retired_) return;
+    if (report.sequence) {
+        for (const std::string& hint : report.sequence->hints) {
+            emit owner_.information(QString::fromStdString(hint));
+            if (owner_.retired_) return;
+        }
+    }
+    finished_attempt_ = attempt;
+    const auto finish_identity = qScopeGuard([this, attempt] { if (finished_attempt_ == attempt) finished_attempt_ = 0; });
+    emit finished();
+    if (owner_.retired_) return;
+    if (automatic_results) emit automaticResultsRequested();
+    if (owner_.retired_) return;
 }
 
 void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt) {
@@ -1908,64 +3330,16 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
     if (owner_.retired_) return;
     setRunning(false);
     if (owner_.retired_) return;
+    // A fit the calculation refused for its widths: the values that give them are named as after a finished one.
+    // One stopped without a result leaves the marks of the one shown, judged again if its values changed meanwhile.
+    if (!report.adopted())
+        owner_.syncFitMarks(report.status == edi::FitStatus::ERROR ? ProjectViewModel::FitMarks::Refused : ProjectViewModel::FitMarks::Changed);
+    if (owner_.retired_) return;
     if (report.adopted()) {
-        // The table, the χ², the chart and the texts all come from this one result, in this one step.
-        owner_.publishFit();
-        if (owner_.retired_) return;
-        if (submitted_single_joint_) {
-            undo_target_ = starting_.attempt == attempt ? starting_ : UndoTarget{};
-            // A fit stopped part way is not accepted: a candidate it ends goes back to the accepted state.
-            if (report.status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
-        }
-        if (!report.result) return;
-        const edi::FitResultBase& result = *report.result;
-        // The trial steps the solver took before its counted iterations are steps too (crysta's descent probes).
-        const QString steps = result.multistart_probe_iterations > 0
-                                  ? tr("%1 + %2 trial").arg(result.iterations).arg(result.multistart_probe_iterations)
-                                  : QString::number(result.iterations);
-        // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
-        const bool handed_back = report.sequence && report.sequence->status == "handed_back";
-        // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
-        const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
-        setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
-                    handed_back ? handed_back_text(*report.sequence)
-                                : status_text(shown_status(report.status, result.stopping_rule)),
-                    handed_back ? QStringLiteral("handedBack")
-                                : outcome_key(shown_status(report.status, result.stopping_rule)));
-        if (owner_.retired_) return;
-        // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
-        setElapsed(duration(waited));
-        if (owner_.retired_) return;
-        if (handed_back) {
-            results_->setRecord(project_, QStringLiteral("handedBack"), handed_back_text(*report.sequence));
-        } else {
-            results_->setRecord(project_);
-        }
-        if (owner_.retired_) return;
-        sync();
-        if (owner_.retired_) return;
-        finished_attempt_ = attempt;
-        const auto finish_identity = qScopeGuard([this, attempt] { if (finished_attempt_ == attempt) finished_attempt_ = 0; });
-        emit finished();
-        if (owner_.retired_) return;
-        if (automatic_results) emit automaticResultsRequested();
-        if (owner_.retired_) return;
+        presentAdopted(report, automatic_results, attempt, waited);
         return;
     }
-    // Nothing was written: the chart goes back to what the project holds.
-    owner_.restorePatterns();
-    if (owner_.retired_) return;
-    setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
-    if (owner_.retired_) return;
-    setElapsed(duration(waited));
-    if (owner_.retired_) return;
-    sync();
-    if (owner_.retired_) return;
-    // The assistant's fit has its refusal in its report, for the assistant: only the user's own fit says it here.
-    if (report.status == edi::FitStatus::ERROR && automatic_results) {
-        emit refused(QString::fromStdString(report.refusal));
-        if (owner_.retired_) return;
-    }
+    presentUnadopted(report, automatic_results, waited);
 }
 
 void FitViewModel::setRunning(bool running) {
@@ -1975,6 +3349,8 @@ void FitViewModel::setRunning(bool running) {
         running_ = running;
         if (!running) {
             qCInfo(lcApp, "fit finished");
+            owner_.parameters()->setFitCounts(std::nullopt);
+            if (owner_.retired_) return;
         } else if (scanning_) {
             setProgress(QString(), QString(), tr("Running"));
             if (owner_.retired_) return;
@@ -2109,6 +3485,9 @@ void FitViewModel::syncStepText() {
         }
     }
     text += longStageText();
+    // A shown staged fit names itself first; between its fits, the last result.
+    if (!staged_text_.isEmpty() && !running_) text = staged_end_;
+    if (!staged_text_.isEmpty()) text = text.isEmpty() ? staged_text_ : staged_text_ + QStringLiteral(" · ") + text;
     if (text != step_text_) {
         step_text_ = text;
         emit stepTextChanged();
@@ -2138,7 +3517,12 @@ void FitViewModel::setProgress(const QString& iterations, const QString& goodnes
     }
     if (status != status_) {
         status_ = status;
+        const QString note = status_.endsWith(record_note_) ? record_note_ : QString();
+        const bool other_note = note != shown_note_;
+        shown_note_ = note;
         emit statusChanged();
+        if (owner_.retired_) return;
+        if (other_note) emit recordNoteChanged();
         if (owner_.retired_) return;
     }
     if (outcome != outcome_) {

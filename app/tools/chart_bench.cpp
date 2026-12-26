@@ -28,6 +28,7 @@
 #include "e04_t9/stress.hpp"
 #include "edi/presentation.hpp"
 #include "engine_setup.hpp"
+#include "neutral_formats.hpp"
 #include "measured_layer.hpp"
 
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
@@ -203,6 +204,7 @@ int bench(int argc, char** argv) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }
     QGuiApplication app(argc, argv);
+    edi_app::use_neutral_formats();
     edi_app::use_design_font();
     const QString root = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral(".");
     edi::Project project = e04_t9_fixture::stress(root.toStdString());

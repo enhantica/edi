@@ -74,13 +74,21 @@ public:
     static bool artifactCurrent(const QJsonObject&,QStringView storageRoot) noexcept;
 private:
     struct Control;
+    struct WorkCapture;
+    struct FinishCapture;
     const AssistantWorkReportOptions options_;
     AssistantViewModel* const owner_;
     bool collection_requested_=false,unavailable_evidence_=false;
     std::uint64_t unavailable_captures_=0;
     std::shared_ptr<Control> control_;
     static void settleCompletion(const std::shared_ptr<Control>&) noexcept;
+    static void writeCapture(const std::shared_ptr<WorkCapture>&);
+    static void deliverCapture(const std::shared_ptr<FinishCapture>&);
     void present(const QJsonObject&,const QVariantMap&);
     QVariantMap immediate(const QJsonObject&);
+    QVariantMap refuseReplacedScope(const std::shared_ptr<Control>&,const QString& expectedScope,quint64 expectedRevision);
+    QVariantMap refuseUnsettled(const std::shared_ptr<Control>&,bool automaticTrigger);
+    QVariantMap replyDuringCapture(const std::shared_ptr<Control>&,bool automaticTrigger,QStringView storageRoot);
+    QVariantMap refuseExhausted(const std::shared_ptr<Control>&);
 };
 } // namespace edi_app

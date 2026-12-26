@@ -4,6 +4,7 @@ import QtQuick.Window
 import QtTest
 import edi.app
 import EasyApplication.Gui.Style as Style
+import ReportAcceptance 1.0
 import "RenderedTable.js" as Render
 
 Item {
@@ -54,7 +55,7 @@ Item {
         function buttons() {
             const box = findChild(chart, "correlations.toolbar.parameters");
             verify(box !== null, "The Parameters box supplies the real toolbar position reference");
-            const result = box.parent.children.filter(item => typeof item.checked === "boolean" && typeof item.clicked === "function");
+            const result = box.parent.children.filter(item => item.visible && typeof item.checked === "boolean" && typeof item.clicked === "function");
             compare(result.length, 2, "The Correlations toolbar exposes both actual toggle buttons");
             result.sort((a, b) => a.x - b.x);
             verify(result[0].x >= box.x + box.width && result[1].x >= result[0].x + result[0].width, "The label and matrix toggles sit after Parameters in the specified order");
@@ -93,7 +94,7 @@ Item {
             const box = findChild(chart, "correlations.toolbar.parameters");
             const above = grid.mapToItem(chart, 0, 0).y - box.mapToItem(chart, 0, box.height).y;
             const below = chart.height - grid.mapToItem(chart, 0, grid.height).y;
-            verify(Math.abs(above - below) <= 2, "The space below the default matrix equals the space above it within cell pixel rounding");
+            verify(Math.abs(above - below) <= 2, "The space below the default matrix equals the space above it within cell pixel rounding: above " + above + ", below " + below);
         }
         function test_unfitted_data() {
             return test_options_data();
@@ -119,7 +120,8 @@ Item {
         }
         function test_options(data) {
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-            verify(Session.openProject(Qt.resolvedUrl("../../fixtures/correlations/polynomial-3")), "Independent polynomial observations supply a nontrivial correlation matrix");
+            const fixture = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/correlations/polynomial-3"));
+            verify(Session.openProject(fixture), "A disposable copy supplies the independent polynomial observations for fitting");
             tryVerify(() => !Session.project.calculating, 3000, "The input dataset finishes calculation before fitting");
             Session.project.fit.start();
             tryCompare(Session.project.fit, "running", false, 5000, "The independently supplied small polynomial fit completes");

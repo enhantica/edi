@@ -18,7 +18,14 @@ It frees the parameters your project marks as free, one group at a time, in the 
 
 The free flags in your project are your choice of what to fit: the sequence fits those and no others, and the
 assistant does not free more on its own. A project with nothing marked free has every parameter it can fit staged this
-way. Parameters you hold, relations you set and the calibration you declare stay as they are. A stage with nothing to
+way, except in an experiment with a loaded instrument file. There the values of the instrument are never fitted: the
+peak widths and asymmetry, the wavelength and the d-to-TOF terms stay as they are. Only the zero offset is, as it
+belongs to each measurement. A size or strain model you chose for the sample is fitted. Without one nothing fits the
+peak widths, and a message after the fit says so: if the measured peaks are broader than the calculated ones, choose a
+model on the Experiment page and fit again. Without an instrument file the peak profile is fitted instead, and a size or
+strain model stays as it is. A surface roughness model you chose is always fitted, at the end.
+
+Parameters you hold, relations you set and the calibration you declare stay as they are. A stage with nothing to
 fit is skipped, and the skip is listed in the result.
 
 If your project has no background of its own (a line-segment background with fewer than two points, or no polynomial
@@ -30,7 +37,9 @@ After each stage the sequence checks the fit before going on:
 - the fit lowered the weighted residual, or kept it, and every value is finite;
 - if a pair of free parameters has an absolute correlation above 0.99, the sequence discards the trial and refits a
   smaller set, giving previously accepted parameters priority. Parameters dropped this way get one more try together
-  at the end of the sequence;
+  at the end of the sequence. Two parameters it had already accepted do not count while the fit ends at a limit of the
+  model that depends on both, such as a peak width near zero, because the limit itself correlates them; nor do two it
+  frees together in a fit that started at that limit and stayed there, as when Auto fit follows a fit;
 - every value it changed is physical: positive scales and cell lengths, displacement not negative, occupancies between
   0 and 1, and a peak that keeps a width over the whole measured range;
 - in a joint fit, the summed weighted chi-square stays the same or falls, and no dataset's chi-square rises by
@@ -54,6 +63,11 @@ If a check fails in a way the sequence cannot resolve, it stops at the last stag
 example, two parameters it had already accepted now correlate strongly, or a value became unphysical. The project keeps
 the last accepted state. The assistant explains the reason and suggests what to try, such as holding a parameter or
 giving an anchor. It does not work around the hand-back on its own.
+
+A project that was already fitted well can end worse, because the sequence holds a parameter that the data do not
+determine. When the weighted sum of squares ends more than 2 % above the start, edi gives your project back unchanged.
+The report names both sums and the parameters it had held. Datasets fitted together are judged by their sum, so one of
+them may end worse for the good of the others; the report then names it. Datasets fitted one by one are judged each.
 
 ## Where the assistant looks things up
 

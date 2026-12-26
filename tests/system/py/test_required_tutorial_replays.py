@@ -4,10 +4,13 @@ import json
 import os
 import shutil
 import subprocess
+import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
+from tests.fixtures.side_by_side import started
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.manual_simulation import model_errors
 from tests.fixtures.tutorial_cases.notebook_fit import local_collection
@@ -17,6 +20,7 @@ from tests.system.py.test_tutorial_case_ownership import (
     SIMULATION,
     simulation_construction_errors,
 )
+from tests.system.py.test_visible_tutorial_actions import scripts
 
 AUXILIARY = TOURS
 APP_CASES = learning_path()
@@ -25,22 +29,106 @@ INPUT = ROOT / 'tests/unit/app/tst_tutorial_navigation.qml'
 FAULTS = ['missing-step', 'renamed-element', 'late-missing-step']
 
 
+# One walk's limit: a lesson whose step never comes fails alone, and the others still count.
+WALK_SECONDS = 600
+
+
+@contextmanager
+def replays(runner, functions, folder, env):
+    """Each walk has a host of its own, with its own settings; several run side by side."""
+    environments = [
+        env
+        | {
+            'XDG_CACHE_HOME': str(folder / f'cache-{number}'),
+            'XDG_CONFIG_HOME': str(folder / f'config-{number}'),
+        }
+        for number in range(len(functions))
+    ]
+    commands = [native_command(runner, INPUT, [function]) for function in functions]
+    with started(commands, environments, WALK_SECONDS) as programs:
+        yield programs
+
+
+def outcome(program):
+    run = program.result()
+    return subprocess.CompletedProcess(
+        getattr(run, 'args', []),
+        getattr(run, 'returncode', 1),
+        stdout=(run.stdout or '') + (run.stderr or ''),
+        stderr='',
+    )
+
+
+def prepared_projects(folder):
+    """The published projects a lesson starts from, as a learner without a copy extracts them."""
+    for archive in (ROOT / 'website/surfaces/docs/assets/lessons').glob('*.zip'):
+        with zipfile.ZipFile(archive) as saved:
+            saved.extractall(folder)
+    return folder
+
+
+def stopped_at(run, tutorial):
+    """The last step a walk reached and what it said there, for the message of a failure."""
+    lines = [line for line in run.stdout.splitlines() if f'({tutorial})' in line]
+    steps = [line for line in lines if ': step ' in line or line.startswith('FAIL!')]
+    return ' | '.join(steps[-3:]) or 'the walk wrote no step'
+
+
+def walk_name(tutorial):
+    return 'TutorialNavigation::test_required_tutorial_replays_to_its_last_step:' + tutorial
+
+
 @pytest.fixture(scope='module')
-def replay_receipts(tmp_path_factory, request):
-    entries = json.loads((ROOT / 'app/tutorials/manifest.json').read_text())['tutorials']
-    indexed = {
-        identity: [entry for entry in entries if entry['id'] == identity] for identity in REQUIRED
-    }
+def replay_host(tmp_path_factory):
+    """The app's test host, and the local collection and saved projects every walk reads."""
     binaries = [Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))]
     binaries.append(ROOT / 'build/app/edi_app_tests')
-    runner = next((path for path in binaries if path.is_file()), None)
-    receipts = {'entries': indexed, 'runner': runner, 'run': None}
-    selected = [item for item in request.session.items if item.path == request.node.path]
-    wanted = {
-        item.callspec.params['tutorial']
-        for item in selected
-        if hasattr(item, 'callspec') and 'tutorial' in item.callspec.params
+    folder = tmp_path_factory.mktemp('tutorial-replay-inputs')
+    collection = local_collection(folder / 'collection')
+    env = {
+        **os.environ,
+        'QT_QPA_PLATFORM': 'offscreen',
+        'QT_QUICK_BACKEND': 'software',
+        'EDI_ONLINE_SOURCES': 'easydiffraction=' + collection.as_uri(),
+        'EDI_TEST_EVERY_WALK': '1',
+        'EDI_TEST_PREPARED_PROJECTS': str(prepared_projects(folder / 'prepared')),
+        'OMP_NUM_THREADS': '1',
+        'OPENBLAS_NUM_THREADS': '1',
     }
+    return next((path for path in binaries if path.is_file()), None), env
+
+
+@pytest.fixture(scope='module')
+def walks(replay_host, tmp_path_factory, request):
+    """The walks of the tutorials this session tests, begun in the order of their tests."""
+    runner, env = replay_host
+    chosen = dict.fromkeys(
+        item.callspec.params['tutorial']
+        for item in request.session.items
+        if item.path == request.node.path
+        and hasattr(item, 'callspec')
+        and 'tutorial' in item.callspec.params
+    )
+    if runner is None:
+        yield {}
+        return
+    names = [walk_name(tutorial) for tutorial in chosen]
+    with replays(runner, names, tmp_path_factory.mktemp('walks'), env) as programs:
+        yield dict(zip(chosen, programs, strict=True))
+
+
+@pytest.fixture
+def walk(tutorial, walks):
+    """The tutorial's own run. A test waits for this one only, so CI may cut the file anywhere."""
+    return outcome(walks[tutorial]) if tutorial in walks else None
+
+
+@pytest.fixture(scope='module')
+def replay_receipts(replay_host, tmp_path_factory, request):
+    """The runs of the replay's own controls."""
+    runner, env = replay_host
+    receipts = {'runner': runner, 'run': None}
+    selected = [item for item in request.session.items if item.path == request.node.path]
     census = any(
         item.originalname == 'test_live_target_census_cannot_accept_a_missing_or_renamed_element'
         for item in selected
@@ -59,12 +147,7 @@ def replay_receipts(tmp_path_factory, request):
         for item in selected
         if hasattr(item, 'callspec') and 'fault' in item.callspec.params
     }
-    functions = [
-        'TutorialNavigation::test_required_tutorial_replays_to_its_last_step:' + identity
-        for identity, values in indexed.items()
-        if identity in wanted and len(values) == 1
-    ]
-    functions.extend(additional_contract_functions(selected))
+    functions = additional_contract_functions(selected)
     if inventory:
         functions.append(
             'TutorialNavigation::test_required_dialog_lists_every_case_and_the_interface_tour'
@@ -79,20 +162,13 @@ def replay_receipts(tmp_path_factory, request):
     )
     if runner is not None and functions:
         folder = tmp_path_factory.mktemp('required-tutorial-replays')
-        collection = local_collection(folder / 'collection')
-        env = {
-            **os.environ,
-            'QT_QPA_PLATFORM': 'offscreen',
-            'QT_QUICK_BACKEND': 'software',
-            'EDI_ONLINE_SOURCES': 'easydiffraction=' + collection.as_uri(),
-            'OMP_NUM_THREADS': '1',
-            'OPENBLAS_NUM_THREADS': '1',
-        }
-        receipts['run'] = recorded_run(
-            native_command(runner, INPUT, functions),
-            env,
-            folder / 'replay.log',
-            7200,
+        with replays(runner, functions, folder, env) as programs:
+            runs = [outcome(program) for program in programs]
+        receipts['run'] = subprocess.CompletedProcess(
+            [run.args for run in runs],
+            next((run.returncode for run in runs if run.returncode), 0),
+            stdout=''.join(run.stdout for run in runs),
+            stderr='',
         )
         receipts['damaged'] = {}
         for fault in sorted(faults):
@@ -103,10 +179,8 @@ def replay_receipts(tmp_path_factory, request):
 @pytest.mark.parametrize(
     'tutorial', REQUIRED, ids=[AUXILIARY.get(name, name) for name in REQUIRED]
 )
-def test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target(
-    tutorial, replay_receipts
-):
-    entries = replay_receipts['entries'][tutorial]
+def test_each_tutorial_is_walked_to_its_end_past_every_current_target(tutorial, replay_host, walk):
+    entries = [entry for entry in scripts() if entry['id'] == tutorial]
     assert len(entries) == 1, (
         'Gate 4: every required tour or lesson has one replayable built-in tutorial: ' + tutorial
     )
@@ -114,14 +188,19 @@ def test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_ta
         assert entries[0]['title'] == AUXILIARY[tutorial], (
             'Gate 4: each of the three approved tours retains its exact title'
         )
-    assert replay_receipts['runner'] is not None, (
+    assert replay_host[0] is not None, (
         'Gate 4 prerequisite: build the current real Qt app test host'
     )
-    run = replay_receipts['run']
-    outcome = '::test_required_tutorial_replays_to_its_last_step(' + tutorial + ')'
+    run = walk
+    passed = '::test_required_tutorial_replays_to_its_last_step(' + tutorial + ')'
     assert any(
-        'PASS' in line and outcome in line for line in (run.stdout + run.stderr).splitlines()
-    ), 'Gate 4: the app walk completes every step with its actual current target: ' + tutorial
+        'PASS' in line and passed in line for line in (run.stdout + run.stderr).splitlines()
+    ), (
+        'Gate 4: the app walk completes every step with its actual current target: '
+        + tutorial
+        + ': '
+        + stopped_at(run, tutorial)
+    )
     steps = markers(run, 'TUTORIAL_REPLAY_STEP ', tutorial)
     endings = markers(run, 'TUTORIAL_REPLAY_END ', tutorial)
     assert len(endings) == 1 and endings[0]['atEnd'], (
@@ -129,6 +208,9 @@ def test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_ta
     )
     assert [row['step'] for row in steps] == list(range(1, endings[0]['steps'] + 1)), (
         'Gate 4: the replay visits every written step in order without jumps or omissions'
+    )
+    assert [row['target'] for row in steps] == [step['target'] for step in entries[0]['steps']], (
+        'Gate 4: the control found on screen at each step is the one its card and its action name'
     )
 
 
@@ -154,7 +236,7 @@ def test_app_lists_share_the_five_selector_search_and_square_reset_layout(kind, 
     outcome = '::test_task_filters_have_five_equal_selectors_and_square_reset(' + kind + ')'
     assert any(
         'PASS' in line and outcome in line for line in (run.stdout + run.stderr).splitlines()
-    ), 'Gate 4: both app lists have five equal selectors in two columns, search and square reset'
+    ), 'Gate 4: both app lists have equal selectors in two columns, search and square reset'
 
 
 def markers(run, label, tutorial):
@@ -526,8 +608,9 @@ def test_async_completion_cannot_borrow_a_full_replay_receipt(operation):
 
 
 @pytest.mark.parametrize('tutorial', [MANUAL_LESSON])
-def test_hand_built_simulation_has_its_independent_case_structure(tutorial, replay_receipts):
-    run = replay_receipts['run']
+def test_hand_built_simulation_has_its_independent_case_structure(tutorial, walk):
+    run = walk
+    assert run is not None, 'The simulation is built in the actual Qt test host'
     records = markers(run, 'TUTORIAL_SIMULATION_MODEL ', tutorial)
     assert len(records) == 1, 'The completed simulation supplies one real scientific-state record'
     steps = markers(run, 'TUTORIAL_REPLAY_STEP ', tutorial)

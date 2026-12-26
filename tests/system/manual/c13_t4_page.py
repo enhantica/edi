@@ -11,6 +11,8 @@ import edi
 import numpy as np
 from edi import verification as verify
 
+from tests.fixtures.public_verification import assert_calculation_grid
+
 ROOT = Path(__file__).resolve().parents[3]
 PAGE = ROOT / 'docs/dev/verification/pd-neut-cwl_LBCO_preferred-orientation.py'
 MANIFEST = json.loads((ROOT / 'tests/fixtures/c13_t4_march/fullprof.json').read_text())
@@ -36,51 +38,70 @@ def _oracle():
     return x, rows[:, 2] - np.interp(x, background[:, 0] + 0.62040, background[:, 1])
 
 
-def _execute(disabled):
-    assert PAGE.is_file(), ' missing capability: executable LBCO preferred-orientation page'
+def _setup_name(experiment):
+    return 'March-corrected' if list(experiment.preferred_orientation) else 'random-powder'
+
+
+def _grid_observer(reference, observed):
+    use_grid = verify.use_reference_grid
+
+    def observe_grid(experiment, grid):
+        name = _setup_name(experiment)
+        assert name not in observed, f'The {name} grid observer must run once before calculation'
+        np.testing.assert_allclose(
+            grid,
+            reference,
+            rtol=0,
+            atol=1e-9,
+            err_msg=f'The {name} FullProf grid must match the independent reference',
+        )
+        use_grid(experiment, grid)
+        observed[name] = experiment
+
+    return observe_grid
+
+
+def _disable_march(analysis):
+    changed = False
+    for experiment in analysis._project.experiments:
+        assert hasattr(experiment, 'preferred_orientation'), 'The page must expose the March model'
+        for row in experiment.preferred_orientation:
+            row.march_r.value = 1.0
+            row.march_r.free = False
+            changed = True
+    return changed
+
+
+def _execute(disabled, page=PAGE, *, initial=None):
+    assert page.is_file(), ' missing capability: executable LBCO preferred-orientation page'
     x, oracle = _oracle()
     state = {'compared': False, 'disabled': False}
-    measured = verify.set_reference_as_measured
+    grids = {}
+    calculated = set()
+    observe_grid = _grid_observer(x, grids)
     agreement = verify.assert_patterns_agree
     calculate = edi.Analysis.calculate
     fit = edi.Analysis.fit
 
-    def set_measured(experiment, grid, values):
-        np.testing.assert_allclose(
-            grid,
-            x,
-            rtol=0,
-            atol=1e-9,
-            err_msg=' page grid must be the independent FullProf grid',
-        )
-        np.testing.assert_allclose(
-            values,
-            oracle,
-            rtol=0,
-            atol=1e-9,
-            err_msg=' measured operand must be the independent FullProf profile',
-        )
-        return measured(experiment, grid, values)
-
     def disable(analysis):
-        if disabled:
-            for experiment in analysis._project.experiments:
-                assert hasattr(experiment, 'preferred_orientation'), (
-                    ' missing capability: a page kernel-disable seam'
-                )
-                for row in experiment.preferred_orientation:
-                    row.march_r.value = 1.0
-                    row.march_r.free = False
-                    state['disabled'] = True
+        if disabled and _disable_march(analysis):
+            state['disabled'] = True
 
     def calc(analysis, *args, **kwargs):
-        # The page also calculates an untextured control; bind the witness to
-        # the experiment carrying the March row, not the last measured operand.
+        names = []
         for experiment in analysis._project.experiments:
-            if list(experiment.preferred_orientation):
+            name = _setup_name(experiment)
+            assert grids.get(name) is experiment, (
+                f'The {name} grid observer must run once before calculation'
+            )
+            assert_calculation_grid(experiment, x)
+            if name == 'March-corrected':
                 state['experiment'] = experiment
+            names.append(name)
         disable(analysis)
-        return calculate(analysis, *args, **kwargs)
+        result = calculate(analysis, *args, **kwargs)
+        calculated.update(names)
+        return result
 
     def fitting(analysis, *args, **kwargs):
         disable(analysis)
@@ -118,18 +139,23 @@ def _execute(disabled):
             return result
 
     with (
-        patch.object(verify, 'set_reference_as_measured', side_effect=set_measured),
+        patch.object(verify, 'use_reference_grid', side_effect=observe_grid),
         patch.object(verify, 'assert_patterns_agree', side_effect=compare),
-        patch.object(verify, 'plot_pattern_comparison'),
+        patch.object(verify, 'show_pattern_comparison') as display,
         patch.object(edi.Analysis, 'calculate', calc),
         patch.object(edi.Analysis, 'fit', fitting),
     ):
         try:
-            runpy.run_path(str(PAGE), run_name='__main__')
+            runpy.run_path(str(page), init_globals=initial, run_name='__main__')
         except AssertionError:
             if not (disabled and state.get('agreement_red')):
                 raise
-    assert state['compared'], ' page must reach its numeric agreement assertion'
+    assert calculated == set(grids) == {'March-corrected', 'random-powder'}, (
+        'Both independent grid observers must reach their actual calculations'
+    )
+    assert state['compared'] and display.call_count == 2, (
+        'The page must reach numerical agreement and the display observer for both patterns'
+    )
     if disabled:
         assert state['disabled'] and state.get('agreement_red'), (
             ' escape: setting the March factor to identity must make real page agreement RED'

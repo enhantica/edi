@@ -112,11 +112,14 @@ public:
     QQueue<Response> responses;
     QStringList requests;
     QList<QPointer<ScriptedReply>> held;
+    bool separateJournalResponse = false;
 
 protected:
     QNetworkReply* createRequest(Operation operation, const QNetworkRequest& request,
                                  QIODevice*) override {
         requests.append(request.url().toString());
+        if (separateJournalResponse && request.url().path().endsWith(QStringLiteral("/journal-abbreviations.json")))
+            return new ScriptedReply(request, Response{200, R"({"abbreviations":{}})"}, this);
         const auto response = operation == GetOperation && !responses.isEmpty()
             ? responses.dequeue() : Response{500, {}};
         auto* reply = new ScriptedReply(request, response, this);
@@ -203,12 +206,14 @@ public:
         return true;
     }
 
-    Q_INVOKABLE bool attachExamples(edi_app::Session* session) {
+    Q_INVOKABLE void separateJournalResponse() { network_->separateJournalResponse = true; }
+
+    Q_INVOKABLE bool attachExamples(edi_app::Session* session, bool replaceStartup = false) {
         if (!session) return false;
         auto* examples = session->*sessionExamples(SessionSlot{});
         auto*& transport = examples->*exampleNetwork(ExampleSlot{});
         if (example_network_) return transport == example_network_;
-        if (transport) return false;
+        if (transport && (!replaceStartup || dynamic_cast<ScriptedNetwork*>(transport))) return false;
         example_network_ = new ScriptedNetwork(examples);
         transport = example_network_;
         return true;

@@ -31,6 +31,8 @@ QString completeOwnerCollection(const QString& folder) {
     // aliases of those same authored files, not only the tutorial alias.
     for (int at = 0; at < entries.size(); ++at) {
         auto entry = entries[at].toObject();
+        // Open Example is a catalogue action. Keep the independent archive and use a registered ID.
+        if (entry["kind"] == "project") entry["id"] = "pd-neut-tof_ncaf-wish";
         auto files = entry["files"].toArray();
         for (int item = 0; item < files.size(); ++item) {
             auto fields = files[item].toObject();

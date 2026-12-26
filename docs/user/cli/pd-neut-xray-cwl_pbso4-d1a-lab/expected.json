@@ -14,6 +14,11 @@
       "kind": "fit-rerun",
       "engine": "edi (fast descent regression pins)",
       "reason": "Refresh drifted pins from CI run 49013322069 after fast descent became the default."
+    },
+    "model_limits": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "A fit now goes on to a limit of the model instead of stopping short of it, so this one takes 11 iterations instead of 12."
     }
   },
   "quantities": {
@@ -30,7 +35,7 @@
       "tol_rel": 0.05
     },
     "iterations": {
-      "value": 12.0,
+      "value": 11.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null

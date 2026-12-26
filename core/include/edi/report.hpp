@@ -85,10 +85,25 @@ std::string format_change(double current, double previous);
 // tables draw it as an icon.
 std::string change_percent(double current, double previous);
 
-// The s.u. cell of a parameter whose s.u. the fit could not compute, and the note that explains it.
-inline constexpr std::string_view kUndefinedSu = "undefined";
-inline constexpr std::string_view kUndefinedSuNote =
-    "the data do not determine it at the fitted value, so its standard uncertainty cannot be computed";
+// The s.u. cell of a parameter whose s.u. the fit could not give, and the note that explains it. A zero or missing
+// s.u. counts as undetermined (owner record 2026-12-20 19:30), so the note names no cause: a full-rank exact fit leaves
+// a zero s.u. too.
+inline constexpr std::string_view kUndefinedSu = "undetermined";
+inline constexpr std::string_view kUndefinedSuNote = "the fit gave it no usable standard uncertainty (none, or zero)";
+// What to do about the `names` parameters the fit's rank names (su_rank_undetermined), the same on every surface: "the
+// data cannot separate them: 4 of them must be fixed". `directions` is the fit's rank deficiency, how many combinations
+// of them the data leave open; without it the text says at least one. crysta names the parameters and counts the
+// combinations, but does not say which parameters belong to one combination.
+std::string rank_advice(std::size_t names, std::optional<std::size_t> directions);
+std::string rank_advice(const FitResultRecord& record);
+// Whether a parameter's s.u. reads undetermined, on every surface that shows one: the uncertainty itself says that the
+// fit could not give it (edi ADR-0152).
+bool su_undetermined(const Parameter& parameter);
+// Whether the data could not tell an undetermined parameter (su_undetermined) apart, so that the surfaces say so and
+// advise fixing it: FitResultRecord::rank_undetermined names it.
+bool su_rank_undetermined(const FitResultRecord& record, std::string_view name);
+// Whether a shown scan dataset's stored fit gave the parameter's value and s.u., free now or not.
+bool shown_fitted(const FitResultRecord& record, std::string_view name);
 
 // The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
 // unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", "0.00056", but
@@ -139,6 +154,9 @@ std::string stream_header(const FitPreamble& preamble, const std::string& projec
 // The summary line: `  done · <converged> · <n> iters · reduced χ² … · Rwp … % · <t> s`, the two metrics by their
 // dictionary labels and units.
 std::string summary_line(const FitResultBase& outcome, const std::string& variant = {});
+
+/// The line a finished scan adds when a dataset's fit ended on values of no specimen, naming the first; else empty.
+std::string scan_outcome_line(const FitResultBase& outcome);
 
 // The sample form a fit's metrics are named by (edi ADR-0051): `single crystal` when every experiment is one, so its
 // profile factors read R(F²) and wR(F²) as the app and the report name them; empty (the powder names) otherwise.
@@ -218,9 +236,11 @@ std::string scan_summary(int total_files, int ok_count, int fail_count, double c
 std::string progress_report(const IterationRecord& record);
 
 // An experiment file's text with each block's calculated series (block name -> x and intensity), written by crysta as
-// `crysta <dir> calc` writes it: only the series an earlier run wrote is replaced.
+// `crysta <dir> calc` writes it: only the series an earlier run wrote is replaced. The series of a block in
+// `not_physical` is left out, an earlier run's included.
 std::string with_calculated_series(const std::string& text,
-                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series);
+                                   const std::map<std::string, std::pair<std::vector<double>, std::vector<double>>>& series,
+                                   const std::vector<std::string>& not_physical = {});
 
 // The `.cif` file in the experiments folder `folder` that the experiment `block` was read from.
 std::optional<std::string> cif_experiment_file(const std::string& folder, const std::string& block);

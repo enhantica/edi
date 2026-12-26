@@ -26,10 +26,34 @@ from tests.fixtures.locked_configure import (
 ROOT = Path(__file__).resolve().parents[3]
 
 
+def locked_source_args(*, app=False):
+    # The observer creates a fresh build tree. Reuse the producer's content
+    # inputs while leaving all dependency-package discovery to that configure.
+    names = {
+        'EDI_HDF5': 'edi_hdf5-src',
+        'EDI_HIGHFIVE': 'edi_highfive-src',
+        'HDF5_ZLIB': 'hdf5_zlib-src',
+    }
+    if app:
+        names['WHISPER'] = 'whisper-src'
+    source_roots = [ROOT / 'build' / target / '_deps' for target in ('app', 'ci')]
+    options = []
+    for name, folder in names.items():
+        path = next((base / folder for base in source_roots if (base / folder).is_dir()), None)
+        assert path is not None, (
+            f'Locked configure requires the pinned {name} sources from the build producer'
+        )
+        options.append(f'-DFETCHCONTENT_SOURCE_DIR_{name}={path}')
+    return options
+
+
 @pytest.fixture(params=['system-present', 'system-absent'])
 def configured(request, tmp_path_factory):
     return configure(
-        ROOT, tmp_path_factory.mktemp('locked-configure'), request.param == 'system-present'
+        ROOT,
+        tmp_path_factory.mktemp('locked-configure'),
+        request.param == 'system-present',
+        extra=locked_source_args(),
     )
 
 
@@ -141,7 +165,9 @@ def test_real_configure_observer_catches_an_added_external_package(tmp_path, for
     extra = ['-DCMAKE_PROJECT_INCLUDE=' + hook.as_posix()]
     if form == 'typed-cache':
         extra += ['-DGateDependency_DIR:STRING=' + selected.as_posix()]
-    observed = configure(ROOT, tmp_path / 'configure', system=False, extra=extra)
+    observed = configure(
+        ROOT, tmp_path / 'configure', system=False, extra=[*locked_source_args(), *extra]
+    )
     assert any(name == 'GateDependency_DIR' for name, _ in escapes(observed)), (
         'The CMake observer must catch an external package, '
         'symlink redirect, or typed cache override'
@@ -196,7 +222,7 @@ def test_app_configure_uses_locked_packages_and_truthful_sdk(tmp_path, monkeypat
         compiler = prefix / 'bin' / Path(os.environ.get(name, fallback)).name
         if compiler.is_file():
             monkeypatch.setenv(name, str(compiler))
-    extra = ['-DEDI_BUILD_APP=ON', '-DEDI_BUILD_BINDINGS=OFF']
+    extra = ['-DEDI_BUILD_APP=ON', '-DEDI_BUILD_BINDINGS=OFF', *locked_source_args(app=True)]
     gui = ROOT / 'build/app/_deps/gui_components-src'
     if gui.is_dir():
         extra += ['-DFETCHCONTENT_SOURCE_DIR_GUI_COMPONENTS=' + str(gui)]

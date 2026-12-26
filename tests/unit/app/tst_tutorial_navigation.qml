@@ -86,7 +86,6 @@ TestCase {
         verify(app !== null, "Tutorial navigation uses the real application window");
         app.width = 1200;
         app.height = 800;
-        app.raise();
         app.requestActivate();
         tryVerify(() => app.active, 2000, "The original tutorial window is active before user input");
         AppState.open(AppState.Page.Home);
@@ -108,21 +107,20 @@ TestCase {
     function placementRow() {
         return gateTurnSelector.startsWith("TutorialNavigation::test_field_has_an_explicit_group_and_tab_predecessor:") || gateTurnSelector.startsWith("TutorialNavigation::test_field_pointer_aims_at_the_input_center:");
     }
-    function geometryRow() {
-        return gateTurnSelector.startsWith("TutorialNavigation::test_callout_is_next_to_its_named_control:") || gateTurnSelector.startsWith("TutorialNavigation::test_pointer_faces_and_reaches_the_named_control:");
+    function sequentialTourRow() {
+        return /^TutorialNavigation::test_(callout_is_next_to_its_named_control|pointer_faces_and_reaches_the_named_control|elapsed_time_never_advances_the_tour|tour_omits_expected_state_lines):/.test(gateTurnSelector);
     }
     function init() {
         gateTurnSelector = Turn.begin(test, Probe);
-        if (!geometryRow() && !placementRow() && geometryIndex >= 0)
+        if (!sequentialTourRow() && !placementRow() && geometryIndex >= 0)
             resetContext();
         tourFitStarted = false;
         requiredFitStarts = 0;
         const viewport = /@(\d+)x(\d+)$/.exec(gateTurnSelector);
         app.width = viewport ? Number(viewport[1]) : 1200;
         app.height = viewport ? Number(viewport[2]) : 800;
-        if ((!geometryRow() || geometryIndex < 0) && !placementRow())
+        if ((!sequentialTourRow() || geometryIndex < 0) && !placementRow())
             AppState.open(AppState.Page.Home);
-        app.raise();
         app.requestActivate();
         tryVerify(() => app.active, 2000, "Each row receives the same original active tutorial window");
     }
@@ -147,7 +145,7 @@ TestCase {
         placementTutorial = "";
     }
     function cleanup() {
-        if (!geometryRow() && !placementRow())
+        if (!sequentialTourRow() && !placementRow())
             resetContext();
         else if (placementRow()) {
             for (const dialog of Probe.visibleDialogs(app))
@@ -245,7 +243,8 @@ TestCase {
             press(one(panel, "tutorial.start"), "Start the tutorial from its introduction");
             tryVerify(() => {
                 settleTour();
-                return panel.underway && panel.shownStep === panel.firstStep;
+                // Until it has settled, the card still lies where the introduction was, over the first step's control.
+                return panel.underway && panel.shownStep === panel.firstStep && !panel.settling && panel.opacity === 1;
             }, 5000, "The introduction's Start reaches the first authored card");
         }
     }
@@ -268,7 +267,7 @@ TestCase {
         return tour.steps;
     }
     function reach(index) {
-        const reuse = geometryRow() && geometryIndex >= 0 && index >= geometryIndex;
+        const reuse = sequentialTourRow() && geometryIndex >= 0 && index >= geometryIndex;
         if (!reuse) {
             if (panel.visible)
                 panel.stop();
@@ -365,7 +364,9 @@ TestCase {
             OnboardingProbe.incubate(app);
             return panel.opened && !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
         }, 2000, "The original callout finishes fading and settling before its actual outline is measured");
-        const surface = outline().shape, body = bodyBox(), scene = app.contentItem;
+        // The app bar lies above the window's content: the whole window is the scene a pointer to it is painted in.
+        const surface = outline().shape, scene = Ui.windowRoot(app), bounds = Geometry.rect(scene, app.contentItem);
+        const placed = bodyBox(), body = Object.assign({}, placed, {x: placed.x - bounds.x, y: placed.y - bounds.y});
         // The path's pointer extends beyond the Shape item's body rectangle.
         // Capture scene pixels, then census the actual Qt path bounds including its stroke.
         const pathBounds = surface.boundingRect;
@@ -384,7 +385,7 @@ TestCase {
         } finally {
             surface.opacity = opacity;
         }
-        const bounds = Geometry.rect(scene, scene), sx = painted.width / scene.width, sy = painted.height / scene.height;
+        const sx = painted.width / scene.width, sy = painted.height / scene.height;
         const margin = expectAbsent ? 2 : 0;
         const bodyLeft = expectAbsent ? Math.ceil((body.x - margin) * sx) : Math.floor(body.x * sx);
         const bodyTop = expectAbsent ? Math.ceil((body.y - margin) * sy) : Math.floor(body.y * sy);
@@ -428,7 +429,7 @@ TestCase {
             width: (right - left + 1) / sx,
             height: (bottom - top + 1) / sy
         };
-        const a = Geometry.center(box), b = Geometry.center(body), horizontal = Math.abs(a.x - b.x) / body.width > Math.abs(a.y - b.y) / body.height;
+        const a = Geometry.center(box), b = Geometry.center(placed), horizontal = Math.abs(a.x - b.x) / body.width > Math.abs(a.y - b.y) / body.height;
         const positive = horizontal ? a.x > b.x : a.y > b.y;
         function crop(image) {
             return {
@@ -464,7 +465,7 @@ TestCase {
         }
         const pointer = paintedPointer(), targetBox = Geometry.rect(target(step.target), app.contentItem);
         verify(Geometry.distance(pointer.box, bodyBox()) <= 3, "The actual pointer joins the callout boundary");
-        verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted pointer reaches toward the actual named control");
+        verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted pointer reaches toward the actual named control: " + JSON.stringify({tip: pointer.tip, box: pointer.box, card: bodyBox(), target: targetBox}));
     }
     function test_callout_is_one_opaque_curve_outline() {
         reach(1);
@@ -486,29 +487,41 @@ TestCase {
             verify(item.source === undefined || String(item.source) === "", "Callout navigation does not substitute an image for its forbidden background");
         }
     }
+    // The tooltips of Stop, Back and Next, on a card and on the status bar's strip.
+    function actionTip(action) {
+        if (action === "stop")
+            return panel.atEnd ? "Finish the tutorial (Esc)" : "Stop the tutorial (Esc)";
+        return action === "back" ? "Previous step (Left arrow)" : "Next step (Right arrow)";
+    }
+    function handler(button, type) {
+        const matches = Array.from(button.data).filter(item => OnboardingProbe.inheritsType(item, type));
+        compare(matches.length, 1, "The icon button has one input handler of this type: " + type);
+        return matches[0];
+    }
     function test_navigation_uses_icon_buttons_with_tooltips() {
         start("interface");
         const reference = one(app, "appBar.button.preferences");
         const symbols = {
-            back: /chevron.*left|angle.*left/,
-            next: /chevron.*right|angle.*right/,
-            stop: /^(x|xmark|times|close)$/
+            back: "ed:back",
+            next: "ed:continue",
+            stop: "ed:close"
         };
         for (const action of ["back", "next", "stop"]) {
             const button = one(panel, "tutorial." + action);
-            verify(button.visible && button.text === "", "Tour actions are visible icon buttons without text labels: " + action);
-            verify(symbols[action].test(button.fontIcon), "Tour navigation paints its close or directional chevron icon: " + action);
-            compare(button.ToolTip.text || button.toolTip, action[0].toUpperCase() + action.slice(1), "Every tour icon has its exact action tooltip");
+            verify(button.visible && !Render.texts(button).some(label => /[a-z]/i.test(label.text)), "Tour actions are visible icon buttons without text labels: " + action);
+            compare(button.keyIcon, symbols[action], "Tour navigation paints its close or directional chevron icon: " + action);
+            compare(button.Accessible.name, action[0].toUpperCase() + action.slice(1), "Every tour icon names its exact action");
+            compare(button.ToolTip.text, actionTip(action), "Every tour icon has its exact action tooltip");
             compare(button.Accessible.role, reference.Accessible.role, "Tour icons retain the app icon button's accessible role");
             plainCalloutIcon(button, button.enabled ? "normal" : "disabled");
             if (button.enabled) {
                 mouseMove(button, button.width / 2, button.height / 2, 0);
                 settleTour();
-                verify(button.hovered, "The no-background witness reaches the icon's actual hovered state");
+                verify(handler(button, "QQuickHoverHandler").hovered, "The no-background witness reaches the icon's actual hovered state");
                 plainCalloutIcon(button, "hovered");
                 mousePress(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
                 settleTour();
-                verify(button.pressed, "The no-border witness reaches the icon's actual pressed state");
+                verify(handler(button, "QQuickTapHandler").pressed, "The no-border witness reaches the icon's actual pressed state");
                 plainCalloutIcon(button, "pressed");
                 // Release outside the control so this style witness cannot navigate.
                 mouseMove(app.contentItem, 1, 1, 0);
@@ -575,13 +588,17 @@ TestCase {
         OnboardingProbe.startClock();
         clockTicks = 0;
         sentinel.start();
-        OnboardingProbe.advanceClock(60000);
-        verify(clockTicks > 0, "The injected clock actually fires QML timers during the no-auto-advance witness");
-        progress(data.index + 1, total);
-        sentinel.stop();
-        OnboardingProbe.stopClock();
-        if (data.index + 1 < total)
+        try {
+            OnboardingProbe.advanceClock(60000);
+            verify(clockTicks > 0, "The injected clock actually fires QML timers during the no-auto-advance witness");
+            progress(data.index + 1, total);
+        } finally {
+            sentinel.stop();
+        }
+        if (data.index + 1 < total) {
             next(data.index + 2, total);
+            geometryIndex = data.index + 1;
+        }
     }
     function test_tour_visits_every_workflow_page() {
         reach(0);
@@ -840,7 +857,7 @@ TestCase {
     }
     function verifyLamnProject() {
         const project = Session.project;
-        verify(project !== null, "Lesson 3.12 opens a project");
+        verify(project !== null, "Lesson 3.16 opens a project");
         compare(project.experiments.count, 1, "The shipped 3T2 project contains one experiment");
         const experiment = project.currentExperiment;
         compare(Probe.rows(experiment.linkedStructures).map(row => row.structureId), ["LaMnO3"],
@@ -870,15 +887,16 @@ TestCase {
         const models = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases;
         const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
             : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
-        const caseId = measuredPlacement || (scientific || id === "lesson-3.12" ? models[id] : "");
-        if (id === "lesson-3.12")
-            verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.12");
+        const linkedData = id === "lesson-3.12" ? models[id] : "";
+        const caseId = measuredPlacement || linkedData || (scientific || id === "lesson-3.16" ? models[id] : "");
+        if (id === "lesson-3.16")
+            verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId) {
             verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"))), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
             finishPages();
             if (id === "lesson-4.1")
                 Session.project.currentExperiment.excludedRegions.append();
-            if (id === "lesson-3.12")
+            if (id === "lesson-3.16")
                 verifyLamnProject();
         } else {
             prepareLessonProject(id);
@@ -901,7 +919,7 @@ TestCase {
             preparePlacementTutorial(data.tutorial);
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
-        if (data.tutorial === "lesson-3.12") {
+        if (data.tutorial === "lesson-3.16") {
             // Recreate the model state the learner reaches before this card.
             const experiment = Session.project.currentExperiment;
             const earlierChecks = steps.slice(0, data.index).map(card => card.check || "").reverse();
@@ -918,7 +936,7 @@ TestCase {
                 Session.examples.searchText = step.target.slice("examples.open.".length);
         }
         const pageIndex = workflowPages[step.page];
-        if (data.tutorial === "lesson-3.12" && panel.settling && panel.current?.page !== step.page) {
+        if (data.tutorial === "lesson-3.16" && panel.settling && panel.current?.page !== step.page) {
             // Let the preceding card's queued page change run before this row
             // selects its own workflow page.
             OnboardingProbe.advanceClock(1000);
@@ -969,8 +987,17 @@ TestCase {
                 ? "tests/fixtures/single_crystal/mixed.hkl"
                 : "tests/fixtures/plain_data/cwl/three_columns/pattern.xye";
             const project = Session.project;
-            verify(project.loadDataInto(project.currentExperiment, Probe.repoUrl(fixture)),
-                "Placement setup starts a local load of the type taught by the lesson");
+            const measured = !project.currentExperiment.calculationOnly;
+            compare(project.loadDataInto(project.currentExperiment, Probe.repoUrl(fixture)), !measured,
+                "A load starts at once only when it replaces no measured data (ADR-0149)");
+            if (measured) {
+                tryVerify(() => {
+                    OnboardingProbe.advanceClock(100);
+                    OnboardingProbe.incubate(app);
+                    return requiredTargetItems("datasets.replaceData.ok").length === 1;
+                }, 5000, "The app asks before a load replaces measured data");
+                press(requiredTargetItems("datasets.replaceData.ok")[0], "Agree to replace the measured data");
+            }
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);
                 OnboardingProbe.incubate(app);
@@ -1051,7 +1078,7 @@ TestCase {
                 continue;
             // Census setup only. Placement assertions never use this to claim reveal.
             if (!tab.checked) {
-                if (panel.tutorial.id === "lesson-3.12") {
+                if (panel.tutorial.id === "lesson-3.16") {
                     tab.click();
                     tryVerify(() => {
                         OnboardingProbe.advanceClock(100);
@@ -1070,7 +1097,7 @@ TestCase {
                 }
             }
             verify(waitForPolish(app), "The target census instantiates the selected tab's real controls");
-            if (panel.tutorial.id === "lesson-3.12" && suffix === "basic" && step.target.startsWith("examples."))
+            if (panel.tutorial.id === "lesson-3.16" && suffix === "basic" && step.target.startsWith("examples."))
                 openCensusGroup("group.examples");
             const adpRow = /^atomSiteAdp\.type\.(\d+)$/.exec(step.target);
             if (adpRow)
@@ -1113,7 +1140,7 @@ TestCase {
         return lessonRows();
     }
     function test_field_has_an_explicit_group_and_tab_predecessor(data) {
-        const lamn = data.tutorial === "lesson-3.12";
+        const lamn = data.tutorial === "lesson-3.16";
         const steps = isolateLessonStep(data, !lamn), step = steps[data.index];
         const findFolded = lamn && step.target === "microstructure.strain_model.0";
         const found = discoverStepControl(step, findFolded);
@@ -1186,10 +1213,12 @@ TestCase {
         const step = scripts().find(entry => entry.id === data.tutorial).steps[data.index];
         if (/^(appBar|workflow|mainArea|statusBar)\./.test(step.target))
             return; // A page or global description is not an input-field target.
+        if (/\.list$/.test(step.target))
+            return; // The card explains the table: its first cell's field is not what the pointer aims at.
         const backgroundPosition = step.target.startsWith("background.position.");
         // The lesson selects the row before its position card. Prepare that
         // viewport before measuring the card's first placement.
-        const steps = isolateLessonStep(data, !backgroundPosition && data.tutorial !== "lesson-3.12");
+        const steps = isolateLessonStep(data, !backgroundPosition && data.tutorial !== "lesson-3.16");
         const found = discoverStepControl(steps[data.index]);
         const inputs = Render.descendants(found.item).filter(item =>
             (item instanceof TextInput || item instanceof TextEdit || item instanceof ComboBox)
@@ -1226,28 +1255,44 @@ TestCase {
         const linear = value => value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
         return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b);
     }
-    function test_callout_uses_readable_opaque_accent_blue_data() {
+    // ADR-0120 point 3. It names the light border and header by their tokens; their values are the app's.
+    readonly property var amberColours: ({
+        light: {fill: "#FFF2DC", border: "#F0A030", header: "#9A6A20"},
+        dark: {fill: "#5E4522", border: "#E9A23B", header: "#C9A46A"}
+    })
+    function test_callout_uses_amber_data() {
         return ["light", "dark"].map(theme => ({
                     tag: theme,
                     theme: theme
                 }));
     }
-    function test_callout_uses_readable_opaque_accent_blue(data) {
+    function test_callout_uses_amber(data) {
         const saved = Style.Colors.theme;
         try {
             Style.Colors.theme = data.theme === "light" ? Style.Colors.LightTheme : Style.Colors.DarkTheme;
             start("interface");
             const rendered = outline(), body = rendered.shape;
             verify(waitForRendering(body), "The single callout shape is painted in the selected theme");
-            const fill = rendered.path.fillColor, border = rendered.path.strokeColor, accent = Style.Colors.themeAccent;
+            const fill = rendered.path.fillColor, border = rendered.path.strokeColor;
             compare(fill.a, 1, "The callout uses a fully opaque background in both themes");
-            for (const color of [fill, border]) {
-                verify(color.b > color.r && color.b >= color.g, "The callout's fill and border are visibly blue, not neutral grey");
-                const hueGap = Math.abs(color.hslHue - accent.hslHue);
-                verify(Math.min(hueGap, 1 - hueGap) <= 0.04, "The blue callout palette derives its hue from the application accent");
-            }
-            verify(rendered.path.strokeWidth === 1 && border.a > 0, "The accent-blue border is actually drawn");
-            verify(data.theme === "light" ? fill.hslLightness > 0.9 : fill.hslLightness < 0.5, "The light theme uses a light-blue surface and the dark theme a dark-blue tint");
+            const amber = amberColours[data.theme];
+            compare(fill, Qt.color(amber.fill), "The callout has the theme's amber background");
+            compare(border, Qt.color(amber.border), "The callout has the theme's amber border");
+            compare(one(panel, "tutorial.progress").color, Qt.color(amber.header), "The callout's header row has the theme's amber text");
+            compare(rendered.path.strokeWidth, 1, "The amber border is one pixel wide");
+        } finally {
+            Style.Colors.theme = saved;
+        }
+    }
+    function test_callout_text_is_readable_data() {
+        return test_callout_uses_amber_data();
+    }
+    function test_callout_text_is_readable(data) {
+        const saved = Style.Colors.theme;
+        try {
+            Style.Colors.theme = data.theme === "light" ? Style.Colors.LightTheme : Style.Colors.DarkTheme;
+            start("interface");
+            verify(waitForRendering(outline().shape), "The single callout shape is painted in the selected theme");
             const labels = Render.texts(panel.contentItem).filter(item => Ui.rendered(item));
             verify(labels.length > 0, "Readable contrast is checked on actual rendered callout text");
             // Read each label's real background with only that label hidden, so
@@ -1265,7 +1310,7 @@ TestCase {
                     effective *= parent.opacity;
                 const ink = Qt.rgba(label.color.r * effective + background.r * (1 - effective), label.color.g * effective + background.g * (1 - effective), label.color.b * effective + background.b * (1 - effective), 1);
                 const a = relativeLuminance(ink), b = relativeLuminance(background);
-                verify((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, "Actual callout text retains the normal-text 4.5:1 readability contrast in both themes");
+                verify((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, "Actual callout text retains the normal-text 4.5:1 readability contrast in both themes: " + JSON.stringify({text: label.text, ink: String(ink), background: String(background), ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)}));
             }
         } finally {
             Style.Colors.theme = saved;
@@ -1382,6 +1427,10 @@ TestCase {
     }
     function test_parameter_status_splits_only_measured_projects(data) {
         verify(Examples.bundled(test, Session, data.example), "The status count uses an independent bundled simulation or measured example");
+        Examples.waitForOpen(test, Session, data.example);
+        AppState.open(AppState.Page.Analysis); // Home's status bar has no count of parameters.
+        finishPages();
+        settleTour();
         verify(waitForPolish(app), "The status bar publishes its count without waiting for unrelated workflow pages");
         compare(Session.project.fit.measured, data.measured, "The status witness has the intended presence or absence of measured data");
         const status = target("statusBar.parameters");
@@ -1391,7 +1440,7 @@ TestCase {
             verify(Number(text) > 0, "A populated simulation displays a nonzero parameter count");
             verify(!/free|fixed/i.test(Ui.text(status)), "The rendered simulation status has no hidden free/fixed suffix");
         } else {
-            const counts = /^(\d+) \((\d+) free, (\d+) fixed\)$/.exec(text);
+            const counts = /^(\d+) in this fit \((\d+) free, (\d+) fixed\)$/.exec(text);
             verify(counts !== null, "With measured data Parameters retains its total, free and fixed counts");
             compare(Number(counts[1]), Number(counts[2]) + Number(counts[3]), "The measured status count equals its free and fixed parts");
             verify(Number(counts[1]) > 0, "The measured example displays a nonempty parameter census");
@@ -1483,27 +1532,18 @@ TestCase {
         // Class: a tutorial callout is occluded by a later-opened modal surface.
         verify(dialog && dialog.visible && panel.visible, "A tutorial dialog and its guiding callout are both visible");
         verify(panel.opacity > 0.99 && panel.contentItem.opacity > 0.99, "The dialog's callout is fully visible after injected settling");
-        const roots = [dialog.contentItem].concat(Probe.objectsWithProperty(dialog, "contentItem").map(item => item.contentItem)).filter(item => item && Ui.rendered(item));
-        verify(roots.length > 0, "The actual open dialog exposes its rendered surface for stack inspection");
-        const chain = item => {
-            const result = [];
-            for (; item; item = item.parent)
-                result.unshift(item);
-            return result;
-        };
-        const guide = chain(panel.contentItem);
-        for (const root of roots) {
-            const modal = chain(root);
-            let split = 0;
-            while (split < guide.length && split < modal.length && guide[split] === modal[split])
-                ++split;
-            verify(split > 0 && split < guide.length && split < modal.length, "The callout and modal are independently stacked in the actual rendered scene");
-            const a = guide[split], b = modal[split], siblings = Array.from(guide[split - 1].children);
-            verify(a.z > b.z || (a.z === b.z && siblings.indexOf(a) > siblings.indexOf(b)), "The callout paints above each open dialog, not under its modal layer");
-        }
-        // Compare the composed window with the callout's own subtree. A higher-z
-        // claim alone cannot conceal another opaque item covering the callout.
+        verify(dialog.contentItem && Ui.rendered(dialog.contentItem), "The actual open dialog exposes its rendered surface for inspection");
+        // ADR-0120: a modal dialog lies above the card, so the card stands beside what the dialog holds.
+        tryVerify(() => {
+            settleTour();
+            return dialog.opacity === 1 && !panel.settling && panel.shownStep === panel.step;
+        }, 5000, "The dialog and its callout finish appearing before they are compared");
+        const content = Geometry.rect(dialog.contentItem, app.contentItem);
+        compare(Geometry.overlap(bodyBox(), content), 0, "The callout covers nothing the open dialog holds: " + JSON.stringify({card: bodyBox(), content: content}));
+        // Compare the composed window with the callout's own subtree. Clear
+        // rectangles alone cannot conceal another opaque item covering the callout.
         const root = panel.contentItem.parent;
+        app.update();
         verify(waitForRendering(root) && waitForRendering(app.contentItem), "The modal and callout are painted before their actual compositing is inspected");
         const local = grabImage(root), screen = grabImage(app.contentItem), at = Geometry.rect(root, app.contentItem);
         let matched = 0, sampled = 0;
@@ -1687,7 +1727,7 @@ TestCase {
             verify(at >= 0, "The step's named parameter exists in the current filtered and sorted table");
             compare(rows.map(row => row.parameter.uid).join("|"), before.join("|"), "Resolving a named row preserves the user's current filter and sort");
             const delegate = table.itemAtIndex(at);
-            verify(delegate !== null && Ui.rendered(delegate), "The tutorial exposes its named row without relying on a fixed index");
+            verify(delegate !== null && Ui.rendered(delegate), "The tutorial exposes its named row without relying on a fixed index: " + JSON.stringify({step: index + 1, target: steps[index].target, row: at, of: rows.length, wanted: wanted.uid, contentY: table.contentY, height: table.height}));
             verify(Geometry.pointDistance(paintedPointer().tip, Geometry.rect(delegate, app.contentItem)) <= 4, "Every named-parameter explanation points at that parameter's actual current row");
             ++checked;
         }
@@ -1723,7 +1763,9 @@ TestCase {
             settleTour();
             createLessonProject("dew");
         }
-        const tutorial = Session.project, destination = Session.projectLocation, steps = scripts().find(item => item.id === data.lesson).steps;
+        // An example has no folder until it is saved: its location is a sentence, not a path.
+        const destination = Session.needsSaveAs ? "" : Session.projectLocation;
+        const tutorial = Session.project, steps = scripts().find(item => item.id === data.lesson).steps;
         verify(tutorial !== null, "Each tutorial owns an actual project at its completion");
         const saved = destination ? SettingsProof.text(destination, "project.edi") : "";
         tutorial.description = "An unsaved tutorial edit";
@@ -1734,8 +1776,8 @@ TestCase {
         compare(keep.ToolTip.text, "Keep working in this project");
         compare(leave.ToolTip.text, "Close the tutorial and its project");
         const ending = one(panel, "tutorial.end").text;
-        verify(ending.includes(data.prior ? "return to yours" : "close it without saving"), "The close explanation distinguishes an earlier project from a fresh session");
-        verify(ending.includes("leave it open and unsaved"), "The keep explanation describes the real unsaved tutorial project");
+        verify(ending.includes(data.prior ? "close the tutorial and its project and return to yours" : "close the tutorial and its project without saving"), "The close explanation distinguishes an earlier project from a fresh session");
+        verify(ending.includes("keep working in this project, unsaved"), "The keep explanation describes the real unsaved tutorial project");
         const a = Geometry.rect(keep, app.contentItem), b = Geometry.rect(leave, app.contentItem), c = Geometry.rect(back, app.contentItem);
         verify(Math.abs(a.y - b.y) <= 1 && Math.abs(a.y - c.y) <= 1, "The completion icons share the arrows' row");
         verify(b.x + b.width < c.x && c.x + c.width < a.x, "Close, Back and Keep have distinct nonoverlapping input areas");
@@ -1781,12 +1823,13 @@ TestCase {
                         dimensions = size;
                     fuzzyCompare(size[0], dimensions[0], 1, "The pointer base is equal in all four directions");
                     fuzzyCompare(size[1], dimensions[1], 1, "The pointer length is equal in all four directions");
-                    verify(!pointer.intersects(box), "No painted pointer pixels enter the target rectangle in any direction");
+                    // The outline lies 2 px inside the target.
+                    verify(!pointer.intersects({x: box.x + 2, y: box.y + 2, width: box.width - 4, height: box.height - 4}), "No painted pointer pixels enter the target rectangle in any direction");
                     const gap = Geometry.pointDistance(pointer.tip, box);
-                    verify(gap > 0 && gap <= 4, "The tip stops a small positive fixed gap short of its target");
+                    verify(gap <= tipReach(steps[index].target), "The tip touches its target's edge: " + JSON.stringify({step: steps[index].target, gap: gap}));
                     if (separation === null)
                         separation = gap;
-                    fuzzyCompare(gap, separation, 1, "All four pointer directions preserve the same small target gap");
+                    fuzzyCompare(gap, separation, 2, "All four pointer directions preserve the same small target gap");
                     if (steps[index].target === "statusBar.fit.button")
                         compare(direction, "down", "The Fit instruction exercises the down-pointing case");
                 }
@@ -1828,6 +1871,7 @@ TestCase {
     }
     function test_scientific_lessons_begin_with_user_project_creation(data) {
         verify(Examples.bundled(test, Session, "pd-neut-cwl_cosio-d20"), "The Project-first accident starts with a user's existing project");
+        Examples.waitForOpen(test, Session, "pd-neut-cwl_cosio-d20");
         const original = Session.project, destination = Session.projectLocation;
         original.description = "unsaved before Project-first lesson";
         OnboardingProbe.rememberProject(original);
@@ -1840,7 +1884,7 @@ TestCase {
         const structure = steps.findIndex(step => step.page === "structure");
         verify(create === 1 && steps[0].target === "home.start" && steps[0].page === "home" && structure > create, "Home Start precedes Project Create, before any Structure step");
         Ui.click(test, Probe, app, "home.start");
-        tryCompare(panel, "step", create, 2000, "The Start action advances the lesson to project creation");
+        tryCompare(test, "authoredStep", create, 2000, "The Start action advances the lesson to project creation");
         createLessonProject("learner_" + Qt.md5(data.lesson).slice(0, 12));
         verify(!OnboardingProbe.isRemembered(Session.project), "User creation makes a separate tutorial project");
         if (data.ending === "last") {
@@ -1867,12 +1911,13 @@ TestCase {
         verify(!Render.texts(root).some(label => label.text === panel.title), "The status strip shows only progress, without the tutorial name");
         const actions = {};
         for (const action of ["stop", "back", "next"]) {
-            const expected = action === "next" && panel.atEnd ? "Finish" : action[0].toUpperCase() + action.slice(1);
-            const matches = Render.descendants(root).filter(item => typeof item.clicked === "function" && Ui.rendered(item) && (item.toolTip === expected || item.ToolTip.text === expected));
-            compare(matches.length, 1, "The tutorial status strip has one real icon action with the matching tooltip: " + expected);
+            const expected = action[0].toUpperCase() + action.slice(1);
+            const matches = Render.descendants(root).filter(item => typeof item.clicked === "function" && Ui.rendered(item) && item.Accessible.name === expected);
+            compare(matches.length, 1, "The tutorial status strip has one real icon action of that name: " + expected);
+            compare(matches[0].ToolTip.text, actionTip(action), "Every strip action has its exact tooltip");
             actions[action] = matches[0];
         }
-        const stop = Geometry.rect(actions.stop, app.contentItem), back = Geometry.rect(actions.back, app.contentItem), next = Geometry.rect(actions.next, app.contentItem), fit = Geometry.rect(one(app, "statusBar.fit.button"), app.contentItem);
+        const stop = Geometry.rect(actions.stop, app.contentItem), back = Geometry.rect(actions.back, app.contentItem), next = Geometry.rect(actions.next, app.contentItem);
         const a = back.x - stop.x - stop.width, b = next.x - back.x - back.width;
         verify(a >= 0 && b >= 0 && Math.abs(stop.y - next.y) <= 1, "The strip uses Stop/Back/Next order in one nonoverlapping row");
         fuzzyCompare(a, b, 1, "The status strip uses equal Stop/Back and Back/Next gaps");
@@ -1882,18 +1927,20 @@ TestCase {
         const fitItems = objects(app).filter(item => item.objectName.startsWith("statusBar.fit.") && Ui.rendered(item));
         if (Session.project && Session.project.fit.canUndo)
             verify(fitItems.some(item => item.objectName === "statusBar.fit.outcome"), "After a real fit the placement witness includes the visible fit-status items");
-        const fitRight = Math.max(fit.x + fit.width, ...fitItems.map(item => {
+        // Without data to fit the button is not shown and takes no room. ADR-0064: the strip is Step n of N, then its actions.
+        const fitRight = Math.max(0, ...fitItems.map(item => {
             const box = Geometry.rect(item, app.contentItem);
             return box.x + box.width;
         }));
         verify(stop.x > fitRight, "The tutorial strip follows the complete fit group at the right of the status bar");
+        const progressBox = Geometry.rect(Render.texts(root).find(label => label.text === one(panel, "tutorial.progress").text), app.contentItem);
         const separators = Render.descendants(root).filter(item => Ui.rendered(item) && item.width > 0 && item.width <= 2 && item.height >= next.height / 2 && item.color !== undefined && item.color.a > 0);
         verify(separators.some(item => {
             const r = Geometry.rect(item, app.contentItem);
             return r.x > fitRight && r.x + r.width < stop.x;
         }), "A visible vertical separator divides the tutorial strip from Fit");
         verify(separators.some(item => {
-            const r = Geometry.rect(item, app.contentItem), gap = stop.x - r.x - r.width;
+            const r = Geometry.rect(item, app.contentItem), gap = progressBox.x - r.x - r.width;
             return gap >= 0 && gap <= 2 * one(panel, "tutorial.text").font.pixelSize;
         }), "The tutorial strip also retains the status bar's usual separator on its left");
         for (const action of Object.keys(actions)) {
@@ -1950,6 +1997,10 @@ TestCase {
         tryCompare(panel, "visible", false, 2000, "The strip's Stop ends the same tutorial as the callout");
         verify(!objects(app).some(item => item.objectName.startsWith("statusBar") && Ui.rendered(item) && Render.texts(item).some(label => label.text === progressText)), "The tutorial status strip disappears after Stop and after the last step");
     }
+    // ADR-0120: the tip lies within 2 px of the control's edge. A status-bar button is drawn up to 4 px outside its item.
+    function tipReach(name) {
+        return name.startsWith("statusBar.") ? 4 : 2;
+    }
     function test_all_lesson_pointers_keep_one_size_and_touch_the_target_data() {
         return ["interface", "lesson-2.1", "lesson-3.2"].map(lesson => ({
                     tag: lesson,
@@ -1966,6 +2017,10 @@ TestCase {
                 return;
             }
             verify(current !== null && Ui.rendered(Ui.target(current)), "Every lesson step resolves its actual visible target before pointer measurement");
+            const settled = () => !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
+            for (let turn = 0; turn < 3 && !settled(); ++turn)
+                settleTour();
+            verify(settled(), "The card finishes moving to its step within six seconds of app time, before it is measured");
             if (mainAreaStep(step)) {
                 pageAreaCallout(step);
                 return;
@@ -1975,16 +2030,19 @@ TestCase {
             if (size === null)
                 size = dims;
             fuzzyCompare(dims[0], size[0], 1, "Every step keeps the same pointer thickness regardless of placement side");
-            fuzzyCompare(dims[1], size[1], 1, "Every step keeps the same pointer length instead of stretching a wedge");
-            verify(Geometry.pointDistance(pointer.tip, target) > 0 && Geometry.pointDistance(pointer.tip, target) <= 4, "The painted tip stops a small gap before the target edge");
-            verify(!pointer.intersects(target), "The pointer never enters the target rectangle");
-            compare(Geometry.overlap(body, target), 0, "A callout never overlaps the target it describes");
+            fuzzyCompare(dims[1], size[1], 1, "Every step keeps the same pointer length instead of stretching a wedge: " + JSON.stringify({step: step.target, box: pointer.box, card: body, target: target}));
+            // The outline lies 2 px inside the target.
+            const inner = {x: target.x + 2, y: target.y + 2, width: target.width - 4, height: target.height - 4};
+            verify(Geometry.pointDistance(pointer.tip, target) <= tipReach(step.target), "The painted tip touches the target's edge: " + JSON.stringify({step: step.target, tip: pointer.tip, target: target}));
+            verify(!pointer.intersects(inner), "The pointer never enters the target rectangle");
+            compare(Geometry.overlap(body, target), 0, "A callout never overlaps the target it describes: " + JSON.stringify({step: step.target, card: body, target: target}));
             verify(body.x >= 0 && body.y >= 0 && body.x + body.width <= app.contentItem.width && body.y + body.height <= app.contentItem.height, "The complete callout stays inside the application window");
             const distance = Geometry.distance(body, target);
             if (gap === null)
                 gap = distance;
             verify(distance <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout uses a small gap beside its target");
-            fuzzyCompare(distance, gap, 1, "The nearest callout edge uses one fixed gap across every lesson step");
+            // ADR-0120 lets a tip lie up to 2 px off its edge; the size of the arrow never changes.
+            fuzzyCompare(distance, gap, 2, "The nearest callout edge uses one fixed gap across every lesson step");
         });
     }
     function selectedContext() {
@@ -2530,7 +2588,8 @@ TestCase {
             const labels = data.place === "callout" ? [progressLabel] : Render.texts(one(app, "statusBar.tutorial")).filter(item => item.text === progressLabel.text && /^Step \d+ of \d+$/.test(item.text));
             compare(labels.length, 1, "Each tutorial surface paints one Step N of M label");
             verify(Ui.rendered(labels[0]) && labels[0].color !== undefined, "The measured tutorial step label is actually visible and painted");
-            compare(labels[0].color, names[0].color, "Step N of M uses the unfolded group's accent colour in " + data.theme + " theme on the " + data.place);
+            // ADR-0120: the card's header row is amber. The status bar keeps the accent.
+            compare(labels[0].color, data.place === "callout" ? Qt.color(amberColours[data.theme].header) : names[0].color, "Step N of M has its surface's colour in " + data.theme + " theme on the " + data.place);
         } finally {
             Style.Colors.theme = saved;
         }
@@ -2750,7 +2809,9 @@ TestCase {
     }
     function test_required_tutorial_replays_to_its_last_step_data() {
         const roster = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json"));
-        return roster.required.filter(id => !id.startsWith("lesson-7.")).map(id => ({
+        // All of them take several minutes: tests/system/py/test_required_tutorial_replays.py walks each in its own host.
+        const walked = OnboardingProbe.everyWalk() ? roster.required.filter(id => !id.startsWith("lesson-7.")) : ["tour-preferences"];
+        return walked.map(id => ({
                     tag: id,
                     tutorial: id
                 }));
@@ -2761,6 +2822,11 @@ TestCase {
     function requiredPathEnds(path, suffix) {
         const canonical = requiredPath(path);
         return canonical === suffix || canonical.endsWith("." + suffix);
+    }
+    // The step's control, or its copy in More chart options when the toolbar is too narrow for it.
+    function requiredStepItems(target) {
+        const items = requiredTargetItems(target);
+        return items.length || !target.startsWith("chart.toolbar.") ? items : requiredTargetItems(target + ".overflow");
     }
     function requiredTargetItems(spec) {
         const reflectionPrefix = "singleCrystal.reflections.fitUse:";
@@ -2908,22 +2974,23 @@ TestCase {
         }
     }
 
+    // Before: the Text columns format action. After: the common local-files source.
     function test_required_data_menu_observer_tracks_the_unmeasured_experiment() {
         prepareLessonProject("pd-neut-cwl_lbco_simulation");
-        verify(!Session.project.fit.measured, "The From file witness starts before any measured observations exist");
+        verify(!Session.project.fit.measured, "The local-files witness starts before any measured observations exist");
         AppState.open(AppState.Page.Experiment);
         finishPages();
         Ui.expandGroup(test, Probe, app, "group.experiments");
-        compare(requiredTargetItems("experiments.load.dataFile").length, 0, "The closed measured-data menu contributes no visible From file action");
+        compare(requiredTargetItems("experiments.load.dataFiles").length, 0, "The closed measured-data menu contributes no visible local-files action");
         const row = Session.project.currentExperimentGroup;
         press(Ui.control(Probe, app, "experiments.loadData." + row), "The experiment row's measured-data menu");
-        tryVerify(() => requiredTargetItems("experiments.load.dataFile").length === 1, 2000, "The actual open menu offers From file before measured data exists");
-        const action = requiredTargetItems("experiments.load.dataFile")[0];
+        tryVerify(() => requiredTargetItems("experiments.load.dataFiles").length === 1, 2000, "The actual open menu offers the local-files action before measured data exists");
+        const action = requiredTargetItems("experiments.load.dataFiles")[0];
         const menus = Array.from(Probe.visiblePopups(app)).filter(menu => Render.descendants(menu.contentItem).includes(action));
-        compare(menus.length, 1, "The offered From file action belongs to one actual original popup");
+        compare(menus.length, 1, "The offered local-files action belongs to one actual original popup");
         SettingsProof.key(menus[0].contentItem, Qt.Key_Escape);
         settleTour();
-        tryVerify(() => requiredTargetItems("experiments.load.dataFile").length === 0, 2000, "Genuine Escape retires the actual From file menu action");
+        tryVerify(() => requiredTargetItems("experiments.load.dataFiles").length === 0, 2000, "Genuine Escape retires the actual Text columns menu action");
         console.info('TUTORIAL_DATA_MENU_CONTROL ' + JSON.stringify({closed: 0, opened: 1, closed_after: 0}));
     }
     function requiredFitStep(step) {
@@ -2948,7 +3015,7 @@ TestCase {
         const recipeTargets = [];
         function observeRecipeMenu() {
             if (data.recipe && Session.project && Session.project.currentExperiment)
-                recipeFileSeen = recipeFileSeen || requiredTargetItems("experiments.load.dataFile").length === 1;
+                recipeFileSeen = recipeFileSeen || requiredTargetItems("experiments.load.dataFiles").length === 1;
         }
         verify(steps.length > 1, "Every required tutorial has a nonempty written journey");
         const authored = scripts().find(entry => entry.id === data.tutorial);
@@ -2965,7 +3032,7 @@ TestCase {
             const scanFit = requiredFitStep(step) && Session.project && Session.project.scan && Session.project.fit.scanMode;
             const fitDatasets = requiredFitStep(step) && Session.project ? (Session.project.scan && !scanFit ? 1 : Session.project.experiments.count) : 0;
             verify(typeof step.target === "string", "Every authored card declares its target field");
-            if (data.tutorial === "lesson-3.12" && step.target === "examples.search") {
+            if (data.tutorial === "lesson-3.16" && step.target === "examples.search") {
                 const group = one(Ui.page(app), "group.examples");
                 if (group.collapsed)
                     Ui.click(test, Probe, app, group.objectName, false, () => OnboardingProbe.advanceClock(1000));
@@ -2979,11 +3046,11 @@ TestCase {
                 tryVerify(() => {
                     OnboardingProbe.advanceClock(16);
                     OnboardingProbe.incubate(app);
-                    return requiredTargetItems(step.target).length === 1;
+                    return requiredStepItems(step.target).length === 1;
                 }, 15000, "The actual step names exactly one rendered current GUI element: " + data.tutorial + " / " + step.target);
             }
             if (inspect !== null)
-                inspect(step, step.target ? requiredTargetItems(step.target)[0] : null, authored.steps[index]);
+                inspect(step, step.target ? requiredStepItems(step.target)[0] : null, authored.steps[index]);
             console.info("TUTORIAL_REPLAY_STEP " + JSON.stringify({id: data.tutorial, step: index + 1, total: steps.length, target: step.target}));
             if (data.recipe) {
                 observeRecipeMenu();
@@ -3006,6 +3073,9 @@ TestCase {
             }
             if (panel.step === liveIndex)
                 press(one(panel, "tutorial.next"), "Replay the written step " + (index + 1), requiredFitStep(step));
+            // The system's folder window is not in reach here: the folder it would give is opened as the window opens it.
+            if ((step.check || "").startsWith("opened-local:"))
+                verify(Session.openProject(OnboardingProbe.preparedProject(step.check.slice("opened-local:".length))), "The saved project the lesson starts from opens");
             if (requiredFitStep(step)) {
                 verify(Number.isInteger(fitDatasets) && fitDatasets > 0, "A fit-completion guard has a positive actual dataset count");
                 const fitWaitMs = requiredFitWaitMs(fitDatasets);
@@ -3043,11 +3113,17 @@ TestCase {
                 verify(requiredFitStarts > fitStartsBefore && Session.project.fit.outcome === "success", "The fit stage completes a fresh successful fit rather than reusing an earlier result");
                 console.info("TUTORIAL_FIT_COMPLETE " + JSON.stringify({id: data.tutorial, check: step.check, from: index, to: panel.step - first, state: true}));
             }
-            if (Session.project) {
+            // A lesson that shows a running fit stops it in a later step of its own.
+            if (Session.project && !leftRunning(steps, index)) {
                 tryCompare(Session.project.fit, "running", false, 15000, "The written fit completes in the actual worker");
                 tryCompare(Session.project, "calculating", false, 15000, "The written calculation completes before the next target census");
             }
         }
+    }
+    // Whether the steps up to `index` started a fit that no step has stopped or waited for yet.
+    function leftRunning(steps, index) {
+        const checks = steps.slice(0, index + 1).map(step => step.check || "").filter(text => /^fit-(running|stopped|done)/.test(text));
+        return checks.length > 0 && checks[checks.length - 1].startsWith("fit-running");
     }
     function recipeText(text) {
         return text.split(/\n(?=loop_\s*\n)/).filter(part => !/^loop_\s*\n_(data|refln)\./.test(part)).join("\n");
@@ -3101,26 +3177,19 @@ TestCase {
                 compare(targets.filter(target => target === "background.estimate").length, expected.estimate_calls, "Every initial or residual background estimate has its own taught action");
             }
             if (expected.file_required)
-                verify(fileSeen, "The measured-data From file alternative is visibly taught before fitting");
+                verify(fileSeen, "The measured-data local-files alternative is visibly taught before fitting");
         }
     }
     function test_required_recipe_observer_positive_control() {
         prepareLessonProject("pd-neut-cwl_lbco_simulation");
         recordRecipeBoundary("observer-control", 0, [], false, 0);
     }
-    function test_required_recipe_boundary_state_data() {
-        return Object.keys(JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_recipe/recipes.json"))).map(id => ({tag: id, tutorial: id, recipe: true}));
-    }
-    function test_required_recipe_boundary_state(data) {
-        start(data.tutorial);
-        walkRequiredTutorial(data, panel.steps.length - 1);
-    }
     function inspectLamnStep(caseId, step, item, authored) {
-        compare(step.target, authored.target, "The App replays the authored target for lesson 3.12");
-        compare(step.tab || "", authored.tab || "", "The App replays the authored tab for lesson 3.12");
+        compare(step.target, authored.target, "The App replays the authored target for lesson 3.16");
+        compare(step.tab || "", authored.tab || "", "The App replays the authored tab for lesson 3.16");
         if (step.tab) {
             const tab = one(Ui.page(app), "sideBar.tab." + step.tab);
-            verify(tab.checked, "Lesson 3.12 reaches the stated sidebar tab for " + step.target);
+            verify(tab.checked, "Lesson 3.16 reaches the stated sidebar tab for " + step.target);
         }
         if (step.target.startsWith("microstructure.") || step.target.startsWith("microstructure_shape.")) {
             let group = item.parent;
@@ -3162,7 +3231,7 @@ TestCase {
             const stephens = "microstructure_strain_coefficient.LaMnO3.S040";
             const shape = [1, 2, 3].map(index => "microstructure_shape.LaMnO3.length_" + index);
             const expected = [[size, strain], [size, stephens], [stephens, ...shape]][requiredFitStarts];
-            verify(expected !== undefined, "Lesson 3.12 has three distinct fits");
+            verify(expected !== undefined, "Lesson 3.16 has three distinct fits");
             const parameters = Probe.rows(Session.project.parameters);
             const free = parameters.filter(row => row.free).map(row => requiredPath(row.path))
                 .filter(path => /\.experiment\.microstructure(?:_shape|_strain_coefficient)?\.LaMnO3\./.test("." + path));
@@ -3181,7 +3250,7 @@ TestCase {
             const goodness = Probe.rows(item.sourceModel).find(row => row.icon === "ruler");
             verify(goodness !== undefined, "The live fit result table has a goodness-of-fit row");
             verify(Math.abs(Number(goodness.value) - expected) <= 0.01,
-                "The fresh result agrees with the reduced chi-square stated in lesson 3.12: " + goodness.value);
+                "The fresh result agrees with the reduced chi-square stated in lesson 3.16: " + goodness.value);
         }
         if (step.target === "experiment.show.reflectionSizes")
             compare(item.checked, false, "Sizes and strain are initially hidden in this replay");
@@ -3196,7 +3265,7 @@ TestCase {
     }
     function test_required_tutorial_replays_to_its_last_step(data) {
         start(data.tutorial);
-        if (data.tutorial === "lesson-3.12") {
+        if (data.tutorial === "lesson-3.16") {
             const caseId = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases[data.tutorial];
             verify(caseId, "The independent roster declares the project for the real lesson replay");
             const saved = Preferences.experimentReflectionSizes;
@@ -3306,9 +3375,10 @@ TestCase {
             tryCompare(chooser, "opened", true, 2000, "The chooser is open before its layout is measured");
             root = chooser;
         }
-        const facets = ["purpose", "fittingMode", "sampleForm", "probe", "beamMode"];
+        // Lessons name no fit method, so only Examples has that filter (ADR-0031).
+        const facets = ["purpose", ...(data.list === "examples" ? ["calculation"] : []), "fittingMode", "sampleForm", "probe", "beamMode"];
         const named = objects(root).filter(item => item.objectName.startsWith(data.list + ".filter.") && Ui.rendered(item));
-        compare(named.length, facets.length, "Examples and Tutorials each show exactly the five declared facet selectors");
+        compare(named.length, facets.length, "Examples shows six selectors and Tutorials five");
         const selectors = facets.map(facet => {
             const found = named.filter(item => item.objectName === data.list + ".filter." + facet);
             compare(found.length, 1, "Every declared facet has one current visible selector: " + facet);
@@ -3318,11 +3388,13 @@ TestCase {
         for (const item of selectors.concat([search, reset]))
             verify(Math.abs(item.height - selectors[0].height) <= 1, "Every shared filter control has the same height");
         for (const selector of selectors)
-            verify(Math.abs(selector.width - selectors[0].width) <= 1, "The five selectors have equal widths");
+            verify(Math.abs(selector.width - selectors[0].width) <= 1, "The selectors have equal widths");
         verify(Math.abs(reset.width - reset.height) <= 1, "Reset is a square at the common control height");
         const rectangles = selectors.map(item => Geometry.rect(item, app.contentItem));
         const searchAt = Geometry.rect(search, app.contentItem), resetAt = Geometry.rect(reset, app.contentItem);
-        verify(Math.abs(resetAt.x + resetAt.width - searchAt.x - selectors[0].width) <= 1, "Search and reset together occupy one selector-width slot");
+        // After an even number of selectors the search has the last line to itself.
+        const line = Geometry.rect(selectors[1], app.contentItem), slot = facets.length % 2 ? line.width : line.x + line.width - rectangles[0].x;
+        verify(Math.abs(resetAt.x + resetAt.width - searchAt.x - slot) <= 1, "Search and reset together fill the place the selectors leave");
         rectangles.push(searchAt);
         for (let index = 0; index < rectangles.length; ++index) {
             verify(Math.abs(rectangles[index].x - rectangles[index % 2].x) <= 1, "The filter has two aligned columns");
@@ -3331,7 +3403,7 @@ TestCase {
     }
     Component {
         id: calloutMarkdownReference
-        Text { textFormat: Text.MarkdownText; wrapMode: Text.WordWrap }
+        Text { textFormat: Text.MarkdownText; wrapMode: Text.Wrap }
     }
     function calloutRenderingErrors(title, body, reference, step) {
         const problems = [];

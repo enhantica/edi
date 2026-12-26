@@ -3417,6 +3417,118 @@
       "before": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
       "after": "1df01f944664a9578bea66b8a841d4a4823e311ce753610f0c1398ae5c0e6131",
       "evidence": "37bfe73bc: the saved Auto input uses the current default iteration budget."
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project",
+      "rule": "iucr_19",
+      "path": "structures/latp.edi",
+      "before": "28e1e7657962902e5a5a4ef27339b6cc0b46f88445d4a47a835e2f35d8888d1d",
+      "after": "a1232ad2a1b954ca454d5f26f88e6621b8a594b44a560cecf69ae19ca53c03e0",
+      "evidence": "ADR-0152 point 4: Al1 is tied to Ti1 and is saved with its uncertainty, 0.14184(9) and 0.33(2) instead of 0.14184 and 0.33; no value changes."
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project",
+      "rule": "iucr_99",
+      "path": "structures/latp.edi",
+      "before": "07395dccef8e1c6b634a1df6a5e816062e4b1410c823837c4ab03c2d368ad1bc",
+      "after": "e305edb3e00426b96016e6406903e0929bcbf06614c9f0186c854528e503125e",
+      "evidence": "ADR-0152 point 4: Al1 is tied to Ti1 and is saved with its uncertainty, 0.14184(9) and 0.33(2) instead of 0.14184 and 0.33; no value changes."
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp_scan-4f/project",
+      "rule": "iucr_19",
+      "path": "structures/latp.edi",
+      "before": "28e1e7657962902e5a5a4ef27339b6cc0b46f88445d4a47a835e2f35d8888d1d",
+      "after": "a1232ad2a1b954ca454d5f26f88e6621b8a594b44a560cecf69ae19ca53c03e0",
+      "evidence": "ADR-0152 point 4: Al1 is tied to Ti1 and is saved with its uncertainty, 0.14184(9) and 0.33(2) instead of 0.14184 and 0.33; no value changes."
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp_scan-4f/project",
+      "rule": "iucr_99",
+      "path": "structures/latp.edi",
+      "before": "07395dccef8e1c6b634a1df6a5e816062e4b1410c823837c4ab03c2d368ad1bc",
+      "after": "e305edb3e00426b96016e6406903e0929bcbf06614c9f0186c854528e503125e",
+      "evidence": "ADR-0152 point 4: Al1 is tied to Ti1 and is saved with its uncertainty, 0.14184(9) and 0.33(2) instead of 0.14184 and 0.33; no value changes."
+    },
+    {
+      "case": "tests/fixtures/table_display",
+      "rule": "iucr_19",
+      "path": "notices.json",
+      "before": "d5b8770dd019034fc1f1f3ad050f97320cc2739ab8ae82a30639b783f80923e4",
+      "after": "0d31ee2aff4174d807e3fc4b5128f74de5967125049c11e19dd83f25766a7a98",
+      "evidence": "The copied licence list names three.js 0.160.1 instead of 0.160.0."
+    },
+    {
+      "case": "tests/fixtures/table_display",
+      "rule": "iucr_99",
+      "path": "notices.json",
+      "before": "d5b8770dd019034fc1f1f3ad050f97320cc2739ab8ae82a30639b783f80923e4",
+      "after": "0d31ee2aff4174d807e3fc4b5128f74de5967125049c11e19dd83f25766a7a98",
+      "evidence": "The copied licence list names three.js 0.160.1 instead of 0.160.0."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project",
+      "rule": "iucr_19",
+      "path": "analysis/analysis.edi",
+      "before": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
+      "after": "28f9822e517e0eeac3cbbafca7ee746e61a3fc888e780b2b12649332c5a4e69c",
+      "evidence": "The example ties the B of Ba to the B of La (biso_Ba = biso_La): the saved file gains the two aliases and the constraint, nothing else changes."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "0363fda159d08feffe7df62bd9262eb2e185943064ec35061b34277c14b6c735",
+      "evidence": "The example ties the B of Ba to the B of La: Ba's B is saved as 0.5 instead of the free 0.5(), nothing else changes."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project",
+      "rule": "iucr_99",
+      "path": "analysis/analysis.edi",
+      "before": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
+      "after": "28f9822e517e0eeac3cbbafca7ee746e61a3fc888e780b2b12649332c5a4e69c",
+      "evidence": "The example ties the B of Ba to the B of La (biso_Ba = biso_La): the saved file gains the two aliases and the constraint, nothing else changes."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "0363fda159d08feffe7df62bd9262eb2e185943064ec35061b34277c14b6c735",
+      "evidence": "The example ties the B of Ba to the B of La: Ba's B is saved as 0.5 instead of the free 0.5(), nothing else changes."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project",
+      "rule": "iucr_19",
+      "path": "analysis/analysis.edi",
+      "before": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
+      "after": "28f9822e517e0eeac3cbbafca7ee746e61a3fc888e780b2b12649332c5a4e69c",
+      "evidence": "The example ties the B of Ba to the B of La (biso_Ba = biso_La): the saved file gains the two aliases and the constraint, nothing else changes."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project",
+      "rule": "iucr_19",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "0363fda159d08feffe7df62bd9262eb2e185943064ec35061b34277c14b6c735",
+      "evidence": "The example ties the B of Ba to the B of La: Ba's B is saved as 0.5 instead of the free 0.5(), nothing else changes."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project",
+      "rule": "iucr_99",
+      "path": "analysis/analysis.edi",
+      "before": "0b39f4149a1add41cea15157297fb548ce3f53588105aea9d92708526adf4014",
+      "after": "28f9822e517e0eeac3cbbafca7ee746e61a3fc888e780b2b12649332c5a4e69c",
+      "evidence": "The example ties the B of Ba to the B of La (biso_Ba = biso_La): the saved file gains the two aliases and the constraint, nothing else changes."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-4/project",
+      "rule": "iucr_99",
+      "path": "structures/lbco.edi",
+      "before": "0bbb3fd534993d642c27806ffdf40b14b4b47f1f6804dc7c72648b9e66278086",
+      "after": "0363fda159d08feffe7df62bd9262eb2e185943064ec35061b34277c14b6c735",
+      "evidence": "The example ties the B of Ba to the B of La: Ba's B is saved as 0.5 instead of the free 0.5(), nothing else changes."
     }
   ],
   "retained_path_mismatches": [],

@@ -58,9 +58,11 @@ ExperimentWorkflowSession {
         const dialog = askDatasetChoice();
         compare(dialog.asScan, datasetInputs.files.length > 5, "Separate experiments default through five files; a scan defaults above five");
         compare(dialog.copy, datasetInputs.files.length <= 20 && datasetInputs.bytes <= 50*1024*1024, "Copy defaults on only through twenty files and fifty MiB, including each exact boundary");
-        const texts = Render.descendants(dialog.contentItem).filter(item => typeof item.text === "string").map(item => item.text);
-        verify(texts.some(text => /Joint fit/.test(text) && /one experiment per file/.test(text)), "The separate choice names joint fitting and its one-experiment-per-file meaning");
-        verify(texts.some(text => /Sequential fit/.test(text) && /template/.test(text) && /first/.test(text)), "The scan choice identifies its template and the initial single fit");
+        // Before: the labels prescribed Joint or Sequential fitting. After: they describe the data layout.
+        compare(["separate", "scan", "series"].map(key => Ui.find(dialog.contentItem, "datasets." + key)?.text),
+                ["One experiment per file", "One experiment, the files as a scan",
+                 "One experiment per file name pattern, each a scan"],
+                "The three choices describe how files become experiments");
         const copy = Ui.find(dialog.contentItem, "datasets.copy");
         verify(copy !== null && copy.visible, "Copy or link remains available for either dataset organization");
         dialog.reject();
@@ -83,7 +85,8 @@ ExperimentWorkflowSession {
         MeasuredLoad.run(this, app, project, () =>
             verify(project.loadDatasets(selected, datasetInputs.files, false, true), "The separate route admits the independently authored files"), {uncheck: ["excludedRegions", "background", "scale"]});
         compare(project.experiments.count, before.count + datasetInputs.files.length, "Separate loading adds exactly one experiment per file");
-        compare(project.analysis.fittingMode, "joint", "Separate loading switches Analysis to joint automatically");
+        // Before: separate files selected Joint. After: Analysis starts in Single.
+        compare(project.analysis.fittingMode, "single", "Loading separate experiments leaves Analysis in Single");
         for (let index = 0; index < datasetInputs.files.length; ++index) {
             project.currentExperimentIndex = before.count + index;
             compare(measured(project.currentExperiment), reference[index], "Each batch dataset equals its ordinary single-file load into a copied experiment");
@@ -96,6 +99,88 @@ ExperimentWorkflowSession {
         compare(parameters(project.currentExperiment), before.setup, "Batch Undo preserves the selected template setup");
         compare(measured(project.currentExperiment), before.data, "Batch Undo preserves its previous measured data");
     }
+    function check_single_batch_fit_data() {
+        return [{tag: "ordinary"}, {tag: "replace-scan"}];
+    }
+    function check_single_batch_fit(data) {
+        const project = prepareDatasets();
+        verify(project.createStructure(), "The fit witness supplies an actual structure to the template");
+        if (project.currentExperiment.linkedStructures.count === 0)
+            project.currentExperiment.linkedStructures.append();
+        const scale = project.currentExperiment.scale;
+        verify(scale !== null, "The template is linked to its actual structure");
+        scale.value = 0;
+        scale.free = false;
+        const choices = {uncheck: ["excludedRegions", "background", "scale"]};
+        if (data.tag === "replace-scan") {
+            MeasuredLoad.run(this, app, project, () =>
+                verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false),
+                       "The project first loads an actual scan"), choices);
+            verify(project.scan, "The fit witness will replace a scan");
+        }
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, false, true),
+                   "The authored files load as separate experiments"), choices);
+        verify(!project.scan, "One experiment per file leaves an ordinary multi-experiment project");
+        // Separate loading formerly selected a coupled fit. The first Fit on each file now uses Single.
+        compare(project.analysis.fittingMode, "single", "The first Fit starts from Single after separate loading");
+        const witnesses = [];
+        for (let index = 0; index < datasetInputs.files.length; ++index) {
+            project.currentExperimentIndex = index + 1;
+            const experiment = project.currentExperiment;
+            tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
+                      "The selected file is ready for its background setup");
+            experiment.backgroundEstimateMode = "manual";
+            experiment.backgroundType = "polynomial";
+            const terms = experiment.backgroundTerms;
+            if (terms.count === 0)
+                terms.append();
+            const constant = Probe.rows(terms)[0];
+            verify(terms.count === 1 && constant?.order === 0,
+                   "Each file has exactly its own constant background parameter");
+            const coefficient = constant.coef;
+            coefficient.value = 1;
+            coefficient.free = true;
+            const rows = datasetInputs.rows[index];
+            const weight = rows.reduce((total, row) => total + 1 / (row[2] * row[2]), 0);
+            const mean = rows.reduce((total, row) => total + row[1] / (row[2] * row[2]), 0) / weight;
+            const chi = rows.reduce((total, row) => total + ((row[1] - mean) / row[2]) ** 2, 0);
+            witnesses.push({index: index + 1, mean, su: Math.sqrt(chi / ((rows.length - 1) * weight))});
+        }
+        for (let index = 0; index < witnesses.length; ++index) {
+            const witness = witnesses[index];
+            project.currentExperimentIndex = witness.index;
+            tryVerify(() => !project.calculating && project.fit.available, 8000,
+                      "The actual Fit is available for the shown experiment in Single");
+            let finished = 0, refusal = "";
+            const record = () => ++finished;
+            const refused = message => refusal = message;
+            project.fit.finished.connect(record);
+            project.fit.refused.connect(refused);
+            try {
+                project.fit.start();
+                tryVerify(() => finished === 1 || refusal !== "" || project.fit.outcome === "failed",
+                          15000, "Fit reaches a terminal result for the shown experiment");
+            } finally {
+                project.fit.finished.disconnect(record);
+                project.fit.refused.disconnect(refused);
+            }
+            verify(finished === 1 && project.fit.outcome === "success",
+                   "Fit succeeds in Single for this experiment: " + refusal + " / " + project.lastError);
+            const coefficient = Probe.rows(project.currentExperiment.backgroundTerms).find(term => term.order === 0)?.coef;
+            verify(coefficient !== undefined, "Each fitted experiment retains its own background parameter");
+            fuzzyCompare(coefficient.value, witness.mean, 1e-4, "Each fit obtains its own weighted mean");
+            fuzzyCompare(coefficient.uncertainty, witness.su, 1e-4,
+                         "Each fit uses its own residual variance instead of a pooled covariance");
+            if (index + 1 < witnesses.length) {
+                project.currentExperimentIndex = witnesses[index + 1].index;
+                const untouched = Probe.rows(project.currentExperiment.backgroundTerms).find(term => term.order === 0)?.coef;
+                verify(untouched !== undefined, "The next experiment still has its own background parameter");
+                compare(untouched.value, 1, "The preceding Fit leaves the other experiment unchanged");
+            }
+        }
+    }
+
     function check_dataset_scan() {
         const project = prepareDatasets();
         MeasuredLoad.run(this, app, project, () =>

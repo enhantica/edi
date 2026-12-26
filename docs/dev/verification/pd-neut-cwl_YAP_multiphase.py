@@ -75,7 +75,7 @@ for link in experiment.linked_structures:
     link.scale = Parameter(FULLPROF_SCALES[link.structure_id])
 project.structures['YAlO3'].cell.length_a = Parameter(FULLPROF_YALO3_A)
 experiment.background = []
-verify.set_reference_as_measured(experiment, x, calc_fullprof)
+verify.use_reference_grid(experiment, x)
 
 # %% [markdown]
 # ## edi-crysta VS FullProf
@@ -86,12 +86,13 @@ calc_ed_crysta = verify.restrict_to_included(experiment, experiment.data.intensi
 reference = verify.restrict_to_included(experiment, calc_fullprof)
 LABEL_ED_CRYSTA = verify.engine_label('crysta')
 
-verify.plot_pattern_comparison(
+verify.show_pattern_comparison(
+    project,
     experiment,
     reference=reference,
     candidate=calc_ed_crysta,
     reference_label=FULLPROF_LABEL,
-    candidate_label=LABEL_ED_CRYSTA,
+    candidate_label='EasyDiffraction',
 )
 
 # %%

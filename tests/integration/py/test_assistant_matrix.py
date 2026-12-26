@@ -137,6 +137,37 @@ def test_hand_back_requires_a_matching_terminal_reason(fit):
     )
 
 
+def test_one_fit_can_replace_a_validated_hand_back(fit):
+    # ADR-0124 allows the same-start fit to win after the staged fit hands back.
+    fit.update(
+        reason='one_fit_lower',
+        weighted_sum_of_squares=293.0,
+        stages=fit['stages'][:2],
+        terminal_trials=[],
+        one_fit={
+            'tried': ['a', 'c'],
+            'accepted': ['a', 'c'],
+            'status': 'accepted',
+            'chi_square_sequence': 3.2,
+            'chi_square': fit['reduced_chi_square'],
+            'weighted_sum_of_squares': 293.0,
+            'stopping_rule': 'chi_square_change',
+        },
+    )
+    fit['stages'][-1].update(status='handed_back', reason='missing_covariance')
+    assert matrix.sequence_problems(CASE, fit) == [], (
+        'ADR-0124: a reported lower same-start fit may replace a validated staged hand-back'
+    )
+    fit['one_fit']['status'] = 'rejected'
+    assert matrix.sequence_problems(CASE, fit), (
+        'ADR-0124: a rejected same-start fit cannot supply the adopted result'
+    )
+    fit['one_fit'] = None
+    assert matrix.sequence_problems(CASE, fit), (
+        'ADR-0124: completion by same-start fit requires its final trial to be reported'
+    )
+
+
 def test_closing_message_must_give_the_result_and_tools_must_complete(fit):
     call = {
         'tool': 'run_fit_sequence',
@@ -456,6 +487,55 @@ def test_lower_comparable_objective_waives_only_present_fitted_values(monkeypatc
         )
 
 
+def test_lab6_reference_accounts_for_the_held_wavelength(monkeypatch, tmp_path):
+    case = 'pd-neut-cwl_lab6-11b-echidna_tch-fcj'
+    original = matrix.CASES / case
+    example = tmp_path / case
+    shutil.copytree(original / 'project', example / 'project')
+    # The FullProf ECH0030684 summary counts 17 fitted directions, including Lambda1.
+    # This checker control models a report with an unanchored wavelength.
+    reference = {
+        'n_free': {'kind': 'reference', 'value': 17, 'tol_abs': 0},
+        'param.setup_wavelength.value': {
+            'kind': 'reference',
+            'value': 1.622536,
+            'tol_abs': 0.000044,
+        },
+    }
+    (example / 'expected.json').write_text(
+        json.dumps({'schema': 1, 'quantities': reference}), encoding='utf-8'
+    )
+    monkeypatch.setattr(matrix, 'CASES', tmp_path)
+    held = {'path': 'experiment.instrument.setup_wavelength', 'rule': 'wavelength:no_anchor'}
+    report = {'n_free': 16, 'held': [held]}
+    count_difference = 'n_free 16 vs 17'
+    assert matrix.compare(case, report)['failed'] == [count_difference], (
+        'The fixed input wavelength agrees with FullProf and the original count difference remains'
+    )
+    assert matrix.compare(case, {**report, 'n_free': 15})['failed'] == ['n_free 15 vs 17'], (
+        'A held wavelength leaves the full deficit visible when another direction is missing'
+    )
+    assert set(matrix.compare(case, {**report, 'held': []})['failed']) == {
+        count_difference,
+        'param.setup_wavelength.value: missing reference quantity',
+    }, 'An absent hold leaves both the raw count difference and a missing wavelength value'
+    assert matrix.compare(case, {**report, 'held': [held, held]})['failed'] == [
+        count_difference
+    ], 'Repeating a held wavelength leaves the same count discrepancy'
+
+    (experiment,) = (example / 'project/experiments').glob('*.edi')
+    text = experiment.read_text(encoding='utf-8')
+    changed = text.replace(
+        '_instrument.setup_wavelength 1.622536()', '_instrument.setup_wavelength 1.623'
+    )
+    assert changed != text, 'The fixture must change the fixed wavelength outside its tolerance'
+    experiment.write_text(changed, encoding='utf-8')
+    assert set(matrix.compare(case, report)['failed']) == {
+        count_difference,
+        'param.setup_wavelength.value 1.623 vs 1.622536',
+    }, 'The checker compares the fixed input wavelength and preserves the raw count difference'
+
+
 def row(case, mode, verdict='pass'):
     return {
         'case': case,
@@ -486,6 +566,24 @@ def test_pair_requires_both_modes_and_canonical_parity():
     )
     assert matrix.agreement([on], [CASE], ['on'], release=True) == {CASE: 'incomplete'}, (
         'A release without the opposite mode must remain incomplete'
+    )
+
+
+def test_scan_pair_compares_the_published_file_counts():
+    case = 'pd-neut-cwl_cosio-d20_scan-3f'
+    scan = {'outcome': 'success', 'files': 3, 'fitted': 3, 'converged': 3, 'failed': 0}
+    on = {**row(case, 'on'), 'sequence': '—', 'fit_report': {}, 'scan': scan}
+    off = {**on, 'mode': 'off', 'scan': dict(scan)}
+    assert matrix.agreement([on, off], [case], ['on', 'off'], release=True) == {case: 'yes'}, (
+        'ADR-0124: scan mode parity compares the reported counts without a staged fit report'
+    )
+    off['scan'].update(converged=2)
+    assert matrix.agreement([on, off], [case], ['on', 'off'], release=True) == {case: 'no'}, (
+        'ADR-0124: scan mode parity must reject different convergence counts'
+    )
+    del off['scan']
+    assert matrix.agreement([on, off], [case], ['on', 'off'], release=True) == {case: 'no'}, (
+        'ADR-0124: a missing scan report cannot count as a matching result'
     )
 
 

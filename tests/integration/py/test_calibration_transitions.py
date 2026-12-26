@@ -72,7 +72,7 @@ def test_second_instrument_load_replaces_the_first_file(tmp_path, surface):
     )
     bank.data = edi.PdCwlData(**proof.CW_OBSERVATIONS)
     if surface == 'cli':
-        project.save_as(folder)
+        project.save()
         repeat = proof.cli('instrument', 'load', folder, 'bank', replacement)
         assert repeat.returncode == 0, f'CLI must replace the first instrument: {repeat.stderr}'
         bank = edi.Project.load(folder).experiment

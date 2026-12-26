@@ -1,9 +1,9 @@
 # 0099. Import and export cryspy projects
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-21
-- **Implementation:** 🟡 Partial: import and export of unpolarised constant-wavelength neutron powder projects with
-  isotropic atoms
+- **Implementation:** 🟡 Partially implemented — import and export of unpolarised constant-wavelength neutron powder
+  projects with isotropic atoms; the forms listed under "Refused" are not
 - **Priority:** High
 
 ## Context
@@ -73,6 +73,9 @@ The conventions below come from cryspy's source at the snapshot recorded in
      quoted when they would read as CIF syntax (`data_Pb`, a leading `_`) or hold a space.
    - cryspy evaluates every peak over the whole pattern; EasyDiffraction's profile window is not
      written. This is the same convention difference the import records (cut-off 0).
+   - Where the pattern reaches beyond the background's end points, a fixed point with the end height is
+     added at the first or last measured angle. cryspy would continue the slope there. `export_notes.txt`
+     names each added point and what cryspy calculates differently.
 6. **Verification.** An imported reference project's cell, sites, instrument and measurements are
    checked against the rcif values. Its calculated pattern is compared with cryspy's own output in
    the file (`_pd_proc_intensity_plus_net + _pd_proc_intensity_minus_net +
@@ -99,8 +102,8 @@ for crysta as a general feature, never a cryspy-only option.
 ### Refused (the import stops and names the item)
 
 - Data: X-ray data, polarised neutron data and flipping ratios, a magnetic field
-  (`_setup_field` not zero), time-of-flight, two-dimensional powder and single-crystal blocks,
-  any other block type.
+  (`_setup_field` not zero), a polarization correction (`_setup_K` not zero), time-of-flight,
+  two-dimensional powder and single-crystal blocks, any other block type.
 - Crystal: anisotropic displacements (`Uani`, `Bani`), magnetic moments and susceptibilities,
   any `_atom_site_*` or other item not listed in point 3.
 - Experiment: the Gaussian size term `_phase_igsize`, phase-specific U, V, W, X, Y, texture,
@@ -111,7 +114,8 @@ for crysta as a general feature, never a cryspy-only option.
 
 - The `global_` block (cryspy's inverse Hessian) and all calculated output.
 - `_chi2_*` flags. For unpolarised data cryspy always fits the sum, as crysta does.
-- `_setup_K` and `_setup_cthm`, which have no effect for neutrons.
+- `_setup_K` at 0 and `_setup_cthm`, which then has no effect: cryspy multiplies a pattern by
+  1 − K + K · cthm · cos²2θ, for neutrons too.
 - `_atom_site_multiplicity` and `_atom_site_Wyckoff_symbol`, which crysta derives itself.
 
 ## Consequences

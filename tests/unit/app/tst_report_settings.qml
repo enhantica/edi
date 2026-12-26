@@ -630,7 +630,7 @@ import EasyApplication.Gui.Globals as Globals; QtObject { property Settings sett
             keyClick(Qt.Key_Return);
             tryVerify(() => Session.project !== null && Session.project.name === "created_report", 2000, "Return in createProject.name reaches the Project creation handler; actual project " + Session.project + "; lastError " + Session.lastError);
             compare(Session.project.report.embedLibraries, true, "After Return in the actual Create project dialog, ReportViewModel.embedLibraries reads true with Preferences.newReportLibraries=embedded; actual " + Session.project.report.embedLibraries);
-            const url = SettingsProof.emptyDirectory();
+            const url = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
             verify(Session.saveAs(url), "The created project's seeded report option is saved for an independent reopen");
             verify(/_report\.html_offline\s+true/.test(SettingsProof.text(url, "reports/report.edi")), "After Session.saveAs, reports/report.edi contains _report.html_offline true; actual text " + JSON.stringify(SettingsProof.text(url, "reports/report.edi")));
             Session.closeProject();

@@ -6,6 +6,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVariant>
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <string>
@@ -13,6 +14,7 @@
 
 #include "edi/background_estimate.hpp"
 #include "edi/edit.hpp"
+#include "edi/fittability.hpp"
 
 namespace edi_app {
 
@@ -25,9 +27,18 @@ inline QString estimated_background_refusal(const edi::ExperimentBase& experimen
                : QString();
 }
 
+// A time-of-flight single crystal without reflections or a link to them. It simulates nothing: each reflection has a
+// wavelength of its own, so no resolution limit stands in for them (edi ADR-0049).
+inline bool awaits_reflections(const edi::ExperimentBase& experiment) {
+    return experiment.reflections && experiment.reflections->size() == 0 &&
+           experiment.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT && experiment.data_path.empty() &&
+           experiment.data_url.empty() && experiment.collection_id.empty();
+}
+
 // An experiment that should hold measured data and has none: no pattern, no reflections, no link to a file, scan or
 // download, and no calculation range, which makes it a simulation.
 inline bool lacks_measured_data(const edi::Project& project, const edi::ExperimentBase& experiment) {
+    if (awaits_reflections(experiment)) return true;
     return !experiment.data && !experiment.reflections && !experiment.calculation_only && experiment.data_path.empty() &&
            experiment.data_url.empty() && experiment.collection_id.empty() && !project.sequential_fit.declared();
 }
@@ -39,21 +50,73 @@ inline QStringList unmeasured_experiments(const edi::Project& project) {
     return names;
 }
 
+// An experiment whose measured data is linked online and not downloaded yet.
+inline bool awaits_download(const edi::ExperimentBase& experiment) {
+    return !experiment.data && (!experiment.reflections || experiment.reflections->size() == 0) &&
+           !experiment.calculation_only && (!experiment.data_url.empty() || !experiment.collection_id.empty());
+}
+
 // Why the experiments with measured data are not calculated while others lack theirs. Empty when none does, and beside
-// a single crystal, whose own refusal the missing data would hide.
+// a single crystal, whose own refusal the missing data would hide, unless one waits for its reflections.
 inline QString uncalculated_notice(const edi::Project& project) {
-    for (const auto& experiment : project.experiments)
-        if (experiment->reflections) return {};
+    const auto& experiments = project.experiments;
+    if (std::ranges::any_of(experiments, [](const auto& experiment) { return experiment->reflections.has_value(); }) &&
+        std::ranges::none_of(experiments, [](const auto& experiment) { return awaits_reflections(*experiment); }))
+        return {};
     const QStringList names = unmeasured_experiments(project);
-    if (names.isEmpty()) return {};
+    if (names.isEmpty()) {
+        QStringList awaited;
+        for (const auto& experiment : project.experiments)
+            if (awaits_download(*experiment)) awaited.append(QString::fromStdString(experiment->name.value()));
+        if (awaited.isEmpty()) return {};
+        return QObject::tr("Not calculated until the data of %1 is downloaded").arg(awaited.join(QStringLiteral(", ")));
+    }
     return (names.size() == 1 ? QObject::tr("Not calculated until %1 has measured data")
                               : QObject::tr("Not calculated until %1 have measured data"))
         .arg(names.join(QStringLiteral(", ")));
 }
 
+// What a project still being built lacks: a structure, and a link of each experiment that has none.
+inline int missing_parts(const edi::Project& project) {
+    int missing = project.structures.empty() ? 1 : 0;
+    for (const auto& experiment : project.experiments)
+        if (experiment->linked_structures.empty()) ++missing;
+    return missing;
+}
+
+// Whether a calculation was refused only for what the project still lacks: the experiments that link a structure, and
+// have the reflections they need, calculate without the others.
+inline bool refused_as_incomplete(const edi::Project& project) {
+    if (project.structures.empty()) return true;
+    edi::Project linked(project);
+    std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept;
+    for (const auto& experiment : linked.experiments)
+        if (!experiment->linked_structures.empty() && !awaits_reflections(*experiment)) kept.push_back(experiment);
+    if (kept.size() == project.experiments.size()) return false;
+    if (kept.empty()) return true;
+    linked.experiments.assign(std::move(kept));
+    linked.adopt_experiments();
+    // Their values are applied; a relation may name an experiment left out.
+    linked.constraints.clear();
+    linked.aliases.clear();
+    try {
+        linked.calculate();
+    } catch (const std::exception&) {
+        return false;
+    }
+    return true;
+}
+
 // The same for a calculation refused with `refusal`: empty when it was refused for anything else.
 inline QString uncalculated_notice(const edi::Project& project, const std::string& refusal) {
-    return refusal.starts_with("edi calculate: experiment carries no data node") ? uncalculated_notice(project) : QString();
+    const auto unmeasured_crystal = [&refusal](const auto& experiment) {
+        return awaits_reflections(*experiment) &&
+               refusal.starts_with("experiment '" + std::string(experiment->name.value()) +
+                                   "': a single crystal holds no reflections");
+    };
+    const bool waits = refusal.starts_with("edi calculate: experiment carries no data node") ||
+                       std::ranges::any_of(project.experiments, unmeasured_crystal);
+    return waits ? uncalculated_notice(project) : QString();
 }
 
 // Names the experiments lacking measured data, as Messages and Fit say it. Empty when none does.
@@ -64,6 +127,18 @@ inline QString measured_data_notice(const edi::Project& project) {
                ? QObject::tr("%1 has no measured data: load data to calculate or fit it").arg(names.constFirst())
                : QObject::tr("%1 have no measured data: load data to calculate or fit them")
                      .arg(names.join(QStringLiteral(", ")));
+}
+
+// Why a single fit of the shown experiment cannot run: it has no measured data and none to download, while another
+// experiment has (edi ADR-0081 point 5). Empty otherwise.
+inline QString unfittable_shown_notice(const edi::Project& project) {
+    const auto shown = edi::single_fit_index(project);
+    if (!shown) return {};
+    const edi::ExperimentBase& experiment = *project.experiments[*shown];
+    if (awaits_download(experiment) || (!experiment.calculation_only && !lacks_measured_data(project, experiment)))
+        return {};
+    return QObject::tr("%1 has no measured data: load its data, or select another experiment to fit")
+        .arg(QString::fromStdString(experiment.name.value()));
 }
 
 // Some experiment of the project holds measured data; without any there is nothing to fit (edi ADR-0046).
@@ -84,6 +159,8 @@ inline bool has_measured_data(const edi::Project& project) {
 class ProjectEditor {
    public:
     virtual ~ProjectEditor() = default;
+    /// Why an edit was refused before it reached the project; the control that asked for it shows this.
+    virtual void setLastError(const QString& /*reason*/) {}
     // Empty after an actual edit (a later presentation failure remains a held app
     // warning); nonempty only for a refusal before the core operation writes.
     // Native callers use ProjectViewModel's explicit applied/published outcome.
@@ -99,6 +176,8 @@ class ProjectEditor {
         return apply(change, true);
     }
     virtual void announce_mode_reference_change(const QStringList&) {}
+    // A group change that replaced the parent space group, for Messages.
+    virtual void announce_replaced_parent(const QString&) {}
     // The same closed typed writes used by genuine parameter widgets. A native
     // recorded-input scope may own their Undo without replacing widget events.
     virtual QString assign_parameter_value(edi::Parameter& parameter, double value) {
@@ -112,7 +191,7 @@ class ProjectEditor {
         return apply(edi::Edit::background_id(point, id), true);
     }
     virtual QString assign_parameter_free(edi::Parameter& parameter, bool free) {
-        return apply(edi::Edit::assign(parameter.free, free), false);
+        return apply(edi::Edit::assign(parameter.free, free).in_place(), false);
     }
     // ADR-0116: whether the parametric fit shares the parameter, and the edit that shares or unshares it.
     virtual bool parameter_shared(const edi::Parameter&) const { return false; }
@@ -135,6 +214,8 @@ class ProjectEditor {
         QString expression{};
     };
     struct RelationOutcome { bool applied = false, published = false; QString message; const edi::ParameterConstraint* constraint = nullptr; };
+    // The row a click on Append was prepared with; null for a user's own click.
+    virtual const RelationAction* prepared_append() const { return nullptr; }
     virtual RelationOutcome append_constraint(edi::Project&, edi::ParameterConstraint&&, const RelationAction&) {
         return {false, false, QStringLiteral("Constraint append is unavailable for this editor")};
     }

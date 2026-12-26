@@ -73,11 +73,13 @@ Column {
         return text ? text.value : NumberText.plain(parts[k], 10);
     }
     function suText(parts, value, su) {
-        if (typeof su !== "number")
+        if (typeof su !== "number" || !isFinite(su))
             return "";
-        if (!isFinite(su))
-            return parts[10] ? qsTr("Undefined") : "";
         return su > 0 ? NumberText.error(su, 0, value) : "";
+    }
+    // Why a value has no s.u. although the values it follows from were fitted (index 10); empty otherwise.
+    function suReason(parts, su) {
+        return typeof su === "number" && !isFinite(su) && parts[10] ? NumberText.noDerivedUncertainty : "";
     }
     // The spherical form's items; the Cartesian one has none. An item's full name, as its crystal-axis component's.
     readonly property var sphericalItems: ["spherical_modulus", "spherical_polar", "spherical_azimuthal"]
@@ -90,7 +92,7 @@ Column {
         if (typeof su !== "number")
             return "";
         if (!isFinite(su))
-            return parts[10] ? qsTr("s.u. undefined") : "";
+            return group.suReason(parts, su);
         const how = parts.length > 8 && parts[8] ? qsTr("from the fit's covariance") : qsTr("propagated as uncorrelated");
         return qsTr("s.u. %1, %2").arg(Session.display("atom_site_moment.crystalaxis_x", su)).arg(how);
     }
@@ -129,7 +131,7 @@ Column {
                 columnAlignment: axisCell.columnAlignment
                 significantDigits: group.significantDigits
                 objectName: axisCell.cellName
-                enabled: axisCell.magnetic && !!item && refinable && !group.derivedFromModes
+                active: axisCell.magnetic && !!item && !group.derivedFromModes
                 muteDisabledValue: group.derivedFromModes
                 item: axisCell.momentParameter ?? null
                 ToolTip.text: item !== null ? qsTr("%1, %2").arg(item.toolTip).arg(item.displayUnits) : ""
@@ -153,7 +155,7 @@ Column {
                 derivedUnits: componentItem ? componentItem.displayUnits : ""
                 editText: fullValue
                 editable: axisCell.magnetic && !group.derivedFromModes
-                enabled: !group.derivedFromModes
+                active: !group.derivedFromModes
                 onCommitted: number => group.moments.setComponent(axisCell.siteRow, "crystal_axes", axisCell.axis, number)
             }
         }
@@ -325,6 +327,7 @@ Column {
                 shownValue: group.modulusText(parts)
                 fullValue: parts.length > 7 ? NumberText.plainFull(parts[6]) : ""
                 uncertainty: parts.length > 7 ? group.suText(parts, parts[6], parts[7]) : ""
+                uncertaintyReason: group.suReason(parts, parts[7])
                 ToolTip.text: group.namedTip(uid, group.suTip(parts, parts[7]))
                 uid: "atom_site_moment.spherical_modulus"
                 derivedName: group.itemName(row.mx, "spherical_modulus")
@@ -339,6 +342,7 @@ Column {
                 shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 1)) : ""
                 fullValue: parts.length > 5 && !group.undetermined(parts, 1) ? NumberText.plainFull(parts[1]) : ""
                 uncertainty: parts.length > 5 && !group.undetermined(parts, 1) ? group.suText(parts, parts[1], parts[4]) : ""
+                uncertaintyReason: group.undetermined(parts, 1) ? "" : group.suReason(parts, parts[4])
                 ToolTip.text: group.namedTip(uid, group.componentTip(parts, 1))
                 uid: "atom_site_moment.spherical_polar"
                 derivedName: group.itemName(row.mx, "spherical_polar")
@@ -352,6 +356,7 @@ Column {
                 shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 2)) : ""
                 fullValue: parts.length > 5 && !group.undetermined(parts, 2) ? NumberText.plainFull(parts[2]) : ""
                 uncertainty: parts.length > 5 && !group.undetermined(parts, 2) ? group.suText(parts, parts[2], parts[5]) : ""
+                uncertaintyReason: group.undetermined(parts, 2) ? "" : group.suReason(parts, parts[5])
                 ToolTip.text: group.namedTip(uid, group.componentTip(parts, 2))
                 uid: "atom_site_moment.spherical_azimuthal"
                 derivedName: group.itemName(row.mx, "spherical_azimuthal")
@@ -469,6 +474,9 @@ Column {
             function su(k): string {
                 return determined(k) ? group.suText(parts, parts[k], parts[k + 3]) : "";
             }
+            function suReason(k): string {
+                return determined(k) ? group.suReason(parts, parts[k + 3]) : "";
+            }
             function uid(k): string {
                 return converted.spherical ? "atom_site_moment." + group.sphericalItems[k] : "";
             }
@@ -504,13 +512,14 @@ Column {
                 shownValue: group.formText(formRow.parts, 0)
                 fullValue: formRow.full(0)
                 uncertainty: formRow.su(0)
+                uncertaintyReason: formRow.suReason(0)
                 uid: formRow.uid(0)
                 derivedName: formRow.name(0)
                 shortName: formRow.short(0)
                 sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(0)
                 editable: formRow.magnetic && !group.derivedFromModes
-                enabled: !group.derivedFromModes
+                active: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 0)
                 ToolTip.text: group.namedTip(formRow.uid(0), group.componentTip(formRow.parts, 0))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 0, number)
@@ -520,13 +529,14 @@ Column {
                 shownValue: group.formText(formRow.parts, 1)
                 fullValue: formRow.full(1)
                 uncertainty: formRow.su(1)
+                uncertaintyReason: formRow.suReason(1)
                 uid: formRow.uid(1)
                 derivedName: formRow.name(1)
                 shortName: formRow.short(1)
                 sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(1)
                 editable: formRow.magnetic && !group.derivedFromModes
-                enabled: !group.derivedFromModes
+                active: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 1)
                 ToolTip.text: group.namedTip(formRow.uid(1), group.componentTip(formRow.parts, 1))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 1, number)
@@ -536,13 +546,14 @@ Column {
                 shownValue: group.formText(formRow.parts, 2)
                 fullValue: formRow.full(2)
                 uncertainty: formRow.su(2)
+                uncertaintyReason: formRow.suReason(2)
                 uid: formRow.uid(2)
                 derivedName: formRow.name(2)
                 shortName: formRow.short(2)
                 sourceItem: formRow.mx ?? null
                 derivedUnits: formRow.unit(2)
                 editable: formRow.magnetic && !group.derivedFromModes
-                enabled: !group.derivedFromModes
+                active: !group.derivedFromModes
                 editText: group.editText(formRow.parts, 2)
                 ToolTip.text: group.namedTip(formRow.uid(2), group.componentTip(formRow.parts, 2))
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 2, number)
@@ -554,6 +565,7 @@ Column {
                 shownValue: group.modulusText(formRow.parts)
                 fullValue: formRow.parts.length > 7 ? NumberText.plainFull(formRow.parts[6]) : ""
                 uncertainty: formRow.parts.length > 7 ? group.suText(formRow.parts, formRow.parts[6], formRow.parts[7]) : ""
+                uncertaintyReason: group.suReason(formRow.parts, formRow.parts[7])
                 ToolTip.text: group.suTip(formRow.parts, formRow.parts[7])
                 uid: "atom_site_moment.spherical_modulus"
                 derivedName: group.itemName(formRow.mx, "spherical_modulus")

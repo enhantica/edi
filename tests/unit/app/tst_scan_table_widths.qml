@@ -61,7 +61,7 @@ Item {
         }
 
         function openEmptyProject() {
-            const folder = SettingsProof.emptyDirectory();
+            const folder = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "width-project");
             verify(Session.createProject("width-scan", "Generated scan width gate"), Session.lastError);
             verify(Session.project.createExperiment(), Session.project.lastError);
             verify(Session.saveAs(folder), Session.lastError);
@@ -121,7 +121,7 @@ Item {
             inspect(name, count, level, selected);
             const replaced = changes("replace", otherName, otherCount, otherLevel, selected, () => load(otherName));
             const undone = changes("undo", name, count, level, selected, () => Session.project.undo());
-            verify(Session.saveAs(folder), Session.lastError);
+            verify(Session.save(), Session.lastError);
             // Record an explicit selection on the saved folder before closing and reopening it.
             Session.project.currentExperimentIndex = selected + 1;
             tryCompare(table, "currentRow", selected + 1, 5000, "The saved project can select the adjoining row");

@@ -16,6 +16,7 @@ import edi
 import pytest
 from edi import __main__ as cli
 
+from conftest import corpus_case_dir
 from tests.fixtures.fit_quality.joint_fit_record_repro import _write_project  # noqa: PLC2701
 
 OBSERVED = (8, 12, 17, 23)
@@ -35,6 +36,13 @@ def _powder(root, *, cell='3', background='5', banks=('east',)):
         structure.read_text().replace('_cell.length_a 3', f'_cell.length_a {cell}')
     )
     return root
+
+
+def _ended_fit(root):
+    """The result of a real fit of another project, for a stand-in to hand to the save."""
+    project = edi.Project.load(corpus_case_dir('lif-xray-s1') / 'project')
+    project._dry_run_into(root)
+    return project.analysis.fit()
 
 
 def _snapshot(path):
@@ -473,14 +481,18 @@ def test_fit_output_retains_a_write_during_initial_save(tmp_path, monkeypatch, c
     )
 
 
-def test_fit_output_preserves_a_recovery_sibling_used_as_input(tmp_path, monkeypatch):
+def test_fit_output_preserves_a_recovery_sibling_used_as_input(
+    tmp_path, tmp_path_factory, monkeypatch
+):
     output = tmp_path / 'output'
     source = _powder(tmp_path / 'output.edi-save-previous', background='5()')
     before_source = _snapshot(source)
     fitted_background = 13.25
+    ended = _ended_fit(tmp_path_factory.mktemp('fit'))
 
-    def change_working_model(project, _verbosity, **_report_options):
+    def change_working_model(project, _verbosity, *, keep, **_report_options):
         project.experiments['east'].background_terms[0].coef.value = fitted_background
+        keep(ended)
         return 0
 
     monkeypatch.setattr(cli, '_run_machine', change_working_model)
@@ -500,29 +512,34 @@ def test_fit_output_preserves_a_recovery_sibling_used_as_input(tmp_path, monkeyp
     )
 
 
-def test_fit_output_preserves_a_project_arriving_before_final_save(tmp_path, monkeypatch, capsys):
+def test_fit_output_preserves_a_project_arriving_before_final_save(
+    tmp_path, tmp_path_factory, monkeypatch, capsys
+):
     source = _powder(tmp_path / 'source', background='5()')
     output = tmp_path / 'output'
     before_source = _snapshot(source)
     competitor = _powder(tmp_path / 'competitor', cell='3.2', background='19')
     before_competitor = _snapshot(competitor)
-    save = edi.Project._save_silent
+    save = edi.Project._save_fitted
     persisted = []
+    ended = _ended_fit(tmp_path_factory.mktemp('fit'))
 
-    def move_competing_project_after_fit(project, _verbosity, **_report_options):
+    def move_competing_project_after_fit(project, _verbosity, *, keep, **_report_options):
         project.experiments['east'].background_terms[0].coef.value = 13.25
         if output.exists():
             output.rename(tmp_path / 'displaced')
         competitor.rename(output)
+        keep(ended)
         return 0
 
-    def record_final_save(project):
-        result = save(project)
+    def record_final_save(project, outcome, overwrite):
+        assert outcome is ended, 'The final save must receive the result of the ended fit'
+        result = save(project, outcome, overwrite)
         persisted.append(Path(project.location))
         return result
 
     monkeypatch.setattr(cli, '_run_machine', move_competing_project_after_fit)
-    monkeypatch.setattr(edi.Project, '_save_silent', record_final_save)
+    monkeypatch.setattr(edi.Project, '_save_fitted', record_final_save)
 
     result = cli.main(['fit', str(source), '--output', str(output), '--report', 'machine'])
     assert len(persisted) == 1, 'A successful fit must reach its final native save'
@@ -587,10 +604,10 @@ def test_two_concurrent_calcs_publish_exactly_one_complete_output(tmp_path, monk
     ready = Barrier(2, timeout=10)
     publish = cli._publish
 
-    def meet_at_publication(staged, destination):
+    def meet_at_publication(staged, destination, project):
         assert not output.exists(), 'Both completed calculations must await a private publication'
         ready.wait()
-        return publish(staged, destination)
+        return publish(staged, destination, project)
 
     monkeypatch.setattr(cli, '_publish', meet_at_publication)
 

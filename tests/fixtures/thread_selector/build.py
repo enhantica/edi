@@ -16,8 +16,14 @@ from tests.fixtures.app_environment.closure import (
     validate_bundle,
     validate_dependencies,
 )
-from tests.fixtures.scan_app.build_probe import fingerprint, sdk_inputs, validate_current_inputs
-from tests.fixtures.scan_screen.build import browser_configuration, run
+from tests.fixtures.scan_app.build_probe import (
+    engine_files,
+    fingerprint,
+    listing_digest,
+    sdk_inputs,
+    validate_current_inputs,
+)
+from tests.fixtures.scan_screen.build import browser_configuration, compile_jobs, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -135,6 +141,8 @@ def instrument_app(source, escape):  # noqa: ARG001 - controls are selected at e
     path.write_text(
         path.read_text() + '\ntarget_sources(edi_app PRIVATE '
         '${PROJECT_SOURCE_DIR}/tests/fixtures/thread_selector/observe.cpp)\n'
+        # session.hpp, which the observer reads, includes the assistant's own headers.
+        'target_include_directories(edi_app PRIVATE ${PROJECT_SOURCE_DIR}/assistant/native)\n'
     )
     path = source / 'app/qml/Globals/Preferences.qml'
     text = path.read_text()
@@ -150,22 +158,23 @@ def instrument_app(source, escape):  # noqa: ARG001 - controls are selected at e
     )
     path = source / 'core/src/adapter.cpp'
     text = path.read_text()
-    marker = 'crysta::threading::set_thread_count(count);'
-    if text.count(marker) != 1:
-        raise RuntimeError('Ignored setter escape must reach the actual edi wrapper')
-    path.write_text(
-        'extern "C" bool thread_selector_escape(const char*);\n'
-        + text.replace(marker, 'if (!thread_selector_escape("ignored-setter")) ' + marker)
-    )
+    # The Preferences choice, and the same choice at the start of each fit.
+    for marker in (
+        'crysta::threading::set_thread_count(cores_for_fitting());',
+        'crysta::threading::set_thread_count(cores);',
+    ):
+        if text.count(marker) != 1:
+            raise RuntimeError('Ignored setter escape must reach the actual edi wrapper')
+        text = text.replace(marker, 'if (!thread_selector_escape("ignored-setter")) ' + marker)
+    path.write_text('extern "C" bool thread_selector_escape(const char*);\n' + text)
 
 
-def build(root, output, sdk, engine_source, backend, escape=None):  # noqa: PLR0914, PLR0915 - qualified build and capture checks
+def observed_sources(root, output, sdk, engine_source, escape=None):
+    """Private copies of the app and engine sources with the observers in, and what they are of."""
     shared_inputs = dependencies('selector', root)
     compiled_sdk = sdk_inputs(sdk, engine_source)
     output.mkdir(parents=True, exist_ok=True)
-    fixture_hashes = {
-        p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in HERE.iterdir() if p.is_file()
-    }
+    fixture_hashes = fixture_files(HERE)
     manifest = json.loads((sdk / 'share/crysta-sdk/manifest.json').read_text())
     engine_sha = manifest['source_sha']
     app_sha = subprocess.check_output(['git', '-C', root, 'rev-parse', 'HEAD'], text=True).strip()
@@ -176,11 +185,22 @@ def build(root, output, sdk, engine_source, backend, escape=None):  # noqa: PLR0
     if (engine_source / '.git').exists():
         archive(engine_source, engine_sha, engine)
     else:
+        source_root = engine_source.resolve()
+
+        def ignored_source_entries(directory, names):
+            ignored = {'__pycache__'}
+            if Path(directory) == source_root:
+                # The root build is generated. tools/build contains source scripts.
+                ignored.update(
+                    name for name in ('.pixi', 'build') if (source_root / name).is_dir()
+                )
+            return ignored.intersection(names)
+
         shutil.copytree(
-            engine_source,
+            source_root,
             engine,
             dirs_exist_ok=True,
-            ignore=shutil.ignore_patterns('.pixi', 'build', '__pycache__'),
+            ignore=ignored_source_entries,
         )
     before_engine = {
         str(p.relative_to(engine)): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -190,13 +210,51 @@ def build(root, output, sdk, engine_source, backend, escape=None):  # noqa: PLR0
     }
     selected_sources = {
         name: digest
-        for name, digest in compiled_sdk['sources'].items()
+        for name, digest in engine_files(engine_source).items()
         if name.startswith(('src/', 'include/'))
     }
     if before_engine != selected_sources:
         raise RuntimeError('Selector source snapshot must match the selected SDK inputs')
     instrument_engine(engine, escape)
     instrument_app(app_source, escape)
+    return {
+        'dependencies': shared_inputs,
+        'escape': escape,
+        'production': production,
+        'compiled_inputs': {'production': production, 'sdk': compiled_sdk},
+        'source_sha': app_sha,
+        'engine_sha': engine_sha,
+        'engine_sources': listing_digest(before_engine),
+        'sdk_manifest': manifest,
+        'fixture': fixture_hashes,
+    }
+
+
+def fixture_files(folder):
+    return {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.iterdir() if p.is_file()
+    }
+
+
+def write_receipt(root, output, sdk, engine_source, receipt):
+    """Write the receipt of a finished app, refused when any of its inputs changed meanwhile."""
+    executable = Path(receipt['executable'])
+    receipt['binary'] = hashlib.sha256(executable.read_bytes()).hexdigest()
+    for copied in ('engine-source', 'source'):
+        compiled = output / copied / 'tests/fixtures/thread_selector'
+        if fixture_files(compiled) != receipt['fixture']:
+            raise RuntimeError('The receipt must bind exactly the compiled fixture snapshot')
+    if fixture_files(HERE) != receipt['fixture']:
+        raise RuntimeError('Selector fixture changed during its real build')
+    validate_current_inputs(receipt, root, sdk, engine_source)
+    validate_dependencies(receipt, 'selector', root)
+    seal_bundle(receipt)
+    (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
+
+
+def build(root, output, sdk, engine_source, backend, escape=None, *, receipt_only=False):
+    receipt = observed_sources(root, output, sdk, engine_source, escape)
+    app_source, engine = output / 'source', output / 'engine-source'
     env = dict(os.environ)
     native = Path(env['CONDA_PREFIX'])
     args = [
@@ -249,40 +307,15 @@ def build(root, output, sdk, engine_source, backend, escape=None):  # noqa: PLR0
         ])
         command = ['cmake', *args]
     run(command, env=env)
-    run(['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', '4'], env=env)
+    run(
+        ['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', compile_jobs(backend)],
+        env=env,
+    )
     executable = output / 'cmake/app' / ('edi_app.wasm' if backend == 'browser' else 'edi_app')
-    receipt = {
-        'dependencies': shared_inputs,
-        'backend': backend,
-        'escape': escape,
-        'production': production,
-        'compiled_inputs': {'production': production, 'sdk': compiled_sdk},
-        'source_sha': app_sha,
-        'engine_sha': engine_sha,
-        'engine_sources': before_engine,
-        'sdk_manifest': manifest,
-        'fixture': fixture_hashes,
-        'executable': str(executable),
-        'binary': hashlib.sha256(executable.read_bytes()).hexdigest(),
-    }
-    for copied in (engine, app_source):
-        for name, digest in fixture_hashes.items():
-            if (
-                hashlib.sha256(
-                    (copied / 'tests/fixtures/thread_selector' / name).read_bytes()
-                ).hexdigest()
-                != digest
-            ):
-                raise RuntimeError('The receipt must bind exactly the compiled fixture snapshot')
-    if fixture_hashes != {
-        p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in HERE.iterdir() if p.is_file()
-    }:
-        raise RuntimeError('Selector fixture changed during its real build')
-    validate_current_inputs(receipt, root, sdk, engine_source)
-    validate_dependencies(receipt, 'selector', root)
-    seal_bundle(receipt)
-    (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
-    prepare_observations(output, receipt)
+    receipt.update(backend=backend, executable=str(executable))
+    write_receipt(root, output, sdk, engine_source, receipt)
+    if not receipt_only:
+        prepare_observations(output, receipt)
     validate_dependencies(receipt, 'selector', root)
     validate_bundle(receipt)
 
@@ -309,6 +342,7 @@ if __name__ == '__main__':
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--backend', choices=('desktop', 'browser'), required=True)
     parser.add_argument('--escape', choices=ESCAPES)
+    parser.add_argument('--receipt-only', action='store_true')
     args = parser.parse_args()
     build(
         args.root.resolve(),
@@ -317,4 +351,5 @@ if __name__ == '__main__':
         args.engine_source.resolve(),
         args.backend,
         args.escape,
+        receipt_only=args.receipt_only,
     )

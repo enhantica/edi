@@ -47,7 +47,9 @@ EaElements.TextField {
 
     readOnly: !parameter.enabled ?? false
 
-    rightPadding: unitsPlaceholder.width
+    // The room a caller keeps after the value for its mark (ParameterField's ValueMark), before the units.
+    property real markSpace: 0
+    rightPadding: unitsPlaceholder.width + markSpace
     topInset: control.shortPrettyName === '' ? 0 : EaStyle.Sizes.fontPixelSize * 1.5
     topPadding: topInset + padding
 

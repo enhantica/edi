@@ -25,9 +25,11 @@ from tests.fixtures.excluded_display.historical_bytes import (
     retained_hashes,
 )
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
+from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
 from tests.fixtures.loop_parameter_ids.historical_fit_ids import historical_fit_ids
 from tests.fixtures.metadata_transition import (
     example_starts,
+    latp_scan,
     retired_source_fields,
     schema_six_inputs,
 )
@@ -222,7 +224,11 @@ def observe_legacy_pin(
     if analysis.is_file():
         analysis.write_bytes(
             historical_analysis(
-                source, historical_fit_ids(source, saved_analysis(analysis.read_bytes(), source))
+                source,
+                historical_fit_ids(
+                    source,
+                    saved_analysis(historical_fit_membership(analysis.read_bytes()), source),
+                ),
             )
         )
     if case in SI_TIED_CASES:
@@ -753,7 +759,16 @@ def require_current_input(case, source):
             'Each reviewed input edit binds its exact prior recorded file bytes'
         )
         expected = {**expected, row['file']: row['after']}
-    assert REFERENCE.hashes(source, historical_banks=True) == expected, (
+    actual = REFERENCE.hashes(source, historical_banks=True)
+    if case == f'repo:{latp_scan.CASE.as_posix()}/project':
+        assert not (source / latp_scan.SCAN_DIR).exists(), (
+            'The linked LATP source keeps its scan members outside the project'
+        )
+        actual.update(
+            ((latp_scan.SCAN_DIR / member.name).as_posix(), latp_scan.digest(member.read_bytes()))
+            for member in latp_scan.members()
+        )
+    assert actual == expected, (
         'the current fixed-point witness retains the complete independently recorded input bytes'
     )
 

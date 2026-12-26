@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Find Python access paths by traversing the bound model and its committed category census."""
+"""Find Python access paths by traversing the bound model and its committed category census.
+
+python tools/docs/python-reference.py            # write the reference's python-paths.json
+python tools/docs/python-reference.py --check    # compare it, part of `pixi run cli-projects`
+"""
 
 from __future__ import annotations
 
@@ -11,6 +15,8 @@ from pathlib import Path
 
 import edi
 
+ROOT = Path(__file__).resolve().parents[2]
+REFERENCE = ROOT / 'website/surfaces/docs/assets/reference'
 PROFILE_VIEWS = {
     'peak_profile': 'peak_profile',
     'instrument_profile': 'instrument_profile',
@@ -19,6 +25,8 @@ PROFILE_VIEWS = {
     'microstructure_size_coefficient': 'microstructure_size_coefficients',
     'microstructure_strain_coefficient': 'microstructure_strain_coefficients',
 }
+# No bundled example has a preferred-orientation row; this lesson's project does.
+MORE_EXAMPLES = ['pd-neut-cwl_lbco-hrpt_start-2']
 
 
 def _profile_paths(
@@ -42,6 +50,39 @@ def _profile_paths(
         for item in dictionary['items']:
             if item['category'] == name and getattr(view, item['name'], None) is not None:
                 yield item['uid'], f'{base}.{item["name"]}'
+
+
+def _named_paths(obj, path: str, dictionary: dict) -> Iterator[tuple[str, str]]:
+    """Read the fields Python offers under exactly their dictionary category and item names."""
+    items: dict[str, list[dict]] = {}
+    for item in dictionary['items']:
+        items.setdefault(item['category'], []).append(item)
+    for category in dictionary['categories']:
+        name = category['id']
+        if name in PROFILE_VIEWS:
+            continue
+        # A loop's Python collection mostly has the plural name, and its first row stands for all
+        # rows; a table kept as columns has the category's own name.
+        plural = name + ('es' if name.endswith('s') else 's')
+        for attr in (plural, name) if category['loop'] else (name,):
+            view = getattr(obj, attr, None)
+            base = f'{path}.{attr}'
+            if category['loop'] and hasattr(view, '__len__') and hasattr(view, '__getitem__'):
+                if not len(view):
+                    continue
+                view = view[0]
+                base += '[0]'
+            if view is None or callable(view):
+                continue
+            found = False
+            for item in items.get(name, []):
+                # The type's attribute, since reading a computed column runs a calculation.
+                field = getattr(type(view), item['name'], None)
+                if field is not None and not callable(field):
+                    found = True
+                    yield item['uid'], f'{base}.{item["name"]}'
+            if found:
+                break
 
 
 def _census_paths(obj, path: str, categories: list[dict]) -> Iterator[tuple[str, str]]:
@@ -70,14 +111,9 @@ def _census_paths(obj, path: str, categories: list[dict]) -> Iterator[tuple[str,
                 yield uid, f'{path}.{member}'
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', required=True, type=Path)
-    parser.add_argument('--dictionary', required=True, type=Path)
-    args = parser.parse_args()
-    dictionary = json.loads(args.dictionary.read_text())
-    root = Path(__file__).resolve().parents[2]
-    census = json.loads((root / 'data/category-census.json').read_text())
+def generate(dictionary: dict) -> dict:
+    """The Python paths of the dictionary's items, read from the bundled examples."""
+    census = json.loads((ROOT / 'data/category-census.json').read_text())
     members = {entry['member'].split('::')[-1] for entry in census['members']}
     excluded = {
         'structure',
@@ -93,10 +129,11 @@ def main() -> None:
         'data',
     }
     references: dict[str, set[str]] = {}
-    examples = json.loads((root / 'app/examples/metadata.json').read_text())['examples']
+    named: dict[str, set[str]] = {}
+    examples = json.loads((ROOT / 'app/examples/metadata.json').read_text())['examples']
     loaded = []
-    for example in examples:
-        folder = root / 'docs/user/cli' / example / 'project'
+    for example in [*examples, *MORE_EXAMPLES]:
+        folder = ROOT / 'docs/user/cli' / example / 'project'
         project = edi.Project.load(folder)
         loaded.append(example)
 
@@ -113,6 +150,9 @@ def main() -> None:
             if isinstance(obj, edi.PdExperimentBase):
                 for uid, reference in _profile_paths(obj, path, dictionary):
                     references.setdefault(uid, set()).add(reference)
+            if isinstance(obj, (edi.Project, edi.Structure, edi.ExperimentBase)):
+                for uid, reference in _named_paths(obj, path, dictionary):
+                    named.setdefault(uid, set()).add(reference)
             for uid, reference in _census_paths(obj, path, census['categories']):
                 references.setdefault(uid, set()).add(reference)
             if hasattr(obj, '__len__') and hasattr(obj, '__getitem__'):
@@ -125,17 +165,41 @@ def main() -> None:
                     walk(value, path + '.' + name, depth + 1)
 
         walk(project, 'project')
-    args.output.write_text(
-        json.dumps(
-            {
-                'edi_build_commit': edi.__build_commit__,
-                'examples': loaded,
-                'paths': {key: sorted(values) for key, values in sorted(references.items())},
-            },
-            indent=2,
-        )
-        + '\n'
+        for uid, reference in _named_paths(project.analysis, 'project.analysis', dictionary):
+            named.setdefault(uid, set()).add(reference)
+    # The census says where a field is held; the same name in Python serves the fields it misses.
+    references = named | references
+    known = {item['uid'] for item in dictionary['items']}
+    return {
+        'edi_build_commit': edi.__build_commit__,
+        'examples': loaded,
+        'paths': {
+            key: sorted(values) for key, values in sorted(references.items()) if key in known
+        },
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
+    parser.add_argument('--output', type=Path, default=REFERENCE / 'python-paths.json')
+    parser.add_argument('--dictionary', type=Path, default=REFERENCE / 'dictionary.json')
+    parser.add_argument('--check', action='store_true')
+    args = parser.parse_args()
+    generated = generate(json.loads(args.dictionary.read_text()))
+    if not args.check:
+        args.output.write_text(json.dumps(generated, indent=2) + '\n')
+        return
+    # The build commit changes with every commit, so only what the reference shows is compared.
+    old, new = json.loads(args.output.read_text())['paths'], generated['paths']
+    changed = sorted(uid for uid in old.keys() | new.keys() if old.get(uid) != new.get(uid))
+    if changed:
+        raise SystemExit(
+            f'{args.output} differs from the built module for {len(changed)} names '
+            f'({", ".join(changed[:10])}): run python tools/docs/python-reference.py'
+        )
+    print('Python paths of the parameter reference: PASS')
 
 
 if __name__ == '__main__':

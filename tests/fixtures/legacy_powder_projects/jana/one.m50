@@ -1,0 +1,15 @@
+Version Jana2020
+title Two-site powder
+cell 5.4 6.1 7.2 86 92 95
+esdcell 0 0 0 0 0 0
+spgroup P1 1 3
+lattice P
+symmetry x y z
+unitsnumb 1
+atom Si
+atom Ge
+end
+*******************************************************************************
+refine
+  restric Si1 12 Ge1
+end refine

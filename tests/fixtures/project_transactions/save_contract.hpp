@@ -46,7 +46,7 @@ struct PolicyQuestions {
         need(false, "A save question has its actual answer receiver");
     }
 };
-bool observeSavePolicy = false;
+thread_local bool observeSavePolicy = false;
 QJsonArray savePolicySnapshots;
 QJsonObject dataHashes(const QString& folder) {
     QJsonObject hashes;
@@ -59,26 +59,58 @@ QJsonObject dataHashes(const QString& folder) {
     }
     return hashes;
 }
-void captureSavePolicy(const QString& folder) {
-    if (!observeSavePolicy) return;
+QJsonObject savePolicyRecord(const QString& folder) {
     const auto saved = edi::load_project(folder.toStdString());
     const QString declared = QString::fromStdString(saved.sequential_fit.data_dir);
     const QString source =
         QFileInfo(QFileInfo(declared).isAbsolute() ? declared : QDir(folder).filePath(declared))
             .canonicalFilePath();
-    need(!source.isEmpty(),
-         "The saved declaration resolves to its existing measured input source");
+    need(!source.isEmpty(), qPrintable("The saved declaration resolves to its existing measured "
+                                       "input source: " + declared));
     const QString root = QFileInfo(folder).canonicalFilePath();
     const QString relative = QDir(root).relativeFilePath(source);
-    savePolicySnapshots.append(QJsonObject{
-        {"description", QString::fromStdString(saved.metadata.description)},
+    return {{"description", QString::fromStdString(saved.metadata.description)},
         {"lengthA",
          saved.structures.empty() ? 0.0 : saved.structures.front()->cell.length_a.value.get()},
         {"source", source},
         {"external",
          relative == ".." || relative.startsWith("../") || QFileInfo(relative).isAbsolute()},
-        {"hashes", dataHashes(source)}});
+        {"hashes", dataHashes(source)}};
 }
+void captureSavePolicy(const QString& folder) {
+    if (observeSavePolicy) savePolicySnapshots.append(savePolicyRecord(folder));
+}
+QString publishedLinkedFolder(Session&, const QString&, const QString&, QTemporaryDir&);
+
+// What the save handed over: the folder or archive on disk, or the files given to the browser.
+QJsonObject publishedRecord(Session& session, const QString& route, const QString& destination,
+                            QTemporaryDir& temp) {
+    const auto published =
+        route == "web-download"
+            ? (downloadedArchive.isEmpty()
+                   ? QString()
+                   : QString::fromStdString(edi::unpack_project_archive(
+                         downloadedArchive.toStdString(),
+                         temp.filePath("published-download").toStdString())))
+            : publishedLinkedFolder(session, route, destination, temp);
+    if (published.isEmpty()) return {};
+    if (route.startsWith("web-") && !savePolicySnapshots.isEmpty()) {
+        // A browser place has no path on the disk, so linked data are found from where the save
+        // was made up, just before its files were handed over.
+        const auto saved = edi::load_project(published.toStdString());
+        if (saved.sequential_fit.data_dir.starts_with(".."))
+            return savePolicySnapshots.last().toObject();
+    }
+    return savePolicyRecord(published);
+}
+// An unsaved scan project as the program holds one: no place of its own, its files still found.
+void clearProjectPlace(Session& session) {
+    auto& project = *session.project()->project_;
+    project.scan_data_root = project.path;
+    project.path.clear();
+    project.metadata.path.clear();
+}
+
 struct SavePolicyInput {
     QTemporaryDir temp;
     Session session;
@@ -149,6 +181,38 @@ bool requestPolicySave(Session& session, const QString& route, const QString& de
         return session.saveProjectAs(QUrl::fromLocalFile(destination), route.contains("zip"),
                                      route.contains("copy"));
 }
+struct PolicyDestination {
+    QString path;
+    QString occupied;
+    Image original;
+
+    void verifyOccupied() const {
+        if (occupied.isEmpty()) return;
+        need(QFileInfo::exists(occupied) && image(occupied, true) == original,
+             "Writing to a new name preserves every byte at the occupied name beside it");
+    }
+};
+
+PolicyDestination policyDestination(const QString& route, const QString& destination,
+                                    const QString& source, bool filledFolder = false) {
+    const bool existing = route.startsWith("existing-");
+    const bool archive = existing && route.contains("zip");
+    const bool occupiedFolder = filledFolder && (existing || route == "save-as") && !archive;
+    if (!existing && !occupiedFolder) return {destination, {}, {}};
+    if (archive)
+        edi::write_project_archive(source.toStdString(), destination.toStdString());
+    else if (occupiedFolder) {
+        copy(source, destination);
+        QFile old(destination + "/previous-destination.bin");
+        need(old.open(QIODevice::WriteOnly), "The occupied folder contains independent user bytes");
+        old.write("previous user state Z\n");
+    } else {
+        need(QDir().mkpath(destination), "The occupied name holds an actual empty folder");
+    }
+    const auto fresh = QDir(QFileInfo(destination).absolutePath())
+                           .filePath(archive ? "different.zip" : "different-folder");
+    return {fresh, destination, image(destination, true)};
+}
 void finishPolicyIo() {
     // Deliver actual picker/write callbacks, never reimplement the save decision.
     for (int pass = 0; pass < 8; ++pass) {
@@ -171,23 +235,19 @@ QJsonObject savePolicy(const QString& source, const QStringList& spec) {
     SavePolicyInput input(source, storage);
     Session& session = input.session;
     if (route.startsWith("web-")) openBrowserInput(session, input.input, "folder");
-    if (route == "unsaved-folder") session.project()->project_->path.clear();
+    if (route == "unsaved-folder") clearProjectPlace(session);
     session.project()->setIncludeDataOnSave(mode);
     const auto before = state(session);
     const auto originalBytes = image(input.input);
     const auto plan = session.project()->saveDataPlan();
-    QString destination =
-        input.temp.filePath(route.contains("zip") ? "destination.zip" : "destination");
-    if (route.startsWith("existing-")) {
-        if (route.contains("zip"))
-            edi::write_project_archive(input.input.toStdString(), destination.toStdString());
-        else
-            need(QDir().mkpath(destination),
-                 "The existing-destination witness creates its actual folder");
-    }
+    const auto choice = policyDestination(
+        route, input.temp.filePath(route.contains("zip") ? "destination.zip" : "destination"),
+        input.input);
+    const auto& destination = choice.path;
     const auto destinationBefore = image(destination, true);
     PolicyQuestions questions(session);
     jobs.clear();
+    downloadedArchive.clear();
     stageKinds.clear();
     savePolicySnapshots = {};
     observeSavePolicy = true;
@@ -204,6 +264,11 @@ QJsonObject savePolicy(const QString& source, const QStringList& spec) {
     if (answer != "cancel") finishPolicyIo();
     turn();
     observeSavePolicy = false;
+    choice.verifyOccupied();
+    QJsonObject written;
+    if (answer != "cancel" && !savePolicySnapshots.isEmpty()) {
+        written = publishedRecord(session, route, destination, input.temp);
+    }
     return {{"questions", questions.count()},
             {"askedBytes", static_cast<double>(questions.bytes())},
             {"large", questions.large()},
@@ -218,6 +283,7 @@ QJsonObject savePolicy(const QString& source, const QStringList& spec) {
             {"destinationUnchanged", image(destination, true) == destinationBefore},
             {"expectedHashes", input.hashes},
             {"snapshots", savePolicySnapshots},
+            {"written", written},
             {"error", session.lastError()}};
 }
 QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
@@ -233,7 +299,6 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
         return {{"questions", questions.count()}};
     }
     const QString destination = input.temp.filePath("old-destination");
-    need(QDir().mkpath(destination), "The old request names an existing empty destination");
     session.saveProjectAs(QUrl::fromLocalFile(destination), false, false);
     need(questions.count() == 1, "The original save reaches its actual deferred policy question");
     if (accident == "valid") {
@@ -244,7 +309,6 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
     const auto oldRequest = questions.request();
     if (accident == "old-first" || accident == "new-first") {
         const QString newer = input.temp.filePath("new-destination");
-        need(QDir().mkpath(newer), "The newer request has its own empty destination");
         const bool newerAccepted = session.saveProjectAs(QUrl::fromLocalFile(newer), false, false);
         if (questions.count() == 1) {
             const bool refused = !newerAccepted && image(newer).isEmpty();
@@ -268,6 +332,7 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
                     {"oldUnchanged", image(destination).isEmpty()}};
         }
         questions.answer(questions.request(), "linked");
+        turn();
         const auto afterNew = state(session);
         const auto newBytes = image(newer);
         questions.answer(oldRequest, "copy");
@@ -283,7 +348,8 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
         session.closeProject();
         admitted = session.project() == nullptr;
     } else if (accident == "create") {
-        admitted = session.createProject("successor", "Successor project", input.temp.path());
+        admitted = session.createProject("successor", "Successor project",
+                                         input.temp.filePath("successor"));
         settle(session);
     } else if (accident == "open") {
         const auto other = copy(input.input, input.temp.filePath("successor"));
@@ -291,12 +357,23 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
         settle(session);
     } else if (accident == "source") {
         const auto names = QDir(input.data).entryList({"*.dat"}, QDir::Files, QDir::Name);
+        // A folder of their own: linked files are refused beside others that are not chosen.
+        const QDir other(input.temp.filePath("successor-data"));
+        need(QDir().mkpath(other.path()), "The replacement data have a folder of their own");
         QList<QUrl> files;
-        for (int index = 0; index < 2; ++index)
-            files.append(QUrl::fromLocalFile(QDir(input.data).filePath(names[index])));
+        for (int index = 0; index < 2; ++index) {
+            const auto file = other.filePath(names[index]);
+            need(QFile::copy(QDir(input.data).filePath(names[index]), file),
+                 "The replacement data are measured files too");
+            files.append(QUrl::fromLocalFile(file));
+        }
         auto* project = session.project();
-        admitted = edi_app::wait_for_load_answered(
-            *project, project->loadDatasets(project->currentExperiment(), files, true, false));
+        QSignalSpy settled(project, &ProjectViewModel::dataLoadSettled);
+        const bool started = project->loadDatasets(project->currentExperiment(), files, true, false);
+        if (edi_app::wait_for_load_question(*project, started) == edi_app::LoadWait::asking)
+            project->applyDataLoadDefaults(false);
+        if (started && settled.isEmpty()) settled.wait(10000);
+        admitted = !settled.isEmpty() && settled.last().at(1).toBool();
         settle(session);
     } else
         need(false, "The save owner accident is explicitly enumerated");
@@ -309,7 +386,8 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
     const auto destinationBytes = image(destination);
     questions.answer(oldRequest, "copy");
     turn();
-    const bool preserved = state(session) == successor && image(destination) == destinationBytes;
+    const bool nothingWritten = image(destination) == destinationBytes;
+    const bool preserved = state(session) == successor && nothingWritten;
     if (!session.project()) {
         need(session.openProject(QUrl::fromLocalFile(input.input)),
              "A new owner opens after the close reply was rejected");
@@ -319,6 +397,8 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
         session.project()->setIncludeDataOnSave("ask");
         session.saveProjectAs(QUrl::fromLocalFile(destination), false, false);
     }
-    return {{"preserved", preserved}, {"questions", questions.count()}};
+    return {{"preserved", preserved},
+            {"nothingWritten", nothingWritten},
+            {"questions", questions.count()}};
 }
 }  // namespace

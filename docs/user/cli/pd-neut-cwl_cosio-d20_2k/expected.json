@@ -25,6 +25,16 @@
       "kind": "fit-rerun",
       "engine": "edi (regression pins)",
       "reason": "Refresh the pins from CI run 49634110328. Since crysta 06234b618 the FCJ aperture is held at or above zero, and the default chi-square-change rule stops this fit earlier. With strict stopping, the old and new engines reach the same solution."
+    },
+    "lorentzian_width": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "Refresh the pins from CI run 51499520254. The fit now rejects a trial with a negative Lorentzian peak width. Reduced chi-square was 6.689428673, the iterations 8 and the Co j2 coefficient 0.6982909008."
+    },
+    "model_limits": {
+      "kind": "fit-rerun",
+      "engine": "edi (regression pins)",
+      "reason": "A fit now goes on to a limit of the model instead of stopping short of it. This one ends after 7 instead of 12 iterations, within the stop rule's tolerance. Reduced chi-square was 6.685732224 and the Co j2 coefficient 0.6941002942."
     }
   },
   "quantities": {
@@ -35,19 +45,19 @@
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 6.689428673,
+      "value": 6.686314492,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "iterations": {
-      "value": 8.0,
+      "value": 7.0,
       "kind": "regression-pin",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "param.Co.j2_coefficient.value": {
-      "value": 0.6982909008,
+      "value": 0.6969534443,
       "kind": "regression-pin",
       "tol_abs": 0.0001,
       "tol_rel": null

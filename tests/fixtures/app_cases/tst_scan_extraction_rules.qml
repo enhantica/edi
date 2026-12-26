@@ -162,10 +162,13 @@ Item {
             open(root.cosio);
             edits(0, "pattern", "^TEMP\\s+([0-9]+)");
             tryVerify(() => rules.setRequired(0, false), 10000);
-            const row = "temperature diffrn.ambient_temperature ^TEMP\\s+([0-9]+) false";
+            // A word with a bracket stands in quotes: CIF 2.0 keeps the brackets for lists.
+            const row = "temperature diffrn.ambient_temperature \"^TEMP\\s+([0-9]+)\" false";
             verify(Session.project.analysis.text.text.indexOf(row) > 0, Session.project.analysis.text.text);
             const folder = StandardPaths.writableLocation(StandardPaths.TempLocation) + `/edi-extraction-rules-${Date.now()}`;
-            tryVerify(() => Session.saveAs(folder), 20000, Session.lastError);
+            // The save waits while the shown dataset is read again after the edit.
+            Session.saveAs(folder);
+            tryVerify(() => !Session.project.modified && folder.endsWith(Session.project.path), 20000);
             Session.closeProject();
             open(folder);
             compare(rules.count, 1);
@@ -191,6 +194,7 @@ Item {
         function test_h_switching_to_sequential_after_a_single_fit() {
             open(root.cosio);
             const project = Session.project;
+            compare(project.templateIndex, 0);
             project.currentExperimentIndex = 1;
             tryVerify(() => project.readyForEdit(), 10000);
             project.analysis.fittingMode = "single";
@@ -199,7 +203,8 @@ Item {
             tryCompare(project.fit, "running", true);
             tryCompare(project.fit, "running", false, 30000);
             tryVerify(() => project.readyForEdit(), 10000);
-            compare(project.templateIndex, 1);
+            compare(project.currentExperimentIndex, 1);
+            compare(project.templateIndex, 0, "fitting another dataset leaves the start in place");
 
             projectRefusals.clear();
             project.analysis.fittingMode = "sequential";

@@ -15,19 +15,42 @@ import warnings
 from pathlib import Path
 
 from tests.fixtures import experiment_blocks
-from tests.fixtures.metadata_transition import latp_scan, schema_six_inputs
+from tests.fixtures.fittability.position_spelling import shortest_positions
+from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_membership
+from tests.fixtures.metadata_transition import (
+    descent_sources,
+    example_comments,
+    latp_scan,
+    scan_links,
+    schema_six_inputs,
+    yap_padding,
+)
 from tests.fixtures.metadata_transition.retired_source_fields import saved_absorption
 from tests.fixtures.metadata_transition.source_bytes import previous_example_description
 from tests.fixtures.metadata_transition.task_inputs import saved_analysis, saved_experiment
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes, prior_digest
 from tests.fixtures.project_categories.profile_spelling import historical_fit_profile
+from tests.fixtures.project_save import fit_scope
+from tests.fixtures.project_save.reference import expected_pair
+from tests.fixtures.saved_spelling.reference import decode
 from tests.fixtures.stop_defaults import example_inputs
 from tests.fixtures.table_display.metadata_bytes import record_spans, records
 
 ROOT = Path(__file__).resolve().parents[3]
+# The archived single-crystal input frees the linked scale and the domain radius.
+FITTED_NAMES = frozenset({
+    'experiment.linked_structure.structure.scale',
+    'experiment.extinction.domain_radius',
+})
+
+FRACTIONS = json.loads(Path(__file__).with_name('weight-fraction-tokens.json').read_text())[
+    'files'
+]
+# The beer project's neutron bank: its two scales are fixed in the file and freed by their group.
+FREED_BY_SHARING = 'd5efbc12f8dd6625c975f6d11361ff4d4dc1eafca415007f3361e0acf86d492b'
 
 
-def staged(source, target, rule, *, link_data=False):
+def staged(source, target, rule, *, link_data=False, hold_scan=True):
     target.mkdir(parents=True)
     for child in source.iterdir():
         if child.name == '__pycache__':
@@ -41,6 +64,8 @@ def staged(source, target, rule, *, link_data=False):
                 symlinks=True,
                 ignore=shutil.ignore_patterns('__pycache__'),
             ) if child.is_dir() else shutil.copy2(child, target / child.name)
+    if hold_scan:
+        scan_links.held_project(source, target)
     analysis = target / 'analysis/analysis.edi'
     if analysis.is_file() and source.is_relative_to(ROOT):
         name = (source / 'analysis/analysis.edi').relative_to(ROOT).as_posix()
@@ -95,11 +120,28 @@ def description_record(tag, value):
     return tag + b'\n;\n' + folded + b'\n;\n'
 
 
+def folded_by_bytes(data):
+    """Fold a description as before 2026-12-24, when the 80 columns counted bytes (ADR-0102)."""
+    field = '_metadata.description'
+    spans = tuple(record_spans(data, {field}))
+    if len(spans) != 1:
+        return data
+    _, value, start, end = spans[0]
+    tag = field.encode()
+    lines = data.splitlines(keepends=True)
+    by_characters = tag + b'\n;\n' + textwrap.fill(value, width=80).encode() + b'\n;\n'
+    if b''.join(lines[start:end]) != by_characters:
+        return data
+    return b''.join([*lines[:start], description_record(tag, value), *lines[end:]])
+
+
 def historical_saved_description(data, source):
+    data = folded_by_bytes(data)
     path = Path(source) / 'project.edi'
     if not path.is_file():
         return data
-    current = path.read_bytes()
+    current = example_comments.previous_content(path.read_bytes())
+    data = example_comments.saved_content(data, path.read_bytes())
     previous = previous_example_description(current)
     if current == previous:
         return data
@@ -147,7 +189,51 @@ def saved_files(root, source, order_reference):
             yield path.relative_to(root).as_posix(), path.read_bytes()
 
 
-def fingerprints(root, *, order_reference=None, source=None):
+def exact_weight_fractions(content, digest):
+    """Put back the exact fractions a pinned file holds in place of their rounded form."""
+    record = FRACTIONS.get(digest)
+    if record is None:
+        return content
+    rows = re.search(rb'(?m)^_linked_structure\.weight_fraction\n((?:\S+ \S+ \S+\n)+)', content)
+    saved = [row.split() for row in rows[1].splitlines()]
+    assert len(saved) == len(record['exact']), 'Each linked phase has its pinned fraction'
+    for row, token in zip(saved, record['exact'], strict=True):
+        exact = [float(part) for part in token.removesuffix(')').split('(')]
+        assert decode(row[2].decode()) == expected_pair(*exact, record['rule']), (
+            'ADR-0092 point 9: a saved weight fraction is the pinned one rounded to its s.u.'
+        )
+        row[2] = token.encode()
+    lines = b''.join(b' '.join(row) + b'\n' for row in saved)
+    return content[: rows.start(1)] + lines + content[rows.end(1) :]
+
+
+def zero_of_fixed_scales(content):
+    """Put back the zero s.u. a fixed scale got when sharing freed it (ADR-0152 gives it none)."""
+    return re.sub(rb'(?m)^(ferrite 400|austenite 100)\(\) ', rb'\1(0) ', content)
+
+
+def earlier_spellings(content, relative, pinned):
+    yield content
+    if not (relative.startswith('experiments/') and relative.endswith('.edi')):
+        return
+    # The pins hold each measured position with its shortest digits.
+    content = exact_weight_fractions(shortest_positions(content), pinned)
+    yield content
+    if pinned == FREED_BY_SHARING:
+        yield zero_of_fixed_scales(content)
+
+
+def pinned_digest(content, relative, pinned):
+    if pinned is None:
+        return hashlib.sha256(content).hexdigest()
+    for view in earlier_spellings(content, relative, pinned):
+        digest = prior_digest(view, pinned, name=relative, historical_profile=True)
+        if digest == pinned:
+            break
+    return digest
+
+
+def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozenset()):
     result = {}
     for relative, raw in saved_files(root, source, order_reference):
         content = raw
@@ -165,8 +251,15 @@ def fingerprints(root, *, order_reference=None, source=None):
         if relative == 'analysis/analysis.edi':
             if order_reference is not None:
                 assert source is not None, 'Saved-byte stop-rule checks require the original input'
-                content = saved_analysis(content, source)
+                # The archived bytes are older than the item. A fit made here is a single fit.
+                scope = 'single' if fitted_ids else fit_scope.recorded(source)
+                content = fit_scope.without_scope(content, scope)
+                content = saved_analysis(
+                    historical_fit_membership(content, fitted_ids=fitted_ids), source
+                )
                 content = historical_fit_profile(content)
+                if Path(source).parent.name in descent_sources.CASES:
+                    content = descent_sources.before_rename(content)
             content = re.sub(
                 rb'(?m)^(_fit_result.fitting_time[ \t]+)[^\r\n]+', rb'\1<CLOCK>', content
             )
@@ -178,18 +271,15 @@ def fingerprints(root, *, order_reference=None, source=None):
             and source is not None
             and relative.startswith('experiments/')
         ):
-            experiment_source = Path(source) / relative
-            if experiment_source == ROOT / latp_scan.EXPERIMENT:
+            origin = scan_links.source_file(Path(source) / relative)
+            if origin == ROOT / latp_scan.EXPERIMENT:
                 content = latp_scan.saved_experiment(content)
-            content = saved_experiment(content, experiment_source)
-            content = saved_absorption(content, Path(source) / relative)
-        result[relative] = (
-            prior_digest(
-                content, order_reference[relative], name=relative, historical_profile=True
-            )
-            if order_reference is not None and relative in order_reference
-            else hashlib.sha256(content).hexdigest()
-        )
+            if origin == ROOT / yap_padding.EXPERIMENT:
+                content = yap_padding.restore_saved(content)
+            content = saved_experiment(content, origin)
+            content = saved_absorption(content, origin)
+        pinned = (order_reference or {}).get(relative)
+        result[relative] = pinned_digest(content, relative, pinned)
     return result
 
 
@@ -210,9 +300,13 @@ def sources(root):
 
 
 def snapshot(api, source, scratch, rule, *, order_reference=None):
+    # The archived save comparison checks that LATP keeps its collection link.
+    linked_scan = source == ROOT / latp_scan.CASE / 'project' and order_reference is not None
     with warnings.catch_warnings(record=True) as notes:
         warnings.simplefilter('always')
-        project = api.Project.load(staged(source, scratch / 'input', rule))
+        project = api.Project.load(
+            staged(source, scratch / 'input', rule, hold_scan=not linked_scan)
+        )
     if any('dependent_free_ignored' in str(note.message) for note in notes):
         message = 'The input marks a dependent free'
         raise ValueError(message)
@@ -227,7 +321,7 @@ def snapshot(api, source, scratch, rule, *, order_reference=None):
     project.save_as(scratch / 'saved')
     saved = scratch / 'saved'
     result = fingerprints(saved, order_reference=order_reference, source=source)
-    if source == ROOT / latp_scan.CASE / 'project' and order_reference is not None:
+    if linked_scan:
         assert not (saved / latp_scan.SCAN_DIR).exists(), (
             'Saving the linked LATP scan must keep its members out of the project'
         )
@@ -257,7 +351,12 @@ def fit_snapshot(api, source, scratch, rule, *, order_reference=None, observed=N
         message = 'The fitted dependent crystal radius must carry a propagated uncertainty'
         raise ValueError(message)
     project.save_as(scratch / 'saved')
-    return fingerprints(scratch / 'saved', order_reference=order_reference, source=source)
+    return fingerprints(
+        scratch / 'saved',
+        order_reference=order_reference,
+        source=source,
+        fitted_ids=FITTED_NAMES,
+    )
 
 
 def historical_solver_record(data, observed):

@@ -20,21 +20,38 @@ Open the Structure or Experiment page's load menu, or the **Datasets** cell's me
 - any other folder whose address returns a plain file listing, such as a web server's directory page: the files of
   that folder.
 
+Files of a folder load when their names hold only letters without accents, digits, `.`, `_` and `-`. The others, such
+as `scan 030K.xye`, are left out and named in **Messages**; rename them on the server to load them.
+**Load N datasets as** also says how many files of the folder were left out.
+
 Press **OK**. If nothing is found, the reason stands under the address, which you can correct. A folder of measured data
 asks how to load its files in **Load N datasets as**, and a file of many patterns asks in **Load N patterns as**. A
 folder that serves an edi `index.json` is a collection: add it to the online sources in **Preferences** and search it
-with **From online database…**. Structures, experiments and projects loaded from a web address are always copied; only
+with **From EasyDiffraction database…** (for structures and experiments, **From online database…**). Structures, experiments and projects loaded from a web address are always copied; only
 measured data can be linked.
 
 ## Copy data into the project
 
-**From web address…** has **Copy data into the project** under the address, ticked at first. A file
-of several detector banks or datasets cannot be linked: the window comes back with the address and says so. For data from the
-collection, the popup that opens for one measured-data file ends with it. There it is ticked for data up
-to 50 MiB and not ticked above. It does not appear when the load gives several experiments, as a NeXus file of
-several banks does, or for a NeXus series loaded into a scan, which is always copied; a load of several files offers
-it in **Load N datasets as**. Untick it to link the data: the experiment shows it as usual in this session, and the
-saved project keeps only the link, written in the experiment's `_data_source` category:
+The choice is the box **Copy data into the project**. It is asked once, and where depends on how the data is loaded:
+
+| Data loaded | Where the box is | Ticked at first |
+|---|---|---|
+| **From web address…**, whatever it is: a file, a folder or a NeXus series | Under the address; the windows after it do not ask again | Always: the number of files and their size are not known yet |
+| One file from your computer or the collection | The last row of **Load measured data** | Up to 50 MiB |
+| Several files from your computer, a collection entry of several files, or several chosen rows | **Load N datasets as** | Up to 20 files and 50 MiB |
+| A NeXus file of many patterns (a series) from your computer or the collection | **Load N patterns as** | Up to 50 MiB |
+| **From a folder on this computer…** | The last row of **Load measured data** | Up to 20 files and 50 MiB |
+
+One GSAS file, a GSAS folder and a file that gives several datasets (several detector banks, for example) are always
+copied, and the box is not shown for them; for several GSAS files, **Load N datasets as** shows it ticked and disabled,
+with the reason.
+
+A linked NeXus series stays one file, and the project reads its patterns from there. If a file from
+a web address turns out to give several datasets, the window comes back with the address and says so. Where the files in
+**Load N datasets as** cannot be linked, the box stays ticked and the line under it says why.
+
+Untick the box to link the data: the experiment shows it as usual in this session, and the saved project keeps only the
+link, written in the experiment's `_data_source` category:
 
 ```text
 _data_source.file_name pattern.xye
@@ -52,9 +69,8 @@ experiment reads the file where it is: the saved project keeps the file's locati
 its data, with no checksum and no download. Opening the project reads the file from that location, with no data
 cache and no network; if the file is not there, the project still opens, without that experiment's data.
 
-In the web app a file chosen from your computer is kept only in the page while it is open, so keep **Copy data into
-the project** ticked for it: a link to it would not be found when the project is opened again. Link only data from
-the collection or a web address there. Choosing to link also keeps linked data linked when
+In the web app a file chosen from your computer is kept only in the page while it is open, so it is always
+copied into the project and the box is not shown. Link only data from the collection or a web address there. Choosing to link also keeps linked data linked when
 this project is saved in the current session, unless **Data on save** on the Project page already
 says otherwise.
 
@@ -93,11 +109,17 @@ into the cache, checks each one and the list, and fits from there. The example
 [LATP on BM01](../cli/pd-xray-cwl_latp-bm01_scan/index.md) links its 73 patterns that way.
 
 The app links such an entry when it loads it. Search the collection, load the entry's row, and in **Load N datasets
-as** choose **Sequential fit: one experiment for all datasets** and clear **Copy data into the project**. The files go
+as** choose **One experiment, the files as a scan** and clear **Copy data into the project**. The files go
 into the data cache, and the template experiment saves the link. A folder's row from a web address links the same
 way, by the folder's address (`_data_source.url`): edi lists the folder again when it needs the files, and checks them
-against the saved file list. A single file of such an entry cannot be linked on its own, and files chosen one by one
-from several entries or web addresses are always copied for a scan.
+against the saved file list. Files from several entries or web addresses are always copied for a scan.
+
+Loaded as one experiment per file, the files of an entry can be linked too. Each experiment then saves the
+entry's id, its file's name and that file's checksum, and edi downloads that file again when it needs it.
+
+Select the row of such an entry on its own. Several selected rows load every file of each, so two entries of several
+files can make one series of joint fits; an entry of several files selected together with single files is refused
+before anything is downloaded.
 
 ## The data cache
 

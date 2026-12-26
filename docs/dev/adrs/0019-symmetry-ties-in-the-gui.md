@@ -69,8 +69,8 @@ follow the fitting mode.
   free flag the GUI offered.
 - A project whose file carries a tied value that differs from the implied one (a coordinate written `0.3333`) shows
   the implied value once opened, and a save writes it.
-- A free flag a file sets on a tied parameter stays in the model; the field shows the parameter disabled and not
-  varied. Warning about that flag and ignoring it in a fit is work.
+- A free flag a file sets on a tied parameter is cleared at load with a warning (ADR-0024); the field shows the
+  parameter disabled and not varied.
 - In a sequential or independent project the status bar's parameter count changes with the selected experiment.
 - User constraints and ADP or occupancy ties reuse the mark.
 

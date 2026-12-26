@@ -32,7 +32,10 @@ Options parse(std::string_view command, int argc, char** argv) {
     for (int i = 2; i < argc; ++i) {
         const std::string_view argument = argv[i];
         const auto value = [&]() -> std::string {
-            if (++i == argc) throw std::invalid_argument("missing value for " + std::string(argument));
+            // An empty value, such as an unset shell variable, is a missing one.
+            ++i;
+            if (i == argc || std::string_view(argv[i]).empty())
+                throw std::invalid_argument("missing value for " + std::string(argument));
             return argv[i];
         };
         if ((argument == "-d" || argument == "--destination") && command != "list-data" && command != "list-tutorials") {
@@ -93,10 +96,13 @@ int run(std::string_view command, const Options& options) {
         std::vector<std::vector<std::string>> rows{data ? std::vector<std::string>{"#", "id", "kind", "format", "name"}
                                                         : std::vector<std::string>{"#", "id", "title"}};
         std::size_t number = 0;
-        for (const edi::online::Entry* entry : edi::online::listing(index, kind)) {
+        // The entries of one kind keep the numbers of the whole listing, where a download counts.
+        for (const edi::online::Entry* entry : edi::online::listing(index)) {
+            ++number;
+            if (!kind.empty() && entry->kind != kind) continue;
             const std::string name = entry->name.empty() ? entry->description : entry->name;
-            if (data) rows.push_back({std::to_string(++number), entry->id, entry->kind, entry->files.front().format, name});
-            else rows.push_back({std::to_string(++number), entry->id, entry->name});
+            if (data) rows.push_back({std::to_string(number), entry->id, entry->kind, entry->files.front().format, name});
+            else rows.push_back({std::to_string(number), entry->id, entry->name});
         }
         table(rows);
         return 0;

@@ -245,6 +245,12 @@ qualified. Both computer-browser and scientific import/skills scope remain owed;
 alone do not prove a genuine OS chooser gesture, Windows/Mac or a live subscription tool turn.
 
 
+**A file by its name, and a failure shown as one (the owner, 2026-12-20).** A tool's `file_id` is the attached file's
+id or its name: a model that dropped characters of an id gave the file up three times. A `file_id` that matches
+neither is refused naming the attached files, by name and id, to choose from. Attaching a file already attached says
+so in plain words, "<name> is already attached.", in the panel and to a tool. A folded run of steps shows the
+failure's icon alone when a step's tool answered with a failure (`success` false), never a tick. The project skill (1.10.16) reads a data file's header and title lines before asking what they state, and does every part of a request it can, saying which part it could not.
+
 ## Explicit effort, remembered choices and sidebar scroll indicators
 
 Owner94ffecaa5 makes the compact effort selector explicit and reuses the FIRST manual-sidebar indicator: pinned EasyApplication SideBarColumn attaches EaElements.ScrollBar with AsNeeded and interactive false. Chat, draft/file overflow, plan and disclosure retain their existing complete contents, reading/tail logic and selection; only the actual shared indicator/settings replace the bare defaults.
@@ -318,7 +324,7 @@ Owner8746ea392 keeps the current compact composer and equal circular actions whi
 
 ### Generic official-runtime native prototype
 
-The default native AssistantViewModel now uses the app-internal CodexAgent QProcess/JSONL transport. The existing injected NativeDependencies constructor remains a diagnostic compatibility door for the restricted adapter, with no automatic production fallback. WASM remains explicitly unavailable. The runtime owns its normal managed account/profile; Edi never reads/copies auth/config or assigns HOME/CODEX_HOME. Actual initialization/account/model/skill/thread readbacks precede input. Effective cwd, workspace-write sandbox, no network, excluded temporary roots, approval policy/reviewer and OpenAI provider must match admission; broader command/file approvals are declined visibly. Inherited runtime extensions are not claimed confined by the shell boundary.
+The default native AssistantViewModel now uses the app-internal CodexAgent QProcess/JSONL transport. The existing injected NativeDependencies constructor remains a diagnostic compatibility door for the restricted adapter, with no automatic production fallback. WASM remains explicitly unavailable. The runtime owns its normal managed account/profile; Edi never reads/copies auth/config or assigns HOME; `CODEX_HOME` is set only for an added account (ADR-0108 section 8). Actual initialization/account/model/skill/thread readbacks precede input. Effective cwd, workspace-write sandbox, no network, excluded temporary roots, approval policy/reviewer and OpenAI provider must match admission; broader command/file approvals are declined visibly. Inherited runtime extensions are not claimed confined by the shell boundary.
 
 Selected inputs are retained as immutable app-owned snapshots, then copied beside an optional saved project into a unique workspace. Clear/replacement/manual edits revoke process and pending scope before cleanup. Owned working copies remain recoverable but no scientific result is adopted into the open project. All bundled skills and companion references are resources materialized in `.agents/skills`; actual enabled discovery is verified. The optional catalogue inspects complete content, not exclusive workflow routing. New valid packaged skill files need no per-skill C++ or QML registration.
 
@@ -340,7 +346,7 @@ The existing local-prefix core producer honors positive CMAKE_BUILD_PARALLEL_LEV
 
 Developer acquisition is owned by the Pixi assistant-runtime task (see the later canonical provisioning decision); native CMake consumes its already provisioned complete official app-server package for the declared Linux x86_64/macOS arm64 targets. Public release SHA256, exact layout/version/target/variant, required regular executable members and preserved modes are checked before staging. The source and installed app retain the complete resource layout and matching licence/notice material. Normal build and install verify every staged member hash before exposing it. Missing/corrupt packages fail acquisition/build/install, without silently falling back to PATH or global installers. Other platform packages require their own pinned/qualified target entry before a native build can succeed.
 
-The dedicated entrypoint receives --listen directly, not the full CLI's app-server subcommand. Build-tree and relocated-install resolution are explicit and deterministic. EDI_CODEX_DEVELOPMENT_EXECUTABLE is an explicit offline/developer composition: an absolute existing executable implementing that same dedicated protocol entrypoint, with invalid overrides refused and no fallback. Ordinary users set nothing. The optional bundled zsh-fork feature is disabled with the supported per-launch feature override so inherited opt-in cannot select its higher-minimum helper on older supported macOS. Upstream executables/signatures/entitlements remain intact; no profile, HOME/CODEX_HOME or credential-store redirection occurs. Actual Mac outer-distribution signing and user-managed login remain separate witnesses.
+The dedicated entrypoint receives --listen directly, not the full CLI's app-server subcommand. Build-tree and relocated-install resolution are explicit and deterministic. EDI_CODEX_DEVELOPMENT_EXECUTABLE is an explicit offline/developer composition: an absolute existing executable implementing that same dedicated protocol entrypoint, with invalid overrides refused and no fallback. Ordinary users set nothing. The optional bundled zsh-fork feature is disabled with the supported per-launch feature override so inherited opt-in cannot select its higher-minimum helper on older supported macOS. Upstream executables/signatures/entitlements remain intact; no profile, HOME or credential-store redirection occurs; `CODEX_HOME` is set only for an added account (ADR-0108 section 8). Actual Mac outer-distribution signing and user-managed login remain separate witnesses.
 
 
 ### Generic final-item and progress siblings
@@ -444,7 +450,7 @@ Adopted results require fresh Save As. The existing native parent picker is foll
 
 First export copies the exact already bounded, hash-sealed native artifact; it does not invoke `project_edi_files` or an unbounded ScratchSave and call it pre-growth validation. The real loader must leave scientific inputs unchanged during host cache construction. Save As refuses any intervening model edit/WorkStamps change: export this first created result before editing it. Edited-result export needs an actual bounded writer seam and remains deferred. After a successful fresh export, ordinary manual project Save retains its established behavior.
 
-The host copies those exact bytes descriptor-relatively into a staging folder inside the pinned chosen parent, verifies/reopens the independent local copy through its retained descriptor, then rechecks current owner and destination identities. Linux uses `renameat2(RENAME_NOREPLACE)`; macOS uses `renameatx_np(RENAME_EXCL)`, with no overwrite/copy/delete fallback. Case aliases, existing destinations and unsupported publication refuse. The disk-commit latch and preallocated exported receipt are retained before fallible model loading/rebind. A late failure reports the actual exported-but-not-opened path and never deletes the committed result. Failed staging and host snapshots may remain as bounded recovery cache: cleanup never recursively deletes a mutable pathname that could have been substituted. Existing-target rollback, edited-result export, crash durability and actual macOS runtime/export qualification are not claimed.
+The host copies those exact bytes descriptor-relatively into a staging folder inside the pinned chosen parent, verifies/reopens the independent local copy through its retained descriptor, then rechecks current owner and destination identities. Linux uses `renameat2(RENAME_NOREPLACE)`; macOS uses `renameatx_np(RENAME_EXCL)`; a file system without that rename gets the claim of ADR-0052, which replaces nothing either. There is no overwrite/copy/delete fallback. Case aliases, existing destinations and unsupported publication refuse. The disk-commit latch and preallocated exported receipt are retained before fallible model loading/rebind. A late failure reports the actual exported-but-not-opened path and never deletes the committed result. Failed staging and host snapshots may remain as bounded recovery cache: cleanup never recursively deletes a mutable pathname that could have been substituted. Existing-target rollback, edited-result export, crash durability and actual macOS runtime/export qualification are not claimed.
 
 The core-private `load_assistant_project` shares the actual loader/parser, requires embedded observations before `_data_range` axis generation, and refuses external scan/report declarations before outside materialization. The public `load_project` behavior is unchanged. Receipt admission reuses the existing assistant bounded UTF-8/depth/unique JSON wrapper; it does not assume the report JSON reader imposes assistant bounds.
 
@@ -746,6 +752,23 @@ It marks the existing manual-takeover presentation policy before settling the
 original operation, then preserves the genuine event/target. The marker prevents
 reopening over that event. Window/toggle changes can retire an unavailable
 original tool without requesting whole-turn interruption.
+A fit shown step by step is not settled by a press or by typing: only an edit the
+project takes, or its Undo and Redo keys, end it (ADR-0149, point 9).
+While any dialog of the window, modal or not, or a file chooser is open, whoever
+opened it, such a fit waits: no step starts, nothing is adopted and no time limit counts. A
+press beside most dialogs would close them unanswered. The chat says once for each
+dialog that the fit goes on when it is closed.
+One gate (`shown_fit_gate`) is asked directly before each act that changes something or ends a
+step by time: a press and its release, a chosen row, a stage's result, the final result, an
+ordinary fallback, a refusal by time. It looks first whether the fit was stopped or its
+project closed, then whether a dialog is open, then whether the project is in the middle of a
+change. A result that is ready while a dialog is open is kept and taken once after it closed,
+never after Stop or with the project closed. A press that meets a dialog before its release is
+taken back without its action and made again after the dialog closed.
+Stop, closing the project and closing the window work as before.
+The pointer shows a click only for a press its target received. A folded group is
+opened by a real click on its title; an action done without a press shows the
+movement alone.
 Old cleanup checks the captured receipt and replacement widget before changing
 presentation. This does not implement missing widget navigation or background
 insertion, and does not treat animated pointer movement as user input.
@@ -1070,7 +1093,8 @@ color below 25 percent remaining and error color below 5; bar fill still shows
 the actual used fraction. Stale observations are explicitly labeled. Opening
 Usage invokes the existing read-only refresh; opening Account grants no project
 or context authority. The eye control in the original composer toolbar toggles
-the existing Show actions setting, with a checked accent and accessible state.
+the existing Show actions setting, with an accessible state. While it is on, it is filled with the accent colour,
+as the listening microphone is, here and in the status bar.
 
 Until actual sign-in readiness, the original chat/composer and ordinary
 sidebar controls are hidden, while their draft/history models remain intact.
@@ -1224,7 +1248,7 @@ The avatar circle is smaller than its unchanged native button target, with a con
 
 The chooser accounts for the original table border using actual native top/bottom margins and positions the original attached scrollbars using the standard native ScrollView geometry and reserves their measured implicit width/height only when the application viewport requires them. Its natural dialog extent includes those real dimensions, bounded only by the application viewport; scrollbars do not overlay the last row or the right edge. Column widths, row heights and fonts remain the original native values.
 
-Composer actions and the model pill have no border in any state; keyboard focus uses the existing neutral hover fill, and Show actions keeps its active glyph accent. The avatar and allowance track retain their separately requested faint outlines.
+Composer actions and the model pill have no border in any state; keyboard focus uses the existing neutral hover fill, and Show actions, while on, is filled with the accent. The avatar and allowance track retain their separately requested faint outlines.
 
 ### Native border and chooser margin balance
 
@@ -1878,8 +1902,9 @@ IME, Send, Stop, button sizing or keyboard behavior changes.
 
 The existing agent_active state owns the working cue for the whole official turn,
 including pending question/plan presentation. Presentation visibility no longer
-chooses a new variant or resets the cue between tools. The circle keeps its
-1600ms linear full rotation. The robot, EDI logo and app-bar robot reuse the original
+chooses a new variant or resets the cue between tools. The circle, the robot and the EDI logo turn alike, by one
+definition, AssistantSpin (2026-12-20), which the voice button's spinner uses too; the robot is the app bar's own icon, scaled
+to its larger side and never clipped. They and the app-bar robot reuse the original
 EA SplashScreen/Edi branded motion:2160 degrees in2000ms, OutInElastic amplitude1
 and period0.3. These curves run through the existing native scene-graph
 RotationAnimator, whose easing property accepts the original curve. The inline robot keeps its accepted upright ink size and optical
@@ -1905,7 +1930,7 @@ two icons on a component-lifetime cadence independent of requests or presentatio
 Each change schedules the next deadline randomly between 30 and 58 seconds. Linear,
 idle and reduced-motion cues change at that deadline. An active elastic cue waits
 at most its remaining 2000ms cycle, keeping the nominal change interval within the
-requested 30–60 seconds. The pinned Qt OutInElastic amplitude 1/period 0.3 curve has
+requested 30–60 seconds. (Since 2026-12-20 every cue is elastic.) The pinned Qt OutInElastic amplitude 1/period 0.3 curve has
 its fastest spin at the cycle boundary. A clock anchored at RotationAnimator start
 schedules that boundary without reading its unsynchronized QML rotation property.
 The infinite render-thread animator remains in place; only a change between linear
@@ -3039,8 +3064,9 @@ The stock supported shell_tool/view_image/stable_environment_tools/apps/plugins/
 multi_agent switches and empty runtime environments disable those routes; hosted public search
 remains enabled and exact configured skill bodies are supplied directly as instructions. These
 switches do not prove a universal exclusion of arbitrary externally configured MCP servers in the
-stock public JSONL API. No eager MCP discovery, global profile mutation, hidden CODEX_HOME,
+stock public JSONL API. No eager MCP discovery, global profile mutation,
 guessed allowlist flag or custom Rust runtime is used to claim that unresolved boundary closed.
+`CODEX_HOME` is set only for an added account (ADR-0108 section 8).
 Actual advertisement/dispatch, same-thread resume, OFF/ON native behavior and model/scientific
 regressions require independent execution; this source decision alone certifies none of them.
 
@@ -3587,7 +3613,7 @@ Review59 extends the original owners across the complete class: current canonica
 
 The FIRST report worker freezes one document and encodes it once. Automatic capture no longer serializes the same full history on the GUI thread first. Its authoritative artifact lives under the existing app-local assistant/work-reports instance directory, outside native Save's replaceable project tree; the worker's exact bytes/hash are then mirrored to the original project's reports/work-report.json. Primary publication is latched before optional mirror work and mirror failure cannot change primary success or scientific authority. Mirror admission freezes the original directory identity with an open descriptor and a revocable storage binding; the same publisher keeps serialization ownership under app-local work-reports, keyed by the actual destination's physical identity, while its exclusively created candidate remains destination-local for atomic cross-filesystem publication. A copied project .writer is never borrowed or deleted. Changed/retired mirror destinations remain explicitly unconfirmed and preserve recovery evidence. Completed original bytes remain a current/last diagnostic view across storage changes, with their captured scope/revision; no extra report logger or native-file exclusion is introduced. The mirror and a Save take turns: the mirror waits while a Save holds the project, and a Save waits for a mirror already being written, at most one second in all, its retry included (ADR-0069).
 
-Native desktop equations extend the FIRST AssistantMarkdown/PassiveDocument owner with original JKQTMathText/Common at immutable upstream9e9f0af8 (5.0.0). The verified source closure, the two libraries, the upstream macros and the XITS fonts with their notices, is vendored under `third_party/jkqtmathtext` (README names the commit; the owner, 2026-11-04, replacing the earlier Pixi package); CMake builds it through a narrow adapter, not the root plotter/examples/tools or its unrelated Qt module discovery/development-SDK installs, and only in a build that carries the assistant (ADR-0023 §6). Qt Widgets and Xml are real linked dependencies; no browser, TeX, Python or Node runtime ships. The original LGPL2.1+ and XITS OFL texts accompany the app. Native rendering is a supported upstream subset, not a full-TeX claim; the existing Web surface remains literal and does not acquire Widgets.
+Native desktop equations extend the FIRST AssistantMarkdown/PassiveDocument owner with original JKQTMathText/Common at immutable upstream9e9f0af8 (5.0.0). The verified source closure, the two libraries and the XITS fonts with their notices, is vendored under `third_party/jkqtmathtext` (README names the commit; the owner, 2026-11-04, replacing the earlier Pixi package); CMake builds only the files the formulas need, listed in `cmake/EdiAssistantMath.cmake`, and only in a build that carries the assistant (ADR-0023 §6). The files need Qt Gui alone: upstream's label widget, icons and image tools are left out, and small stand-ins (`cmake/assistant_math_qt`) answer the Qt Widgets headers the renderer includes without using, so no installer carries Qt Widgets; no browser, TeX, Python or Node runtime ships. The original LGPL2.1+ and XITS OFL texts accompany the app. Native rendering is a supported upstream subset, not a full-TeX claim; the existing Web surface remains literal and does not acquire Widgets.
 
 The FIRST passive Markdown presenter captures math delimiters before Qt Markdown consumes escapes, while preserving fenced/indented/inline code. JKQTMathText handles actual TeX parsing (including its supported fractions, boxes, radicals, Greek/scripts and aligned environments); delimiter capture is not a replacement TeX parser. Unclosed, unsupported or physically unrenderable formulae remain complete literal source. Only after authored image objects are removed are locally generated transparent QImages registered and inserted; the resource loader still refuses every unknown file/network resource without any scheme-prefix exception. Images follow the current font/color/DPR and original document/revision owner; a delegate retains only its current math pictures and releases obsolete resources. Inline descent uses the native measurement and Qt baseline offset; display equations have their own centered block. Existing selected Copy expands formula objects to their exact retained TeX, and whole-selection Copy keeps the original message; accessibility retains the raw message. No expression is executed or sent to another service.
 
@@ -3633,7 +3659,7 @@ The same-call Estimate → original Id from position input now respects the FIRS
 
 Review68 settles Archive's SAME recovery owners as its rows. A matching empty Archive acknowledgment or actual thread/archived notification marks only that known app-created ID archived in the existing association record and removes it only when it is the durable automatic-last target. Saved association/history/report/project evidence stays retained; automatic startup cannot treat that archived record as a fresh reopen instruction. An explicit future user selection remains distinct. Matching live thread, policy, question and recovery checkpoint retire without signing out the managed account or replacing the project. Actual subtree-ID notifications are handled before turn binding; unrelated IDs neither retire another conversation nor acknowledge an outstanding Archive. If a current child retires before its parent's response, only that original Archive request's expected current-thread transition is carried forward. Existing old input/RPC owners can still settle literal late replies without reactivating the archived thread or consuming a newer draft. Preference-write failure remains explicit rather than claiming durable removal.
 
-Explicit NEW-project work extends the FIRST ordinary Create owner rather than introducing Close or another creation API. The typed create_project call captures the exact original ProjectVM-or-null, Session epoch, native call/receipt and immutable input collection. A modified original project is preserved through the existing delegated NativeSave/SaveAs owner and its actual completion before the original AppState.afterChanges guard. Cancel, failed/unconfirmed Save, copy-only Save and unrelated owner changes cannot create a replacement; an actual earlier Save remains a factual partial effect. No automatic Discard is introduced. ON then reaches the same normal form and genuine OK; OFF invokes the same Session Create API only after that guard settles. Deferred guard entry is not synchronous creation success.
+Explicit NEW-project work extends the FIRST ordinary Create owner rather than introducing Close or another creation API. The typed create_project call captures the exact original ProjectVM-or-null, Session epoch, native call/receipt and immutable input collection. A modified original project was preserved through the existing delegated NativeSave/SaveAs owner and its actual completion before the original AppState.afterChanges guard; since 2026-11-25 only the user answers the question about unsaved changes (Closing the open project). Cancel, failed/unconfirmed Save, copy-only Save and unrelated owner changes cannot create a replacement; an actual earlier Save remains a factual partial effect. No automatic Discard is introduced. ON then reaches the same normal form and genuine OK; OFF invokes the same Session Create API only after that guard settles. Deferred guard entry is not synchronous creation success.
 
 The existing prepared target/controller attachment is completed before the ONE ordinary Session replacement. This normal role checks the captured original owner and expected epoch transition, while the distinct compound/complete-setup empty-only predicates remain unchanged. Account, thread, objective, once/outcome evidence and original selected-file identities transfer through the same native attachment; the existing consumed-first partitioned restoration is shared so retained lifetime inputs are not resubmitted as a message or made pending again. Project-assistance 1.9.4 and the executable tool/runtime descriptions distinguish explicit NEW from filling/refining the current project. Metadata defaults, fresh destination no-clobber, initial save and honest adopted-but-unsaved outcomes stay with the original Session implementation. Actual ON/OFF replacement, SaveAs/cancellation and runtime input continuity remain qualification work, not source-level acceptance.
 
@@ -5089,7 +5115,7 @@ Consecutive successful reads with the same tool (`inspect_data`, `inspect_projec
 
 ## Finished steps fold into one line
 
-Two or more finished steps in a row show as one line with their icons in order and their number ("5 steps"); steps that fold
+Two or more finished steps in a row show as one line with one icon (a check, or the failure's when a step failed) and their number ("5 steps"); steps that fold
 reads count as one. A click on the line shows the steps under it as rows of their own, and a click on a step shows its
 details; another click on the line folds them again. A step that is pending, failed, refused, partial or unconfirmed, a
 question, a plan and an answered request are never folded: they stay in their place and end the line. The steps fold as
@@ -5152,11 +5178,19 @@ from 7.4 MB to 1.9 MB.
 ## Limits of a shown step
 
 With Show actions on, a step whose own control has not answered for 10 s (its page, group, popup, place and value stay as
-they are) is done without showing it, and the next step is shown again (the owner, 2026-11-24). A step is one item of a
+they are) is done without showing it, and the next step is shown again (the owner, 2026-11-24). A fit is the exception: it
+is always a click on Fit, so one whose button cannot be clicked is refused (2026-12-20). A step is one item of a
 call, such as a parameter, an alias, a create, Save or Report. It also has 45 s in all, as a
 backstop: an item of several clicks normally takes 20 to 25 s, so the backstop does not end a step that is moving. A
-calculation, a load or a fit does not count against either. One look adds at most 1 s to the 10 s, so a window that was at
+calculation, a load or a fit does not count against either. Nor does the time a fit shown step by step waits for the
+user to close a dialog, to finish typing or to come back from another application: the one clock behind these limits
+(`ShownClock`) stands still for as long as that lasts, told by its begin and its end. After such a break the step has its
+whole time and all its tries again, since nothing could be tried during it, and a press held when the break came is taken
+back and made anew, also when the dialog closed before its release. Only a close of the window that happens ends the fit;
+one the user answers with Cancel does not touch it. One look adds at most 1 s to the 10 s, so a window that was at
 work does not count as a control that did not answer.
+
+While files of a linked scan are still to be downloaded, its fit starts directly, without shown clicks.
 
 A shown step that fails by an error in its own code says that error's reason in the result's `message`; only a failure with
 no reason of its own says that the outcome could not be confirmed.

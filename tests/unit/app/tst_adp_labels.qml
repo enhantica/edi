@@ -4,7 +4,9 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import PatternPolishAcceptance 1.0
+import ReportAcceptance 1.0
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 
 Item {
     id: surface
@@ -29,6 +31,14 @@ Item {
         property var field: null
         property var analysis: null
         when: windowShown
+        Component {
+            id: widthOverride
+            Binding {}
+        }
+        Component {
+            id: calculationPublication
+            SignalSpy { signalName: "recalculated" }
+        }
         function init() {
             failOnWarning(/.*/);
             verify(Session.openProject(Qt.resolvedUrl("../../fixtures/e04_t1/editable-project")), "The independent ADP fixture opens");
@@ -68,13 +78,37 @@ Item {
             table.sourceModel.setShownGroup(2, false); // By symmetry
             const model = Session.project.currentStructure.atomSiteAdps;
             for (const expected of [data]) {
-                const count = Probe.rows(model).length;
+                const sites = Probe.rows(model);
+                const count = sites.length;
+                const publication = expected.equivalent ? createTemporaryObject(calculationPublication, test,
+                    {target: Session.project}) : null;
+                if (expected.equivalent) {
+                    verify(publication && publication.valid, "Observe the published ADP calculation before changing type");
+                    tryCompare(Session.project, "calculating", false, 10000, "The fixture finishes its initial calculation");
+                    publication.clear();
+                }
+                const changesPreviousType = sites.some(site => site.adpType !== expected.previous);
                 for (let index = 0; index < count; ++index)
                     model.setType(index, expected.previous);
                 wait(0);
+                if (publication) {
+                    if (changesPreviousType)
+                        tryVerify(() => publication.count > 0 && !Session.project.calculating, 10000,
+                                  "The preceding ADP type is published before applying its replacement");
+                    publication.clear();
+                }
                 for (let index = 0; index < count; ++index)
                     model.setType(index, expected.type);
                 tryVerify(() => Probe.rows(model).every(row => row.adpType === expected.type), 2000, "Every site publishes its new ADP type");
+                if (publication) {
+                    tryVerify(() => publication.count > 0 && !Session.project.calculating, 10000,
+                              "The replacement ADP calculation publishes before taking a reference to its rendered cell");
+                    const adpTable = findChild(adps, "atomSiteAdps.list");
+                    verify(adpTable !== null, "Structure exposes the actual ADP table after a type change");
+                    tryVerify(() => adpTable.drawn && !adpTable.refitting && !adpTable.measureRunning,
+                              3000, "The Structure table finishes laying out the new ADP rows before pointer input");
+                    verify(waitForRendering(adpTable), "The Structure table paints the settled type change before pointer input");
+                }
                 let row = Probe.rows(model)[0];
                 tryVerify(() => plain(row.adpIso.shortName) === plain(expected.iso), 2000, "The parameter symbol follows the declared ADP type");
                 tryVerify(() => control("atomSiteAdp.iso.0") !== undefined, 2000, "The ADP table renders the isotropic cell");
@@ -84,19 +118,36 @@ Item {
                 } else if (expected.tensor !== "") {
                     const before = row.adpIso.value;
                     const path = row.adpIso.path;
+                    // The fixture starts at Biso = 0.5 Å².
+                    const authored = expected.type === "Uani" ? 0.5 / (8 * Math.PI ** 2) : 0.5;
+                    const tolerance = 5e-8;
+                    verify(Math.abs(before - authored) <= tolerance, "The equivalent matches the fixture's independently converted value");
+                    const wide = Math.ceil(cell.fullMetrics.advanceWidth("0.00633257") +
+                                           cell.leftPadding + cell.rightPadding + cell.markWidth);
+                    const binding = createTemporaryObject(widthOverride, cell, {
+                        target: cell, property: "width", value: Math.max(cell.width, wide)
+                    });
+                    verify(binding, "The equivalent cell has room for the authored value and its mark");
+                    tryCompare(cell, "text", expected.equivalent, 2000,
+                               "With enough room the cell displays the complete five-significant-digit equivalent");
                     const shown = String(cell.text);
-                    // The fixture starts at Biso = 0.5 Å². Ueq is 0.5 / (8π²), rounded to five significant digits.
-                    compare(shown, expected.equivalent + "\uE001", "The equivalent cell displays the complete rounded value followed by the constraint badge");
-                    const displayed = Number(shown.slice(0, -1));
-                    const quantum = before === 0 ? 0 : Math.pow(10, Math.floor(Math.log10(Math.abs(before))) - 4);
-                    const tolerance = quantum / 2 + Math.abs(before) * Number.EPSILON * 8;
-                    verify(Number.isFinite(displayed) && Math.abs(displayed - before) <= tolerance, "The equivalent value is accurate to the approved five significant digits");
-                    surface.forceActiveFocus();
-                    mouseClick(cell);
+                    compare(cell.valueBadge.title, "Computed from other values",
+                            "The equivalent's mark explains its computed origin after the type changes");
+                    const mark = findChild(cell, "valueBadge.computed.glyph");
+                    verify(mark && Ui.rendered(mark) && mark.x >= cell.leftPadding + cell.contentWidth - 1,
+                           "A separate computed mark is drawn after the plain equivalent value");
+                    const popup = Ui.parameterPopup(test, cell, Qt.LeftButton);
+                    const editor = Ui.parameterPopupItem(test, cell, popup, "value");
+                    verify(editor && editor.readOnly, "The computed equivalent's real popup editor is read-only");
+                    tryVerify(() => Math.abs(Number(editor.text) - authored) <= tolerance, 2000,
+                              "The popup displays the complete independently converted equivalent");
+                    Ui.focusParameter(test, editor);
+                    Ui.checkPopupValueMark(test, cell, popup, editor, "computed");
                     keyClick(Qt.Key_A, Qt.ControlModifier);
                     for (let key = 0; key < 3; ++key) keyClick(Qt.Key_9);
                     keyClick(Qt.Key_Return);
-                    wait(0);
+                    popup.close();
+                    tryCompare(popup, "visible", false, 2000, "The equivalent popup closes after the refused input");
                     row = Probe.rows(Session.project.currentStructure.atomSiteAdps)[0];
                     compare(row.adpIso.path, path, "The same equivalent parameter survives the attempted edit");
                     compare(row.adpIso.value, before, "Typing cannot change an anisotropic equivalent");
@@ -121,6 +172,7 @@ Item {
                 // ADR-0019: a dependent has its field on Structure and no Analysis row.
                 if (expected.tensor === "") {
                     verify(parameter !== undefined, "Analysis retains the editable isotropic parameter identity");
+                    verify(!cell.readOnly, "The isotropic replacement leaves its own value writable");
                     compare(plain(parameter.parameter.shortName), plain(expected.iso), "The Analysis row uses the same current symbol");
                     compare(parameter.parameter.displayUnits, "Å²", "The isotropic Analysis row gives its exact unit");
                 } else {
@@ -136,6 +188,9 @@ Item {
                         // The first site is La at m-3m: only its 11 seed is independent.
                         compare(item.refinable, component === "11", "The cubic site exposes only its independent tensor seed");
                         if (component === "11") {
+                            const independent = control("atomSiteAdp.ani11.0");
+                            verify(independent && !independent.readOnly && independent.item.uid === item.uid,
+                                   "After changing type, the independent tensor seed remains writable in the Structure table");
                             verify(tensorParameter !== undefined, "Analysis retains the independent tensor parameter identity");
                             compare(plain(tensorParameter.parameter.shortName), expected.tensor + component, "The Analysis tensor symbol refreshes with the type");
                             compare(tensorParameter.parameter.displayUnits, expected.units, "The Analysis tensor row gives its declared unit");
@@ -212,24 +267,48 @@ Item {
             verify(project.fit.running, "The first real app fit starts its worker");
             tryVerify(() => !project.fit.running, 10000, "The first real app fit completes");
             verify(parameter.hasUncertainty && parameter.uncertainty > 0, "The first app fit publishes its uncertainty");
-            let before = parameter.uncertainty;
+            const before = parameter.uncertainty;
+            const resultPath = "analysis/results.csv";
             if (data.mode !== "single") {
                 verify(project.fit.canReset, "A completed scan exposes the existing Reset fits action");
+                const firstResults = SettingsProof.text(scratch, resultPath);
+                verify(firstResults.length > 0, "The first scan publishes its results before testing Undo");
+                verify(!project.canUndo, "A first scan that writes results creates no Undo step");
+                project.undo();
+                compare(SettingsProof.text(scratch, resultPath), firstResults, "Undo with no earlier step leaves the first scan results in place");
                 project.fit.reset();
                 tryVerify(() => project.fit.available && !project.fit.canReset, 3000, "Reset starts a fresh scan rather than resuming a foreign free-set header");
+                verify(!project.canUndo, "Clearing the previous scan results creates no Undo step");
                 const prior = Probe.rows(project.parameters).find(row => row.parameter && row.parameter.name === "coef" && row.parameter.free);
                 verify(prior !== undefined, "The reset scan has an independent free polynomial coefficient");
                 parameter = prior.parameter;
                 verify(parameter.hasUncertainty && parameter.uncertainty > 0, "The next scan starts from its actual positive prior uncertainty");
-                before = parameter.uncertainty;
             }
             field.item = parameter;
             parameter.free = false;
+            if (data.mode !== "single")
+                tryVerify(() => project.readyForEdit() && project.canUndo, 5000,
+                          "Changing the template free flag creates an Undo step before the next scan");
+            tryCompare(project, "calculating", false, 5000, "The unchecked free flag is calculated before the next fit");
             project.fit.start();
             verify(project.fit.running, "The fit after unchecking free starts its worker");
             tryVerify(() => !project.fit.running, 10000, "The fit after unchecking free completes");
             tryCompare(parameter, "hasUncertainty", false, 2000, "The fixed parameter has no latest-fit uncertainty");
             compare(field.parameter.error, "", "The visible parameter field clears its uncertainty text");
+            if (data.mode !== "single") {
+                const results = SettingsProof.text(scratch, resultPath);
+                verify(results.length > 0, "The new scan publishes results with the fixed parameter");
+                const path = parameter.path;
+                tryVerify(() => project.readyForEdit() && project.canUndo, 5000,
+                          "The older template free-flag edit stays available after the scan run");
+                project.undo();
+                tryVerify(() => project.readyForEdit() && Probe.rows(project.parameters).some(row =>
+                    row.parameter && row.parameter.path === path && row.parameter.free), 5000,
+                    "One Undo restores the older template free flag");
+                verify(!project.canUndo, "The template edit was the only step left after Reset and the new scan");
+                compare(SettingsProof.text(scratch, resultPath), results, "Undo of the template edit preserves the latest published scan results");
+                return;
+            }
             project.undo();
             tryCompare(parameter, "hasUncertainty", true, 2000, "Fit undo restores the cleared uncertainty");
             verify(Math.abs(parameter.uncertainty-before) < 1e-12, "Fit undo restores the same prior uncertainty");

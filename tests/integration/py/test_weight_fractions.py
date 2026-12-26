@@ -10,6 +10,8 @@ import pytest
 
 from tests.fixtures.multiphase import support as case
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
+from tests.fixtures.report_units.iucr_reference import rounded_pair
+from tests.fixtures.weight_fractions import unmeasured_phase_scan
 from tests.fixtures.weight_fractions.single_phase_bytes import COLUMN, historical_single_fraction
 
 
@@ -51,9 +53,25 @@ def fractions(project):
 def test_hill_howard_values_uncertainties_and_warm_scale_changes(tmp_path):
     project = weighted_project(tmp_path / 'input')
     rows = case.links(project.experiments[0])
+    stated = {name: rows[name].scale.uncertainty for name in ('alpha', 'beta')}
     for scales in ((2.75, 0.375), (1.125, 0.875), (2.75, 0.375)):
+        retyped = {
+            name: rows[name].scale.value == scale
+            for name, scale in zip(('alpha', 'beta'), scales, strict=True)
+        }
         for name, scale in zip(('alpha', 'beta'), scales, strict=True):
             rows[name].scale.value = scale
+        for name, same in retyped.items():
+            kept = stated[name] if same else None
+            assert rows[name].scale.uncertainty == kept, (
+                'A changed scale loses its uncertainty (ADR-0152); the same number typed keeps it'
+            )
+        assert any(retyped.values()) or [item.uncertainty for item in fractions(project)] == [
+            None,
+            None,
+        ], 'A typed scale has no uncertainty (ADR-0152), so neither has a fraction made of it'
+        for name, uncertainty in stated.items():
+            rows[name].scale.uncertainty = uncertainty
         wanted, error = expected(scales)
         actual = fractions(project)
         np.testing.assert_allclose(
@@ -76,28 +94,21 @@ def test_hill_howard_values_uncertainties_and_warm_scale_changes(tmp_path):
 
 
 def check_saved_fraction(token, wanted):
-    match = re.fullmatch(r'([-+\d.eE]+)\(([-+\d.eE]+)\)', token)
-    assert match, 'Each free-scale fraction must save its numeric value and standard uncertainty'
+    match = re.fullmatch(r'([-+\d.]+)\(([1-9]\d)\)', token)
+    assert match, 'Each free-scale fraction must save its s.u. as two significant bracket digits'
     value, uncertainty = match.groups()
-    sigma = Decimal(uncertainty)
-    if re.fullmatch(r'\d+', uncertainty):
-        sigma *= Decimal(10) ** Decimal(value).as_tuple().exponent
+    sigma = Decimal(uncertainty) * Decimal(10) ** Decimal(value).as_tuple().exponent
     decoded = float(value), float(sigma)
     assert all(math.isfinite(number) for number in decoded), (
         'A saved derived value and its propagated uncertainty must be finite'
     )
     assert decoded[1] > 0, 'A saved nonzero propagated uncertainty must be positive'
     assert decoded == wanted, (
-        'The saved fraction and standard uncertainty must each round-trip exactly'
+        'The saved fraction and standard uncertainty must match independent two-digit rounding'
     )
 
 
-@pytest.mark.parametrize('free_scales', [False, True])
-def test_derived_weight_fraction_and_su_are_written_to_edi(tmp_path, free_scales):
-    project = weighted_project(tmp_path / 'input', free_scales=free_scales)
-    before = [(item.value, item.uncertainty) for item in fractions(project)]
-    saved = tmp_path / 'saved'
-    project.save_as(saved)
+def saved_fraction_tokens(saved):
     text = '\n'.join(p.read_text() for p in (saved / 'experiments').glob('*.edi'))
     assert '_linked_structure.weight_fraction' in text, (
         'Saved experiment must carry the derived linked-structure weight fraction'
@@ -114,18 +125,115 @@ def test_derived_weight_fraction_and_su_are_written_to_edi(tmp_path, free_scales
     column = headers.index('_linked_structure.weight_fraction')
     rows = [line.split() for line in lines[start:] if line.strip()][:2]
     assert len(rows) == 2, 'Saved weight fractions must cover both linked structures'
+    return [row[column] for row in rows]
+
+
+def has_two_digit_uncertainty(value, bracket):
+    if re.fullmatch(r'[1-9][0-9]', bracket):
+        return True
+    if re.fullmatch(r'[1-9][0-9]0+', bracket):
+        # Integer brackets can have place zeros, as in 54900(1300).
+        _, digits, exponent = Decimal(value).as_tuple()
+        zeros = len(bracket) - 2 - exponent
+        return exponent >= 0 and (zeros <= 0 or not any(digits[-zeros:]))
+    if re.fullmatch(r'[1-9][0-9]0*\.', bracket):
+        # A terminal decimal point makes a whole-number uncertainty explicit.
+        return True
+    if re.fullmatch(r'[0-9]*\.[0-9]+', bracket):
+        return len(bracket.replace('.', '').lstrip('0')) == 2
+    return False
+
+
+def check_file_uncertainties(saved):
+    number = r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
+    su_token = re.compile(
+        rf'(?<!\S)(?P<quote>["\']?)(?P<value>{number})\((?P<su>{number})\)(?P=quote)(?!\S)'
+    )
+    for path in saved.rglob('*.edi'):
+        for token in su_token.finditer(path.read_text(encoding='utf-8')):
+            assert not token['quote'], f'CIF numeric tokens stay bare in {path.name}'
+            assert token['su'] == '0' or has_two_digit_uncertainty(token['value'], token['su']), (
+                f'Every nonzero numeric uncertainty has two significant digits in {path.name}'
+            )
+
+
+def check_saved_profile_and_file_uncertainties(saved):
+    profile = (saved / 'experiments/pattern.edi').read_text(encoding='utf-8')
+    width = re.search(r'^_instrument_profile\.broad_gauss_u[ \t]+(\S+)$', profile, re.MULTILINE)
+    assert width, 'The saved experiment contains the Gaussian U entry in the instrument profile'
+    assert width.group(1) == '0.02295(47)', (
+        'Gaussian U and its uncertainty use the same two-digit upward rounding as the other fields'
+    )
+    for tag, token in (
+        ('sample_form', 'powder'),
+        ('radiation_probe', 'neutron'),
+        ('scattering_type', 'bragg'),
+    ):
+        assert re.search(
+            rf'^_experiment_type\.{tag}[ \t]+{token}[ \t]*$', profile, re.MULTILINE
+        ), f'CIF saves the ordinary {tag} value without quotes'
+    assert re.search(
+        r'^_experiment_type\.beam_mode[ \t]+(["\'])constant wavelength\1[ \t]*$',
+        profile,
+        re.MULTILINE,
+    ), 'CIF quotes the beam mode containing a space'
+    check_file_uncertainties(saved)
+
+
+def check_exact_cell_uncertainty(tmp_path):
+    nominal, uncertainty = 179.99, 3.04
+    rounded_value, rounded_uncertainty = rounded_pair(nominal, uncertainty, 'iucr_99')
+    assert 0 < nominal < 180 and rounded_value == 180.0, (
+        'Ordinary two-digit rounding would push the authored cell to a degenerate angle'
+    )
+    project = weighted_project(tmp_path / 'boundary-input')
+    gamma = project.structures['alpha'].cell.angle_gamma
+    gamma.value = nominal
+    gamma.free = True
+    gamma.uncertainty = uncertainty
+    saved = tmp_path / 'boundary-saved'
+    project.save_as(saved)
+    text = (saved / 'structures/alpha.edi').read_text(encoding='utf-8')
+    assert re.search(r'^_cell\.angle_gamma[ \t]+179\.99\(3\.1\)[ \t]*$', text, re.MULTILINE), (
+        'The exact-value save keeps gamma 179.99 and writes the two-digit absolute uncertainty 3.1'
+    )
+    check_file_uncertainties(saved)
+    restored = engine.Project.load(saved)
+    gamma = restored.structures['alpha'].cell.angle_gamma
+    assert gamma.value == nominal and gamma.uncertainty == rounded_uncertainty and gamma.free, (
+        'Reopening preserves the exact angle, the rounded uncertainty and the free flag'
+    )
+
+
+@pytest.mark.parametrize('free_scales', [False, True])
+def test_derived_weight_fraction_and_su_are_written_to_edi(tmp_path, free_scales):
+    project = weighted_project(tmp_path / 'input', free_scales=free_scales)
     if free_scales:
-        for row, wanted in zip(rows, before, strict=True):
-            token = row[column]
+        # Published in the owner report from the saved two-phase fit.
+        width = project.experiments[0].instrument_profile.broad_gauss_u
+        width.value = 0.022945859438303476
+        width.free = True
+        width.uncertainty = 0.00046516481974984695
+    before = [(item.value, item.uncertainty) for item in fractions(project)]
+    saved = tmp_path / 'saved'
+    project.save_as(saved)
+    tokens = saved_fraction_tokens(saved)
+    if free_scales:
+        check_saved_profile_and_file_uncertainties(saved)
+        check_exact_cell_uncertainty(tmp_path)
+        wanted_fractions, propagated = expected((2.75, 0.375))
+        for token, fraction in zip(tokens, wanted_fractions, strict=True):
+            wanted = rounded_pair(fraction, propagated, 'iucr_99')
             check_saved_fraction(token, wanted)
             # Exercise missing, zero, truncated and wrong-convention s.u. channels on
             # the actual writer's token; reopening recomputes this dependent quantity.
-            value, _sigma = token.split('(', 1)
-            for changed in (value, value + '(0)', value + '(nan)', value + '(99)'):
+            value, sigma = token.split('(', 1)
+            wrong_digits = '98' if sigma == '99)' else '99'
+            for changed in (value, value + '(0)', value + '(nan)', value + f'({wrong_digits})'):
                 with pytest.raises(AssertionError):
                     check_saved_fraction(changed, wanted)
     else:
-        assert all(re.fullmatch(r'[-+\d.eE]+', row[column]) for row in rows), (
+        assert all(re.fullmatch(r'[-+\d.eE]+', token) for token in tokens), (
             'Fractions built only from fixed scales must save bare derived values'
         )
         assert all(error is None or error == 0 for _value, error in before), (
@@ -154,14 +262,24 @@ def test_derived_weight_fraction_and_su_are_written_to_edi(tmp_path, free_scales
         )
 
 
+def fraction_column(saved):
+    text = (saved / 'experiments/pattern.edi').read_text()
+    match = re.search(r'_linked_structure\.weight_fraction\n((?:[^\n]+\n)+)', text)
+    assert match, 'Both linked structures keep their saved weight-fraction column'
+    return [line.split()[-1] for line in match[1].splitlines()]
+
+
+@pytest.mark.parametrize('older', [False, True], ids=['no-result', 'older-result'])
 @pytest.mark.parametrize('rho', [0.625, -0.375])
-def test_stored_cross_scale_correlation_matches_closed_form_quotient(tmp_path, rho):
+def test_stored_cross_scale_correlation_matches_closed_form_quotient(tmp_path, rho, older):
     source = tmp_path / 'input'
     project = weighted_project(source)
     project.save_as(tmp_path / 'seed')
     analysis = tmp_path / 'seed/analysis/analysis.edi'
+    # A fit result without the list of what it varied, as every release before the list saved it.
     analysis.write_text(
         analysis.read_text().rstrip()
+        + '\n\n_fit_result.result_kind deterministic\n_fit_result.success true' * older
         + f"""
 
 loop_
@@ -207,6 +325,15 @@ cross deterministic pattern.linked_structure.alpha.scale pattern.linked_structur
         if stage == 'memory':
             saved = tmp_path / 'correlated'
             project.save_as(saved)
+            # Save writes the correlation as 0.63 or -0.38 and derives the s.u. from it (ADR-0092):
+            # the formula above gives 0.0062239 and 0.0088083, rounded up to two digits.
+            assert (
+                fraction_column(saved)
+                == {
+                    0.625: ['0.6236(63)', '0.3764(63)'],
+                    -0.375: ['0.6236(89)', '0.3764(89)'],
+                }[rho]
+            ), 'Save writes each fraction with the uncertainty of the stored correlation'
             text = (saved / 'analysis/analysis.edi').read_text()
             assert '_fit_parameter_correlation.correlation' in text, (
                 'Saving a correlated derived result must retain the correlation loop'
@@ -386,4 +513,22 @@ def test_three_enabled_fractions_keep_hill_howard_normalization_and_saved_values
         rtol=2e-12,
         atol=1e-14,
         err_msg='Every multiphase saved fraction retains its independently normalized value',
+    )
+
+
+def test_fraction_after_a_scan_has_no_uncertainty_beside_an_undetermined_scale(tmp_path):
+    source = unmeasured_phase_scan.materialize(tmp_path / unmeasured_phase_scan.CASE)
+    project = engine.Project.load(source)
+    result = project.analysis.fit()
+    [undetermined] = [name for name, su in result.uncertainty.items() if math.isnan(su)]
+    assert len(result.uncertainty) == 2, 'The last point fitted both scales'
+    assert 'beta' in undetermined, 'The last point leaves the scale of beta undetermined'
+    saved = tmp_path / 'saved'
+    project.save_as(saved)
+    for stage, scanned in (('after the scan', project), ('reopened', engine.Project.load(saved))):
+        assert all(
+            item.uncertainty is None or math.isnan(item.uncertainty) for item in fractions(scanned)
+        ), f'A fraction states no s.u. while one of its scales has an unknown one, {stage}'
+    assert not any('(' in token for token in fraction_column(saved)), (
+        'The saved fractions carry no s.u. that leaves the undetermined scale out'
     )

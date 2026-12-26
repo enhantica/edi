@@ -8,7 +8,8 @@ where, what edi takes from the file, and what it tells you about the rest.
 - Python: `StructureFactory.from_cif_str` and `from_cif_path`, `ExperimentFactory.from_cif_str` and `from_cif_path`,
   and the project's collections, `project.structures.add_from_cif_str`, `add_from_cif_path`, and the same three on
   `project.experiments`.
-- The app: **Load structure from file** and **Load experiments** accept `.cif` files as well as `.edi` ones.
+- The app: **Load structure ▾ → From file…** and **Load experiment ▾ → From file…** accept `.cif` files as well as
+  `.edi` ones.
 - Project folders: a `.cif` file in `structures/` or `experiments/` is a member like a `.edi` one, the suffix in any
   case. When a folder holds `lbco.edi` and `lbco.cif`, the `.edi` file is read and the `.cif` one is named in a
   warning. A save writes every member as `.edi`, so a saved project holds no `.cif` files.

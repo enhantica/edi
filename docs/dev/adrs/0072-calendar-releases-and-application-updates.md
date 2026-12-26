@@ -105,7 +105,7 @@ a GitHub tag alone does not override a reused build directory's explicit version
 ## Desktop update interaction and history transition
 
 A managed numbered native release discovers its installed maintenance tool relative to the application.
-It checks the small release-history feed after startup and every six hours, independently of notification
+It checks the small release-history feed at its start and every hour, independently of notification
 preferences. Requests have a timeout and a one-MiB limit; malformed metadata tries the configured mirror.
 The feed cannot supply an executable path or command. Developer and browser builds do not launch a
 native updater. Test mode suppresses automatic checks.
@@ -218,8 +218,8 @@ releases keep their verified assets. A maintainer publishes the draft after
 review. GitHub generates the source archive links from the tag upon publication.
 
 Testing components are published separately to the public Pages repository
-under `/edi/repository/testing/<platform>/`. The application update feed is at
-`/edi/releases/testing.json`. Publish the matching component repositories
+under `/edi/repository/testing/<platform>/`. Previews read
+`/edi/releases/testing-v2.json`, and `testing.json` stays for apps up to 2026.11.31. Publish the matching component repositories
 before making the corresponding installer draft public.
 
 Every installer or release publication checks the assembled site: each
@@ -269,3 +269,10 @@ the PR titles when the merged PR comes from `dev`, refuses an empty or malformed
 versioned history. Every reader then shows the same text: the GitHub release, the website's release page, and the
 application's What's new popup, which reads the history bundled into the installers. After a release the file is
 emptied on `dev` for the next one. Single pull requests into `main` still use their titles.
+
+From 26.21 a release with the file takes its notes from the file alone. The 26.19 release listed every note twice
+and added a pull request title to Fixed, and its test build 26.19.1 offered every change of 26.19 again, since a test
+build took its notes from a file last written for 26.19. So with the file in the release no pull request title becomes
+a note; only a release without it, a fix straight into `main`, still takes its pull requests' titles. Preparation and
+publication refuse a body with a repeated note or a note over 160 characters, its own pull request link not counted. A test build lists the file's notes that the newest release tag's copy of the file did not
+carry, or one line saying users see no change, and `data/installer-preview-notes.json` is gone.

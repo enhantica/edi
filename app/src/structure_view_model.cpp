@@ -6,7 +6,6 @@
 #include <QSet>
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -23,10 +22,13 @@
 #include "crysta/magnetic.hpp"
 #include "crysta/magnetic_type_iv.hpp"
 #include "crysta/symmetry.hpp"
+#include "edi/ascii_text.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
+#include "edi/fit_reading.hpp"
 #include "edi/io.hpp"
+#include "edi/report.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
@@ -49,6 +51,16 @@ namespace {
 const std::vector<edi::SpaceGroupSettingName>& space_group_settings() {
     static const std::vector<edi::SpaceGroupSettingName> settings = edi::space_group_settings();
     return settings;
+}
+// The space group of a name that leaves its setting open (`F d -3 m` has two origin choices, `P 21/c` two unique
+// axes); 0 for an unknown name, or one that several groups share.
+int number_of_name(const std::string& name) {
+    int number = 0;
+    for (const crysta::SpaceGroup& group : crysta::space_groups_named(name)) {
+        if (number > 0 && group.it_number != number) return 0;
+        number = group.it_number;
+    }
+    return number;
 }
 // The categories as the Structure page shows them: the Atomic displacement group lists one row per atom site, of
 // any ADP type, so its count is the sites', not the anisotropic tensors' the core loop holds (the owner, 2026-11-04).
@@ -229,6 +241,8 @@ void SpaceGroupViewModel::sync() {
         number = number > 0 ? number : edi::space_group_it_number(structure_.space_group);
     } catch (const std::exception&) {
         system.clear();  // an unresolvable setting has no crystal system; the calculation says why
+        // The group's number still lists its codes, so that one can be chosen.
+        number = number > 0 ? number : number_of_name(structure_.space_group.name_h_m);
     }
     const bool had_number = it_number_ > 0;
     if (name != name_hm_) {
@@ -398,7 +412,7 @@ bool AtomSiteListModel::setText(int row, const QString& role, const QString& val
     // A new element can drop a moment its ions cannot carry, which changes the parameter set too.
     return editor_.apply_creation_control(edit, label || role == QLatin1String("adpType") || role == QLatin1String("typeSymbol"),
         {ProjectEditor::CreationAction::Kind::AtomText,site,role,value}).isEmpty();
-}
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the edit's std::function owns its lambda
 
 std::optional<std::uint64_t>& AtomSiteListModel::fixedSeed() {
     static std::optional<std::uint64_t> seed;
@@ -407,7 +421,7 @@ std::optional<std::uint64_t>& AtomSiteListModel::fixedSeed() {
 
 void AtomSiteListModel::fixRandomSeed(std::uint64_t seed) { fixedSeed() = seed; }
 
-void AtomSiteListModel::append() {
+QString AtomSiteListModel::append() {
     edi::Structure& structure = structure_;
     // A random element on the general position at random coordinates (the owner, 2026-10-11, edi::new_atom_site).
     if (!random_.has_value()) {
@@ -416,13 +430,13 @@ void AtomSiteListModel::append() {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     edi::AtomSite site = edi::new_atom_site(structure, [this, &unit] { return unit(*random_); });
     const ProjectEditor::CreationAction action{ProjectEditor::CreationAction::Kind::AtomAppend,&structure,{},QString::fromStdString(site.id.value())};
-    editor_.apply_creation_control(edi::Edit::append(structure.atom_sites, site), true, action);
+    return editor_.apply_creation_control(edi::Edit::append(structure.atom_sites, site), true, action);
 }
 
-void AtomSiteListModel::duplicate(int row) {
+QString AtomSiteListModel::duplicate(int row) {
     const auto* source = static_cast<const edi::AtomSite*>(keyAt(row));
     if (source == nullptr) {
-        return;
+        return {};
     }
     edi::Structure& structure = structure_;
     const std::string id = unused_name(source->id + "_", [&structure](const std::string& name) {
@@ -433,15 +447,15 @@ void AtomSiteListModel::duplicate(int row) {
         }
         return false;
     });
-    editor_.apply(edi::Edit::duplicate_atom_site(structure, *source, id), true);
+    return editor_.apply(edi::Edit::duplicate_atom_site(structure, *source, id), true);
 }
 
-void AtomSiteListModel::remove(int row) {
+QString AtomSiteListModel::remove(int row) {
     if (keyAt(row) == nullptr) {
-        return;
+        return {};
     }
     edi::Structure& structure = structure_;
-    editor_.apply_creation_control(edi::Edit::erase_atom_site(structure, static_cast<std::size_t>(row)), true,
+    return editor_.apply_creation_control(edi::Edit::erase_atom_site(structure, static_cast<std::size_t>(row)), true,
         {ProjectEditor::CreationAction::Kind::AtomRemove, keyAt(row), {}, {}, 0});
 }
 
@@ -491,13 +505,13 @@ void AtomSiteAdpListModel::sync() {
     }
 }
 
-void AtomSiteAdpListModel::setType(int row, const QString& type) {
+QString AtomSiteAdpListModel::setType(int row, const QString& type) {
     auto* site = const_cast<edi::AtomSite*>(static_cast<const edi::AtomSite*>(keyAt(row)));
     if (site == nullptr || !types().contains(type) || site->adp_type.value() == type.toStdString()) {
-        return;
+        return {};
     }
     // A tensor row comes or goes: the parameter set changes.
-    editor_.apply_creation_control(edi::Edit::adp_type(structure_, *site, type.toStdString()), true,
+    return editor_.apply_creation_control(edi::Edit::adp_type(structure_, *site, type.toStdString()), true,
         {ProjectEditor::CreationAction::Kind::AtomAdpType,site,{},type});
 }
 
@@ -636,10 +650,15 @@ void AtomSiteMomentListModel::setIon(int row, const QString& ion) {
     edi::Structure& structure = structure_;
     const bool magnetic = !ion.isEmpty() && ion != QLatin1String("none");
     // The moment row comes or goes: the parameter set changes.
-    editor_.apply(edi::Edit::moment_site(structure, *site, magnetic), true);
-    if (magnetic) {
+    QString refusal = editor_.apply(edi::Edit::moment_site(structure, *site, magnetic), true);
+    if (magnetic && refusal.isEmpty()) {
         // The type's form-factor row may come or go with its ion: the parameter set changes.
-        editor_.apply(edi::Edit::magnetic_ion(structure, site->type_symbol.value(), ion.toStdString()), true);
+        refusal = editor_.apply(edi::Edit::magnetic_ion(structure, site->type_symbol.value(), ion.toStdString()), true);
+    }
+    refusal = plain_refusal(refusal);
+    if (refusal != refusal_) {
+        refusal_ = refusal;
+        emit refusalChanged();
     }
 }
 
@@ -729,13 +748,13 @@ bool MagneticFormFactorListModel::hasTerm(int row, int n) const {
     }
 }
 
-void MagneticFormFactorListModel::setApproximation(int row, const QString& approximation) {
+QString MagneticFormFactorListModel::setApproximation(int row, const QString& approximation) {
     const auto* site = static_cast<const edi::AtomSite*>(keyAt(row));
     if (site == nullptr || approximation == text(row, QStringLiteral("approximation"))) {
-        return;
+        return {};
     }
     // A form-factor row may come or go: the parameter set changes.
-    editor_.apply_undoable(
+    return editor_.apply_undoable(
         edi::Edit::magnetic_approximation(structure_, site->type_symbol.value(), approximation.toStdString()));
 }
 
@@ -804,13 +823,31 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     const std::array<double, 3> crystal{moment->crystalaxis_x.value, moment->crystalaxis_y.value,
                                         moment->crystalaxis_z.value};
     const edi::Project* project = editor_.currentProject();
-    const bool fitted = project != nullptr && project->fit_result.held();
+    const bool fitted = project != nullptr && edi::recorded_fit(*project).held();
     // Every form's s.u. comes from crysta's one function on the components' and the cell's
     // covariance; an undefined input makes the values that depend on it undefined (NaN), never 0.
-    const std::array<double, 81> covariance = moment_covariance(project, structure_, *moment);
+    std::array<double, 81> covariance = moment_covariance(project, structure_, *moment);
     bool has_su = fitted;
     for (std::size_t i = 0; i < 81 && !has_su; i += 10) {
         has_su = covariance[i] != 0.0;  // a diagonal entry: some input has an s.u. (or none known)
+    }
+    // An input whose s.u. reads undetermined (the parameter table's rule) enters crysta's propagation as undefined, so
+    // exactly the values that depend on it lose their s.u. The inputs in the covariance's order: the crystal-axis
+    // components, then the cell.
+    if (project != nullptr) {
+        const edi::Cell& cell_row = structure_.cell;
+        const std::array<const edi::Parameter*, 9> inputs{
+            &moment->crystalaxis_x, &moment->crystalaxis_y, &moment->crystalaxis_z,
+            &cell_row.length_a,     &cell_row.length_b,     &cell_row.length_c,
+            &cell_row.angle_alpha,  &cell_row.angle_beta,   &cell_row.angle_gamma};
+        for (std::size_t i = 0; i < inputs.size(); ++i) {
+            if (!edi::su_undetermined(*inputs[i])) continue;
+            has_su = true;  // the fit left this input undetermined, so its form says so
+            for (std::size_t j = 0; j < 9; ++j) {
+                covariance[9 * i + j] = std::numeric_limits<double>::quiet_NaN();
+                covariance[9 * j + i] = std::numeric_limits<double>::quiet_NaN();
+            }
+        }
     }
     const bool spherical_inputs =
         form == QLatin1String("spherical") && moment->spherical_form.get();
@@ -877,7 +914,7 @@ QString AtomSiteMomentListModel::setComponent(int row, const QString& form, int 
             }
         }
     }
-    refusal = plain_refusal(refusal);
+    refusal = plain_refusal(field_refusal(refusal));
     if (refusal != refusal_) {
         refusal_ = refusal;
         emit refusalChanged();
@@ -930,8 +967,7 @@ namespace {
 // label matching no site exactly is matched without case.
 const edi::AtomSite* mode_site(const edi::Structure& structure, const std::string& label) {
     const auto lower = [](std::string text) {
-        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return text;
+        return edi::ascii_lower(std::move(text));
     };
     const edi::AtomSite* caseless = nullptr;
     for (const auto& site : structure.atom_sites) {
@@ -952,7 +988,7 @@ std::string mode_site_label(const edi::Structure& structure, const std::string& 
     const std::string element = mode_species(structure, label);
     if (element.empty() || label.size() < element.size()) return label;
     for (std::size_t i = 0; i < element.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(label[i])) != std::tolower(static_cast<unsigned char>(element[i])))
+        if (edi::ascii_lower(label[i]) != edi::ascii_lower(element[i]))
             return label;
     }
     return element + label.substr(element.size());
@@ -1145,18 +1181,18 @@ bool ScatteringLengthListModel::setLengthFm(int row, double length) {
     return editor_.apply(edi::Edit::scattering_length(structure, symbol, length), false).isEmpty();
 }
 
-void ScatteringLengthListModel::append() {
+QString ScatteringLengthListModel::append() {
     edi::Structure& structure = structure_;
     const std::string symbol = unused_name("X", [&structure](const std::string& name) {
         return structure.scattering_lengths_fm.count(name) != 0;
     });
-    editor_.apply(edi::Edit::scattering_length(structure, symbol, 0.0), false);
+    return editor_.apply(edi::Edit::scattering_length(structure, symbol, 0.0), false);
 }
 
-void ScatteringLengthListModel::remove(int row) {
+QString ScatteringLengthListModel::remove(int row) {
     const std::string symbol = symbolAt(row).toStdString();
     edi::Structure& structure = structure_;
-    editor_.apply(edi::Edit::erase_scattering_length(structure, symbol), false);
+    return editor_.apply(edi::Edit::erase_scattering_length(structure, symbol), false);
 }
 
 RotationalModeListModel::RotationalModeListModel(const edi::Structure& structure, QObject* parent)
@@ -1394,12 +1430,19 @@ QString StructureViewModel::propagationNotDerived() const {
     return underived_propagation(structure_);
 }
 
+void StructureViewModel::announceReplacedParent(const edi::MagneticDescription& before) {
+    const std::string text = edi::replaced_magnetic_parent(before, structure_);
+    if (!text.empty()) editor_.announce_replaced_parent(QString::fromStdString(text));
+}
+
 bool StructureViewModel::setMagnetic(bool magnetic) {
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply_mode_edit(edi::Edit::structure_magnetic(structure_, magnetic)));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
@@ -1421,12 +1464,14 @@ bool StructureViewModel::chooseMagneticSetting(int index) {
     }
     // The edit refuses, naming why, fit state or a linked experiment's axis-specific input the setting would leave
     // in the old axes.
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply(
         edi::Edit::magnetic_setting(structure_, settings.at(index).toStdString()), true));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
@@ -1446,12 +1491,14 @@ bool StructureViewModel::setMagneticGroup(int index) {
     if (index < 0 || index >= static_cast<int>(groups.size())) {
         return false;
     }
+    const edi::MagneticDescription before = structure_.magnetic;
     const QString refusal = plain_refusal(editor_.apply(
         edi::Edit::magnetic_space_group(structure_, groups[static_cast<std::size_t>(index)].number_bns), true));
     if (refusal != magnetic_group_refusal_) {
         magnetic_group_refusal_ = refusal;
         emit magneticGroupRefusalChanged();
     }
+    if (refusal.isEmpty()) announceReplacedParent(before);
     return refusal.isEmpty();
 }
 
@@ -1465,7 +1512,8 @@ ParentGroupView StructureViewModel::parentGroup() const {
                              !edi::same_space_group_name(parent->name_h_m, structure_.space_group.name_h_m.value()) ||
                              parent->coord_system_code != structure_.space_group.coord_system_code.value();
         return ParentGroupView{QString::fromStdString(parent->name_h_m), QString::number(parent->it_number),
-                               QString::fromStdString(transform), differs, parent->setting == 0};
+                               QString::fromStdString(transform), differs,
+                               parent->coord_system_code == crysta::standard_setting_code(parent->it_number)};
     } catch (const std::invalid_argument&) {
         return {};
     }
@@ -1480,19 +1528,28 @@ double StructureViewModel::bondDistanceIncrement() const {
 }
 
 // A cutoff is a distance: a negative or non-finite one leaves it as it was.
+// The bonds then stay too: listing them again would drop the cell the user goes to next.
 void StructureViewModel::setMinBondDistance(double distance) {
-    if (std::isfinite(distance) && distance >= 0.0 && distance != minBondDistance()) {
-        editor_.apply(edi::Edit::assign(structure_.geom.min_bond_distance_cutoff, distance), true);
+    const bool readable = std::isfinite(distance) && distance >= 0.0;
+    if (!readable) editor_.setLastError(tr("A bond distance must be a number, zero or larger"));
+    if (!readable || distance == minBondDistance()) {
+        emit minBondDistanceChanged();
+        return;
     }
+    editor_.apply(edi::Edit::assign(structure_.geom.min_bond_distance_cutoff, distance).in_place(), true);
     emit minBondDistanceChanged();
     emit bondsChanged();
     emit bondPairsChanged();
 }
 
 void StructureViewModel::setBondDistanceIncrement(double increment) {
-    if (std::isfinite(increment) && increment >= 0.0 && increment != bondDistanceIncrement()) {
-        editor_.apply(edi::Edit::assign(structure_.geom.bond_distance_inc, increment), true);
+    const bool readable = std::isfinite(increment) && increment >= 0.0;
+    if (!readable) editor_.setLastError(tr("A bond distance must be a number, zero or larger"));
+    if (!readable || increment == bondDistanceIncrement()) {
+        emit bondDistanceIncrementChanged();
+        return;
     }
+    editor_.apply(edi::Edit::assign(structure_.geom.bond_distance_inc, increment).in_place(), true);
     emit bondDistanceIncrementChanged();
     emit bondsChanged();
     emit bondPairsChanged();
@@ -1521,26 +1578,29 @@ QList<BondPairView> StructureViewModel::bondPairs() const {
     return out;
 }
 
-void StructureViewModel::setBondRule(const QString& element1, const QString& element2, double minDistance,
-                                     double maxDistance, bool enabled) {
+QString StructureViewModel::setBondRule(const QString& element1, const QString& element2, double minDistance,
+                                        double maxDistance, bool enabled) {
     const edi::ElementPair pair = edi::element_pair(element1.toStdString(), element2.toStdString());
     const edi::BondRule rule{minDistance, maxDistance, enabled};
     const auto held = structure_.geom.bond_rules->find(pair);
-    if (edi::bond_rule_refusal(pair, rule).empty() &&
-        (held == structure_.geom.bond_rules->end() || !(held->second == rule))) {
-        editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, rule));
+    QString refusal = QString::fromStdString(edi::bond_rule_refusal(pair, rule));
+    if (refusal.isEmpty() && (held == structure_.geom.bond_rules->end() || !(held->second == rule))) {
+        refusal = editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, rule));
     }
     emit bondsChanged();
     emit bondPairsChanged();
+    return refusal;
 }
 
-void StructureViewModel::resetBondRule(const QString& element1, const QString& element2) {
+QString StructureViewModel::resetBondRule(const QString& element1, const QString& element2) {
     const edi::ElementPair pair = edi::element_pair(element1.toStdString(), element2.toStdString());
+    QString refusal;
     if (structure_.geom.bond_rules->contains(pair)) {
-        editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, std::nullopt));
+        refusal = editor_.apply_undoable(edi::Edit::bond_rule(structure_, pair, std::nullopt));
     }
     emit bondsChanged();
     emit bondPairsChanged();
+    return refusal;
 }
 
 QVariantList StructureViewModel::bonds() const {
@@ -1569,6 +1629,19 @@ void StructureViewModel::syncAtomTypes() {
         atom_types_ = types;
         emit atomTypesChanged();
     }
+}
+
+QList<IsotopeView> StructureViewModel::isotopes(const QString& element) const {
+    QList<IsotopeView> out;
+    const edi::Project* project = editor_.currentProject();
+    if (project == nullptr) return out;
+    for (const edi::IsotopeRow& row : edi::atom_type_isotopes(*project, structure_, element.toStdString())) {
+        QStringList papers;
+        for (const std::string& paper : row.papers) papers.append(QString::fromStdString(paper));
+        out.append({QString::fromStdString(row.key), row.mass_number, row.b_real_fm, row.b_imag_fm, row.incoherent_xs,
+                    row.absorption_xs, QString::fromStdString(row.source), papers});
+    }
+    return out;
 }
 
 QString StructureViewModel::typedAtomType(const QString& text, const QStringList& offered) const {
