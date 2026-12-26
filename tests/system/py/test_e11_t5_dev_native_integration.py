@@ -2667,8 +2667,11 @@ def test_settled_public_research_retains_opaque_results_and_terminal_capture(
                 and (
                     FINAL in report.read_text()
                     if ending == 'completed'
-                    else bool(row['ui']['last_error'])
-                    and row['ui']['last_error'] in report.read_text()
+                    # The app connects again by itself; the report keeps what happened.
+                    else 'The official agent process ended with exit code 23. '
+                    'Unfinished work was interrupted.'
+                    in report.read_text()
+                    and row['ui']['connected']
                 )
             )
         )
@@ -9255,6 +9258,17 @@ def _session_wire(actor, method=None):
     return [row for row in rows if row.get('method') == method] if method else rows
 
 
+def _reopened_by_the_app(actor):
+    # A runtime that ends is started again by the app, which then reopens the conversation. The new
+    # start is read off the wire: the time without a connection may be shorter than one look.
+    starts = [
+        index
+        for index, row in enumerate(_session_wire(actor))
+        if row.get('method') == 'initialize'
+    ]
+    return starts[-1] if len(starts) > 1 and actor.last['ui']['connected'] else None
+
+
 def _session_state(actor):
     return json.loads(actor.trace.with_suffix('.provider-state.json').read_bytes())
 
@@ -9529,16 +9543,17 @@ def test_reconnect_preserves_existing_semantic_name_without_project_fallback_ove
     actor.connect()
     actor.request('Keep this actual first conversation for a later continuation.')
     actor.until(
-        lambda value: not value['ui']['connected'] and len(_session_state(actor)['inputs']) == 1
+        lambda _value: (
+            _reopened_by_the_app(actor) is not None and len(_session_state(actor)['inputs']) == 1
+        )
     )
     first_id = _session_state(actor)['inputs'][0]['threadId']
     assert _session_state(actor)['threads'][first_id]['name'] == semantic, (
         'The fixture runtime actually persists its semantic name on the completed original '
         'conversation'
     )
-    boundary = len(_session_wire(actor))
+    boundary = _reopened_by_the_app(actor)
     _session_configure(actor, disconnect_after_turn=False)
-    actor.connect()
     resumes = _session_wire(actor, 'thread/resume')
     assert resumes and resumes[-1]['params']['threadId'] == first_id, (
         'The existing resume entrance reaches the real original persisted conversation ID'
