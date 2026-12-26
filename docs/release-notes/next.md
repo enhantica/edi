@@ -159,6 +159,7 @@
 - Fits with strong low-angle asymmetry, and time-of-flight fits whose Lorentzian width starts at zero, use the right derivatives and can end at lower values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A Pawley fit repeated on the same data no longer ends worse each time when a peak lies just beyond the measured range. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A Pawley fit of a pattern with many overlapping peaks takes a fraction of the time. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A fit that moves the cell of a structure with magnetic symmetry modes can take a tenth of the time. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A time-of-flight fit works when the peak width is no number only at excluded points, and a fit or an undo that leaves no calculated pattern says why. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - When Combined hands over to its other descent, it reports the result with the lower chi-square. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The FullProf export of a time-of-flight project writes the extinction and the special reflections. Until 26.20 the file had none. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
