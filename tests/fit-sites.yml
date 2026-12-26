@@ -695,6 +695,10 @@ sites:
     generated_projects: assistant_sequence/sequence_rule_projects.py
     why: The standalone SDK creates the low-angle LaB6 aperture and full CeB6 powder witnesses.
     assertion_feed: The known aperture inputs and the archived CeB6 magnetic-cell multiplier.
+  - file: tests/system/py/test_auto_fit_rule.py
+    generated_projects: auto_fit_rule/projects.py
+    why: Patterns of iron from textbook formulas, each with a weak, a needed or a negative term, are fitted by Auto fit.
+    assertion_feed: The best fit and the F ratio, computed by least squares on the formulas alone.
   - file: tests/system/py/test_fit_sequence_determined_parameters.py
     generated_projects: assistant_sequence/determined_terms.py
     why: Authored width, rate and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
@@ -738,6 +742,77 @@ sites:
     generated_projects: assistant_sequence/finish_rule_projects.py
     why: Byte-checked solver budget variants of known synthetic and published powder starts.
     assertion_feed: Native fit iteration events, the reported accepted checkpoint and independently constructed zero-variance or unidentifiable directions.
+  - file: tests/system/slow/test_auto_fit_after_a_fit.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-cwl_cosio-d20
+      - pd-neut-cwl_hs-hrpt
+      - pd-neut-tof_si-sepd
+      - pd-neut-tof_ceo2-pearl
+      - sc-neut-cwl_tb2ti2o7-heidi
+    why: Auto fit of six examples after a plain fit and pressed twice, as a user does.
+    assertion_feed: The sum of squares of the first fit and the F ratio at 4.
+  - file: tests/system/slow/test_auto_fit_against_release.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_ceb6-d20
+      - pd-neut-cwl_cosio-d20
+      - pd-neut-cwl_cosio-d20_2k
+      - pd-neut-cwl_cosio-d20_start-1
+      - pd-neut-cwl_cosio-d20_start-4
+      - pd-neut-cwl_ho2banio5-d1b
+      - pd-neut-cwl_hs-hrpt
+      - pd-neut-cwl_lab6-11b-echidna_basic
+      - pd-neut-cwl_lab6-11b-echidna_tch-fcj
+      - pd-neut-cwl_lamn-3t2
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-cwl_lbco-hrpt_le-bail
+      - pd-neut-cwl_lbco-hrpt_nexus
+      - pd-neut-cwl_lbco-hrpt_start-2
+      - pd-neut-cwl_lbco-hrpt_start-4
+      - pd-neut-cwl_lbco-hrpt_web
+      - pd-neut-cwl_lmo-echidna
+      - pd-neut-cwl_nio-d20_synthetic
+      - pd-neut-cwl_y2o3-spodi
+      - pd-neut-cwl_y2o3_beta-adp
+      - pd-neut-cwl_yalo3-al2o3-spodi
+      - pd-neut-tof_cecoal-polaris
+      - pd-neut-tof_cecoal-polaris_chebyshev
+      - pd-neut-tof_ceo2-pearl
+      - pd-neut-tof_ceo2-pearl_polynomial
+      - pd-neut-tof_diamond-dream_basic
+      - pd-neut-tof_diamond-dream_mcstas
+      - pd-neut-tof_ferrite-austenite-beer
+      - pd-neut-tof_ferrite-austenite-beer_joint
+      - pd-neut-tof_ho2bacuo5-wish
+      - pd-neut-tof_lamn-pol-str
+      - pd-neut-tof_lbco-si-mcstas
+      - pd-neut-tof_ncaf-wish
+      - pd-neut-tof_ncaf-wish-2bank_start-3
+      - pd-neut-tof_ncaf-wish-3bank_start-5
+      - pd-neut-tof_ncaf-wish-5bank_start-5
+      - pd-neut-tof_ncaf-wish-5bank_start-fullprof
+      - pd-neut-tof_si-sepd
+      - pd-neut-tof_si-sepd_ikeda-carpenter
+      - pd-neut-tof_si-sepd_start-2
+      - pd-neut-tof_si-sepd_start-5
+      - pd-neut-xray-cwl_pbso4-d1a-lab
+      - pd-xray-cwl_lam7o3-p021
+      - pd-xray-cwl_lif_single
+      - pd-xray-cwl_pbso4-lab_pawley
+      - pd-xray-cwl_pbso4-lab_round-robin
+      - pd-xray-cwl_sucrose-11bm
+      - sc-neut-cwl_pr2nio4-5c2
+      - sc-neut-cwl_pr2nio4-5c2_basic
+      - sc-neut-cwl_tb2ti2o7-heidi
+      - sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp
+      - sc-neut-cwl_tb2ti2o7-heidi_basic
+      - sc-neut-cwl_tb2ti2o7-heidi_exclusions
+      - sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction
+      - sc-neut-tof_taurine-unknown_basic
+    why: Auto fit of every shipped example, with its own free marks and with nothing selected, as a user runs it.
+    assertion_feed: The sums of squares where Auto fit of the published 26.20 ended, and the F ratio at 4.
   - file: tests/system/slow/test_fit_sequence_one_fit.py
     catalogue: true
     executing_projects:

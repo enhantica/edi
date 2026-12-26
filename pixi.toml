@@ -458,6 +458,8 @@ nightly-only-tests = { cmd = [
     "tests/system/py/test_tutorial_command_line_workflows.py",
     "tests/system/py/test_tutorial_recipe_native_states.py",
     "tests/system/py/test_tutorial_assistant_create.py",
+    "tests/system/slow/test_auto_fit_after_a_fit.py",
+    "tests/system/slow/test_auto_fit_against_release.py",
     "tests/system/slow/test_fit_sequence_one_fit.py",
     "tests/system/slow/test_fit_sequence_tensor_and_moments.py",
     "tests/system/slow/test_fullprof_magnetic_phase.py",
