@@ -368,3 +368,7 @@ Load-menu items explicitly expose their action text as their accessible name. Th
 labels and format/source hints remain visible content, not extra words in the action name.
 The same component owns structure, full-experiment and measured-data actions on desktop and
 in the browser. Browser actors retain exact action-name and native object-identity checks.
+A menu lays out entries that come after it while it is closed (`Menu.qml`): one first laid out as the menu opens is
+not announced to the browser, so a screen reader would miss it.
+Qt makes a dialog a `<dialog>` that it never opens, which the browser hides from screen readers; the page's style rule in
+Qt's shadow root (`index.html`) shows it, except while it is `aria-hidden`.
