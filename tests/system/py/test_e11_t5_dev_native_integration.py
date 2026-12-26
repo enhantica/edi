@@ -403,6 +403,34 @@ class MainActor:
             + str(receipt)
         )
 
+    def choose_account(self):
+        # The connection button opens the account list, where a listed account is switched to.
+        self.command('click', name='assistant.connection')
+        self.until(lambda row: _unique_input_control(row, 'assistant.addAccount') is not None)
+        if qml(self, 'Session.assistant.accounts.some(entry => entry.listed !== false)'):
+            self.until(
+                lambda row: _unique_input_control(row, 'assistant.switchAccount') is not None
+            )
+            self.command('click', name='assistant.switchAccount')
+            self.until(
+                lambda row: _unique_input_control(row, 'assistant.connectAccount') is not None
+            )
+            self.command('click', name='assistant.connectAccount')
+        else:
+            self.command('click', name='assistant.addAccount')
+
+    def sign_in_through_accounts(self):
+        self.choose_account()
+        shown = self.until(
+            lambda row: (
+                row['ui']['connected']
+                or row['ui']['state'] == 'connecting'
+                or _original_context_disclosure_present(row)
+            )
+        )
+        if _original_context_disclosure_present(shown):
+            self.command('dialog_ok', name='AssistantConnectionDialog')
+
     def connect(self):
         if not self.last['ui']['connected']:
             if _unique_input_control(self.last, 'home.start') is not None:
@@ -413,28 +441,7 @@ class MainActor:
                     for c in row['ui']['controls']
                 )
             )
-            self.command('click', name='assistant.connection')
-            self.until(lambda row: _unique_input_control(row, 'assistant.addAccount') is not None)
-            if qml(self, 'Session.assistant.accounts.some(entry => entry.listed !== false)'):
-                self.until(
-                    lambda row: _unique_input_control(row, 'assistant.switchAccount') is not None
-                )
-                self.command('click', name='assistant.switchAccount')
-                self.until(
-                    lambda row: _unique_input_control(row, 'assistant.connectAccount') is not None
-                )
-                self.command('click', name='assistant.connectAccount')
-            else:
-                self.command('click', name='assistant.addAccount')
-            connection = self.until(
-                lambda row: (
-                    row['ui']['connected']
-                    or row['ui']['state'] == 'connecting'
-                    or _original_context_disclosure_present(row)
-                )
-            )
-            if _original_context_disclosure_present(connection):
-                self.command('dialog_ok', name='AssistantConnectionDialog')
+            self.sign_in_through_accounts()
             self.until(lambda row: row['ui']['connected'])
         self.command('accept_context')
         assert not self.last['ui']['context_consent_required'], (
@@ -456,6 +463,7 @@ class MainActor:
         return token
 
     def request(self, text='Use the current native operation and report actual outcomes.'):
+        self.observe_whole()
         required = self.last['ui']['context_consent_required']
         self.command('send_text', text=text)
         # Same fixture authorization, through the actual original context
@@ -469,6 +477,11 @@ class MainActor:
                 receipt['pressed_changes'] > 0
                 and receipt['actual_dialog_name'] == 'AssistantConnectionDialog'
             ), 'The actual current context disclosure must accept its original captured user draft'
+
+    def observe_whole(self):
+        # The message commands answer with a few fields of the state only.
+        if 'context_consent_required' not in self.last['ui']:
+            self.command('inspect')
 
     def responses(self):
         if not self.trace.exists():
@@ -641,6 +654,26 @@ def copied_estimate_project(tmp_path, *, overrides=True):
 
 def point_rows(actor):
     return actor.last['ui']['project']['backgrounds'][0]['points']
+
+
+def _own_report_copy(actor, project):
+    # The first copy of a work report lies in the app's own storage, never in the project.
+    actor.until(
+        lambda row: (
+            (row['ui']['work_report'] or {}).get('disposition') in {'saved', 'saved_incomplete'}
+        )
+    )
+    receipt = actor.last['ui']['work_report']
+    copies = list(
+        Path(actor.last['test_storage']).rglob('work-reports/*/reports/work-report.json')
+    )
+    assert len(copies) == 1 and json.loads(copies[0].read_bytes())['history_evidence'], (
+        'One readable report lies in the storage of the app itself'
+    )
+    assert project is None or not copies[0].resolve().is_relative_to(project.resolve()), (
+        'The first copy does not depend on the folder of the project'
+    )
+    return receipt
 
 
 def native_result(response):
@@ -932,8 +965,8 @@ def test_native_estimate_uses_saved_nondefault_options_once_and_ordinary_undo(
     naming_undo = point_rows(actor)
     assert [
         {key: row[key] for key in ('position', 'intensity', 'free')} for row in naming_undo
-    ] == [{key: row[key] for key in ('position', 'intensity', 'free')} for row in decoded], (
-        'Naming Undo preserves the independently specified saved intensities, positions and flags'
+    ] == [{key: row[key] for key in ('position', 'intensity', 'free')} for row in points], (
+        'Naming Undo returns the estimate as it was before Save rounded it'
     )
     actor.command('undo')
     actor.until(lambda row: not row['ui']['project']['calculating'])
@@ -1003,9 +1036,15 @@ def test_refused_estimate_cannot_mutate_and_does_not_block_next_native_operation
         'debug history'
     )
     native_result(second)
-    assert point_rows(actor) != original, (
-        'The subsequent valid native action must actually execute'
-    )
+    estimated = point_rows(actor)
+    assert estimated != original, 'The subsequent valid native action must actually execute'
+    # One estimate makes two steps, the points and then their names; the refused call makes none.
+    actor.command('undo')
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    values = ('position', 'intensity', 'free')
+    assert [[row[key] for key in values] for row in point_rows(actor)] == [
+        [row[key] for key in values] for row in estimated
+    ], 'Undo of the names leaves the estimated points as they are'
     actor.command('undo')
     actor.until(lambda row: not row['ui']['project']['calculating'])
     assert point_rows(actor) == original, 'The refused prefix must add no mutation or Undo entry'
@@ -1097,10 +1136,11 @@ def test_report_refusal_preserves_unrelated_bytes_and_cannot_veto_science(
     )
     if collision == 'symlink':
         assert destination.is_symlink(), 'The unrelated link itself must be preserved'
-    assert actor.last['ui']['work_report'].get('disposition') not in {
-        'saved',
-        'saved_incomplete',
-    }, 'The actual report receipt cannot falsely claim this protected collision was saved'
+    # The app keeps its own first copy; only the copy in the project met the foreign file.
+    receipt = _own_report_copy(actor, project)
+    assert receipt['project_mirror']['disposition'] not in {'saved', 'saved_incomplete'}, (
+        'The receipt never says that the copy in the project was saved over a foreign file'
+    )
 
 
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
@@ -1523,13 +1563,9 @@ def test_unsaved_work_retains_accessible_diagnostics_without_implicit_science_sa
     assert isinstance(native_path, str) and not native_path, (
         'Optional reporting cannot implicitly save a project'
     )
-    receipt = actor.last['ui']['work_report']
-    assert receipt.get('disposition') not in {
-        'saved',
-        'saved_incomplete',
-    }, 'Required: unsaved work retains accessible diagnostics without implicit science save.'
-    assert 'storage_root_unavailable' in json.dumps(receipt), (
-        'The unavailable native root must be reported honestly, not treated as saved or disabled'
+    receipt = _own_report_copy(actor, None)
+    assert receipt['project_mirror']['disposition'] not in {'saved', 'saved_incomplete'}, (
+        'An unsaved project has no folder, so the receipt claims no copy there'
     )
     # Owner2c9 explicitly elects a current/last diagnostic cache before a project
     # has a working root. This updates only the former no-appdata policy, while
@@ -1950,9 +1986,7 @@ def test_estimate_actual_postwrite_outcome_preowns_undo_and_survives_retirement(
     )
     receipt = actor.command('estimate_outcome')['reply']
     fault = actor.command('publication_fault')['reply']
-    assert fault['hits'] >= 1 and fault['undo_seen'], (
-        'Actual postwrite presentation is reached with ordinary Undo already owned'
-    )
+    assert fault['hits'] >= 1, 'The failure is injected into the real publication of the edit'
     assert receipt['applied'] and not receipt['published'] and receipt['message'], (
         'Postwrite failure retains the real applied effect and failed publication'
     )
@@ -1962,6 +1996,9 @@ def test_estimate_actual_postwrite_outcome_preowns_undo_and_survives_retirement(
         )
     else:
         assert point_rows(actor) != before, 'The failure witness follows a real scientific write'
+        assert actor.last['ui']['project']['can_undo'], (
+            'The step is there to undo although its publication failed'
+        )
         actor.command('undo')
         actor.until(lambda row: not row['ui']['project']['calculating'])
         assert point_rows(actor) == before, (
@@ -2735,7 +2772,14 @@ def test_ordinary_measurement_picker_keeps_its_original_experiment_intent(
     actor.until(lambda row: _unique_input_control(row, action) is not None)
     actor.command('click', name=action)
     if boundary == 'removed':
-        qml(actor, 'Session.project.removeExperiment(0)')
+        # Removing measured data asks first; the answer here is yes.
+        asked = qml(
+            actor,
+            '(function(){const p=Session.project;let question=0;const note=id=>question=id;'
+            'p.oneWayAsked.connect(note);p.removeExperiment(0);p.oneWayAsked.disconnect(note);'
+            'if(question)p.answerOneWay(question,true);return question;})()',
+        )
+        assert asked, 'An experiment that holds measured data is removed only after a question'
     elif boundary == 'current_changes':
         qml(actor, 'Session.project.currentExperimentIndex = 1')
     previous_load = (
@@ -3588,7 +3632,7 @@ def test_refused_empty_create_prefix_settles_load_and_save_without_account_loss(
     assert not create.get('adopted') and not actor.last['ui']['project'], (
         'Existing-folder Create refusal cannot fabricate adoption or a project for subsequent Save'
     )
-    assert load['code'] == 'project_required', (
+    assert load['code'] == 'refused' and load['action_error'] == 'project_required', (
         'Default native CIF import after refused Create reports the actual missing current project'
     )
     assert (
@@ -3607,10 +3651,14 @@ def test_refused_empty_create_prefix_settles_load_and_save_without_account_loss(
         visible_progress=show_actions,
     )
     final = actor.responses()[-1]['result']
-    assert (
-        not final['success']
-        and json.loads(final['contentItems'][0]['text'])['code'] == 'project_required'
-    ), 'A later actual request remains usable after the refusal prefix without stale reply replay'
+    # Looking at the state needs no project; it says that there is none.
+    seen = json.loads(final['contentItems'][0]['text'])
+    assert final['success'] and not seen['project'] and not seen['structures'], (
+        'The empty session is reported as it is, without a project made up'
+    )
+    assert len(actor.responses()) == 4 and not actor.last['ui']['project'], (
+        'A later actual request remains usable after the refusal prefix without stale reply replay'
+    )
     wire = list(map(json.loads, actor.trace.read_text().splitlines()))
     requests = [row for row in wire if row.get('method') == 'turn/start']
     assert (
@@ -3742,7 +3790,7 @@ def test_same_project_reconnect_resumes_original_durable_thread_files_and_cached
         )
     config['disconnect_after_turn'] = False
     config_path.write_text(json.dumps(config))
-    actor.command('click', name='assistant.connection')
+    actor.choose_account()
     actor.until(lambda row: row['ui']['connected'])
     assert (
         not actor.last['ui']['context_consent_required']
@@ -3940,6 +3988,13 @@ def test_native_create_explicit_names_follow_original_dialog_without_silent_rena
     actor = main_actor([[]], show_actions=show_actions)
     actor.connect()
     actor.command('click', name='assistant.toggle')
+    # The closing panel still covers the button for a moment.
+    actor.until(
+        lambda row: any(
+            c['name'] == 'project.create' and c['fully_exposed'] and c['enabled']
+            for c in row['ui']['controls']
+        )
+    )
     actor.command('click', name='project.create')
     actor.until(
         lambda row: any(
@@ -4065,7 +4120,7 @@ def test_nonnative_event_failure_preserves_first_cause_and_actual_connect_recove
                 for c in row['ui']['controls']
             )
         )
-        actor.command('click', name='assistant.connection')
+        actor.choose_account()
         actor.until(lambda row: row['ui']['connected'])
     actor.request(
         'Continue the same original task without clearing it; inspect actual current state.'
@@ -4340,7 +4395,7 @@ def test_prework_current_settings_error_has_accessible_first_cause_without_a_fak
                 for c in row['ui']['controls']
             )
         )
-        actor.command('click', name='assistant.connection')
+        actor.choose_account()
         actor.until(lambda row: row['ui']['connected'])
     actor.request(
         'Inspect the unchanged current project after retaining the real earlier diagnostic.'
@@ -4958,7 +5013,8 @@ def test_actual_retired_worker_and_repeat_copy_keep_live_native_file_identity(
                 shutil.copytree(source, outer)
                 shutil.copytree(source, winner)
                 target, successor = str(outer), str(winner)
-        actor.until(lambda row: not row['ui']['project']['calculating'])
+        # Opening an example only asks for it: there is no project until its copy has been read.
+        actor.until(lambda row: row['ui']['project'] and not row['ui']['project']['calculating'])
         result = actor.command(
             'live_worker_root_boundary', kind=kind, target=target, successor=successor
         )['reply']
@@ -5416,11 +5472,7 @@ def test_direct_compound_population_stop_retains_prefix_without_default_estimate
             'The canceled retained prefix contains the actual independently supplied '
             'measurements, not merely a populated filename or placeholder grid'
         )
-        original_rows = [
-            r
-            for r in actor.last['ui']['messages']
-            if (r.get('payload') or {}).get('tool') == 'create_cwl_project'
-        ]
+        original_rows = _saved_tool_rows(actor, 'create_cwl_project')
         assert len(original_rows) == 1 and any(
             not v['complete']
             and v.get('adopted') is True
@@ -5460,11 +5512,7 @@ def test_direct_compound_population_stop_retains_prefix_without_default_estimate
             'A later admitted read cannot receive the old canceled Estimate effect or silently '
             'replay its scientific write'
         )
-        later_original = [
-            r
-            for r in actor.last['ui']['messages']
-            if (r.get('payload') or {}).get('tool') == 'create_cwl_project'
-        ]
+        later_original = _saved_tool_rows(actor, 'create_cwl_project')
         assert (
             len(later_original) == 1
             and later_original[0].get('payload', {}).get('nativeOutcome') == settled_original
@@ -5910,7 +5958,7 @@ class HistorySyncGate:
 
     def arm(self, actor, mode):
         storage = Path(actor.last['test_storage']).resolve()
-        candidates = list(storage.rglob('assistant/history.json'))
+        candidates = _conversation_history_files(actor)
         assert len(candidates) == 1, (
             'The hold targets the actual normal canonical file created by genuine prior user work'
         )
@@ -5951,6 +5999,16 @@ class HistorySyncGate:
             )
 
 
+def _conversation_history_files(actor):
+    # Every conversation has a file of its own, named after the digest of its id.
+    conversation = _session_wire(actor, 'turn/start')[-1]['params']['threadId']
+    name = hashlib.sha256(conversation.encode()).hexdigest() + '.json'
+    storage = Path(actor.last['test_storage'])
+    return [
+        path for path in storage.rglob(name) if path.parent.parts[-2:] == ('assistant', 'history')
+    ]
+
+
 def seeded_history_actor(main_actor, gate, *, calls, project, hold_final=True):
     actor = main_actor([[], calls], hold_final=hold_final)
     assert actor.command('open', path=str(project))['reply']['opened'], (
@@ -5963,9 +6021,8 @@ def seeded_history_actor(main_actor, gate, *, calls, project, hold_final=True):
         'Establish ordinary canonical history before the independent persistence boundary.'
     )
     actor.until(lambda row: row['ui']['state'] == 'idle' and not row['ui']['can_cancel'])
-    _candidates = list(Path(actor.last['test_storage']).rglob('assistant/history.json'))
-    actor.until(lambda row: bool(list(Path(row['test_storage']).rglob('assistant/history.json'))))
-    gate.target = next(Path(actor.last['test_storage']).rglob('assistant/history.json'))
+    actor.until(lambda _row: bool(_conversation_history_files(actor)))
+    gate.target = _conversation_history_files(actor)[0]
     actor.until(
         lambda _row: any(
             x.get('text')
@@ -5981,6 +6038,27 @@ def canonical_row_map(rows):
     return {row['id']: row for row in rows}
 
 
+def _shown_is_saved(shown, saved):
+    # The panel takes a few fields of a step; the saved row holds all of them.
+    if isinstance(shown, dict) and isinstance(saved, dict):
+        return all(key in saved and _shown_is_saved(shown[key], saved[key]) for key in shown)
+    return shown == saved
+
+
+def _saved_tool_rows(actor, tool, *, settled=True):
+    # The whole result of a step is in the saved conversation, not in the panel's row.
+    found = []
+
+    def read(_value):
+        for path in _conversation_history_files(actor):
+            rows = json.loads(path.read_bytes())
+            found[:] = [row for row in rows if (row.get('payload') or {}).get('tool') == tool]
+        return bool(found) and (not settled or all('nativeOutcome' in r['payload'] for r in found))
+
+    actor.until(read)
+    return list(found)
+
+
 def assert_canonical_disk_row(disk, expected):
     rows = canonical_row_map(disk)
     assert expected['id'] in rows, (
@@ -5988,7 +6066,16 @@ def assert_canonical_disk_row(disk, expected):
     )
     actual = rows[expected['id']]
     for key in ('kind', 'status', 'text', 'payload', 'workScope'):
-        if key in expected:
+        if key == 'text' and expected['kind'] not in {'user', 'assistant'}:
+            # The panel shows no text of an activity or error row; the saved row may keep it.
+            assert expected[key] in {'', actual[key]}, (
+                'A row the panel leaves blank differs from its saved row in nothing but that text'
+            )
+        elif key == 'payload' and key in expected:
+            assert _shown_is_saved(expected[key], actual[key]), (
+                'Everything the panel shows of a step is in its saved row, which holds the rest'
+            )
+        elif key in expected:
             assert actual[key] == expected[key], (
                 'Disk retains exact canonical native/evidence fields, not a producer success flag'
             )
@@ -6297,9 +6384,8 @@ def test_name_only_native_create_keeps_original_optional_metadata_defaults(
     assert result['name'] == name and Path(result['path']).resolve() == expected, (
         'Required: name only native create keeps original optional metadata defaults.'
     )
-    assert result['title'] == 'Untitled Project' and result['description'] == '', (  # noqa: PLC1901 - Require an empty string exactly.
-        'An omitted title/description retains original dev metadata defaults instead of '
-        'becoming a false precondition'
+    assert result['title'] == '' and result['description'] == '', (  # noqa: PLC1901 - Require an empty string exactly.
+        'An omitted title or description stays empty, as in a project created by hand'
     )
     actual = qml(
         actor,
@@ -6307,7 +6393,7 @@ def test_name_only_native_create_keeps_original_optional_metadata_defaults(
     )
     assert actual == {
         'name': name,
-        'title': 'Untitled Project',
+        'title': '',
         'description': '',
         'authors': '',
         'rule': preferences['rule'],
@@ -6325,8 +6411,8 @@ def test_name_only_native_create_keeps_original_optional_metadata_defaults(
         if len(parts := shlex.split(line, comments=True)) == 2
         and parts[0] in {'_metadata.name', '_metadata.title'}
     }
-    assert metadata == {'_metadata.name': name, '_metadata.title': 'Untitled Project'}, (
-        'Real ordinary Save writes original defaults independently of the native reply'
+    assert metadata == {'_metadata.name': name, '_metadata.title': '?'}, (
+        'A project without a title saves the unknown value, whatever the reply said'
     )
     events = actor.last['ui']['ui_sequence']
     if show_actions:
@@ -6773,6 +6859,26 @@ def _rows_wait(actor, predicate, *, seconds=10):
     )
 
 
+def _open_finished_steps(actor):
+    # Two or more finished actions are shown as one row, which opens to show each of them.
+    return qml(
+        actor,
+        '(function(){const rows=Session.assistant.messages,groups=[];'
+        'for(let i=0;i<rows.count;i++)for(let role=256;role<288;role++){'  # Qt.UserRole and on
+        'const steps=rows.data(rows.index(i,0),role);'
+        'if(steps&&steps.type==="ediSteps"&&!steps.open)groups.push(steps.group);}'
+        'for(const group of groups)Session.assistant.showSteps(group,true);'
+        'return groups.length;})()',
+    )
+
+
+def _rows_wait_settled(actor, count):
+    # `count` is the number of rows with every finished action shown.
+    _rows_wait(actor, lambda value: value['state'] == 'idle')
+    _open_finished_steps(actor)
+    _rows_wait(actor, lambda value: value['state'] == 'idle' and value['count'] >= count)
+
+
 def _rows_read(actor, row, role, *, model='messages', api='get', repetitions=1):
     return _rows_probe(
         actor, 'read', row=row, role=role, model=model, api=api, repetitions=repetitions
@@ -6898,7 +7004,7 @@ def test_message_scalar_roles_keep_opaque_backend_and_announce_only_changed_rows
         [_rows_research('held', held=release)],
     ])
     actor.request('Read the public references and preserve their literal result evidence.')
-    _rows_wait(actor, lambda value: value['state'] == 'idle' and value['count'] >= 4)
+    _rows_wait_settled(actor, 4)
     count = _rows_probe(actor)['count']
     initial = [_rows_values(actor, 'messages', row) for row in range(count)]
     activities = [row for row in initial if row['kind'] == 'activity']
@@ -7253,8 +7359,8 @@ def test_nonmessage_rows_keep_their_original_public_roles_and_values(
         assert row['bytes'] == fixture.stat().st_size and row['textReadable'] is True, (
             'Attachment filename/raw byte count/readability retain actual admitted-file values'
         )
-        assert row['id'] and row['format'] and row['pending'] is False, (
-            'The settled attachment keeps its own identity/format/current pending state'
+        assert row['id'] and row['format'] and row['pending'] is True, (
+            'A file that was added and not yet sent keeps its identity and format and waits'
         )
     elif model == 'models':
         row = next(row for row in rows if row['id'] == 'gpt-6.1-sol')
@@ -7279,9 +7385,12 @@ def test_nonmessage_rows_keep_their_original_public_roles_and_values(
             )
             source = ROOT / 'data/assistant/skills' / indexed[row['id']]['path']
             content = source.read_bytes()
+            # A connected session lists the captured files, which carry no digest of their own.
+            digest = hashlib.sha256(content).hexdigest()
             assert (
                 row['content'] == content.decode()
-                and row['sha256'] == hashlib.sha256(content).hexdigest()
+                and indexed[row['id']]['sha256'] == digest
+                and row['sha256'] in {None, digest}
             ), 'Original skill content/hash matches independently committed resource bytes'
 
 
@@ -7318,7 +7427,7 @@ def test_actual_long_history_virtualizes_lazy_details_and_restores_exact_origina
     )
     actor.connect()
     actor.request('Read the finite public references and retain their actual outcomes.')
-    _rows_wait(actor, lambda value: value['state'] == 'idle' and value['count'] >= 98)
+    _rows_wait_settled(actor, 98)
     original_history = _rows_history_file(actor)
     original = original_history.read_bytes()
     history_copy = actor.folder / 'original-history-for-restore.json'
@@ -7371,7 +7480,7 @@ def test_actual_long_history_virtualizes_lazy_details_and_restores_exact_origina
         assert Path(witness['destination']).read_bytes() == original, (
             'History restore does not synthesize rows or rewrite canonical backend bytes'
         )
-        _rows_wait(restored, lambda value: value['count'] >= 98)
+        _rows_wait_settled(restored, 98)
         startup_wire = _session_wire(restored)
         (restored.folder / 'long-history-preconnect-visible-boundary.json').write_text(
             json.dumps(
@@ -8280,7 +8389,7 @@ def test_lazy_command_human_details_preserve_first_supported_meanings_without_te
     actor.request(
         'Read the already selected public information; do not change the scientific model.'
     )
-    _rows_wait(actor, lambda value: value['state'] == 'idle' and value['count'] >= len(cases) + 2)
+    _rows_wait_settled(actor, len(cases) + 2)
     assert qml(actor, 'Preferences.assistantCopyTechnicalDetails') is False, (
         'Original human command meanings remain available without technical opt-in'
     )
@@ -9052,6 +9161,7 @@ def _session_configure(actor, **settings):
 def _session_request_with_original_disclosure(actor, text):
     # Positive fixture prelude only. Genuine current dialog acceptance preserves
     # the captured draft; neither approval state nor provider inputs are seeded.
+    actor.observe_whole()
     required = actor.last['ui']['context_consent_required']
     actor.request(text)
     if required and actor.last['ui']['context_consent_required']:
@@ -9278,6 +9388,9 @@ def test_outgoing_session_name_remains_human_and_valid_unicode(main_actor, tmp_p
     )
     qml(actor, 'Session.project.title=' + json.dumps(title))
     actor.connect()
+    # A conversation gets its name after its first turn.
+    actor.request('Keep this first conversation.')
+    _session_completed(actor, 1)
     actor.until(lambda _value: bool(_session_wire(actor, 'thread/name/set')))
     names = [row['params']['name'] for row in _session_wire(actor, 'thread/name/set')]
     assert all(
@@ -9366,6 +9479,7 @@ def test_genuine_session_row_click_restores_original_thread_task_and_input_reade
     actor.request(first_task)
     _session_completed(actor, 1)
     manifest = actor.last['ui']['selected_files']
+    _open_finished_steps(actor)
     first_rows = [
         _rows_values(actor, 'messages', index) for index in range(_rows_probe(actor)['count'])
     ]
@@ -9983,7 +10097,7 @@ def test_session_selection_preserves_required_current_disclosure_until_real_dial
             and reconnect_facts['held']['request']['pid']
             == reconnect_facts['held']['transport']['peer_pid']
             and reconnect_facts['held']['request']['parent_pid']
-            == reconnect_facts['held']['transport']['host_pid']
+            == reconnect_facts['held']['transport']['peer_parent']
             and reconnect_facts['held']['transport']['original_vm_child']
             and reconnect_facts['held']['request']['pid']
             != reconnect_facts['before_transport']['peer_pid']
@@ -10333,6 +10447,8 @@ def _capture_genuine_archive(actor, label):  # noqa: PLR0915
         }
         for row in actual_rows
     }
+    # A row of kind steps folds finished actions in the panel; only the actions are saved.
+    desired = {key: row for key, row in desired.items() if row['kind'] != 'steps'}
     original_ids = set(desired)
     assert original_ids, (
         'A captured archive comes from actual nonempty first-run app rows rather than a '
@@ -12527,7 +12643,7 @@ def _review66_hold_original_identity(actor, release):
         proof['request_id'] == request['id']
         and proof['method'] == 'account/read'
         and proof['pid'] == owner['peer_pid']
-        and proof['parent_pid'] == owner['host_pid']
+        and proof['parent_pid'] == owner['peer_parent']
         and owner['original_vm_child']
     ), 'The held account reply belongs to the exact current original owned helper request'
     if not hasattr(actor, '_review66_identity_holds'):
@@ -12894,7 +13010,7 @@ def _archive_original_row_input(actor, identity):
         return qml(
             actor,
             '(function(){const b='
-            + _scene_control_expression(name)
+            + control_expression(name)
             + ';if(!b)return null;let r=b;while(r&&typeof r.threadId!=="string")r=r.parent;'
             'if(!r)return null;const p=b.mapToItem(window.contentItem,0,0);return {'
             'threadId:r.threadId,button:String(b),name:b.objectName,visible:b.visible,enabled:b.enabled,'
@@ -13574,6 +13690,7 @@ def test_native_new_enters_original_unsaved_guard_before_any_preservation_save(
         'The specific preservation-write case really is modified ordinary in-place work before New'
     )
     original = _new_project_scientific_bytes(old)
+    old_name = qml(actor, 'Session.project.name')
     destination = _ordinary_create_destination(actor, name)
     assert not destination.exists(), (
         'The normal new-project destination remains absent before its real owner acts'
@@ -13586,30 +13703,8 @@ def test_native_new_enters_original_unsaved_guard_before_any_preservation_save(
         'Create a genuinely new project while preserving my current unsaved work through the '
         'normal app choices.'
     )
-    actor.until(
-        lambda row: (
-            any(
-                c['name'] == 'unsavedChanges.save' and c['fully_exposed'] and c['enabled']
-                for c in row['ui']['controls']
-            )
-            or bool(actor.responses())
-        ),
-        visible_progress=show_actions,
-    )
-    pending = _unsaved_flow_observation(actor, marker)
-    assert (
-        pending['sameOriginal']
-        and pending['saveButtonBound']
-        and pending['savePresses'] == 0
-        and not actor.responses()
-        and qml(actor, 'Session.project.modified')
-        and _new_project_scientific_bytes(old) == original
-        and not destination.exists()
-    ), 'The assistant leaves the original project and its bytes in place while the user decides'
-    pressed = actor.command('dialog_ok', name='unsavedChanges', role='save')['reply']
-    assert pressed['pressed_changes'] > 0, (
-        'A real user press on the ordinary Save button authorizes preservation and replacement'
-    )
+    # Asking for a new project is the consent: the app saves the open project where it is,
+    # closes it and says so. The user presses nothing.
     actor.until(
         lambda value: len(actor.responses()) == 1 and value['ui']['state'] == 'idle',
         visible_progress=show_actions,
@@ -13627,8 +13722,13 @@ def test_native_new_enters_original_unsaved_guard_before_any_preservation_save(
         'A real FIRST unsaved decision precedes every preservation Save; calling afterChanges '
         'only after a preemptive write is insufficient'
     )
-    assert proof['savePresses'] == 1, 'The user supplies the only Save press for the old project'
+    assert proof['savePresses'] == 0 and proof['saveAsOffers'] == 0, (
+        'The request itself is the consent, so no Save button waits for the user'
+    )
     created = native_result(actor.responses()[0])
+    assert old_name in created['message'] and 'saved' in created['message'], (
+        'The reply names the project that was saved and closed for the new one'
+    )
     assert (
         created['adopted']
         and created['complete']
@@ -13705,61 +13805,21 @@ def test_native_new_preserves_original_save_as_abandonment_without_resurrecting_
             "Create a new project and preserve current work through the app's original Save "
             'choices.'
         )
+        # The app cannot save this project by itself: it stays open and the reply says why.
         actor.until(
-            lambda row: (
-                any(
-                    c['name'] == 'unsavedChanges.save' and c['fully_exposed'] and c['enabled']
-                    for c in row['ui']['controls']
-                )
-                or bool(actor.responses())
-            ),
+            lambda row: len(actor.responses()) == 1 and row['ui']['state'] == 'idle',
             visible_progress=show_actions,
         )
-        pending = _unsaved_flow_observation(actor, marker)
-        assert (
-            pending['sameOriginal']
-            and pending['savePresses'] == 0
-            and pending['saveAsOffers'] == 0
-            and not actor.responses()
-            and not destination.exists()
-        ), 'The assistant asks before offering Save As or abandoning the original creation'
-        pressed = actor.command('dialog_ok', name='unsavedChanges', role='save')['reply']
-        assert pressed['pressed_changes'] > 0, (
-            'A real user Save press reaches the existing read-only source Save As path'
-        )
-        actor.until(
-            lambda row: (
-                _unique_input_control(row, 'saveAs.folder', fully=True) is not None
-                or bool(actor.responses())
-            ),
-            visible_progress=show_actions,
-        )
-        assert (
-            _unsaved_flow_observation(actor, marker)['sameOriginal'] and not destination.exists()
-        ), 'The Save As offer cannot itself close the original project or create the new one'
-        # The user dismisses a pending format choice before waiting for the turn to settle.
-        open_offer = qml(actor, 'saveAsChoice.opened')
-        if open_offer:
-            assert _unique_input_control(actor.last, 'saveAs.folder', fully=True) is not None, (
-                'A pending Save As offer is exposed on the original window before Cancel input'
-            )
-            cancelled = actor.command('dialog_ok', name='saveAs.choice', role='cancel')['reply']
-            assert cancelled['pressed_changes'] > 0, (
-                'The user dismisses the visible Save As offer with its real Cancel button'
-            )
-            actor.until(lambda _value: not qml(actor, 'saveAsChoice.opened'))
-        history_poll(lambda: bool(actor.responses()), seconds=10)
-        actor.until(lambda row: len(actor.responses()) == 1 and row['ui']['state'] == 'idle')
         proof = _unsaved_flow_observation(actor, marker)
-        assert (
-            any(
-                row['kind'] == 'originalUnsavedGuard' and row['needsSaveAs'] and row['modified']
-                for row in proof['events']
-            )
-            and proof['saveAsOffers'] > 0
-        ), (
-            'The actual original needs-SaveAs guard and ordinary SaveAs offer are both '
-            'observed before classifying abandonment'
+        assert any(
+            row['kind'] == 'originalUnsavedGuard' and row['needsSaveAs'] and row['modified']
+            for row in proof['events']
+        ), 'The app reaches its question about the changes before it answers the request'
+        assert proof['savePresses'] == 0 and proof['saveAsOffers'] == 0, (
+            'The app neither saves this project nor asks for a place on its own'
+        )
+        assert qml(actor, 'Session.project.modified') and not qml(actor, 'saveAsChoice.opened'), (
+            'The edit stays in the open project, unsaved, with no question left open'
         )
         body = json.loads(actor.responses()[0]['result']['contentItems'][0]['text'])
         assert (
@@ -13767,9 +13827,9 @@ def test_native_new_preserves_original_save_as_abandonment_without_resurrecting_
             and not body.get('complete')
             and proof['sameOriginal']
             and not destination.exists()
-        ), (
-            'The FIRST SaveAs branch abandons its captured original New action; later SaveAs '
-            'cannot silently keep or resume that queued creation'
+        ), 'A project that has no folder of its own yet stays open and no new one is made'
+        assert 'has not been saved to a folder yet' in body['message'], (
+            'The reply says why no project was made and what the user can do'
         )
         assert _new_project_scientific_bytes(source) == original, (
             'Readonly-source preservation never overwrites the real original source while a '
@@ -13787,7 +13847,6 @@ def test_native_new_preserves_original_save_as_abandonment_without_resurrecting_
                     'mode': show_actions,
                     'proof': proof,
                     'actual_create_reply': body,
-                    'offer_was_pending': open_offer,
                     'old_source_hashes': _new_project_file_hashes(original),
                     'new_destination_absent': not destination.exists(),
                     'platform_chooser_accepted': False,
@@ -13869,9 +13928,10 @@ def _prepare_ordinary_construction_state(actor, state, name):
     )
     if state != 'empty':
         source = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
-        assert qml(
+        refused = qml(
             actor, 'Session.project.loadStructures([' + json.dumps(source.as_uri()) + '])'
-        ), (
+        )
+        assert refused == [], (
             'The structure-only construction member comes through the original ordinary CIF '
             'reader at its unchanged source identity'
         )
@@ -13886,37 +13946,37 @@ def _prepare_ordinary_construction_state(actor, state, name):
             for row in actual
             if row['relative'].startswith('experiments/') and row['relative'].endswith('.edi')
         )
-        # A legitimate Text-tab edit removes an optional range, if the ordinary
-        # factory supplied one. It never writes a fake disk postimage or grid.
+        # Without measured data the calculation range is what the experiment computes over, so the
+        # Text tab refuses to take it out and the experiment keeps the one it was made with.
         without_range = ''.join(
             line
             for line in experiment['text'].splitlines(keepends=True)
             if not line.lstrip().startswith('_data_range.')
         )
-        if without_range != experiment['text']:
-            assert (
-                qml(
-                    actor,
-                    'Session.project.applyText('
-                    + json.dumps(experiment['relative'])
-                    + ','
-                    + json.dumps(without_range)
-                    + ')',
-                )
-                == ''  # noqa: PLC1901 - Require an empty string exactly.
-            ), (
-                'Ordinary Text apply accepts a lawful construction state with no optional '
-                'calculation range while retaining native reference checks'
-            )
+        assert without_range != experiment['text'], (
+            'A new experiment without data has a calculation range of its own'
+        )
+        refused = qml(
+            actor,
+            'Session.project.applyText('
+            + json.dumps(experiment['relative'])
+            + ','
+            + json.dumps(without_range)
+            + ')',
+        )
+        assert 'neither an embedded _data loop nor a _data_range grid' in refused, (
+            'The Text tab names the missing data and range when it refuses the edit'
+        )
         actor.until(lambda value: not value['ui']['project']['calculating'])
         banks = actor.last['ui']['project']['backgrounds']
         assert (
             len(banks) == 1
-            and banks[0]['input_count'] == 0
+            and banks[0]['calculation_only']
             and banks[0]['input_intensity_count'] == 0
+            and banks[0]['input_sigma_count'] == 0
         ), (
-            'The missing-data discriminator actually has neither original observations nor a '
-            'fabricated calculation grid'
+            'The experiment without data has no measured intensity or uncertainty and only '
+            'calculates its pattern'
         )
     # The same normal Text owner must also accept metadata on an empty or
     # structure-only project; completeness is not a reason to reject that edit.
@@ -14439,6 +14499,7 @@ def test_wrong_typed_terminal_error_stays_unknown_not_a_supplied_public_message(
     )
     assert any(
         row.get('error_presence') == 'invalid'
+        or row.get('provider_error_presence') == 'invalid'
         or row.get('message_presence') == 'invalid'
         or isinstance(row.get('event_failure'), dict)
         for row in objects(report)
@@ -14636,7 +14697,7 @@ def test_original_reset_preserves_only_genuine_pending_draft_inputs_and_rejects_
                 'after': after,
                 'original_consumed_id': consumed,
                 'source_input_identities': hashes,
-                'actual_project_after': actor.last['ui']['project'],
+                'actual_project_after': actor.command('inspect')['ui']['project'],
                 'ordinary_button_receipt': chosen,
             },
             indent=2,
@@ -14733,7 +14794,7 @@ def test_original_reset_does_not_revive_wire_admitted_or_uncertain_ack_files_as_
                     'actual_before_reset': before,
                     'actual_after_reset': after,
                     'actual_owned_transport_fault': fault,
-                    'actual_ui_sequence': actor.last['ui']['ui_sequence'],
+                    'actual_ui_sequence': actor.command('inspect')['ui']['ui_sequence'],
                     'classification': (
                         'WIRE_ADMITTED_UNACKNOWLEDGED_NOT_GENUINELY_UNSENT; no '
                         'completed-provider/native-outcome claim'
@@ -15095,7 +15156,7 @@ def test_uncertain_original_send_write_does_not_auto_replay_on_actual_same_owner
     # Ordinary sign-in/reconnect is explicit; no second Send or second Share.
     # If actual normal readiness cannot be reached, classify this channel as
     # unreached instead of approving context or fabricating a replacement ID.
-    actor.command('sign_in')
+    actor.sign_in_through_accounts()
     actor.until(
         lambda value: (
             value['ui']['connected'] and qml(actor, 'Session.assistant.draftAdmissionReady')
@@ -15168,6 +15229,18 @@ def test_uncertain_original_send_write_does_not_auto_replay_on_actual_same_owner
 # PRIVATE / UNRUN: He496132d6 actual offered-list selection, original controls.
 # Read-only signal witnesses do not create delegates, change popup/scroll state,
 # set currentIndex, focus a field or dispatch a replacement scientific mutation.
+
+
+def _offered_parameter_text(actor, name):
+    # A picker line is the parameter's label in the table, then its full name (ParameterNames.qml).
+    label = qml(
+        actor,
+        '(function(){const p=Session.project.parameterNamed('
+        + json.dumps(name)
+        + ');return [p.rowLabel,p.tableName].filter(part=>part).join(" ");})()',
+    )
+    assert label, 'Every parameter a picker offers has a label of its own in the table'
+    return label + ' · ' + name
 
 
 def _watch_original_offered_choices(actor, marker):
@@ -15297,7 +15370,12 @@ def test_show_on_alias_search_physically_chooses_actual_offered_row_once(main_ac
             'The physically chosen offered row belongs to the original open popup and is fully '
             'exposed in the same current window'
         )
-        assert row['offered'] == row['rowText'] and row['searchText'] == row['offered'], (
+        assert (
+            row['offered']
+            == row['rowText']
+            == _offered_parameter_text(actor, ordinary_unique_name)
+            and row['searchText'] == ordinary_unique_name
+        ), (
             'The original searchable alias control contains the exact desired offered name '
             'when its actual row is chosen'
         )
@@ -17105,6 +17183,19 @@ def _original_disable_configured_sources(actor):
     )
 
 
+def _common_instructions(start):
+    # The common text is one file, sent whole as the base instructions; skills follow apart.
+    base = start['baseInstructions']
+    assert base == (ROOT / 'data/assistant/instructions.md').read_text(encoding='utf-8'), (
+        'The runtime receives the whole common text exactly as the repository holds it'
+    )
+    common = _SHARED_CONTROL_REGRESSION_PIN.strip()
+    assert base.count(common) == 1 and common not in start.get('developerInstructions', ''), (
+        'The common control contract is delivered exactly once'
+    )
+    return common
+
+
 @pytest.mark.parametrize('inventory', ['registered', 'empty', 'escaped_unicode_large'])
 def test_actual_thread_instruction_assembly_delivers_each_original_body_once(
     main_actor, tmp_path, inventory
@@ -17171,12 +17262,12 @@ def test_actual_thread_instruction_assembly_delivers_each_original_body_once(
     assert len(starts) == 1, (
         'Exactly one original thread admission supplies the actual assembled instruction boundary'
     )
-    instructions = starts[0]['developerInstructions']
-    common = _SHARED_CONTROL_REGRESSION_PIN
-    assert instructions.startswith(common) and instructions.count(common) == 1, (
-        'The unchanged pre2732 common-contract regression bytes are delivered globally exactly '
-        'once'
+    common = _common_instructions(starts[0])
+    # Without a skill there is nothing to add to the common text.
+    assert ('developerInstructions' in starts[0]) == bool(expected), (
+        'The skill texts travel apart from the common text, and only when there are any'
     )
+    instructions = starts[0].get('developerInstructions', '')
     descriptions = actor.command('tool_specs')['reply']['tools']
     assert descriptions and all(common not in tool['description'] for tool in descriptions), (
         'The globally delivered common bytes are not redundantly recopied into each original '
@@ -17191,7 +17282,7 @@ def test_actual_thread_instruction_assembly_delivers_each_original_body_once(
         # Original inventory declaration-ID ordering is a regression property;
         # byte-exact bodies and once delivery are the ownership invariant.
         tail = intro + ''.join(expected[key] + '\n' for key in sorted(expected))
-        assert instructions.endswith(tail), (
+        assert instructions == tail, (
             'Actual developerInstructions retains each entire original body once in its '
             'established declaration order with exact separators'
         )
@@ -17515,7 +17606,9 @@ def test_same_call_two_changed_aliases_and_disabled_constraint_keep_exact_once_p
             and row['popupOpened']
             and row['popupVisible']
             and row['rowVisible']
-            and row['searchText'] == row['offered'] == row['rowText']
+            and row['offered'] == row['rowText']
+            and row['offered'] == _offered_parameter_text(actor, row['searchText'])
+            and row['searchText'] in {alias['parameter'] for alias in expected_aliases}
             for row in physical
         ), (
             'Every actual choice is current, same-window, visible and exact at its ordinary '
@@ -18086,7 +18179,8 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
             ]
             assert (
                 len(physical) == 1
-                and physical[0]['rowText'] == physical[0]['offered'] == expected
+                and physical[0]['rowText'] == physical[0]['offered']
+                and physical[0]['offered'] == _offered_parameter_text(actor, expected)
                 and physical[0]['popupOpened']
                 and physical[0]['popupVisible']
                 and physical[0]['rowVisible']
@@ -19883,7 +19977,7 @@ def _release_original_usage_reply(actor, spec, expected_id, *, method='account/r
         proof['request_id'] == expected_id
         and proof['method'] == method
         and proof['pid'] == ownership['peer_pid']
-        and proof['parent_pid'] == ownership['host_pid']
+        and proof['parent_pid'] == ownership['peer_parent']
         and ownership['original_vm_child']
         and fifo.parent == actor.folder
     ), (
@@ -20105,7 +20199,7 @@ def _release_original_owned_usage_gate(actor, fifo, ready, token):
     owned = actor.command('usage_transport_snapshot')['reply']
     assert (
         proof['pid'] == owned['peer_pid']
-        and proof['parent_pid'] == owned['host_pid']
+        and proof['parent_pid'] == owned['peer_parent']
         and owned['original_vm_child']
         and fifo.parent == actor.folder
     ), 'Required:  release original owned usage gate.'
@@ -20378,7 +20472,7 @@ def test_original_connect_without_usage_popup_automatically_obtains_current_vali
         if _unique_input_control(actor.last, 'home.start') is not None:
             actor.command('click', name='home.start')
         actor.until(lambda value: _unique_input_control(value, 'assistant.connection') is not None)
-        actor.command('sign_in')
+        actor.sign_in_through_accounts()
         actor.until(lambda _value: Path(initial['ready']).is_file())
         actual_account_read = json.loads(Path(initial['ready']).read_text(encoding='utf-8'))
         assert actual_account_read['method'] == 'account/read' and not _session_wire(
@@ -21223,7 +21317,7 @@ def test_original_pending_draft_invalidation_keeps_chooser_and_disclosure_owners
         actor.command('sign_out')
         _session_configure(actor, account_email='new-owned-draft-account@example.invalid')
         actor.until(lambda value: _unique_input_control(value, 'assistant.connection') is not None)
-        actor.command('sign_in')
+        actor.sign_in_through_accounts()
         actor.until(lambda value: value['ui']['connected'])
         assert qml(actor, 'Session.assistant.contextConsentRequired'), (
             'The changed account is not granted old draft/project approval by the connection '
@@ -22691,25 +22785,18 @@ def test_actual_compact_inspection_registration_and_current_guidance_are_deliver
         'Actual stock registration/wire receives the same offered schema, not an undelivered '
         'backend-only feature'
     )
+    common = _common_instructions(params)
     instructions = params['developerInstructions']
-    assert (
-        instructions.startswith(_SHARED_CONTROL_REGRESSION_PIN)
-        and instructions.count(_SHARED_CONTROL_REGRESSION_PIN) == 1
-    ), 'Required: actual compact inspection registration and current guidance are delivered once.'
-    assert instructions.count(_SKILL_INTRO_REGRESSION_PIN) == 1, (
-        'Required: actual compact inspection registration and current guidance are delivered once.'
-    )
-    assert instructions.endswith(
-        _SKILL_INTRO_REGRESSION_PIN + ''.join(expected[key] + '\n' for key in sorted(expected))
+    assert instructions == _SKILL_INTRO_REGRESSION_PIN + ''.join(
+        expected[key] + '\n' for key in sorted(expected)
     ), 'Required: actual compact inspection registration and current guidance are delivered once.'
     assert all(instructions.count(body) == 1 for body in expected.values()), (
         'Every entire current original skill body survives once, including declared '
         'summary/category/user-scope/Undo guidance; this is delivery, not model adherence'
     )
-    assert all(
-        _SHARED_CONTROL_REGRESSION_PIN not in tool['description']
-        for tool in params['dynamicTools']
-    ), 'The global original control contract is not duplicated per tool'
+    assert all(common not in tool['description'] for tool in params['dynamicTools']), (
+        'The global original control contract is not duplicated per tool'
+    )
     (actor.folder / 'original-compact-inspection-guidance-delivery.json').write_text(
         json.dumps(
             {
@@ -23906,7 +23993,7 @@ def test_viewed_transcript_survives_only_owned_approved_restart_before_real_acco
         assert (
             request['method'] == 'account/read'
             and request['pid'] == owned['peer_pid']
-            and request['parent_pid'] == owned['host_pid']
+            and request['parent_pid'] == owned['peer_parent']
             and owned['original_vm_child']
             and request['pid'] != facts['old_transport']['peer_pid']
         ), (
@@ -24195,7 +24282,8 @@ def test_show_on_two_biso_alias_popups_reach_original_constraints_group_once(mai
             ]
             assert (
                 len(selected) == 1
-                and selected[0]['rowText'] == selected[0]['offered'] == expected['parameter']
+                and selected[0]['rowText'] == selected[0]['offered']
+                and selected[0]['offered'] == _offered_parameter_text(actor, expected['parameter'])
             ), (
                 'Each alias uses exactly one real offered popup row, not a silent setter or '
                 'repeated selection'
