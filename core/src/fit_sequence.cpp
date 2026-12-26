@@ -2930,7 +2930,8 @@ struct FitSequenceRun::State : KeptResult {
         std::optional<std::string> said{};   // the report's sentence, where it is not the usual one
         std::string what{};                  // the value as it is, in words; empty for the second term of a mixing
     };
-    // The first kind there is, as one hold can put the others right; `every`: all of them.
+    // The first kind that can still be held, as one hold can put the others right, with those before it that cannot; `every`: all
+    // of them, a width without a term to hold among them, which has no path.
     std::vector<Impossible> impossible_values(bool every = false);
     // What the last fit has free: what the kept one has, or everything that was asked where none was kept.
     std::set<std::string> free_at_end() const;
@@ -3738,8 +3739,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (accepted_result && !still_impossible.empty()) {
             std::string outside;
             for (const auto& row : still_impossible)
-                if (!row.what.empty()) outside += (outside.empty() ? "" : "; ") + row.what;
-            report.hints.push_back("Auto fit could not end with physical values only, as no fit could be made with these at their limits: " + outside + ".");
+                if (row.path.empty()) report.hints.push_back("A peak width of " + row.bank + " is not above zero, and no fitted term can be held at 0 for it.");
+                else if (!row.what.empty()) outside += (outside.empty() ? "" : "; ") + row.what;
+            if (!outside.empty()) report.hints.push_back("Auto fit could not end with physical values only, as no fit could be made with these at their limits: " + outside + ".");
         }
         // A tensor the project brought along: a fit never ends with one it moved there.
         if (accepted_result) {
@@ -4944,6 +4946,7 @@ std::set<std::string> FitSequenceRun::State::free_at_end() const {
 std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible_values(bool every) {
     const auto varied = free_at_end();
     std::vector<Impossible> found;
+    const auto to_hold = [&] { return !every && std::ranges::any_of(found, [&](const auto& row) { return !cannot_hold.contains(row.path); }); };
     std::map<std::string, ParameterEntry> free;
     const auto add = [&](const ParameterEntry& entry, double limit, const std::string& rule = "negative", std::string because = {}) {
         auto su = entry.parameter->uncertainty.get().number();
@@ -4974,7 +4977,7 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
         if (!fitted && ((!hold_rule.contains(entry.path) && !left_by_stage.contains(entry.path)) || contains(options.fixed, entry.path))) continue;
         if (entry.parameter->value.get() < 0 && (isotropic_displacement(entry) || lorentzian(entry.path) || phase_scale(entry))) add(entry, 0.0);
     }
-    if (!found.empty() && !every) return found;
+    if (to_hold()) return found;
     // A pseudo-Voigt share outside 0 to 1 touches its limit at the end of the range where it is farthest outside. Where no such
     // fit can be made its slope goes to 0, then the constant term to the limit.
     for (const auto& far : mixing_outside(*accepted, varied, 1e-9, &touching)) {
@@ -5021,8 +5024,8 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
             held(*level, std::clamp(limit - (other == entries.end() ? 0.0 : x * value(*other)), 0.0, 1.0), said);
         }
     }
-    if (!found.empty() && !every) return found;
-    // Of a Gaussian width below zero the term the fit knows least goes, the constant one never; of two alike the first. Where no
+    if (to_hold()) return found;
+    // Of a Gaussian width that is not above zero the term the fit knows least goes, the constant one never; of two alike the first. Where no
     // fit can be made without it the next one goes.
     for (const auto& failure : fit_width_check(*accepted, varied)) {
         const auto at = failure.find(" bank:"), end = failure.find(" phase:");
@@ -5040,8 +5043,10 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
             }
         }
         if (least && std::ranges::none_of(found, [&](const auto& row) { return row.path == least->path; })) {
-            add(*least, 0.0, "physical_check:width_gauss", "a peak width of " + bank + " would be below zero");
-            found.back().what = "a peak width of " + bank + " is below zero";
+            add(*least, 0.0, "physical_check:width_gauss", "a peak width of " + bank + " would not be above zero");
+            found.back().what = "a peak width of " + bank + " is not above zero";
+        } else if (!least && every && std::ranges::none_of(found, [&](const auto& row) { return row.path.empty() && row.bank == bank; })) {
+            found.emplace_back().bank = bank;
         }
     }
     return found;
@@ -5117,7 +5122,7 @@ Part<bool> FitSequenceRun::State::end_physical() {
         for (const auto& [bank, sum] : sums())
             if (const auto then = before.find(bank); then != before.end()) physical_cost[bank] += sum - then->second;
     }
-    if (!stopped && !cancelled() && !cannot_hold.empty()) still_impossible = impossible_values(true);
+    if (!stopped && !cancelled()) still_impossible = impossible_values(true);
     for (auto& [bank, cost] : physical_cost) cost = std::max(cost, 0.0);
     co_return !stopped;
 }
