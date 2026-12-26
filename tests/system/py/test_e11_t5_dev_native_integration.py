@@ -7749,11 +7749,18 @@ def test_actual_long_history_virtualizes_lazy_details_and_restores_exact_origina
             })
         # One currently realized genuine activity control, never a virtual row
         # fabricated solely to make input succeed.
+        # The row of the one large result: the heading of the finished steps comes before them.
+        large = next(
+            row['id'] for row in json.loads(original) if row.get('sessionItem') == 'history-47'
+        )
+        at = next(i for i in range(count) if _rows_read(restored, i, 'id')['scalar'] == large)
         restored.command(
             'evaluate',
             expression='(function(){const v='
             + view
-            + ';v.positionViewAtIndex(48,ListView.Center);})()',
+            + ';v.positionViewAtIndex('
+            + str(at)
+            + ',ListView.Center);})()',
         )
         metrics = _rows_view_metrics(restored)
         candidates = []
@@ -7764,7 +7771,7 @@ def test_actual_long_history_virtualizes_lazy_details_and_restores_exact_origina
         assert candidates, (
             'The ordinary scroll genuinely realizes an activity before physical expansion'
         )
-        chosen = next(row for row in candidates if row['index'] == 48)
+        chosen = next(row for row in candidates if row['id'] == large)
         click = restored.command(
             'message_input', row_id=chosen['id'], name='assistant.activity.toggle', action='click'
         )['reply']
@@ -7807,6 +7814,9 @@ def test_actual_long_history_virtualizes_lazy_details_and_restores_exact_origina
         restored.command('click', name='appBar.button.preferences')
         restored.command('click', name='preferences.tab.aiAssistance')
         restored.command('click', name='preferences.ai.copyTechnicalDetails')
+        # The choice is a list: Leave out, Include.
+        restored.command('manual_key', key='down')
+        restored.command('manual_key', key='return')
         assert qml(restored, 'Preferences.assistantCopyTechnicalDetails') is True, (
             'Only the original explicit AI preference enables technical Copy'
         )

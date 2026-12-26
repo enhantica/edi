@@ -1801,6 +1801,7 @@ int main(int argc,char** argv) {
                 else if(key=="return")QTest::keyClick(window,Qt::Key_Return);
                 else if(key=="escape")QTest::keyClick(window,Qt::Key_Escape);
                 else if(key=="tab")QTest::keyClick(window,Qt::Key_Tab);
+                else if(key=="down")QTest::keyClick(window,Qt::Key_Down);
                 else throw std::invalid_argument("unsupported finite manual key");
             } else if(op=="manual_text") {
                 for(const QChar character:input["text"].toString()) {
