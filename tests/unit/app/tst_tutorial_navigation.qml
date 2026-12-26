@@ -1500,27 +1500,18 @@ TestCase {
         // Class: a tutorial callout is occluded by a later-opened modal surface.
         verify(dialog && dialog.visible && panel.visible, "A tutorial dialog and its guiding callout are both visible");
         verify(panel.opacity > 0.99 && panel.contentItem.opacity > 0.99, "The dialog's callout is fully visible after injected settling");
-        const roots = [dialog.contentItem].concat(Probe.objectsWithProperty(dialog, "contentItem").map(item => item.contentItem)).filter(item => item && Ui.rendered(item));
-        verify(roots.length > 0, "The actual open dialog exposes its rendered surface for stack inspection");
-        const chain = item => {
-            const result = [];
-            for (; item; item = item.parent)
-                result.unshift(item);
-            return result;
-        };
-        const guide = chain(panel.contentItem);
-        for (const root of roots) {
-            const modal = chain(root);
-            let split = 0;
-            while (split < guide.length && split < modal.length && guide[split] === modal[split])
-                ++split;
-            verify(split > 0 && split < guide.length && split < modal.length, "The callout and modal are independently stacked in the actual rendered scene");
-            const a = guide[split], b = modal[split], siblings = Array.from(guide[split - 1].children);
-            verify(a.z > b.z || (a.z === b.z && siblings.indexOf(a) > siblings.indexOf(b)), "The callout paints above each open dialog, not under its modal layer");
-        }
-        // Compare the composed window with the callout's own subtree. A higher-z
-        // claim alone cannot conceal another opaque item covering the callout.
+        verify(dialog.contentItem && Ui.rendered(dialog.contentItem), "The actual open dialog exposes its rendered surface for inspection");
+        // ADR-0120: a modal dialog lies above the card, so the card stands beside what the dialog holds.
+        tryVerify(() => {
+            settleTour();
+            return dialog.opacity === 1 && !panel.settling && panel.shownStep === panel.step;
+        }, 5000, "The dialog and its callout finish appearing before they are compared");
+        const content = Geometry.rect(dialog.contentItem, app.contentItem);
+        compare(Geometry.overlap(bodyBox(), content), 0, "The callout covers nothing the open dialog holds: " + JSON.stringify({card: bodyBox(), content: content}));
+        // Compare the composed window with the callout's own subtree. Clear
+        // rectangles alone cannot conceal another opaque item covering the callout.
         const root = panel.contentItem.parent;
+        app.update();
         verify(waitForRendering(root) && waitForRendering(app.contentItem), "The modal and callout are painted before their actual compositing is inspected");
         const local = grabImage(root), screen = grabImage(app.contentItem), at = Geometry.rect(root, app.contentItem);
         let matched = 0, sampled = 0;
