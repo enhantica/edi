@@ -30,7 +30,7 @@ ONE_ROW = {
     'SpaceGroup': '_space_group',
     'Geom': '_geom',
     'ExperimentType': '_experiment_type',
-    'PeakBase': '_peak',
+    'PeakBase': '_peak_profile',
     'InstrumentBase': '_instrument',
     'AbsorptionBase': '_absorption',
     'SurfaceRoughnessBase': '_surface_roughness',
@@ -38,6 +38,8 @@ ONE_ROW = {
     'SequentialFitConfig': '_sequential_fit',
     'ProjectMetadata': '_metadata',
 }
+# A list that is one saved item of a one-row category, so it needs no column store.
+LISTS_IN_ONE_ITEM = {'Structure::mode_families'}
 RAW_CONTAINER = re.compile(
     r'^(?:std::optional<)?std::(?:vector|map|deque|list|set|unordered_map|unordered_set)<'
 )
@@ -158,6 +160,7 @@ def require_census(record, independent):
     # combined data table bridge engine identity names to edi's category names.
     legacy = {
         '_atom_site_label': '_atom_site',
+        '_irrep_id': '_irrep',
         '_atom_site_aniso_label': '_atom_site_aniso',
         '_pd_background': '_background',
         '_pd_data': '_data',
@@ -220,7 +223,7 @@ def require_member_classifications(record, categories):
             assert row['holds'] and all(name in categories for name in row['holds']), (
                 ' I21 a holder must resolve every category it contains'
             )
-        if 'category' in row or 'holds' in row:
+        if ('category' in row or 'holds' in row) and row['member'] not in LISTS_IN_ONE_ITEM:
             assert not RAW_CONTAINER.match(row['type']), (
                 ' I14 model storage cannot remain a standard container: ' + row['member']
             )
@@ -328,7 +331,7 @@ def control():
     # supplies its census. This record is never used as the production reference.
     fields = [
         ('Cell', 'length_a', 'Parameter', '_cell'),
-        ('PeakBase', 'cutoff_fwhm', 'double', '_peak'),
+        ('PeakBase', 'cutoff_fwhm', 'double', '_peak_profile'),
         ('PowderReflnDataBase', 'd_spacing', 'ComputedColumn<double>', '_refln'),
     ]
     record = {
@@ -403,12 +406,14 @@ def test_independent_binding_refuses_each_omission_or_storage_escape(damage):
     elif damage in {'forged-helper', 'forged-holder'}:
         changed['members'][0].pop('category')
         changed['members'][0]['not_storage' if damage == 'forged-helper' else 'holds'] = (
-            'purported helper' if damage == 'forged-helper' else ['_peak']
+            'purported helper' if damage == 'forged-helper' else ['_peak_profile']
         )
         changed['categories'][0]['columns'].clear()
     elif damage == 'outside-schema':
         changed['members'][0].pop('category')
     else:
-        changed['members'][0]['category'] = '_peak' if damage == 'wrong-category' else '_absent'
+        changed['members'][0]['category'] = (
+            '_peak_profile' if damage == 'wrong-category' else '_absent'
+        )
     with pytest.raises(AssertionError, match=r' I(?:14|21)'):
         require_census(changed, observed)

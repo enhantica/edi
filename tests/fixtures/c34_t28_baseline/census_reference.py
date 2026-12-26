@@ -15,6 +15,33 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+# Parts of assembled names, which are no CIF items by themselves.
+NAME_PARTS = {'_min', '_max', '_step', '_iso_'}
+
+# Sources that read or write the files of other programs and instruments. Their names without a dot
+# belong to those formats, so edi's own categories do not list them. Names with a dot are edi's own
+# there too and are checked, but for OTHER_CATEGORIES. A new source of this kind goes here.
+OTHER_FORMATS = {
+    'core/src/' + name + '.cpp'
+    for name in (
+        'cryspy_export',
+        'cryspy_project',
+        'gpx_records',
+        'gpx_writer',
+        'gsas_exp_project',
+        'gsas_export',
+        'instrument_file',
+        'maud_export',
+        'maud_instrument',
+        'maud_project',
+        'nexus_read',
+        'topas_export',
+    )
+}
+# Categories of the powder CIF dictionary that an instrument file may use, dots included. edi reads
+# them there and saves them nowhere.
+OTHER_CATEGORIES = {'_audit_dataset', '_pd_calib_d_to_tof', '_pd_diffractogram'}
+
 
 def without_comments(text):
     return re.sub(r'/\*.*?\*/|//[^\n]*', '', text, flags=re.DOTALL)
@@ -158,7 +185,8 @@ def inventory(
         },
         'compiler': compiler,
         'limits': 'I/O inventory covers literal dotted tags and category stems ending in a dot, '
-        'and literal underscore tags in core sources (apart from the three data-range suffixes); '
+        'and literal underscore tags in core sources, apart from NAME_PARTS; '
+        'of OTHER_FORMATS only dotted tags, apart from OTHER_CATEGORIES; '
         'not category names assembled without a literal dotted stem; '
         'model members include private fields, not inherited duplicates. '
         'No schema output or correctness claim is used as a reference.',
@@ -170,11 +198,13 @@ def io_references(root, io_paths):
     for relative in io_paths:
         path = root / relative
         text = without_comments(path.read_text())
+        other = relative in OTHER_FORMATS
         for tag in re.findall(r'"(_[A-Za-z][A-Za-z_0-9]*\.[A-Za-z_0-9]*)"', text):
-            tags.setdefault(tag, []).append(relative)
-        if relative.startswith(('core/src/', 'src/core/')):
+            if not (other and tag.split('.')[0] in OTHER_CATEGORIES):
+                tags.setdefault(tag, []).append(relative)
+        if relative.startswith(('core/src/', 'src/core/')) and not other:
             for tag in re.findall(r'"(_[A-Za-z][A-Za-z0-9_-]*)"', text):
-                if tag not in {'_min', '_max', '_step'}:
+                if tag not in NAME_PARTS:
                     cif_tags.setdefault(tag, []).append(relative)
     if not tags:
         raise ValueError('independent I/O reference produced no tags')
