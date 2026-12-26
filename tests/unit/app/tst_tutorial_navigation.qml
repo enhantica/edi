@@ -3490,10 +3490,49 @@ TestCase {
         prepareLessonProject("pd-neut-cwl_lbco_simulation");
         recordRecipeBoundary("observer-control", 0, [], false, 0);
     }
-    function inspectLamnStep(caseId, step, item, authored) {
+    // ADR-0064: a step shows its own sidebar tab, else the one the last step on its page left open, Main at first.
+    function authoredTab(steps, index) {
+        const prefix = "sideBar.tab.", own = steps[index];
+        if (own.target.startsWith(prefix))
+            return own.tab || "";
+        for (const step of steps.slice(0, index + 1).reverse().filter(step => step.page === own.page)) {
+            if (step.target.startsWith(prefix))
+                return step.target.slice(prefix.length);
+            if (step.tab)
+                return step.tab;
+        }
+        return "basic";
+    }
+    function test_next_opens_the_steps_tabs_after_the_user_left_them_data() {
+        return [{tag: "lesson-2.3-10", tutorial: "lesson-2.3", index: 9}];
+    }
+    function test_next_opens_the_steps_tabs_after_the_user_left_them(data) {
+        // Class: a card points at a control on a tab the user has left.
+        const steps = isolateLessonStep(data), following = steps[data.index + 1];
+        verify([steps[data.index], following].every(step => step.page === "analysis" && step.target.startsWith("parameters.")) && !steps[data.index].check, "The user reads about one parameter and goes on to the next in the same table");
+        settleCard();
+        const main = "mainArea.tab.pattern", side = "sideBar.tab." + authoredTab(steps, data.index + 1);
+        verify(side !== "sideBar.tab.extras", "The sidebar has another tab to go to");
+        for (const name of ["mainArea.tab.measCalc", "sideBar.tab.extras"]) {
+            Ui.click(test, Probe, app, name, false, () => OnboardingProbe.advanceClock(1000));
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                return liveTarget(name).checked;
+            }, 2000, "The user opens another tab: " + name);
+        }
+        compare(authoredStep, data.index, "Leaving the tabs does not leave the step");
+        next(data.index + 2, steps.length);
+        settleCard();
+        for (const name of [main, side])
+            verify(liveTarget(name).checked, "Next opens the step's own tab again: " + name);
+        const items = requiredStepItems(following.target);
+        verify(items.length === 1 && Ui.rendered(items[0]), "The control the card points at is on screen");
+    }
+    function inspectLamnStep(caseId, step, item, authored, tabs) {
         compare(step.target, authored.target, "The App replays the authored target for lesson 3.16");
-        compare(step.tab || "", authored.tab || "", "The App replays the authored tab for lesson 3.16");
-        if (step.tab) {
+        compare(step.tab || "", tabs, "The App shows each step of lesson 3.16 on its authored sidebar tab");
+        // Home has no sidebar tabs.
+        if (step.tab && step.page !== "home") {
             const tab = one(Ui.page(app), "sideBar.tab." + step.tab);
             verify(tab.checked, "Lesson 3.16 reaches the stated sidebar tab for " + step.target);
         }
@@ -3577,8 +3616,9 @@ TestCase {
             const saved = Preferences.experimentReflectionSizes;
             try {
                 Preferences.experimentReflectionSizes = false;
+                const steps = scripts().find(entry => entry.id === data.tutorial).steps;
                 walkRequiredTutorial(data, panel.steps.length - 1,
-                    (step, item, authored) => inspectLamnStep(caseId, step, item, authored));
+                    (step, item, authored, index) => inspectLamnStep(caseId, step, item, authored, authoredTab(steps, index)));
                 compare(requiredFitStarts, 3, "The completed lesson starts each of its three fits");
                 compare(panel.steps[panel.step].target, "reflections.list", "The lesson finishes at the fitted project's reflection table");
             } finally {

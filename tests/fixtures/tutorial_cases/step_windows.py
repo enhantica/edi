@@ -101,6 +101,7 @@ def tour_walks(lessons):
             for tour in ('interface', 'tour-sidebar')
             for way in ('jump', 'back')
         ]
+        + ['next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10']
     )
 
 
@@ -112,6 +113,7 @@ TIME = {
         'TutorialNavigation::test_' + row: 120
         for row in (
             'each_step_scrolls_only_to_the_nearest_visible_edge:analysis',
+            'next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10',
             *(
                 f'every_tour_step_restores_context:interface-{part}'
                 for part in (9, *range(12, 20))

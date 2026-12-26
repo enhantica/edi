@@ -351343,6 +351343,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 3.280	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[navigation_chevron_ink_is_centred:status]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[navigation_uses_icon_buttons_with_tooltips]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[next_advances_after_each_stated_state:interface]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10]
 1.370	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[parameter_status_splits_only_measured_projects:measured]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[parameter_status_splits_only_measured_projects:simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[pointer_directions_have_one_size_and_never_enter_the_target]
