@@ -3354,7 +3354,7 @@ TestCase {
     }
     Component {
         id: calloutMarkdownReference
-        Text { textFormat: Text.MarkdownText; wrapMode: Text.WordWrap }
+        Text { textFormat: Text.MarkdownText; wrapMode: Text.Wrap }
     }
     function calloutRenderingErrors(title, body, reference, step) {
         const problems = [];
