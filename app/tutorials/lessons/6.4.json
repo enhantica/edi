@@ -78,6 +78,13 @@
           "check": "share:experiments.senju_1.extinction.coefficient_11"
         },
         {
+          "title": "Open the Extra tab",
+          "text": "Open the **Extra** tab of the sidebar. It holds the aliases and the constraints.",
+          "page": "analysis",
+          "target": "sideBar.tab.extras",
+          "check": "open:sideBar.tab.extras"
+        },
+        {
           "title": "Open Aliases",
           "text": "On the **Extra** tab, open **Aliases**.",
           "page": "analysis",
