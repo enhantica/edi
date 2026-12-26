@@ -116,6 +116,7 @@
 - Saving an instrument file, or the files of a tutorial, over an earlier one keeps the earlier one when the disk is full. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - A file that another program adds to or changes in the project folder while Save runs is no longer lost: Save stops and names it. `desktop` <!-- interfaces: desktop -->
 - After a fit of one dataset of a scan and a reopening, the Correlations tab says why it is empty: only those of the template dataset are kept. `desktop` `web` <!-- interfaces: desktop,web -->
+- A very small value in a narrow table cell is updated again when it changes. `desktop` `web` <!-- interfaces: desktop,web -->
 - Save refuses a project whose folders are write-protected and names the folder; Save project as still works. `desktop` <!-- interfaces: desktop -->
 - In a project's own data, a point with a tiny uncertainty, such as 1e-9, no longer decides the whole fit: it counts as not measured, with a message. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Importing a FullProf project of a single crystal says for how many reflections an uncertainty of zero or below was replaced by 2, as FullProf does. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
