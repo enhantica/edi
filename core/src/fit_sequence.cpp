@@ -991,6 +991,7 @@ void leave_last_fit_out(FitSequenceStageOutcome& row) {
 // Takes the fitted result out of a report whose project was put back; the stages keep their rows.
 void clear_result(FitSequenceReport& report) {
     report.result.reset();
+    report.blurred_cell.reset();
     report.parameters.clear();
     report.moments.clear();
     report.undetermined.clear();
@@ -1203,6 +1204,22 @@ std::string hold_rule_of(const std::string& failure) {
     const auto reason = hold_reason(failure);
     const auto kind = reason.starts_with("physical_check:") ? reason.find(':') + 1 : 0;
     return reason.substr(0, reason.find(':', kind));
+}
+
+// The warning of a cell that some terms make much less certain; `several`: the structure is named too.
+std::string blurred_cell_words(const FitSequenceBlurredCell& blurred, bool several, const std::string& rule) {
+    std::string terms, fitted, held;
+    for (std::size_t i = 0; i < blurred.terms.size(); ++i)
+        terms += (i == 0 ? "" : i + 1 == blurred.terms.size() ? " and " : ", ") + blurred.terms[i].name;
+    for (const auto& row : blurred.lengths) {
+        const std::string name = row.path.substr(row.path.find_last_of('_') + 1) + (several ? " of " + row.name.substr(0, row.name.find('.')) : "") + " is ";
+        fitted += (fitted.empty() ? "" : ", ") + name + value_su_text(row.value, row.su, rule);
+        if (blurred.chi_square_at_start && row.value_at_start && row.su_at_start) held += (held.empty() ? "" : ", ") + name + value_su_text(*row.value_at_start, *row.su_at_start, rule);
+    }
+    const bool one = blurred.terms.size() == 1;
+    return "The cell is less certain because " + terms + (one ? " is" : " are") + " fitted too: " + fitted +
+           (held.empty() ? "" : std::string("; with ") + (one ? "this term at its start value" : "these terms at their start values") + ", if " + (one ? "that is" : "those are") + " right, " + held + ", at a reduced chi-square of " + display_text("fit_result.reduced_chi_square", *blurred.chi_square_at_start) + " instead of " +
+                                                          display_text("fit_result.reduced_chi_square", blurred.chi_square)) + ".";
 }
 
 // Why a lower end was not kept, for the user.
@@ -1926,6 +1943,36 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
 
 // ADR-0124 limits how much a joint stage may raise an individual dataset's weighted sum of squares.
 constexpr double kBankAllowance = 0.02;
+
+// A cell length that the fitted peak shape and offset terms together make more than this many times less certain is named.
+constexpr double kBlurred = 3.0;
+// How many times less certain `cell` is because all `terms` are fitted too: 1/sqrt(1 - R^2), with R its correlation with the
+// best combination of them.
+double less_certain(const std::string& cell, const std::vector<std::string>& terms, const std::vector<fit_sequence_rules::Pair>& pairs) {
+    const std::size_t n = terms.size();
+    std::map<std::string, std::size_t> at;
+    for (std::size_t i = 0; i < n; ++i) at.emplace(terms[i], i);
+    at.emplace(cell, n);
+    std::vector<std::vector<double>> rows(n + 1, std::vector<double>(n + 1, 0.0));
+    for (std::size_t i = 0; i <= n; ++i) rows[i][i] = 1.0;
+    for (const auto& pair : pairs) {
+        const auto a = at.find(pair.first), b = at.find(pair.second);
+        if (a != at.end() && b != at.end()) rows[a->second][b->second] = rows[b->second][a->second] = pair.correlation;
+    }
+    // Each term takes its part out of the rest: what is left of the cell's own 1 at the end is 1 - R^2.
+    for (std::size_t k = 0; k < n; ++k) {
+        if (!(rows[k][k] > 1e-12)) continue;  // the terms before it tell it already
+        for (std::size_t i = k + 1; i <= n; ++i) {
+            const double share = rows[i][k] / rows[k][k];
+            for (std::size_t j = k + 1; j <= n; ++j) rows[i][j] -= share * rows[k][j];
+        }
+    }
+    return rows[n][n] > 1e-12 ? 1.0 / std::sqrt(rows[n][n]) : std::numeric_limits<double>::infinity();
+}
+bool profile_or_offset(const std::string& path) {
+    return path.find(".instrument_profile.") != std::string::npos || path.find(".peak_profile.") != std::string::npos ||
+           path.ends_with(".calib_twotheta_offset") || path.ends_with(".calib_d_to_tof_offset");
+}
 // A pattern the model matches exactly starts at zero, where rounding alone is more than any share of it: per point.
 constexpr double kSumRounding = 1e-9;
 // Two fits that end at the same minimum differ by less than this share, which no shown digit of the chi-square has.
@@ -2795,6 +2842,8 @@ struct FitSequenceRun::State : KeptResult {
     // What the question gave: the phases the data do not show and the scales. Every attempt asks it at the project's own start.
     std::optional<std::pair<std::set<std::string>, std::map<std::string, double>>> phases_told;
     void ask_phases(Project& candidate, FitSequenceStageOutcome& row);
+    // Names the terms that blur the cell and fits once without them, on a copy: the result stays as it is.
+    void look_at_cell();
     static bool seen(const std::string& phase, const Project& fitted, const std::set<std::string>& free, double sizes = kSeen);
     bool waits(const std::string& path);
     // The phase that tells whether `phase` is seen: the one its scale follows, else itself.
@@ -3484,6 +3533,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 co_await judge_end();
             }
             co_await end_physical();
+            look_at_cell();
         }
         // A Stop during these fits keeps the project as it was, as a Stop in any group does.
         if (cancelled()) co_return restore("cancelled", "cancelled");
@@ -3606,6 +3656,14 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             if ((row.path.find(".atom_site_moment[") != std::string::npos || row.path.find(".iso_magneticmode[") != std::string::npos) &&
                 (!row.su || std::abs(row.value) < kDetermined * *row.su))
                 report.undetermined.push_back(row.path);
+        std::string hardly_told;
+        for (const auto& row : report.parameters)
+            if (profile_or_offset(row.path) && row.su && *row.su > 0 && std::abs(row.value) < kDetermined * *row.su) {
+                report.undetermined.push_back(row.path);
+                hardly_told += (hardly_told.empty() ? "" : ", ") + row.name + " " + value_su_text(row.value, *row.su, accepted->su_rule);
+            }
+        if (!hardly_told.empty()) report.hints.push_back("Peak shape or offset terms the data hardly tell from 0: " + hardly_told + ".");
+        if (report.blurred_cell) report.hints.push_back(blurred_cell_words(*report.blurred_cell, accepted->structures.size() > 1, accepted->su_rule));
         // One that was held where the project had it is as much the result's as a fitted one; what
         // the user holds is not.
         auto judged = accepted_free;
@@ -3843,6 +3901,76 @@ bool FitSequenceRun::State::seen(const std::string& phase, const Project& fitted
         if (su > 0 && entry.parameter->value.get() > sizes * su) return true;
     }
     return false;
+}
+
+void FitSequenceRun::State::look_at_cell() {
+    if (!accepted_result || stopped || cancelled()) return;
+    std::vector<std::string> all;
+    for (const auto& path : accepted_free)
+        if (profile_or_offset(path)) all.push_back(path);
+    FitSequenceBlurredCell found;
+    std::set<std::string> blurring;
+    const auto entries = parameter_entries(*accepted);
+    for (const auto& entry : entries) {
+        if (!entry.parameter || !accepted_free.contains(entry.path) || entry.path.find(".cell.length_") == std::string::npos) continue;
+        const double su = entry.parameter->uncertainty.get().number().value_or(0.0);
+        const double times = less_certain(entry.path, all, accepted_pairs);
+        if (!(std::isfinite(su) && su > 0) || !(times > kBlurred)) continue;
+        auto& length = found.lengths.emplace_back();
+        length.path = entry.path;
+        length.name = edi_name_of(entry);
+        length.times = times;
+        length.value = entry.parameter->value.get();
+        length.su = su;
+        // The term that takes most of it away goes first, until the rest is no longer too much.
+        for (auto rest = all; !rest.empty() && less_certain(entry.path, rest, accepted_pairs) > kBlurred;) {
+            const auto without = [&](const std::string& term) {
+                auto others = rest;
+                std::erase(others, term);
+                return less_certain(entry.path, others, accepted_pairs);
+            };
+            const std::string most = *std::ranges::min_element(rest, {}, without);
+            std::erase(rest, most);
+            length.terms.push_back(most);
+            blurring.insert(most);
+        }
+    }
+    if (found.lengths.empty()) return;
+    std::map<std::string, double> places;
+    for (const auto& entry : entries)
+        if (entry.parameter && blurring.contains(entry.path)) {
+            auto su = entry.parameter->uncertainty.get().number();
+            if (su && !(std::isfinite(*su) && *su > 0)) su.reset();
+            const double start = starts.at(entry.path);
+            places[entry.path] = start;
+            found.terms.push_back({entry.path, edi_name_of(entry), entry.parameter->value.get(), su, start});
+        }
+    found.chi_square = accepted_result->reduced_chi_square;
+    try {
+        Project held(*accepted);
+        auto free = accepted_free;
+        for (const auto& path : blurring) free.erase(path);
+        set_free(held, free);
+        put_back(held, places, free);
+        for (auto& entry : parameter_entries(held))
+            if (entry.parameter && free.contains(entry.path) && entry.parameter->dependence != Dependence::Independent) entry.parameter->free = false;
+        FitSequenceCallbacks silent;
+        silent.should_cancel = callbacks->should_cancel;
+        const auto fitted = fit_once(held, silent, mode, kIterationCeiling);
+        count_iterations(fitted.result);
+        if (fitted.result.status != FitStatus::ERROR && std::isfinite(fitted.wss) && unfinished_rule(fitted.result).empty() &&
+            fit_width_check(held, free).empty() && mixing_outside(held, free).empty()) {
+            found.chi_square_at_start = fitted.result.reduced_chi_square;
+            for (const auto& entry : parameter_entries(held))
+                for (auto& length : found.lengths)
+                    if (length.path == entry.path) {
+                        length.value_at_start = entry.parameter->value.get();
+                        length.su_at_start = entry.parameter->uncertainty.get().number();
+                    }
+        }
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): without that fit the terms are named alone
+    }
+    report.blurred_cell = std::move(found);
 }
 
 void FitSequenceRun::State::ask_phases(Project& candidate, FitSequenceStageOutcome& row) {
@@ -5751,6 +5879,20 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         result.emplace_back("wrf_squared", optional_number(report.rwp));
     }
     if (!report.hints.empty()) result.emplace_back("hints", strings(report.hints));
+    if (const auto& blurred = report.blurred_cell) {
+        json::Array lengths, terms;
+        for (const auto& row : blurred->lengths)
+            lengths.emplace_back(json::Object{{"path", row.path}, {"name", row.name}, {"times_less_certain", number_or_null(row.times)},
+                                              {"value", number_or_null(row.value)}, {"su", number_or_null(row.su)},
+                                              {"value_at_start", optional_number(row.value_at_start)}, {"su_at_start", optional_number(row.su_at_start)},
+                                              {"terms", strings(row.terms)}});
+        for (const auto& row : blurred->terms)
+            terms.emplace_back(json::Object{{"path", row.path}, {"name", row.name}, {"value", number_or_null(row.value)},
+                                            {"su", optional_number(row.su)}, {"start", number_or_null(row.start)}});
+        result.emplace_back("blurred_cell", json::Object{{"lengths", std::move(lengths)}, {"terms", std::move(terms)},
+                                                         {"reduced_chi_square", number_or_null(blurred->chi_square)},
+                                                         {"reduced_chi_square_at_start", optional_number(blurred->chi_square_at_start)}});
+    }
     if (const auto& rise = report.rise) {
         json::Array terms;
         for (const auto& row : rise->held)
