@@ -160,6 +160,33 @@ def test_both_commands_refuse_in_place_gsas_file_and_scan_references(
         )
 
 
+def test_both_commands_name_the_file_a_scan_skipped_and_the_reason(tmp_path):
+    told = {}
+    for command in ('python', 'native'):
+        root = tmp_path / command
+        root.mkdir()
+        project, leaf = stage(root, 'scan', 1, 'dat')
+        run = subprocess.run(
+            [*cli_prefix(command), 'fit', str(project), '--cores', '1'],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert run.returncode == 0, f'{command} fits the plain file: {run.stdout}{run.stderr}'
+        lines = [line.rstrip() for line in run.stdout.splitlines()]
+        start = next((n for n, line in enumerate(lines) if line.startswith('Skipped: ')), None)
+        assert start is not None, f'{command} tells of the skipped file: {run.stdout}'
+        told[command] = lines[start : start + 4]
+        skipped, refused, reason, notes = told[command]
+        assert skipped.startswith('Skipped: 1 file(s) '), 'One file of the scan was skipped'
+        assert refused.startswith('Refused: 1 file(s)'), 'The reason follows for one file'
+        assert reason.startswith(f'  {leaf}: '), 'The line of the reason begins with the file'
+        check_link_refusal(reason, leaf)
+        assert notes == '(analysis/scan-notes.csv)', 'The place of the scan notes ends the lines'
+    assert told['native'] == told['python'], 'Both commands tell it in the same words'
+
+
 def test_bank_in_a_plain_column_comment_changes_no_values(tmp_path, library):
     files = [tmp_path / 'plain.dat', tmp_path / 'comment.dat']
     files[0].write_text(columns(PLAIN))
