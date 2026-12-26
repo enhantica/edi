@@ -9,6 +9,7 @@ observers and the command line. The compiled QML and every other object come fro
 """
 
 import argparse
+import contextlib
 import filecmp
 import hashlib
 import json
@@ -65,6 +66,21 @@ def same_files(one: Path, other: Path) -> bool:
         path.samefile(theirs[name]) or filecmp.cmp(path, theirs[name], shallow=False)
         for name, path in ours.items()
     )
+
+
+@contextlib.contextmanager
+def whole_or_absent(output: Path):
+    """An empty folder for a link to fill, removed again when the link does not finish.
+
+    The run packs what lies beside it, so a half-made folder would stop the app's own artifact.
+    """
+    shutil.rmtree(output, ignore_errors=True)
+    output.mkdir(parents=True)
+    try:
+        yield
+    except BaseException:
+        shutil.rmtree(output, ignore_errors=True)
+        raise
 
 
 class AppBuild:
@@ -195,10 +211,12 @@ def link_host(app: AppBuild, observed: list[Path], faults: Path) -> tuple[Path, 
 
 def link(root: Path, native: Path, output: Path, sdk: Path, engine_source: Path) -> dict:
     """Link the host to the app build and write the receipt the scan tests read."""
-    root, native, output = root.resolve(), native.resolve(), output.resolve()
-    sdk, engine_source = sdk.resolve(), engine_source.resolve()
-    shutil.rmtree(output, ignore_errors=True)
-    output.mkdir(parents=True)
+    paths = [path.resolve() for path in (root, native, output, sdk, engine_source)]
+    with whole_or_absent(paths[2]):
+        return link_into(*paths)
+
+
+def link_into(root: Path, native: Path, output: Path, sdk: Path, engine_source: Path) -> dict:
     compiled_sdk = sdk_inputs(sdk, engine_source)
     source, production = snapshot(root, output, FIXTURE)
     app = AppBuild(native, source, output)
@@ -220,11 +238,6 @@ def link(root: Path, native: Path, output: Path, sdk: Path, engine_source: Path)
         'cli': {'path': str(command_line), 'sha256': digest(command_line)},
         'io_fault_library': {'path': str(faults), 'sha256': digest(faults)},
         'reference_package': str(package),
-        'reference_source': {
-            str(path.relative_to(engine_source)): digest(path)
-            for path in sorted((engine_source / 'src/bindings').rglob('*'))
-            if path.is_file()
-        },
         'reference_binary': {
             path.name: digest(path) for path in sorted(package.glob('crysta/_crysta.*'))
         },
@@ -234,6 +247,9 @@ def link(root: Path, native: Path, output: Path, sdk: Path, engine_source: Path)
     for name in ('objects', 'source', 'reference-project', 'reference-build'):
         shutil.rmtree(output / name)
     for path in (output / 'source.tar', *output.glob('*.o')):
+        path.unlink()
+    # crysta's Python files are not stored: whoever uses the binding has them in the source.
+    for path in (package / 'crysta').glob('*.py'):
         path.unlink()
     (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
     return receipt

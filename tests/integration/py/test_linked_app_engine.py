@@ -1,12 +1,14 @@
 """The linked test apps take the engine the app was built with, whatever folder names it."""
 
+import importlib
 import json
 import sys
 from pathlib import Path
 
 import pytest
 
-from tests.fixtures.scan_app import link_probe
+from tests.fixtures.scan_app import harness, link_probe
+from tests.fixtures.scan_app.build_probe import fingerprint
 from tests.fixtures.thread_selector import link as selector
 
 LIBRARY = 'lib/libcrysta_core.a'
@@ -141,6 +143,9 @@ def test_another_engine_is_refused(tmp_path, linked_selector, linked_scan_host, 
     for linked in (linked_selector, linked_scan_host):
         with pytest.raises(RuntimeError, match='must use the engine the app was built with'):
             linked(native, given)
+    assert not [name for name in ('selector', 'scan') if (tmp_path / name).exists()], (
+        "A link that stops leaves no half-made folder beside the files the app's artifact packs"
+    )
 
 
 def test_an_app_with_a_chosen_gui_library_is_not_handed_on(tmp_path, linked_selector):
@@ -148,3 +153,72 @@ def test_an_app_with_a_chosen_gui_library_is_not_handed_on(tmp_path, linked_sele
     native = app_build(tmp_path, engine, gui=tmp_path / 'gui')
     with pytest.raises(RuntimeError, match='pinned GUI library'):
         linked_selector(native, engine)
+
+
+def test_a_finished_scan_host_is_stored_without_the_engine_source_and_still_used(
+    tmp_path, monkeypatch
+):
+    commit = 'a' * 40
+    source = tmp_path / 'engine-source'
+    held = {
+        'CMakeLists.txt': 'add_library(core\n    src/core/parallel_fill.cpp\n)\n',
+        'pyproject.toml': '[project]\n',
+        'CRYSTA_SOURCE_SHA': commit,
+        'src/core/parallel_fill.cpp': 'int parallel_fill();\n',
+        'lib/crysta/__init__.py': 'from crysta._bootstrap import the_whole_engine_surface\n',
+    }
+    manifest = json.dumps({'source_sha': commit})
+    package = unpacked(tmp_path / 'package', {'share/crysta-sdk/manifest.json': manifest})
+    engine = prefix(tmp_path / 'prefix', package)
+    (engine / '.crysta-sha').write_text(commit)
+    unpacked(source, held)
+
+    def made(path, text='made'):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def snapshot(root, output, _fixture):
+        made(output / 'source.tar')
+        return made(output / 'source/copy').parent, fingerprint(root)
+
+    def link_host(app, _observed, faults):
+        made(faults)
+        made(app.output / 'objects/one.o')
+        return made(app.output / 'scan_app_probe'), made(app.output / 'easydiffraction')
+
+    def reference(output, _sdk, engine_source):
+        for name in ('reference-project', 'reference-build'):
+            (output / name).mkdir()
+        python = (engine_source / 'lib/crysta/__init__.py').read_text()
+        made(output / 'reference/package/crysta/__init__.py', python)
+        return made(output / 'reference/package/crysta/_crysta.abi3.so').parents[1]
+
+    monkeypatch.setattr(link_probe, 'snapshot', snapshot)
+    monkeypatch.setattr(link_probe, 'observed_object', lambda *_: ())
+    monkeypatch.setattr(link_probe, 'link_host', link_host)
+    monkeypatch.setattr(link_probe, 'reference', reference)
+    output = tmp_path / 'scan'
+    link_probe.link(link_probe.ROOT, app_build(tmp_path, engine), output, engine, source)
+
+    monkeypatch.syspath_prepend(link_probe.ROOT / 'tools/ci')
+    lines = [line.strip() for text in held.values() for line in text.encode().splitlines()]
+    known = importlib.import_module('source_lists').Source(lines)
+    quoting = [
+        path.relative_to(output).as_posix()
+        for path in output.rglob('*')
+        if path.is_file() and known.quoted_in(path.read_bytes())
+    ]
+    assert not quoting, 'The run stores this folder, so no file in it quotes the engine source'
+
+    monkeypatch.setenv('EDI_SCAN_APP_PROBE_RECEIPT', str(output / 'receipt.json'))
+    monkeypatch.delenv('EDI_SCAN_APP_SDK', raising=False)
+    monkeypatch.setattr(harness, 'crysta_reference_prefix', lambda: engine)
+    monkeypatch.setattr(harness, 'crysta_reference_source', lambda: source)
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    used = harness.Harness(scratch).reference_package / 'crysta'
+    assert {path.name: path.read_text() for path in used.iterdir()} == {
+        '__init__.py': held['lib/crysta/__init__.py'],
+        '_crysta.abi3.so': 'made',
+    }, "The scan tests read the linked binding with the engine source's own Python files"

@@ -16,7 +16,13 @@ from tests.fixtures.app_environment.closure import (
     validate_bundle,
     validate_dependencies,
 )
-from tests.fixtures.scan_app.build_probe import fingerprint, sdk_inputs, validate_current_inputs
+from tests.fixtures.scan_app.build_probe import (
+    engine_files,
+    fingerprint,
+    listing_digest,
+    sdk_inputs,
+    validate_current_inputs,
+)
 from tests.fixtures.scan_screen.build import browser_configuration, run
 
 HERE = Path(__file__).resolve().parent
@@ -204,7 +210,7 @@ def observed_sources(root, output, sdk, engine_source, escape=None):
     }
     selected_sources = {
         name: digest
-        for name, digest in compiled_sdk['sources'].items()
+        for name, digest in engine_files(engine_source).items()
         if name.startswith(('src/', 'include/'))
     }
     if before_engine != selected_sources:
@@ -218,7 +224,7 @@ def observed_sources(root, output, sdk, engine_source, escape=None):
         'compiled_inputs': {'production': production, 'sdk': compiled_sdk},
         'source_sha': app_sha,
         'engine_sha': engine_sha,
-        'engine_sources': before_engine,
+        'engine_sources': listing_digest(before_engine),
         'sdk_manifest': manifest,
         'fixture': fixture_hashes,
     }

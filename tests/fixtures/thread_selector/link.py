@@ -26,6 +26,7 @@ from tests.fixtures.scan_app.link_probe import (
     MODULE_LIBRARY,
     AppBuild,
     same_files,
+    whole_or_absent,
     workers,
 )
 from tests.fixtures.thread_selector.build import observed_sources, write_receipt
@@ -83,10 +84,14 @@ def link(
     root: Path, native: Path, output: Path, sdk: Path, engine_source: Path, *, handed_on: bool
 ) -> dict:
     """Link the observed app and write the receipt the selector tests read."""
-    root, native, output = root.resolve(), native.resolve(), output.resolve()
-    sdk, engine_source = sdk.resolve(), engine_source.resolve()
-    shutil.rmtree(output, ignore_errors=True)
-    output.mkdir(parents=True)
+    paths = [path.resolve() for path in (root, native, output, sdk, engine_source)]
+    with whole_or_absent(paths[2]):
+        return link_into(*paths, handed_on=handed_on)
+
+
+def link_into(
+    root: Path, native: Path, output: Path, sdk: Path, engine_source: Path, *, handed_on: bool
+) -> dict:
     receipt = observed_sources(root, output, sdk, engine_source)
     app = AppBuild(native, output / 'source', output)
     if not same_files(app.sdk, sdk):

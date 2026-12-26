@@ -239354,6 +239354,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_legacy_powder_projec
 0.210	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes7-100-False]
 0.120	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes8-8-False]
 0.140	tests/integration/py/test_likes_timing.py::test_prompt_eligibility_uses_sessions_age_and_activity[changes9-50-False]
+UNMEASURED:awaiting-ci	tests/integration/py/test_linked_app_engine.py::test_a_finished_scan_host_is_stored_without_the_engine_source_and_still_used
 UNMEASURED:awaiting-ci	tests/integration/py/test_linked_app_engine.py::test_an_app_with_a_chosen_gui_library_is_not_handed_on
 UNMEASURED:awaiting-ci	tests/integration/py/test_linked_app_engine.py::test_an_equal_copy_of_the_engine_is_accepted
 UNMEASURED:awaiting-ci	tests/integration/py/test_linked_app_engine.py::test_another_engine_is_refused[header]
