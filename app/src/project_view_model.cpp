@@ -2425,6 +2425,14 @@ void walk_carried(const QString& root, const std::function<void(const QString&, 
     }
 }
 
+// Whether the system wrote this file by itself (edi::system_file); a `._name` only when the file `name` is beside it.
+bool written_by_system(const QString& folder, const QString& relative) {
+    const QFileInfo info(QDir(folder).filePath(relative));
+    const QString name = info.fileName();
+    if (info.isSymLink() || !edi::system_file(name.toStdString())) return false;
+    return !name.startsWith(QLatin1String("._")) || QFileInfo(info.dir().filePath(name.mid(2))).isFile();
+}
+
 // A link's own text, as stored (not what it resolves to).
 QString link_text(const QString& link) {
     std::error_code error;
@@ -2707,6 +2715,7 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
         const QJsonObject planned = entry.value().toObject();
         const QString copied = root.filePath(relative);
         const QFileInfo info(copied);
+        if (!planned.contains(QStringLiteral("link")) && written_by_system(stagedFolder, relative)) continue;
         if (!info.exists() && !info.isSymLink())
             return tr("%1 is missing from what the save copied: save again").arg(relative);
         if (relative == record && !copiedTree) {
@@ -2751,7 +2760,8 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     }
     QString extra;
     walk_carried(root.path(), [&](const QString& copied, const QString& relative) {
-        if (!extra.isEmpty() || tree.contains(relative) || regenerated(relative)) return;
+        if (!extra.isEmpty() || tree.contains(relative) || regenerated(relative) || written_by_system(stagedFolder, relative))
+            return;
         // A project without a record gets one from the save, holding nothing but the save's own fields.
         if (relative == record && !QFileInfo(copied).isSymLink() &&
             carried_record_sha256(copied) == carried_text_sha256({}))
@@ -2760,6 +2770,34 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     });
     if (!extra.isEmpty()) return tr("%1 was not in the project when the save was planned: save again").arg(extra);
     return {};
+}
+
+QString ProjectViewModel::changedSincePlanned(const QString& receipt, const QString& folder) {
+    const QJsonDocument parsed = QJsonDocument::fromJson(receipt.toUtf8());
+    if (!parsed.isObject()) return tr("The save's record of its inputs could not be read: nothing was written");
+    const QJsonObject tree = parsed.object().value(QStringLiteral("tree")).toObject();
+    QString found;
+    walk_carried(folder, [&](const QString& file, const QString& relative) {
+        if (!found.isEmpty()) return;
+        const auto entry = tree.constFind(relative);
+        if (entry == tree.constEnd()) {
+            // It goes with the old folder: the system writes it again.
+            if (written_by_system(folder, relative)) return;
+            found = tr("%1 was added to the project folder while the project was being saved: save again").arg(relative);
+            return;
+        }
+        const QJsonObject planned = entry->toObject();
+        const QFileInfo info(file);
+        const bool link = planned.contains(QStringLiteral("link")) || planned.contains(QStringLiteral("record_link"));
+        // A link is compared by being one: its text is written anew for the folder it is in.
+        const bool same = link || info.isSymLink() ? link == info.isSymLink()
+                          : planned.contains(QStringLiteral("scan_file"))
+                              ? info.size() == static_cast<qint64>(planned.value(QStringLiteral("size")).toDouble())
+                              : file_sha256(file) == planned.value(QStringLiteral("sha256")).toString();
+        if (!same && (link || !written_by_system(folder, relative)))
+            found = tr("%1 changed while the project was being saved: save again").arg(relative);
+    });
+    return found;
 }
 
 QString ProjectViewModel::copyFolderAs(const QString& source, const QString& stage) const {
@@ -15824,9 +15862,11 @@ void ProjectViewModel::syncCorrelations() {
         // A save keeps only the template dataset's correlations (the owner, 2026-10-12): a dataset fitted before the
         // project was opened has none here.
         QString absent;
-        if (shown && files[static_cast<std::size_t>(current_dataset_)] != scanTemplateOrModel().sequential_fit.template_file) {
+        if (shown && file != edi::effective_scan_template_file(scanTemplateOrModel(), scan_session_->datasets())) {
             const QString outcome = scan_session_->outcome(current_dataset_);
-            if (!outcome.isEmpty() && outcome != QStringLiteral("skipped")) {
+            // A fit of this dataset alone has its outcome beside the scan's rows, not in them.
+            const bool alone = edi::single_fit_dataset(scanTemplateOrModel()) == file;
+            if (alone || (!outcome.isEmpty() && outcome != QStringLiteral("skipped"))) {
                 absent = tr("Correlations are kept only for the template dataset");
             }
         }
