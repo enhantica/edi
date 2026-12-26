@@ -22669,7 +22669,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4788) (file-stacked-selection) Clicking each dataset's Map pixels or Stacked row selects that exact dataset"
+error = "tests/unit/app/tst_scan_view_content.qml(4795) (file-stacked-selection) Clicking each dataset's Map pixels or Stacked row selects that exact dataset"
 issue = "506"
 
 [[test]]
@@ -22849,7 +22849,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4638) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(4645) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -22894,7 +22894,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4604) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(4611) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
 issue = "506"
 
 [[test]]
