@@ -178,6 +178,7 @@
 - A scan fit starts at once, however many data files it has: each file is checked when the fit reaches it. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In a scan fit, a file of another format is left out with its reason, and the others are fitted. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A scan in which every file was skipped no longer blocks the next fit after you correct a file and change a parameter. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- In a joint fit with one phase per pattern, a scale or background value tied to one of another pattern now counts all patterns. 26.20 fitted it to the first alone. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The Evolution, Stacked and Map charts of a scan show the unit of the temperature again. `desktop` `web` <!-- interfaces: desktop,web -->
 - Older symbols of cubic space groups without the bar, such as `I a 3 d`, are read. `desktop` `web` <!-- interfaces: desktop,web -->
 - A space group whose name leaves the setting open lists its settings to choose from. `desktop` `web` <!-- interfaces: desktop,web -->
