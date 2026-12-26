@@ -145,7 +145,7 @@ def token(row):
     return 'external_witness'
 
 
-def payload(kind, row, name, shape, value, *, atom_type_keys=()):
+def payload(kind, row, name, shape, value):
     block = gemmi.cif.read_string(STRUCTURE if kind == 'structure' else EXPERIMENT).sole_block()
     aliases = {key(n) for n in row['cif_names'] + row['edi_names']}
     for item in list(block):
@@ -157,9 +157,10 @@ def payload(kind, row, name, shape, value, *, atom_type_keys=()):
                     block.find_loop(tag).erase()
     if shape == 'item':
         block.set_pair(name, value)
-    elif atom_type_keys:
+    elif kind == 'structure' and row['uid'].startswith('atom_type_scat.neutron_magnetic_'):
+        # A coefficient belongs to an atom type, so its rows need their key to be a valid loop.
         loop = block.init_loop('', ['_atom_type_scat.symbol', name])
-        for symbol in atom_type_keys:
+        for symbol in ('Ba', 'O'):
             loop.add_row([symbol, value])
     else:
         loop = block.init_loop('', [name])

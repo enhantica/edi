@@ -76,6 +76,17 @@ def test_every_item_alias_variant_and_absence_has_a_saved_outcome(
 
 
 @pytest.mark.parametrize('route', ROUTES)
+def test_magnetic_coefficients_without_an_atom_type_name_the_missing_key(tmp_path, route):
+    text = case.STRUCTURE + 'loop_\n_atom_type_scat.neutron_magnetic_j0_A1\n0.27\n0.31\n'
+    result = case.observe('structure', text, tmp_path, route)
+    assert 'refused' in result, 'Coefficients that name no atom type cannot be given to one'
+    assert case.notices(result['refused'], '_atom_type_scat.symbol'), (
+        'The refusal names the item the file has to add'
+    )
+    assert 'needs an atom-type key' in result['refused'], 'The refusal says the key is missing'
+
+
+@pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('kind', ['structure', 'experiment'])
 def test_unknown_and_mixed_columns_are_reported_once_per_block(tmp_path, capfd, route, kind):
     text = case.STRUCTURE if kind == 'structure' else case.EXPERIMENT
