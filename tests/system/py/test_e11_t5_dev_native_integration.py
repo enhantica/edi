@@ -13681,7 +13681,7 @@ def test_failed_durable_archive_last_write_survives_successful_ordinary_browser_
     settings = Path(identity['path'])
     assert (
         settings.name == 'EasyDiffraction.ini'
-        and settings.parent.name == 'EasyScience'
+        and settings.parent.name == 'EasyDiffraction'
         and settings.stat().st_uid == os.geteuid()
         and not settings.is_symlink()
         and os.geteuid() != 0
