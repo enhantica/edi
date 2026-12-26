@@ -267,6 +267,31 @@ try {
     await waitControlGeometry(evaluate,frame,objectName);
     return controlPointer(evaluate,objectName);
   };
+  // The browser's accessibility tree holds no window of the app, so a window's button is pressed
+  // where the app draws it, once it is enabled and the opening window has come to rest.
+  const pressInWindow = async (objectName, label) => {
+    activeAction = `press ${objectName}`;
+    await restoreCanvasViewport(evaluate);
+    const deadline = Date.now() + 15000;
+    let at = await waitNative(objectName), before = at;
+    for (let still = 0; still < 3;) {
+      if (Date.now() >= deadline)
+        throw Error(`The button ${objectName} must come to rest before it is pressed; its last two places are ` +
+          `${before.x},${before.y} and ${at.x},${at.y}`);
+      await frame();
+      before = at;
+      at = await waitNative(objectName);
+      still = at.x === before.x && at.y === before.y ? still + 1 : 0;
+    }
+    const button = await waitControlGeometry(evaluate, frame, objectName);
+    assert.equal(button.text, label, `The button ${objectName} must show its label before it is pressed`);
+    console.log(`browser ${mode}: press ${objectName} ${at.x},${at.y}`);
+    await send('Input.dispatchMouseEvent', {type:'mouseMoved',...at});
+    for (const type of ['mousePressed','mouseReleased']) {
+      await send('Input.dispatchMouseEvent', {type,...at,button:'left',clickCount:1});
+      await frame();
+    }
+  };
   const waitStatusBarFit = async () => {
     const control = await waitControlGeometry(evaluate,frame,'statusBar.fit.button');
     const node = await waitAX(/^(?:Fit|Continue|Refit)$/,true,'button');
@@ -1040,8 +1065,12 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
       assert(actual.result.value,'each request must cross the actual browser picker, not reuse an earlier input');
       return picker;
     };
-    const beginExperimentDataPicker = (regex, action) =>
-      beginPicker(regex, 'experiments.loadData.0', action, {menuLabel: /^Load data…$/});
+    const beginExperimentDataPicker = async (regex, action) => {
+      // The instrument cell of the same row says Load too, so the data button's own text is read.
+      const load = await waitControlGeometry(evaluate, frame, 'experiments.loadData.0');
+      assert.equal(load.text, 'Load', 'The data button of an experiment without data must say Load');
+      return beginPicker(regex, 'experiments.loadData.0', action, {menuLabel: /^Load$/});
+    };
     const projectPage = async () => {
       const tab = await waitControlGeometry(evaluate, frame, 'appBar.tab.project');
       if (!tab.checked) await click(/^Project$/, 'tab');
@@ -1082,12 +1111,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
       }
       const editor = await waitControlGeometry(evaluate, frame, 'createProject.name');
       assert.equal(editor.text, name, 'The real Create project editor receives the requested short name');
-      await restoreCanvasViewport(evaluate);
-      const accept = await waitNative('createProject.accept');
-      for (const type of ['mousePressed','mouseReleased']) {
-        await send('Input.dispatchMouseEvent', {type,...accept,button:'left',clickCount:1});
-        await frame();
-      }
+      await pressInWindow('createProject.accept', 'OK');
       await waitBrowser(`(() => {
         const find = objectName => {
           try { return window.ediControlGeometry(objectName); }
@@ -1169,7 +1193,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
       await createWithStructure('routing_dataset_folder');
       await click(/^Experiment$/); await waitAX(/Experiments \(0\)/);
       await click(/^Create experiment$/,'button','experiments.create');
-      await click(/^Create$/, 'button', 'experiments.createDialog.create');
+      await pressInWindow('experiments.createDialog.create', 'Create');
       await waitAX(/Experiments \(1\)/);
       await beginExperimentDataPicker(/^From a folder on this computer…$/, 'experiments.load.dataFolder');
       const picker=await evaluate(`(() => {const input=window.__e04FileInput;
@@ -1285,7 +1309,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
     await createWithStructure('routing_empty_data');
     await click(/^Experiment$/); await waitAX(/Experiments \(0\)/);
     await click(/^Create experiment$/, 'button', 'experiments.create');
-    await click(/^Create$/, 'button', 'experiments.createDialog.create');
+    await pressInWindow('experiments.createDialog.create', 'Create');
     await waitAX(/Experiments \(1\)/);
     // The local-files source replaces the Text columns action for the same upload picker.
     await beginExperimentDataPicker(/^From files on this computer…$/, 'experiments.load.dataFiles');
@@ -1299,7 +1323,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
       await click(/^Experiment$/);
       await waitAX(/Experiments \(0\)/);
       await click(/^Create experiment$/, 'button', 'experiments.create');
-      await click(/^Create$/, 'button', 'experiments.createDialog.create');
+      await pressInWindow('experiments.createDialog.create', 'Create');
       await waitAX(/Experiments \(1\)/);
       const bound = 50_000_000;
       const bytes = bound + 1;
@@ -1349,13 +1373,14 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
           functionDeclaration: 'function() { return this.__ediBoundSelection; }'});
         assert.deepEqual(selection.result.value, [{name: 'over-limit.xye', size: bytes}],
           `${action} must deliver the oversized file to the app's browser input`);
-        // The size limit remains visible. The desktop alternative moves behind Details.
-        assert.equal(refusal.text, `${message} 50 MB.`,
-          `${action} must show the short size-limit message for this selected file`);
-        await click(/^Details$/, 'button', 'webFiles.error.details');
+        // One sentence for every file the app cannot open, and the reason under Details (ADR-0017).
+        assert.equal(refusal.text, 'EasyDiffraction could not read it.',
+          `${action} must say in one sentence that this selected file was not read`);
+        await pressInWindow('webFiles.error.details', 'Details');
         const details = await waitControlGeometry(evaluate, frame, 'webFiles.error.detailsText');
-        assert.equal(details.text, 'The web app opens data files up to 50 MB; open it in the desktop app.',
-          `${action} must show the desktop alternative when Details is opened`);
+        assert.equal(details.text,
+          `${message} 50 MB. The web app opens data files up to 50 MB; open it in the desktop app.`,
+          `${action} must show the size limit and the desktop alternative when Details is opened`);
         assert.equal(await evaluate('window.__ediBoundReads'), 0,
           `${action} must check the selected size before the browser reads any bytes`);
         // The size-limit dialog closes on an outside press. Use the already-selected tab.
