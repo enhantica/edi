@@ -35,9 +35,11 @@ Item {
             compare(rows.map(row => row.exampleId).sort(), Object.keys(input.methods).sort(),
                     "The app lists every registered example as one independent row");
             for (let index = 0; index < rows.length; ++index) {
-                const expected = input.labels[input.methods[rows[index].exampleId]];
-                compare(rows[index].tagLabels.filter(label => labels.includes(label)), [expected],
-                        "Each model row carries exactly one project calculation chip: " + rows[index].exampleId);
+                // An example whose structures are calculated in two ways has a chip for each.
+                const expected = input.methods[rows[index].exampleId].map(method => input.labels[method]);
+                verify(expected.length > 0, "Every registered example names a calculation method: " + rows[index].exampleId);
+                compare(rows[index].tagLabels.filter(label => labels.includes(label)), expected,
+                        "Each model row carries exactly the chips of its own calculation methods: " + rows[index].exampleId);
                 table.positionViewAtIndex(index, ListView.Contain);
                 table.forceLayout();
                 verify(waitForPolish(table), "The calculation chips finish layout after scrolling");
@@ -47,8 +49,8 @@ Item {
                     return row !== null && row.objectName === "examples.open." + rows[index].exampleId;
                 }, 2000, "The actual delegate is visible for this registered example");
                 const texts = Render.texts(row).map(item => item.text);
-                compare(texts.filter(label => labels.includes(label)), [expected],
-                        "The delegate paints exactly one corresponding calculation chip");
+                compare(texts.filter(label => labels.includes(label)), expected,
+                        "The delegate paints exactly the corresponding calculation chips");
                 verify(!texts.some(text => /same\s+data\s*:/i.test(text)),
                        "The example delegate has no Same data line");
             }
@@ -75,7 +77,7 @@ Item {
                 tryCompare(picker.popup, "visible", false, 2000,
                            "A real selection closes the calculation picker before the next choice");
                 const expected = Object.keys(input.methods)
-                    .filter(id => !method || input.methods[id] === method).sort();
+                    .filter(id => !method || input.methods[id].includes(method)).sort();
                 tryVerify(() => Session.examples.facetFilter("calculation") === method, 2000,
                           "The active facet follows the actual calculation selector");
                 compare(Probe.rows(Session.examples).map(row => row.exampleId).sort(), expected,
