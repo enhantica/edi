@@ -12,6 +12,7 @@
 #include <array>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <sstream>
 
 #include "analysis_view_model.hpp"
@@ -141,6 +142,30 @@ QJsonObject reference_state(const edi::Project& project) {
             {"textures", textures}};
 }
 void settle_projection(edi_app::ProjectViewModel& view);
+// Save as, waited for to its end: one asked for while the last change is still calculated goes on
+// after it and tells its end by a signal. Empty for a saved project, else the app's reason.
+QString save_refusal(edi_app::Session& session, const QString& folder) {
+    std::optional<bool> ended;
+    const auto connection = QObject::connect(&session, &edi_app::Session::deferredSaveSettled,
+                                             [&](bool done) { ended = done; });
+    bool saved = session.saveAs(QUrl::fromLocalFile(folder));
+    if (!saved) {
+        QElapsedTimer timer;
+        timer.start();
+        while (!ended && session.saveGoesOn() && timer.elapsed() < 20000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        saved = ended.value_or(false);
+    }
+    QObject::disconnect(connection);
+    if (saved) return {};
+    if (!ended && session.saveGoesOn()) return "the save did not end within 20 seconds";
+    const QString reason = session.lastError();
+    return reason.isEmpty() ? "the save ended without saving and gave no reason" : reason;
+}
+void save_as(edi_app::Session& session, const QString& folder) {
+    if (const QString refusal = save_refusal(session, folder); !refusal.isEmpty())
+        throw std::runtime_error("save as " + folder.toStdString() + ": " + refusal.toStdString());
+}
 QJsonObject template_reference(edi_app::ProjectViewModel& view) {
     return reference_state(view.scanTemplate() ? *view.scanTemplate() : view.project());
 }
@@ -294,12 +319,28 @@ QJsonObject rename_lifecycle(const QString& fixture, const QString& work, const 
     result["renameCanUndo"] = view.canUndo();
     if (undo_rename) result["nameRenamed"] = block_name(view, kind);
     const QString saved = work + "/saved";
-    if (!session.saveAs(QUrl::fromLocalFile(saved)))
-        throw std::runtime_error(session.lastError().toStdString());
+    save_as(session, saved);
     if (undo_rename)
         view.undo();
     else {
         view.removeStructure(0);
+        result["removalRefusal"] = view.lastError();
+        if (!view.lastError().isEmpty()) {
+            // The app names the alias to remove first: every one that reads the texture row.
+            result["refused"] = reference_state(view.project());
+            for (int i = static_cast<int>(view.project().aliases.size()) - 1; i >= 0; --i)
+                if (view.project()
+                        .aliases[static_cast<std::size_t>(i)]
+                        ->parameter_unique_name.value()
+                        .find(".preferred_orientation.") != std::string::npos)
+                    view.analysis()->aliases()->remove(i);
+            settle_projection(view);
+            result["beforeRemoval"] = reference_state(view.project());
+            view.removeStructure(0);
+            result["secondRefusal"] = view.lastError();
+        }
+        result["removed"] = reference_state(view.project());
+        result["structuresLeft"] = static_cast<int>(view.project().structures.size());
         view.undo();
     }
     settle_projection(view);
@@ -311,8 +352,7 @@ QJsonObject rename_lifecycle(const QString& fixture, const QString& work, const 
         result["templateUndone"] =
             QString::fromStdString((view.scanTemplate() ? *view.scanTemplate() : view.project())
                                        .sequential_fit.template_file);
-        if (!session.saveAs(QUrl::fromLocalFile(work + "/undone-saved")))
-            throw std::runtime_error(session.lastError().toStdString());
+        save_as(session, work + "/undone-saved");
     }
     session.closeProject();
     if (!session.openProject(QUrl::fromLocalFile(saved)))
@@ -362,6 +402,27 @@ void settle_projection(edi_app::ProjectViewModel& view) {
     } while (!view.pendingRefusal().isEmpty() && timer.elapsed() < 10000);
     if (!view.pendingRefusal().isEmpty())
         throw std::runtime_error(view.pendingRefusal().toStdString());
+}
+// Reset fits, asked again until the app takes it: it refuses while the last change is calculated.
+// The app's reason ends the run after 10 seconds.
+void reset_fits(edi_app::ProjectViewModel& view) {
+    QString refusal;
+    const auto connection = QObject::connect(view.fit(), &edi_app::FitViewModel::refused,
+                                             [&](const QString& reason) { refusal = reason; });
+    QElapsedTimer timer;
+    timer.start();
+    bool asked = false;
+    do {
+        refusal.clear();
+        asked = view.fit()->canReset();
+        if (asked) view.fit()->reset();
+        if (asked && refusal.isEmpty()) break;
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    } while (timer.elapsed() < 10000);
+    QObject::disconnect(connection);
+    if (!asked) throw std::runtime_error("Reset fits is not offered");
+    if (!refusal.isEmpty()) throw std::runtime_error("Reset fits: " + refusal.toStdString());
+    settle_projection(view);
 }
 QJsonObject loaded_cache_lifecycle(const QString& fixture, const QString& work) {
     const auto input = std::filesystem::path(work.toStdString()) / "input";
@@ -432,7 +493,8 @@ void fit_and_wait(edi_app::ProjectViewModel& view) {
         throw std::runtime_error("the actual Single fit did not complete successfully");
 }
 QJsonObject correlation_lifecycle(const std::string& action, const QString& fixture,
-                                  const QString& work, const QString& mode, bool history) {
+                                  const QString& work, const QString& mode, bool history,
+                                  bool declared) {
     const auto input = std::filesystem::path(work.toStdString()) / "input";
     std::filesystem::copy(fixture.toStdString(), input, std::filesystem::copy_options::recursive);
     auto core = edi::load_project(input.string());
@@ -480,15 +542,15 @@ QJsonObject correlation_lifecycle(const std::string& action, const QString& fixt
         result["resumedFiles"] = resumed;
         result["resumed"] = correlation_pairs(core);
         result["resumedCompact"] = shared_record_state(core.fit_result);
-        QJsonArray noop;
+        QJsonArray again;
         fit(
             [&](const edi::ScanFileRecord& row) {
-                noop.append(QString::fromStdString(row.file_name));
+                again.append(QString::fromStdString(row.file_name));
             },
             {});
-        result["noopFiles"] = noop;
-        result["noop"] = correlation_pairs(core);
-        result["noopCompact"] = shared_record_state(core.fit_result);
+        result["againFiles"] = again;
+        result["again"] = correlation_pairs(core);
+        result["againCompact"] = shared_record_state(core.fit_result);
         edi::save_project_as(
             core, (std::filesystem::path(work.toStdString()) / "completed-saved").string());
         result["memoryAfterSave"] = correlation_pairs(core);
@@ -507,6 +569,10 @@ QJsonObject correlation_lifecycle(const std::string& action, const QString& fixt
         result["reloadedResumed"] = correlation_pairs(core);
         result["reloadedResumedCompact"] = shared_record_state(core.fit_result);
         return result;
+    }
+    if (declared) {
+        core.sequential_fit.template_file = "02.xy";
+        edi::save_project(core, input.string());
     }
     if (history) {
         core.sequential_fit.template_file = "02.xy";
@@ -541,8 +607,7 @@ QJsonObject correlation_lifecycle(const std::string& action, const QString& fixt
     settle_projection(view);
     result["selectedAgain"] = matrix(view);
     const QString saved = work + "/saved";
-    if (!session.saveAs(QUrl::fromLocalFile(saved)))
-        throw std::runtime_error(session.lastError().toStdString());
+    save_as(session, saved);
     view.undo();
     result["undone"] = matrix(view);
     session.closeProject();
@@ -554,10 +619,20 @@ QJsonObject correlation_lifecycle(const std::string& action, const QString& fixt
     if (history) {
         session.project()->analysis()->setFittingMode(mode);
         settle_projection(*session.project());
-        session.project()->fit()->reset();
+        reset_fits(*session.project());
         result["reset"] = matrix(*session.project());
+        // The steps left are the change of the fitting mode above and the saved fit's own.
+        result["modeAfterReset"] = session.project()->analysis()->fittingMode();
         session.project()->undo();
+        settle_projection(*session.project());
         result["undoReset"] = matrix(*session.project());
+        result["modeAfterUndo"] = session.project()->analysis()->fittingMode();
+        for (int left = 0; left < 5 && session.project()->canUndo(); ++left) {
+            session.project()->undo();
+            settle_projection(*session.project());
+        }
+        result["undoLeft"] = session.project()->canUndo();
+        result["undoAll"] = matrix(*session.project());
     }
     return result;
 }
@@ -593,8 +668,7 @@ QJsonObject loaded_correlation_save(const QString& fixture, const QString& work,
     settle_projection(*session.project());
     result["loaded"] = matrix(*session.project());
     for (const QString destination : {"saved", "saved-again", "saved-third"}) {
-        if (!session.saveAs(QUrl::fromLocalFile(work + "/" + destination)))
-            throw std::runtime_error(session.lastError().toStdString());
+        save_as(session, work + "/" + destination);
         session.closeProject();
         if (!session.openProject(QUrl::fromLocalFile(work + "/" + destination)))
             throw std::runtime_error(session.lastError().toStdString());
@@ -657,9 +731,12 @@ QJsonObject correlation_save_stability(const QString& fixture, const QString& wo
         view.undo();
         settle_projection(view);
     } else if (scenario == "reset-undo") {
-        view.fit()->reset();
+        reset_fits(view);
+        result["reset"] = matrix(view);
+        result["resetUndoAvailable"] = view.canUndo();
         view.undo();
         settle_projection(view);
+        result["resetUndo"] = matrix(view);
     }
     if (scenario == "shared-undo") {
         const auto snapshot = view.project().fit_result;
@@ -688,8 +765,7 @@ QJsonObject correlation_save_stability(const QString& fixture, const QString& wo
         result["originalAfterResetUndo"] = shared_record_state(snapshot);
     }
     const QString saved = work + "/saved";
-    if (!session.saveAs(QUrl::fromLocalFile(saved)))
-        throw std::runtime_error(session.lastError().toStdString());
+    save_as(session, saved);
     result["savedPairs"] = correlation_pairs(edi::load_project(saved.toStdString()));
     result["otherAfterSave"] = matrix(view);
     // Core's unchanged save is a control for the app's cache aggregation.
@@ -703,13 +779,11 @@ QJsonObject correlation_save_stability(const QString& fixture, const QString& wo
         settle_projection(*session.project());
         result[index == 0 ? "firstReopened" : "laterReopened"] = matrix(*session.project());
     }
-    if (!session.saveAs(QUrl::fromLocalFile(work + "/saved-again")))
-        throw std::runtime_error(session.lastError().toStdString());
+    save_as(session, work + "/saved-again");
     session.closeProject();
     if (!session.openProject(QUrl::fromLocalFile(work + "/saved-again")))
         throw std::runtime_error(session.lastError().toStdString());
-    if (!session.saveAs(QUrl::fromLocalFile(work + "/saved-third")))
-        throw std::runtime_error(session.lastError().toStdString());
+    save_as(session, work + "/saved-third");
     return result;
 }
 QJsonObject template_persistence(const QString& fixture, const QString& work) {
@@ -741,8 +815,7 @@ QJsonObject template_persistence(const QString& fixture, const QString& work) {
         result[index == 0 ? "templateLive" : "otherLive"] = matrix(view);
     }
     const QString saved = work + "/saved";
-    if (!session.saveAs(QUrl::fromLocalFile(saved)))
-        throw std::runtime_error(session.lastError().toStdString());
+    save_as(session, saved);
     result["savedPairs"] = correlation_pairs(edi::load_project(saved.toStdString()));
     result["otherAfterSave"] = matrix(view);
     session.closeProject();
@@ -796,6 +869,16 @@ QJsonObject state(edi_app::ProjectViewModel& view) {
                                  vm->measuredRange()->step()}}};
         auto& mutable_e = *const_cast<edi::BraggPdExperiment*>(&e);
         row["instrument"] = parameter_state(mutable_e.instrument.parameters());
+        const auto& instrument = mutable_e.instrument;
+        if (e.effective_beam_mode() == edi::BeamModeEnum::CONSTANT_WAVELENGTH)
+            row["essentials"] = QJsonObject{{"Wavelength", instrument.setup_wavelength->value.get()}};
+        else
+            row["essentials"] =
+                QJsonObject{{"TOF offset", instrument.calib_d_to_tof_offset.value.get()},
+                            {"TOF linear", instrument.calib_d_to_tof_linear.value.get()},
+                            {"TOF quadratic", instrument.calib_d_to_tof_quadratic.value.get()}};
+        if (!mutable_e.linked_structures.empty())
+            row["scale"] = mutable_e.linked_structures[0]->scale.value.get();
         row["peak"] = parameter_state(mutable_e.peak.parameters());
         QJsonArray background;
         for (const auto& point : e.background)
@@ -953,7 +1036,8 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (mode == "correlation-single" || mode == "correlation-cancel") {
-            result = correlation_lifecycle(mode, fixture, work, beam, escape == "history");
+            result = correlation_lifecycle(mode, fixture, work, beam, escape == "history",
+                                           escape == "template");
             std::cout << QJsonDocument(result).toJson(QJsonDocument::Compact).constData() << '\n';
             return 0;
         }
@@ -986,16 +1070,18 @@ int main(int argc, char** argv) {
                 }
             }
             result["before"] = state(view);
-            result["beforeSaved"] = session.saveAs(QUrl::fromLocalFile(work + "/before-saved"));
-            result["beforeSaveError"] = session.lastError();
+            const QString before_refusal = save_refusal(session, work + "/before-saved");
+            result["beforeSaved"] = before_refusal.isEmpty();
+            result["beforeSaveError"] = before_refusal;
             result["created"] = experiments ? view.createExperiment() : view.createStructure();
             result["after"] = state(view);
             view.undo();
             result["undone"] = state(view);
             result["recreated"] = experiments ? view.createExperiment() : view.createStructure();
             const auto saved = work + "/saved";
-            result["saved"] = session.saveAs(QUrl::fromLocalFile(saved));
-            result["saveError"] = session.lastError();
+            const QString refusal = save_refusal(session, saved);
+            result["saved"] = refusal.isEmpty();
+            result["saveError"] = refusal;
             if (result["saved"].toBool()) {
                 session.closeProject();
                 result["opened"] = session.openProject(QUrl::fromLocalFile(saved));
@@ -1070,15 +1156,21 @@ int main(int argc, char** argv) {
                 for (const auto& e : p.experiments)
                     counts.append(static_cast<int>(e->data->intensity_calc.values().size()));
                 result["calculated"] = counts;
+                // The new experiment is the one shown, and a Single fit takes no other in its place.
+                result["shown"] = view.currentExperiment()->name();
+                try {
+                    p.fit();
+                } catch (const std::exception& refusal) {
+                    result["shownFitRefusal"] = refusal.what();
+                }
+                view.setCurrentExperimentIndex(0);
                 const auto fit = p.fit();
                 result["fitPoints"] = static_cast<int>(fit.n_points_loaded);
                 result["afterFit"] = state(view);
             } else if (mode != "counts") {
                 const QString saved = work + "/saved";
-                result["saved"] = session.saveAs(QUrl::fromLocalFile(saved));
-                if (!result["saved"].toBool())
-                    throw std::runtime_error("saved project write refused: " +
-                                             session.lastError().toStdString());
+                save_as(session, saved);
+                result["saved"] = true;
                 session.closeProject();
                 std::filesystem::remove(source.toStdString());
                 if (escape == "source-reopen") {
@@ -1125,14 +1217,6 @@ int main(int argc, char** argv) {
                 result["beforeLive"] = state(v);
                 result["firstLoad"] = load(v, 0, input);
                 result["firstData"] = state(v);
-                const QString replacement = work + "/replacement.xye";
-                std::filesystem::copy_file(
-                    (fixture + "/" + beam + "/three_columns/pattern.xye").toStdString(),
-                    replacement.toStdString());
-                result["secondLoad"] = load(v, 0, replacement);
-                result["secondData"] = state(v);
-                v.undo();
-                result["undoSecond"] = state(v);
                 v.undo();
                 result["undoFirst"] = state(v);
                 result["undoTypeEditable"] = v.setExperimentType(
@@ -1141,6 +1225,27 @@ int main(int argc, char** argv) {
                 v.currentExperiment()->setRange(31, 34, 0.75);
                 result["undoRangeEditable"] = v.currentExperiment()->lastError().isEmpty();
                 result["afterUndoRangeEdit"] = state(v);
+                edi_app::Session replaced(nullptr);
+                replaced.createProject("Replaced", "");
+                auto& r = *replaced.project();
+                configure(r, beam, mode == "renamed");
+                result["loadBeforeReplacement"] = load(r, 0, input);
+                result["dataBeforeReplacement"] = state(r);
+                const QString replacement = work + "/replacement.xye";
+                std::filesystem::copy_file(
+                    (fixture + "/" + beam + "/three_columns/pattern.xye").toStdString(),
+                    replacement.toStdString());
+                result["secondLoad"] = load(r, 0, replacement);
+                result["secondData"] = state(r);
+                r.undo();
+                result["undoSecond"] = state(r);
+                r.undo();
+                result["undoEarlier"] = state(r);
+                result["replacedTypeRefused"] = !r.setExperimentType(
+                    0, "beamMode", beam == "tof" ? "constant wavelength" : "time-of-flight");
+                r.currentExperiment()->setRange(31, 34, 0.75);
+                result["replacedRangeRefused"] = !r.currentExperiment()->lastError().isEmpty();
+                result["afterReplacedEdits"] = state(r);
             }
         }
     } catch (const std::exception& error) {

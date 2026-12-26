@@ -87,6 +87,19 @@ def test_template_correlation_ids_survive_unchanged_app_reload_and_save(
         )
     if scenario == 'partial':
         assert record['fitted'] == 2, 'The partial scan stops before the third dataset finishes'
+    if scenario == 'reset-undo':
+        # ADR-0149 point 7: replacing a scan's results cannot be undone.
+        assert not record['resetUndoAvailable'], 'Reset fits must offer no Undo'
+        for step in ['reset', 'resetUndo', 'otherAfterSave', 'firstReopened', 'laterReopened']:
+            assert record[step]['available'] == 0 and record[step]['pairs'] == [], (
+                'Reset fits clears every matrix, and neither Undo nor a save brings one back: '
+                + step
+            )
+        for step in ['saved', 'core-copy', 'saved-again', 'saved-third']:
+            assert correlations(texts[step]) == [], (
+                'A project saved after Reset fits holds no correlation row: ' + step
+            )
+        return
     assert record['otherAfterSave']['available'] == 3, (
         'Saving the template subset keeps every selected live matrix in memory'
     )
