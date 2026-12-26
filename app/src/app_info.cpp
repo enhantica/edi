@@ -3543,7 +3543,9 @@ Leaving leavingProject(const PanelUsageFrame& frame, const QJSValue& project) {
         open->forgetNewExperiment();
         if (open) open->checkRunFiles();
     }
-    return panelUsageTruth(panelUsageRead(frame, project, "modified")) ? Leaving::Unsaved : Leaving::Saved;
+    // A description refused so far, a fit running, is lost with the project too.
+    const bool waiting = projectFieldIs(frame, "AppState", "waitingDescription", project);
+    return waiting || panelUsageTruth(panelUsageRead(frame, project, "modified")) ? Leaving::Unsaved : Leaving::Saved;
 }
 bool projectHasContent(const QJSValue& project) {
     auto* const open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject());

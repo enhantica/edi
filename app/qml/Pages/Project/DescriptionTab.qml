@@ -93,6 +93,7 @@ Rectangle {
     color: "transparent"
     onProjectChanged: {
         nameInput.refusal = "";
+        descriptionInput.waiting = null;
         descriptionView.contentY = 0;
         // No edit of one project goes on into the next: a field in use gives up the focus.
         if (project === null) {
@@ -246,6 +247,13 @@ Rectangle {
             DescriptionRow {
                 label: qsTr("Description")
                 EaElements.TextArea {
+                    id: descriptionInput
+
+                    // The project whose refused text this field still holds. It is written once that project takes edits
+                    // again, or before a save or a close; closing counts it as an unsaved change.
+                    property ProjectViewModel waiting: null
+                    onWaitingChanged: AppState.waitingDescription = waiting
+
                     objectName: "project.description"
                     width: column.width - AppSizes.descriptionNameColumnWidth
                     padding: 0
@@ -253,9 +261,39 @@ Rectangle {
                     wrapMode: TextEdit.Wrap
                     placeholderText: qsTr("Enter project description here")
                     text: tab.project ? tab.project.description : ""
-                    onEditingFinished: ApplicationInfo.descriptionCommit(3, () => {
-                        text = Qt.binding(() => tab.project ? tab.project.description : "");
-                    })
+                    onEditingFinished: commit()
+
+                    function commit() {
+                        ApplicationInfo.descriptionCommit(3, () => {
+                            text = Qt.binding(() => tab.project ? tab.project.description : "");
+                        });
+                        waiting = tab.project !== null && text !== tab.project.description ? tab.project : null;
+                    }
+                    // Not while the user types on: leaving the field commits then.
+                    function writeWaiting() {
+                        if (waiting !== null && waiting === tab.project && !activeFocus && tab.project.readyForEdit())
+                            commit();
+                    }
+                    Connections {
+                        target: descriptionInput.waiting
+                        // The field shows the project's new text.
+                        function onDescriptionChanged() {
+                            descriptionInput.waiting = null;
+                        }
+                        // What refuses an edit has ended, or a part of it.
+                        function onUndoBlockedChanged() {
+                            Qt.callLater(descriptionInput.writeWaiting);
+                        }
+                        function onCalculatingChanged() {
+                            Qt.callLater(descriptionInput.writeWaiting);
+                        }
+                    }
+                    Connections {
+                        target: AppState
+                        function onFinishDescription() {
+                            descriptionInput.writeWaiting();
+                        }
+                    }
                     // Tab moves on to the next field and commits, as from the one-line fields above.
                     Keys.onTabPressed: event => ApplicationInfo.focusChainStep(event, true)
                     Keys.onBacktabPressed: event => ApplicationInfo.focusChainStep(event, false)
