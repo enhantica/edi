@@ -19,7 +19,7 @@ import pytest
 
 from tests.fixtures.assistant_sequence.after_first_fit import check_what_follows
 from tests.fixtures.assistant_sequence.sequence_rule_projects import write_files
-from tests.fixtures.auto_fit_groups import mixing, projects, pulsed
+from tests.fixtures.auto_fit_groups import pulsed
 from tests.fixtures.auto_fit_groups.projects import (
     CASES,
     PATHS,
@@ -27,8 +27,8 @@ from tests.fixtures.auto_fit_groups.projects import (
     TENSOR,
     TERMS,
     WIDTHS,
-    project_files,
 )
+from tests.fixtures.auto_fit_groups.written import project_files
 from tests.fixtures.auto_fit_negative.projects import CASES as NEGATIVE
 
 ABSORBED = NEGATIVE['angle-corrected']
@@ -60,8 +60,7 @@ def load(folder, name, ticked=()):
     return project
 
 
-def parameter_of(project, term, place=0):
-    phase = ('fe', 'other')[place]
+def parameter_of(project, term, place=0, phase='fe'):
     bank, structure = project.experiments[place], project.structures[phase]
     if term == 'scale':
         return bank.linked_structures[phase].scale
@@ -482,10 +481,7 @@ def test_what_stays_held_leads_to_one_more_fit_from_the_start(tmp_path):
 
 def test_a_lower_end_with_an_impossible_mixing_is_not_kept_below_twice(tmp_path):
     # Much noise brings the two ends so close that the possible peak shape stays.
-    widths = {name: 0.25 * projects.TRUTH[name] for name in 'uvw'}
-    files = mixing.project_files(1.45, noise=10, truth={'adp_iso': 2.0}, start=widths)
-    write_files(tmp_path / 'project', files)
-    report = edi.Project.load(str(tmp_path / 'project')).fit_sequence()
+    report = load(tmp_path, 'long-tails-noisy').fit_sequence()
     end = report['reduced_chi_square']
     # The last row of the fit from the start gives its end.
     row = [row for row in rows_of(report, 'everything') if row.get('part')][-1]
@@ -525,31 +521,9 @@ def test_a_lower_end_that_is_not_kept_is_told(tmp_path):
     )
 
 
-def write_datasets(folder, names, mode):
-    """Write one project with a dataset and a structure for each of the named cases."""
-    files = {path: raw.decode() for path, raw in project_files(names[0]).items()}
-    files = {path: text for path, text in files.items() if not path.startswith(('exp', 'str'))}
-    files['analysis/analysis.edi'] = files['analysis/analysis.edi'].replace(
-        '_fitting_mode.type single', f'_fitting_mode.type {mode}'
-    )
-    for number, name in enumerate(names):
-        one = {path: raw.decode() for path, raw in project_files(name).items()}
-        files[f'experiments/bank{number}.edi'] = (
-            one['experiments/bank.edi']
-            .replace('data_bank', f'data_bank{number}', 1)
-            .replace('\nfe ', f'\nfe{number} ', 1)
-        )
-        files[f'structures/fe{number}.edi'] = one['structures/fe.edi'].replace(
-            'data_fe', f'data_fe{number}', 1
-        )
-    write_files(folder, {path: text.encode() for path, text in files.items()})
-    return edi.Project.load(str(folder))
-
-
 def test_a_run_that_reaches_its_last_fit_too_early_says_what_is_left(tmp_path):
     # Five datasets with poor starts, each fitted by itself, need more fits than one run makes.
-    names = ('again', 'again-in-vain', 'broad', 'again', 'wrong-broad')
-    project = write_datasets(tmp_path / 'project', names, 'independent')
+    project = load(tmp_path, 'five-datasets')
     report = project.fit_sequence()
     assert len(report['fits']) <= 60, 'A run has at most 60 fits'
     assert not rows_of(report, 'everything'), 'It ends before everything is fitted together'
@@ -559,7 +533,7 @@ def test_a_run_that_reaches_its_last_fit_too_early_says_what_is_left(tmp_path):
         .replace('experiment.', f'experiments[bank{number}].')
         .replace('structure.', f'structures[fe{number}].')
         .replace('[fe].', f'[fe{number}].')
-        for number in range(len(names))
+        for number in range(len(project.experiments))
         for path in PATHS.values()
     }
     tried = {path for row in report['stages'] for path in row['tried']}
@@ -618,8 +592,7 @@ def test_a_term_without_a_neutral_value_is_held_at_that_of_the_project(tmp_path)
 
 def test_a_far_lower_end_is_kept_although_its_mixing_is_impossible(tmp_path):
     # The other end has a possible mixing and more than four times the chi-square: a wrong minimum.
-    write_files(tmp_path / 'project', mixing.project_files())
-    project = edi.Project.load(str(tmp_path / 'project'))
+    project = load(tmp_path, 'long-tails')
     for term in TERMS:
         if term not in {'x', 'y'}:
             parameter_of(project, term).free = True
@@ -643,6 +616,9 @@ def test_a_far_lower_end_is_kept_although_its_mixing_is_impossible(tmp_path):
 def test_a_second_press_does_not_speak_of_a_stopped_attempt(tmp_path, name, ticked):
     project = load(tmp_path, name, ticked)
     first = project.fit_sequence()
+    # The run saved the project. The files go back to the registered ones, the project stays.
+    shutil.rmtree(tmp_path / name)
+    write_files(tmp_path / name, project_files(name))
     again = project.fit_sequence()
     assert (first['status'], again['status']) == ('completed', 'completed'), 'Both are results'
     assert not [text for text in again.get('hints', []) if 'stopped' in text], (
@@ -655,25 +631,13 @@ def test_a_second_press_does_not_speak_of_a_stopped_attempt(tmp_path, name, tick
 
 def test_each_independent_dataset_keeps_the_lower_of_its_two_ends(tmp_path):
     # The first dataset starts with very broad peaks and a wrong cell, the second close to its end.
-    files = {path: raw.decode() for path, raw in project_files('broad').items()}
-    close = {path: raw.decode() for path, raw in project_files('close').items()}
-    files['experiments/second.edi'] = (
-        close['experiments/bank.edi']
-        .replace('data_bank', 'data_second', 1)
-        .replace('\nfe ', '\nother ', 1)
-    )
-    files['structures/other.edi'] = close['structures/fe.edi'].replace('data_fe', 'data_other', 1)
-    files['analysis/analysis.edi'] = files['analysis/analysis.edi'].replace(
-        '_fitting_mode.type single', '_fitting_mode.type independent'
-    )
-    write_files(tmp_path / 'both', {path: text.encode() for path, text in files.items()})
-    project = edi.Project.load(str(tmp_path / 'both'))
+    project = load(tmp_path, 'two-datasets')
     for place, term in itertools.product((0, 1), TERMS):
-        parameter_of(project, term, place).free = True
+        parameter_of(project, term, place, ('fe0', 'fe1')[place]).free = True
     report = project.fit_sequence()
     assert report['status'] == 'completed', 'The run gives a result'
     ends = {row['name']: row['chi_square'] for row in report['banks']}
-    for name, case in (('bank', 'broad'), ('second', 'close')):
+    for name, case in (('bank0', 'broad'), ('bank1', 'close')):
         assert ends[name] <= ONE_PERCENT * CASES[case].best()[2], f'{name} ends at its best fit'
 
 
@@ -715,13 +679,9 @@ def _beside_an_instrument_file(folder, *, broadened):
     """Run the measured powder with nothing marked; return the rows of its report."""
     example = ROOT / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project'
     shutil.copytree(example, folder / 'sample')
-    path = folder / 'sample/experiments/sample.edi'
-    if not broadened:
-        lines = path.read_text(encoding='utf-8').splitlines(keepends=True)
-        start = lines.index('loop_\n', lines.index('_microstructure.strain_model\n') - 4)
-        end = next(i for i in range(start, len(lines)) if not lines[i].strip())
-        path.write_text(''.join(lines[:start] + lines[end:]), encoding='utf-8')
     project = edi.Project.load(str(folder / 'sample'))
+    if not broadened:
+        project.experiments[0].microstructure.remove('broadened')
     for parameter in project.free_parameters:
         parameter.free = False
     stages = project.fit_sequence()['stages']
@@ -816,14 +776,10 @@ def test_absorption_by_time_of_flight_that_is_not_there_leaves_nothing_behind(tm
 
 def crystal_run(folder, name):
     shutil.copytree(ROOT / 'docs/user/cli' / name / 'project', folder / name)
-    (path,) = (folder / name / 'experiments').glob('*.edi')
-    lines = path.read_text(encoding='utf-8').splitlines(keepends=True)
-    kept = [line for line in lines if not line.startswith('_extinction.')]
-    path.write_text(''.join(kept), encoding='utf-8')
     project = edi.Project.load(str(folder / name))
     for parameter in project.free_parameters:
         parameter.free = False
-    assert project.experiments[0].extinction.type == 'none', 'The project says nothing of it'
+    project.experiments[0].extinction.type = 'none'
     report = project.fit_sequence()
     rows = rows_of(report, 'effect.extinction')
     assert len(rows) == 1, 'Extinction of a single crystal is tried once'

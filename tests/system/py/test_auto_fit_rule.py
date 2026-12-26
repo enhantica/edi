@@ -18,6 +18,7 @@ from tests.fixtures.auto_fit_rule.projects import (
     PAIRS,
     PATHS,
     SMALL,
+    TWICE,
     WEAK,
     project_files,
 )
@@ -288,19 +289,9 @@ def _two_datasets(tmp_path, name):
     alone = load(tmp_path, name)
     fit_once(alone, tmp_path, name)
     best = {term: parameter_of(alone, term).value for term in CASES[name].free}
-    files = {path: raw.decode() for path, raw in project_files(name).items()}
-    (bank,) = [path for path in files if path.startswith('experiments/')]
-    (structure,) = [path for path in files if path.startswith('structures/')]
-    files['experiments/second.edi'] = (
-        files[bank].replace('data_bank', 'data_second', 1).replace('\nfe ', '\nother ', 1)
-    )
-    files['structures/other.edi'] = files[structure].replace('data_fe', 'data_other', 1)
-    settings = files['analysis/analysis.edi']
-    files['analysis/analysis.edi'] = settings.replace(
-        '_fitting_mode.type single', '_fitting_mode.type independent'
-    )
-    write_files(tmp_path / 'both', {path: text.encode() for path, text in files.items()})
-    project = edi.Project.load(str(tmp_path / 'both'))
+    both = f'{name}{TWICE}'
+    write_files(tmp_path / both, project_files(both))
+    project = edi.Project.load(str(tmp_path / both))
     for parameter in project.free_parameters:
         parameter.free = False
     for term, value in best.items():

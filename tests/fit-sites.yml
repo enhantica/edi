@@ -701,7 +701,7 @@ sites:
       - pd-xray-cwl_ceo2-round-robin_sample
       - sc-neut-cwl_pr2nio4-5c2
       - sc-neut-cwl_tb2ti2o7-heidi
-    generated_projects: auto_fit_groups/projects.py
+    generated_projects: auto_fit_groups/written.py
     why: Powder patterns from textbook formulas, one X-ray example with an instrument file and two crystals, one with extinction and one without, are fitted by Auto fit from near and from poor starts.
     assertion_feed: The truth and the best fit of any set of terms, computed by least squares on the formulas alone, and for the crystals what the published fits say of extinction.
   - file: tests/system/py/test_auto_fit_rule.py
@@ -729,6 +729,9 @@ sites:
     why: Backgrounds with uncertain terms and three shipped examples show when one fit of everything marked is the result.
     assertion_feed: Linear least squares of the backgrounds, and the plain fit of the same parameters of the examples.
   - file: tests/system/py/test_fit_sequence_determined_parameters.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
     generated_projects: assistant_sequence/determined_terms.py
     why: Authored width, rate and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
     assertion_feed: Neutral width and moment values, authored rates, exact polynomial residuals and covariance geometry.

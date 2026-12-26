@@ -206,6 +206,8 @@ CASES = {
         ('sigma_1', 'sigma_2'),
     ),
 }
+# What ends the name of a project with the pattern of a case two times.
+TWICE = '-twice'
 WEAK = [name for name in CASES if name.endswith('-weak')]
 NEEDED = [name for name in CASES if name.endswith(('-far', '-zero', '-none'))]
 SMALL = [name for name in CASES if 'adp_iso' in CASES[name].weak]
@@ -355,7 +357,13 @@ def iron_text(adp_iso):
 
 
 def project_files(name):
-    """Return the case's project files by their path, or none for an unknown name."""
+    """Return the case's project files by their path, or none for an unknown name.
+
+    With TWICE at its end the name gives the pattern two times, fitted independently, each with a
+    structure of its own.
+    """
+    if name.endswith(TWICE):
+        return _twice(project_files(name.removesuffix(TWICE)))
     case = CASES.get(name)
     if case is None:
         return {}
@@ -365,4 +373,15 @@ def project_files(name):
         'experiments/bank.edi': experiment_text(case.kind, case.start, case.observations()),
         'analysis/analysis.edi': '_edi.schema_version 3\n\n_fitting_mode.type single\n',
     }
+    return {path: text.encode() for path, text in texts.items()}
+
+
+def _twice(files):
+    texts = {path: raw.decode() for path, raw in files.items()}
+    bank, structure = texts['experiments/bank.edi'], texts['structures/fe.edi']
+    second = bank.replace('data_bank', 'data_second', 1).replace('\nfe ', '\nother ', 1)
+    texts['experiments/second.edi'] = second
+    texts['structures/other.edi'] = structure.replace('data_fe', 'data_other', 1)
+    settings = texts['analysis/analysis.edi']
+    texts['analysis/analysis.edi'] = settings.replace('type single', 'type independent')
     return {path: text.encode() for path, text in texts.items()}

@@ -7,6 +7,9 @@ two phases together give the same pattern as the one structure of the example.
 
 import shutil
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import edi
 
 ROOT = Path(__file__).parents[3]
 EXAMPLE = ROOT / 'docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project'
@@ -74,6 +77,27 @@ Ni 0
 O 0
 
 _structure_view"""
+
+
+# The start of the moment along a of each project, in Bohr magnetons.
+STARTS = {'moment-none': 0.0, 'moment-small': 0.1, 'moment-large': 2.0, 'beside-iron': 0.0}
+
+
+def project_files(name):
+    """Return the named project's files by their path, or none for an unknown name."""
+    if name not in STARTS:
+        return {}
+    with TemporaryDirectory() as parent:
+        folder = Path(parent) / name
+        iron = name == 'beside-iron'
+        write_project(folder, STARTS[name], iron=iron)
+        if iron:
+            add_iron(folder, edi.Project.load(str(folder)))
+        return {
+            path.relative_to(folder).as_posix(): path.read_bytes()
+            for path in folder.rglob('*')
+            if path.is_file()
+        }
 
 
 def _replaced(text, old, new):

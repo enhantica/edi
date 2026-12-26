@@ -79,10 +79,11 @@ def test_a_run_ends_when_a_clear_effect_stands_beside_a_term_without_data(tmp_pa
     assert abs(loss['value'] - truth) < 5 * loss['su'], 'It is that of the pattern'
 
 
-@pytest.mark.parametrize('along', [0.0, 0.1, 2.0], ids=['none', 'small', 'large'])
-def test_the_moments_of_a_phase_of_magnetic_peaks_alone_are_fitted(tmp_path, along):
-    folder = tmp_path / 'project'
-    magnetic.write_project(folder, along)
+@pytest.mark.parametrize('start', ['none', 'small', 'large'])
+def test_the_moments_of_a_phase_of_magnetic_peaks_alone_are_fitted(tmp_path, start):
+    name = f'moment-{start}'
+    folder = tmp_path / name
+    write_files(folder, magnetic.project_files(name))
     project = edi.Project.load(str(folder))
     for parameter in project.free_parameters:
         parameter.free = False
@@ -101,12 +102,8 @@ def test_the_moments_of_a_phase_of_magnetic_peaks_alone_are_fitted(tmp_path, alo
 
 
 def test_the_moments_are_fitted_beside_two_nuclear_phases(tmp_path):
-    folder = tmp_path / 'project'
-    magnetic.write_project(folder, 0.0, iron=True)
-    project = edi.Project.load(str(folder))
-    for parameter in project.free_parameters:
-        parameter.free = False
-    magnetic.add_iron(folder, project)
+    folder = tmp_path / 'beside-iron'
+    write_files(folder, magnetic.project_files('beside-iron'))
     project = edi.Project.load(str(folder))
     report = project.fit_sequence()
     assert report['status'] == 'completed', 'The run gives a result'
@@ -127,8 +124,8 @@ def test_the_moments_are_fitted_beside_two_nuclear_phases(tmp_path):
 
 def test_a_background_nearly_as_dense_as_the_data_is_not_fitted_unasked(tmp_path):
     # With a point for every second point of the data the background would follow the noise.
-    folder = tmp_path / 'project'
-    magnetic.write_project(folder, 2.0)
+    folder = tmp_path / 'moment-large'
+    write_files(folder, magnetic.project_files('moment-large'))
     project = edi.Project.load(str(folder))
     for parameter in project.free_parameters:
         parameter.free = False

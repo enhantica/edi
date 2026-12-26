@@ -180,13 +180,14 @@ def test_marks_that_the_project_cannot_fit_choose_nothing(tmp_path):
     # Le Bail takes the intensities from the pattern, so no atom has a say in it.
     name = 'pd-neut-cwl_lbco-hrpt_le-bail'
     example(tmp_path, name)
-    (bank,) = (tmp_path / name / 'experiments').glob('*.edi')
-    bank.write_text(bank.read_text(encoding='utf-8').replace('()', ''), encoding='utf-8')
-    (structure,) = (tmp_path / name / 'structures').glob('*.edi')
-    text = structure.read_text(encoding='utf-8')
+    text = ''.join(path.read_text('utf-8') for path in (tmp_path / name / 'structures').iterdir())
     assert text.count('3.88()') == 1 and '0.5()' in text, 'The cell and the atoms are marked'
-    structure.write_text(text.replace('3.88()', '3.88'), encoding='utf-8')
     project = edi.Project.load(str(tmp_path / name))
+    for parameter in project.free_parameters:
+        parameter.free = False
+    assert any(site.adp_iso.free for site in project.structure.atom_sites), (
+        'The atoms keep their marks'
+    )
     assert not list(project.free_parameters), 'None of the marks left can be fitted'
     report = project.fit_sequence()
     assert report['status'] == 'completed', 'Auto fit chooses by itself'
