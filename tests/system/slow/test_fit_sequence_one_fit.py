@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -26,6 +27,19 @@ def _load(tmp_path: Path, name: str) -> edi.Project:
     return edi.Project.load(str(target))
 
 
+def _parameter(project: edi.Project, path: str):
+    """The parameter a report names, such as `structure.atom_sites[Ca].fract_x`."""
+    found = project
+    for part in path.split('.'):
+        name, _, key = part.partition('[')
+        found = getattr(found, name)
+        if key and name == 'background':
+            found = next(point for point in found if point.id == key.removesuffix(']'))
+        elif key:
+            found = found[key.removesuffix(']')]
+    return found
+
+
 def test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters(tmp_path):
     # The app's Auto fit runs on a project with nothing selected.
     auto = _load(tmp_path, 'auto')
@@ -33,36 +47,60 @@ def test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters(tmp_path):
         parameter.free = False
     report = auto.fit_sequence()
 
-    one_fit = report['one_fit']
-    assert one_fit is not None and one_fit['tried']
-    if one_fit['status'] == 'accepted':
-        assert report['reason'] == 'one_fit_lower'
-        assert report['weighted_sum_of_squares'] == one_fit['weighted_sum_of_squares']
-    elif one_fit['weighted_sum_of_squares'] is not None:
-        assert report['weighted_sum_of_squares'] <= one_fit['weighted_sum_of_squares']
+    assert report['status'] in {'completed', 'not_physical'}, 'The run gives a result'
+    names = {row['path'] for row in report['parameters']}
+    plain = _load(tmp_path, 'plain')
+    for parameter in plain.parameters:
+        parameter.free = False
+    for path in names:
+        _parameter(plain, path).free = True
+    assert len(plain.free_parameters) == len(names), 'Both fits have the same parameters'
+    fitted = plain_fit(plain, tmp_path / 'plain')
+    total = fitted.reduced_chi_square * (report['n_points'] - len(names))
+    # A term held as undetermined may cost four times the reduced chi-square.
+    held = sum(row['rule'] == 'undetermined' for row in report['held'])
+    allowed = total * 1.001 + 4 * held * fitted.reduced_chi_square
+    assert report['weighted_sum_of_squares'] <= allowed, (
+        'The end is as good as one fit of the parameters it fitted'
+    )
 
 
-def test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on(tmp_path):
-    # With nothing selected, the first WISH bank's widths run to NaN on the held-width refit.
+def test_a_refused_fit_of_the_widths_costs_no_group(tmp_path):
+    # With nothing selected, the widths of the first WISH bank run to values that are no number.
+    # Its sigma_1 starts at 0, so it is fitted one group later than where it has a value.
     auto = _load(tmp_path, 'auto')
     for parameter in auto.free_parameters:
         parameter.free = False
+    sigma = '[{}].instrument_profile.broad_gauss_sigma_1'
+    banks = ('wish_1_10', 'wish_2_9', 'wish_3_8', 'wish_4_7', 'wish_5_6')
+    starts = {
+        name: auto.experiments[name].instrument_profile.broad_gauss_sigma_1.value for name in banks
+    }
+    assert list(starts.values()) == [0, 34, 30, 14, 0], 'Two of the banks start it at 0'
     report = auto.fit_sequence()
 
-    assert report['status'] == 'completed'
-    undone = [stage for stage in report['stages'] if stage['status'] == 'undone']
-    assert undone and all(stage['accepted'] == [] for stage in undone)
-    failed = ('reduced_set_failed:', 'engine_refusal')
-    assert any(reason in stage['reason'] for stage in undone for reason in failed)
-    # The others tried one optional term that the data did not support.
-    for stage in undone:
-        if not any(reason in stage['reason'] for reason in failed):
-            assert stage['retry_removed'] == stage['tried']
-            told = ('undetermined:', 'negative:', 'not_lower:', 'no_remaining_subset')
-            assert stage['reason'].startswith(told)
-    later = {stage['name']: stage['status'] for stage in report['stages']}
-    assert later['adp'] in {'accepted', 'reduced'}
-    assert later['coordinates'] in {'accepted', 'reduced'}
+    assert report['status'] in {'completed', 'not_physical'}, 'The run gives a result'
+    rows = {row['name']: row for row in reversed(report['stages'])}
+    for name, start in starts.items():
+        first = 'profile.cell' if start else 'profile.shape'
+        freed = [
+            group
+            for group in ('profile.cell', 'profile.shape')
+            if any(path.endswith(sigma.format(name)) for path in rows[group]['tried'])
+        ]
+        assert freed[:1] == [first], 'A width that starts at 0 waits for the next group'
+    assert any('engine_refusal' in row['reason'] for row in report['stages']), (
+        'A fit was refused on the way'
+    )
+    undone = [row for row in report['stages'] if row['status'] == 'undone']
+    assert all(row['accepted'] == [] and row['reason'] for row in undone), (
+        'An undone group keeps nothing and says why'
+    )
+    kept = {row['name'] for row in report['stages'] if row['status'] in {'accepted', 'reduced'}}
+    groups = {'profile.cell', 'profile.shape', 'profile.pulse', 'structure.scale'}
+    assert groups | {'structure.coordinates', 'structure.displacements'} <= kept, (
+        'Every group is kept'
+    )
 
 
 def test_the_joint_ceria_example_ends_no_higher_than_without_the_limits(tmp_path):
@@ -153,10 +191,6 @@ def test_the_ceria_standard_is_fitted_through_after_a_plain_fit(tmp_path):
     report = project.fit_sequence()
 
     assert report['status'] == 'completed', 'The sequence is not handed back'
-    names = {row['name'] for row in report['stages']}
-    assert {'asymmetry', 'adp', 'coordinates'} <= names, (
-        'The sequence reaches the stages after the profile'
-    )
     tried = {path.rsplit('.', 1)[-1] for row in report['stages'] for path in row['tried']}
     assert {'asym_fcj_sl', 'calib_sample_displacement'} <= tried, (
         'The aperture and the sample displacement are tried'
@@ -214,48 +248,18 @@ def test_the_final_fit_keeps_one_displacement_for_a_shared_site(tmp_path):
     # The following peer is not a direction of its own: no Tried list names it, while every
     # Accepted and every retry's removed direction is one the stage tried (ADR-0124).
     rows = [stage for stage in report['stages'] if stage['status'] != 'skipped']
-    rows.append(report['one_fit'])
     for row in rows:
         assert 'structure.atom_sites[Ba].adp_iso' not in row['tried'], row['name']
         assert set(row['accepted']) <= set(row['tried']), row['name']
         assert set(row.get('retry_removed') or []) <= set(row['tried']), row['name']
-    adp = next(stage for stage in report['stages'] if stage['name'] == 'adp')
-    assert 'structure.atom_sites[La].adp_iso' in adp['tried']
-    assert 'structure.atom_sites[La].adp_iso' in report['one_fit']['tried']
+    first = report['stages'][0]
+    assert (first['name'], first['tried']) == (
+        'first_fit',
+        ['structure.atom_sites[La].adp_iso'],
+    ), 'The fit of what is marked has the one displacement the two atoms share'
 
 
-def test_a_one_fit_with_nothing_else_to_try_ends_on_its_undo(tmp_path):
-    # The profile stage holds Lorentz X below zero; the one fit then frees only Y, as the
-    # kept result does, so a refit would repeat the kept fit and the run ends on the Undo.
-    case = 'pd-neut-cwl_cosio-d20'
-    target = tmp_path / case
-    shutil.copytree(EXAMPLES / case / 'project', target)
-    project = edi.Project.load(str(target))
-    for parameter in project.free_parameters:
-        parameter.free = False
-    for parameter in project.parameters:
-        if parameter.name in {'broad_lorentz_x', 'broad_lorentz_y'}:
-            parameter.free = True
-    report = project.fit_sequence()
-
-    assert report['status'] == 'completed'
-    assert report['one_fit']['status'] == 'rejected'
-    refit = report['terminal_trials'][-1]
-    assert (refit['name'], refit['status'], refit['reason']) == (
-        'refit',
-        'skipped',
-        'same_selection',
-    )
-    assert not any(fit['stage'] == 'refit' for fit in report['fits'])
-    # The last accepted result stands: the plateau's.
-    plateau = next(row for row in report['terminal_trials'] if row['name'] == 'plateau')
-    assert plateau['status'] == 'accepted'
-    assert report['reduced_chi_square'] == plateau['chi_square_after']
-
-
-def test_a_last_trial_that_leaves_a_kept_term_undetermined_holds_that_term(tmp_path):
-    # Tried again at the end, the rise rate leaves the offset that an earlier stage kept
-    # undetermined. The offset is held and the rest fitted. That is better, so the rise rate stays.
+def test_the_diamond_example_ends_as_low_as_fullprof(tmp_path):
     copied = tmp_path / 'project'
     shutil.copytree(EXAMPLES / 'pd-neut-tof_diamond-dream_basic' / 'project', copied)
     project = edi.Project.load(str(copied))
@@ -263,29 +267,18 @@ def test_a_last_trial_that_leaves_a_kept_term_undetermined_holds_that_term(tmp_p
         parameter.free = False
     report = project.fit_sequence()
 
-    assert report['status'] == 'completed', 'The sequence runs to its end'
-    offset = 'experiment.instrument.calib_d_to_tof_offset'
-    rise = 'experiment.instrument_profile.rise_alpha_0'
-    trial = next(row for row in report['terminal_trials'] if row['tried'] == [rise])
-    assert trial['status'] == 'accepted', 'The last trial is kept'
-    assert trial['reason'] == f'undetermined:{offset}', 'The trial names the term it holds'
-    fitted = {row['path'] for row in report['parameters']}
-    assert rise in fitted and offset not in fitted, 'The rise rate is fitted, the offset is not'
-    held = {row['path']: row['rule'] for row in report['held']}
-    assert held[offset] == 'undetermined', 'The report says why the offset is held'
+    assert report['status'] == 'completed', 'The run ends with a result'
     # FullProf fits the same 1948 points with 15 parameters and prints 18.1 (PROVENANCE.md of the
     # example).
-    assert (report['n_points'], len(fitted)) == (1948, 15), (
-        'The fit has as many points and parameters as that of FullProf'
-    )
-    assert report['reduced_chi_square'] == pytest.approx(18.1, rel=0.01), (
-        "The fit ends within one percent of FullProf's reduced chi-square"
+    assert report['n_points'] == 1948, 'The fit has as many points as that of FullProf'
+    assert report['weighted_sum_of_squares'] <= 1.01 * 18.1 * (1948 - 15), (
+        "The end is no more than one percent above FullProf's"
     )
 
 
-def test_a_dataset_that_pays_for_the_others_is_named_and_the_result_stands(tmp_path):
+def test_no_dataset_of_a_joint_fit_pays_for_the_other(tmp_path):
     # PbSO4 fitted with more weight on the neutron pattern, then with even weights. The laboratory
-    # pattern gains more than the neutron pattern loses.
+    # pattern would gain more than the neutron pattern loses, but no dataset may lose 2 percent.
     copied = tmp_path / 'project'
     shutil.copytree(EXAMPLES / 'pd-neut-xray-cwl_pbso4-d1a-lab' / 'project', copied)
     project = edi.Project.load(str(copied))
@@ -295,27 +288,19 @@ def test_a_dataset_that_pays_for_the_others_is_named_and_the_result_stands(tmp_p
     neutron.dataset_weight = laboratory.dataset_weight = 0.5
     report = project.fit_sequence()
 
-    assert report['status'] == 'completed' and not report['project_restored'], (
-        'Patterns fitted together are judged by their sum, so the result stands'
+    shutil.copytree(EXAMPLES / 'pd-neut-xray-cwl_pbso4-d1a-lab' / 'project', tmp_path / 'even')
+    even = edi.Project.load(str(tmp_path / 'even'))
+    evenly = {bank.name: bank.chi_square for bank in plain_fit(even, tmp_path / 'even').banks}
+    assert evenly['d1a'] > 1.02 * begun['d1a'] and sum(evenly.values()) < sum(begun.values()), (
+        'One fit with even weights lowers the sum, and the neutron pattern pays for it'
     )
     ended = {bank['name']: bank['chi_square'] for bank in report['banks']}
-    assert ended['d1a'] > 1.02 * begun['d1a'], (
-        'The neutron pattern ends more than 2 percent above the plain fit'
-    )
-    assert sum(ended.values()) < sum(begun.values()), 'The two patterns together end lower'
-    rise = report['rise']
-    assert rise['dataset'] == 'd1a', 'The report names the pattern that ended higher'
-    assert rise['weighted_sum_of_squares_start'] == pytest.approx(begun['d1a'], rel=1e-6), (
-        'Its start is the sum the plain fit gave this pattern'
-    )
-    assert rise['weighted_sum_of_squares'] == pytest.approx(ended['d1a'], rel=1e-9), (
-        'Its end is the sum of this pattern in the kept result'
+    assert all(ended[name] <= 1.02 * begun[name] for name in begun), (
+        'Neither pattern ends more than 2 percent above where it began'
     )
 
 
-def test_a_first_stage_that_ends_higher_is_undone_and_the_later_ones_run(tmp_path):
-    # With nothing selected, the fit of the scale and the cell ends a little above its start. That
-    # stage always runs; it is not one that is only tried.
+def test_the_difference_pattern_of_ceb6_ends_no_higher_than_before(tmp_path):
     case = 'pd-neut-cwl_ceb6-d20'
     copied = tmp_path / case
     shutil.copytree(EXAMPLES / case / 'project', copied)
@@ -324,12 +309,15 @@ def test_a_first_stage_that_ends_higher_is_undone_and_the_later_ones_run(tmp_pat
         parameter.free = False
     report = project.fit_sequence()
 
-    first = report['stages'][0]
-    assert (first['name'], first['status']) == ('scale', 'undone'), 'The first stage is undone'
-    assert first['reason'].startswith('objective_rose'), 'Its row says that the sum rose'
-    later = {row['name'] for row in report['stages'][1:] if row['status'] == 'accepted'}
-    assert 'profile' in later, 'A later stage is fitted and kept'
-    assert report['status'] == 'completed', 'The run gives a result'
+    # A peak mixing outside 0 to 1 is a result to look at, not a reason to give the fit back.
+    outside = [row for row in report['warnings'] if row['kind'] == 'mixing_outside']
+    expected = ('not_physical', 'mixing_outside') if outside else ('completed', report['reason'])
+    assert (report['status'], report['reason']) == expected, 'The run gives a result'
+    assert len(outside) == len(report['warnings']) <= 1, 'Nothing else is warned about'
+    for row in outside:
+        assert not 0 <= row['value'] <= 1, 'The warning gives the mixing that is outside'
+        # The angle it is found at, in degrees.
+        assert re.search(r'\d(\.\d+)? ?°', row['message']), 'The warning names the angle'
     assert not report['project_restored'], 'The project has that result'
     # Release 26.20 ended at 3.97.
     assert report['reduced_chi_square'] < 3.97, 'The fit ends no higher than in an earlier release'

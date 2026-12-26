@@ -7,14 +7,11 @@ import pytest
 
 from tests.fixtures.assistant_sequence.determined_terms import (
     BACKGROUND_A,
-    MOMENT_Z_START,
     SCALE,
     X,
     Y,
 )
 from tests.fixtures.assistant_sequence.finish_rule_projects import (
-    RAISED_BUDGET,
-    STAGE_CEILING,
     TWIN_SCALE,
     finish_rule_project,
 )
@@ -60,7 +57,7 @@ def test_small_project_limit_keeps_the_default_accepted_fit(tmp_path, limit):
 
 def test_stage_report_counts_the_iterations_observed_at_the_fit_boundary(tmp_path):
     report, attempts, _ = run_budget_case(tmp_path, 'default-budget', [SCALE])
-    scale = next(row for row in report['stages'] if row['name'] == 'scale')
+    scale = next(row for row in report['stages'] if row['name'] == 'first_fit')
     assert scale['status'] == 'accepted' and attempts and attempts[0] > 0, (
         'The synthetic scale stage must issue an accepted real fit before the plateau'
     )
@@ -70,30 +67,13 @@ def test_stage_report_counts_the_iterations_observed_at_the_fit_boundary(tmp_pat
 
 
 @pytest.fixture(scope='module')
-def catalogue_budget_runs(tmp_path_factory):
+def raised_budget_run(tmp_path_factory):
     folder = tmp_path_factory.mktemp('catalogue-stage-budget')
-    return {case: run_budget_case(folder, case) for case in ('stage-ceiling', 'raised-budget')}
+    return run_budget_case(folder, 'raised-budget')
 
 
-def test_stages_over_twenty_are_reported_and_do_not_stop_the_sequence(catalogue_budget_runs):
-    report, _, _ = catalogue_budget_runs['raised-budget']
-    one_fit = report.get('one_fit')
-    assert one_fit and one_fit['stopping_rule'], (
-        'The raised-budget witness must reach the closing comparison fit'
-    )
-    terminal = report['terminal_trials']
-    # ADR-0124 gives the comparison its own stage, before its refit and the held parameters
-    # that the end frees again, in the order they ran.
-    after = next(
-        (i for i, row in enumerate(terminal) if row['name'] == 'refit' or 'gain' in row),
-        len(terminal),
-    )
-    rows = [
-        *report['stages'],
-        *terminal[:after],
-        {**one_fit, 'name': 'one_fit', 'scope': ''},
-        *terminal[after:],
-    ]
+def check_iteration_counts(report):
+    rows = report['stages']
     fitted = [row for row in rows if row.get('stopping_rule') and row['status'] != 'skipped']
     assert fitted and all(type(row.get('iterations')) is int for row in fitted), (
         'Each stage that reaches the solver must report its iteration count'
@@ -120,62 +100,24 @@ def test_stages_over_twenty_are_reported_and_do_not_stop_the_sequence(catalogue_
         assert row['many_iterations'] is (row['iterations'] > WARNING_THRESHOLD), (
             f'{row["name"]} must carry an anomaly exactly when its stage total exceeds 20'
         )
-    assert STAGE_CEILING < max(row['iterations'] for row in fitted) <= RAISED_BUDGET, (
-        'The magnetic witness must run past the default limit within its raised project budget'
-    )
-    assert any(row['many_iterations'] for row in fitted[:-1]), (
-        'An over-20 warning must allow a subsequent stage to run'
-    )
-    warnings = re.findall(r'Anomaly: this stage took (\d+) iterations', report['table'])
+    warnings = re.findall(r'Anomaly: this step took (\d+) iterations', report['table'])
     assert sorted(map(int, warnings)) == sorted(
         row['iterations'] for row in fitted if row['many_iterations']
     ), 'The textual report must carry each flagged stage count as an anomaly'
+    return fitted
 
 
-def test_stage_ceiling_hands_back_the_last_accepted_result_without_closing_fit(
-    catalogue_budget_runs,
-):
-    report, attempts, project = catalogue_budget_runs['stage-ceiling']
-    assert report['status'] == 'handed_back' and not report['project_restored'], (
-        'Hitting the stage ceiling must publish the prior accepted stage rather than continue'
+def test_stages_over_twenty_are_reported_and_do_not_stop_the_sequence(raised_budget_run):
+    report, _, _ = raised_budget_run
+    first, *later = report['stages']
+    assert (first['name'], first['status']) == ('first_fit', 'undone'), 'It ran out of iterations'
+    assert 'not_converged:max_iterations' in first['reason'], 'Its row says so'
+    assert report['status'] == 'completed' and any(row['name'] == 'weak_terms' for row in later), (
+        'The groups follow, and the held parameter is tried once more after them'
     )
-    assert not report.get('one_fit') and not any(
-        row.get('iterations') for row in report['terminal_trials']
-    ), 'The ceiling must end the sequence before its terminal comparison fits'
-    stages = report['stages']
-    exhausted = next((row for row in stages if row.get('iterations') == STAGE_CEILING), None)
-    assert exhausted is not None and exhausted['name'] == 'magnetic', (
-        'The public D20 starting project must exercise the ceiling in its magnetic stage'
-    )
-    assert exhausted['many_iterations'] is True, (
-        'The exhausted magnetic stage must record its ceiling anomaly in the report'
-    )
-    fits = report['fits']
-    magnetic = [
-        fit['iterations']
-        for fit in fits
-        if (fit['stage'], fit['scope']) == (exhausted['name'], exhausted['scope'])
-    ]
-    assert magnetic and sum(magnetic) == STAGE_CEILING, (
-        'The strict-stop witness must spend its ceiling across the magnetic stage attempts'
-    )
-    assert fits[-1]['stage'] == exhausted['name'] and attempts[-len(magnetic) :] == magnetic, (
-        'The last native attempts must exhaust the magnetic stage and then stop'
-    )
-    previous = next(
-        (
-            row
-            for row in reversed(stages[: stages.index(exhausted)])
-            if row['status'] in {'accepted', 'reduced'}
-        ),
-        None,
-    )
-    assert previous is not None and report['reduced_chi_square'] == pytest.approx(
-        previous['chi_square_after'], rel=1e-8
-    ), 'The published objective must be the one from the last accepted stage before the ceiling'
-    moment = next(row for row in project.structures['cosio'].atom_site_moment if row.id == 'Co1')
-    assert moment.crystalaxis_z.value == MOMENT_Z_START, (
-        'The adopted model must retain the pre-magnetic Co1 Z value after the capped fit'
+    fitted = check_iteration_counts(report)
+    assert any(row['many_iterations'] for row in fitted[:-1]), (
+        'An over-20 warning must allow a subsequent stage to run'
     )
 
 
@@ -184,11 +126,11 @@ def test_missing_uncertainty_holds_an_unidentifiable_scale_without_inventing_a_s
 ):
     scales = {SCALE, TWIN_SCALE}
     report, _, _ = run_budget_case(tmp_path, 'singular-scales', sorted(scales))
-    scale = next(row for row in report['stages'] if row['name'] == 'scale')
+    scale = next(row for row in report['stages'] if row['name'] == 'first_fit')
     assert scales <= set(scale['tried']), (
         'The identical-phase witness must try both linearly dependent scale directions'
     )
-    rows = [report, *report['stages'], *report['terminal_trials'], report.get('one_fit') or {}]
+    rows = [report, *report['stages']]
     ends = ' '.join(
         row.get(key) or ''
         for row in rows
@@ -203,12 +145,13 @@ def test_missing_uncertainty_holds_an_unidentifiable_scale_without_inventing_a_s
     )
 
 
-def test_exact_fit_with_zero_uncertainty_is_undetermined(tmp_path):
-    report, _, _ = run_budget_case(tmp_path, 'zero-uncertainty', [BACKGROUND_A])
-    background = next(row for row in report['stages'] if row['name'] == 'background')
-    assert BACKGROUND_A in background['tried'], (
-        'The exact three-observation constant witness must reach its fitted stage'
+def test_a_constant_below_its_uncertainty_stays_fitted(tmp_path):
+    report, _, _ = run_budget_case(tmp_path, 'constant-in-noise', [BACKGROUND_A])
+    first = next(row for row in report['stages'] if row['name'] == 'first_fit')
+    assert first['accepted'] == [BACKGROUND_A] and not report['held'], (
+        'A background term is not held for being smaller than its uncertainty'
     )
-    assert BACKGROUND_A not in background['accepted'] and BACKGROUND_A in {
-        row['path'] for row in report['held']
-    }, 'The exact constant fit has zero residual variance and must be held as undetermined'
+    (fitted,) = report['parameters']
+    assert (fitted['value'], fitted['su']) == pytest.approx((0.1, 3**-0.5), rel=1e-6), (
+        'It has its closed-form value and uncertainty'
+    )

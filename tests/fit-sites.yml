@@ -703,6 +703,15 @@ sites:
     generated_projects: auto_fit_negative/projects.py
     why: Patterns of iron from textbook formulas, whose B fits below zero for a known reason, are fitted staged and at once.
     assertion_feed: The best fit, its uncertainties and the F ratio, computed by least squares on the formulas alone.
+  - file: tests/system/py/test_auto_fit_first_fit.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-cwl_lbco-hrpt_le-bail
+      - pd-neut-tof_si-sepd
+    generated_projects: assistant_sequence/first_fit_cases.py
+    why: Backgrounds with uncertain terms and three shipped examples show when one fit of everything marked is the result.
+    assertion_feed: Linear least squares of the backgrounds, and the plain fit of the same parameters of the examples.
   - file: tests/system/py/test_fit_sequence_determined_parameters.py
     generated_projects: assistant_sequence/determined_terms.py
     why: Authored width, rate and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
