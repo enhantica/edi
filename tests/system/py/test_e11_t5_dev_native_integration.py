@@ -21497,11 +21497,29 @@ def test_original_pending_draft_invalidation_keeps_chooser_and_disclosure_owners
         actor.command('sign_out')
         _session_configure(actor, account_email='new-owned-draft-account@example.invalid')
         actor.until(lambda value: _unique_input_control(value, 'assistant.connection') is not None)
-        actor.sign_in_through_accounts()
-        actor.until(lambda value: value['ui']['connected'])
         assert qml(actor, 'Session.assistant.contextConsentRequired'), (
-            'The changed account is not granted old draft/project approval by the connection '
-            'fixture'
+            'What the first account was allowed to receive is not allowed for the next one'
+        )
+        actor.command('click', name='assistant.connection')
+        actor.until(
+            lambda value: _unique_input_control(value, 'assistant.switchAccount') is not None
+        )
+        actor.command('click', name='assistant.switchAccount')
+        chosen_account = actor.until(
+            lambda value: _unique_input_control(value, 'assistant.connectAccount') is not None
+        )
+        assert not chosen_account['ui']['connected'] and any(
+            row['visible'] and row['display'].endswith('Messages and project data go to OpenAI.')
+            for row in chosen_account['ui']['texts']
+        ), 'Before Connect is pressed the account list names the company that receives the data'
+        actor.command('click', name='assistant.connectAccount')
+        actor.until(lambda value: value['ui']['connected'])
+        # The click on Connect is the approval, for this account alone (ADR-0108, point 9).
+        assert not qml(actor, 'Session.assistant.contextConsentRequired'), (
+            'Connect approves what the sentence in the account list names'
+        )
+        assert len(_session_wire(actor, 'turn/start')) == before_turns, (
+            'The approval sends nothing by itself'
         )
         assert qml(actor, 'Session.assistant.account') != account, (
             'The account fence reaches an actual distinct correlated account/read identity'
@@ -21529,7 +21547,15 @@ def test_original_pending_draft_invalidation_keeps_chooser_and_disclosure_owners
             'Required: original pending draft invalidation keeps chooser and '
             'disclosure ownership fences.'
         )
-        actor.command('manual_key', key='escape')
+        actor.command('dialog_ok', name='assistant.sessionsDialog', role='close')
+        actor.until(
+            lambda value: (
+                not any(
+                    row['name'] == 'assistant.sessions.list' and row['visible']
+                    for row in value['ui']['controls']
+                )
+            )
+        )
     else:
         replacement = tmp_path / 'different-original-project'
         shutil.copytree(ROOT / 'tests/fixtures/background_estimate/projects/hrpt', replacement)
