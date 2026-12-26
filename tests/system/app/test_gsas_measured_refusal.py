@@ -260,6 +260,8 @@ def series_inputs(tmp_path):
         'test_copies_gsas',
         'test_refuses_unsupported_gsas',
         'test_refuses_non_template_members',
+        'test_refuses_banks_without_a_calibration',
+        'test_scan_keeps_a_small_uncertainty',
         'test_copies_folder_scan_and_joint_series',
         'test_refuses_separate_nexus_scan_members',
         'test_preserves_plain_columns',
@@ -298,8 +300,9 @@ def test_app_gsas_copies_refusals_and_plain_headers(tmp_path, test):
     crystal.write_text(alt_bank())
     disguised = tmp_path / 'crystal.h5'
     disguised.write_text(alt_bank())
+    # Alike but for the run number: the digit of an .h5 name would keep them from forming a series.
     nexus_files = []
-    for name in ('run01.bank1.nxs', 'run01.bank2.h5', 'run02.bank1.nxs', 'run02.bank2.h5'):
+    for name in ('run01.bank1.nxs', 'run01.bank2.nxs', 'run02.bank1.nxs', 'run02.bank2.nxs'):
         path = tmp_path / name
         path.write_bytes((ROOT / 'tests/fixtures/online_links/tof_bank.h5').read_bytes())
         nexus_files.append(path.as_uri())
