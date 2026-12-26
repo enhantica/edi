@@ -546,7 +546,7 @@ TestCase {
         const crystal = Review.find(group, "extinction.crystal_radius");
         verify(radius !== null && mosaic !== null && crystal !== null, "Mixed extinction must display separate path, domain and spread fields");
         verify(/domain radius/i.test(radius.label) && /mosaic spread/i.test(mosaic.label) && /crystal radius/i.test(crystal.label), "Extinction fields must use the owner-selected descriptive names");
-        verify(/µm|μm/.test(radius.parameter.units) && /rad/.test(mosaic.parameter.units) && crystal.parameter.units === "mm", "Extinction units must distinguish domain micrometres, plain inverse radians and crystal millimetres");
+        compare([radius, mosaic, crystal].map(field => field.units), ["μm", "rad⁻¹", "mm"], "Extinction units must distinguish domain micrometres, plain inverse radians and crystal millimetres");
         verify(!crystal.parameter.fittable && !crystal.parameter.free && Probe.rows(Session.project.parameters).some(row => row.category === "extinction" && row.name === "crystal_radius" && row.fitReason === "a descriptor, never fitted"), "Crystal radius must remain a fixed descriptor visible in the Analysis inputs");
         const experiment = Session.project.currentExperiment;
         const choices = [

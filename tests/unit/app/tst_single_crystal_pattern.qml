@@ -219,12 +219,15 @@ Item {
             });
             verify(Qt.colorEqual(outline.color, totalColour), "The actual total bar outline uses the independently approved powder calculation red");
             verify(nuclearArea !== undefined, "Each calculated bar has a nuclear fill from zero to the independent nuclear contribution");
-            const nuclearInk = Qt.tint("transparent", colours[0]);
+            // ADR-0084: the structure's own colour draws its magnetic part, and the crystal part of one without a parent
+            // takes the next colour of the palette.
+            const crystalColour = colours[data.magnetic ? 1 : 0], magneticColour = colours[0];
+            const nuclearInk = Qt.tint("transparent", crystalColour);
             verify(Math.abs(nuclearArea.color.r - nuclearInk.r) + Math.abs(nuclearArea.color.g - nuclearInk.g) + Math.abs(nuclearArea.color.b - nuclearInk.b) < 1e-6, "The nuclear fill follows the independent approved powder structure colour");
             if (data.magnetic) {
                 const magneticArea = contribution(rows, true, data.squared, data.axis);
                 verify(magneticArea !== undefined, "The magnetic fill stacks above nuclear to the independent total; F preserves the F² proportions");
-                const magneticInk = Qt.tint("transparent", colours[1]);
+                const magneticInk = Qt.tint("transparent", magneticColour);
                 verify(Math.abs(magneticArea.color.r - magneticInk.r) + Math.abs(magneticArea.color.g - magneticInk.g) + Math.abs(magneticArea.color.b - magneticInk.b) < 1e-6, "The magnetic fill follows the independent approved powder magnetic contribution colour");
             }
             const labels = Render.descendants(pattern).filter(item => item.objectName === "chart.bragg.label" && item.visible);
@@ -235,7 +238,7 @@ Item {
                 const icon = label.segments[0];
                 verify(icon.icon !== undefined && icon.text === undefined, "Each Bragg tick row shows only its structure icon");
                 icons.push(icon.icon);
-                verify(Qt.colorEqual(icon.color, colours[icon.icon === "ed:magnetic-form-factors" ? 1 : 0]), "The actual Bragg tick label uses its independently approved powder contribution colour");
+                verify(Qt.colorEqual(icon.color, icon.icon === "ed:magnetic-form-factors" ? magneticColour : crystalColour), "The actual Bragg tick label uses its independently approved powder contribution colour");
             }
             verify(icons.includes("ed:structure") && (!data.magnetic || icons.includes("ed:magnetic-form-factors")), "Actual Bragg rows distinguish nuclear and magnetic by the powder icons");
             verify(findChild(pattern, "chart.view.residual").visible, "Measured minus calculated has its own residual pane");
@@ -267,9 +270,9 @@ Item {
                     const high = magnetic ? total : nuclear;
                     return bounds && Math.abs(bounds.low - low) < 1e-7 && Math.abs(bounds.high - high) < 1e-7;
                 });
-            verify(lines.some(line => matches(line, false) && Qt.colorEqual(line.color, colours[0])), "Thin mode renders the independently projected nuclear segment in its powder colour");
+            verify(lines.some(line => matches(line, false) && Qt.colorEqual(line.color, crystalColour)), "Thin mode renders the independently projected nuclear segment in its powder colour");
             if (data.magnetic)
-                verify(lines.some(line => matches(line, true) && Qt.colorEqual(line.color, colours[1])), "Thin mode renders the magnetic line stacked over nuclear in its powder colour");
+                verify(lines.some(line => matches(line, true) && Qt.colorEqual(line.color, magneticColour)), "Thin mode renders the magnetic line stacked over nuclear in its powder colour");
         }
         function test_legend_hides_real_contributions_data() {
             return [
