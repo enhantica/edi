@@ -80,9 +80,9 @@
 #include "speech_recogniser.hpp"
 #include "voice_input.hpp"
 #include "parameter_item.hpp"
+#include "../../tests/fixtures/assistant_sequence/by_stages.hpp"
 #if defined(Q_OS_UNIX)
 #include "assistant_file_primitives.hpp"
-#include "../../tests/fixtures/assistant_sequence/by_stages.hpp"
 #include <sys/stat.h>
 #include <sys/xattr.h>
 #endif
