@@ -54,6 +54,13 @@ struct FitSequenceHeld {
     std::string path;
     std::string rule;  ///< `<stage>:<skip reason>`, such as calibration:no_anchor
     double value = std::numeric_limits<double>::quiet_NaN();  ///< the value it was held at
+    // Of one held at the end because its fitted value cannot be: that value and its s.u., the reduced chi-square with it
+    // fitted and with it held, and what to look at. Those held by one fit have the same two chi-squares.
+    std::optional<double> fitted{};
+    std::optional<double> fitted_su{};
+    std::optional<double> chi_square_fitted{};
+    std::optional<double> chi_square_held{};
+    std::vector<std::string> look_at{};
 };
 
 struct FitSequencePlan {

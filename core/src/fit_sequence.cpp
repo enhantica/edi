@@ -941,6 +941,13 @@ std::string unfinished_rule(const FitResultBase& result) {
     return result.converged || result.stopping_rule == "no_accepted_step" ? std::string() : result.stopping_rule;
 }
 
+// Whether the fit, or one of its datasets' own, stopped because no step lowered it. That is so at a minimum, and also where
+// every step runs into something that cannot be calculated: an end like that above another one is no minimum.
+bool ended_without_step(const FitResultBase& result) {
+    return result.stopping_rule == "no_accepted_step" ||
+           std::ranges::any_of(result.banks, [](const auto& bank) { return bank.unconverged == "no_accepted_step"; });
+}
+
 // Whether a stage's fits so far took more iterations than one should need, in any one dataset fitted alone.
 bool many_iterations(const FitSequenceStageOutcome& outcome) {
     if (outcome.bank_iterations.empty()) return outcome.iterations > kExpectedIterations;
@@ -1404,14 +1411,23 @@ std::string without_su(Project& fitted, const std::set<std::string>& population,
     return undetermined(fitted, {}, missing, true);
 }
 
+// A pseudo-Voigt share that touches its limit at one end of the fitted range: the constant term follows the slope.
+struct Touching {
+    std::string bank, level, slope;  // the dataset and the paths of the two terms
+    double two_theta = 0.0, limit = 0.0;
+};
+
 // The banks whose pseudo-Voigt has a Lorentzian share far outside 0 to 1 at a reflection in the fitted range: the sign of a
 // fit that ended in a wrong minimum. Good fits of the examples have up to 0.13, where the share changes with the angle, at an
 // end of the pattern; the wrong ends have 0.45 and more. Each bank with the share farthest outside and its angle.
 constexpr double kMixingOutside = 0.25;
 struct Mixing {
     double share = 0.0, two_theta = 0.0;
+    double low = 0.0, high = 0.0;       // the ends of the fitted range
+    double at_low = 0.0, at_high = 0.0; // and the share there
 };
-std::map<std::string, Mixing> mixing_outside(const Project& fitted, const std::set<std::string>& free) {
+std::map<std::string, Mixing> mixing_outside(const Project& fitted, const std::set<std::string>& free, double by = kMixingOutside,
+                                             const std::map<std::string, Touching>* touching = nullptr) {
     std::map<std::string, Mixing> found;
     for (const auto index : fit_context(fitted)) {
         const auto& bank = *fitted.experiments[index];
@@ -1431,15 +1447,61 @@ std::map<std::string, Mixing> mixing_outside(const Project& fitted, const std::s
             if (included(x)) { low = std::min(low, x); high = std::max(high, x); }
         const auto term = [](const OptionalParameter& parameter) { return parameter ? parameter->value.get() : 0.0; };
         const double eta_0 = term(bank.peak.mixing_eta_0), eta_1 = term(bank.peak.mixing_eta_1);
-        double farthest = kMixingOutside;
+        double farthest = by;
         for (const double x : bank.refln.position) {
             const double share = eta_0 + eta_1 * x, outside = std::max(-share, share - 1.0);
             if (!(x >= low && x <= high && included(x) && outside > farthest)) continue;
             farthest = outside;
-            found[name] = {share, x};
+            found[name] = {share, x, low, high, eta_0 + eta_1 * low, eta_0 + eta_1 * high};
         }
+        // One that touches its limit at one end of the range is judged at the other end too, with a reflection there or not.
+        if (touching && touching->contains(name))
+            for (const double x : {low, high}) {
+                const double share = eta_0 + eta_1 * x, outside = std::max(-share, share - 1.0);
+                if (!(outside > farthest)) continue;
+                farthest = outside;
+                found[name] = {share, x, low, high, eta_0 + eta_1 * low, eta_0 + eta_1 * high};
+            }
     }
     return found;
+}
+
+// Sets that as a relation of a copy for one fit; what is returned takes it off again, with the values it led to.
+std::function<void()> touch(Project& copy, const std::map<std::string, Touching>& touching) {
+    if (touching.empty()) return [] {};
+    using namespace assistant::detail;
+    std::vector<NativeAliasInput> aliases;
+    std::vector<NativeConstraintInput> constraints;
+    const auto entries = parameter_entries(copy);
+    const auto id_of = [&](const std::string& path) {
+        const auto entry = std::ranges::find(entries, path, &ParameterEntry::path);
+        if (entry == entries.end()) throw std::invalid_argument("a mixing term is not in the project");
+        const auto name = edi_name_of(*entry);
+        for (const auto& row : copy.aliases)
+            if (row->parameter_unique_name.value() == name) return std::string(row->id.value());
+        const std::string id = "touching_" + std::to_string(aliases.size());
+        aliases.push_back({id, path});
+        return id;
+    };
+    for (const auto& [bank, row] : touching) {
+        const auto level = id_of(row.level), slope = id_of(row.slope);
+        constraints.push_back({level, level + " = " + detail::relation_number(row.limit) + " - " + detail::relation_number(row.two_theta) + " * " + slope, true});
+    }
+    auto rows = copy.aliases;
+    auto rules = copy.constraints;
+    prepare_relation_append(copy, aliases, constraints)();
+    complete_relations(copy);
+    return [&copy, &touching, rows = std::move(rows), rules = std::move(rules), done = false]() mutable {
+        if (std::exchange(done, true)) return;
+        copy.aliases = std::move(rows);
+        copy.constraints = std::move(rules);
+        for (auto& entry : parameter_entries(copy))
+            if (entry.parameter && std::ranges::any_of(touching, [&](const auto& row) { return row.second.level == entry.path; })) {
+                entry.parameter->dependence = Dependence::Independent;
+                entry.parameter->free = false;
+                entry.parameter->uncertainty = Uncertainty::none();
+            }
+    };
 }
 
 // How many times too small the s.u. of a powder fit are, as the misfits of neighbouring points go together (Bérar and
@@ -2573,6 +2635,8 @@ struct KeptResult {
     // The lowest sums the sequence has kept, its start included: of all datasets, and of each.
     double lowest_wss = std::numeric_limits<double>::infinity();
     std::map<std::string, double> lowest_bank;
+    // What holding a value below zero at zero added to the sums of a kept fit, of each dataset and, under "", of all.
+    std::map<std::string, double> hold_cost;
     std::map<std::string, std::string> released_in;
     bool any_accepted = false;
     std::vector<fit_sequence_rules::Pair> accepted_pairs;  // the correlations of the kept result
@@ -2754,6 +2818,7 @@ struct FitSequenceRun::State : KeptResult {
         double needed = 0;           // it stands only when it lowers the sum by more than this many reduced chi-squares
         std::optional<int> iterations{};  // it may take this many at most
         bool holds = true;           // it may hold what its checks name and fit again
+        bool physical = false;       // what it holds cannot have the value it has: it stands whatever that costs
         bool from_start = false;     // it starts at the project's start, not at the last kept state
         bool profile_alone = false;  // the structure is not fitted with it: it ends early
         bool halves = false;         // its two halves follow when it fails
@@ -2789,6 +2854,30 @@ struct FitSequenceRun::State : KeptResult {
     Part<bool> run_group(FitSequenceStage stage, bool beside_all);
     Part<bool> run_everything();
     Part<bool> judge_end();
+    // The result has only values that can be: what is still outside its physical range at the very end is held at the limit,
+    // and all else fitted once more, until nothing is outside.
+    Part<bool> end_physical();
+    struct Impossible {
+        std::string path, name;
+        double value = 0.0, limit = 0.0;
+        std::optional<double> su;
+        bool displacement = false;
+        std::vector<std::string> atoms{};  // whose displacement it is: several where a relation ties them
+        std::string rule = "negative";
+        std::string because{};  // what cannot be, where that is not the value itself
+        double before = 0.0, after = 0.0;  // the reduced chi-square with it fitted and with it held
+        std::string bank{};                  // of a pseudo-Voigt term its dataset: its terms are held together
+        std::optional<Touching> touching{};
+        std::optional<std::string> said{};   // the report's sentence, where it is not the usual one
+    };
+    std::vector<Impossible> impossible_values();
+    // What the last fit has free: what the kept one has, or everything that was asked where none was kept.
+    std::set<std::string> free_at_end() const;
+    std::map<std::string, Touching> touching;  // the datasets whose mixing touches its limit at one end of the range
+    std::set<std::string> not_touching;        // those where no such fit could be made
+    std::vector<Impossible> held_impossible;  // what the end holds for that, with the value each had
+    std::map<std::string, double> physical_cost;  // what these holds add to the sum of squares, of each dataset and, under "", of all
+    double chi_square_impossible = std::numeric_limits<double>::quiet_NaN();  // the reduced chi-square before the first of them
     // Ties what shares one value in this fit: a mixed site's displacements, the two apertures, a magnetic phase's scale.
     std::string tie_group(Project& candidate, const std::set<std::string>& free, std::vector<std::string>& ties, FitSequenceStageOutcome& outcome,
                           std::vector<std::string>& untied);
@@ -3010,10 +3099,18 @@ std::optional<FitSequenceRise> FitSequenceRun::State::rise_above_start(double sh
     };
     const auto compare = [&](const std::string& scope, double start, double end, std::size_t n_start, std::size_t n_end) {
         if (n_start != n_end) return;  // other points: the two sums are not of one kind
+        // What it costs to have only values that can be is no loss of the run.
+        double judged = end;
+        // One of the project's own values held on the way is still told of: only what is given back does not count it.
+        const auto less = [&](const std::map<std::string, double>& costs) {
+            if (const auto cost = costs.find(scope); cost != costs.end()) judged -= cost->second;
+        };
+        less(physical_cost);
+        if (less_held) less(hold_cost);
         double limit = start * (1.0 + share) + kSumRounding * static_cast<double>(n_start);
         if (less_held) limit = std::max(limit, start + held_worth(scope, end, n_end));
-        if (!(end > limit) || end / limit <= most) return;
-        most = end / limit;
+        if (!(judged > limit) || judged / limit <= most) return;
+        most = judged / limit;
         worst = FitSequenceRise{scope, start, end, {}};
     };
     if (!each) compare({}, start_wss, accepted_wss, start_record->n_points_fitted, accepted_result->n_points_fitted);
@@ -3163,7 +3260,11 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
         for (const auto& path : judged.moved) limit += kTold * reduced_for(judged, change, path);
     // The second attempt is compared with the first, not with the scales it began from.
     if (ask.second) limit = ask.below ? std::numeric_limits<double>::infinity() : std::max(limit, start_wss_of(result) + rounding);
-    const bool rose = wss > limit;
+    const bool rose = wss > limit && !ask.physical;
+    // An end without a step above the kept one tells nothing: neither that a term may go nor that it may not.
+    if (!ask.physical && !ask.second && !ask.from_start && !ask.below && !judged.from_outside && result.intensity_columns == 0 &&
+        ended_without_step(result) && wss > baseline * (1.0 + kSameMinimum) + rounding)
+        return "not_converged:no_accepted_step";
     // The first fit's holds may still bring it down, so what the other checks name comes first there. Another fit that ended
     // above where it began is worse whether or not it finished.
     if (rose && !ask.from_start) return "objective_rose";
@@ -3205,9 +3306,9 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
     }
     if (!covariance.unknown_in_limit.empty()) return "check_unavailable:limit_parameter:" + covariance.unknown_in_limit;
     // A fit that may hold nothing asks one term alone; what was determined before is not held for that.
-    if (ask.holds)
+    if (ask.holds && !ask.physical)
         if (const auto weak = undetermined(judged.candidate, covariance.pairs, varied); !weak.empty()) return "check_failed:" + weak;
-    if (joint)
+    if (joint && !ask.physical)
         if (const auto check = component_check(change.names, lowest_of(ask.second ? at_start(change.before) : change.before), change.after); !check.empty()) return check;
     if (rose) return "objective_rose";
     if (ask.below) {
@@ -3269,6 +3370,64 @@ void FitSequenceRun::State::note_before(const StageFit& fitted, FitSequenceStage
     outcome.chi_square_before = baseline_wss(fitted.result) * fitted.result.reduced_chi_square / fitted.wss;
 }
 
+namespace {
+bool given_as_u(const Project& fitted, const Parameter* parameter);
+
+// What may be missing where a displacement goes below zero, as a list and in words.
+std::string displacement_words() {
+    return "Look at absorption or surface roughness, the background, the occupancy or atom type, and preferred orientation.";
+}
+std::vector<std::string> displacement_look_at() {
+    return {"absorption or surface roughness", "background", "occupancy or atom type", "preferred orientation"};
+}
+
+// Magnetic modes are those of the parent space group: they follow the lengths of the cell, but not an angle or the place of a
+// magnetic atom that the parent fixes, although the magnetic group leaves it free. The engine is asked, by a move as large as
+// a fit makes, and what it refuses stays where it is. Lengths that may move only together stay free.
+void hold_what_modes_refuse(Project& project, FitSequencePlan& plan) {
+    if (std::ranges::none_of(project.structures, [](const auto& structure) { return !structure->magnetic->kept_iso.empty(); })) return;
+    Project trial(project);
+    std::map<std::string, Structure*> asked;
+    for (const auto& structure : trial.structures)
+        if (!structure->magnetic->kept_iso.empty() && !modes_refuse(*structure)) asked[std::string(structure->name.value())] = structure.get();
+    const auto entries = parameter_entries(trial);
+    const auto refused = [&](const std::string& path) {
+        const auto entry = std::ranges::find(entries, path, &ParameterEntry::path);
+        if (entry == entries.end() || !entry->parameter || !asked.contains(entry->block_name)) return false;
+        const bool angle = entry->category == "cell" && entry->name.starts_with("angle_");
+        const bool place = entry->category == "atom_site" && entry->name.starts_with("fract_");
+        if (!angle && !place) return false;
+        // Coordinates that follow this one by symmetry would have to move with it: such an atom is not asked.
+        if (place && std::ranges::any_of(entries, [&](const auto& other) {
+                return other.parameter && other.block_name == entry->block_name && other.row_label == entry->row_label && other.category == "atom_site" &&
+                       other.name.starts_with("fract_") && other.parameter->dependence == Dependence::SymmetryTied;
+            }))
+            return false;
+        const double at = entry->parameter->value.get(), step = angle ? 0.05 : 0.002;
+        bool no = false;
+        for (const double to : {at + step, at - step}) {
+            entry->parameter->value = to;
+            no = no || modes_refuse(*asked.at(entry->block_name)).has_value();
+        }
+        entry->parameter->value = at;
+        return no;
+    };
+    for (auto& stage : plan.stages) {
+        std::vector<std::string> gone;
+        std::ranges::copy_if(stage.paths, std::back_inserter(gone), refused);
+        if (gone.empty()) continue;
+        const auto values = values_of(project);
+        for (const auto& path : gone) {
+            std::erase(stage.paths, path);
+            for (auto& part : stage.parts) std::erase(part, path);
+            plan.held.push_back({path, stage.name + ":modes_keep_it", values.at(path)});
+        }
+    }
+    std::erase_if(plan.stages, [](const auto& stage) { return stage.paths.empty() && stage.skipped.empty(); });
+}
+
+}  // namespace
+
 FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     : options(with_given_paths(project, given)) {
     // Every fit runs on a copy; the project is written once, at the end, so restoring it is not writing it.
@@ -3292,6 +3451,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             throw std::invalid_argument(missing);
         const auto generated = estimate_missing_backgrounds(*accepted);
         plan = plan_selected(*accepted, options, generated);
+        hold_what_modes_refuse(*accepted, plan);
     } catch (const std::invalid_argument& error) {
         restore("refused", error.what());
         finished = true;
@@ -3323,6 +3483,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 given_reason = "everything";
                 co_await judge_end();
             }
+            co_await end_physical();
         }
         // A Stop during these fits keeps the project as it was, as a Stop in any group does.
         if (cancelled()) co_return restore("cancelled", "cancelled");
@@ -3472,6 +3633,35 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     warning.message = message;
                     report.warnings.push_back(std::move(warning));
                 }
+        }
+        if (!held_impossible.empty() && accepted_result) {
+            const auto held_entries = parameter_entries(*accepted);
+            for (const auto& row : held_impossible) {
+                for (auto& listed : report.held)
+                    if (listed.path == row.path) {
+                        if (!listed.fitted) {
+                            listed.fitted = row.value;
+                            listed.fitted_su = row.su;
+                            listed.chi_square_fitted = row.before;
+                        }
+                        listed.chi_square_held = row.after;
+                        if (row.displacement) listed.look_at = displacement_look_at();
+                    }
+                if (row.said) {
+                    if (!row.said->empty()) report.hints.push_back(*row.said);
+                    continue;
+                }
+                const auto entry = std::ranges::find(held_entries, row.path, &ParameterEntry::path);
+                std::string atoms;
+                for (std::size_t i = 0; i < row.atoms.size(); ++i) atoms += (i == 0 ? "" : i + 1 == row.atoms.size() ? " and " : ", ") + row.atoms[i];
+                const std::string type = row.displacement && entry != held_entries.end() && given_as_u(*accepted, entry->parameter) ? "U" : "B";
+                const std::string what = row.displacement && entry != held_entries.end() ? type + " of " + atoms + " in " + entry->block_name : row.name;
+                report.hints.push_back(what + " is held at " + (row.limit == 0 ? "0" : "1") + ": fitted it would be " +
+                                       (row.su ? value_su_text(row.value, *row.su, accepted->su_rule) : undetermined_text(row.value)) + (row.because.empty() ? ", which has no physical meaning." : ", and " + row.because + ".") +
+                                       (row.displacement ? " " + displacement_words() : ""));
+            }
+            const auto chi_square = [](double value) { return display_text("fit_result.reduced_chi_square", value); };
+            report.hints.push_back("With only physical values the reduced chi-square is " + chi_square(accepted_result->reduced_chi_square) + ", without this limit " + chi_square(chi_square_impossible) + ".");
         }
         for (const auto& row : report.stages) {
             if (row.status != "accepted") continue;
@@ -3804,6 +3994,12 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
     // A width below zero and an occupancy outside 0 to 1 go to the limit they crossed. Where the kept value is beyond it too,
     // the fit with them there may end a little above the kept one.
     std::set<std::string> outside;
+    std::map<std::string, double> sums_outside;  // the sums of the fit that had them there
+    const auto sums_of = [](const StageFit& fit) {
+        std::map<std::string, double> of{{std::string(), fit.wss}};
+        for (const auto& bank : fit.result.banks) of[bank.name] = bank.chi_square;
+        return of;
+    };
     std::vector<std::string> impossible;  // what a check named whose hold cost too much, and that check
     std::string impossible_rule;
     // A tensor has no term off its diagonal without those on it: they are held with the first of these.
@@ -3906,6 +4102,8 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 if (!cancelled()) {
                     if (!options.shown) report_counts(*candidate);
                     const double declared = candidate->minimizer_chi_square_tolerance;
+                    auto untouch = touch(*candidate, touching);
+                    const FinalAction untouched([&untouch] { untouch(); });
                     if (ask.profile_alone) candidate->minimizer_chi_square_tolerance = kCoarse;
                     // What a term is worth is told only by a fit that went to its end.
                     else if (!ask.holding.empty()) candidate->minimizer_chi_square_tolerance = declared * kFine;
@@ -3914,6 +4112,17 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                     for (auto& [bank, limit] : each_most) limit = std::min(limit, left);
                     fitted = fit_once(*candidate, pooled(), mode, std::min(iterations_left(*origin, outcome), left), each_most);
                     candidate->minimizer_chi_square_tolerance = declared;
+                    auto calculated = touching.empty() ? CalculationResult{} : stage_computed(*candidate, {});
+                    untouch();
+                    if (!touching.empty()) {
+                        const auto ends = values_of(*candidate);
+                        for (const auto& [bank, row] : touching) places[row.level] = ends.at(row.level);
+                        // The pattern was calculated with the relation: with the same values it is the pattern without it.
+                        if (calculated.refusal.empty()) {
+                            calculated.stamps = work_stamps(*candidate);
+                            (void)publish(*candidate, std::move(calculated));
+                        }
+                    }
                     count_iterations(fitted.result);
                     // The first fit begins at the project's start.
                     if (!accepted_result && kind == std::string_view("first"))
@@ -3980,7 +4189,8 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         // the least determined half is held; one that costs too much alone is determined after all and stays free.
         if (auto was = std::exchange(before, std::nullopt);
             was && failure != "cancelled" && !cancelled() &&
-            (!fitted_here || costs_too_much(fitted.wss - was->fitted.wss, was->held.size(), was->fitted.result.reduced_chi_square))) {
+            (!fitted_here || costs_too_much(fitted.wss - was->fitted.wss, was->held.size(), was->fitted.result.reduced_chi_square) ||
+             (was->rule == "undetermined" && failure == "not_converged:no_accepted_step"))) {
             if (fitted_here) outcome.fits.back().reason = "objective_rose";
             if (was->rule != "undetermined") {
                 failure = "objective_rose";
@@ -4103,11 +4313,14 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         if (rule == "negative" || !limits.empty()) {
             const auto kept = values_of(start);
             for (const auto& path : held)
-                if (const auto at = kept.find(path); at != kept.end() && (at->second < 0 || (limits.contains(path) && at->second > 1))) outside.insert(path);
+                if (const auto at = kept.find(path); at != kept.end() && (at->second < 0 || (limits.contains(path) && at->second > 1))) {
+                    outside.insert(path);
+                    if (sums_outside.empty() && std::isfinite(fitted.wss)) sums_outside = sums_of(fitted);
+                }
         }
         // A fit whose displacement tensor is not physical cannot be the result, so its hold has nothing to go back to: it is judged
         // against the last kept fit.
-        if (std::isfinite(fitted.wss) && rule != "negative" && rule != "physical_check:adp_tensor" && phase.empty() && limits.size() < held.size())
+        if (std::isfinite(fitted.wss) && rule != "negative" && rule != "physical_check:adp_tensor" && phase.empty() && limits.size() < held.size() && !ask.physical)
             before = Before{std::move(candidate), free, places, held, rule, held_for, fitted};
         held_for += (held_for.empty() ? "" : "; ") + (phase.empty() ? hold_reason(failure) : "phase_not_seen:" + joined_names(held));
         const auto gone = hold(held, rule);
@@ -4133,6 +4346,9 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         for (const auto& [path, rule] : held_here) hold_rule.insert_or_assign(path, rule);
         held_last = held_here;
         held_at = places;
+        if (!sums_outside.empty())
+            for (const auto& [bank, sum] : sums_of(fitted))
+                if (const auto then = sums_outside.find(bank); then != sums_outside.end()) hold_cost[bank] = std::max(sum - then->second, 0.0);
         for (const auto& tie : ties)
             if (!contains(report.relations_added, tie)) report.relations_added.push_back(tie);
         adopt(std::move(candidate), std::move(fitted), std::move(covariance), released, ask.name);
@@ -4548,6 +4764,171 @@ Part<bool> FitSequenceRun::State::judge_end() {
     co_return true;
 }
 
+std::set<std::string> FitSequenceRun::State::free_at_end() const {
+    if (any_accepted) return accepted_free;
+    std::set<std::string> asked;
+    for (const auto& stage : plan.stages) asked.insert(stage.paths.begin(), stage.paths.end());
+    return asked;
+}
+
+std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible_values() {
+    const auto varied = free_at_end();
+    std::vector<Impossible> found;
+    std::map<std::string, ParameterEntry> free;
+    const auto add = [&](const ParameterEntry& entry, double limit, const std::string& rule = "negative", std::string because = {}) {
+        auto su = entry.parameter->uncertainty.get().number();
+        // A value the run left as it was has the s.u. of the project.
+        if (const auto start = starts.find(entry.path); !su && start != starts.end() && start->second == entry.parameter->value.get())
+            for (const auto& given : parameter_entries(*origin))
+                if (given.path == entry.path && given.parameter) su = given.parameter->uncertainty.get().number();
+        if (su && !(std::isfinite(*su) && *su > 0)) su.reset();
+        found.push_back({entry.path, edi_name_of(entry), entry.parameter->value.get(), limit, su, isotropic_displacement(entry), {}, rule, std::move(because)});
+        if (found.back().displacement)
+            for (auto& warning : negative_displacements(*accepted, {entry.path}, false))
+                if (warning.path == entry.path) found.back().atoms = std::move(warning.atoms);
+    };
+    const auto entries = parameter_entries(*accepted);
+    for (const auto& entry : entries) {
+        if (!entry.parameter || entry.parameter->dependence != Dependence::Independent) continue;
+        const bool fitted = varied.contains(entry.path);
+        if (fitted) free.emplace(entry.path, entry);
+        // What the user holds is the user's.
+        if (!fitted && ((!hold_rule.contains(entry.path) && !left_by_stage.contains(entry.path)) || contains(options.fixed, entry.path))) continue;
+        if (entry.parameter->value.get() < 0 && (isotropic_displacement(entry) || lorentzian(entry.path) || phase_scale(entry))) add(entry, 0.0);
+    }
+    if (!found.empty()) return found;
+    // A pseudo-Voigt share outside 0 to 1 touches its limit at the end of the range where it is farthest outside. Where no such
+    // fit can be made its slope goes to 0, then the constant term to the limit.
+    for (const auto& far : mixing_outside(*accepted, varied, 1e-9, &touching)) {
+        const ParameterEntry *slope = nullptr, *level = nullptr;
+        for (const auto& [path, entry] : free)
+            if (entry.block_name == far.first) {
+                if (entry.name == "mixing_eta_1") slope = &entry;
+                if (entry.name == "mixing_eta_0") level = &entry;
+            }
+        const auto& [bank, mixing] = far;
+        const auto shown = [](double share) { return display_text("peak_profile.mixing_eta_0", share); };
+        const auto angle = [](double x) { return display_text("refln.two_theta", x) + "°"; };
+        const auto outside = [](double share) { return std::max(-share, share - 1.0); };
+        const bool low = outside(mixing.at_low) > outside(mixing.at_high);
+        const double x = low ? mixing.low : mixing.high, share = low ? mixing.at_low : mixing.at_high, limit = share < 0.5 ? 0.0 : 1.0;
+        const std::string name = "The pseudo-Voigt mixing of " + bank;
+        const std::string said = name + " is held at " + (limit == 0 ? "0" : "1") + " at " + angle(x) + ": fitted it would be " + shown(share) + " there, outside 0 to 1.";
+        const auto held = [&](const ParameterEntry& entry, double value, std::string sentence) {
+            add(entry, value, "mixing_outside");
+            found.back().bank = bank;
+            found.back().said = std::move(sentence);
+        };
+        const auto touched = touching.find(bank);
+        const auto level_entry = std::ranges::find_if(entries, [&](const auto& entry) { return entry.parameter && entry.block_name == bank && entry.name == "mixing_eta_0"; });
+        const auto value = [](const ParameterEntry& entry) { return entry.parameter->value.get(); };
+        if (slope && touched != touching.end()) {
+            // The other end leaves the limits too: both ends are held, or the share is the same everywhere.
+            const auto& first = touched->second;
+            const bool line = !not_touching.contains(bank) && std::abs(x - first.two_theta) > 0;
+            const double steep = line ? (limit - first.limit) / (x - first.two_theta) : 0.0;
+            if (level_entry != entries.end()) held(*level_entry, first.limit - steep * first.two_theta, line ? said : name + " is held at " + (first.limit == 0 ? "0" : "1") + " everywhere.");
+            held(*slope, steep, "");
+        } else if (slope && not_touching.contains(bank)) {
+            add(*slope, 0.0, "mixing_outside", "the pseudo-Voigt mixing would be " + shown(share) + " at " + angle(x) + ", outside 0 to 1");
+        } else if (slope && level && x > 0) {
+            held(*level, limit - x * value(*slope), said);
+            found.back().touching = Touching{bank, level->path, slope->path, x, limit};
+        } else if (slope && x > 0 && level_entry != entries.end()) {
+            held(*slope, (limit - value(*level_entry)) / x, said);
+        } else if (level) {
+            const auto other = std::ranges::find_if(entries, [&](const auto& entry) { return entry.parameter && entry.block_name == bank && entry.name == "mixing_eta_1"; });
+            held(*level, std::clamp(limit - (other == entries.end() ? 0.0 : x * value(*other)), 0.0, 1.0), said);
+        }
+    }
+    if (!found.empty()) return found;
+    // Of a Gaussian width below zero the term the fit knows least goes, the constant one never; of two alike the first.
+    for (const auto& failure : fit_width_check(*accepted, varied)) {
+        const auto at = failure.find(" bank:"), end = failure.find(" phase:");
+        if (!failure.starts_with("width_gauss:") || at == std::string::npos || end == std::string::npos) continue;
+        const std::string bank = failure.substr(at + 6, end - at - 6);
+        const ParameterEntry* least = nullptr;
+        double known = std::numeric_limits<double>::infinity();
+        for (const auto& [path, entry] : free) {
+            if (entry.block_name != bank || !entry.name.starts_with("broad_gauss_") || entry.name == "broad_gauss_w" || entry.name == "broad_gauss_sigma_0") continue;
+            const double su = entry.parameter->uncertainty.get().number().value_or(0.0);
+            const double sizes = su > 0 ? std::abs(entry.parameter->value.get()) / su : 0.0;
+            if (sizes < known * 0.9) {
+                known = sizes;
+                least = &entry;
+            }
+        }
+        if (least && std::ranges::none_of(found, [&](const auto& row) { return row.path == least->path; })) add(*least, 0.0, "physical_check:width_gauss", "a peak width of " + bank + " would be below zero");
+    }
+    return found;
+}
+
+Part<bool> FitSequenceRun::State::end_physical() {
+    // Values the fits had before are no reason not to ask again.
+    made.clear();
+    std::set<std::string> left;  // no fit could be made without these
+    const auto sums = [this] {
+        std::map<std::string, double> of{{std::string(), accepted_result ? accepted_wss : start_wss}};
+        for (const auto& [bank, metric] : bank_state) of[bank] = metric.chi_square;
+        return of;
+    };
+    while (!stopped && !cancelled()) {
+        auto wrong = impossible_values();
+        std::erase_if(wrong, [&](const auto& row) { return left.contains(row.path); });
+        if (wrong.empty()) break;
+        const auto before = sums();
+        const double chi_square = accepted_result ? accepted_result->reduced_chi_square : report.stages.empty() ? std::numeric_limits<double>::quiet_NaN() : report.stages.front().chi_square_before;
+        const auto without = [&](const std::vector<Impossible>& rows) {
+            GroupAsk ask{.name = "physical_values", .with = free_at_end(), .whole = true};
+            ask.physical = true;
+            for (const auto& row : rows) {
+                ask.holding[row.path] = {row.rule, row.limit};
+                if (row.touching) touching[row.bank] = *row.touching;
+                else if (!row.bank.empty()) touching.erase(row.bank);
+            }
+            return fit_group(std::move(ask));
+        };
+        // Those without which no fit could be made: a mixing is asked in another way, the others stay.
+        const auto failed = [&](const std::vector<Impossible>& rows) {
+            for (const auto& row : rows)
+                if (row.bank.empty() || !not_touching.insert(row.bank).second) left.insert(row.path);
+        };
+        std::vector<std::vector<Impossible>> apart;
+        for (const auto& row : wrong) {
+            if (!row.bank.empty() && !apart.empty() && apart.back().front().bank == row.bank) apart.back().push_back(row);
+            else apart.push_back({row});
+        }
+        std::vector<Impossible> held;
+        const auto touched = touching;
+        if ((co_await without(wrong)).failure.empty()) held = wrong;
+        else {
+            touching = touched;
+            if (apart.size() == 1) failed(wrong);
+            else
+                for (const auto& rows : apart) {
+                    if (stopped || cancelled()) break;
+                    const auto then = touching;
+                    if ((co_await without(rows)).failure.empty()) held.insert(held.end(), rows.begin(), rows.end());
+                    else {
+                        touching = then;
+                        failed(rows);
+                    }
+                }
+        }
+        if (held.empty()) continue;
+        if (held_impossible.empty()) chi_square_impossible = chi_square;
+        for (auto& row : held) {
+            row.before = chi_square;
+            row.after = accepted_result->reduced_chi_square;
+        }
+        held_impossible.insert(held_impossible.end(), held.begin(), held.end());
+        for (const auto& [bank, sum] : sums())
+            if (const auto then = before.find(bank); then != before.end()) physical_cost[bank] += sum - then->second;
+    }
+    for (auto& [bank, cost] : physical_cost) cost = std::max(cost, 0.0);
+    co_return !stopped;
+}
+
 // Takes the kept result out; the run is at the project as it was given again.
 KeptResult FitSequenceRun::State::put_aside() {
     KeptResult aside = std::move(static_cast<KeptResult&>(*this));
@@ -4739,6 +5120,17 @@ Part<bool> FitSequenceRun::State::run_closing() {
     if (stopped || cancelled()) {
         restore("cancelled", "cancelled");
         co_return true;
+    }
+    // Every fit was given back for what it costs to hold a value of the project that cannot be: the end does not count that.
+    if (!any_accepted && !out_of_fits && start_record &&
+        std::ranges::any_of(report.stages, [](const auto& row) {
+            return row.reason.find("objective_rose") != std::string::npos || row.reason.find("component_degraded") != std::string::npos;
+        })) {
+        co_await end_physical();
+        if (stopped || cancelled()) {
+            restore("cancelled", "cancelled");
+            co_return true;
+        }
     }
     if (!any_accepted || accepted_free.empty()) {
         // Fits ran and none was kept, or none of their terms: the project is given back as it was, with why. Refused is for a
@@ -5147,8 +5539,7 @@ std::vector<FitValueWarning> negative_displacements(Project& fitted,
                             .value = value,
                             .su = su,
                             .message = {},
-                            .look_at = {"absorption or surface roughness", "background",
-                                        "occupancy or atom type", "preferred orientation"}};
+                            .look_at = displacement_look_at()};
         for (const auto& other : entries) {
             // An atom that follows with another value is judged by that value below.
             if (!other.parameter || !isotropic_displacement(other) || !follow.contains(other.path) ||
@@ -5168,8 +5559,7 @@ std::vector<FitValueWarning> negative_displacements(Project& fitted,
             (su ? value_su_text(value, *su, fitted.su_rule) : undetermined_text(value)) +
             ". A negative " + type +
             " has no physical meaning and usually shows that something else is missing. "
-            "Look at absorption or surface roughness, the background, the occupancy or atom type, "
-            "and preferred orientation.";
+            + displacement_words();
         warnings.push_back(std::move(row));
     };
     bool related = false;
@@ -5257,8 +5647,17 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         parameters.emplace_back(std::move(item));
     }
     json::Array held;
-    for (const auto& row : report.held)
-        held.emplace_back(json::Object{{"path", row.path}, {"rule", row.rule}, {"value", number_or_null(row.value)}});
+    for (const auto& row : report.held) {
+        json::Object item{{"path", row.path}, {"rule", row.rule}, {"value", number_or_null(row.value)}};
+        if (row.fitted) {
+            item.emplace_back("fitted", number_or_null(*row.fitted));
+            item.emplace_back("fitted_su", optional_number(row.fitted_su));
+            item.emplace_back("chi_square_fitted", optional_number(row.chi_square_fitted));
+            item.emplace_back("chi_square_held", optional_number(row.chi_square_held));
+            item.emplace_back("look_at", strings(row.look_at));
+        }
+        held.emplace_back(std::move(item));
+    }
     json::Array warnings;
     for (const auto& row : report.warnings)
         warnings.emplace_back(json::Object{{"kind", row.kind},
@@ -5557,7 +5956,13 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     write_report_parameters(out, report);
     if (!report.held.empty()) {
         out << "\nHeld by a rule | Rule\n";
-        for (const auto& row : report.held) out << row.path << " | " << row.rule << " | " << report_number(row.value) << "\n";
+        for (const auto& row : report.held) {
+            out << row.path << " | " << row.rule << " | " << report_number(row.value);
+            if (row.fitted)
+                for (const auto& number : {row.fitted, row.fitted_su, row.chi_square_fitted, row.chi_square_held})
+                    out << " | " << (number ? report_number(*number) : "-");
+            out << "\n";
+        }
     }
     if (!report.undetermined.empty()) {
         out << "\nNot determined: ";

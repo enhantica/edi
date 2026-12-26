@@ -988,6 +988,7 @@ QString staged_id_words(QString id) {
         {"structure.displacements", QT_TRANSLATE_NOOP("FitViewModel", "Atomic displacements")},
         {"everything", QT_TRANSLATE_NOOP("FitViewModel", "All parameters at once")},
         {"weak_terms", QT_TRANSLATE_NOOP("FitViewModel", "Weakly determined parameters")},
+        {"physical_values", QT_TRANSLATE_NOOP("FitViewModel", "Physical values only")},
     };
     const auto key = QString(id).replace(QLatin1Char(' '), QLatin1Char('_'));
     if (const auto found = known.find(key); found != known.end()) return FitViewModel::tr(found->second);
@@ -1079,6 +1080,7 @@ QString staged_reason(QString rule) {
         {"no_real_improvement", QT_TRANSLATE_NOOP("FitViewModel", "no real improvement: off again")},
         {"value_not_physical", QT_TRANSLATE_NOOP("FitViewModel", "value not physical: off again")},
         {"no_sign", QT_TRANSLATE_NOOP("FitViewModel", "not tried: nothing points to it")},
+        {"modes_keep_it", QT_TRANSLATE_NOOP("FitViewModel", "fixed by the parent space group of the magnetic modes")},
     };
     // What went before the reason itself, and a held parameter's stage.
     for (const auto* lead : {"reduced_set_failed:", "check_failed:", "check_unavailable:", "physical_check:"})
@@ -1349,8 +1351,18 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
                 if (const auto rwp = factors(line, bank)) bank.rwp = *rwp;
                 (report.trial ? report.trial->banks : report.banks).push_back(std::move(bank));
             }
-        } else if (const auto cells = line.split(QStringLiteral(" | ")); in == In::Held && cells.size() == 3)
-            report.held.push_back({cells.at(0).toStdString(), cells.at(1).toStdString(), number(cells.at(2))});
+        } else if (const auto cells = line.split(QStringLiteral(" | ")); in == In::Held && (cells.size() == 3 || cells.size() == 7)) {
+            edi::FitSequenceHeld held{cells.at(0).toStdString(), cells.at(1).toStdString(), number(cells.at(2))};
+            const auto stated = [&](qsizetype at) {
+                const double value = cells.size() == 7 ? number(cells.at(at)) : std::numeric_limits<double>::quiet_NaN();
+                return std::isfinite(value) ? std::optional(value) : std::nullopt;
+            };
+            held.fitted = stated(3);
+            held.fitted_su = stated(4);
+            held.chi_square_fitted = stated(5);
+            held.chi_square_held = stated(6);
+            report.held.push_back(std::move(held));
+        }
         // A stage by its χ² before and after, which their heading has in words.
         else if (cells.size() >= 4 && !line.startsWith(QLatin1Char(' ')) && !line.startsWith(QLatin1String("Step | Status |")) && !line.startsWith(QLatin1String("Stage | Status |")) && cells.at(2).contains(QStringLiteral(" → "))) {
             in = In::Stages;
