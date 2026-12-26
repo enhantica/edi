@@ -61,10 +61,16 @@ window.addEventListener('load', () => setTimeout(() => {
     || document.querySelector('.md-typeset') || document.body;
   const paragraph = [...prose.querySelectorAll('p')].find(p =>
     !p.querySelector('a, svg, span') && p.textContent.trim()) || prose;
+  // A chart's text is drawn with its fill, and the opacity of its colour beside it.
+  const inkOf = style => {
+    const alpha = style.fillOpacity * style.opacity;
+    return alpha === 1 ? style.fill
+      : style.fill.replace('rgb(', 'rgba(').replace(')', `, ${alpha})`);
+  };
   const typography = element => {
     const style = element.ownerDocument.defaultView.getComputedStyle(element);
     return {family: style.fontFamily, weight: style.fontWeight, size: style.fontSize,
-      colour: element.namespaceURI === 'http://www.w3.org/2000/svg' ? style.fill : style.color};
+      colour: element.namespaceURI === 'http://www.w3.org/2000/svg' ? inkOf(style) : style.color};
   };
   const siteLink = prose.querySelector('p a[href]:not(.md-button):not(.headerlink)')
     || prose.querySelector('a[href]');
