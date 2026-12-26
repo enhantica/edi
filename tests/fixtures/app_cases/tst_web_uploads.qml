@@ -98,6 +98,7 @@ Item {
             group.webRequest = ++test.request;
             group.webRequestProject = Session.project;
             group.webDataExperiment = Session.project.currentExperiment;
+            group.webDataRequest = true;
             if (group.webDataJoining !== undefined)
                 group.webDataJoining = joining;
             else if (joining)

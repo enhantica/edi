@@ -3403,6 +3403,18 @@ void projectWrite(const PanelUsageFrame& frame, const char* object, const char* 
     const auto target = panelUsageContextRead(frame, object);
     assistantMemberWrite(frame, target, property, value);
 }
+// Says why the project refused what a control without a place for the reason just wrote; nothing when it took it.
+void reportProjectRefusal(const PanelUsageFrame& frame) {
+    const auto project = assistantContextField(frame, "Session", "project");
+    if (panelUsageTruth(project)) projectInvoke(frame, "Session", "reportRefusal", {panelUsageRead(frame, project, "lastError")});
+}
+// A write that may change nothing, which leaves an earlier refusal in place: that one is forgotten first.
+void writeReported(const PanelUsageFrame& frame, const QJSValue& receiver, const char* property, const QJSValue& value) {
+    const auto project = assistantContextField(frame, "Session", "project");
+    if (panelUsageTruth(project)) panelUsageMemberCall(frame, project, "forgetLastError");
+    assistantMemberWrite(frame, receiver, property, value);
+    reportProjectRefusal(frame);
+}
 bool projectFieldIs(const PanelUsageFrame& frame, const char* object, const char* field, const QJSValue& value) {
     const auto actual = assistantContextField(frame, object, field);
     return panelUsageReady(frame) && actual.strictlyEquals(value);
@@ -10194,12 +10206,14 @@ QJSValue ApplicationInfo::correlationValueAt(const QJSValue& index) const {
 }
 void ApplicationInfo::correlationCommit(const QJSValue& text, bool count) const {
     const auto f = panelUsageEngine(this); const auto value = panelUsageGlobalCall(f, count ? "parseInt" : "Number", {text});
-    if (!panelUsageTruth(panelUsageGlobalCall(f, "isNaN", {value}))) assistantMemberWrite(f, assistantContextField(f, "chart", "correlations"), count ? "maxParameters" : "level", value);
+    if (!panelUsageTruth(panelUsageGlobalCall(f, "isNaN", {value}))) writeReported(f, assistantContextField(f, "chart", "correlations"), count ? "maxParameters" : "level", value);
 }
 void ApplicationInfo::correlationNumberDone(const QJSValue& restoreBinding) const {
     const auto f = panelUsageEngine(this); const auto text = panelUsageContextRead(f, "text");
-    if (!text.strictlyEquals(assistantContextField(f, "box", "shown"))) projectInvoke(f, "box", "committed", {panelUsageContextRead(f, "text")});
+    const bool changed = !text.strictlyEquals(assistantContextField(f, "box", "shown"));
+    // First, as the popup of a refusal takes the focus, which would commit the same text once more.
     projectCall(f, restoreBinding);
+    if (changed) projectInvoke(f, "box", "committed", {text});
 }
 void ApplicationInfo::correlationToggle(bool full) const {
     const auto f = panelUsageEngine(this); const char* field = full ? "fullMatrix" : "namesShown";
@@ -10469,7 +10483,7 @@ void ApplicationInfo::patternChoice(const QJSValue& index, int kind) const {
         } else projectWrite(f, "controller", "yScale", index);
     } else if (kind == 1) {
         const auto token = textIndex(f, panelUsageContextRead(f, "tokens"), index);
-        if (panelUsageTruth(assistantContextField(f, "chart", "axisProject"))) assistantMemberWrite(f, assistantContextField(f, "chart", "axisProject"), "patternXAxis", token);
+        if (panelUsageTruth(assistantContextField(f, "chart", "axisProject"))) writeReported(f, assistantContextField(f, "chart", "axisProject"), "patternXAxis", token);
         else projectWrite(f, "controller", "xAxis", token);
     } else {
         const auto preferences = panelUsageContextRead(f, "Preferences");
@@ -11355,7 +11369,7 @@ QJSValue ApplicationInfo::scanClosedTexts(int kind) const {
 void ApplicationInfo::scanChoice(const QJSValue& index, int kind) const {
     const auto f = panelUsageEngine(this);
     if (kind == 0) {
-        if (panelUsageTruth(assistantContextField(f, "chart", "project"))) assistantMemberWrite(f, assistantContextField(f, "chart", "project"), "patternXAxis", textIndex(f, panelUsageContextRead(f, "tokens"), index));
+        if (panelUsageTruth(assistantContextField(f, "chart", "project"))) writeReported(f, assistantContextField(f, "chart", "project"), "patternXAxis", textIndex(f, panelUsageContextRead(f, "tokens"), index));
     } else if (kind == 1) {
         if (panelUsageTruth(assistantContextField(f, "chart", "project")) && panelUsageTruth(panelUsageRead(f, assistantContextField(f, "chart", "project"), "evolution"))) {
             const auto evolution = panelUsageRead(f, assistantContextField(f, "chart", "project"), "evolution"); assistantMemberWrite(f, evolution, "xMode", panelUsageTruth(panelUsageContextRead(f, "hasValue")) ? index : QJSValue(1));
@@ -11960,7 +11974,7 @@ void ApplicationInfo::searchOpened() const {
 namespace {
 QJSValue formsProcedureCallback(const PanelUsageFrame& f, uint operation,
     const std::function<QJSValue(uint)>& saved, const std::function<QJSValue(uint)>&) {
-    if (operation == 340) return panelUsageMemberCall(f, saved(0), "setType", {saved(1), saved(2)});
+    if (operation == 340) return projectInvoke(f, "Session", "reportRefusal", {panelUsageMemberCall(f, saved(0), "setType", {saved(1), saved(2)})});
     const auto owner = panelUsageContextRead(f, operation == 341 ? "Session" : "RecentProjects");
     return panelUsageMemberCall(f, owner, operation == 341 ? "openExample" : "open", {assistantContextField(f, "row", operation == 341 ? "exampleId" : "path")});
 }
@@ -11988,7 +12002,14 @@ void ApplicationInfo::descriptionCommit(int field, const QJSValue& restoreBindin
     const char* name = field == 1 ? "title" : field == 2 ? "authors" : "description";
     if (panelUsageTruth(assistantContextField(f, "tab", "project"))) {
         const auto text = panelUsageContextRead(f, "text"), current = panelUsageRead(f, assistantContextField(f, "tab", "project"), name);
-        if (!text.strictlyEquals(current)) { const auto project = assistantContextField(f, "tab", "project"); assistantMemberWrite(f, project, name, panelUsageContextRead(f, "text")); }
+        if (!text.strictlyEquals(current)) {
+            const auto project = assistantContextField(f, "tab", "project"); assistantMemberWrite(f, project, name, panelUsageContextRead(f, "text"));
+            // A refused description, which may be long, stays in its field and is written when the field is left again.
+            const bool kept = field == 3 && panelUsageRead(f, assistantContextField(f, "tab", "project"), name).strictlyEquals(current);
+            // Before the popup takes the focus, which would commit a refused text once more.
+            if (!kept) projectCall(f, restoreBinding);
+            reportProjectRefusal(f);
+        }
     }
 }
 void ApplicationInfo::parameterPickerChanged(int kind, bool chosen, const QJSValue& index) const {
@@ -12024,9 +12045,10 @@ void ApplicationInfo::scientificSelectorChanged(const QJSValue& index, int kind,
     if (kind == 0 || kind == 1) {
         const auto sites = assistantContextField(f, "group", "sites"), row = assistantContextField(f, "row", "index"); QJSValue value;
         if (kind == 0) value = panelUsageGlobalCall(f, "textAt", {index}); else value = textIndex(f, panelUsageRead(f, assistantContextField(f, "group", "sites"), "wyckoffLetters"), index);
-        panelUsageMemberCall(f, sites, "setText", {row, QJSValue(kind == 0 ? QStringLiteral("typeSymbol") : QStringLiteral("wyckoffLetter")), value});
+        const auto taken = panelUsageMemberCall(f, sites, "setText", {row, QJSValue(kind == 0 ? QStringLiteral("typeSymbol") : QStringLiteral("wyckoffLetter")), value});
+        if (!panelUsageTruth(taken)) reportProjectRefusal(f);
     } else if (kind == 2 || kind == 3) {
-        const auto spaceGroup = assistantContextField(f, "row", "spaceGroup"); assistantMemberWrite(f, spaceGroup, kind == 2 ? "nameHM" : "coordSystemCode", panelUsageGlobalCall(f, "textAt", {index}));
+        const auto spaceGroup = assistantContextField(f, "row", "spaceGroup"); writeReported(f, spaceGroup, kind == 2 ? "nameHM" : "coordSystemCode", panelUsageGlobalCall(f, "textAt", {index}));
     } else {
         const auto rows = assistantContextField(f, "group", "rows"), row = assistantContextField(f, "row", "index");
         const auto value = textIndex(f, panelUsageRead(f, assistantContextField(f, "group", "rows"), "structureNames"), index); panelUsageMemberCall(f, rows, "setStructureId", {row, value});

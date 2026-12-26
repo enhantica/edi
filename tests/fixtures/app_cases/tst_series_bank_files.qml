@@ -58,17 +58,19 @@ Item {
             return [
                 {
                     tag: "equal",
-                    pattern: "*_wish_1_10.xye"
+                    pattern: "*_wish_1_10.xye",
+                    named: "experiments 'wish_1_10' and 'wish_2_9'"
                 },
                 {
                     tag: "overlapping",
-                    pattern: "*_1_10.xye"
+                    pattern: "*_1_10.xye",
+                    named: "belongs to experiment 'wish_1_10'"
                 }
             ];
         }
         function test_c_files_of_another_bank_are_refused(row) {
             verify(!Session.project.setScanBankPattern("wish_2_9", row.pattern));
-            verify(Session.project.lastError.indexOf("wish_1_10") >= 0, Session.project.lastError);
+            verify(Session.project.lastError.indexOf(row.named) >= 0, Session.project.lastError);
             compare(fit.bankPatterns, ["*_wish_1_10.xye", "*_wish_2_9.xye"]);
         }
     }

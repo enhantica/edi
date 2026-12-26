@@ -62,20 +62,23 @@ TestCase {
     Connections {
         target: dialog
         function onReadingChanged() {
-            if (!dialog.reading)
-                return;
-            test.reading = {
-                "shown": test.bar().visible,
-                "text": test.bar().text,
-                "locked": test.address().readOnly
-            };
-            if (test.cancelWhenReading)
-                test.cancel().clicked();
+            if (dialog.reading)
+                Qt.callLater(test.noteReading);
         }
         function onShowWorkChanged() {
             if (dialog.showWork)
                 test.everShown = true;
         }
+    }
+    // Once the window has taken the change in: no press comes before that.
+    function noteReading() {
+        reading = {
+            "shown": bar().visible,
+            "text": bar().text,
+            "locked": address().readOnly
+        };
+        if (cancelWhenReading)
+            cancel().clicked();
     }
 
     function bar() {
@@ -245,6 +248,7 @@ TestCase {
     function cancelReading(kind, path) {
         const structures = Session.project.structures.count;
         const experiments = Session.project.experiments.rowCount();
+        reading = null;
         cancelWhenReading = true;
         start(kind, path);
         tryVerify(() => reading !== null, 10000, "the reading began");

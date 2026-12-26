@@ -92,9 +92,13 @@ Item {
         // Marks are placed and drawn on the pattern's own axis: marking shows it, and the axis box waits until
         // marking stops.
         if (on && controller.xAxis !== "native") {
-            if (chart.axisProject)
+            if (chart.axisProject) {
+                chart.axisProject.forgetLastError();
                 chart.axisProject.patternXAxis = "native";
-            else
+                Session.reportRefusal(chart.axisProject.lastError);
+                if (chart.axisProject.patternXAxis !== "native")
+                    return;
+            } else
                 controller.xAxis = "native";
         }
         if (chart.axisProject)

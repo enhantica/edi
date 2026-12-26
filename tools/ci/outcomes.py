@@ -51,14 +51,19 @@ SHORT_SETUP: set[str] = set()
 # Minutes for a shared set-up that runs a whole file's programs once, four at a time, and is known
 # to take longer than the limits above. The limit of each test stays.
 LONG_SETUP = {
-    # Every project of the app and the test folders, about ten minutes on four Linux cores. 45 is
-    # not measured: on macOS the set-up was cut after 9.5 to 11 minutes and has not finished yet.
-    'tests/integration/app/test_e04_t1_projects.py': 45,
-    'tests/integration/app/test_e04_t1_runtime_escapes.py': 45,
+    # Every project of the app and the test folders, about ten minutes on four cores.
+    'tests/integration/app/test_e04_t1_runtime_escapes.py': 15,
     # Every tutorial walked to its end: not done in 18 minutes, and never measured to the end.
     'tests/system/py/test_required_tutorial_replays.py': 60,
     # 28 programs, about two minutes.
     'tests/integration/app/test_shared_pattern_chart.py': 6,
+}
+# On macOS alone, whose test parts have 90 minutes; the Linux parts have 30, so a limit this long
+# would never act there. 45 is not measured: the set-up was cut after 9.5 to 11 minutes on macOS
+# and has not finished yet.
+LONG_SETUP_MACOS = {
+    'tests/integration/app/test_e04_t1_projects.py': 45,
+    'tests/integration/app/test_e04_t1_runtime_escapes.py': 45,
 }
 CHECKS = Path(__file__).with_name('browser-checks.json')
 DURATIONS = Path(__file__).with_name('app-durations.json')
@@ -263,7 +268,8 @@ def test_minutes(nodeid: str) -> float:
 def setup_minutes(nodeid: str) -> float:
     """How long one test's setup may run."""
     minutes = float(os.environ.get('EDI_SETUP_MINUTES', SETUP_MINUTES))
-    if own := LONG_SETUP.get(nodeid.partition('::')[0]):
+    long = LONG_SETUP | LONG_SETUP_MACOS if platform() == 'macOS' else LONG_SETUP
+    if own := long.get(nodeid.partition('::')[0]):
         return own
     if nodeid.partition('::')[0] in SHORT_SETUP:
         return min(minutes, KNOWN_RED_MINUTES)
