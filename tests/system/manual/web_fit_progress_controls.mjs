@@ -87,6 +87,30 @@ for (const state of staged('fitting · it 2', 'it 2 · Jacobian 2/5', 'Iteration
 }
 assert(!observesShortFitProgress(staged('Finishing'),5),
   'A final phase alone cannot impersonate a live short fit that started');count++;
+const ended = {...idle,text:'Finishing'};
+for (const states of [
+  [idle,...staged('Preparing','Preparing','Finishing'),ended],
+  [idle,...staged('Preparing','Preparing'),ended,ended],
+]) {
+  assert(observesShortFitProgress(states,7),
+    'A fit shorter than one frame shows Preparing and then its end, running or just after');count++;
+  assert(!observesOrderedFitProgress(states,7) && !advancesLiveFitProgress(states,7),
+    'A sustained fit still has to show its iterations');count++;
+}
+for (const [why,states] of [
+  ['never leaves Preparing', [idle,...staged('Preparing','Preparing'),{...idle,text:'Preparing'}]],
+  ['ends without a step text', [idle,...staged('Preparing','Preparing'),idle]],
+  ['has no sample after Preparing', [idle,...staged('Preparing','Preparing')]],
+  ['goes back to Preparing', [idle,...staged('Preparing','Finishing','Preparing'),ended]],
+  ['goes back to Fitting', [idle,...staged('Preparing','Finishing','Fitting'),ended]],
+  ['shows a finished text while running', [idle,...staged('Preparing','Success'),ended]],
+  ['shows a finished count while running', [idle,...staged('Preparing','Success · it 7'),ended]],
+  ['was never seen to start', [idle,...staged('Finishing'),ended]],
+  ['still runs, hidden, after Preparing', [idle,...staged('Preparing','Preparing'),{...live,visible:false,text:'Finishing'}]],
+  ['was never seen running', [idle,{...live,text:'Preparing',visible:false},ended]],
+]) {
+  assert(!observesShortFitProgress(states,7), 'A short fit is refused when it '+why);count++;
+}
 const context={window:{},performance:{now:()=>0},requestAnimationFrame:fn=>setImmediate(fn)};
 const evaluate=expression=>runInNewContext(expression,context);
 await assert.rejects(beginFitProgress(evaluate),/must expose ediFitProgress/,
