@@ -13600,6 +13600,33 @@ void free_pawley_intensities(crysta::Project& project) {
         }
     }
 }
+
+// The structures of each experiment whose extracted intensities are all held: they are given, and
+// the scale is fitted.
+using HeldIntensities = std::vector<std::set<std::string>>;
+HeldIntensities held_intensities(const crysta::Project& project) {
+    HeldIntensities held;
+    for (const crysta::BraggPdExperiment& experiment : project.experiments) {
+        std::set<std::string> fitted;
+        std::set<std::string>& own = held.emplace_back();
+        for (const crysta::ExtractedIntensity& row : experiment.extracted_intensities)
+            (row.f_squared.free() ? fitted : own).insert(row.structure_id.get());
+        std::erase_if(own, [&](const std::string& id) { return fitted.contains(id); });
+    }
+    return held;
+}
+
+// crysta's write of a fit's values. A reflection that wider peaks or a moved cell bring into the
+// range gets a row, a free one in a Pawley structure; among intensities that were all held before
+// the fit (`held`) it is held too.
+void write_fitted_values(crysta::Project& project, const crysta::FitResultBase& result,
+                         const HeldIntensities& held) {
+    crysta::write_fit_result_into(project, result);
+    for (std::size_t index = 0; index < held.size(); ++index)
+        for (crysta::ExtractedIntensity& row : project.experiments[index].extracted_intensities)
+            if (row.f_squared.free() && held[index].contains(row.structure_id.get()))
+                row.f_squared.set_free(false);
+}
 }  // namespace
 
 bool fits_intensities(Project& project) {
@@ -17363,6 +17390,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             return build_crysta_project(structure(), experiment());
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
+        const HeldIntensities held = held_intensities(project);
         fill_crysta_relations(*this, project);
         Admissions admitted;  // what the single-crystal residual admits, read once it is built
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
@@ -17553,7 +17581,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             // One transaction: proven on a copy, then published, then recorded.
             const auto publish = [&](Project& host, std::vector<detail::RefinedValue>& items, bool trial) {
                 detail::write_back(items);
-                crysta::write_fit_result_into(project, result);  // crysta completes the dependents
+                write_fitted_values(project, result, held);  // crysta completes the dependents
                 publish_fit_state(host, project, items, trial);
             };
             const auto restage = [&](Project& trial) {
@@ -18671,6 +18699,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             return crysta::Project(to_crysta_structure(structure()), experiment_list(built));
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
+        const HeldIntensities held = held_intensities(project);
         fill_crysta_relations(*this, project);
         Admissions admitted;  // what the single-crystal residual admits, read once it is built
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
@@ -18863,7 +18892,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             }
             const auto publish = [&](Project& host, std::vector<detail::RefinedValue>& items, bool trial) {
                 detail::write_back(items);
-                crysta::write_fit_result_into(project, result);  // crysta completes the dependents
+                write_fitted_values(project, result, held);  // crysta completes the dependents
                 publish_fit_state(host, project, items, trial, &patterns);
             };
             const auto restage = [&](Project& trial) {
