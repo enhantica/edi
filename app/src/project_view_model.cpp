@@ -2420,6 +2420,14 @@ void walk_carried(const QString& root, const std::function<void(const QString&, 
     }
 }
 
+// Whether the system wrote this file by itself (edi::system_file); a `._name` only when the file `name` is beside it.
+bool written_by_system(const QString& folder, const QString& relative) {
+    const QFileInfo info(QDir(folder).filePath(relative));
+    const QString name = info.fileName();
+    if (info.isSymLink() || !edi::system_file(name.toStdString())) return false;
+    return !name.startsWith(QLatin1String("._")) || QFileInfo(info.dir().filePath(name.mid(2))).isFile();
+}
+
 // A link's own text, as stored (not what it resolves to).
 QString link_text(const QString& link) {
     std::error_code error;
@@ -2702,6 +2710,7 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
         const QJsonObject planned = entry.value().toObject();
         const QString copied = root.filePath(relative);
         const QFileInfo info(copied);
+        if (!planned.contains(QStringLiteral("link")) && written_by_system(stagedFolder, relative)) continue;
         if (!info.exists() && !info.isSymLink())
             return tr("%1 is missing from what the save copied: save again").arg(relative);
         if (relative == record && !copiedTree) {
@@ -2746,7 +2755,8 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     }
     QString extra;
     walk_carried(root.path(), [&](const QString& copied, const QString& relative) {
-        if (!extra.isEmpty() || tree.contains(relative) || regenerated(relative)) return;
+        if (!extra.isEmpty() || tree.contains(relative) || regenerated(relative) || written_by_system(stagedFolder, relative))
+            return;
         // A project without a record gets one from the save, holding nothing but the save's own fields.
         if (relative == record && !QFileInfo(copied).isSymLink() &&
             carried_record_sha256(copied) == carried_text_sha256({}))
@@ -2766,6 +2776,8 @@ QString ProjectViewModel::changedSincePlanned(const QString& receipt, const QStr
         if (!found.isEmpty()) return;
         const auto entry = tree.constFind(relative);
         if (entry == tree.constEnd()) {
+            // It goes with the old folder: the system writes it again.
+            if (written_by_system(folder, relative)) return;
             found = tr("%1 was added to the project folder while the project was being saved: save again").arg(relative);
             return;
         }
@@ -2777,7 +2789,8 @@ QString ProjectViewModel::changedSincePlanned(const QString& receipt, const QStr
                           : planned.contains(QStringLiteral("scan_file"))
                               ? info.size() == static_cast<qint64>(planned.value(QStringLiteral("size")).toDouble())
                               : file_sha256(file) == planned.value(QStringLiteral("sha256")).toString();
-        if (!same) found = tr("%1 changed while the project was being saved: save again").arg(relative);
+        if (!same && (link || !written_by_system(folder, relative)))
+            found = tr("%1 changed while the project was being saved: save again").arg(relative);
     });
     return found;
 }
