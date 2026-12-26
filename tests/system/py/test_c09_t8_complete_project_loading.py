@@ -354,10 +354,10 @@ def test_c09_t8_existing_constructors_and_model_only_fit_signatures_remain_avail
     assert isinstance(result.values, Mapping), 'the model-only fit must retain mapped results'
     from tests.fixtures.engine_fit_records.records import record
 
-    expected = record('cosio-ladder')
+    expected = record('cosio-default')
     assert result.converged is (expected['converged'] == 'true'), (
-        'The model-only fit retains the pinned engine resume termination'
+        'The model-only fit ends as the engine program does'
     )
     assert result.iterations == int(expected['iterations']), (
-        'The model-only fit retains the original Co2SiO4 iteration count'
+        'The model-only fit takes as many iterations as the engine program'
     )

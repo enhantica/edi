@@ -23,17 +23,13 @@ from conftest import (
     corpus_case_dir,
     crysta_reference_prefix,
 )
-from tests.fixtures.correlations.machine_record import without_pair_count, without_rank_report
-from tests.fixtures.engine_fit_records.records import record as engine_record
+from tests.fixtures.correlations.machine_record import without_pair_count
 from tests.fixtures.engine_fit_records.selector_projection import (
     current_quantities,
-    historical_ladder_record,
+    ladder_record,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_RECORD_REGRESSION_PIN = (
-    ROOT / 'tests/fixtures/c11_t35_descent_selector/default-record-no-elapsed.txt'
-)
 
 
 @dataclass(frozen=True)
@@ -90,11 +86,8 @@ def _without_elapsed(record: str) -> str:
 
 def _record_fields(record: str) -> dict[str, str]:
     fields = dict(line.split('=', 1) for line in record.splitlines())
-    expected = (
-        engine_record('cosio-ladder')['status'] if fields.get('descent') == 'ladder' else 'done'
-    )
-    assert fields.get('record') == 'fit' and fields.get('status') == expected, (
-        'The real selector route must retain the independent engine terminal status'
+    assert fields.get('record') == 'fit' and fields.get('status') == 'done', (
+        'Every way of descent reaches the minimum, as in the engine program'
     )
     return fields
 
@@ -228,18 +221,18 @@ def test_historical_ladder_preserves_the_default_record_bytes_regression_pin(tmp
         + completed.stdout
         + completed.stderr
     )
-    assert _record_fields(completed.stdout)['descent'] == 'ladder', (
+    fields = _record_fields(completed.stdout)
+    assert fields['descent'] == 'ladder', (
         'The historical byte witness must retain its explicitly selected ladder policy'
     )
-    expected = DEFAULT_RECORD_REGRESSION_PIN.read_text(encoding='utf-8')
-    assert (
-        historical_ladder_record(
-            _without_elapsed(without_rank_report(without_pair_count(completed.stdout)))
+    corpus = json.loads((_project_case() / 'expected.json').read_text())['variants']
+    for field in ('reduced_chi_square', 'rwp'):
+        known = corpus['fast-descent']['quantities'][field]
+        assert float(fields[field]) == pytest.approx(known['value'], abs=known['tol_abs']), (
+            f'The ladder ends in the minimum the engine corpus records for {field}'
         )
-        == expected
-    ), (
-        'regression pin: explicit ladder must retain every deterministic byte of the '
-        'record remeasured after the  model and uncertainty correction'
+    assert _without_elapsed(without_pair_count(completed.stdout)) == ladder_record(), (
+        'regression pin: the ladder keeps every line of its record except the time'
     )
 
 

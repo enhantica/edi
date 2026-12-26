@@ -20,15 +20,5 @@ chi-square 75.61907118 to 75.61970582, Rwp 0.1634551479 to 0.1634558338. Every o
 record byte remains unchanged. This adapts an exact historical record to the corrected engine;
 it makes no claim that this default fit reaches the independent reference basin.
 
-
-The current pinned engine's resume rule ends the ladder's
-resumed descent with no accepted step. Only `status=done` and `converged=true`
-change to `no_step` and `false`; every iteration, metric and diagnostic counter
-remains byte-identical. The independently captured compact engine record is
-`tests/fixtures/engine_fit_records/cosio-ladder.json`.
-
-
-The schema projection preserves the captured machine record without rerunning its fit.
-The original numeric/input/producer provenance above is retained; the wire-only
-projection and unavailable stop metadata are documented in
-[the machine report schema projection](../c06_t8/README.md).
+The record is kept for the tests of the report's format only. The current records of the three
+ways of descent are in `tests/fixtures/engine_fit_records/selector-current.json`.
