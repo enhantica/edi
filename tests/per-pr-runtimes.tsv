@@ -340025,6 +340025,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_owner_rules.py::test_measured_standard_keeps_its_lorentzian_term_and_fits_its_aperture
 4.750	tests/system/py/test_fit_sequence_owner_rules.py::test_sequence_fits_fcj_as_one_independent_aperture
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::test_sequence_leaves_a_distinct_detector_aperture_alone
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_refused_widths.py::test_a_stage_that_leaves_one_bank_worse_is_undone_and_the_run_goes_on
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_refused_widths.py::test_stop_during_the_second_fit_leaves_the_project_as_it_was
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_refused_widths.py::test_the_displacement_is_fitted_with_the_widths_held
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_stage_rwp.py::test_the_adopted_background_stage_displays_rwp_next_to_chi_square
 2.740	tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_context_change_keeps_a_clearable_free_flag]
 1.780	tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_exact_inventory_and_partition]
@@ -340176,6 +340179,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py::test_every_settlement_listener_sees_the_pending_edit_as_unsaved[scan-save]
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py::test_every_settlement_listener_sees_the_pending_edit_as_unsaved[single-crystal-release]
 UNMEASURED:failed-in-this-run	tests/system/py/test_held_edit_settlement_truth.py::test_every_settlement_listener_sees_the_pending_edit_as_unsaved[single-crystal-save]
+UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_a_joint_fit_holds_new_reflections_in_each_dataset
+UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_a_second_fit_and_a_saved_copy_keep_the_given_intensities
+UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_one_free_intensity_still_frees_them_all
+UNMEASURED:awaiting-ci	tests/system/py/test_held_pawley_intensities.py::test_reflections_a_fit_brings_in_are_held_with_the_given_ones
 0.000	tests/system/py/test_hidden_scan_redraws.py::test_hidden_scan_views_build_once_with_latest_data[analysis-map]
 0.000	tests/system/py/test_hidden_scan_redraws.py::test_hidden_scan_views_build_once_with_latest_data[analysis-stacked]
 0.000	tests/system/py/test_hidden_scan_redraws.py::test_hidden_scan_views_build_once_with_latest_data[experiment-map]
@@ -352055,6 +352062,7 @@ UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_the_
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_one_fit.py::test_the_final_fit_keeps_one_displacement_for_a_shared_site
 UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_the_joint_ceria_example_ends_no_higher_than_without_the_limits
 UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_the_joint_steel_example_is_fitted_through_after_a_plain_fit
+UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_the_sucrose_example_keeps_the_lorentzian_widths
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_a_reintroduced_tensor_that_fails_again_is_held_and_the_rest_fitted
 UNMEASURED:not-measured-in-this-join	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_a_tensor_held_in_its_stage_is_freed_again_at_the_end
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fit_sequence_tensor_and_moments.py::test_a_tensor_that_is_not_positive_definite_is_held_and_retried

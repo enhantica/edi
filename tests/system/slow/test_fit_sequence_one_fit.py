@@ -90,6 +90,59 @@ def test_the_joint_ceria_example_ends_no_higher_than_without_the_limits(tmp_path
     )
 
 
+def test_the_sucrose_example_keeps_the_lorentzian_widths(tmp_path):
+    # The sucrose example holds all its extracted intensities and fits the scale. As the peaks
+    # widen, more reflections reach the range. Their free intensities used to hide the covariance
+    # of a good fit, so both Lorentzian widths were given up and the sequence ended at 8.10.
+    case = 'pd-xray-cwl_sucrose-11bm'
+    projects = []
+    for name in ('auto', 'plain'):
+        shutil.copytree(EXAMPLES / case / 'project', tmp_path / name)
+        project = edi.Project.load(str(tmp_path / name))
+        for parameter in project.free_parameters:
+            parameter.free = False
+        projects.append(project)
+    auto, one = projects
+    report = auto.fit_sequence()
+    assert report['status'] == 'completed', 'The sequence runs to its end'
+
+    # The reference is one plain fit of every parameter the sequence tried, from the same start.
+    tried = {path for stage in report['stages'] for path in stage['tried']}
+    names = {path.rsplit('.', 1)[-1] for path in tried}
+    assert {'broad_lorentz_x', 'broad_lorentz_y', 'scale'} <= names, (
+        'The sequence tries both Lorentzian widths and the scale'
+    )
+    for parameter in one.parameters:
+        parameter.free = parameter.name in names
+    assert len(one.free_parameters) == len(tried), 'Both fits have the same parameters'
+    plain = plain_fit(one, tmp_path / 'plain')
+    assert all(row.uncertainty is not None for row in one.free_parameters), (
+        'The plain fit gives every parameter an uncertainty'
+    )
+
+    for stage in report['stages']:
+        if not any('.broad_lorentz_' in path for path in stage['tried']):
+            continue
+        # The plain fit determines both widths, so a missing covariance is no true reason.
+        assert stage['status'] in {'accepted', 'reduced'} or stage['reason'].startswith((
+            'negative:',
+            'not_lower',
+            'objective_rose',
+            'undetermined:',
+        )), f'{stage["tried"]} is kept or given up for a true reason, not {stage["reason"]}'
+    plain_sum = plain.reduced_chi_square * (report['n_points'] - len(tried))
+    # The two fits stop at slightly different points, so a tenth of a percent is allowed.
+    assert report['weighted_sum_of_squares'] <= plain_sum * 1.001, (
+        'The sequence ends no higher than one fit of the same parameters'
+    )
+    intensities = [row for row in auto.parameters if row.name == 'f_squared']
+    assert intensities and not any(row.free for row in intensities), (
+        'Every extracted intensity is still held after the sequence'
+    )
+    fitted = {row['path'].rsplit('.', 1)[-1] for row in report['parameters']}
+    assert 'scale' in fitted, 'The scale is fitted in their place'
+
+
 def test_the_ceria_standard_is_fitted_through_after_a_plain_fit(tmp_path):
     # The plain fit ends with a Gaussian width of zero. That limit correlates U and V, and the
     # sequence used to stop there, before the asymmetry and everything after it.

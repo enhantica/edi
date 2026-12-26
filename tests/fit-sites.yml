@@ -714,6 +714,14 @@ sites:
     generated_projects: assistant_sequence/finish_rule_projects.py
     why: A generated single-bank background has one adopted fit stage whose agreement factor can be recomputed.
     assertion_feed: The inverse-variance weighted measured and calculated intensities of the saved fitted model.
+  - file: tests/system/py/test_fit_sequence_refused_widths.py
+    generated_projects: assistant_sequence/refused_widths.py
+    why: Auto fit of silicon patterns whose excluded peaks lose their width while the displacement is fitted.
+    assertion_feed: The displacement and the errors the patterns were calculated with, and the bytes before the run.
+  - file: tests/system/py/test_held_pawley_intensities.py
+    generated_projects: assistant_sequence/held_intensities.py
+    why: A short range of the PbSO4 Pawley example is fitted with given intensities and peaks that start narrow.
+    assertion_feed: The given intensities, and which parameters the project had free before the fit.
   - file: tests/system/py/test_fit_sequence_limit_correlation.py
     generated_projects: assistant_sequence/correlated_pairs.py
     why: Standalone crysta calculates LaB6 patterns whose fit correlates chosen parameters, with and without a held limit.
@@ -731,6 +739,7 @@ sites:
       - pd-neut-tof_diamond-dream_basic
       - pd-xray-cwl_ceo2-round-robin
       - pd-neut-tof_ferrite-austenite-beer_joint
+      - pd-xray-cwl_sucrose-11bm
       - pd-neut-xray-cwl_pbso4-d1a-lab
     generated_projects: assistant_sequence/sequence_rule_projects.py
     why: Auto fit of whole example copies, compared with one fit of the same parameters, with an earlier end or with the plain fit before it.
