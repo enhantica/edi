@@ -238,7 +238,7 @@ TestCase {
         same(Probe.rows(e.categories).map(row => [row.categoryId, row.tier]),
              [["instrument", "Basic"], ["excluded_region", "Basic"], ["background", "Basic"],
               ["background_estimate", "Extras"], ["linked_structure", "Basic"], ["peak_profile", "Basic"],
-              ["absorption", "Extras"], ["preferred_orientation", "Extras"],
+              ["absorption", "Extras"], ["surface_roughness", "Extras"], ["preferred_orientation", "Extras"],
               ["scattering_source", "Extras"], ["data", "Info"], ["refln", "Info"]],
              "The measured experiment admits exactly its scientific categories in dictionary order and the required tiers");
         e.peakType = "cwl_tch_pseudo_voigt_fcj";
@@ -261,7 +261,7 @@ TestCase {
                            ["scattering_length", "geom"], ["space_group_symop", "expanded_atom_site", "geom_bond"]);
         click("appBar.tab.experiment");
         renderedCategories(["background", "instrument", "peak_profile", "excluded_region", "linked_structure"],
-                           ["absorption", "preferred_orientation", "scattering_source", "peak_profile"], ["data", "refln"]);
+                           ["absorption", "surface_roughness", "preferred_orientation", "scattering_source", "peak_profile"], ["data", "refln"]);
         click("sideBar.tab.tools");
         reveal("background_estimate", "background_estimate.n_points");
     }
