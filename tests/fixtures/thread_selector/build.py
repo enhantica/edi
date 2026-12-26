@@ -23,7 +23,7 @@ from tests.fixtures.scan_app.build_probe import (
     sdk_inputs,
     validate_current_inputs,
 )
-from tests.fixtures.scan_screen.build import browser_configuration, run
+from tests.fixtures.scan_screen.build import browser_configuration, compile_jobs, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -307,7 +307,10 @@ def build(root, output, sdk, engine_source, backend, escape=None, *, receipt_onl
         ])
         command = ['cmake', *args]
     run(command, env=env)
-    run(['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', '4'], env=env)
+    run(
+        ['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', compile_jobs(backend)],
+        env=env,
+    )
     executable = output / 'cmake/app' / ('edi_app.wasm' if backend == 'browser' else 'edi_app')
     receipt.update(backend=backend, executable=str(executable))
     write_receipt(root, output, sdk, engine_source, receipt)
