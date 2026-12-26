@@ -182,6 +182,19 @@ void useOperationCollection(Session& session, const QString& folder) {
              session.collection_examples_->knows("tutorial-hrpt"),
          "Both tutorial inputs come through the actual checked index");
 }
+// The files of the temporary folder. The app writes the project's text for its Text tab into a folder of its own
+// there and removes it, at any moment: that one is not read.
+Image temporaryFiles(const QString& root) {
+    Image files;
+    const QDir folder(root);
+    for (const auto& entry : folder.entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot)) {
+        if (entry.fileName().startsWith("edi-block-text-")) continue;
+        const auto found = image(entry.filePath(), true);
+        for (auto file = found.cbegin(); file != found.cend(); ++file)
+            files.insert(entry.fileName() + "/" + file.key(), file.value());
+    }
+    return files;
+}
 QJsonObject operationFiles(const QString& source, const QStringList& spec) {
     need(spec.size() == 4,
          "A file operation declares its kind, completion order and terminal outcome");
@@ -194,7 +207,10 @@ QJsonObject operationFiles(const QString& source, const QStringList& spec) {
     settle(session);
     const auto first = operationCollection(temp.filePath("first-source"), "A");
     const auto second = operationCollection(temp.filePath("second-source"), "B");
+    // By name, as the signal is newer than some of the apps this observer is linked to.
+    QSignalSpy outdated(&session, SIGNAL(tutorialFilesOutdated()));
     useOperationCollection(session, first);
+    const auto outdatedWithoutRequest = outdated.count();
     struct Reply {
         int id;
         QUrl folder;
@@ -230,16 +246,23 @@ QJsonObject operationFiles(const QString& source, const QStringList& spec) {
         }
     };
     bool oldFilesUnchanged = false;
+    QJsonArray oldFilesChanged;
     int oldWriteCalls = 0;
     auto deliverOld = [&] {
         const auto root = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-        const auto before = image(root, true);
+        const auto before = temporaryFiles(root);
         const int beforeWrites = operationWriteCalls.load();
         observingCanceledWrite = true;
         const auto stopObserving = qScopeGuard([] { observingCanceledWrite = false; });
         deliverChain(0, oldSuccess);
         oldWriteCalls = operationWriteCalls.load() - beforeWrites;
-        oldFilesUnchanged = image(root, true) == before;
+        const auto after = temporaryFiles(root);
+        oldFilesUnchanged = after == before;
+        for (auto file = before.cbegin(); file != before.cend(); ++file)
+            if (!after.contains(file.key())) oldFilesChanged.append("gone: " + file.key());
+            else if (after.value(file.key()) != file.value()) oldFilesChanged.append("changed: " + file.key());
+        for (auto file = after.cbegin(); file != after.cend(); ++file)
+            if (!before.contains(file.key())) oldFilesChanged.append("new: " + file.key());
     };
     auto deliverCurrent = [&] { deliverChain(1, true); };
     if (canceledAlone) {
@@ -266,6 +289,9 @@ QJsonObject operationFiles(const QString& source, const QStringList& spec) {
     if (canceledAlone)
         return {{"oldReports", oldReports},
                 {"oldWriteCalls", oldWriteCalls},
+                {"outdated", outdated.count()},
+                {"outdatedWithoutRequest", outdatedWithoutRequest},
+                {"oldFilesChanged", oldFilesChanged},
                 {"oldFilesUnchanged", oldFilesUnchanged}};
     need(folder.isLocalFile(),
          "The current successful operation publishes its actual staging folder");
@@ -294,6 +320,9 @@ QJsonObject operationFiles(const QString& source, const QStringList& spec) {
         session.project()->loadStructure(QUrl::fromLocalFile(folder.toLocalFile() + "/lbco.cif"));
     settle(session);
     return {{"oldWriteCalls", oldWriteCalls},
+            {"outdated", outdated.count()},
+            {"outdatedWithoutRequest", outdatedWithoutRequest},
+            {"oldFilesChanged", oldFilesChanged},
             {"oldFilesUnchanged", oldFilesUnchanged},
             {"oldReports", oldReports},
             {"currentReports", currentReports},

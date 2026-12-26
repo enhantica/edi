@@ -84,7 +84,7 @@ background and the scale belong to the loaded data, in the order regions, backgr
      data, so it shows no start and end fields either (the owner, 2026-12-03); checked, the step's result for the new
      data stands in place of the experiment's regions, so with none found the new data starts without excluded
      regions, which the line says. The sidebar's Excluded regions group has the same detector behind an **Estimate**
-     button beside Append new region (as Linked structures has one beside Add linked structure): it adds the region
+     button beside Add region (as Linked structures has one beside Add linked structure): it adds the region
      found, as one undo step, or says why none was added.
    - **Automatic background**: one estimate (ADR-0040) from the data outside the excluded regions, written as plain
      points or terms. Like the regions it belongs to the loaded data, and it leaves the estimation mode as it was: a

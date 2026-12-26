@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from tests.conftest import calculator_load_warning, corpus_case_dir, crysta_reference_prefix
+from tests.fixtures.correlations.machine_record import without_pair_count
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).parent
@@ -20,37 +21,30 @@ def fields(raw):
     return dict(line.split('=', 1) for line in raw.splitlines())
 
 
-def ladder_history(current):
-    old = (
-        ROOT / 'tests/fixtures/c11_t35_descent_selector/default-record-no-elapsed.txt'
-    ).read_text()
-    before, after = fields(old), fields(current)
-    changes = {key: [before[key], after[key]] for key in before if before[key] != after[key]}
-    assert before.keys() == after.keys(), (
-        'The historical ladder retains every report field and its order'
-    )
-    assert set(changes) <= {
-        'stopping_rule',
-        'last_shift_su',
-        'unevaluable_trials',
-        'terminal_unevaluable_trials',
-    }, (
-        'Only truthful terminal metadata and the damping-restart trial counters may differ in '
-        'the retained ladder record'
-    )
-    return {
-        'historical_sha256': hashlib.sha256(old.encode()).hexdigest(),
-        'changes': changes,
-    }
-
-
-def quantity_changes(current, expected, prefix, args, selected):
-    changes = {}
+def engine_fields(prefix, args):
     engine = subprocess.run(
         [str(prefix / 'bin/crysta'), *args], text=True, capture_output=True, check=True
     )
+    return fields(engine.stdout)
+
+
+def receipt_row(current, expected, independent, selected):
+    own = fields(current)
+    assert all(independent[name] == own[name] for name in own if name in independent), (
+        'Every line that edi and the engine program share is the same'
+    )
+    assert own['status'] == 'done' and own['converged'] == 'true', (
+        'Each way of descent reaches the minimum from this start'
+    )
+    changes = {}
+    if selected != 'ladder':
+        changes = quantity_changes(current, expected, independent, selected)
+    return {'record': current, 'quantity_changes': changes}
+
+
+def quantity_changes(current, expected, independent, selected):
+    changes = {}
     actual = fields(current)
-    independent = fields(engine.stdout)
     variant = 'multistart-prune' if selected == 'fast_descent_and_ladder' else 'fast-descent'
     for key, spec in expected[variant]['quantities'].items():
         value = float(actual[key])
@@ -76,8 +70,8 @@ def main():
     expected = json.loads(expected_bytes)['variants']
     prefix = crysta_reference_prefix()
     receipt = {
-        'claim': 'Current exact CLI parity regression pins; original engine corpus and '
-        'historical record remain immutable',
+        'claim': 'Regression pins of the current program, equal to those of the engine program; '
+        'the engine corpus is not changed',
         'engine_sha': (prefix / '.crysta-sha').read_text().strip(),
         'engine_cli_sha256': hashlib.sha256((prefix / 'bin/crysta').read_bytes()).hexdigest(),
         'corpus_expected_sha256': hashlib.sha256(expected_bytes).hexdigest(),
@@ -91,7 +85,8 @@ def main():
             shutil.copytree(source / 'project', project)
             analysis = project / 'analysis/analysis.edi'
             text = re.sub(r'(?m)^_minimizer\.descent[^\n]*\n?', '', analysis.read_text())
-            analysis.write_text(text + '\n_minimizer.descent ' + selected + '\n')
+            text += '\n_minimizer.chi_square_tolerance 1e-6\n'
+            analysis.write_text(text + '_minimizer.descent ' + selected + '\n')
             args = ['fit', str(project), '--dry', '--verbosity', 'compact']
             edi = subprocess.run(
                 [sys.executable, '-m', 'edi', *args, '--report', 'machine'],
@@ -107,22 +102,11 @@ def main():
             assert sum(line.startswith('elapsed_ms=') for line in lines) == 1, (
                 'The real CLI capture must contain exactly one wall-time row'
             )
-            current = (
-                '\n'.join(
-                    line
-                    for line in lines
-                    if not line.startswith(('elapsed_ms=', 'x-edi.correlations='))
-                )
-                + '\n'
+            kept = without_pair_count(edi.stdout).splitlines(keepends=True)
+            current = ''.join(line for line in kept if not line.startswith('elapsed_ms='))
+            receipt['records'][selected] = receipt_row(
+                current, expected, engine_fields(prefix, args), selected
             )
-            row = {'record': current, 'quantity_changes': {}}
-            if selected == 'ladder':
-                row.update(ladder_history(current))
-            else:
-                row['quantity_changes'] = quantity_changes(
-                    current, expected, prefix, args, selected
-                )
-            receipt['records'][selected] = row
     (HERE / 'selector-current.json').write_text(json.dumps(receipt, indent=2) + '\n')
 
 

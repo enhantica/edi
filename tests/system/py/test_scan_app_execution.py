@@ -520,7 +520,8 @@ def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_ex
     expected = execution['modes'][mode]['files']
     assert_work(flow['work'], expected[40:], 'continue')
     assert flow['edited']['available'] and flow['refit']['entered'], (
-        'Refit: editing a completed scan enables fitting without Reset'
+        'Refit: editing a completed scan enables fitting without Reset; '
+        f'after the edit: {flow["edited"]}; worker report: {flow["refit"]}'
     )
     assert flow['refit']['completed'] == len(expected) and flow['refitReplaced'], (
         'Refit: the edited template replaces every dataset result, including already fitted files'

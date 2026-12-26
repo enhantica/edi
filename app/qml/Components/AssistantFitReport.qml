@@ -39,7 +39,7 @@ Column {
         width: card.width
         font.bold: true
         wrapMode: Text.Wrap
-        text: qsTr("Standard fit")
+        text: qsTr("Auto fit")
     }
     TextEdit {
         visible: card.table.length > 0

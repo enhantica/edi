@@ -20,6 +20,9 @@ TestCase {
     property var selectorGroup: null
     Component { id: application; Main {} }
     function init() {
+        // test_dictionary_app_display.py writes the pinned dictionary and runs these cases with it.
+        if (!SettingsProof.fileFacts(Probe.referenceUrl("."), "dictionary.json").exists)
+            skip("The system test provides the pinned dictionary");
         expected = JSON.parse(Probe.readReferenceFile("dictionary.json"));
         appWindow = application.createObject(null);
         verify(appWindow !== null, "Display checks use the production application window");
@@ -31,7 +34,7 @@ TestCase {
         if (selectorGroup) selectorGroup.destroy();
         selectorGroup = null;
         Session.closeProject();
-        appWindow.destroy();
+        if (appWindow) appWindow.destroy();
     }
     function test_page_data() {
         return [{tag: "structure", page: "structure"},
@@ -281,6 +284,8 @@ TestCase {
         return rows;
     }
     function test_description_load_state(data) {
+        if (!SettingsProof.fileFacts(Probe.referenceUrl("."), "instrument-group.qml").exists)
+            skip("The system test provides the production instrument group");
         const single = data.form === "single";
         const project = single ? "docs/user/cli/sc-neut-cwl_pr2nio4-5c2_basic/project"
                                : "tests/fixtures/loop_parameter_ids/line-segment";

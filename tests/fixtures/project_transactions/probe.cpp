@@ -2167,6 +2167,7 @@ bool boundary_download(const QByteArray& bytes, const QString&, std::function<vo
 #include "experiment_draft.hpp"
 #include "scan_history.hpp"
 #include "scan_projection.hpp"
+#include "save_arrival.hpp"
 // clang-format on
 
 int main(int argc, char** argv) {
@@ -2248,7 +2249,9 @@ int main(int argc, char** argv) {
             auto spec = group.split('/');
             spec.append("scan");
             rows.append(sealedPublication(source, spec));
-        } else if (group.startsWith("held-guard/"))
+        } else if (group.startsWith("save-arrival/"))
+            rows.append(saveArrival(source, group.split('/')));
+        else if (group.startsWith("held-guard/"))
             rows.append(heldGuard(source, group.split('/')));
         else if (group.startsWith("owner-settlement/"))
             rows.append(ownerAtSettlement(source, group.split('/')));

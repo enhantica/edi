@@ -1,7 +1,7 @@
 """Check that the sequence keeps what an earlier fit found (ADR-0124).
 
-A stage starts an optional width or asymmetry term at zero. After a fit it can only find the fitted
-value again, so its chi-square is no lower than before.
+A run with marked terms fits them all at once and then by groups. After a fit neither can find
+anything better, so what the fit found stays.
 """
 
 import edi
@@ -48,9 +48,12 @@ def test_a_fitted_width_that_a_stage_cannot_improve_keeps_its_value(tmp_path):
         'The plain fit finds the width the pattern was calculated with, and X was never fitted'
     )
     report = project.fit_sequence(givens={'subset': [SCALE, GAUSS_W, X, Y]})
-    (stage,) = [row for row in report['stages'] if row['tried'] == [Y]]
-    assert 'not_lower' in stage['reason'] and held_rows(report)[Y]['rule'] == 'not_lower', (
-        'The stage tries the width and finds no lower chi-square'
+    trials = [row for row in report['stages'] if Y in row['tried']]
+    assert trials and not any(Y in row['accepted'] for row in trials), (
+        'The width is tried, and no trial beside X finds a better one'
+    )
+    assert held_rows(report)[Y]['rule'] == 'objective_rose', (
+        'It is held because the chi-square rose in the trial'
     )
     assert held_rows(report)[Y]['value'] == profile.broad_lorentz_y.value == fitted, (
         'The width stays where the plain fit put it, because the kept result has that value'
@@ -73,9 +76,9 @@ def test_a_higher_order_rate_that_a_stage_cannot_improve_keeps_its_value(tmp_pat
         'The plain fit finds the rate the pattern was calculated with'
     )
     report = project.fit_sequence(givens={'subset': [RISE_SCALE, RISE]})
-    held = held_rows(report)[RISE]
-    assert held['rule'] == 'not_lower' and held['value'] == rate.value == fitted, (
-        'The rate stays where the plain fit put it, because the kept result has that value'
+    assert rate.free and RISE not in held_rows(report), 'The rate the pattern shows stays fitted'
+    assert abs(rate.value - fitted) < 1e-3 * rate.uncertainty, (
+        'The rate stays where the plain fit put it, because nothing else fits better'
     )
     assert report['status'] == 'completed', 'The sequence runs to its end'
     assert max(row['rwp'] for row in report['fits']) <= plain.rwp * (1 + 1e-6), (
@@ -88,8 +91,11 @@ def test_a_higher_order_rate_that_was_never_fitted_stays_at_zero(tmp_path):
     rate = project.experiments[0].instrument_profile.rise_alpha_1
     assert rate.value == 0, 'The project has no rate to keep'
     report = project.fit_sequence(givens={'subset': [RISE_SCALE, RISE]})
-    (stage,) = [row for row in report['stages'] if RISE in row['tried']]
-    assert not stage['accepted'] and held_rows(report)[RISE]['value'] == rate.value == 0, (
+    trials = [row for row in report['stages'] if RISE in row['tried']]
+    assert trials and not any(RISE in row['accepted'] for row in trials), (
+        'The rate is tried, and no trial keeps it'
+    )
+    assert held_rows(report)[RISE]['value'] == rate.value == 0, (
         'A rate the pattern does not need is tried and goes back to zero'
     )
     assert report['status'] == 'completed', 'The sequence runs to its end'

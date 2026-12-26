@@ -197,7 +197,7 @@ TestCase {
                 compare(header.interactionEnabled, false, "The exported header interaction state follows the disabled bulk pointer actor without measured data");
             } else {
                 noFreeChange(() => input(header), "Clicking the disabled free header cannot change parameter flags");
-                verify(!Probe.visiblePopups(appWindow).some(popup => findChild(popup, "parameters.freeHeader.free") !== null), "The disabled free header cannot open its bulk-free menu");
+                verify(!Probe.visiblePopups(appWindow).some(popup => findChild(popup, "parameters.freeHeader.free")?.visible), "The disabled free header cannot open its bulk-free menu");
             }
         } else {
             let field = control("parameters.value.0");

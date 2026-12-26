@@ -180,10 +180,10 @@ Item {
         function test_existing_toolbar_switches_have_the_same_full_extra_settings() {
             open();
             const appearance = expand();
-            for (const name of ["labels", "bonds", "polyhedra", "moments", "axes", "atomView"])
+            for (const name of ["labels", "bonds", "polyhedra", "cell", "moments", "axes", "atomView"])
                 compare(findChild(appearance, "structure.appearance." + name), null, "Appearance has no copy of the " + name + " toolbar control");
             const options = Session.project.structureViewOptions;
-            for (const [name, property] of [["labels", "showLabels"], ["bonds", "bonds"], ["axes", "axes"]]) {
+            for (const [name, property] of [["labels", "showLabels"], ["bonds", "bonds"], ["cell", "cell"], ["axes", "axes"]]) {
                 const quick = findChild(view, "structure.toolbar." + name);
                 verify(quick && quick.visible && quick.enabled, "The real toolbar exposes " + name);
                 const before = options[property];
@@ -192,13 +192,6 @@ Item {
                 click(quick);
                 tryCompare(options, property, before, 1000, "The same toolbar control restores the original " + name);
             }
-            const cell = findChild(appearance, "structure.appearance.cell");
-            verify(cell && cell.visible && cell.enabled, "The cell setting remains available in Appearance");
-            const cellBefore = options.cell;
-            click(cell);
-            tryCompare(options, "cell", !cellBefore, 1000, "Appearance still switches the project-owned cell display");
-            click(cell);
-            tryCompare(options, "cell", cellBefore, 1000, "Appearance restores the original cell display");
         }
         function test_atom_view_toolbar_and_extra_share_saved_state() {
             open();

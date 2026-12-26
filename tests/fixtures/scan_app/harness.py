@@ -104,42 +104,13 @@ def work_rows(path):
     return list(entries.values())
 
 
-class Harness:
-    def __init__(self, scratch, library=None, preload=None):
+class GivenHost:
+    """The scan host a receipt names, checked against the tested tree and never built here."""
+
+    def __init__(self, scratch, record_path, library=None, preload=None):
         self.scratch = scratch
         self.library, self.preload = library, preload
         self.serial = 0
-        existing = os.environ.get('EDI_SCAN_APP_PROBE_RECEIPT')
-        prepared = ROOT / 'build/tutorial-transactions/scan-app/receipt.json'
-        if not existing and prepared.is_file():  # the run links this host to its app build
-            existing = prepared
-        if existing:
-            record_path = Path(existing)
-        else:
-            sdk, source = crysta_reference_prefix(), crysta_reference_source()
-            directory = scratch / 'host'
-            fixture = ROOT / 'tests/fixtures/scan_app'
-            gui = os.environ.get('EDI_SCAN_APP_GUI_SOURCE')
-            command = [
-                'pixi',
-                'run',
-                '-e',
-                'app',
-                'python',
-                str(fixture / 'build_probe.py'),
-                '--root',
-                str(ROOT),
-                '--build',
-                str(directory),
-                '--sdk',
-                str(sdk),
-                '--engine-source',
-                str(source),
-            ]
-            if gui:
-                command.extend(['--gui-source', gui])
-            subprocess.run(command, cwd=ROOT, check=True)
-            record_path = directory / 'receipt.json'
         self.receipt = json.loads(record_path.read_text())
         if self.receipt['production'] != fingerprint(ROOT):
             raise RuntimeError(
@@ -278,6 +249,42 @@ class Harness:
         answer['work'] = work_rows(log)
         answer['trace'] = trace.read_text().splitlines() if trace.exists() else []
         return answer
+
+
+class Harness(GivenHost):
+    def __init__(self, scratch, library=None, preload=None):
+        existing = os.environ.get('EDI_SCAN_APP_PROBE_RECEIPT')
+        prepared = ROOT / 'build/tutorial-transactions/scan-app/receipt.json'
+        if not existing and prepared.is_file():  # the run links this host to its app build
+            existing = prepared
+        if existing:
+            record_path = Path(existing)
+        else:
+            sdk, source = crysta_reference_prefix(), crysta_reference_source()
+            directory = scratch / 'host'
+            fixture = ROOT / 'tests/fixtures/scan_app'
+            gui = os.environ.get('EDI_SCAN_APP_GUI_SOURCE')
+            command = [
+                'pixi',
+                'run',
+                '-e',
+                'app',
+                'python',
+                str(fixture / 'build_probe.py'),
+                '--root',
+                str(ROOT),
+                '--build',
+                str(directory),
+                '--sdk',
+                str(sdk),
+                '--engine-source',
+                str(source),
+            ]
+            if gui:
+                command.extend(['--gui-source', gui])
+            subprocess.run(command, cwd=ROOT, check=True)
+            record_path = directory / 'receipt.json'
+        super().__init__(scratch, record_path, library, preload)
 
 
 def parameter_columns(columns):

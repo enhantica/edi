@@ -73,10 +73,12 @@ GsasMeasuredSession {
         const oldCount = project.experiments.count;
         const panel = findChild(app, "dataLoad.options");
         verify(panel !== null, "The application owns the measured-data options window");
+        const calibration = Probe.objectsWithProperty(panel, "refusals").find(item => typeof item.checkAll === "function");
+        verify(calibration !== undefined, "The options window holds the checked calibration fields");
         const initial = DraftValidationProbe.snapshot(project);
         let drafts = 0;
         const validated = () => ++drafts;
-        panel.essentialRefusalsChanged.connect(validated);
+        calibration.refusalsChanged.connect(validated);
         try {
             MeasuredLoad.run(this, app, project, () => {
                 chooseFiles(project, sources.map(source => source.url), false);
@@ -130,7 +132,7 @@ GsasMeasuredSession {
                        "Correcting the last field removes its own refusal");
             }, {uncheck: ["excludedRegions", "background", "scale"]});
         } finally {
-            panel.essentialRefusalsChanged.disconnect(validated);
+            calibration.refusalsChanged.disconnect(validated);
         }
 
         compare(project.experiments.count, oldCount + sources.length,

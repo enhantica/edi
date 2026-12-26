@@ -2897,15 +2897,6 @@ setup_error = "AssertionError tests/system/py/test_scan_driver_resume.py:90"
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_visibility_tracks_analysis_on_every_page]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "One of the controls does not follow Analysis on every page; the cause is not known."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-issue = "532"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_empty_current_session_uses_normal_create_load_and_current_save[off]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -3715,78 +3706,6 @@ nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_nav
 platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[every_tour_step_restores_context:interface-1]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "This part of the tour walk takes over 45 s on a busy machine."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[every_tour_step_restores_context:interface-12]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "This part of the tour walk takes over 45 s on a busy machine."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[every_tour_step_restores_context:interface-13]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The pointer of a card after the fit is measured away from its control."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[every_tour_step_restores_context:interface-14]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "This part of the tour walk takes over 45 s on a busy machine."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[every_tour_step_restores_context:interface-15]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "This part of the tour walk takes over 45 s on a busy machine."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[every_tour_step_restores_context:interface-16]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "This part of the tour walk takes over 45 s on a busy machine."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[every_tour_step_restores_context:interface-18]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "This part of the tour walk takes over 45 s on a busy machine."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[every_tour_step_restores_context:tour-sidebar-4]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "This part of the tour walk takes over 45 s on a busy machine."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 issue = "493"
@@ -27260,285 +27179,6 @@ error = "StopIteration tests/system/py/test_catalogue_check_escapes.py:309"
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_unavailable_action_matches_analysis]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_status_start]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_continue_matches_analysis]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_running_action:status]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_running_action:analysis]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_button_style:light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_button_style:dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_preference_default_and_user_store]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_results_preference:single-on]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_results_preference:single-off]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_results_preference:scan-on]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_results_preference:scan-off]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_outdated_outcome:sequential]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_outdated_outcome:independent]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_outdated_results_banner:sequential]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_outdated_results_banner:independent]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_refit_and_undo:sequential]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_refit_and_undo:independent]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_existing_analysis_start]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_scan_controls:single]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_scan_controls:joint]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_scan_controls:scan]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_scan_controls:independent]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_scan_controls:scan-single]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_disabled_style:light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_disabled_style:dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_fit_tooltip:on]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_fit_tooltip:off]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_sidebar_table_uses_available_height]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_existing_completion:single]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
-nodeid = "tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_existing_completion:scan]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_status_fit_controls.py:87"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.5-18]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -28933,7 +28573,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(618) () 'An invisible target explains why this step is shown at the panel fallback' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(624) () 'An invisible target explains why this step is shown at the panel fallback' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_elapsed_time_never_advances_the_tour"
@@ -28998,7 +28638,7 @@ owner = "slot A"
 reason = "The card's small header text has a contrast of 4.3 (light) and 3.8 (dark) in the colours ADR-0120 gives, below the 4.5 the test asks."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1409) (dark) 'Actual callout text retains the normal-text #.#:# readability contrast in both themes:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1414) (dark) 'Actual callout text retains the normal-text #.#:# readability contrast in both themes:"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_real_action_advances_without_next"
@@ -29007,7 +28647,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1471) (automatic-background) The user's input opens the actual background choices"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1476) (automatic-background) The user's input opens the actual background choices"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_explanation_waits_for_next"
@@ -29016,7 +28656,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1494) (lesson-#.#) 'Each scientific lesson has its independently identified explanation with no action check' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1499) (lesson-#.#) 'Each scientific lesson has its independently identified explanation with no action check' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_named_parameter_rows_survive_view_changes"
@@ -29041,7 +28681,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1632) () The written step resolves one currently visible control, including dialog fields"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1637) () The written step resolves one currently visible control, including dialog fields"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_status_strip_stays_fixed_and_drives_the_same_tutorial"
@@ -29058,7 +28698,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2157) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2162) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_table_lifecycle_emits_no_qml_runtime_errors"
@@ -29099,7 +28739,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2503) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2508) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_analysis_order_and_every_filter_control_are_explained"
@@ -29108,7 +28748,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2535) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2540) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_next_runs_fit_before_results_pattern_and_correlations"
@@ -29117,7 +28757,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1661) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1666) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_rightmost_strip_does_not_move_when_fit_status_appears"
@@ -29134,7 +28774,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2672) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2677) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_project_text_apply_is_explained_exactly_once"
@@ -29143,7 +28783,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2831) () The tour explains the text apply button exactly once across all pages"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2836) () The tour explains the text apply button exactly once across all pages"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_disabled_tabs_have_exact_text_and_enabled_tabs_are_specific"
@@ -29168,7 +28808,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3643) (lesson-#.#) 'Every authored tutorial title and callout renders emphasis without literal Markdown markers: lesson-#.#' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3648) (lesson-#.#) 'Every authored tutorial title and callout renders emphasis without literal Markdown markers: lesson-#.#' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_next_advances_after_each_stated_state"

@@ -563,8 +563,9 @@ def run_fit(args: argparse.Namespace) -> int:
     # The fit's result, its terminal record or summary and a cancelled scan's resume line are
     # written only once the output is where they say it is.
     terminal: list[str] = []
+    warnings: list[str] = []
     try:
-        code, project, unfitted = _fit_and_keep(args, terminal)
+        code, project, unfitted = _fit_and_keep(args, terminal, warnings)
     except BaseException:
         try:
             _settle(args)
@@ -574,6 +575,9 @@ def run_fit(args: argparse.Namespace) -> int:
     kept = _settle(args)
     sys.stdout.write(''.join(terminal))
     sys.stdout.flush()
+    # A value without a physical meaning is said beside the result; the exit code stays.
+    for warning in warnings:
+        print(f'edi fit: warning: {warning}', file=sys.stderr)
     if code == _EXIT_CANCELLED:
         print(_resume_hint(project, dry=args.dry, output=kept), file=sys.stderr)
     elif unfitted:
@@ -605,7 +609,9 @@ def _settle(args: argparse.Namespace) -> str | None:
     return None
 
 
-def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, edi.Project, str]:
+def _fit_and_keep(
+    args: argparse.Namespace, terminal: list[str], warnings: list[str]
+) -> tuple[int, edi.Project, str]:
     with contextlib.ExitStack() as stack:
         project = _open(args)
         name = Path(args.output if args.staged is not None else args.project).name
@@ -626,6 +632,7 @@ def _fit_and_keep(args: argparse.Namespace, terminal: list[str]) -> tuple[int, e
             # the versioned record and nothing else. --dry and a cancelled fit save nothing.
             if _exit_code(outcome):
                 return
+            warnings.extend(warning.message for warning in outcome.warnings)
             if args.dry:
                 record.write(outcome)
                 return

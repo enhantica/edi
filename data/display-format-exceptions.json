@@ -608,6 +608,11 @@
    "reason": "the exported structure view's toggle for its bonds, a view setting, not the bond category"
   },
   {
+   "file": "data/report/report.js",
+   "literal": "Cell",
+   "reason": "the exported structure view's toggle for the edges of the unit cell, a view setting, not the cell category"
+  },
+  {
    "file": "lib/src/bindings.cpp",
    "literal": "Alias",
    "reason": "the name of a Python class, as diffraction-lib names it; not a displayed label"

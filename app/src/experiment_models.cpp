@@ -141,7 +141,7 @@ QString BackgroundListModel::append() {
     }
     catch (...) {
         if (!self) return {};
-        const QString message = tr("A background point could not be appended");
+        const QString message = tr("A background point could not be added");
         if (operation_error_ != message) { operation_error_ = message; emit operationErrorChanged(); }
         return message;
     }

@@ -40,7 +40,7 @@ def test_the_adopted_background_stage_displays_rwp_next_to_chi_square(tmp_path):
     expected = saved_rwp(path)
     rows = [line.strip(' |').split('|') for line in report['table'].splitlines() if '|' in line]
     stage_header = next(
-        ([cell.strip() for cell in row] for row in rows if row[0].strip() == 'Stage'), []
+        ([cell.strip() for cell in row] for row in rows if row[0].strip() == 'Step'), []
     )
     chi = next(
         (
@@ -54,10 +54,10 @@ def test_the_adopted_background_stage_displays_rwp_next_to_chi_square(tmp_path):
     assert chi >= 0 and rwp >= 0 and abs(chi - rwp) == 1, (
         'The fit report must put the stage Rwp column next to chi-square'
     )
-    stage = next((row for row in rows if row[0].strip() == 'background'), [])
+    stage = next((row for row in rows if row[0].strip() == 'first_fit'), [])
     cell = stage[rwp] if len(stage) > rwp else ''
     values = re.findall(r'(\d+(?:\.\d+)?)\s*(%?)', cell)
-    assert values, 'The adopted background stage must show a numeric Rwp alongside its objective'
+    assert values, 'The row of the first fit must show a numeric Rwp alongside its objective'
     number, suffix = values[-1]
     units = 100 if suffix or '%' in stage_header[rwp] else 1
     decimals = len(number.rpartition('.')[2]) if '.' in number else 0

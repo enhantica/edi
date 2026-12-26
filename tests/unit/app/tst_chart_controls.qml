@@ -67,6 +67,8 @@ Rectangle {
         property var location
         property int originalTheme
         property var owner: JSON.parse(SettingsProof.repoText("tests/fixtures/chart_controls/owner.json"))
+        // The two palettes of ADR-0084 as published, apart from the tables the app is built with.
+        property var published: JSON.parse(SettingsProof.repoText("tests/fixtures/single_crystal_pattern/powder-colours.json"))
         function initTestCase() {
             originalTheme = Style.Colors.theme;
         }
@@ -100,8 +102,21 @@ Rectangle {
         }
         function ready() {
             chart.shown = true;
-            tryCompare(Session.project.scanViews, "loaded", Session.project.scanViews.count, 8000, "Every independently written scan row completes its real read");
+            tryVerify(() => Session.project.scanViews.loaded > 0 && Session.project.scanViews.pending === 0, 8000, "Every scan row the view asks for completes its real read");
+            compare(Session.project.scanViews.failed, 0, "Every independently written scan row can be read");
             verify(waitForPolish(chart) && waitForRendering(chart), "The production chart completes an actual rendering frame");
+        }
+        function drawnRows(layer) {
+            // Stacked reads and draws every row while there is room, else one for about 12 pixels of the plot's height,
+            // both end rows among them (ADR-0041, dense views).
+            const count = Session.project.scanViews.count, room = Math.floor(layer.height / 12), drawn = [];
+            for (let row = 0; row < count; ++row)
+                if (!isNaN(layer.peakOf(row)))
+                    drawn.push(row);
+            compare(drawn.length, Math.min(count, room), "Stacked draws every row that has room and no more");
+            compare([drawn[0], drawn[drawn.length - 1]], [0, count - 1], "Both end rows are always drawn");
+            compare(Session.project.scanViews.loaded, drawn.length, "Exactly the drawn rows are read");
+            return drawn;
         }
         function openScan(mode, count = 3, noBackground = false) {
             Style.Colors.theme = Style.Colors.LightTheme;
@@ -127,74 +142,32 @@ Rectangle {
             verify(layer !== undefined, "The numerical observer reads the production layer shared by both renderers");
             return layer;
         }
-        function test_preferences_strip_uses_shared_project_colours() {
-            openScan("stacked");
+        function test_preferences_strip_shows_the_palettes_colours() {
+            Style.Colors.theme = Style.Colors.LightTheme;
             dialog = preferencesFactory.createObject(surface);
             verify(dialog !== null, "The strip gate creates the production Preferences dialog");
             dialog.open();
-            tryCompare(dialog, "visible", true, 1000, "The strip witness opens Preferences before observing its rendered pixels");
-            verify(waitForPolish(dialog.contentItem) && waitForRendering(dialog.contentItem), "The opened Preferences strip completes layout and a frame");
+            tryCompare(dialog, "opened", true, 2000, "The Preferences opening transition finishes before its strip is captured");
             const appearance = findChild(dialog.contentItem, "preferences.tab.appearance");
             verify(appearance !== null, "Preferences exposes its real Appearance tab");
             mouseClick(appearance, appearance.width / 2, appearance.height / 2);
             tryCompare(appearance, "checked", true, 1000, "The strip witness selects the actual Appearance tab before capture");
-            const explanation = items(dialog.contentItem).find(item => item.text === "Each new experiment or structure takes the next free colour.");
-            verify(explanation !== undefined, "Preferences displays the owner's exact one-line colour-order explanation");
-            const calc = items(dialog.contentItem).find(item => item.text === "calc");
-            verify(calc !== undefined, "The common calculation colour is labelled calc beside its separate calculator icon");
-            const calculator = items(dialog.contentItem).find(item => item.objectName === "preferences.paletteStrip.calc");
-            verify(calculator !== undefined && calculator.text === "calculator", "The calculation marker uses the approved calculator glyph");
-            compare(calculator.font.family, Style.Fonts.iconsFamily, "The calculator glyph is drawn with the application's icon font");
-            compare(String(calculator.color).toUpperCase(), owner.calc.light, "The separate calculator uses the independently recorded light calculation colour");
-            const strip = explanation.parent;
-            const colourItems = items(strip), colourValues = [];
-            for (let index = 0; index < colourItems.length; ++index) {
-                const item = colourItems[index];
-                colourValues.push(String(item.color), String(item.textColor));
+            const box = combo(dialog.contentItem, published.palettes.map(palette => palette.name));
+            const strip = findChild(dialog.contentItem, "preferences.colourOrder");
+            verify(strip !== null && strip.visible, "A strip of the palette's colours stands under its selector");
+            // The published colours in their order, each an equal share of the strip's width, read off the screen.
+            function painted() {
+                verify(waitForPolish(strip), "The strip finishes its layout before it is captured");
+                const root = surface.Window.window.contentItem, at = strip.mapToItem(root, 0, 0);
+                const image = grabImage(root), scale = image.width / root.width;
+                verify(at.x >= 0 && at.y >= 0 && at.x + strip.width <= root.width && at.y + strip.height <= root.height, "The capture contains the whole strip");
+                return published.palettes[0].light.map((_, i) => String(image.pixel(Math.floor((at.x + (i + 0.5) * strip.width / 11) * scale), Math.floor((at.y + strip.height / 2) * scale))).toUpperCase());
             }
-            const colours = colourValues.map(value => value.toUpperCase());
-            verify(owner.palettes[0].light.every(colour => colours.includes(colour)), "The live strip displays all eleven independently recorded palette positions");
-            tryCompare(dialog, "opened", true, 2000, "The Preferences opening transition finishes before its pixel baseline");
-            function stripSnapshot() {
-                const root = surface.Window.window.contentItem;
-                surface.Window.window.update();
-                verify(waitForRendering(root), "Each palette snapshot follows an explicitly requested whole-window frame");
-                const image = grabImage(root);
-                const at = strip.mapToItem(root, 0, 0);
-                const sx = image.width / root.width, sy = image.height / root.height;
-                const left = Math.floor(at.x * sx), top = Math.floor(at.y * sy);
-                const right = Math.ceil((at.x + strip.width) * sx), bottom = Math.ceil((at.y + strip.height) * sy);
-                verify(left >= 0 && top >= 0 && right <= image.width && bottom <= image.height, "The whole-window capture contains the visible palette strip");
-                const pixels = [];
-                for (let y = top; y < bottom; ++y)
-                    for (let x = left; x < right; ++x)
-                        pixels.push(String(image.pixel(x, y)));
-                return {
-                    width: right - left,
-                    height: bottom - top,
-                    pixels
-                };
+            for (const index of [1, 0]) {
+                choose(box, index);
+                compare(Preferences.colourScheme, published.tokens[index], "The selector stores the chosen palette");
+                tryVerify(() => JSON.stringify(painted()) === JSON.stringify(published.palettes[index].light), 2000, "The strip paints all eleven published colours of " + published.palettes[index].name + " in order: " + painted().join(", "));
             }
-            function sameStrip(expected, actual) {
-                return expected.width === actual.width && expected.height === actual.height && expected.pixels.every((pixel, index) => pixel === actual.pixels[index]);
-            }
-            tryCompare(Session.project, "calculating", false, 8000, "The baseline project's calculation finishes before its palette is captured");
-            let before = stripSnapshot();
-            tryVerify(() => {
-                const next = stripSnapshot();
-                const settled = sameStrip(before, next);
-                before = next;
-                return settled;
-            }, 2000, "The visible palette reaches a stable baseline before comparing project edits");
-            verify(before.width > 0 && before.pixels.some(pixel => pixel.toUpperCase() === owner.palettes[0].light[3]), "The capture contains the recorded colour of the actual free palette square");
-            verify(Session.project.createStructure(), "Adding a real project structure exercises the live assignment consumer");
-            tryCompare(Session.project, "calculating", false, 8000, "The added structure's calculation finishes before its palette frame is compared");
-            verify(waitForPolish(strip), "A project edit reaches the order strip's layout");
-            tryVerify(() => !sameStrip(before, stripSnapshot()), 2000, "Adding an item changes a free square into that item's coloured icon");
-            Session.project.removeStructure(Session.project.structures.count - 1);
-            tryCompare(Session.project, "calculating", false, 8000, "The removed structure's calculation finishes before its palette frame is compared");
-            verify(waitForPolish(strip), "Removing an item reaches the order strip's layout");
-            tryVerify(() => sameStrip(before, stripSnapshot()), 2000, "Removing the new item restores its free square and original assignments");
         }
         function test_saved_html_and_pdf_are_light_data() {
             // The two palettes of ADR-0084, with the colours the owner approved.
@@ -248,38 +221,35 @@ Rectangle {
             verify(view !== null, "The element-name witness creates the real structure view toolbar");
             combo(view, ["Jmol", "VESTA"]);
         }
-        function test_common_pool_and_earth_reservation_data() {
-            return owner.palettes.map((palette, index) => ({
+        function test_positions_of_experiments_and_structures_data() {
+            return published.palettes.map((palette, index) => ({
                         tag: palette.name,
-                        palette,
-                        index
+                        palette: palette.light,
+                        token: published.tokens[index]
                     }));
         }
-        function test_common_pool_and_earth_reservation(data) {
+        function test_positions_of_experiments_and_structures(data) {
             Style.Colors.theme = Style.Colors.LightTheme;
             verify(Session.createProject("colour_pool", "Interleaved experiment and structure colours"), "The shared-pool witness uses a regular project that admits experiment additions");
             verify(Session.project.createExperiment(), "The shared-pool witness starts with a real experiment");
             verify(Session.project.createStructure(), "The shared-pool witness starts with a real structure");
-            const tokens = Array.from(ApplicationInfo.colourSchemes);
-            compare(tokens.length, 5, "The actual assignment sees exactly five figure palettes");
-            Preferences.colourScheme = tokens[data.index];
-            const firstStructure = String(AppColors.structure(0)).toUpperCase();
-            const firstExperiment = String(AppColors.experiment(0)).toUpperCase();
-            verify(firstStructure !== firstExperiment, "Structures and experiments never consume the same occupied palette position");
-            const palette = data.palette.light;
-            if (data.index === 0) {
-                compare(firstExperiment, palette[0], "Earth starts experiments at reserved position one");
-                compare(firstStructure, palette[2], "Earth starts structures after its two experiment reservations");
-            } else {
-                verify(palette.includes(firstStructure) && palette.includes(firstExperiment), "Both kinds draw from the same eleven-colour pool");
+            compare(Array.from(ApplicationInfo.colourSchemes), published.tokens, "The app offers exactly the two figure palettes");
+            Preferences.colourScheme = data.token;
+            // Experiments take positions 0 and 1, structures 2 to 4, and both share the rest as they are added (ADR-0084 §3).
+            const added = [["experiment", 0], ["structure", 2]];
+            function check() {
+                let experiment = 0, structure = 0;
+                for (const [kind, position] of added) {
+                    const actual = kind === "experiment" ? AppColors.experiment(experiment++) : AppColors.structure(structure++);
+                    compare(String(actual).toUpperCase(), data.palette[position], "The " + kind + " added takes and keeps palette position " + position);
+                }
             }
-            const original = String(AppColors.structure(0));
-            verify(Session.project.createExperiment(), "The shared pool receives a real experiment after the existing items");
-            compare(String(AppColors.structure(0)), original, "Adding an experiment preserves an existing structure's occupied position");
-            const e = String(AppColors.experiment(Session.project.experiments.count - 1)).toUpperCase();
-            verify(Session.project.createStructure(), "The shared pool receives a structure after an experiment");
-            const s = String(AppColors.structure(Session.project.structures.count - 1)).toUpperCase();
-            verify(e !== s, "Interleaved additions take distinct next free positions across item kinds");
+            check();
+            for (const next of [["experiment", 1], ["structure", 3], ["structure", 4], ["structure", 5], ["experiment", 6], ["structure", 7]]) {
+                verify(next[0] === "experiment" ? Session.project.createExperiment() : Session.project.createStructure(), "The shared pool receives another real " + next[0]);
+                added.push(next);
+                check();
+            }
         }
         function test_light_figure_is_independent_of_app_theme() {
             Style.Colors.theme = Style.Colors.DarkTheme;
@@ -351,20 +321,23 @@ Rectangle {
             compare(spacing.currentText, "Wide", "Every new scan uses Wide regardless of pattern count");
             choose(spacing, data.step);
             verify(waitForPolish(chart), "The spacing selector updates the one production placement function");
-            const s = data.step / 4, height = 1 - s + s / data.count;
-            fuzzyCompare(layer.patternHeight, height, 1e-10, "Pattern height equals H(1-s)+(H/N)s independently of the renderer");
+            // H is the plot's height, 1, less half an em kept clear at the bottom and at the top (ADR-0041 §4).
+            const s = data.step / 4, clear = 0.5 * Style.Sizes.fontPixelSize / layer.height, plot = 1 - 2 * clear;
+            verify(clear > 0 && clear < 0.1, "The margin is a small share of this chart's height");
+            fuzzyCompare(layer.patternHeight, plot * (1 - s + s / data.count), 1e-10, "Pattern height equals H(1-s)+(H/N)s independently of the renderer");
             for (let row = 0; row < data.count; ++row)
-                fuzzyCompare(layer.rowOf(row), data.count === 1 ? 0 : row * (1 - height) / (data.count - 1), 1e-10, "Every baseline follows the closed-form evenly spaced placement");
+                fuzzyCompare(layer.rowOf(row), clear + row * s * plot / data.count, 1e-10, "Every baseline follows the closed-form evenly spaced placement");
+            const drawn = drawnRows(layer);
             if (data.step === 4) {
-                for (let row = 1; row < data.count; ++row)
-                    verify(layer.rowOf(row) + 1e-10 >= layer.peakOf(row - 1), "Separate leaves every independently measured pattern below its next baseline");
+                for (const row of drawn)
+                    verify(row === data.count - 1 || layer.rowOf(row + 1) + 1e-10 >= layer.peakOf(row), "Separate leaves every independently measured pattern below its next baseline");
             }
             if (data.step === 4) {
                 for (const range of [[10, 80], [25, 30]]) {
                     chart.zoomX = range;
                     verify(waitForPolish(chart), "Separate recomputes placement for each visible x range");
-                    for (let row = 1; row < data.count; ++row)
-                        verify(layer.rowOf(row) + 1e-10 >= layer.peakOf(row - 1), "Separate remains non-overlapping after the large peaks leave the view");
+                    for (const row of drawnRows(layer))
+                        verify(row === data.count - 1 || layer.rowOf(row + 1) + 1e-10 >= layer.peakOf(row), "Separate remains non-overlapping after the large peaks leave the view");
                 }
             }
             const image = grabImage(chart);
@@ -479,16 +452,19 @@ Rectangle {
             Session.project.currentExperimentIndex = 78;
             Preferences.chartHighlightSelected = true;
             verify(waitForPolish(chart), "Changing the selected pattern updates the legend");
+            tryVerify(() => Session.project.scanViews.pending === 0, 8000, "The newly selected row completes its real read");
             const selectedName = "row_078.dat";
             const plain = item => String(item.text).replace(/<[^>]*>/g, "");
-            const selected = Render.texts(legend).filter(item => plain(item).includes(selectedName) || /646[.,]345/.test(plain(item)));
+            const selected = Render.texts(legend).filter(item => plain(item).includes(selectedName) || /^646[.,]3 K$/.test(plain(item)));
             verify(selected.length > 0, "The short legend always includes a selected middle pattern");
-            const axis = findChild(chart, "scanView.stacked.rowLabel.78");
-            verify(axis !== null && axis.visible, "Highlight selected retains the selected row name on the Stacked axis");
+            // The labels follow the drawn rows with the next redraw.
+            let axis = null;
+            const found = () => (axis = items(chart).find(item => item.objectName === "scanView.stacked.rowLabel.78" && item.visible) ?? null) !== null;
+            tryVerify(found, 2000, "Highlight selected retains the selected row name on the Stacked axis");
             verify(items(legend).some(item => item.key === "78" && String(item.color) === String(axis.textColor)), "The selected legend name keeps its dataset colour, matching the retained axis name");
             Preferences.chartHighlightSelected = false;
             verify(waitForPolish(chart), "All-colour mode updates the selected label and short legend");
-            verify(axis.segments.some(segment => segment.bold === true), "The selected axis name is bold in all-colour mode");
+            verify(found() && axis.segments.some(segment => segment.bold === true), "The selected axis name is bold in all-colour mode");
             verify(items(legend).some(item => item.key === "78" && item.selected === true), "The selected legend name is bold in all-colour mode");
             mouseClick(toggle, toggle.width / 2, toggle.height / 2);
             compare(legend.visible, false, "The legend button hides the Stacked legend");

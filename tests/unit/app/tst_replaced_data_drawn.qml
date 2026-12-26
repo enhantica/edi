@@ -235,6 +235,11 @@ TestCase {
         verify(!e.pattern.stale && e.pattern.calculationError === "", "The new pattern is current and reports no calculation failure");
         verify(FitOracle.freshCalculated(Session.project), "The displayed calculation after first load equals a fresh calculation of the new data state");
     }
+    // test_replaced_data_drawn.py writes the authored inputs and runs these cases with them.
+    function needInputs() {
+        if (!SettingsProof.fileFacts(Probe.referenceUrl("."), "powder/structures/phase.edi").exists)
+            skip("The system test provides the authored replacement inputs");
+    }
     function experimentBeforeStructure() {
         verify(Session.startUntitledProject(), "The file-based workflow starts an untitled project");
         const project = Session.project;
@@ -254,6 +259,7 @@ TestCase {
         return intensities.length > 1 ? Math.max(...intensities) - Math.min(...intensities) : 0;
     }
     function test_d_linking_first_structure_refreshes_the_visible_curve() {
+        needInputs();
         const project = experimentBeforeStructure();
         const chart = chartPage("experiment");
         const links = project.currentExperiment.linkedStructures;
@@ -269,6 +275,7 @@ TestCase {
                   "Linking the first phase draws a varying calculated series without another edit");
     }
     function test_e_first_measured_file_rescales_the_visible_chart() {
+        needInputs();
         const project = experimentBeforeStructure();
         const links = project.currentExperiment.linkedStructures;
         if (links.count > 0) {

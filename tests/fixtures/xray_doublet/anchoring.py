@@ -153,6 +153,7 @@ ZERO_BOUNDARY_RELATIONS = (
     'compensated-cell',
 )
 IDLE_SOURCES = (
+    'unlinked-unread',
     'unlinked',
     'disabled',
     'active-connected',
@@ -292,6 +293,8 @@ def write_idle_source(root, key, source, *, reverse=False):
         path.write_text(
             path.read_text().replace('_fitting_mode.type single', '_fitting_mode.type joint')
         )
+    if source == 'unlinked-unread':
+        return mode
     append_relations(
         root,
         [
@@ -304,7 +307,8 @@ def write_idle_source(root, key, source, *, reverse=False):
 
 
 def idle_source_is_solved(source):
-    return source in {'active-connected', 'active-foreign', 'active-fixed-bank'}
+    # A free cell is fitted once the calculation reads it, here through the second wavelength.
+    return source not in {'unlinked-unread', 'unlinked-fixed'}
 
 
 def idle_source_admits(source):

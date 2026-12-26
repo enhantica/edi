@@ -179,7 +179,8 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(
     monkeypatch, capsys, tmp_path, report, dry
 ):
     calls = []
-    outcome = object()
+    # The command reads only the warnings of a result; each result equals itself alone.
+    outcome = type('Outcome', (), {'warnings': []})()
     destination = None
 
     def dry_run_into(directory):

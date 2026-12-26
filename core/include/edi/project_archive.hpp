@@ -23,6 +23,10 @@ class Project;
 /// and a download store the same members, and a save plans and checks what they store by this one rule.
 bool stored_member_excluded(const std::string& relative);
 
+/// Whether a file name is one that only macOS or Windows writes into a folder, by itself: view settings, thumbnails and
+/// a file's attributes. Nothing of the user is in them, so no message names them and none stops a save.
+bool system_file(const std::string& name);
+
 // The files a project archive holds, as archive member names ('/'-separated, relative to
 // `directory`), sorted: every regular file under the folder except build and cache files: hidden
 // names (edi/safe_names.hpp) in any part of the path, `build` and `__pycache__` folders, compiled Python

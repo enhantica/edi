@@ -1,0 +1,23 @@
+{
+  "provenance": {
+    "claim": "Pinned crysta CLI parity regression pin, not an independent physics oracle",
+    "engine_sha": "8af633fd099ea5fd7bd353e275c876ef5db9d578",
+    "cli_sha256": "da05183dbcd85b78737761059a682cc2eda340262d336eb2f333d6f1a145f6a3",
+    "invocation": [
+      "fit",
+      "tests/fitting/cosio-d20-s1/project",
+      "--dry",
+      "--verbosity",
+      "compact"
+    ],
+    "input_sha256": {
+      "README.md": "24680816d23943898d5c318e49c2d158b1b811a85a70381bdf192e5189bbcd76",
+      "analysis/analysis.edi": "06acc049b2fdfd16e06af5c03634f364d62a2819d2bb2b0ea456cd4b79ba5061",
+      "experiments/d20.edi": "c0ef1ce128acbcc94eda9294f6afd63fd80c059eb7f7e5f1c5981f3efb07fbca",
+      "project.edi": "d15fd6bb0cfa3d72ae8fd32dc0b67f4278a72b31d26b7ce952ff1eef246bcd67",
+      "structures/cosio.edi": "7ec9ca0fb52e1c29aa6a5aa68ca0e6a58db75ccc369a613f32d2036221994b48"
+    },
+    "decision": "A step beyond a limit is taken up to the limit, so the fit goes on"
+  },
+  "record": "schema=10\nrecord=fit\nstatus=done\nmode=single\nconverged=true\nn_points_loaded=1418\nn_points_fitted=1418\nn_free=43\niterations=10\nreduced_chi_square=4.387840385\nrwp=0.03937389185\nstopping_rule=chi_square_change\nstopping_value=4.825233887e-06\nlast_shift_su=0.06863705009\ncutoff_policy=off\ndescent=fast_descent\nfast_descent=true\nlinear_snap=false\nguarded_linear_snap=false\nlinear_snap_attempts=0\nlinear_snap_rejections=0\nlinear_snap_guard_residual_evaluations=0\nmultistart_prune=false\nmultistart_probes_started=0\nmultistart_probes_pruned=0\nmultistart_probe_iterations=0\nmultistart_survivor=none\nunevaluable_trials=2\nterminal_unevaluable_trials=0\nnonfinite_trials=0\nterminal_nonfinite_trials=0\nbound_active_columns=none\nzero_jacobian_columns=none\nrank_deficiency=0\nundetermined_columns=none\n"
+}

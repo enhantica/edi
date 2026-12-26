@@ -19,7 +19,7 @@ EXPANDED_FIT_ROOTS = """(() => {
     return step ? [step.parent && step.parent.rowId === step.rowId ? step.parent : step] : [];
 })()"""
 
-STAGE_TITLE = re.compile(r'^Stage ([1-9]\d*): (\S.*)')
+STAGE_TITLE = re.compile(r'^Step ([1-9]\d*): (\S.*)')
 
 
 def report_documents(actor, folder, roots):

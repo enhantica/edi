@@ -191,6 +191,9 @@ def _without_pattern_output(text: str, header: str) -> str:
 
 
 def _cpp_owns_results_writer(text: str, *, pattern_export: bool = False) -> bool:
+    # The number of decimals of a shown value is looked up by the same name. Only that call is left
+    # out: a writer needs the name of the column for its header too.
+    text = re.sub(r'\bdisplay_text\(\s*"fit_result\.reduced_chi_square"\s*,', '', text)
     # The unprefixed CSV column is distinct from a CIF item or a member reference.
     if 'results.csv' not in text and not re.search(
         r'(?<![.\w])fit_result\.reduced_chi_square(?!\w)', text
@@ -242,6 +245,17 @@ def test_edi_production_inventory_contains_no_results_csv_writer() -> None:
     assert _cpp_owns_results_writer(
         'auto header = "file_path,fit_result.reduced_chi_square"; write(header);'
     ), 'A bare CSV column without the filename still exposes a results writer'
+    shown = 'hint(display_text("fit_result.reduced_chi_square", end)); json::write(result);'
+    assert not _cpp_owns_results_writer(shown), (
+        'Showing a chi-square in a sentence beside a JSON report does not implement a CSV writer'
+    )
+    for writes in (
+        'out.write(header("fit_result.reduced_chi_square"));',
+        'std::ofstream out(folder / "results.csv");',
+    ):
+        assert _cpp_owns_results_writer(shown + writes), (
+            'A shown chi-square does not hide a results writer in the same file'
+        )
     split_helpers = """
 RESULT = 'results.csv'
 COLUMNS = ('fit_result.reduced_chi_square',)

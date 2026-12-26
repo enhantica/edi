@@ -119,7 +119,7 @@ class SetAsideFolderTests : public QObject {
         const auto other = tree(place.other);
         ScanSession session(nullptr);
         const auto answer = session.setAside(place.project);
-        QVERIFY2(answer.results.has_value(), "Results in a real folder are found");
+        if (!answer.results) QFAIL("Results in a real folder are found");
         QCOMPARE(answer.results->files.size(), std::size_t{1});
         QCOMPARE(answer.results->files.front().second, std::string("the project's results\n"));
         const QString refusal = session.putBack(place.project, *answer.results);

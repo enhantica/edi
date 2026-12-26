@@ -20,6 +20,7 @@
 #include "crysta/model.hpp"
 #include "crysta/tokens.hpp"
 #include "edi/background_estimate.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/model.hpp"
 #include "edi/categories.hpp"
 #include "edi/data_load.hpp"
@@ -980,6 +981,9 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::optional<FitOutcome> ending;
     std::vector<std::pair<std::string, std::string>> exit_reasons;  // each fitted experiment and how its fit ended
     std::string message;
+    // Every experiment's rows, stored at the end: each append to a list of the record copies its whole table.
+    std::vector<ItemVec<FittedParameter>::Ptr> members;
+    std::vector<ItemVec<FitParameterCorrelation>::Ptr> correlations;
     for (One& one : fits) {
         if (one.held) {
             const FitFigures own = held_figures(*one.held);
@@ -1123,16 +1127,16 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.fitting_time += own.fitting_time;
         record.covariance_available = (first || record.covariance_available) && own.covariance_available;
         first = false;
-        for (const auto& row : own.members) record.members.push_back(*row);
+        for (const auto& row : own.members) members.push_back(std::make_shared<FittedParameter>(*row));
         record.rank_deficiency = combined.rank_deficiency;
         for (const std::string& name : own.rank_undetermined) {
             if (std::ranges::find(record.rank_undetermined, name) == record.rank_undetermined.end())
                 record.rank_undetermined.push_back(name);
         }
         for (const auto& row : own.correlations) {
-            FitParameterCorrelation copy = *row;
-            copy.id = std::to_string(record.correlations.size() + 1);
-            record.correlations.push_back(copy);
+            const auto copy = std::make_shared<FitParameterCorrelation>(*row);
+            copy->id = std::to_string(correlations.size() + 1);
+            correlations.push_back(copy);
         }
         // The result carries them too, as a single fit's does: a caller reading the covariance sees every pair
         // within one experiment, and none across two, which the independent fits never correlate.
@@ -1143,6 +1147,8 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                    (own.reduced_chi_square ? four_digits(*own.reduced_chi_square) : std::string("undefined"));
         record.descent = own.descent;
     }
+    record.members.assign(std::move(members));
+    record.correlations.assign(std::move(correlations));
     if (ending) static_cast<FitOutcome&>(combined) = *ending;
     combined.mode = "independent";
     combined.pre_fit = pooled_record({}, started);
@@ -1200,6 +1206,17 @@ std::vector<std::string> clear_unfittable_free(Project& project) {
     return notes;
 }
 
+namespace {
+// A plain fit keeps its status and says which displacements it left clearly below zero.
+FitResultBase warned(Project& project, FitResultBase result) {
+    if (result.status == FitStatus::CANCELLED || result.status == FitStatus::ERROR) return result;
+    std::set<std::string> varied;
+    for (const auto& [path, value] : result.values) varied.insert(path);
+    result.warnings = negative_displacements(project, varied, true);
+    return result;
+}
+}  // namespace
+
 FitResultBase Project::fit(const IterationCallback& on_iteration,
                            const PreambleCallback& on_start, const CancelCallback& should_cancel) {
     // A sequential project reaching the single-bank one-call form would silently fit the
@@ -1222,7 +1239,7 @@ FitResultBase Project::fit(const IterationCallback& on_iteration,
             throw std::invalid_argument("edi fit: experiment '" + chosen.name.value() +
                                         "' has no measured data; load its data, or choose another experiment to fit");
         }
-        return detail::fit_experiments_independently(*this, on_iteration, on_start, should_cancel, shown);
+        return warned(*this, detail::fit_experiments_independently(*this, on_iteration, on_start, should_cancel, shown));
     }
     refresh_background_estimates(*this);  // ADR-0040: auto background mode re-estimates first
     require_fittable_free(*this);  // ADR-0053: a free flag the fit cannot honour is refused by name
@@ -1236,7 +1253,7 @@ FitResultBase Project::fit(const IterationCallback& on_iteration,
                                     "' links no structure; link one before fitting");
     }
     if (experiment().reflections.has_value()) {  // a single crystal fits its own reflections
-        return fit({}, {}, {}, on_iteration, on_start, should_cancel);
+        return warned(*this, fit({}, {}, {}, on_iteration, on_start, should_cancel));
     }
     const std::optional<PdDataBase>& measured = experiment().data;
     if (!measured.has_value() || experiment().calculation_only) {
@@ -1246,8 +1263,8 @@ FitResultBase Project::fit(const IterationCallback& on_iteration,
                                     "explicitly to refine with one)");
     }
     const PdDataBase& data = *measured;
-    return fit(data.axis(), data.intensity_meas, data.intensity_meas_su, on_iteration, on_start,
-               should_cancel);
+    return warned(*this, fit(data.axis(), data.intensity_meas, data.intensity_meas_su, on_iteration, on_start,
+                             should_cancel));
 }
 
 FitResultBase Project::fit() { return fit(IterationCallback{}); }
@@ -1302,7 +1319,7 @@ FitResultBase Project::fit_joint(const IterationCallback& on_iteration,
         }
         patterns.push_back(*bank.data);
     }
-    return fit_joint(patterns, on_iteration, on_start, should_cancel);
+    return warned(*this, fit_joint(patterns, on_iteration, on_start, should_cancel));
 }
 
 FitResultBase Project::fit_joint() { return fit_joint(IterationCallback{}); }

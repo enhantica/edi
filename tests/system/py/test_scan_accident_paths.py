@@ -154,6 +154,110 @@ def test_single_fit_undo_restores_the_scan_summary_live_and_after_reopening(acci
     )
 
 
+def shown_ranges(seen):
+    """The Rp and Rwp ranges of the summary, each as its least and greatest percentage."""
+    found = {}
+    for row in seen['summary']:
+        name = row['metric'].removesuffix(' range')
+        if name in {'Rp', 'Rwp'} and name != row['metric']:
+            ends = [float(end) for end in row['value'].removesuffix('%').split('\u2013')]
+            found[name] = (ends[0], ends[-1])
+    return found
+
+
+def recorded_ranges(text):
+    """The same ranges from the rows of a results file, whose factors are fractions."""
+    rows = read_csv(text)
+    ranges = {}
+    for name, column in (('Rp', 'fit_result.r_p'), ('Rwp', 'fit_result.r_wp')):
+        values = [100 * float(row[column]) for row in rows]
+        ranges[name] = (min(values), max(values))
+    return ranges
+
+
+def check_ranges(seen, table, moment):
+    shown, recorded = shown_ranges(seen), recorded_ranges(seen[table])
+    assert set(shown) == {'Rp', 'Rwp'}, (
+        f'Scan summary, {moment}: a scan with recorded factors shows both ranges'
+    )
+    for name, ends in recorded.items():
+        # The summary shows two decimals.
+        assert shown[name] == pytest.approx(ends, rel=0, abs=0.00501), (
+            f'Scan summary, {moment}: the {name} range is that of the results on disk'
+        )
+
+
+def test_another_project_with_the_same_files_does_not_show_the_ranges_of_the_last_scan(accidents):
+    root, harness = accidents
+    fitted, other = project(root / 'ranges-fitted'), project(root / 'ranges-other', fitted=True)
+    assert [path.name for path in files(fitted)] == [path.name for path in files(other)], (
+        'Range witness: both projects list measured files of the same names'
+    )
+    observed = harness.invoke('scan-ranges', fitted, other)
+    assert observed['firstRun']['completed'] == 3, 'Range witness: the first project is fitted'
+    check_ranges(observed['first'], 'points', 'after the scan')
+    assert 'fit_result.r_p' not in observed['other']['points'], (
+        'Range witness: the results of the other project record no Rp'
+    )
+    assert any(row['metric'] == 'Files fitted' for row in observed['other']['summary']), (
+        'Range witness: the other project shows the summary of its own scan'
+    )
+    assert not shown_ranges(observed['other']), (
+        'Scan summary of the other project: without recorded factors it shows no Rp or Rwp range'
+    )
+
+
+@pytest.fixture(scope='module')
+def repeated_scans(accidents):
+    import edi  # noqa: PLC0415 - calculates the private series of two banks
+
+    from tests.fixtures.joint_series import cases  # noqa: PLC0415
+
+    root, harness = accidents
+    inputs = {
+        'points': project(root / 'ranges-one-bank'),
+        'banks': cases.generated_series(root / 'ranges-two-banks', edi),
+    }
+    return {table: harness.invoke('scan-ranges', path) for table, path in inputs.items()}
+
+
+@pytest.mark.parametrize('table', ['points', 'banks'])
+@pytest.mark.parametrize('moment', ['first', 'second', 'undone', 'reopened'])
+def test_scan_ranges_are_those_of_the_results_on_disk(repeated_scans, table, moment):
+    observed = repeated_scans[table]
+    assert observed['firstRun']['completed'] == observed['secondRun']['completed'] == 3, (
+        'Range witness: both scans fit every point'
+    )
+    assert not observed['saveError'], 'Range witness: the scan is saved in another folder'
+    if table == 'points':
+        assert recorded_ranges(observed['first'][table]) != recorded_ranges(
+            observed['second'][table]
+        ), 'Range witness: the second scan ends with other factors than the first'
+    else:
+        assert len({row['experiment'] for row in read_csv(observed[moment][table])}) == 2, (
+            'Range witness: the results record both banks of every point'
+        )
+        assert recorded_ranges(observed[moment]['banks']) != recorded_ranges(
+            observed[moment]['points']
+        ), 'Range witness: the banks and their pooled factors have different ranges'
+    check_ranges(observed[moment], table, moment)
+
+
+def test_ranges_of_two_banks_need_no_pooled_factors(accidents, repeated_scans):
+    root, harness = accidents
+    path = root / 'ranges-two-banks'
+    results = path / 'analysis/results.csv'
+    assert repeated_scans['banks']['second']['points'] == results.read_text(), (
+        'Range witness: the project still holds the results of its second scan'
+    )
+    rows = read_csv(results.read_text())
+    for row in rows:
+        del row['fit_result.r_p'], row['fit_result.r_wp']
+    results.write_text(csv_text(rows))
+    observed = harness.invoke('scan-ranges', path, 'opened')
+    check_ranges(observed['opened'], 'banks', 'without pooled factors')
+
+
 # A new fit writes no provenance file, but a project fitted by an older version still has one, and
 # Reset clears it with the other results (ADR-0026). Undo writes only the run record, back to what
 # it was before one dataset's own fit.

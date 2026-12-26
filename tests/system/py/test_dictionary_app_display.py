@@ -78,7 +78,7 @@ def run_actor(tmp_path, function):
         'The real app satisfies dictionary displays and instrument description selectors: '
         + output
     )
-    assert 'PASS' in output and '0 failed' in output, (
+    assert 'PASS' in output and '0 failed, 0 skipped' in output, (
         'The selected app actor reaches a passing assertion rather than an empty launch'
     )
 

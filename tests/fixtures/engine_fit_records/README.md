@@ -12,10 +12,13 @@ The historical transcript remains unchanged for codec consumers. Live fit values
 uncertainties, bank metrics and persisted metrics use the current model's record;
 their comparison tolerances are unchanged.
 
-`cosio-ladder.json` records the resumed ladder finding no accepted step. Its status is `no_step` and convergence is false. The prior compact
-record's iterations, metrics and diagnostic counters remain byte-identical. Other
-registered descents retain their original corpus pins and successful status.
-Only elapsed-time fields are omitted from these records.
+`cosio-default.json` records the fit of the Co2SiO4 project with its own settings; `generate
+--cosio-default` writes it. `selector-current.json` holds the three ways of descent from the same
+start at a chi-square tolerance of 1e-6; `python -m tests.fixtures.engine_fit_records.freeze_selector_records`
+writes it. That script stops unless edi and the engine program give the same lines, the fit
+converges, and chi-square and Rwp stay inside the bounds of the engine corpus. Both were renewed
+when a step beyond a limit began to be taken up to the limit: the ladder, which used to stop at a
+reduced chi-square of 75.6, now reaches the same 4.39 as the other two. Elapsed times are omitted.
 
 `python -m tests.fixtures.engine_fit_records.generate --two-probe-default` writes
 `joint-two-probe-default.json` only. It records the current default's four iterations

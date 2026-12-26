@@ -221,12 +221,14 @@ TestCase {
         verify(waitForPolish(cell), "The unchanged cell completes its narrower layout");
         compare(cell.font.pixelSize, wideSize, "The narrow value and uncertainty cells keep the normal table font");
         const integer = Number(data.ref[data.column + "_text"]);
-        const scientific = Ui.scientificText(integer.toExponential(1));
+        // A narrow cell never shows more digits than the wide one: 9×10⁵ gains no zero that the uncertainty does not support.
+        const digits = token.split("×")[0].replace(/[^0-9]/g, "").length;
+        const scientific = Ui.scientificText(integer.toExponential(token.includes("×") ? Math.min(1, digits - 1) : 1));
         // No entire token can fit in one pixel. A plain integer can drop only
         // the fractional zeros beyond its first two significant digits.
         const plain = Math.abs(integer) < 10 && token.includes(".") ? integer.toFixed(1) : String(integer);
         if (token.includes("×"))
-            compare(cell.text, scientific, "A narrowed scientific integer keeps two significant digits and its exponent");
+            compare(cell.text, scientific, "A narrowed scientific integer keeps at most two significant digits and its exponent");
         else
             verify(cell.text === plain || cell.text === scientific,
                    "A narrowed plain integer retains its whole digits or uses two-digit scientific notation");

@@ -3,6 +3,7 @@
 import shutil
 
 import edi
+import numpy as np
 import pytest
 
 from tests.fixtures.assistant_sequence.oracles import CASES
@@ -58,11 +59,9 @@ def background_trial(tmp_path, displacement):
 
 
 def assert_background_published(report, before):
-    stage = next(
-        (row for row in report['stages'] if row['name'] == 'background' and row['tried']), None
-    )
-    assert report['status'] == 'completed' and stage and stage['accepted'] == [BACKGROUND], (
-        'A pooled objective gain within the bank allowance must publish the background stage'
+    stage = report['stages'][0]
+    assert report['status'] == 'completed' and set(stage['accepted']) == {SCALE, BACKGROUND}, (
+        'A gain of the sum with each dataset inside its allowance is accepted in the first fit'
     )
     assert {row['path'] for row in report['parameters']} == {SCALE, BACKGROUND}, (
         'The accepted background fit must keep both fitted directions'
@@ -86,73 +85,97 @@ def test_pooled_gain_can_publish_bank_degradation_within_two_percent(tmp_path):
     assert_background_published(report, before)
 
 
-def test_pooled_gain_cannot_publish_bank_degradation_above_two_percent(tmp_path):
-    # Large enough that the best scale and background together raise the second bank by more than
-    # its two percent. At 15 the true minimum raises it by 0.6 percent only.
-    displacement = 45
-    before, after, _, _ = background_trial(tmp_path, displacement)
-    rise = after['second'] - before['second']
-    assert sum(after.values()) < sum(before.values()) and 0.02 * before[
-        'second'
-    ] < rise <= 0.02 * sum(before.values()), (
-        'The control must cross its own bank allowance while improving summed chi-square'
+def dataset_sums(project):
+    """Return the weighted sum of squares of each dataset at the project's present values."""
+    project.analysis.calculate()
+    sums = {}
+    for bank in project.experiments:
+        measured, su, calculated = (
+            np.asarray(column)
+            for column in (
+                bank.data.intensity_meas,
+                bank.data.intensity_meas_su,
+                bank.data.intensity_calc,
+            )
+        )
+        sums[bank.name] = float(np.sum(((measured - calculated) / su) ** 2))
+    return sums
+
+
+def groups_by_plain_fits(project):
+    """Fit the background, then the scale beside it, and keep a step that no dataset pays for.
+
+    A dataset may rise by two percent above the lowest value it had at the start or in a step that
+    was kept. Return what each step came to, the values that were kept and their sums.
+    """
+    bank = project.experiments['hrpt']
+    terms = {
+        BACKGROUND: bank.background[2].intensity,
+        SCALE: bank.linked_structures['lbco'].scale,
+    }
+    for term in [term for term in project.parameters if term.free]:
+        term.free = False
+    sums = dataset_sums(project)
+    lowest, kept, steps = dict(sums), [], {}
+    for path, term in terms.items():
+        before = [other.value for other in terms.values()]
+        term.free = True
+        fitted = {row.name: row.chi_square for row in project.analysis.fit().banks}
+        good = all(value <= 1.02 * lowest[name] for name, value in fitted.items())
+        steps[path] = (good, fitted)
+        if good:
+            kept.append(path)
+            sums = fitted
+            lowest = {name: min(value, lowest[name]) for name, value in fitted.items()}
+        else:
+            term.free = False
+            for other, value in zip(terms.values(), before, strict=True):
+                other.value = value
+    return steps, kept, {path: term.value for path, term in terms.items()}, sums
+
+
+@pytest.mark.parametrize(
+    ('displacement', 'kept'),
+    [
+        # The background alone costs the second dataset 1.4 percent. The scale beside it would
+        # bring that to 2.5 percent, in two steps that are both below two.
+        pytest.param(45, [BACKGROUND], id='two-small-steps'),
+        # The background alone already costs more than two percent.
+        pytest.param(60, [SCALE], id='one-large-step'),
+    ],
+)
+def test_no_dataset_pays_more_than_two_percent_for_the_sum(tmp_path, displacement, kept):
+    start = dataset_sums(mismatched_backgrounds(tmp_path / 'start', displacement))
+    together = mismatched_backgrounds(tmp_path / 'together', displacement)
+    bank = together.experiments['hrpt']
+    for term in [term for term in together.parameters if term.free]:
+        term.free = False
+    bank.background[2].intensity.free = bank.linked_structures['lbco'].scale.free = True
+    both = {row.name: row.chi_square for row in together.analysis.fit().banks}
+    assert sum(both.values()) < sum(start.values()) and both['second'] > 1.02 * start['second'], (
+        'Both terms together lower the sum at the cost of the second dataset'
     )
-    assert after['hrpt'] <= before['hrpt'], 'The other bank must also satisfy the allowance'
+    control = mismatched_backgrounds(tmp_path / 'control', displacement)
+    _, expected, values, sums = groups_by_plain_fits(control)
+    assert expected == kept, 'Plain fits keep this one of the two'
 
     project = mismatched_backgrounds(tmp_path / 'project', displacement)
-    original = project.experiments['hrpt'].background[2].intensity.value
     report = project.fit_sequence(givens={'subset': [SCALE, BACKGROUND]})
-    (stage,) = [row for row in report['stages'] if row['name'] == 'background']
-    assert (
-        stage['status'] == 'handed_back'
-        and stage['reason'] == 'check_failed:component_degraded:second'
-        and stage['tried'] == [BACKGROUND]
-        and stage['accepted'] == []
-    ), 'The stage must refuse the named bank rise and adopt none of the trial parameters'
-
-    closing = report['one_fit']
-    # The 2026-12-21 09:20 ruling applies the per-dataset allowance to closing fits.
-    assert report['status'] == 'handed_back' and report['reason'] == stage['reason'], (
-        'The sequence must keep the stage hand-back when the closing comparison fails its check'
+    first = report['stages'][0]
+    assert (first['name'], first['status'], first['accepted']) == ('first_fit', 'undone', []), (
+        'The fit of both is taken back'
     )
-    assert (
-        closing['status'] == 'rejected'
-        and closing['reason'] == stage['reason']
-        and set(closing['tried']) == {BACKGROUND, SCALE}
-        and closing['accepted'] == []
-    ), 'The closing fit must report the same bank veto and adopt neither trial direction'
-    assert closing['weighted_sum_of_squares'] < sum(before.values()), (
-        'The rejected closing fit must witness a pooled gain that cannot override the bank veto'
+    assert first['reason'] == 'check_failed:component_degraded:second', 'It names the dataset'
+    assert (report['status'], report['reason']) == ('completed', 'ticked_groups'), (
+        'The run ends with what the groups kept'
     )
-    assert {row['path'] for row in report['parameters']} == {SCALE}, (
-        'Only the last accepted scale direction may be published after the veto'
+    assert [row['path'] for row in report['parameters']] == kept, 'Only this one is fitted'
+    ended = {row['name']: row['chi_square'] for row in report['banks']}
+    assert ended == pytest.approx(sums, rel=1e-6), 'Each dataset ends where the plain fits do'
+    bank = project.experiments['hrpt']
+    assert bank.background[2].intensity.value == pytest.approx(values[BACKGROUND], rel=1e-5), (
+        'The background is that of the plain fits'
     )
-    assert {row['name']: row['chi_square'] for row in report['banks']} == pytest.approx(before), (
-        'Both published bank residuals must match the accepted scale-only checkpoint'
-    )
-    background = project.experiments['hrpt'].background[2].intensity
-    assert background.value == original and not background.free, (
-        'The rejected closing fit must leave the background at its original value and held'
-    )
-
-
-def test_joint_stage_accepts_a_summed_gain_despite_a_reduced_chi_square_rise(tmp_path):
-    # The minimum is that of a linear least-squares problem in one scale and the tied background,
-    # solved with numpy for -17 as well: 304476.298 with the background at 162.918. From -17 the
-    # gain is still large enough to lower reduced chi-square too; at -18 it is not.
-    displacement = -18
-    before, after, prior_chi, trial_chi = background_trial(tmp_path, displacement)
-    assert sum(after.values()) < sum(before.values()) and trial_chi > prior_chi, (
-        'The control must lower the summed objective while reduced chi-square rises'
-    )
-    # At the minimum of the sum the first bank pays a little for the second: 19 of 84151.
-    assert all(after[bank] <= 1.02 * old for bank, old in before.items()), (
-        'No bank may rise above its two percent, so the bank allowance admits this trial'
-    )
-
-    project = mismatched_backgrounds(tmp_path / 'project', displacement)
-    report = project.fit_sequence(givens={'subset': [SCALE, BACKGROUND]})
-    assert_background_published(report, before)
-    assert report['reduced_chi_square'] > prior_chi, (
-        'The reported reduced chi-square may rise when the fit gains a free direction'
+    assert bank.linked_structures['lbco'].scale.value == pytest.approx(values[SCALE], rel=1e-5), (
+        'So is the scale'
     )

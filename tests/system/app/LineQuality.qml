@@ -163,6 +163,10 @@ Rectangle {
             layer.y = 0;
             layer.width = view.plotArea.width;
             layer.height = view.plotArea.height;
+            // The stack keeps a margin clear above and below its rows; without it the row spans 0 to 1, as the
+            // reference's own ranges do, and only the drawn line is compared.
+            verify(layer.edgeMargin > 0, "The production stack keeps its rows clear of the plot's edges");
+            layer.edgeMargin = 0;
             scan.setZoom([10, 80], [-0.1, 1.1]);
             layer.opacity = data.shape === "peak" ? 0.3 : 1;
             view.opacity = layer.opacity * .75;

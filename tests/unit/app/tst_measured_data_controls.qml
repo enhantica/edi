@@ -139,7 +139,7 @@ TestCase {
         compare(cutoffField.length, 1, "The retained group contains the real peak-cutoff editor");
         verify(cutoffField[0].enabled, "Peak cutoff remains a usable calculation setting without measured data");
         const analysis = page("analysis", "basic");
-        const correlations = active(analysis, item => item.objectName === "mainArea.analysis.tab.correlations");
+        const correlations = active(analysis, item => item.objectName === "mainArea.tab.correlations");
         compare(correlations.length, 1, "The real Analysis page retains its Correlations tab");
         compare(correlations[0].enabled, projectMeasured, "Correlations depends on measured data anywhere in the project rather than only the selected experiment");
         const tools = page("experiment", "tools");

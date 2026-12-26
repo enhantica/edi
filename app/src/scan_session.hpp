@@ -89,6 +89,9 @@ class ScanSession : public QObject {
     // never holding part of what was read.
     int addRow(const edi::Project& project, const std::vector<std::string>& cells, const std::string& termination,
                QString& error);
+    // The Rp and Rwp the run sent with a row it appended: kept in the row, with the banks of a series that the row's
+    // own cells lack, so they go when the row does (an Undo, new results, another project).
+    void keepAgreement(int dataset, const std::vector<edi::ScanFileRecord::Factors>& sent);
     // The cells of a dataset's row, read at its offset and checked to name that dataset; empty without a row, and for a
     // fit that produced no values (edi::scan_row_fitted: a refusal's row holds the worker's, not a result).
     std::vector<std::string> row(const edi::Project& project, int dataset) const;

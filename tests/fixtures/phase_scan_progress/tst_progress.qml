@@ -150,8 +150,13 @@ TestCase {
         }
         tryVerify(() => running.count >= 2 && !project.fit.running, 3000, "The actual worker completes its rowless and fitted files");
         if (expected.channel === "ending") {
-            compare(project.fit.outcome, expected.ending === "cancel" ? "stopped" : "failed", "Terminal presentation retains the actual cancellation or failure outcome");
-            verify(project.fit.scanProgress < 1, "An interrupted run does not fabricate complete processed progress");
+            if (expected.ending === "cancel") {
+                compare(project.fit.outcome, "stopped", "Terminal presentation retains the actual cancellation outcome");
+                verify(project.fit.scanProgress < 1, "An interrupted run does not fabricate complete processed progress");
+            } else {
+                compare(project.fit.outcome, "success", "A file that cannot be read leaves the scan of the other files successful");
+                compare(project.fit.scanFitted, 2, "The file that cannot be read is not counted as fitted");
+            }
             verify(largestBar <= project.fit.scanProgress, "The live bar does not publish completion beyond the interrupted run's real population");
             if (expected.ending === "cancel")
                 verify(cancellationRequested, "The actual running worker received a cancellation request");

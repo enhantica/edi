@@ -156,8 +156,8 @@
           "tab": "basic"
         },
         {
-          "title": "Append an alias",
-          "text": "Click **Append new alias** under **Aliases**.",
+          "title": "Add an alias",
+          "text": "Click **Add alias** under **Aliases**.",
           "page": "analysis",
           "target": "aliases.append",
           "check": "rows:aliases.append=1",
@@ -180,8 +180,8 @@
           "tab": "extras"
         },
         {
-          "title": "Append a second alias",
-          "text": "Click **Append new alias** under **Aliases**.",
+          "title": "Add a second alias",
+          "text": "Click **Add alias** under **Aliases**.",
           "page": "analysis",
           "target": "aliases.append",
           "check": "rows:aliases.append=2",
@@ -207,8 +207,8 @@
           ]
         },
         {
-          "title": "Append a constraint",
-          "text": "Click **Append new constraint** under **Constraints**.",
+          "title": "Add a constraint",
+          "text": "Click **Add constraint** under **Constraints**.",
           "page": "analysis",
           "target": "constraints.append",
           "check": "rows:constraints.append=1",
