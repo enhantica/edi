@@ -1337,6 +1337,7 @@ struct AssistantViewModel::State {
     Rows messages{{"id", "kind", "text", "status", "payload", "number"}, &owner, &history, true, &history_session, &hidden_cached_rows};
     Rows sessions{{"id","name","modified","current","canArchive"},&owner};
     bool sessions_loading=false,sessions_more=false;
+    bool archived_open_session=false;  // the open conversation was archived and no other one is prepared yet
     QString sessions_error;
     Object session_archive_persistence_errors;
     QString session_browser_error() const {
@@ -3432,6 +3433,7 @@ struct AssistantViewModel::State {
         retire_result();if(!current())return false;
         if(generic_thread!=id)return false;
         generic_thread.clear();generic_turn.clear();generic_terminal_turn.clear();generic_thread_has_input=false;
+        archived_open_session=true;
         generic_durable=false;generic_resuming=false;generic_busy=false;generic_connecting=false;
         invalidate_policy();backend_scope.reset();bootstrap_scope.reset();generic_native["connection_id"]=QString();
         generic_items.clear();generic_item_rows.clear();generic_final_items.clear();generic_summary_parts.clear();
@@ -3439,6 +3441,14 @@ struct AssistantViewModel::State {
         if(!current())return false;
         generic_retiring=wasRetiring;transport->settleOperation();
         return current();
+    }
+    // After the open conversation was archived, the next one is prepared as after New session, so the first Send goes
+    // through. Only while what the user approved still stands, and once no session request is on its way: a new
+    // conversation would discard its reply.
+    void prepare_after_archive() {
+        if(!archived_open_session || !session_requests.isEmpty() || sessions_loading || !session_idle())return;
+        archived_open_session=false;
+        if(generic_thread.isEmpty() && !viewed_session && disclosure_approved())(void)generic_prepare_thread();
     }
     void session_list_page(const SessionRequest& request,const Object& result) {
         if(!result.value("data").isArray() || (!result.value("nextCursor").isNull() && !result.value("nextCursor").isString()))
@@ -3457,7 +3467,9 @@ struct AssistantViewModel::State {
         if(!next.isEmpty())sessions_seen_cursors.insert(next);
         sessions_cursor=next;sessions_more=!next.isEmpty();sessions_error.clear();
         if(!added && !next.isEmpty()){session_page(next);return;}
+        const auto proof=file_projection();
         sessions_loading=false;publish_sessions();
+        if(proof.input_current())prepare_after_archive();
     }
     void session_select_read(const SessionRequest& request,const Object& result) {
         const auto thread=result.value("thread").toObject();
@@ -18432,13 +18444,15 @@ struct AssistantViewModel::State {
                 if(!reply.value("error").isObject() || !code.isDouble() || !std::isfinite(code.toDouble()) ||
                     std::floor(code.toDouble())!=code.toDouble() || code.toDouble()<-2147483648.0 || code.toDouble()>2147483647.0 || !failure.value("message").isString())
                     throw std::runtime_error("The archived input refusal was invalid");
-                generic_rpc_rows.remove(id);native_pending.remove(id);return; // Retained interruption does not claim no effects.
+                generic_rpc_rows.remove(id);native_pending.remove(id);prepare_after_archive();return; // Retained interruption does not claim no effects.
             }
             if(!reply.value("result").isObject())throw std::runtime_error("The archived input acknowledgment was invalid");
             const auto result=reply.value("result").toObject();
             const auto turn=generic_id(method=="turn/start"?result.value("turn").toObject().value("id"):result.value("turnId"));
             if(method=="turn/steer" && original.turn!=turn)throw std::runtime_error("The archived input acknowledgment changed its original turn");
-            generic_acknowledge(id,turn);return;
+            generic_acknowledge(id,turn);
+            if(publication.input_current())prepare_after_archive();
+            return;
         }
         if (reply.contains("error")) {
             generic_reply_error(id, method, reply, reason_code, publication, settingsObservation); return;
@@ -18995,6 +19009,7 @@ struct AssistantViewModel::State {
         if(!settle_archived_session(id) || !publication.input_current())return;
         publish_sessions(); // Notification is not the ACK of another outstanding operation.
         if(publication.input_current())notify();
+        if(publication.input_current())prepare_after_archive();
         return;
     }
     void generic_event_rate_limits(EventFailure& diagnostic) {

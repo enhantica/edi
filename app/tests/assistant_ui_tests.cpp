@@ -4848,6 +4848,7 @@ private slots:
         QTest::newRow("create-after-message") << "create-after-message";
         QTest::newRow("untitled-at-once") << "untitled-at-once";
         QTest::newRow("archived-then-fresh") << "archived-then-fresh";
+        QTest::newRow("send-after-archive") << "send-after-archive";
         QTest::newRow("reset-with-files") << "reset-with-files";
         QTest::newRow("archived-with-files") << "archived-with-files";
         QTest::newRow("archived-after-remove") << "archived-after-remove";
@@ -4958,6 +4959,21 @@ private slots:
         if (QTest::currentTestFailed()) return;
         QCOMPARE(lines(".threads").size(), 1);
         QVERIFY(!told(0));
+
+        if (flow == "send-after-archive") {
+            // Without a Reset: after the open conversation was archived, the next message is sent at the first Send.
+            assistant->archiveSession("load-thread");
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+            QVERIFY(!assistant->contextConsentRequired());
+            (void)assistant->submitDraft("Start here.");
+            QTRY_VERIFY2_WITH_TIMEOUT(lines(".turns").size() == 2, qPrintable("not sent: " + assistant->lastError()), 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QCOMPARE(lines(".threads").size(), 2);  // one new conversation
+            assistant->clearHistory();
+            return;
+        }
 
         if (flow == "unsent-file-moved") {  // attached after the message, never sent
             QVERIFY(QFile::copy(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye", path));
