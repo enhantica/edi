@@ -482,29 +482,33 @@ def test_project_operations_during_calc_keep_a_complete_generation(
     monitor = Path('analysis/beam-monitor.txt')
     monitor_bytes = b'Measured monitor counts: 28 31 27\n'
     (source / monitor).write_bytes(monitor_bytes)
-    output = tmp_path / 'copy'
     code, writer_error, status, result, reader_error = compete_with_writer(
         source,
-        output,
+        tmp_path / 'copy',
         operation,
         command_fault,
         park_project_writer(source, 'crysta', command_fault),
     )
-    assert code == 0 and status == 0, (
-        f'Calc and the competing project operation must complete: {writer_error}, {reader_error}'
-    )
-    if operation != 'save':
-        expected = [(i, x, 11) for i, x in enumerate(GRID, 1)]
-        assert all(
-            _series(source / f'experiments/{name}.edi') == expected for name in ('east', 'west')
-        ), 'A competing read or copy must leave the complete published generation in its source'
+    assert code == 0, f'The calc must complete beside a project operation: {writer_error}'
+    if operation == 'save':
+        # The calc rewrote both files after this project was opened: the save says so, keeps them.
+        reason = 'another program changed experiments/east.edi, experiments/west.edi'
+        assert status == 1 and reason in reader_error, (
+            f'A save over files another program changed must be refused by name: {reader_error}'
+        )
+    else:
+        assert status == 0, f'The competing read or copy must complete: {reader_error}'
+    expected = [(i, x, 11) for i, x in enumerate(GRID, 1)]
+    assert all(
+        _series(source / f'experiments/{name}.edi') == expected for name in ('east', 'west')
+    ), 'A competing operation must leave the complete published generation in its source'
     if operation == 'reopen':
         assert json.loads(result) == {name: [11] * len(GRID) for name in ('east', 'west')}, (
             'The competing reopen must see both experiments with the authored background'
         )
         return
 
-    saved = source if operation == 'save' else output
+    saved = source if operation == 'save' else tmp_path / 'copy'
     assert not list(saved.glob('.crysta-write-*')), (
         'A concurrent save must leave the completed project free of the calc recovery data'
     )
@@ -516,8 +520,8 @@ def test_project_operations_during_calc_keep_a_complete_generation(
         'A concurrent save must preserve both authored experiments'
     )
     if operation == 'save':
-        assert project.name == 'Saved while calc was running', (
-            'The ordinary Save must preserve its authored project change'
+        assert project.name != 'Saved while calc was running', (
+            'A refused save must not write its change of the project name'
         )
     for experiment in project.experiments:
         assert experiment.background_terms[0].coef.value == 11, (

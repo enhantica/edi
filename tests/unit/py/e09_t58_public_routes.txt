@@ -161,6 +161,7 @@ FitResultBase.status	other-public
 FitResultBase.success	other-public
 FitResultBase.uncertainty	other-public
 FitResultBase.values	other-public
+FitResultBase.warnings	other-public
 FitStatus	other-public
 FitStatus.CANCELLED	other-public
 FitStatus.DONE	other-public
@@ -198,6 +199,7 @@ LeastSquaresFitResult.status	other-public
 LeastSquaresFitResult.success	other-public
 LeastSquaresFitResult.uncertainty	other-public
 LeastSquaresFitResult.values	other-public
+LeastSquaresFitResult.warnings	other-public
 LineSegment	other-public
 LineSegment.intensity	other-public
 LineSegment.parameters	other-public

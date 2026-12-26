@@ -211,13 +211,12 @@ def test_a_finished_scan_host_is_stored_without_the_engine_source_and_still_used
     ]
     assert not quoting, 'The run stores this folder, so no file in it quotes the engine source'
 
-    monkeypatch.setenv('EDI_SCAN_APP_PROBE_RECEIPT', str(output / 'receipt.json'))
     monkeypatch.delenv('EDI_SCAN_APP_SDK', raising=False)
     monkeypatch.setattr(harness, 'crysta_reference_prefix', lambda: engine)
     monkeypatch.setattr(harness, 'crysta_reference_source', lambda: source)
     scratch = tmp_path / 'scratch'
     scratch.mkdir()
-    used = harness.Harness(scratch).reference_package / 'crysta'
+    used = harness.GivenHost(scratch, output / 'receipt.json').reference_package / 'crysta'
     assert {path.name: path.read_text() for path in used.iterdir()} == {
         '__init__.py': held['lib/crysta/__init__.py'],
         '_crysta.abi3.so': 'made',

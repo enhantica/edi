@@ -129,7 +129,8 @@ QtObject {
             return most > 2 ? powered : popup;
         if (fits(powered))
             return powered;
-        const plain = plainDigits(value, least);
+        // A small number written as zeros (0.000) has no significant digit to round to.
+        const plain = least > 0 ? plainDigits(value, least) : popup;
         if (renderedWidth(powered, metrics) < renderedWidth(plain, metrics))
             return powered;
         // No form is narrower: the number stays as it is written, never with other digits in the same room.

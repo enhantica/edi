@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "assistant_sequence/by_stages.hpp"
 #include "edi/categories.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
@@ -59,15 +60,22 @@ struct Example {
         fs::remove_all(directory, error);
     }
 
-    edi::Project load() const { return edi::load_project(directory.string()); }
+    // Nothing is marked free: every run here begins with its stages, not with one fit of everything.
+    edi::Project load() const {
+        auto project = edi::load_project(directory.string());
+        for (auto& entry : edi::parameter_entries(project))
+            if (entry.parameter) entry.parameter->free = false;
+        return project;
+    }
 };
 
 const std::string lorentz_y = "experiment.instrument_profile.broad_lorentz_y";
 
-edi::FitSequenceOptions narrowed() {
+edi::FitSequenceOptions narrowed(edi::Project& project, bool with_scale = false) {
     edi::FitSequenceOptions options;
     options.subset = {"experiment.instrument_profile.broad_lorentz_x", lorentz_y};
-    return options;
+    if (with_scale) options.subset.push_back("experiment.linked_structures[lbco].scale");
+    return byStages(project, options);
 }
 
 // Every parameter's value, standard uncertainty and free flag: the model state a fit leaves on the project.
@@ -89,8 +97,6 @@ std::string parameters_of(edi::Project& project) {
 
 TEST_CASE("Stepping through a held retry reports what the single call reports") {
     const Example example(true, 93.0);
-    auto options = narrowed();
-    options.subset.push_back("experiment.linked_structures[lbco].scale");
     const auto stop_after_retry = [](bool& reduced) {
         edi::FitSequenceCallbacks callbacks;
         callbacks.on_stage = [&reduced](const edi::FitSequenceStageOutcome& stage) {
@@ -100,6 +106,7 @@ TEST_CASE("Stepping through a held retry reports what the single call reports") 
         return callbacks;
     };
     auto whole = example.load();
+    const auto options = narrowed(whole, true);
     const auto initial = parameters_of(whole);
     bool whole_reduced = false;
     const auto expected = edi::run_fit_sequence(whole, options, stop_after_retry(whole_reduced));
@@ -125,9 +132,9 @@ TEST_CASE("Stepping through a held retry reports what the single call reports") 
                       "The report so far ends with the stage just run");
         if (outcome.status == "reduced") {
             retried = index;
-            CHECK_MESSAGE((outcome.undone && outcome.fits.size() == 2 &&
+            CHECK_MESSAGE((outcome.fits.size() == 2 && outcome.fits.front().kind == "first" &&
                            outcome.fits.back().kind == "retry"),
-                          "The reduced stage must have fitted its held set after undo");
+                          "The reduced stage must have fitted its held set after its first fit");
             CHECK_MESSAGE(!outcome.retry_removed.empty(), "The retry names what it held");
         }
         CHECK_MESSAGE(parameters_of(stepped) == initial,
@@ -149,6 +156,7 @@ TEST_CASE("Finishing a stepped fit sequence gives the single call's report and p
     options.subset = {"experiment.linked_structures[lbco].scale"};
 
     auto whole = example.load();
+    options = byStages(whole, options);
     std::vector<std::string> whole_stages;
     edi::FitSequenceCallbacks whole_callbacks;
     whole_callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) { whole_stages.push_back(stage.name); };
@@ -190,7 +198,7 @@ TEST_CASE("A fit sequence run refuses an unknown scope and steps only in order")
                   "The refused run reports what the single call reports");
     CHECK_THROWS_AS_MESSAGE(refused.run_stage(project, 0), std::logic_error, "A finished run takes no stage");
 
-    edi::FitSequenceRun run(project, narrowed());
+    edi::FitSequenceRun run(project, narrowed(project, true));
     REQUIRE_MESSAGE(run.plan().stages.size() > 1, "The LBCO plan has several stages");
     CHECK_THROWS_AS_MESSAGE(run.run_stage(project, 1), std::logic_error, "A stage cannot be skipped");
     CHECK_MESSAGE(run.next_stage() == 0, "A refused step leaves the run where it was");
@@ -207,13 +215,13 @@ TEST_CASE("Cancelling a stepped fit sequence restores the project the way the si
     auto start = example.load();
     auto whole = example.load();
     int whole_asked = 0;
-    const auto expected = edi::run_fit_sequence(whole, narrowed(), cancel_on_second(whole_asked));
+    const auto expected = edi::run_fit_sequence(whole, narrowed(whole), cancel_on_second(whole_asked));
     REQUIRE_MESSAGE(expected.status == "cancelled", "Cancelling after the first stage cancels the sequence");
 
     auto stepped = example.load();
     int asked = 0;
     const auto callbacks = cancel_on_second(asked);
-    edi::FitSequenceRun run(stepped, narrowed());
+    edi::FitSequenceRun run(stepped, narrowed(stepped));
     while (!run.finished() && run.next_stage() < run.plan().stages.size())
         run.run_stage(stepped, run.next_stage(), callbacks);
     CHECK_MESSAGE(run.finished(), "A cancelled stage finishes the run before its planned stages run out");
@@ -227,22 +235,23 @@ TEST_CASE("Cancelling a stepped fit sequence restores the project the way the si
 TEST_CASE("Cancelling the last fit of a sequence leaves the project as it was") {
     const Example example(true);
     edi::FitSequenceOptions options;
-    options.subset = {"experiment.linked_structures[lbco].scale"};
+    options.subset = {"experiment.linked_structures[lbco].scale", lorentz_y};
     auto project = example.load();
     const auto start = parameters_of(project);
-    edi::FitSequenceRun run(project, options);
+    edi::FitSequenceRun run(project, byStages(project, options));
     while (!run.finished() && run.next_stage() < run.plan().stages.size()) run.run_stage(project, run.next_stage());
-    REQUIRE_MESSAGE(!run.finished(), "No scale-only stage hands back");
+    REQUIRE_MESSAGE(!run.finished(), "No group hands the project back");
 
-    // The one free scale has no partner to correlate with, so no stage held anything back and only the plateau fit
-    // is left to run.
+    // The groups are done, and only the fit of everything together is left to run.
+    bool begun = false;
     edi::FitSequenceCallbacks callbacks;
-    callbacks.should_cancel = [] { return true; };
+    callbacks.on_iteration = [&begun](const auto&...) { begun = true; };
+    callbacks.should_cancel = [&begun] { return begun; };
     const auto& report = run.finish(project, callbacks);
     CHECK_MESSAGE(report.status == "cancelled", "A stop during the last fit cancels the sequence");
     CHECK_MESSAGE(report.project_restored, "The report says that the project was not changed");
     REQUIRE_MESSAGE(!report.stages.empty(), "The report keeps the stages that ran");
-    CHECK_MESSAGE(report.stages.back().name == "plateau", "The plateau fit is the one that was stopped");
+    CHECK_MESSAGE(report.stages.back().name == "everything", "The fit of everything is the one that was stopped");
     CHECK_MESSAGE(report.stages.back().status == "cancelled", "The stopped fit is marked as cancelled");
     CHECK_MESSAGE(report.stages.back().reason == "cancelled", "The stopped fit says why");
     CHECK_MESSAGE(parameters_of(project) == start, "The accepted stages are not written to the project");
@@ -253,7 +262,7 @@ TEST_CASE("A fit sequence that does not match the project it is written to is re
     edi::FitSequenceOptions options;
     options.subset = {"experiment.linked_structures[lbco].scale"};
     auto project = example.load();
-    edi::FitSequenceRun run(project, options);
+    edi::FitSequenceRun run(project, byStages(project, options));
     while (!run.finished() && run.next_stage() < run.plan().stages.size()) run.run_stage(project, run.next_stage());
     REQUIRE_MESSAGE(!run.finished(), "No scale-only stage hands back");
 

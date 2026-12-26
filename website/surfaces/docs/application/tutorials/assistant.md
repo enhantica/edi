@@ -4,7 +4,7 @@ template: gui.html
 
 # Fit with the AI assistant
 
-The app has an AI assistant built in. Give it a structure and a measured pattern and ask it to fit the structure: it asks for what the files do not say, then sets up the project and fits it in stages, as the tutorials do by hand. This page follows one run on La₀.₅Ba₀.₅CoO₃ measured on HRPT, the data of lesson [3.3. Your first fit](lessons/3.3.md).
+The app has an AI assistant built in. Give it a structure and a measured pattern and ask it to fit the structure: it asks for what the files do not say, then sets up the project and fits it with **Auto fit**. This page follows one run on La₀.₅Ba₀.₅CoO₃ measured on HRPT, the data of lesson [3.3. Your first fit](lessons/3.3.md).
 
 ## Get the two files
 

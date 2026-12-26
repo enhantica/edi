@@ -205,11 +205,12 @@ TestCase {
         const lines = Render.texts(form.contentItem).filter(item => item.text === "We'd love to hear from you to make EasyDiffraction better.");
         compare(lines.length, 1, "The opening line remains visible at the top of the newly opened form");
     }
-    function test_privacy_note_wraps_to_two_lines_at_default_font() {
+    function test_privacy_note_takes_three_whole_lines_at_default_font() {
         open();
         const note = one(form, "feedback.note");
         verify(Ui.rendered(note), "The wide-window privacy note is actually rendered");
-        compare(note.lineCount, 2, "At the default font and sufficient app width the privacy note wraps to exactly two lines");
+        compare(note.lineCount, 3, "At the default font and sufficient app width the privacy note takes exactly three lines");
+        verify(!note.truncated && note.height >= note.contentHeight && note.width >= note.contentWidth, "Nothing of the privacy note is cut off");
     }
     function controlsInsideWindow() {
         const margin = Math.max(1, form.margins, form.topMargin, form.bottomMargin);

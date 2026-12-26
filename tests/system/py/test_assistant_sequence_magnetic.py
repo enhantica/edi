@@ -9,6 +9,7 @@ import edi
 import gemmi
 import pytest
 
+from tests.fixtures.assistant_sequence.after_first_fit import check_what_follows
 from tests.fixtures.assistant_sequence.oracles import CASES, FULLPROF, experiment_exclusions
 from tests.system.py.test_assistant_fit_sequence import load_case
 from tools.checks.cli_projects import form_factor_j0
@@ -22,33 +23,25 @@ MOMENTS = {
 }
 CO1_MZ_PATH = 'structure.atom_site_moment[Co1].crystalaxis_z'
 J2 = 'Co.j2_coefficient'
+CO1_MZ = 'Co1.crystalaxis_z'
 
 
 @pytest.mark.parametrize(
-    ('case', 'phase', 'magnetic'),
-    [(COSIO, 'cosio', True), (LBCO, 'lbco', False)],
-    ids=['magnetic', 'nonmagnetic'],
+    ('case', 'phase'), [(COSIO, 'cosio'), (LBCO, 'lbco')], ids=['magnetic', 'nonmagnetic']
 )
-def test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases(
-    tmp_path, case, phase, magnetic
-):
+def test_a_run_whose_only_term_is_fixed_is_refused_without_a_fit(tmp_path, case, phase):
     project = load_case(tmp_path, case)
-    held_scale = f'experiment.linked_structures[{phase}].scale'
+    scale = f'experiment.linked_structures[{phase}].scale'
     iterations = []
     report = project.fit_sequence(
-        givens={'subset': [held_scale], 'fixed': [held_scale]},
+        givens={'subset': [scale], 'fixed': [scale]},
         on_iteration=lambda record: iterations.append(record.iteration),
     )
-    order = [stage['name'] for stage in report['stages']]
-    assert (
-        report['status'] == 'refused'
-        and report['reason'] == 'no_eligible_parameter'
-        and not iterations
-        and 'scale' in order
-        and 'coordinates' in order
-    ), 'Holding the only eligible direction must expose the actual stage plan without fitting'
-    assert (order.count('magnetic'), order[-1] == 'magnetic') == (int(magnetic), magnetic), (
-        'The magnetic case must end with one magnetic stage and the nuclear case must omit it'
+    assert (report['status'], report['reason']) == ('refused', 'no_eligible_parameter'), (
+        'The run says that there is nothing to fit'
+    )
+    assert not iterations and not any(row['tried'] for row in report['stages']), (
+        'Nothing is fitted'
     )
 
 
@@ -155,21 +148,28 @@ def test_cosio_dipole_sequence_matches_the_free_background_and_fullprof_objectiv
     experiment = gemmi.cif.read_file(str(experiment_path)).sole_block()
     structure = gemmi.cif.read_file(str(structure_path)).sole_block()
     check_undetermined_cosio_mz(report)
-    paths = cosio_authored_directions(experiment, structure) - {CO1_MZ_PATH}
+    held = {row['path']: row['rule'] for row in report['held']}
+    assert set(held.values()) <= {'undetermined'} and all('.broad_' in path for path in held), (
+        'Only a width that the pattern does not tell may be held'
+    )
+    paths = cosio_authored_directions(experiment, structure) - held.keys()
     actual = [row['path'] for row in report['parameters']]
     assert report['status'] == 'completed' and (
         report['n_free'] == len(actual) == len(paths) and set(actual) == paths
     ), (
-        'Each remaining authored direction must appear in the dipole result. '
+        'Each other authored direction must appear in the dipole result. '
         f'Missing {sorted(paths - set(actual))}, extra {sorted(set(actual) - paths)}'
     )
-    (stage,) = [row for row in report['stages'] if row['name'] == 'background']
+    (stage,) = [
+        row for row in report['stages'] if row['name'] == 'first_fit' and row['status'] != 'undone'
+    ]
     background = marked_directions(experiment, 'experiment', 'background', identifier='id')
+    accepted = [path for path in stage['accepted'] if '.background[' in path]
     assert (
         stage['status'] == 'accepted'
-        and set(stage['accepted']) == background
-        and len(stage['accepted']) == len(background)
-    ), 'The background stage must release each authored free intensity point once'
+        and set(accepted) == background
+        and len(accepted) == len(background)
+    ), 'The fit of all marked parameters must release each authored free intensity point once'
 
     mask = experiment_exclusions(experiment_path.read_text(encoding='utf-8').splitlines())
     points, bound = cosio_fullprof_residual_bound(experiment, mask)
@@ -186,18 +186,17 @@ def magnetic_values(report):
     return {
         row['name'].split('.', maxsplit=2)[2]: row['value']
         for row in report['parameters']
-        if row['stage'] == 'magnetic'
+        if row['name'].split('.')[1] in {'atom_site_moment', 'magnetic_form_factor'}
     }
 
 
 def test_cosio_dipole_sequence_fits_the_freed_moments_and_coefficient(cosio_reports):
     report = cosio_reports['dipole']
-    assert report['status'] == 'completed' and report['stages'][-1]['name'] == 'magnetic', (
-        'The default sequence must settle at the end of its magnetic stage'
-    )
+    assert report['status'] == 'completed', 'The run ends with a result'
+    check_what_follows(report)
     check_undetermined_cosio_mz(report)
-    assert magnetic_values(report).keys() == {*MOMENTS, J2}, (
-        'The dipole fit must publish every determined moment component and the freed Co j2'
+    assert magnetic_values(report).keys() == {*MOMENTS, CO1_MZ, J2}, (
+        'The dipole fit must publish every freed moment component and the freed Co j2'
     )
 
 
@@ -205,10 +204,10 @@ def test_cosio_dipole_leaves_active_fixed_coefficient_and_other_moments_held(tmp
     project = load_case(tmp_path, COSIO)
     for parameter in project.parameters:
         parameter.free = False
-    project.structure.atom_site_moment['Co1'].crystalaxis_y.free = True
     factor = project.structure.magnetic_form_factor['Co'].j2_coefficient
     factor.value = 0.5
-    report = project.fit_sequence()
+    freed = 'structure.atom_site_moment[Co1].crystalaxis_y'
+    report = project.fit_sequence(givens={'subset': [freed]})
     assert report['status'] == 'completed' and magnetic_values(report).keys() == {
         'Co1.crystalaxis_y'
     }, 'Only the project-freed component may enter the dipole magnetic fit'
@@ -224,8 +223,8 @@ def test_cosio_j0_sequence_matches_the_independent_fullprof_moments(
     values = magnetic_values(report)
     limits = cosio_catalogue['variants']['form-factor-j0']['quantities']
     check_undetermined_cosio_mz(report)
-    assert report['status'] == 'completed' and values.keys() == MOMENTS, (
-        'The j0 variant must publish the determined moments with its coefficient held'
+    assert report['status'] == 'completed' and values.keys() == {*MOMENTS, CO1_MZ}, (
+        'The j0 variant must publish the freed moments with its coefficient held'
     )
     values['rwp'] = report['rwp']
     for label, limit in limits.items():
@@ -255,10 +254,11 @@ def check_undetermined_cosio_mz(report):
     assert su > 0 and abs(value) < 2 * su, (
         'The independent D20 FullProf moment table must place Co1 Mz below two s.u.'
     )
-    assert any(
-        row['path'] == CO1_MZ_PATH and row['rule'] == 'undetermined' and row['value'] == 0
-        for row in report['held']
-    ), 'The sequence must hold the independently undetermined Co1 Mz at zero and explain why'
+    assert report['undetermined'] == [CO1_MZ_PATH], (
+        'The report names the independently undetermined Co1 Mz, and no other term'
+    )
+    (fitted,) = [row for row in report['parameters'] if row['path'] == CO1_MZ_PATH]
+    assert abs(fitted['value']) < 2 * fitted['su'], 'It stays fitted, within two s.u. of zero'
 
 
 def test_cosio_j0_sequence_matches_archived_fullprof_moment_uncertainties(cosio_reports):
@@ -282,7 +282,9 @@ def test_single_magnetic_group_keeps_normal_scale_fit(tmp_path):
     project = load_case(tmp_path, COSIO)
     scale = 'experiment.linked_structures[cosio].scale'
     report = project.fit_sequence(givens={'subset': [scale]})
-    (stage,) = [row for row in report['stages'] if row['name'] == 'scale']
+    (stage,) = [
+        row for row in report['stages'] if row['name'] == 'first_fit' and row['status'] != 'undone'
+    ]
     assert stage['status'] == 'accepted' and stage['accepted'] == [scale], (
         'A single phase supplying nuclear and magnetic intensity fits its scale normally'
     )
@@ -295,9 +297,7 @@ def test_difference_pattern_holds_scale_and_explains_why(tmp_path):
     parameter.free = True
     scale = 'experiment.linked_structures[ceb6_55_360].scale'
     report = project.fit_sequence(givens={'subset': [scale]})
-    trials = report['stages'] + report['terminal_trials']
-    if report['one_fit'] is not None:
-        trials.append(report['one_fit'])
+    trials = report['stages']
     assert parameter.value == original and all(scale not in row['tried'] for row in trials), (
         'With no nuclear contributor, CeB6 difference-pattern scale stays at the supplied value'
     )

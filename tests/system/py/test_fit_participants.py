@@ -226,7 +226,15 @@ def test_canonical_phase_identity_cannot_bypass_active_atom_site_requirement(
         if entry == 'single'
         else project.fit_joint
     )
-    with pytest.raises(ValueError, match='no atom sites'):
+    # A joint fit names the empty structure. One experiment's fit meets the taken-away name first:
+    # the link then names no structure, or its row falls together with the other phase's.
+    refusal = 'no atom sites'
+    if 'single' in entry:
+        refusal = {
+            'empty-structure-name': "'structure' names no structure of the project",
+            'empty-link-id': "two fit-state rows named 'p.beta.scale'",
+        }[spelling]
+    with pytest.raises(ValueError, match=refusal):
         call(should_cancel=lambda: True)
 
 

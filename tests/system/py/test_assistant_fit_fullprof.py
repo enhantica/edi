@@ -26,20 +26,21 @@ UNSCOPED_FULLPROF_COUNTS = {
 }
 
 
-# Only these independently freed directions cross the physical bounds in ADR-0124.
-# Values come from the full-fit archives, never from a report being checked.
+# Only these independently freed directions cross the physical bounds in ADR-0124. A B below zero
+# within two standard uncertainties is not determined, and held at 0.
+# Values and uncertainties come from the full-fit archives, never from a report being checked.
 FULLPROF_HOLDS = {
     # fit.out:1075, direction 28 (Biso_Al1_ph1).
     'pd-neut-cwl_yalo3-al2o3-spodi': (
         'Al2O3.atom_site.Al1.adp_iso',
-        'physical_check:adp_iso',
-        -0.19099122,
+        'undetermined',
+        (-0.19099122, 0.28622353),
     ),
     # full-fit.out:1115, direction 45 (Biso_Al1_ph2).
     'pd-neut-cwl_yap-spodi_3k': (
         'Al2O3.atom_site.Al1.adp_iso',
-        'physical_check:adp_iso',
-        -0.13590539,
+        'undetermined',
+        (-0.13590539, 0.30263501),
     ),
     # reference.json:161-165, direction 25. Restore site occupancy with M/m = 8/4.
     'pd-neut-tof_cecoal-polaris': (
@@ -105,7 +106,7 @@ def test_standard_fit_adopts_fullprof_parameter_population(case, tmp_path):
 def check_holds(project, report, case, expected):
     """Compare the held list with FullProf and return the names of its undetermined terms.
 
-    Where FullProf's uncertainties do not name the weak terms, only the physical holds compare.
+    Where FullProf's uncertainties do not name the weak terms, only the named holds compare.
     """
     held = [(row['path'], row['rule']) for row in report['held']]
     paths = [path for path, _ in held]
@@ -113,12 +114,16 @@ def check_holds(project, report, case, expected):
     assert not {row['path'] for row in report['parameters']} & set(paths), (
         'A fitted parameter is not listed as held'
     )
+    below_zero = {path for path, rule in expected if rule == 'undetermined'}
+    assert all(row['value'] == 0 for row in report['held'] if row['path'] in below_zero), (
+        'A B below zero that is not determined must be held at 0'
+    )
     weak = FULLPROF_UNDETERMINED.get(case, {})
     assert all(abs(value) < 2 * su for value, su in weak.values()), (
         'FullProf must leave each named term below two of its standard uncertainties'
     )
     if not weak:
-        held = [row for row in held if row[1].startswith('physical_check:')]
+        held = [row for row in held if row[1].startswith('physical_check:') or row in expected]
     named = [(archived_path(project, name), 'undetermined') for name in weak]
     assert sorted(held) == sorted(expected + named), (
         'The result must report each independently justified hold exactly once'
@@ -158,8 +163,10 @@ def check_fullprof_population(case, tmp_path):
     hold = FULLPROF_HOLDS.get(case)
     if hold is not None:
         name, rule, reference_value = hold
-        if rule == 'physical_check:adp_iso':
-            assert reference_value < 0, 'FullProf must fit the named Biso below the zero bound'
+        if rule == 'undetermined':
+            assert -2 * reference_value[1] < reference_value[0] < 0, (
+                'FullProf must fit the named Biso below zero, within two uncertainties'
+            )
         else:
             assert rule == 'physical_check:occupancy' and reference_value > 1, (
                 'FullProf must fit the named site occupancy above full occupancy'

@@ -86,14 +86,14 @@ def run_app(folder, qml):
 
 
 # The project has one experiment, bank, with one wavelength line. Writing that line again gives
-# one item twice. The words are a pin of today's text.
+# one item twice, the second time on line 9 of its file. The words are a pin of today's text.
 @pytest.mark.parametrize(
     ('pattern', 'replacement', 'refusal'),
     [
         pytest.param(
             r'/^(_instrument\.setup_wavelength\s.*)$/m',
             '$1\n$1',
-            'An item given more than once: _instrument.setup_wavelength',
+            'Line 9: An item given more than once: _instrument.setup_wavelength',
             id='item-given-twice',
         ),
     ],

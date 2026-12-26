@@ -6723,6 +6723,17 @@ NB_MODULE(_edi, m) {
         .def_ro("rwp", &edi::BankMetric::rwp)
         .def_ro("chi_square", &edi::BankMetric::chi_square);
 
+    // A fitted value without a physical meaning, kept all the same.
+    nb::class_<edi::FitValueWarning>(m, "FitValueWarning")
+        .def_ro("kind", &edi::FitValueWarning::kind)
+        .def_ro("path", &edi::FitValueWarning::path)
+        .def_ro("structure", &edi::FitValueWarning::structure)
+        .def_ro("atoms", &edi::FitValueWarning::atoms)
+        .def_ro("value", &edi::FitValueWarning::value)
+        .def_ro("su", &edi::FitValueWarning::su)
+        .def_ro("message", &edi::FitValueWarning::message)
+        .def_ro("look_at", &edi::FitValueWarning::look_at);
+
     // One pair of a fit's free parameters and their correlation (diffraction-lib FitParameterCorrelationItem).
     nb::class_<edi::FitParameterCorrelation>(m, "FitParameterCorrelationItem")
         .def_prop_ro("id", [](const edi::FitParameterCorrelation& self) { return self.id.value(); })
@@ -6754,6 +6765,9 @@ NB_MODULE(_edi, m) {
             },
             "The free parameters' correlations, every pair once in the fit's order, as analysis.edi's "
             "_fit_parameter_correlation rows hold them (diffraction-lib analysis.fit_parameter_correlations).")
+        .def_ro("warnings", &edi::FitResultBase::warnings,
+                "The fitted values without a physical meaning, each with a message and what to look at; "
+                "the status does not depend on them.")
         .def_ro("rwp", &edi::FitResultBase::rwp)
         .def_ro("reduced_chi_square", &edi::FitResultBase::reduced_chi_square)
         .def_ro("iterations", &edi::FitResultBase::iterations)
@@ -7932,12 +7946,13 @@ NB_MODULE(_edi, m) {
             },
             "scope"_a = nb::none(), "givens"_a = nb::none(), "on_iteration"_a = nb::none(),
             "should_cancel"_a = nb::none(),
-            "Runs edi's standard fitting sequence (ADR-0124), the one the assistant runs: fixed stages for the "
-            "project's experiment type, each adding a group of parameters; an absolute correlation above 0.99 undoes the stage "
-            "and refits a smaller set once; physical checks; a hand-back when it cannot go on. `scope` is "
+            "Runs Auto fit (ADR-0124), the one the app and the assistant run. The free parameters are fitted at once, twice "
+            "when a scale is free, and the lower end stays; when that fails, or nothing is free, they are fitted in groups: "
+            "the profile, the structure, then everything. With nothing free it also tries the corrections the data may "
+            "need. A term the data do not tell is held. `scope` is "
             "{'experiments': [...]}; `givens` is {'fixed': [...], 'subset': [...], 'anchors': [...], "
             "'keep_distinct_adp': bool}, parameter paths as fit results name them. Returns the report as a dict, "
-            "with its plain-text table under 'table'. A completed sequence or a hand-back leaves the last accepted "
+            "with its plain-text table under 'table'. A completed run or a hand-back leaves the last accepted "
             "state on the project; a cancellation or a refusal leaves it unchanged. Raises ValueError for an unknown "
             "scope member or given.")
         .def(

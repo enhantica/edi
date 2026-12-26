@@ -12,9 +12,12 @@ CASES = [
     'test_visibility_tracks_analysis_on_every_page',
     'test_unavailable_action_matches_analysis',
     'test_status_start',
+    'test_accessible_status_start',
     'test_continue_matches_analysis',
     'test_running_action:status',
     'test_running_action:analysis',
+    'test_running_action:pointer-status',
+    'test_running_action:pointer-analysis',
     'test_button_style:light',
     'test_button_style:dark',
     'test_preference_default_and_user_store',
@@ -32,11 +35,15 @@ CASES = [
         )
         for mode in ('sequential', 'independent')
     ),
+    'test_result_file_admission_guards',
     'test_existing_analysis_start',
     *(
         f'test_scan_controls:{kind}'
         for kind in ('single', 'joint', 'scan', 'independent', 'scan-single')
     ),
+    'test_accessible_scan_controls:scan',
+    'test_accessible_scan_controls:independent',
+    'test_local_scan_uses_normal_fit_bar',
     'test_disabled_style:light',
     'test_disabled_style:dark',
     'test_fit_tooltip:on',

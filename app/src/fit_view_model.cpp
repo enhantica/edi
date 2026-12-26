@@ -806,11 +806,10 @@ void FitViewModel::announceStagedFit(const edi::FitSequenceInputs& inputs) {
         staged_name_ = name;
         emit stagedNameChanged();
     }
-    const auto one = inputs.experiments.size() == 1 ? inputs.experiments.front() : std::string();
-    QString text = stagedClick(name, inputs.kind, one, inputs.held, inputs.subset, items);
+    QString text = stagedClick(name, inputs.kind, inputs.held, inputs.subset, items);
     // Short enough for the status bar: the one dataset by its name, several by how many of the project's they are.
     if (const auto all = project_.experiments.size(), fitted = inputs.experiments.size(); all > 1 && fitted == 1) {
-        if (inputs.kind != "cell") text += QStringLiteral(" · ") + QString::fromStdString(inputs.experiments.front());
+        text += QStringLiteral(" · ") + QString::fromStdString(inputs.experiments.front());
     } else if (all > 1) {
         text += QStringLiteral(" · ") + (inputs.mode == "independent" ? tr("independent") : tr("joint"));
         if (fitted < all) text += QLatin1Char(' ') + tr("%1 of %2").arg(fitted).arg(all);
@@ -975,25 +974,26 @@ QString staged_held(const std::vector<std::string>& paths, const QList<Parameter
     names.removeDuplicates();
     return names.join(QStringLiteral(", "));
 }
-// A stage by its id alone: the closing fits, and an older report that does not say what the stage added.
+// A group or a fit at the end by its id alone.
 QString staged_id_words(QString id) {
     static const std::map<QString, const char*> known{
-        {"plateau", QT_TRANSLATE_NOOP("FitViewModel", "All kept parameters")},
-        {"one_fit", QT_TRANSLATE_NOOP("FitViewModel", "All parameters at once")},
-        {"refit", QT_TRANSLATE_NOOP("FitViewModel", "All kept parameters, again")},
-        {"profile", QT_TRANSLATE_NOOP("FitViewModel", "Peak shape")},
-        {"asymmetry", QT_TRANSLATE_NOOP("FitViewModel", "Peak asymmetry")},
-        {"asymmetry_release", QT_TRANSLATE_NOOP("FitViewModel", "Peak asymmetry")},
-        {"coordinates", QT_TRANSLATE_NOOP("FitViewModel", "Atomic coordinates")},
-        {"closing", QT_TRANSLATE_NOOP("FitViewModel", "Remaining parameters")},
-        {"reintroduction", QT_TRANSLATE_NOOP("FitViewModel", "Held parameters")},
+        {"first_fit", QT_TRANSLATE_NOOP("FitViewModel", "All selected parameters at once")},
+        {"profile.cell", QT_TRANSLATE_NOOP("FitViewModel", "Cell, background and peak widths")},
+        {"profile.widths", QT_TRANSLATE_NOOP("FitViewModel", "Size and strain")},
+        {"profile.shape", QT_TRANSLATE_NOOP("FitViewModel", "Peak shape")},
+        {"profile.pulse", QT_TRANSLATE_NOOP("FitViewModel", "Rise and decay")},
+        {"structure.scale", QT_TRANSLATE_NOOP("FitViewModel", "Scale and background")},
+        {"structure.coordinates", QT_TRANSLATE_NOOP("FitViewModel", "Atomic coordinates")},
+        {"structure.effects", QT_TRANSLATE_NOOP("FitViewModel", "Corrections")},
+        {"structure.displacements", QT_TRANSLATE_NOOP("FitViewModel", "Atomic displacements")},
+        {"everything", QT_TRANSLATE_NOOP("FitViewModel", "All parameters at once")},
+        {"weak_terms", QT_TRANSLATE_NOOP("FitViewModel", "Weakly determined parameters")},
     };
     const auto key = QString(id).replace(QLatin1Char(' '), QLatin1Char('_'));
     if (const auto found = known.find(key); found != known.end()) return FitViewModel::tr(found->second);
     // Stages named by what the dictionary already names.
-    if (key == QLatin1String("wavelength_ratio")) return QString::fromStdString(edi::label("instrument.setup_wavelength_2_to_1_ratio"));
-    if (key == QLatin1String("adp")) return category_presentation(QStringLiteral("atom_site_aniso")).title;
-    if (key == QLatin1String("magnetic")) return category_presentation(QStringLiteral("atom_site_moment")).title;
+    if (key == QLatin1String("structure.moments")) return category_presentation(QStringLiteral("atom_site_moment")).title;
+    if (key.startsWith(QLatin1String("effect."))) return category_presentation(key.mid(7)).title;
     id.replace(QLatin1Char('_'), QLatin1Char(' '));
     if (!id.isEmpty()) id[0] = id.at(0).toUpper();
     return id;
@@ -1003,16 +1003,15 @@ QString staged_id_words(QString id) {
 QString FitViewModel::stagedName(int number, const std::string& stage, const std::vector<std::string>& added,
                                  const QList<ParameterItem*>& items) {
     QString text;
-    if (stage != "plateau" && stage != "one_fit" && stage != "refit") text = staged_words(added, items, true);
-    return tr("Stage %1: %2").arg(number).arg(text.isEmpty() ? staged_id_words(QString::fromStdString(stage)) : text);
+    if (stage != "first_fit" && stage != "everything") text = staged_words(added, items, true);
+    return tr("Step %1: %2").arg(number).arg(text.isEmpty() ? staged_id_words(QString::fromStdString(stage)) : text);
 }
 
 // One click of a stage: the stage's name, and a note when the click differs from the stage's own first fit.
-QString FitViewModel::stagedClick(const QString& name, const std::string& kind, const std::string& bank, const std::vector<std::string>& held,
+QString FitViewModel::stagedClick(const QString& name, const std::string& kind, const std::vector<std::string>& held,
                                   const std::vector<std::string>& subset, const QList<ParameterItem*>& items) {
     QString note;
-    if (kind == "cell") note = bank.empty() ? tr("cell first") : tr("cell first, %1").arg(QString::fromStdString(bank));
-    else if (kind == "retry") note = held.empty() ? tr("retry") : tr("retry, %1 held").arg(staged_held(held, items));
+    if (kind == "retry") note = held.empty() ? tr("retry") : tr("retry, %1 held").arg(staged_held(held, items));
     if (const auto freed = staged_words(subset, items, false); !freed.isEmpty()) note += (note.isEmpty() ? QString() : QStringLiteral(" · ")) + freed;
     return note.isEmpty() ? name : name + QStringLiteral(" · ") + note;
 }
@@ -1022,7 +1021,7 @@ namespace {
 QString staged_reason(QString rule) {
     static const std::map<QString, const char*> known{
         {"undetermined", QT_TRANSLATE_NOOP("FitViewModel", "not determined by the data")},
-        {"negative", QT_TRANSLATE_NOOP("FitViewModel", "refined below zero")},
+        {"negative", QT_TRANSLATE_NOOP("FitViewModel", "fitted below zero")},
         {"not_lower", QT_TRANSLATE_NOOP("FitViewModel", "did not lower χ²")},
         {"objective_rose", QT_TRANSLATE_NOOP("FitViewModel", "χ² rose")},
         {"correlated", QT_TRANSLATE_NOOP("FitViewModel", "strongly correlated")},
@@ -1031,6 +1030,7 @@ QString staged_reason(QString rule) {
         {"scale", QT_TRANSLATE_NOOP("FitViewModel", "scale not above zero")},
         {"adp_iso", QT_TRANSLATE_NOOP("FitViewModel", "atomic displacement below zero")},
         {"adp_tensor", QT_TRANSLATE_NOOP("FitViewModel", "displacement tensor not positive definite")},
+        {"coordinate", QT_TRANSLATE_NOOP("FitViewModel", "far from its start and not told by the data")},
         {"occupancy", QT_TRANSLATE_NOOP("FitViewModel", "occupancy outside 0 to 1")},
         {"extinction", QT_TRANSLATE_NOOP("FitViewModel", "extinction below zero")},
         {"cell", QT_TRANSLATE_NOOP("FitViewModel", "cell not possible")},
@@ -1046,9 +1046,9 @@ QString staged_reason(QString rule) {
         {"max_iterations", QT_TRANSLATE_NOOP("FitViewModel", "stopped at the iteration limit")},
         {"not_converged", QT_TRANSLATE_NOOP("FitViewModel", "did not converge")},
         {"cancelled", QT_TRANSLATE_NOOP("FitViewModel", "stopped")},
-        {"no_remaining_subset", QT_TRANSLATE_NOOP("FitViewModel", "nothing left to refine")},
-        {"nothing_to_fit", QT_TRANSLATE_NOOP("FitViewModel", "nothing left to refine")},
-        {"no_eligible_parameter", QT_TRANSLATE_NOOP("FitViewModel", "no parameter to refine")},
+        {"no_remaining_subset", QT_TRANSLATE_NOOP("FitViewModel", "nothing left to fit")},
+        {"nothing_to_fit", QT_TRANSLATE_NOOP("FitViewModel", "nothing left to fit")},
+        {"no_eligible_parameter", QT_TRANSLATE_NOOP("FitViewModel", "no parameter to fit")},
         {"fitted_population_changed", QT_TRANSLATE_NOOP("FitViewModel", "the fitted points changed")},
         {"mixed_site_relation_refused", QT_TRANSLATE_NOOP("FitViewModel", "the constraint of the shared site could not be set")},
         {"fcj_relation_refused", QT_TRANSLATE_NOOP("FitViewModel", "the constraint of the peak asymmetry could not be set")},
@@ -1058,11 +1058,27 @@ QString staged_reason(QString rule) {
         {"same_selection", QT_TRANSLATE_NOOP("FitViewModel", "the same parameters as before")},
         {"no_anchor", QT_TRANSLATE_NOOP("FitViewModel", "needs a fixed cell or another dataset")},
         {"user_apertures", QT_TRANSLATE_NOOP("FitViewModel", "both apertures are given")},
-        {"difference_pattern", QT_TRANSLATE_NOOP("FitViewModel", "not refined with a difference pattern")},
-        {"not_planned", QT_TRANSLATE_NOOP("FitViewModel", "not part of the standard fit")},
+        {"difference_pattern", QT_TRANSLATE_NOOP("FitViewModel", "not fitted with a difference pattern")},
+        {"dense_background", QT_TRANSLATE_NOOP("FitViewModel", "not fitted: more than one background point for ten data points")},
+        {"not_planned", QT_TRANSLATE_NOOP("FitViewModel", "not part of Auto fit")},
         {"unsupported_fit_kind", QT_TRANSLATE_NOOP("FitViewModel", "this kind of fit is not supported")},
-        {"plateau", QT_TRANSLATE_NOOP("FitViewModel", "χ² no longer changes")},
-        {"one_fit_lower", QT_TRANSLATE_NOOP("FitViewModel", "one fit of everything ended lower")},
+        {"first_fit", QT_TRANSLATE_NOOP("FitViewModel", "one fit of everything selected was enough")},
+        {"everything", QT_TRANSLATE_NOOP("FitViewModel", "one fit of everything ended it")},
+        {"groups", QT_TRANSLATE_NOOP("FitViewModel", "fitted group by group: the fit of everything at once was undone")},
+        {"ticked_groups", QT_TRANSLATE_NOOP("FitViewModel", "fitted group by group: the fit of everything selected at once was undone")},
+        {"too_many_fits", QT_TRANSLATE_NOOP("FitViewModel", "Auto fit had reached its limit of fits")},
+        {"only_suggested", QT_TRANSLATE_NOOP("FitViewModel", "improves the fit: check whether your sample has it")},
+        {"too_many_iterations", QT_TRANSLATE_NOOP("FitViewModel", "stopped: it took more iterations than it may")},
+        {"phase_not_seen", QT_TRANSLATE_NOOP("FitViewModel", "the data do not show this phase")},
+        {"no_structure", QT_TRANSLATE_NOOP("FitViewModel", "no structure to fit")},
+        {"widths_from_instrument_file", QT_TRANSLATE_NOOP("FitViewModel", "none to fit: the peak widths stay those of the instrument file")},
+        {"higher_end", QT_TRANSLATE_NOOP("FitViewModel", "the other fit of the same parameters ended lower")},
+        {"mixing_outside", QT_TRANSLATE_NOOP("FitViewModel", "the pseudo-Voigt mixing is outside 0 to 1")},
+        {"group_split", QT_TRANSLATE_NOOP("FitViewModel", "tried again in two parts")},
+        {"phase_scales", QT_TRANSLATE_NOOP("FitViewModel", "scales and background alone, to see which phases are there")},
+        {"no_real_improvement", QT_TRANSLATE_NOOP("FitViewModel", "no real improvement: off again")},
+        {"value_not_physical", QT_TRANSLATE_NOOP("FitViewModel", "value not physical: off again")},
+        {"no_sign", QT_TRANSLATE_NOOP("FitViewModel", "not tried: nothing points to it")},
     };
     // What went before the reason itself, and a held parameter's stage.
     for (const auto* lead : {"reduced_set_failed:", "check_failed:", "check_unavailable:", "physical_check:"})
@@ -1144,8 +1160,8 @@ QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const ed
         const auto trial = !std::isfinite(fit.chi_square) ? QString()
                            : std::isfinite(outcome.chi_square_before) ? tr("%1 kept, trial %2").arg(chi(outcome.chi_square_before), chi(fit.chi_square))
                                                                       : tr("trial %1").arg(chi(fit.chi_square));
-        clicks.append({stagedClick(name, fit.kind, fit.bank, fit.held, subset(i), items), trial,
-                       fit.reason.empty() ? tr("continued") : tr("rejected: %1").arg(staged_said(fit.reason, items)), fit.rwp, fit.iterations, false});
+        clicks.append({stagedClick(name, fit.kind, fit.held, subset(i), items), trial,
+                       fit.reason.empty() ? tr("continued") : fit.reason == "phase_scales" ? staged_said(fit.reason, items) : tr("rejected: %1").arg(staged_said(fit.reason, items)), fit.rwp, fit.iterations, false});
     }
     auto ended = QString::fromStdString(outcome.status).replace(QLatin1Char('_'), QLatin1Char(' '));
     const auto* last = outcome.fits.empty() ? nullptr : &outcome.fits.back();
@@ -1155,18 +1171,20 @@ QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const ed
     // An older report says that a trial was undone and what was held then, not which fits ran.
     if (!last && outcome.undone && std::isfinite(outcome.chi_square_trial)) ended += tr(", undone trial %1").arg(chi(outcome.chi_square_trial));
     if (outcome.status != "accepted" && !outcome.reason.empty()) ended += QStringLiteral(": ") + staged_said(outcome.reason, items);
-    if (outcome.many_iterations) ended += QStringLiteral("; ") + tr("anomaly: more iterations than a stage should need");
-    clicks.append({last ? stagedClick(name, last->kind, last->bank, last->held, subset(outcome.fits.size() - 1), items) : name, stagedChange(outcome), ended,
+    if (outcome.many_iterations) ended += QStringLiteral("; ") + tr("anomaly: more iterations than a step should need");
+    clicks.append({last ? stagedClick(name, last->kind, last->held, subset(outcome.fits.size() - 1), items) : name, stagedChange(outcome), ended,
                    outcome.rwp, last ? last->iterations : outcome.iterations, true});
     return clicks;
 }
 
 QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const QList<ParameterItem*>& items) {
-    const auto row = [](QStringList cells) {
+    const auto escaped = [](QString cell) {
         static const QRegularExpression special(QStringLiteral(R"(([\\`*_{}<>#|~$]))"));
         // A bracket as an entity: the chat reads \[ as the start of a formula.
-        for (auto& cell : cells)
-            cell.replace(special, QStringLiteral("\\\\1")).replace(QLatin1Char('['), QStringLiteral("&#91;")).replace(QLatin1Char(']'), QStringLiteral("&#93;"));
+        return cell.replace(special, QStringLiteral("\\\\1")).replace(QLatin1Char('['), QStringLiteral("&#91;")).replace(QLatin1Char(']'), QStringLiteral("&#93;"));
+    };
+    const auto row = [&](QStringList cells) {
+        for (auto& cell : cells) cell = escaped(cell);
         return QStringLiteral("| %1 |\n").arg(cells.join(QLatin1String(" | ")));
     };
     const auto words = [](const std::string& token) { return QString::fromStdString(token).replace(QLatin1Char('_'), QLatin1Char(' ')); };
@@ -1180,14 +1198,14 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
     QString text;
     // Several datasets: say whether each stage fitted them one by one or together, as the χ² below pools them either way.
     if (report.experiments.size() > 1 && report.mode == "independent")
-        text += tr("The datasets were fitted independently: each stage fits each dataset on its own; the χ² below pools them.") + QStringLiteral("\n\n");
+        text += tr("The datasets were fitted independently: each step fits each dataset on its own; the χ² below pools them.") + QStringLiteral("\n\n");
     else if (report.experiments.size() > 1 && report.mode == "joint")
-        text += tr("The datasets were fitted jointly: each stage fits them all together.") + QStringLiteral("\n\n");
+        text += tr("The datasets were fitted jointly: each step fits them all together.") + QStringLiteral("\n\n");
     const auto rows = report.in_order();
     if (std::all_of(rows.begin(), rows.end(), [](const auto* outcome) { return outcome->status == "skipped"; }))
         text = tr("No fit ran: %1.").arg(report.reason.empty() ? words(report.status) : staged_said(report.reason, items)) + QLatin1Char('\n');
     else
-        text = row({tr("Stage"), tr("Kept"), tr("χ² before → after"), factor_name("fit_result.prof_wr_factor"), tr("Iterations"), tr("Outcome")}) + QStringLiteral("| --- | --- | --- | --- | --- | --- |\n");
+        text = row({tr("Step"), tr("Kept"), tr("χ² before → after"), factor_name("fit_result.prof_wr_factor"), tr("Iterations"), tr("Outcome")}) + QStringLiteral("| --- | --- | --- | --- | --- | --- |\n");
     int number = 0;
     const auto stage = [&](const edi::FitSequenceStageOutcome& outcome) {
         if (outcome.status == "skipped") return;  // it fitted nothing
@@ -1255,6 +1273,8 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
             text += row({staged_item_name(path, items), value, staged_reason(QString::fromStdString(held.rule))});
         }
     }
+    for (const auto& warning : report.warnings)
+        text += QLatin1Char('\n') + escaped(QString::fromStdString(warning.message)) + QLatin1Char('\n');
     return text;
 }
 
@@ -1262,7 +1282,7 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
 // shows it as a new one. Empty for a text that is not that report.
 QString FitViewModel::savedTables(const QString& saved, const QList<ParameterItem*>& items) {
     if (saved.startsWith(QLatin1Char('|')) || saved.startsWith(tr("No fit ran"))) return savedMarkdown(saved);
-    if (!saved.startsWith(QLatin1String("Fit: ")) || !saved.contains(QLatin1String("\nParameter | Start | Value | Unit | Stage\n"))) return {};
+    if (!saved.startsWith(QLatin1String("Fit: ")) || (!saved.contains(QLatin1String("\nParameter | Start | Value | Unit | Step\n")) && !saved.contains(QLatin1String("\nParameter | Start | Value | Unit | Stage\n")))) return {};
     edi::FitSequenceReport report;
     const auto number = [](const QString& text) {
         bool ok = false;
@@ -1311,7 +1331,11 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
                 report.status = match.captured(1).toStdString();
                 report.reason = match.captured(2).toStdString();
             } else if (line.startsWith(QLatin1String("Datasets "))) report.experiments = paths(line.mid(9));
-            else if (const auto value = chi_line.match(line); value.hasMatch()) report.reduced_chi_square = number(value.captured(1));
+            else if (line.startsWith(QLatin1String("Warning: "))) {
+                edi::FitValueWarning warning;
+                warning.message = line.mid(9).toStdString();
+                report.warnings.push_back(std::move(warning));
+            } else if (const auto value = chi_line.match(line); value.hasMatch()) report.reduced_chi_square = number(value.captured(1));
             else if (const auto trial = trial_line.match(line); trial.hasMatch()) {
                 report.trial.emplace();
                 report.trial->stage = trial.captured(1).toStdString();
@@ -1328,7 +1352,7 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
         } else if (const auto cells = line.split(QStringLiteral(" | ")); in == In::Held && cells.size() == 3)
             report.held.push_back({cells.at(0).toStdString(), cells.at(1).toStdString(), number(cells.at(2))});
         // A stage by its χ² before and after, which their heading has in words.
-        else if (cells.size() >= 4 && !line.startsWith(QLatin1Char(' ')) && !line.startsWith(QLatin1String("Stage | Status |")) && cells.at(2).contains(QStringLiteral(" → "))) {
+        else if (cells.size() >= 4 && !line.startsWith(QLatin1Char(' ')) && !line.startsWith(QLatin1String("Step | Status |")) && !line.startsWith(QLatin1String("Stage | Status |")) && cells.at(2).contains(QStringLiteral(" → "))) {
             in = In::Stages;
             edi::FitSequenceStageOutcome stage;
             static const QRegularExpression scoped(QStringLiteral(R"(^(\w+)(?: \((.*)\))?$)"));
@@ -1375,15 +1399,17 @@ QString FitViewModel::savedMarkdown(const QString& saved) {
     for (auto line : saved.split(QLatin1Char('\n'))) {
         if (line.contains(QLatin1String("](edi:report)"))) continue;
         if (line.startsWith(QLatin1String("| Parameter |"))) values = true;
-        if (line.startsWith(QLatin1String("| Stage |"))) stages = true;
+        // Earlier versions called a step a stage.
+        if (line.startsWith(QLatin1String("| Stage "))) line.replace(2, 5, tr("Step"));
+        if (line.startsWith(QLatin1String("| ") + tr("Step") + QLatin1String(" |"))) stages = true;
         if (line.isEmpty()) stages = values = false;
         if (values) continue;
-        if (stages && !line.startsWith(QLatin1String("| Stage")) && !line.startsWith(QLatin1String("| ---"))) {
+        if (stages && !line.startsWith(QLatin1String("| ") + tr("Step")) && !line.startsWith(QLatin1String("| ---"))) {
             static const QRegularExpression numbered(QStringLiteral(R"(^\| \d+: )")), first(QStringLiteral(R"(^\| ([^|]*?) \|)"));
             ++number;
-            if (numbered.match(line).hasMatch()) line.insert(2, QStringLiteral("Stage "));
+            if (numbered.match(line).hasMatch()) line.insert(2, tr("Step") + QLatin1Char(' '));
             else if (const auto cell = first.match(line); cell.hasMatch())
-                line.replace(2, cell.capturedLength(1), tr("Stage %1: %2").arg(number).arg(staged_id_words(cell.captured(1).remove(QLatin1Char('\\')))));
+                line.replace(2, cell.capturedLength(1), tr("Step %1: %2").arg(number).arg(staged_id_words(cell.captured(1).remove(QLatin1Char('\\')))));
         }
         shown << line;
     }
@@ -1810,7 +1836,7 @@ bool FitViewModel::mayStart(std::uint64_t attempt, bool sequence) {
     };
     // An open sequence's next step is the assistant's to start; a plain Fit pressed meanwhile is not one of them.
     if (staged && !trial) {
-        refuse(tr("The standard fit is being shown: stop it before starting another fit"));
+        refuse(tr("Auto fit is being shown: stop it before starting another fit"));
         return false;
     }
     if (const QString critical = owner_.criticalEditRefusal(false, trial); !critical.isEmpty()) {
@@ -1911,6 +1937,7 @@ void FitViewModel::showRunStarted(bool scan, bool adopting) {
     stage_timer_.start();
     clock_timer_.start();
     if (owner_.retired_) return;
+    value_warnings_.clear();  // of the fit before, which a scan does not replace
     setRunning(true);
     if (owner_.retired_) return;
 }
@@ -1966,7 +1993,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
                 job_->abandon_sequence();
                 if (shown) showSequenceStart();
                 staged_fit_ended_ = {};
-                refuse(tr("The project changed while the standard fit was shown; its result was not adopted"));
+                refuse(tr("The project changed while Auto fit was shown; its result was not adopted"));
                 return;
             }
             adopting = true;
@@ -1979,7 +2006,7 @@ void FitViewModel::startImpl(std::uint64_t attempt, std::optional<edi::FitSequen
         }
     } else if (sequence) {
         if (scan) {
-            refuse(tr("The standard fitting sequence does not fit a scan"));
+            refuse(tr("Auto fit does not fit a scan"));
             return;
         }
         chi_before_ = std::numeric_limits<double>::quiet_NaN();  // until the sequence reports its start
@@ -2042,6 +2069,15 @@ bool estimated_again(const edi::ExperimentBase& before, const edi::ExperimentBas
                        });
 }
 
+// Whether a run of Auto fit added a correction (absorption, surface roughness, extinction, preferred orientation): the experiment has other rows.
+bool corrections_added(const edi::Project& before, const edi::Project& now) {
+    const auto differ = [](const auto& a, const auto& b) { return a.type.value_or("none") != b.type.value_or("none"); };
+    return !std::ranges::equal(before.experiments, now.experiments, [&differ](const auto& a, const auto& b) {
+        return !differ(a->absorption, b->absorption) && !differ(a->surface_roughness, b->surface_roughness) && !differ(a->extinction, b->extinction) &&
+               a->preferred_orientation.size() == b->preferred_orientation.size();
+    });
+}
+
 // The background with no fit start of its own: an undone fit leaves none.
 edi::BackgroundState earlier_background(const edi::ExperimentBase& experiment) {
     edi::BackgroundState state = edi::capture_background(experiment);
@@ -2088,7 +2124,7 @@ bool FitViewModel::undo() {
                 backgrounds.emplace_back(experiment.get(), &replaced.before);
     // The parameters of other rows cannot be matched one by one: nothing was edited since this attempt, so the project
     // as the undone fit started comes back whole.
-    const bool started = input && !whole && target.before && !backgrounds.empty();
+    const bool started = !whole && target.before && ((input && !backgrounds.empty()) || corrections_added(*target.before, project));
     if (started) {
         back.emplace(*target.before);
         owner_.keepSavedPlace(*back);
@@ -2102,7 +2138,7 @@ bool FitViewModel::undo() {
     const QPointer<FitViewModel> self(this);
     restoring_ = true;
     const auto restoration = qScopeGuard([self] { if (self) self->restoring_ = false; });
-    const bool undone = owner_.applyUndo(edit, whole || !backgrounds.empty()).isEmpty();
+    const bool undone = owner_.applyUndo(edit, whole || started || !backgrounds.empty()).isEmpty();
     if (!self) return undone;
     restoring_ = false;
     if (undone && whole) {
@@ -3251,19 +3287,24 @@ void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResul
                               : QString::number(result.iterations);
     // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
     const bool handed_back = report.sequence && report.sequence->status == "handed_back";
+    // One with a displacement below zero keeps its values and is not called a success either.
+    const bool not_physical = report.sequence && report.sequence->status == "not_physical";
+    const QString outcome = handed_back ? QStringLiteral("handedBack")
+                            : not_physical ? QStringLiteral("notPhysical")
+                                           : outcome_key(shown_status(report.status, result.stopping_rule));
+    const QString outcome_text = handed_back    ? handed_back_text(*report.sequence, owner_.registry_->items())
+                                 : not_physical ? outcome_word(outcome)
+                                                : status_text(shown_status(report.status, result.stopping_rule));
     // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
     const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
     setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
-                handed_back ? handed_back_text(*report.sequence, owner_.registry_->items())
-                            : status_text(shown_status(report.status, result.stopping_rule)),
-                handed_back ? QStringLiteral("handedBack")
-                            : outcome_key(shown_status(report.status, result.stopping_rule)));
+                outcome_text, outcome);
     if (owner_.retired_) return;
     // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
     setElapsed(duration(waited));
     if (owner_.retired_) return;
-    if (handed_back) {
-        results_->setRecord(project_, QStringLiteral("handedBack"), handed_back_text(*report.sequence, owner_.registry_->items()));
+    if (handed_back || not_physical) {
+        results_->setRecord(project_, outcome, outcome_text);
     } else {
         results_->setRecord(project_);
     }
@@ -3272,6 +3313,11 @@ void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResul
 void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
                                   double waited) {
     // The table, the χ², the chart and the texts all come from this one result, in this one step.
+    value_warnings_ = report.result ? report.result->warnings : std::vector<edi::FitValueWarning>{};
+    if (starting_.attempt == attempt && starting_.before && corrections_added(*starting_.before, project_)) {
+        owner_.publish(true);  // the added correction brings its rows
+        if (owner_.retired_) return;
+    }
     owner_.publishFit(submitted_single_joint_ && attempt != 0);
     if (owner_.retired_) return;
     if (report.shown_start_restored) showSequenceStart();

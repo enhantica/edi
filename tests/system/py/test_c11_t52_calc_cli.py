@@ -73,7 +73,9 @@ def _without_elapsed(record: str) -> str:
     lines = record.splitlines()
     elapsed = [line for line in lines if line.startswith('elapsed_ms=')]
     assert len(elapsed) == 1, ' machine record must carry exactly one informational elapsed_ms row'
-    return '\n'.join(line for line in lines if not line.startswith('elapsed_ms=')) + '\n'
+    # crysta's CLI adds how long the load took, a row of its own that edi does not print.
+    timings = ('elapsed_ms=', 'x-crysta.load_ms=')
+    return '\n'.join(line for line in lines if not line.startswith(timings)) + '\n'
 
 
 def _crysta_calc(project: Path, *, dry: bool) -> subprocess.CompletedProcess[str]:

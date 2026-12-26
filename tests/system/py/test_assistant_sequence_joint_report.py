@@ -99,16 +99,13 @@ def test_unobservable_profile_terms_hand_back_when_covariance_is_missing(tmp_pat
     report = project.fit_sequence(
         givens={'subset': subset}, on_iteration=lambda record: visits.append(record.iteration)
     )
-    profile = [row for row in report['stages'] if row['name'] == 'profile' and row['tried']]
-    assert visits and profile and all(len(row['tried']) == 1 for row in profile), (
-        'With zero phase scale, every Lorentzian test must release one invisible direction'
-    )
-    assert all(row['pair'] is None and not row['accepted'] for row in profile), (
+    fitted = [row for row in report['stages'] if row['tried']]
+    assert visits and fitted, 'With zero phase scale the widths are tried all the same'
+    assert all(row['pair'] is None and not row['accepted'] for row in fitted), (
         'A missing covariance cannot act as a zero correlation or make a direction determined'
     )
-    closing = report.get('one_fit') or {}
-    attempted = set(closing.get('tried', ())) | {term for row in profile for term in row['tried']}
-    assert report['status'] == 'handed_back' and set(subset) <= attempted, (
+    attempted = {term for row in fitted for term in row['tried']}
+    assert report['status'] == 'handed_back' and attempted == set(subset), (
         'With no observable selected direction, hand-back must account for both requested widths'
     )
     # A Lorentzian width of 0 is a pure Gaussian only where no fit varied its terms (ADR-0152).
@@ -122,8 +119,7 @@ def test_unobservable_profile_terms_hand_back_when_covariance_is_missing(tmp_pat
     control = edi.Project.load(destination).fit_sequence(
         givens={'subset': ['experiment.background[1].coef', 'experiment.background[2].coef']}
     )
-    (background,) = [row for row in control['stages'] if row['name'] == 'background']
-    assert control['status'] == 'completed' and background['pair'] is not None, (
+    assert control['status'] == 'completed' and control['stages'][0]['pair'] is not None, (
         'Observable background terms in the same measured fixture must yield a covariance pair'
     )
 

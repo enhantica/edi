@@ -367,7 +367,7 @@ EDIT_NEW_RELATION = """
 
 
 RELATION_REFUSAL = (
-    'The standard fit is still running, and until it ends only values, Free flags and settings '
+    'Auto fit is still running, and until it ends only values, Free flags and settings '
     'can be changed: press Stop, or wait until it has finished, before you make this change'
 )
 

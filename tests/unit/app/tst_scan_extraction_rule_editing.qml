@@ -83,7 +83,7 @@ TestCase {
         tryVerify(() => rows()[0].pattern === pattern, 1000,
                   "A valid expression updates the active extraction rule"
                   + "; field=" + valid.text + "; refusal=" + valid.refusal);
-        verify(Session.save(), "The edited extraction rule saves with the project");
+        Ui.saveProject(this, Session, "The edited extraction rule saves with the project");
         Session.closeProject();
         openScan(root);
         compare([rows()[0].id, rows()[0].pattern], ["sample_temperature", pattern],
@@ -101,13 +101,13 @@ TestCase {
         compare(rows().length, 0, "A scan without rules initially has an empty extraction table");
         clickRuleControl("sequentialExtract.append", "A scan must let the user add its very first extraction rule");
         compare(rows().length, 1, "The extraction table contains the newly appended rule");
-        verify(Session.save(), "An appended extraction rule can be saved");
+        Ui.saveProject(this, Session, "An appended extraction rule can be saved");
         Session.closeProject();
         openScan(root);
         compare(rows().length, 1, "The appended extraction rule survives reopening");
         clickRuleControl("sequentialExtract.remove.0", "The extraction table must offer removal of the new rule");
         compare(rows().length, 0, "Removing the only extraction rule leaves an empty declared scan");
-        verify(Session.save(), "Removing the rule can be saved");
+        Ui.saveProject(this, Session, "Removing the rule can be saved");
         Session.closeProject();
         verify(Session.openProject(root), "Reopen the scan after saving the removal");
         compare(rows().length, 0, "Reopening the scan must not restore the removed rule");

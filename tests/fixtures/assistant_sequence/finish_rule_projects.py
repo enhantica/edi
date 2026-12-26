@@ -53,14 +53,14 @@ def project_files(variant):
             experiment = 'experiments/hrpt.edi'
             # The two scales multiply identical intensities on every observation.
             files[experiment] = files[experiment].replace(b'lbco 8\n', b'lbco 8\nlbco_twin 1\n')
-        case 'zero-uncertainty':
+        case 'constant-in-noise':
             files = dict(synthetic_files('background-optimal'))
             experiment = 'experiments/bank.edi'
             tag = b'_data.intensity_meas_su\n'
             header = files[experiment].split(tag, 1)[0].replace(b'1 0 80\n', b'1 0 1.25\n')
-            # The least-squares constant is 0.1. The three equal observations
-            # leave exactly zero residual variance with two degrees of freedom.
-            files[experiment] = header + tag + b'80 0.1 1\n80.4 0.1 1\n80.8 0.1 1\n'
+            # The least-squares constant is 0.1. The scatter gives a reduced chi-square of 1 with
+            # two degrees of freedom, so its uncertainty is 1 / sqrt(3).
+            files[experiment] = header + tag + b'80 1.1 1\n80.4 -0.9 1\n80.8 0.1 1\n'
         case 'optional-start':
             files = {
                 path: raw.replace(b'()', b'')

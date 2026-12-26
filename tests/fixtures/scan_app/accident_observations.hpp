@@ -172,6 +172,37 @@ QJsonObject reset_state(const std::string& path) {
             {"undoReset", scientific_state(*view)},
             {"undoFiles", result_files(view->project().path)}};
 }
+// The summary beside the results files of the same moment, before and after a second scan, its Undo, a
+// save and the opening of another project in the same session.
+QJsonObject scan_ranges(const std::string& path, const std::string& other) {
+    edi_app::Session session(nullptr);
+    auto* view = loadOwned(session, path);
+    const auto seen = [](edi_app::ProjectViewModel& shown) {
+        const std::string folder = shown.project().path;
+        return QJsonObject{
+            {"summary", table(shown.fit()->results())},
+            {"points", QString::fromUtf8(contents(folder, "analysis/results.csv"))},
+            {"banks", QString::fromUtf8(contents(folder, "analysis/results_experiments.csv"))}};
+    };
+    QJsonObject answer{{"opened", seen(*view)}};
+    if (other == "opened") return answer;
+    answer["firstRun"] = run(*view, "ranges-first", 0);
+    answer["first"] = seen(*view);
+    if (!other.empty()) {
+        answer["other"] = seen(*loadOwned(session, other));
+        return answer;
+    }
+    view->analysis()->setMaxIterations(view->analysis()->maxIterations() + 3);
+    settled(*view);
+    answer["secondRun"] = run(*view, "ranges-second", 0);
+    answer["second"] = seen(*view);
+    view->undo();
+    settled(*view);
+    answer["undone"] = seen(*view);
+    answer["saveError"] = saveOwned(session, path + "-ranges");
+    answer["reopened"] = seen(*load(path + "-ranges"));
+    return answer;
+}
 QJsonObject io_rollback(const std::string& path, const std::string& action, int file) {
     auto view = load(path);
     // An older version's results, with their ledger, are taken as they are: a fit here would clear them.

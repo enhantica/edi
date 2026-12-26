@@ -1104,6 +1104,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // `frames`, when given, takes as the save starts each carried scan frame's SHA-256, and each frame's state (size and
     // times from one stat) of a scan folder outside the project, by its place.
     QString linkedInputsKey(bool wholeTree = false, QJsonObject* frames = nullptr) const;
+    /// Names a file of `folder`, the project's own, that was added or changed since the receipt (`linkedInputsKey`) was
+    /// made, as a refusal of the save; empty when there is none. A file that is gone is none: the save writes it again.
+    static QString changedSincePlanned(const QString& receipt, const QString& folder);
     /// Why the bytes a save copied are not the ones its receipt (`linkedInputsKey`) planned, else empty: each carried
     /// file under `stagedFolder` (the regenerated ones excepted) against the hash recorded for it.
     // `copiedTree`: the stage is a plain copy of the project's folder (no writer ran), so nothing in it is exempt.
@@ -2423,8 +2426,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void syncPatternBraggRows();
     int current_experiment_ = -1;
     int series_revision_ = 0;
-    // Each run's profile factors as its record arrived this session, by its file or point key (the summary's ranges).
-    std::map<std::string, std::vector<edi::ScanFileRecord::Factors>> run_factors_;
     void syncSeries();
     // A scan project (edi ADR-0017 §19, ADR-0026): its results (the session), the dataset shown, and the template.
     // While a dataset is shown the model holds that dataset's projection (its data, the template's parameters with

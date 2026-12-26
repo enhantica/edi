@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "edi/background_estimate.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
+#include "edi/parameter_walk.hpp"
 
 namespace fs = std::filesystem;
 
@@ -50,12 +52,16 @@ TEST_CASE("A number of points the experiment asks for is placed as asked") {
 
 TEST_CASE("The standard fit of a calculated profile frees a bounded background") {
     auto project = calculated_profile(0.0);
+    // Where something is marked free, only that is fitted.
+    for (auto& entry : edi::parameter_entries(project))
+        if (entry.parameter) entry.parameter->free = false;
     const edi::FitSequenceRun run(project, {});
     const auto& stages = run.plan().stages;
-    const auto background = std::find_if(stages.begin(), stages.end(),
-                                         [](const auto& stage) { return stage.name == "background"; });
-    REQUIRE_MESSAGE(background != stages.end(), "the plan has a background stage");
-    CHECK_MESSAGE(background->paths.size() >= 2, "the background stage frees the estimated points");
-    CHECK_MESSAGE(background->paths.size() <= edi::kMostEstimatedBackgroundPoints,
-                  "the background stage frees tens of points, not thousands");
+    std::set<std::string> background;
+    for (const auto& stage : stages)
+        for (const auto& path : stage.paths)
+            if (path.find(".background[") != std::string::npos) background.insert(path);
+    CHECK_MESSAGE(background.size() >= 2, "the groups free the estimated points");
+    CHECK_MESSAGE(background.size() <= edi::kMostEstimatedBackgroundPoints,
+                  "the groups free tens of points, not thousands");
 }

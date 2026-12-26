@@ -392,7 +392,7 @@ EaElements.StatusBar {
             clickable: bar.fit !== null && (bar.fit.results.count > 0 || outcome === "notApplied")
             framed: clickable
             // A hand-back names its stage here; the word above stays short.
-            readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the stages before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome) + note
+            readonly property string meaning: outcome === "handedBack" && bar.fit.status !== "" ? qsTr("%1; the steps before it are kept").arg(bar.fit.status) : FitOutcomes.meaning(outcome) + note
             ToolTip.text: outdated ? (bar.fit.changedSinceFit || []).length > 0 ? qsTr("Changed since the fit: %1. Click to see its results").arg(bar.fit.changedSinceFit.join(", ")) : qsTr("These results are from before your parameter changes: click to see them") : outcome === "notApplied" ? qsTr("%1: click to try again").arg(meaning) : clickable ? qsTr("%1: click to see the results").arg(meaning) : meaning
             onClicked: outcome === "notApplied" ? unappliedFitDialog.open() : fitResultsDialog.open()
         }
@@ -633,7 +633,7 @@ EaElements.StatusBar {
             objectName: "statusBar.fit.autoDialog.text"
             width: autoFitDialog.contentWidth
             wrapMode: Text.WordWrap
-            text: bar.fit !== null && bar.fit.autoFitOffered ? qsTr("Select the parameters to fit, or run the fit in auto mode.") : qsTr("Select the parameters to fit.")
+            text: bar.fit !== null && bar.fit.autoFitOffered ? qsTr("Select the parameters to fit, or let Auto fit choose them.") : qsTr("Select the parameters to fit.")
         }
         footer: EaElements.DialogButtonBox {
             EaElements.Button {

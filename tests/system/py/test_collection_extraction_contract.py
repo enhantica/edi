@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.compiled_fixture import recorded_file_failures, recorded_transport
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -34,13 +36,7 @@ NAMES = reference('extraction_reference', 'names')
 
 
 def recorded_source(paths, temporary, monkeypatch):
-    compiled = Path(os.environ.get('EDI_TRANSPORT_FIXTURE_DIR', ROOT / 'build/recorded-transport'))
-    receipt = compiled / 'sources.json'
-    assert (
-        receipt.is_file()
-        and json.loads(receipt.read_text(encoding='utf-8'))
-        == reference('native_transport', 'build').sources()
-    ), 'Cache-refetch witnesses require the source-matched recorded transport fixture'
+    compiled = recorded_transport()
     trace = temporary / 'cache-transport.jsonl'
     settings = {
         'LD_PRELOAD': str(compiled / 'liboffline_guard.so'),
@@ -325,19 +321,6 @@ def prove_file_failure(compiled, tmp_path, failure):
     return env
 
 
-def failure_fixture():
-    root = Path(
-        os.environ.get('EDI_FILE_FAILURE_FIXTURE_DIR', ROOT / 'build/recorded-file-failures')
-    )
-    receipt = root / 'sources.json'
-    assert receipt.is_file(), 'Build the recorded file-operation fixture explicitly before use'
-    assert (
-        json.loads(receipt.read_text(encoding='utf-8'))
-        == reference('extraction_reference', 'build').sources()
-    ), 'The operation-failure fixture must match its committed source hashes'
-    return root
-
-
 @pytest.mark.skipif(
     not sys.platform.startswith('linux'),
     reason='These operation faults use the Linux GNU stream ABI',
@@ -347,7 +330,7 @@ def failure_fixture():
 def test_failed_member_io_cannot_publish_any_destination_artifact(
     tmp_path, monkeypatch, interface, failure
 ):
-    compiled = failure_fixture()
+    compiled = recorded_file_failures()
     env = prove_file_failure(compiled, tmp_path, failure)
     paths = BOUNDARY.context(tmp_path / 'case')
     record = reference('destination_reference', 'collection').make(paths['collection'])
@@ -369,7 +352,12 @@ def test_failed_member_io_cannot_publish_any_destination_artifact(
     )
     lines = operation_trace.read_text(encoding='utf-8').splitlines()
     directories = [line.split('|') for line in lines if line.startswith('stage|')]
-    stages = [row for row in directories if Path(row[1]).parent == paths['destination'].parent]
+    # On the same disk as the project it publishes: in the output folder, or beside that folder.
+    stages = [
+        row
+        for row in directories
+        if Path(row[1]).parent in {paths['destination'], paths['destination'].parent}
+    ]
     opened = [Path(line.removeprefix('opened|')) for line in lines if line.startswith('opened|')]
     if failure != 'none':
         assert any(line.startswith(failure + ' ') for line in lines), (
@@ -394,7 +382,7 @@ def test_failed_member_io_cannot_publish_any_destination_artifact(
         int(mode) & 0o077 == 0 and int(owner) == os.geteuid() for _, _, mode, owner in roots
     ), 'Fresh staging roots must be private to the calling user; observed ' + str(roots)
     assert stages and opened, (
-        'Extraction must create fresh private staging in the requested output parent; observed '
+        'Extraction must create fresh private staging in the output folder or beside it; observed '
         + str(directories)
     )
     assert all(
