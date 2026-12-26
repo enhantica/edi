@@ -5212,6 +5212,11 @@ For `create_project` the user's choice of a new project is the consent, and no s
 - When the save fails, or a project with changes was never saved, it stays open, nothing is created, and the model reads
   why, so it can ask the user.
 
+**The project of a conversation** is the one it was held with: the one open when it began or at the user's last message, or
+one the assistant made in it. Save as takes it along. What is opened, created or reset afterwards does not change it, and
+a conversation that is only shown beside a project does not take that project. Chosen in Sessions, it offers its own
+project. After a Reset it goes on without one, and the next start does not open the project that the Reset closed.
+
 A conversation chosen in Sessions closes a project that is not empty only on the user's answer:
 
 - With unsaved changes the buttons are Save, Discard and Cancel. With nothing unsaved they are Close project and Cancel.

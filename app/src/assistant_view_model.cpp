@@ -2723,6 +2723,32 @@ struct AssistantViewModel::State {
         }
         return {{"files",files}};
     }
+    // The project of a saved conversation is the one it was held with: the one open at its start or at the user's last
+    // message, or the one the assistant made in it (ADR-0057). While another project comes, and after a Reset, the
+    // entry stays; merely showing a conversation beside a project does not enter that project.
+    void remember_session_project(const QString& id,const Object& before,Object& record) {
+        const auto kept=before.value("project").toObject();
+        const QPointer<Session> session(qobject_cast<Session*>(owner.parent()));
+        const bool settled=session && session->assistant()==&owner && session->project()==project;
+        Object entry;
+        if(settled && project && !session->needsSaveAs()) {
+            const auto location=session->projectLocation();const auto canonical=QFileInfo(location).canonicalFilePath();
+            const auto identity=session_object_identity(location);
+            if(!canonical.isEmpty() && !identity.isEmpty())entry=Object{{"location",location},{"canonical",canonical},{"identity",identity}};
+        }
+        const bool addressed=genuine_objective_project==project && genuine_objective_generation==generation;
+        const bool held=settled && project && (!generic_thread_has_input || addressed ||
+            (session_held_project==project && session_held_thread==id) ||
+            (!entry.isEmpty() && entry.value("canonical")==kept.value("canonical")));
+        if(held){session_held_project=project;session_held_thread=id;}
+        else entry=kept;
+        if(entry.isEmpty())return;
+        record["project"]=entry;
+        // Closed by a Reset: the next start does not open it by itself.
+        if(!held && ((settled && !project) || before.value("projectClosed").toBool()))record["projectClosed"]=true;
+    }
+    QPointer<ProjectViewModel> session_held_project;
+    QString session_held_thread;
     void remember_current_session() noexcept {
         const QPointer<AssistantViewModel> receiver(&owner);const auto proof=file_projection();
         try {
@@ -2735,12 +2761,7 @@ struct AssistantViewModel::State {
             if(!active_provider_account.id.isEmpty())record["account"]=active_provider_account.id;
             if(identity_unidentified)record["unidentified"]=true;
             record["updatedAt"]=static_cast<double>(QDateTime::currentSecsSinceEpoch());
-            const QPointer<Session> session(qobject_cast<Session*>(owner.parent()));
-            if(session && session->assistant()==&owner && session->project()==project && project && !session->needsSaveAs()) {
-                const auto location=session->projectLocation();const auto canonical=QFileInfo(location).canonicalFilePath();
-                const auto identity=session_object_identity(location);
-                if(!canonical.isEmpty() && !identity.isEmpty())record["project"]=Object{{"location",location},{"canonical",canonical},{"identity",identity}};
-            }
+            remember_session_project(id,records.value(id).toObject(),record);
             const auto scope=current_disclosure();if(!proof.input_current() || !viewed_session_current(viewed) || !scope)return;
             record["approved"]=same_disclosure(approved_scope,scope);
             record["inputs"]=QString::fromLatin1(scope->inputs.toHex());record["metadata"]=QString::fromLatin1(scope->metadata.toHex());
@@ -3070,7 +3091,7 @@ struct AssistantViewModel::State {
             session_account_target=id;session_account_operation=session_operation;session_account_email.clear();session_account_automatic=automatic;
             session_account_preflight=true;start_session_account_check();return true;
         }
-        const auto association=record.value("project").toObject();
+        const auto association=automatic && record.value("projectClosed").toBool()?Object{}:record.value("project").toObject();
         if(!association.isEmpty()) {
             const auto path=association.value("location").toString();
             const bool available=QFileInfo(path).canonicalFilePath()==association.value("canonical") &&
