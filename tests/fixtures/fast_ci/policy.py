@@ -80,6 +80,7 @@ def command_tokens(value):
 # A changed producer requires a new review; a matching filename alone grants nothing.
 METADATA_PRODUCERS = {
     '9543f2871a4230f1ae6197d7e0c48edf6269b8292a74dc13a70ea87859ec0798',
+    '5ca9fa7f1f11068cb79e2e613c5f6a4ff7efcc759df506ba68f175f37e739b90',
     'ece10e34254c2f9e331265f45cf0c5430c1eee9bd6a1729d71e8272ed254fe15',
     'c55f262924042438c7eee8c759934be081fe4af3ac0e1238757533144c7e0c51',
 }
@@ -103,6 +104,7 @@ def metadata_command(command, build):
         'OUT',
         'MARKER',
         'MARK_DIRTY',
+        'RELEASE_VERSION',
     }:
         return False
     if any(character in command for character in ('$', '`', ';', '|', '>', '<', '\n')):

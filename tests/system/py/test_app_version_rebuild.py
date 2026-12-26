@@ -52,7 +52,14 @@ def rebuilt_metadata(tmp_path_factory):
         'THIRD-PARTY-NOTICES',
         'DEPENDENCIES.md',
         'app/DISTRIBUTION-LICENSE.md',
+        *(
+            f'app/resources/fonts/licenses/{font}-OFL.txt'
+            for font in ('PT-Sans', 'PT-Mono', 'Noto-Sans', 'Noto-Sans-Mono')
+        ),
+        'third_party/jkqtmathtext/LICENSE',
+        'third_party/jkqtmathtext/lib/jkqtmathtext/resources/xits/OFL.txt',
     ):
+        (source / relative).parent.mkdir(parents=True, exist_ok=True)
         (source / relative).write_text('Resource placeholder; not built or installed.\n')
     run('git', 'init', '-q', cwd=source)
     run('git', 'add', '.', cwd=source)
@@ -65,7 +72,7 @@ def rebuilt_metadata(tmp_path_factory):
         'commit.gpgsign=false',
     ]
     run('git', *identity, 'commit', '-qm', 'Initial metadata fixture', cwd=source)
-    run('git', 'tag', 'v2031.1', cwd=source)
+    run('git', 'tag', 'v31.1', cwd=source)
     cmake = str(ROOT / '.pixi/envs/app/bin/cmake')
     ninja = str(ROOT / '.pixi/envs/app/bin/ninja')
     configure = [
@@ -109,11 +116,9 @@ def rebuilt_metadata(tmp_path_factory):
     with process_guard(ROOT):
         run(cmake, '--build', str(build), '--target', 'edi_app', cwd=source)
     first = version()
-    expected_first = run('git', 'describe', '--tags', '--always', '--dirty', cwd=source)
     # Only git history changes. No CMake input is touched and no sleep is used.
     run('git', *identity, 'commit', '--allow-empty', '-qm', 'Next metadata fixture', cwd=source)
-    run('git', 'tag', 'v2031.2', cwd=source)
-    expected_second = run('git', 'describe', '--tags', '--always', '--dirty', cwd=source)
+    run('git', 'tag', 'v31.2', cwd=source)
     revision = run('git', 'rev-parse', 'HEAD', cwd=source)
     with process_guard(ROOT):
         run(cmake, '--build', str(build), '--target', 'edi_app', cwd=source)
@@ -125,22 +130,15 @@ def rebuilt_metadata(tmp_path_factory):
     run(*configure, cwd=source)
     with process_guard(ROOT):
         run(cmake, '--build', str(build), '--target', 'edi_app', cwd=source)
-    return (
-        first,
-        expected_first,
-        expected_second,
-        {'incremental': incremental, 'reconfigured': version()},
-    )
+    return first, {'incremental': incremental, 'reconfigured': version()}
 
 
 @pytest.mark.parametrize('reuse', ['incremental', 'reconfigured'])
 def test_user_visible_version_follows_a_new_commit_in_a_reused_build(rebuilt_metadata, reuse):
-    first, expected_first, expected_second, rebuilt = rebuilt_metadata
-    assert first == expected_first, 'The first configure/build reports the independent git version'
-    assert expected_second != expected_first, (
-        'The fixture changes git version without changing a CMake input'
-    )
-    assert rebuilt[reuse] == expected_second, (
+    # The app shows a release's tag without its leading v (ADR-0106).
+    first, rebuilt = rebuilt_metadata
+    assert first == '31.1', 'The first configure/build reports the release tagged at its commit'
+    assert rebuilt[reuse] == '31.2', (
         'A rebuild after a new commit refreshes the user-visible version, '
         'including with a reused CMake cache'
     )
