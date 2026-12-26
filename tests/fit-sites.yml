@@ -699,6 +699,10 @@ sites:
     generated_projects: auto_fit_rule/projects.py
     why: Patterns of iron from textbook formulas, each with a weak, a needed or a negative term, are fitted by Auto fit.
     assertion_feed: The best fit and the F ratio, computed by least squares on the formulas alone.
+  - file: tests/system/py/test_auto_fit_negative_b.py
+    generated_projects: auto_fit_negative/projects.py
+    why: Patterns of iron from textbook formulas, whose B fits below zero for a known reason, are fitted staged and at once.
+    assertion_feed: The best fit, its uncertainties and the F ratio, computed by least squares on the formulas alone.
   - file: tests/system/py/test_fit_sequence_determined_parameters.py
     generated_projects: assistant_sequence/determined_terms.py
     why: Authored width, rate and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
@@ -753,6 +757,13 @@ sites:
       - sc-neut-cwl_tb2ti2o7-heidi
     why: Auto fit of six examples after a plain fit and pressed twice, as a user does.
     assertion_feed: The sum of squares of the first fit and the F ratio at 4.
+  - file: tests/system/slow/test_auto_fit_negative_b_examples.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_yalo3-al2o3-spodi
+      - pd-xray-cwl_ceo2-round-robin_sample
+    why: Two shipped examples in which a B fits below zero, one not determined and one for a missing roughness.
+    assertion_feed: A plain fit of the same project gives the sign, the uncertainty and the reduced chi-square.
   - file: tests/system/slow/test_auto_fit_against_release.py
     catalogue: true
     executing_projects:

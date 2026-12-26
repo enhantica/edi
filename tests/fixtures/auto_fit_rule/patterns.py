@@ -36,9 +36,15 @@ def intensity(d, adp_iso):
     return (2 * LENGTH / 10 * math.exp(-adp_iso / (4 * d * d))) ** 2
 
 
-def constant_wavelength(two_theta, *, scale, adp_iso, background=0.0, gauss, lorentz):
+def strengths(d_min, adp_iso):
+    """Return d and multiplicity times F squared of each family of the iron cell."""
+    return [(d, count * intensity(d, adp_iso)) for d, count in reflections(d_min)]
+
+
+def constant_wavelength(two_theta, peaks, *, scale, background=0.0, gauss, lorentz):
+    """Return the pattern of `peaks`, each a d spacing and its multiplicity times F squared."""
     total = np.full(len(two_theta), float(background))
-    for d, multiplicity in reflections(WAVELENGTH / 2 * 1.0001):
+    for d, strength in peaks:
         theta = math.asin(WAVELENGTH / (2 * d))
         tangent = math.tan(theta)
         gaussian_width = math.sqrt(gauss[0] * tangent**2 + gauss[1] * tangent + gauss[2])
@@ -61,7 +67,7 @@ def constant_wavelength(two_theta, *, scale, adp_iso, background=0.0, gauss, lor
             * math.sqrt(math.log(2) / math.pi)
             * np.exp(-4 * math.log(2) * (offset / width) ** 2)
         )
-        area = scale * multiplicity * intensity(d, adp_iso)
+        area = scale * strength
         area /= 2 * math.sin(theta) ** 2 * math.cos(theta)
         total += area * (mixing * lorentzian + (1 - mixing) * gaussian)
     return total
@@ -81,9 +87,10 @@ def _tail(rate, offset, variance):
     return result
 
 
-def time_of_flight(time, *, scale, adp_iso, background=0.0, rise=(0, 0), decay, sigma):
+def time_of_flight(time, peaks, *, scale, background=0.0, rise=(0, 0), decay, sigma):
+    """Return the pattern of `peaks`, each a d spacing and its multiplicity times F squared."""
     total = np.full(len(time), float(background))
-    for d, multiplicity in reflections(time[0] / DIFC * 0.9):
+    for d, strength in peaks:
         alpha = rise[0] + rise[1] / d
         beta = decay[0] + decay[1] / d**4
         variance = sigma[0] + sigma[1] * d**2 + sigma[2] * d**4
@@ -96,7 +103,7 @@ def time_of_flight(time, *, scale, adp_iso, background=0.0, rise=(0, 0), decay, 
             / (2 * (alpha + beta))
             * (_tail(alpha, offset[near], variance) + _tail(beta, -offset[near], variance))
         )
-        area = scale * multiplicity * intensity(d, adp_iso) * d**4
+        area = scale * strength * d**4
         total += area * math.sin(math.radians(BANK / 2)) * shape
     return total
 

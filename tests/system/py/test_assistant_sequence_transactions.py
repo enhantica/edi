@@ -221,54 +221,64 @@ def check_physical_hand_back(report, name, drivers, stage_failure, closing_failu
     ), 'The closing fit must independently refuse the same dependent before publication'
 
 
-def test_changed_relation_dependent_can_block_a_profile_trial(tmp_path):
+def test_a_relation_that_takes_a_displacement_below_zero_undoes_no_stage(tmp_path):
+    witness = dependent_displacement_project(tmp_path / 'witness')
+    for parameter in witness.parameters:
+        parameter.free = False
+    witness.experiments[0].instrument_profile.broad_lorentz_x.free = True
+    ordinary_trial(witness)
+    ordinary_trial(witness)
+    expected = witness.experiments[0].instrument_profile.broad_lorentz_x
+    dependent = barium_displacement(witness)
+    assert dependent.value < -2 * dependent.uncertainty, (
+        'An ordinary fit of the driver takes the dependent displacement clearly below zero'
+    )
     project = dependent_displacement_project(tmp_path / 'sequence')
-    before = barium_displacement(project).value
-    assert before > 0 and not barium_displacement(project).free, (
-        'The changed dependent must start physical and outside the free population'
+    assert barium_displacement(project).value > 0 and not barium_displacement(project).free, (
+        'The dependent must start physical and outside the free population'
     )
-    original = peak_state(project)
-    visits = []
-    report = project.fit_sequence(
-        givens={'subset': [X]}, on_iteration=lambda record: visits.append(record.iteration)
-    )
-    assert visits and visits == list(range(1, len(visits) + 1)), (
-        'The staged fit must try the driver once before the quiet closing comparison'
-    )
-    assert report['status'] == 'handed_back' and report['project_restored'], (
-        'A relation-driven physical refusal must preserve the state before any accepted stage'
-    )
+    report = project.fit_sequence(givens={'subset': [X]})
     (stage,) = [row for row in report['stages'] if row['name'] == 'profile']
-    assert (stage['status'], stage['tried'], stage['accepted']) == ('undone', [X], []), (
-        'The stage must be undone and publish no trial driver'
+    assert (stage['status'], stage['tried'], stage['accepted']) == ('accepted', [X], [X]), (
+        'No stage is undone for a displacement below zero'
     )
-    assert stage['reason'] == 'check_failed:adp_iso:structure.atom_sites[Ba].adp_iso', (
-        'The stage must name the nonphysical dependent'
+    near = 0.01 * expected.uncertainty
+    assert peak_state(project)[0] == (pytest.approx(expected.value, rel=0, abs=near), True), (
+        'The driver must end where an ordinary fit takes it'
     )
-    assert report['reason'] == 'no_remaining_subset' and report['one_fit'] is None, (
-        'ADR-0124: no closing fit may follow when nothing is left to free'
+    assert barium_displacement(project).value == pytest.approx(
+        dependent.value, rel=0, abs=0.01 * dependent.uncertainty
+    ), 'The dependent must follow its driver below zero'
+    (row,) = report['warnings']
+    assert (row['kind'], row['structure'], row['atoms']) == ('negative_adp_iso', 'lbco', ['Ba']), (
+        'The warning must name the atom whose displacement is negative'
     )
-    assert barium_displacement(project).value == before and peak_state(project) == original, (
-        'No accepted copy may contain the physically invalid dependent or its trial driver'
+    assert (row['value'], row['su']) == (
+        pytest.approx(dependent.value, rel=0.01),
+        pytest.approx(dependent.uncertainty, rel=0.05),
+    ), 'The warning must give the value of the dependent and the uncertainty that follows'
+    assert (report['status'], report['reason']) == ('not_physical', 'negative_adp_iso'), (
+        'A run that ends with a clearly negative displacement must not be called good'
     )
 
 
-def test_failed_reduced_retry_hands_back_without_publishing_either_attempt(tmp_path):
+def test_a_term_that_took_a_displacement_below_zero_is_held_only_for_its_own_sign(tmp_path):
     project = dependent_displacement_project(tmp_path / 'sequence', window=ROLLBACK)
     report = project.fit_sequence(givens={'subset': [X, Y]})
     first, second = [row for row in report['stages'] if row['name'] == 'profile']
-    assert (first['status'], first['tried'], first['accepted']) == ('undone', [X], []), (
-        'The term that drives the displacement below zero must be undone'
+    assert (first['status'], first['tried'], first['accepted']) == ('accepted', [X], [X]), (
+        'No stage is undone for a displacement below zero'
     )
-    assert first['reason'] == 'check_failed:adp_iso:structure.atom_sites[Ba].adp_iso', (
-        'The undone stage must name the nonphysical dependent'
+    assert (second['status'], second['reason']) == ('reduced', f'negative:{X}'), (
+        'With the other term free, the driver itself turns negative'
     )
-    assert (second['status'], second['accepted']) == ('accepted', [Y]), (
-        'ADR-0124: the other term must still be fitted in its own stage'
-    )
+    assert second['accepted'] == [Y], 'The other term must still be fitted'
     assert [(row['path'], row['rule'], row['value']) for row in report['held']] == [
-        (X, 'physical_check:adp_iso', 0)
-    ], 'ADR-0124: a term a physical check refused must be held at zero'
+        (X, 'negative', 0)
+    ], 'ADR-0124: a negative Lorentzian term must be held at zero'
+    assert (report['status'], report['warnings']) == ('completed', []), (
+        'The dependent ends positive, so nothing is warned about'
+    )
     witness = dependent_displacement_project(tmp_path / 'witness', window=ROLLBACK)
     for parameter in witness.parameters:
         parameter.free = False

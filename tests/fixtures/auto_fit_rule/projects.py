@@ -33,15 +33,20 @@ TIMES = np.arange(9000.0, 22000.0, 20.0)
 CRYSTAL = tuple(spacing for spacing, _ in patterns.reflections(0.55))
 
 
-def _angle(*, w, x, y, **v):
+D_MIN = {'angle': patterns.WAVELENGTH / 2 * 1.0001, 'time': TIMES[0] / patterns.DIFC * 0.9}
+
+
+def _angle(*, w, x, y, adp_iso, **v):
+    peaks = patterns.strengths(D_MIN['angle'], adp_iso)
     return patterns.constant_wavelength(
-        ANGLES, background=20, gauss=(0, 0, w), lorentz=(x, y), **v
+        ANGLES, peaks, background=20, gauss=(0, 0, w), lorentz=(x, y), **v
     )
 
 
-def _time(*, rise_0, rise_1, sigma_0, sigma_1, sigma_2, **v):
+def _time(*, rise_0, rise_1, sigma_0, sigma_1, sigma_2, adp_iso, **v):
     return patterns.time_of_flight(
         TIMES,
+        patterns.strengths(D_MIN['time'], adp_iso),
         background=20,
         rise=(rise_0, rise_1),
         decay=(0.03, 0),
@@ -205,11 +210,11 @@ NEEDED = [name for name in CASES if name.endswith(('-far', '-zero', '-none'))]
 PAIRS = [name for name in CASES if name.endswith('-pair')]
 
 
-def _experiment(beam, case, instrument, columns, axis):
-    """Return a powder experiment whose measured pattern is the case's truth with its errors."""
+def _experiment(beam, value, observations, instrument, columns, axis):
+    """Return a powder experiment with the given measured pattern."""
     rows = '\n'.join(
         f'{x:.10g} {value:.10g} {sigma:.10g}'
-        for x, value, sigma in zip(axis, *case.observations(), strict=True)
+        for x, value, sigma in zip(axis, *observations, strict=True)
     )
     return f"""data_bank
 
@@ -229,7 +234,7 @@ _peak_profile.cutoff_widths 1000
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-fe {case.start['scale']}
+fe {value['scale']}
 
 _background.type polynomial
 _background.origin 5
@@ -249,8 +254,7 @@ _data.intensity_meas_su
 """
 
 
-def _angle_file(case):
-    value = case.start
+def _angle_file(value, observations):
     instrument = f"""_peak_profile.function cwl_tch_pseudo_voigt
 _instrument_profile.broad_gauss_u 0
 _instrument_profile.broad_gauss_v 0
@@ -260,11 +264,12 @@ _instrument_profile.broad_lorentz_y {value['y']}
 _instrument.setup_wavelength {patterns.WAVELENGTH}
 _instrument.calib_twotheta_offset 0
 """
-    return _experiment('constant wavelength', case, instrument, '_data.two_theta', ANGLES)
+    return _experiment(
+        'constant wavelength', value, observations, instrument, '_data.two_theta', ANGLES
+    )
 
 
-def _time_file(case):
-    value = case.start
+def _time_file(value, observations):
     instrument = f"""_peak_profile.function tof_jorgensen
 _instrument_profile.rise_alpha_0 {value['rise_0']}
 _instrument_profile.rise_alpha_1 {value['rise_1']}
@@ -279,15 +284,19 @@ _instrument.calib_d_to_tof_linear {patterns.DIFC}
 _instrument.calib_d_to_tof_quadratic 0
 _instrument.calib_d_to_tof_reciprocal 0
 """
-    return _experiment('time-of-flight', case, instrument, '_data.time_of_flight', TIMES)
+    return _experiment(
+        'time-of-flight', value, observations, instrument, '_data.time_of_flight', TIMES
+    )
 
 
-def _crystal_file(case):
+def _crystal_file(value, observations):
     rows = []
-    observed, sigma = case.observations()
-    for i, (spacing, value, su) in enumerate(zip(CRYSTAL, observed, sigma, strict=True), start=1):
+    observed, sigma = observations
+    for i, (spacing, measured, su) in enumerate(
+        zip(CRYSTAL, observed, sigma, strict=True), start=1
+    ):
         h, k, index = _index(spacing)
-        rows.append(f'{i} {h} {k} {index} {value:.10g} {su:.10g}')
+        rows.append(f'{i} {h} {k} {index} {measured:.10g} {su:.10g}')
     listed = '\n'.join(rows)
     return f"""data_bank
 
@@ -306,7 +315,7 @@ _instrument.setup_wavelength 0.8
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-fe {case.start['scale']}
+fe {value['scale']}
 
 loop_
 _refln.id
@@ -331,18 +340,27 @@ def _index(spacing):
     )
 
 
+def experiment_text(kind, value, observations):
+    """Return the experiment file of an angle, time or crystal pattern with its start values."""
+    files = {'angle': _angle_file, 'time': _time_file, 'crystal': _crystal_file}
+    return files[kind](value, observations)
+
+
+def iron_text(adp_iso):
+    """Return the structure file of iron with the given B."""
+    source = ROOT / 'docs/user/cli/pd-neut-tof_fe_pseudo-voigt/project/structures/fe.edi'
+    return source.read_text(encoding='utf-8').replace('1.71513', str(adp_iso))
+
+
 def project_files(name):
     """Return the case's project files by their path, or none for an unknown name."""
     case = CASES.get(name)
     if case is None:
         return {}
-    files = {'angle': _angle_file, 'time': _time_file, 'crystal': _crystal_file}
-    source = ROOT / 'docs/user/cli/pd-neut-tof_fe_pseudo-voigt/project'
-    iron = (source / 'structures/fe.edi').read_text(encoding='utf-8')
     texts = {
         'project.edi': f'_edi.schema_version 3\n\n_metadata.name {name}\n',
-        'structures/fe.edi': iron.replace('1.71513', str(case.start['adp_iso'])),
-        'experiments/bank.edi': files[case.kind](case),
+        'structures/fe.edi': iron_text(case.start['adp_iso']),
+        'experiments/bank.edi': experiment_text(case.kind, case.start, case.observations()),
         'analysis/analysis.edi': '_edi.schema_version 3\n\n_fitting_mode.type single\n',
     }
     return {path: text.encode() for path, text in texts.items()}
