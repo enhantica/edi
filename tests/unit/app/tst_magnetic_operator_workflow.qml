@@ -1985,7 +1985,7 @@ O1 O a ${oxygen} 1 .2 Biso
         const before = snapshot();
         selectTwo();
         press(pcontrol("magnetic.add"));
-        verify(!!popup(), "A linked single-crystal experiment refuses the whole candidate Add");
+        tryVerify(() => !!popup() && popup().refusal !== "", 5000, "A linked single-crystal experiment refuses the whole candidate Add");
         verify(/single.crystal/i.test(Ui.text(popup().contentItem)), "The refusal names the parent-indexed single-crystal reflections");
         compare(snapshot(), before, "A mixed-project refusal preserves structures, links, texture and Undo history");
     }
