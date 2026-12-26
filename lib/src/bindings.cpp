@@ -1087,9 +1087,10 @@ static ParameterList parameter_handles(const Node& node, nb::handle parent, cons
     if constexpr (requires { add_owners(owners, node); }) add_owners(owners, node);
     nb::list out;
     for (edi::Parameter* parameter : parameters) {
-        const bool known = nb::find(*parameter).is_valid();  // an object that exists keeps its row already
+        // An object that exists already keeps its row: the cast returns it and drops `kept`. No nb::find here: for the
+        // first member of a bound object it makes an owning object at the same address, which destroys the member.
         nb::object kept = nb::borrow(parent);
-        if (const auto owner = owners.find(parameter); !known && owner != owners.end()) {
+        if (const auto owner = owners.find(parameter); owner != owners.end()) {
             const nb::capsule row(new std::shared_ptr<const void>(owner->second), [](void* held) noexcept {
                 delete static_cast<std::shared_ptr<const void>*>(held);
             });
