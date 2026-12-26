@@ -8969,6 +8969,10 @@ def test_native_estimate_then_ids_matches_separate_original_methods_and_undo_seq
         wait_positive_tab(actor, 'appBar.tab.experiment')
         actor.command('click', name='appBar.tab.experiment')
         button = _scene_control_expression('background.namePoints')
+        # A closed group builds its content only once it is opened.
+        actor.until(lambda row: _unique_input_control(row, 'group.background') is not None)
+        qml(actor, '(' + control_expression('group.background') + ').collapsed=false')
+        actor.until(lambda _row: qml(actor, button + '!==null'))
         observer = '(function(){const b=' + button + ';if(!b)return false;'
         observer += (
             'const t='
