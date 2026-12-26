@@ -45,7 +45,8 @@ class Server {
                     }
                     const auto part = std::min<qsizetype>(*left, qsizetype{64} * 1024);
                     socket->write(QByteArray(part, 'x'));
-                    if ((*left -= part) == 0) timer->stop();
+                    *left -= part;
+                    if (*left == 0) timer->stop();
                 });
                 timer->start(0);
             });

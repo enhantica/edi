@@ -3992,8 +3992,9 @@ private slots:
         auto& live = *project->assistantProject();
         QVERIFY2(live.aliases.empty() && live.constraints.empty(), "The fixture starts without a mixed-site relation");
         const auto before = stagedState(live);
-        QVERIFY2(live.experiment().data, "The selected pattern must be loaded before running the displacement stage");
-        const auto measured = live.experiment().data->intensity_meas.get().size();
+        const auto& pattern = live.experiment().data;
+        if (!pattern) QFAIL("The selected pattern must be loaded before running the displacement stage");
+        const auto measured = pattern->intensity_meas.get().size();
         QVERIFY2(handBack ? measured == 3 : measured > 3, "The loading sample and measured HRPT pattern are distinct inputs");
         // ADR-0124 frees La and ties Ba to it. Resolve their parameter references independently of the generated IDs.
         const auto hasMixedSiteTie = [](const edi::Project& model) {
@@ -6370,11 +6371,13 @@ private slots:
                         auto* item = items.takeLast();
                         items += item->childItems();
                         if (!item->isVisible() || !item->inherits("QQuickTextEdit") || !item->property("text").toString().contains("Open Report page")) continue;
-                        for (qreal y = item->height() - 4; y > 0; y -= 4)
-                            for (qreal x = 4; x < item->width(); x += 12) {
+                        const int width = qCeil(item->width());
+                        for (int up = 4; up < item->height(); up += 4)
+                            for (int x = 4; x < width; x += 12) {
+                                const qreal y = item->height() - up;
                                 QString link;
-                                QMetaObject::invokeMethod(item, "linkAt", Q_RETURN_ARG(QString, link), Q_ARG(qreal, x), Q_ARG(qreal, y));
-                                const auto point = item->mapToScene({x, y});
+                                QMetaObject::invokeMethod(item, "linkAt", Q_RETURN_ARG(QString, link), Q_ARG(qreal, qreal(x)), Q_ARG(qreal, y));
+                                const auto point = item->mapToScene({qreal(x), y});
                                 if (link == "edi:report" && window.contentItem()->contains(point)) return point;
                             }
                     }
@@ -6382,7 +6385,7 @@ private slots:
                 };
                 QVERIFY(!reportPage());
                 std::optional<QPointF> at;
-                QTRY_VERIFY((at = linkPoint()).has_value());
+                QTRY_VERIFY([&] { at = linkPoint(); return at.has_value(); }());
                 QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at->toPoint());
                 QTRY_VERIFY(reportPage());
                 // While another fit's result is on that page this report does not link to it. Undo of that fit brings this
@@ -6730,7 +6733,7 @@ private slots:
                 if (clicks.size() < 2 || clicks.at(clicks.size() - 2) != "undo" || kept.isEmpty()) return;
                 // The retry starts from the values before the trial it follows.
                 const auto now = values(*model->assistantProject());
-                const auto inputs = kept;
+                const auto& inputs = kept;
                 for (auto it = now.cbegin(); it != now.cend(); ++it)
                     if (inputs.contains(it.key()) && inputs.value(it.key()) != it.value()) wrong << it.key();
             });
@@ -8178,7 +8181,7 @@ private slots:
                         auto* item = namedItem(window.contentItem(), QStringLiteral("parameters.free.%1").arg(i));
                         if (item && item->isVisible() && item->isEnabled()) freeBox = item;
                     }
-                    QVERIFY2(freeBox, "Focus an enabled project Free control on the current Analysis page");
+                    if (!freeBox) QFAIL("Focus an enabled project Free control on the current Analysis page");
                     freeBox->forceActiveFocus();
                     QCOMPARE(window.activeFocusItem(), freeBox);
                     const auto previousTakeovers = takeovers->size();
@@ -8279,7 +8282,7 @@ private slots:
         QVERIFY2(original.size() >= 4, "The fixture has anchors on either side of the crossing");
         QCOMPARE(original.at(1), Point("2", 30.0));
         QCOMPARE(original.at(2), Point("3", 50.0));
-        QVERIFY2(bank.data && !bank.data->axis().empty(), "The measured axis defines the limits for a written anchor");
+        if (!bank.data || bank.data->axis().empty()) QFAIL("The measured axis defines the limits for a written anchor");
         const auto& axis = bank.data->axis();
         const auto [low, high] = std::ranges::minmax_element(axis);
         QCOMPARE(*high, 164.85);
@@ -8358,7 +8361,7 @@ private slots:
             QVERIFY2(openWorkflowTab(window, "experiment", true), "The background table is on the Experiment page");
             auto* content = window.contentItem();
             auto* group = namedItem(content, "group.background");
-            QVERIFY2(group, "The Experiment sidebar exposes its Background group");
+            if (!group) QFAIL("The Experiment sidebar exposes its Background group");
             QVERIFY2(group->setProperty("collapsed", false), "Expose the actual background table");
             if (!assistantEdit) {
                 QPointer<QQuickItem> field;
@@ -8766,7 +8769,7 @@ private slots:
             edi::ParameterAlias alias;
             alias.id = "la_adp";
             alias.parameter_unique_name = "lbco.atom_site.La.adp_iso";
-            fixture.aliases.push_back(std::move(alias));
+            fixture.aliases.push_back(alias);
         }
         edi::clear_fit_result(fixture);
         edi::save_project_as(fixture, project.absolutePath().toStdString());
@@ -9029,13 +9032,13 @@ private slots:
         const auto namedScale = std::ranges::find_if(parameters, [&](const auto& slot) { return slot.parameter == &scale; });
         QVERIFY2(namedScale != parameters.end(), "The authored alias names the fitted scale");
         alias.parameter_unique_name = namedScale->unique_name;
-        fixture.aliases.push_back(std::move(alias));
+        fixture.aliases.push_back(alias);
         for (const auto& slot : edi::named_slots(fixture)) slot.parameter->free = false;
         edi::ParameterConstraint rule;
         rule.id = "user_rule";
         rule.expression = "user_scale = 4";
         rule.enabled = false;
-        fixture.constraints.push_back(std::move(rule));
+        fixture.constraints.push_back(rule);
         edi::clear_fit_result(fixture);
         if (emptyBank)
             fixture.experiments.push_back(std::make_shared<edi::BraggPdExperiment>(
@@ -9853,25 +9856,25 @@ private slots:
                     phase = edi::load_structure_file(EDI_SOURCE_DIR "/tests/fixtures/magnetic_modes/cosio-nonzero-algebraic.mcif");
                 phase.name = name;
                 phase.entity.renew();
-                fixture.structures.push_back(std::move(phase));
+                fixture.structures.push_back(phase);
             }
             edi::LinkedStructure second;
             second.structure_id = "second";
             second.scale.value = 0.02;
-            bank.linked_structures.push_back(std::move(second));
+            bank.linked_structures.push_back(second);
             for (const auto& entry : edi::parameter_entries(fixture)) {
                 if (entry.category != "linked_structure" || entry.row_label != "lbco" || entry.name != "scale") continue;
                 edi::ParameterAlias alias;
                 alias.id = "original_scale";
                 alias.parameter_unique_name = edi::edi_name_of(entry);
-                fixture.aliases.push_back(std::move(alias));
+                fixture.aliases.push_back(alias);
             }
             QCOMPARE(fixture.aliases.size(), std::size_t{1});
             edi::ParameterConstraint disabled;
             disabled.id = "disabled_original";
             disabled.expression = "original_scale = 4";
             disabled.enabled = false;
-            fixture.constraints.push_back(std::move(disabled));
+            fixture.constraints.push_back(disabled);
             if (modes) {
                 const auto row = rowOf(fixture.structures, &edi::Structure::name, replacementPhase);
                 QVERIFY2(row >= 0, "The fixture includes the named magnetic structure");
@@ -9888,12 +9891,12 @@ private slots:
                 edi::ParameterAlias alias;
                 alias.id = "mode_target";
                 alias.parameter_unique_name = amplitude->unique_name;
-                fixture.aliases.push_back(std::move(alias));
+                fixture.aliases.push_back(alias);
                 edi::ParameterConstraint rule;
                 rule.id = "mode_rule";
                 rule.expression = "mode_target = 0";
                 rule.enabled = false;
-                fixture.constraints.push_back(std::move(rule));
+                fixture.constraints.push_back(rule);
             }
         }
         for (const auto& slot : edi::named_slots(fixture)) slot.parameter->free = false;
@@ -10260,7 +10263,9 @@ private slots:
             edi::FitSequenceRun first(project, both);
             while (first.plan().stages[first.next_stage()].name != "asymmetry") first.run_stage(project, first.next_stage());
             first.begin();
-            auto adopted = *first.next_inputs()->project;
+            const auto inputs = first.next_inputs();
+            if (!inputs) QFAIL("the begun stage has inputs");
+            auto adopted = *inputs->project;
             QCOMPARE(adopted.constraints.size(), std::size_t{1});
             adopted.constraints.front()->enabled = false;
             edi::save_project_as(adopted, dir.toStdString());

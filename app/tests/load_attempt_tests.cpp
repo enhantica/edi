@@ -2238,9 +2238,11 @@ private slots:
             // The closing fit of everything, which the report keeps apart from the stages, is not traced but counts too.
             int staged = 0;
             for (const auto& stage : told.stages) staged += stage.iterations;
-            QVERIFY(told.one_fit.has_value() && told.one_fit->iterations > 0);
+            if (!told.one_fit) QFAIL("the report has the closing fit");
+            const int closing = told.one_fit->iterations;
+            QVERIFY(closing > 0);
             QCOMPARE(reported, staged);
-            QCOMPARE(traced.fit_result.iterations, staged + told.one_fit->iterations);
+            QCOMPARE(traced.fit_result.iterations, staged + closing);
             QVERIFY(first_stage.has_value());
             QVERIFY(std::abs(first_stage.value_or(0.0) - pooled_start) <= 1e-6 * pooled_start);
             QVERIFY(std::abs(last_shown - last_stage) <= 1e-3 * last_stage);
@@ -4160,7 +4162,7 @@ private slots:
             const QString pattern = root.filePath(QStringLiteral("measured.xye"));
             QVERIFY2(write(pattern, "20 10 1\n30 12 1\n40 11 1\n50 10 1\n"), "the data file is written");
             ProjectViewModel* fresh = freshProject(session);
-            QVERIFY2(fresh, "a new project is made");
+            if (!fresh) QFAIL("a new project is made");
             QVERIFY2(wait_for_load_answered(*fresh, fresh->loadDataIntoNewExperiment(QUrl::fromLocalFile(pattern))),
                      qPrintable(fresh->lastError()));
             if (saved) {
@@ -11061,6 +11063,7 @@ private slots:
         const edi::ExperimentBase& linked = *project->project().experiments.front();
         QCOMPARE(linked.linked_structures.size(), std::size_t{1});
         QCOMPARE(QString::fromStdString(linked.linked_structures.front()->structure_id.value()), QStringLiteral("lbco"));
+        if (!linked.data) QFAIL("the linked experiment has its data");
         const auto& column = linked.data->intensity_calc;
         const std::vector<double> calculated(column.begin(), column.end());
         QCOMPARE(calculated.size(), std::size_t{4});

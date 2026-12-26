@@ -1371,7 +1371,10 @@ private slots:
         for (const auto& [aliases, constraints, start] : refused) {
             auto project = open();
             const auto message = refusal(project, aliases, constraints);
-            QVERIFY2(message.starts_with(start), (start + " <- " + message).c_str());
+            std::string shown = start;
+            shown += " <- ";
+            shown += message;
+            QVERIFY2(message.starts_with(start), shown.c_str());
         }
         auto empty = open();
         empty.structures.clear();
@@ -1525,7 +1528,9 @@ private slots:
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
         const auto fitted = std::make_shared<const edi::Project>(project);
         const std::string scale = edi::named_parameters(project).front().unique_name;
-        const edi::PdDataBase data = *project.experiment().data;
+        const auto& measured = project.experiment().data;
+        if (!measured) QFAIL("the example has its data");
+        const edi::PdDataBase data = *measured;
         edi::detail::ScanViewValues values;
         values.push_back({scale, 1.0, edi::Uncertainty(0.1), std::nullopt, true});
         edi::Edit::scan_view(project, project.experiment(), values, data)();
