@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.tutorial_cases.notebook_fit import environment, local_collection
+from tests.fixtures.tutorial_cases.step_windows import field_measured_alone
 from tests.integration.app.native_actor import NativeActor
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -138,8 +139,7 @@ CASES = [
             r'^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|freeHeader$', step['target']
         )
         and (
-            case != 'field_pointer_aims_at_the_input_center'
-            or not re.search(r'\.(create|append|estimate|clearFilters|apply)$', step['target'])
+            case != 'field_pointer_aims_at_the_input_center' or field_measured_alone(lesson, index)
         )
     ],
     *[f'callout_{c}:{t}' for c in ('uses_amber', 'text_is_readable') for t in ('light', 'dark')],

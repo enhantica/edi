@@ -1203,6 +1203,53 @@ TestCase {
             }, 2000, "The actual header click reveals the same strain selector in the open group");
         }
     }
+    function inputFields(control, choices = false) {
+        // The app's choice boxes are no Controls ComboBox: their textAt tells them.
+        return Render.descendants(control).filter(item =>
+            (item instanceof TextInput || item instanceof TextEdit || item instanceof ComboBox || (choices && typeof item.textAt === "function"))
+            && item.background && Ui.rendered(item) && Ui.rendered(item.background));
+    }
+    function centredOn(surface, name) {
+        const pointer = paintedPointer(), field = Geometry.rect(surface, app.contentItem);
+        const center = Geometry.center(field);
+        const offset = pointer.horizontal ? pointer.tip.y - center.y : pointer.tip.x - center.x;
+        verify(Math.abs(offset) <= 1, "The single outline's tip aligns with the rendered input centre along the callout edge: " + JSON.stringify({target: name, field: field, tip: pointer.tip}));
+        const gap = Geometry.pointDistance(pointer.tip, field);
+        verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "The centred pointer reaches the actual input rather than a different row");
+        if (!pointer.horizontal)
+            verify(gap <= 4, "A pointer from above or below stops by the input surface rather than its title");
+    }
+    // A field in a window that an earlier step opened, measured where the whole walk of the lesson brings the learner to it.
+    function measureWalkedField(tutorial, step, control, index) {
+        if (/^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|(\.list|freeHeader)$/.test(step.target))
+            return;
+        // The atom and parameter tables have rows of their own: here the value typed before still moves their columns.
+        if (/^(atomSite|atomSiteAdp|parameters)\./.test(step.target))
+            return;
+        const named = /(^onlineLoad\.field\..*|\.(name|source|address|radiationProbe))$/.test(step.target);
+        let inputs = control === null ? [] : inputFields(control, named);
+        if (named)
+            tryVerify(() => {
+                // Its window may still be appearing.
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                inputs = inputFields(liveTarget(step.target), true);
+                return inputs.length === 1;
+            }, 5000, "A walked text or choice field shows its input: " + step.target);
+        // A card on a row of several fields points at the row.
+        if (inputs.length === 1) {
+            let before = "";
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(1000);
+                OnboardingProbe.incubate(app);
+                const now = JSON.stringify([Geometry.rect(inputs[0].background, app.contentItem), bodyBox()]), still = now === before;
+                before = now;
+                return still && panel.opened && !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
+            }, 5000, "The card and field of a walked step are at rest before the pointer is measured");
+            centredOn(inputs[0].background, step.target);
+        }
+        console.info("TUTORIAL_FIELD_POINTER " + JSON.stringify({id: tutorial, step: index + 1, target: step.target, field: inputs.length === 1}));
+    }
     function test_field_pointer_aims_at_the_input_center_data() {
         return lessonRows(true);
     }
@@ -1220,9 +1267,7 @@ TestCase {
         // viewport before measuring the card's first placement.
         const steps = isolateLessonStep(data, !backgroundPosition && data.tutorial !== "lesson-3.16");
         const found = discoverStepControl(steps[data.index]);
-        const inputs = Render.descendants(found.item).filter(item =>
-            (item instanceof TextInput || item instanceof TextEdit || item instanceof ComboBox)
-            && item.background && Ui.rendered(item) && Ui.rendered(item.background));
+        const inputs = inputFields(found.item);
         if (backgroundPosition)
             compare(inputs.length, 1, "The revealed background position has one rendered editable input");
         if (!inputs.length)
@@ -1241,14 +1286,7 @@ TestCase {
         verify(waitForPolish(app), "The pointer and the actual input finish layout before geometry is measured");
         verify(Ui.rendered(surface), "The target input surface is actually visible");
         compare(authoredStep, data.index, "A placement census leaves the explicitly selected authored step unchanged");
-        const pointer = paintedPointer(), field = Geometry.rect(surface, app.contentItem);
-        const center = Geometry.center(field);
-        const offset = pointer.horizontal ? pointer.tip.y - center.y : pointer.tip.x - center.x;
-        verify(Math.abs(offset) <= 1, "The single outline's tip aligns with the rendered input centre along the callout edge: " + JSON.stringify({target: step.target, field: field, tip: pointer.tip}));
-        const gap = Geometry.pointDistance(pointer.tip, field);
-        verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "The centred pointer reaches the actual input rather than a different row");
-        if (!pointer.horizontal)
-            verify(gap <= 4, "A pointer from above or below stops by the input surface rather than its title");
+        centredOn(surface, step.target);
     }
 
     function relativeLuminance(c) {
@@ -3050,7 +3088,7 @@ TestCase {
                 }, 15000, "The actual step names exactly one rendered current GUI element: " + data.tutorial + " / " + step.target);
             }
             if (inspect !== null)
-                inspect(step, step.target ? requiredStepItems(step.target)[0] : null, authored.steps[index]);
+                inspect(step, step.target ? requiredStepItems(step.target)[0] : null, authored.steps[index], index);
             console.info("TUTORIAL_REPLAY_STEP " + JSON.stringify({id: data.tutorial, step: index + 1, total: steps.length, target: step.target}));
             if (data.recipe) {
                 observeRecipeMenu();
@@ -3279,7 +3317,7 @@ TestCase {
                 Preferences.experimentReflectionSizes = saved;
             }
         } else {
-            walkRequiredTutorial(data, panel.steps.length - 1);
+            walkRequiredTutorial(data, panel.steps.length - 1, (step, item, authored, index) => measureWalkedField(data.tutorial, step, item, index));
         }
         compare(panel.step, panel.steps.length - 1, "Every required tutorial reaches its actual last written step");
         verify(panel.atEnd, "The real tutorial controller exposes its completion choices");

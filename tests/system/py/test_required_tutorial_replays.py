@@ -14,6 +14,7 @@ from tests.fixtures.side_by_side import started
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.manual_simulation import model_errors
 from tests.fixtures.tutorial_cases.notebook_fit import local_collection
+from tests.fixtures.tutorial_cases.step_windows import FIELD, NO_FIELD, needs_the_walk
 from tests.fixtures.tutorial_cases.update_builtin_inventory import TOURS, learning_path
 from tests.system.py.test_tutorial_case_ownership import (
     MANUAL_LESSON,
@@ -26,6 +27,8 @@ AUXILIARY = TOURS
 APP_CASES = learning_path()
 REQUIRED = [*AUXILIARY, *(lesson for lesson in APP_CASES if not lesson.startswith('lesson-7.'))]
 INPUT = ROOT / 'tests/unit/app/tst_tutorial_navigation.qml'
+# Lesson 3.16's walk types its own search and checks its own steps (inspectLamnStep).
+LAMN_LESSON = 'lesson-3.16'
 FAULTS = ['missing-step', 'renamed-element', 'late-missing-step']
 
 
@@ -212,6 +215,25 @@ def test_each_tutorial_is_walked_to_its_end_past_every_current_target(tutorial, 
     assert [row['target'] for row in steps] == [step['target'] for step in entries[0]['steps']], (
         'Gate 4: the control found on screen at each step is the one its card and its action name'
     )
+    if tutorial == LAMN_LESSON:
+        return
+    # A field in a window that an earlier step opened has no row of its own in the navigation
+    # tests (step_windows.py): the walk must have measured the pointer to it.
+    measured = {row['step'] - 1: row for row in markers(run, 'TUTORIAL_FIELD_POINTER ', tutorial)}
+    expected = {
+        index: entries[0]['steps'][index]['target']
+        for index in needs_the_walk(entries[0]['steps'])
+        if not NO_FIELD.search(entries[0]['steps'][index]['target'])
+    }
+    assert expected.items() <= {index: row['target'] for index, row in measured.items()}.items(), (
+        'The walk measures the pointer to every field that only it can reach'
+    )
+    unfound = [
+        target
+        for index, target in expected.items()
+        if FIELD.search(target) and not measured[index]['field']
+    ]
+    assert not unfound, f'The walk finds no input to measure at these fields: {unfound}'
 
 
 def test_live_target_census_cannot_accept_a_missing_or_renamed_element(replay_receipts):
