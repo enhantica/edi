@@ -485,18 +485,26 @@ TestCase {
     }
     function plainCalloutIcon(button, state) {
         // The icon belongs to contentItem. Only its background subtree is chrome.
+        const pointed = ["hovered", "pressed"].includes(state);
+        let tinted = 0;
         for (const item of Render.descendants(button.background)) {
             let opacity = 1;
             for (let parent = item; parent; parent = parent.parent)
                 opacity *= parent.opacity;
             if (!Ui.rendered(item) || opacity <= 0)
                 continue;
-            verify(item.color === undefined || item.color.a === 0, "Callout navigation has no background fill in its " + state + " state");
+            // ADR-0120 point 3: only the pointer, a press or the keyboard focus tints a button.
+            if (pointed && item.color !== undefined && item.color.a > 0) {
+                ++tinted;
+                compare(item.color, Qt.color("#F6DEB8"), "Callout navigation has the light theme's amber tint in its " + state + " state");
+            } else
+                verify(item.color === undefined || item.color.a === 0, "Callout navigation has no background fill in its " + state + " state");
             verify(item.border === undefined || item.border.width === 0 || item.border.color.a === 0, "Callout navigation has no painted border in its " + state + " state");
             verify(item.fillColor === undefined || item.fillColor.a === 0, "Callout navigation has no shape fill in its " + state + " state");
             verify(item.strokeColor === undefined || item.strokeWidth === 0 || item.strokeColor.a === 0, "Callout navigation has no shape outline in its " + state + " state");
             verify(item.source === undefined || String(item.source) === "", "Callout navigation does not substitute an image for its forbidden background");
         }
+        compare(tinted, pointed ? 1 : 0, "The pointer and a press each tint the button: " + state);
     }
     // The tooltips of Stop, Back and Next, on a card and on the status bar's strip.
     function actionTip(action) {
@@ -511,7 +519,6 @@ TestCase {
     }
     function test_navigation_uses_icon_buttons_with_tooltips() {
         start("interface");
-        const reference = one(app, "appBar.button.preferences");
         const symbols = {
             back: "ed:back",
             next: "ed:continue",
@@ -523,9 +530,9 @@ TestCase {
             compare(button.keyIcon, symbols[action], "Tour navigation paints its close or directional chevron icon: " + action);
             compare(button.Accessible.name, action[0].toUpperCase() + action.slice(1), "Every tour icon names its exact action");
             compare(button.ToolTip.text, actionTip(action), "Every tour icon has its exact action tooltip");
-            compare(button.Accessible.role, reference.Accessible.role, "Tour icons retain the app icon button's accessible role");
-            plainCalloutIcon(button, button.enabled ? "normal" : "disabled");
-            if (button.enabled) {
+            compare(button.Accessible.role, button.clickable ? Accessible.Button : Accessible.NoRole, "Tour icons are buttons to a screen reader while they can act");
+            plainCalloutIcon(button, button.clickable ? "normal" : "disabled");
+            if (button.clickable) {
                 mouseMove(button, button.width / 2, button.height / 2, 0);
                 settleTour();
                 verify(handler(button, "QQuickHoverHandler").hovered, "The no-background witness reaches the icon's actual hovered state");
