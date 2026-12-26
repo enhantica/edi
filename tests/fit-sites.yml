@@ -718,6 +718,10 @@ sites:
     generated_projects: assistant_sequence/refused_widths.py
     why: Auto fit of silicon patterns whose excluded peaks lose their width while the displacement is fitted.
     assertion_feed: The displacement and the errors the patterns were calculated with, and the bytes before the run.
+  - file: tests/system/py/test_fit_sequence_held_again.py
+    generated_projects: assistant_sequence/held_terms.py
+    why: Auto fit of straight-line backgrounds whose held terms are tried again at the end, and of LBCO patterns with a negative or a trapped width.
+    assertion_feed: Linear least squares of the backgrounds, the F ratio at 4, and the project before the run.
   - file: tests/system/py/test_held_pawley_intensities.py
     generated_projects: assistant_sequence/held_intensities.py
     why: A short range of the PbSO4 Pawley example is fitted with given intensities and peaks that start narrow.

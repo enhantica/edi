@@ -43,9 +43,13 @@ def _report(matrix, shape, **changes):
     report['fits_indexed'] = True
     report |= {'terminal_trials': terminal, 'relations': [], 'one_fit': None}
     report |= changes
-    rows = report['stages'] + [r for r in report['terminal_trials'] if r['name'] != 'refit']
+    # The one fit runs after the closing fits. Its refit and the trials of the end follow it.
+    trials = report['terminal_trials']
+    after = next((i for i, r in enumerate(trials) if r['name'] == 'refit' or 'gain' in r), None)
+    after = len(trials) if after is None else after
+    rows = report['stages'] + trials[:after]
     rows += [{**report['one_fit'], 'name': 'one_fit', 'scope': ''}] if report['one_fit'] else []
-    rows += [r for r in report['terminal_trials'] if r['name'] == 'refit']
+    rows += trials[after:]
     report['fits'] = [
         {'stage': r['name'], 'scope': r['scope'], 'kind': 'first', 'iterations': r['iterations']}
         | {'stage_index': place}
@@ -104,6 +108,43 @@ def test_the_refit_after_a_refused_one_fit_is_a_closing_fit(matrix):
     kept = refused | {'status': 'accepted', 'reason': ''}
     assert not matches(_report(matrix, [GAUSS], terminal_trials=trials, one_fit=kept))
     assert not matches(_report(matrix, [GAUSS], terminal_trials=trials[::-1], one_fit=refused))
+
+
+LOWERS = _row('reintroduction', X, gain=9.4)
+REFUSED = _row('reintroduction', Y, status='rejected', accepted=[], reason='not_lower', gain=1.2)
+TWICE = [_row('plateau'), _row('refit')]
+
+
+@pytest.mark.parametrize(
+    ('trials', 'valid'),
+    [
+        ([*TWICE, LOWERS], True),
+        ([*TWICE, LOWERS, REFUSED, _row('refit')], True),
+        ([*TWICE, REFUSED, LOWERS], True),
+        # An undone last trial needs the refit, a kept one has none.
+        ([*TWICE, LOWERS, REFUSED], False),
+        ([*TWICE, LOWERS, _row('refit')], False),
+        # The refit of the one fit comes first, and a refit frees nothing.
+        ([_row('plateau'), LOWERS, _row('refit'), LOWERS], False),
+        ([*TWICE, REFUSED, _row('refit', X)], False),
+        # Only a held term is freed again, and only a trial says what it gained.
+        ([*TWICE, _row('reintroduction', GAUSS[:1], gain=9.4)], False),
+        ([*TWICE, REFUSED, _row('refit', gain=0)], False),
+    ],
+)
+def test_the_held_terms_freed_at_the_end_follow_the_one_fit_in_order(matrix, trials, valid):
+    refused = {'status': 'rejected', 'reason': 'not_lower', 'tried': GAUSS, 'iterations': 4}
+    report = _report(matrix, [GAUSS, X, Y], terminal_trials=trials, one_fit=refused)
+    for row in report['stages']:
+        if row['tried'] in (X, Y):
+            row.update(status='undone', accepted=[], retry_removed=row['tried'])
+    matches = matrix.terminal_trials_match(report['stages'], trials, completed=True, report=report)
+    assert matches is valid, 'The rows of the end are read in the order they ran'
+    if valid:
+        assert matrix.fits_problem(report) is None, 'Each listed fit belongs to its row'
+        fits = report['fits']
+        fits[-1], fits[-2] = fits[-2], fits[-1]
+        assert matrix.fits_problem(report), 'The fits are listed in the order they ran'
 
 
 def test_a_closing_fit_out_of_iterations_hands_back_the_kept_state(matrix):
