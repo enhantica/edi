@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
         throw std::runtime_error("native conditioning requires the same final free layout");
     std::cout << std::setprecision(17) << "{\"n_data\":" << provider.n_data()
               << ",\"reduced_chi_square\":" << result.reduced_chi_square
-              << ",\"iterations\":" << result.iterations << ",\"labels\":[";
+              << ",\"rwp\":" << result.rwp << ",\"iterations\":" << result.iterations << ",\"labels\":[";
     for (std::size_t j = 0; j < result.covariance_labels.size(); ++j) {
         if (j) std::cout << ',';
         std::cout << std::quoted(result.covariance_labels[j]);

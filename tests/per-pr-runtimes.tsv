@@ -353042,6 +353042,10 @@ UNMEASURED:awaiting-candidate-run	tests/unit/py/test_browser_iteration_domains.p
 0.000	tests/unit/py/test_browser_iteration_domains.py::test_two_actual_backend_reports_must_match_count_condition_and_separate_work[multistart_probes_started]
 0.000	tests/unit/py/test_browser_iteration_domains.py::test_two_actual_backend_reports_must_match_count_condition_and_separate_work[multistart_survivor]
 0.000	tests/unit/py/test_browser_iteration_domains.py::test_two_actual_backend_reports_must_match_count_condition_and_separate_work[stopping_rule]
+UNMEASURED:awaiting-ci	tests/unit/py/test_browser_solver_vehicles.py::test_a_tenth_of_an_su_is_refused_in_both_routes[-0.1-uncertainty]
+UNMEASURED:awaiting-ci	tests/unit/py/test_browser_solver_vehicles.py::test_a_tenth_of_an_su_is_refused_in_both_routes[-0.1-value]
+UNMEASURED:awaiting-ci	tests/unit/py/test_browser_solver_vehicles.py::test_a_tenth_of_an_su_is_refused_in_both_routes[0.1-uncertainty]
+UNMEASURED:awaiting-ci	tests/unit/py/test_browser_solver_vehicles.py::test_a_tenth_of_an_su_is_refused_in_both_routes[0.1-value]
 0.060	tests/unit/py/test_browser_solver_vehicles.py::test_admission_requires_both_real_qualifiers_before_ordinary_arrays
 0.070	tests/unit/py/test_browser_solver_vehicles.py::test_authenticated_digest_reuse_still_reads_copies_and_detects_changed_bytes
 0.040	tests/unit/py/test_browser_solver_vehicles.py::test_capture_custody_cannot_skip_or_resign_a_failed_vehicle[current-loaded-alias]
@@ -353054,6 +353058,7 @@ UNMEASURED:awaiting-candidate-run	tests/unit/py/test_browser_iteration_domains.p
 0.020	tests/unit/py/test_browser_solver_vehicles.py::test_capture_custody_cannot_skip_or_resign_a_failed_vehicle[missing-historical-report]
 0.020	tests/unit/py/test_browser_solver_vehicles.py::test_capture_custody_cannot_skip_or_resign_a_failed_vehicle[provenance-hash]
 0.020	tests/unit/py/test_browser_solver_vehicles.py::test_capture_custody_cannot_skip_or_resign_a_failed_vehicle[solver-hash]
+UNMEASURED:awaiting-ci	tests/unit/py/test_browser_solver_vehicles.py::test_changed_tight_stop_reference_is_refused
 0.028	tests/unit/py/test_browser_solver_vehicles.py::test_current_default_wrapper_retains_complete_raw_population
 0.000	tests/unit/py/test_browser_solver_vehicles.py::test_current_file_custody_refuses_source_bytes_changed_before_a_fresh_capture[PROVENANCE.md]
 0.000	tests/unit/py/test_browser_solver_vehicles.py::test_current_file_custody_refuses_source_bytes_changed_before_a_fresh_capture[expected.json]
@@ -353875,7 +353880,10 @@ UNMEASURED:awaiting-candidate-run	tests/unit/py/test_browser_iteration_domains.p
 0.010	tests/unit/py/test_browser_solver_vehicles.py::test_loaded_snapshot_cannot_hide_retuning_type_aliases_or_missing_original_settings[su_rule-none-historical]
 0.020	tests/unit/py/test_browser_solver_vehicles.py::test_loaded_snapshot_cannot_hide_retuning_type_aliases_or_missing_original_settings[unexpected-1-current]
 0.020	tests/unit/py/test_browser_solver_vehicles.py::test_loaded_snapshot_cannot_hide_retuning_type_aliases_or_missing_original_settings[unexpected-1-historical]
+UNMEASURED:awaiting-ci	tests/unit/py/test_browser_solver_vehicles.py::test_only_the_tight_stop_leaves_the_iteration_count_out
 0.000	tests/unit/py/test_browser_solver_vehicles.py::test_source_setup_cache_cannot_admit_changed_or_foreign_input
+UNMEASURED:awaiting-ci	tests/unit/py/test_browser_solver_vehicles.py::test_the_reference_from_the_loose_stop_no_longer_passes
+UNMEASURED:awaiting-ci	tests/unit/py/test_browser_solver_vehicles.py::test_tight_stop_replaces_only_the_declared_stop
 0.020	tests/unit/py/test_browser_solver_vehicles.py::test_wasm_orchestration_checks_historical_vehicle_before_current_default[False]
 0.020	tests/unit/py/test_browser_solver_vehicles.py::test_wasm_orchestration_checks_historical_vehicle_before_current_default[True]
 0.000	tests/unit/py/test_browser_written_reference.py::test_extra_storage_duplicate_and_unknown_loop_shape_refuse

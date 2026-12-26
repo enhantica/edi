@@ -140,6 +140,36 @@ ambiguous bindings refuse. `native_precision_bindings` retains every before/afte
 and column. The existing conditioning writer then verifies the unrounded native operands.
 
 
+### The five-bank reference at a tight stop
+
+`ncaf-tight-stop.json` and `ncaf-tight-stop-report.txt` are what a repeated five-bank fit is
+compared with, natively and in the browser build. They were made once, with the engine at
+crysta `f99515146`, the last one captured before `cf38ac517` and `b65a38b2e` changed the
+route of the fit. Never make them with a newer engine to turn a red check green.
+
+The project stops at a chi-square change of 1e-4. The fit then ends 0.045 s.u. short of the
+minimum, at a place that depends on its route, and the engine has since learned a shorter
+route. At 1e-14 both routes end at the same minimum:
+
+| | Old reference | New reference | Engine `7339cea68`, 1e-14 |
+| --- | --- | --- | --- |
+| Engine | `803460d33` | `f99515146` | `7339cea68` |
+| Stop | 1e-4 | 1e-14 | 1e-14 |
+| Reduced chi-square | 9.496662872 | 9.496660895 | 9.496660895 |
+| Rwp | 0.0769410512 | 0.0769410432 | 0.0769410432 |
+| Iterations | 15 | 22 | 14 |
+| Largest distance from the new reference (s.u.) | 0.045 | 0 | 0.0000012 |
+
+The old values and s.u. stand in the file under `replaced`. Every value and every s.u. from
+the covariance is still compared. Two fits may differ by 0.000027 s.u., which follows from the
+stop and the degrees of freedom (`solver_vehicles.stop_reach`), not from the distance measured.
+The iteration count is not compared at this stop, because it only says which route led to the
+same minimum. The other files of this case still identify the input, its columns and the start.
+
+To repeat it, set the stop, `_minimizer.descent ladder`, `_minimizer.stop_rules
+chi_square_change` and `_minimizer.max_iterations 1000` in a copy of the project, then run the
+native conditioning executable and `crysta fit --dry --verbosity full` of that engine on it.
+
 The schema projection preserves the captured machine record without rerunning its fit.
 The original numeric/input/producer provenance above is retained; the wire-only
 projection and unavailable stop metadata are documented in
