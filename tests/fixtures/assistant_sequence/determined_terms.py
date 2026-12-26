@@ -22,9 +22,11 @@ GAUSS_W = 'experiment.instrument_profile.broad_gauss_w'
 BACKGROUND_A = 'experiment.background[1].coef'
 BACKGROUND_B = 'experiment.background[2].coef'
 RISE = 'experiment.instrument_profile.rise_alpha_1'
+DECAY = 'experiment.instrument_profile.decay_beta_1'
 RISE_SCALE = 'experiment.linked_structures[si].scale'
 LORENTZ_Y = 0.18
 RISE_1 = 0.1
+DECAY_1 = 0.2
 MOMENT_Y_TRUTH = 2.4
 MOMENT_Z_START = 2.0
 WEAK_SCALE_START = 0.3
@@ -195,6 +197,9 @@ def project_files(variant):
         'fitted-width': fitted_width_files,
         'fitted-rise': lambda: first_order_rate_files(
             'rise_alpha_1', RISE_1, 0.15, {'rise_alpha_0': 0.5}
+        ),
+        'fitted-decay': lambda: first_order_rate_files(
+            'decay_beta_1', DECAY_1, 0.24, {'decay_beta_0': 0.04}
         ),
         'background-pair': lambda: background_files(already_optimal=False),
         'background-optimal': lambda: background_files(already_optimal=True),
