@@ -5258,6 +5258,7 @@ struct AssistantViewModel::State {
         QList<QQuickItem*> items;
         const auto collect=[&items](const auto& self,const QObject* parent)->void {
             for(QObject* child:parent->children()) {
+                if(!child)continue; // Being deleted, as in objectsBelow.
                 if(auto* item=qobject_cast<QQuickItem*>(child))items.append(item);
                 self(self,child);
             }
@@ -8251,7 +8252,7 @@ struct AssistantViewModel::State {
             for(const char* id:{"fit.results","statusBar.fitResults"}) {
                 Object fact{{"name",QLatin1StringView(id)},{"exists",false},{"visible",missing},{"opened",missing},
                     {"modal",missing},{"content_scene_bounds",missing},{"contains_focus",missing}};
-                const auto objects=window->findChildren<QObject*>(QString::fromLatin1(id));
+                const auto objects=objectsBelow(*window,QString::fromLatin1(id));
                 QPointer<QObject> popup;
                 bool ambiguous=false;
                 for(auto* object:objects)if(object->inherits("QQuickPopup")) {if(popup){ambiguous=true;popup.clear();break;}popup=object;}
@@ -11225,7 +11226,7 @@ struct AssistantViewModel::State {
             facts+=QString::number(create->completed_steps)+u';'+shown(create->form);
             if(create->form)for(const char* field:{"projectName","projectTitle","projectDescription"})facts+=create->form->property(field).toString()+u';';
             if(create->project)facts+=QStringLiteral("%1/%2;").arg(create->project->currentExperimentIndex()).arg(create->project->currentStructureIndex());
-            if(action_window)for(const char* menu:{"structures.load.menu","experiments.load.dataMenu"})facts+=shown(action_window->findChild<QObject*>(QLatin1StringView(menu)));
+            if(action_window)for(const char* menu:{"structures.load.menu","experiments.load.dataMenu"})facts+=shown(objectsBelow(*action_window,QString(QLatin1StringView(menu))).value(0));
         }
         if(native_save)facts+=shown(native_save->format_form);
         const auto* route=create?create_widget_route(create):run?widget_route(run):nullptr;
@@ -11263,7 +11264,7 @@ struct AssistantViewModel::State {
     // A dialog of the window's is open.
     bool dialog_open(const char* name) const {
         if(!action_window)return false;
-        const auto dialogs=action_window->findChildren<QObject*>(QLatin1StringView(name));
+        const auto dialogs=objectsBelow(*action_window,QString(QLatin1StringView(name)));
         return std::any_of(dialogs.begin(),dialogs.end(),[](const auto* dialog){return dialog->property("visible").toBool();});
     }
     void gui_wait_check() noexcept {
@@ -13492,7 +13493,7 @@ struct AssistantViewModel::State {
     QObject* native_save_form(const QString& intent,bool opened=true) const {
         if(!action_window || action_window->property("assistantSaveIntent").toString()!=intent)return nullptr;
         QObject* found=nullptr;
-        for(auto* form:action_window->findChildren<QObject*>(QStringLiteral("saveAs.choice"))) {
+        for(auto* form:objectsBelow(*action_window,QStringLiteral("saveAs.choice"))) {
             if(!form->inherits("QQuickPopup") || !form->property("visible").toBool() ||
                 (opened && !form->property("opened").toBool()))continue;
             if(found)return nullptr;
@@ -15463,7 +15464,7 @@ struct AssistantViewModel::State {
                 if(run->project && run->file_input)run->project->finishWidgetFile(run->file_input);
                 run->control_input.reset();run->file_input.reset();run->selection_entered=false;
                 for(const auto* menu:{"structures.load.menu","experiments.load.dataMenu"})
-                    if(auto* open=action_window?action_window->findChild<QObject*>(QLatin1StringView(menu)):nullptr;open && open->property("visible").toBool())
+                    if(auto* open=action_window?objectsBelow(*action_window,QString(QLatin1StringView(menu))).value(0):nullptr;open && open->property("visible").toBool())
                         QMetaObject::invokeMethod(open,"close",Qt::DirectConnection);
                 if(!receiver || receiver->state_.get()!=this || !create_widget_current(run))return widget_outcome_error;
                 try {individual_normal(run);}
