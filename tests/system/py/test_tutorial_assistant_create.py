@@ -713,3 +713,58 @@ def test_a_failed_save_of_the_open_project_closes_nothing_and_creates_nothing(
     assert _new_project_scientific_bytes(old_root) == original_bytes, (
         'A failed save leaves the files of the open project as they were'
     )
+
+
+@pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
+@pytest.mark.parametrize('kind', ['named', 'untitled'])
+def test_an_open_project_without_a_folder_stays_open_with_its_changes(
+    main_actor, tmp_path, show_actions, kind
+):
+    actor = main_actor([[]], show_actions=show_actions)
+    if kind == 'named':
+        assert actor.command('create', name='never_saved')['reply']['created'], (
+            'The open project has a name and was never saved'
+        )
+    else:
+        assert qml(actor, 'Session.startUntitledProject()'), 'The open project is an untitled one'
+    actor.until(lambda value: not value['ui']['project']['calculating'])
+    description = 'Work that no file holds yet.'
+    qml(actor, 'Session.project.description=' + json.dumps(description))
+    old_name = qml(actor, 'Session.project.name')
+    assert qml(actor, 'Session.project.modified') and qml(actor, 'Session.needsSaveAs'), (
+        'The open project has a change and no folder of its own to save it in'
+    )
+    name = 'unsaved_' + hashlib.sha256(str(tmp_path).encode()).hexdigest()[:16]
+    destination = native_fixture._ordinary_create_destination(actor, name)
+    actor.configure_turns([[tool_call('create_project', 'new-over-no-folder', name=name)]])
+    actor.connect()
+    marker = 'e11.new.no-folder'
+    watch_project(actor, marker)
+    actor.request('Create a new project.')
+    actor.until(
+        lambda value: len(actor.responses()) == 1 and value['ui']['state'] == 'idle',
+        visible_progress=show_actions,
+    )
+    assert (
+        qml(actor, '(' + _scene_control_expression(marker) + ').changes') == 0
+        and qml(actor, 'Session.project.name') == old_name
+        and qml(actor, 'Session.project.description') == description
+        and qml(actor, 'Session.project.modified')
+        and qml(actor, 'Session.needsSaveAs')
+    ), 'The project without a folder stays open with its unsaved change'
+    assert not qml(actor, 'unsavedChanges.opened') and not qml(actor, 'saveAsChoice.opened'), (
+        'No question stays open'
+    )
+    body = json.loads(actor.responses()[0]['result']['contentItems'][0]['text'])
+    assert not body.get('adopted') and not body.get('complete') and not destination.exists(), (
+        'No project is created while the open one has no folder'
+    )
+    assert body['message'] == (
+        'The open project has not been saved to a folder yet, so it stays open and no project '
+        'was created. Save it first, then create the new project.'
+    ), 'The answer says that the project stays open, why, and what to do'
+    kept = tmp_path / 'kept'
+    assert actor.command('save_as', path=str(kept))['reply']['saved'], (
+        'The user can still save the project that stayed open'
+    )
+    assert description in (kept / 'project.edi').read_text(), 'The saved project holds the change'
