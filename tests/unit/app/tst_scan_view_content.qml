@@ -3587,9 +3587,12 @@ Rectangle {
             tryCompare(layer, "gpu", data.renderer === "gpu", 3000,
                 "The placement witness draws through the requested renderer");
             chart.setZoom([10, 112.4], [-0.1, 1.1]);
+            // The three traces share the plot's height but for the margin kept clear at its bottom and top.
+            const margin = layer.edgeMargin / layer.height;
+            verify(margin > 0 && margin < 0.1, "The plot keeps its few pixels clear above and below the stack");
             tryVerify(() => Math.abs(layer.yMin + 0.1) < 1e-8 && Math.abs(layer.yMax - 1.1) < 1e-8 &&
                 Math.abs(layer.displayMin) < 1e-8 && Math.abs(layer.displayMax - 255) < 1e-8 &&
-                Math.abs(layer.patternHeight - 1 / 3) < 1e-8, 3000,
+                Math.abs(layer.patternHeight - (1 - 2 * margin) / 3) < 1e-8, 3000,
                 "The separated traces have the authored zero-to-255 count scale and fixed viewport");
             const bounds = () => [axes.axisX.min, axes.axisX.max, axes.axisY.min, axes.axisY.max];
             const viewport = bounds();
@@ -3598,8 +3601,8 @@ Rectangle {
                 Render.texts(tip).some(item => item.visible && item.text === files[row]);
             const namedCount = (row, count) => namedFile(row) && intensity.visible &&
                 tip.value === count && Number(intensity.text.split(":").pop().trim()) === count;
-            const originalY = yPixel((1 + 192 / 255) / 3);
-            const anchorAfter = yPixel(192 / 255);
+            const originalY = yPixel(margin + (1 + 192 / 255) * (1 - 2 * margin) / 3);
+            const anchorAfter = yPixel(margin + 192 / 255 * (1 - 2 * margin));
             verify(Math.abs(originalY - anchorAfter) > 10,
                 "The authored second file moves far enough to distinguish the two tooltip positions");
             mouseMove(pointer, pointer.width / 2, originalY);
@@ -3610,7 +3613,7 @@ Rectangle {
             verify(fixed.every(Number.isFinite) && Number.isFinite(revision),
                 "The witness records the real stationary pointer and horizontal reduction");
             project.stackedSpacing = "overlay";
-            tryCompare(layer, "patternHeight", 1, 3000,
+            tryVerify(() => Math.abs(layer.patternHeight - (1 - 2 * margin)) < 1e-8, 3000,
                 "The new spacing overlays the traces using the full placement height");
             chart.Window.window.update();
             verify(waitForRendering(chart), "The placement change paints a completed chart frame");
