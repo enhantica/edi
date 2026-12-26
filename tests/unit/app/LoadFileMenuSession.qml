@@ -1043,6 +1043,7 @@ OnlineLoadSession {
             {tag: "prm", family: "gsas", file: "beam.prm", instrument: true},
             {tag: "maud", family: "maud", file: "beam.par", instrument: true, radiation: "xray"},
             {tag: "cif", family: "cif", file: "beam.cif", instrument: true, radiation: "xray"},
+            {tag: "edi", family: "edi", file: "beam.edi", instrument: true, radiation: "xray"},
             {tag: "maud-under-cif", family: "cif", file: "maud.cif", instrument: true, radiation: "xray"},
             {tag: "reflections", family: "reflections", file: "values.hkl", reflections: true},
             {tag: "foreign-instrument-suffix", family: "gsas", file: "beam.foreign",

@@ -17,6 +17,7 @@
 #include <utility>
 
 #include "edi/categories.hpp"
+#include "edi/file_families.hpp"
 #include "edi/fullprof_irf.hpp"
 #include "edi/gsas_instrument.hpp"
 #include "edi/maud_instrument.hpp"
@@ -382,7 +383,8 @@ void spell_name(CifToken& token, std::string& framed) {
 // and set aside. A save frame's items are scoped to the frame (CIF 2.0 §3.4), so they are no declaration of the
 // bank; CIF nests no frame in another (CIF 2.0 §4(a), CIF 1.1). Codes and names compare without case. A framing
 // error outside a block, or in a save frame, refuses the file; one inside a block refuses that block's bank.
-CifDocument frame_cif(const std::string& text, const std::string& where) {
+// In edi's own file (`own`) a loop may have no rows, as a project's experiment without data has.
+CifDocument frame_cif(const std::string& text, const std::string& where, bool own) {
     const auto fail = [&](std::size_t offset, const std::string& what) {
         throw IoError(framing_error(text, where, offset, what));
     };
@@ -407,7 +409,7 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
         if (in_loop && !doc.blocks.empty()) {
             const CifLoop& loop = doc.blocks.back().loops.back();
             if (loop.columns.empty()) block_fail(loop.head.offset, "a loop names no columns");
-            else if (loop.values.empty()) block_fail(loop.head.offset, "a loop has no values");
+            else if (loop.values.empty() && !own) block_fail(loop.head.offset, "a loop has no values");
             else if (loop.values.size() % loop.columns.size() != 0) block_fail(loop.head.offset, "a loop's values do not fill its rows");
         }
         pending.reset();
@@ -491,12 +493,18 @@ CifDocument frame_cif(const std::string& text, const std::string& where) {
 }
 
 // A value of a numeric item: an unquoted CIF number (its uncertainty in brackets, or edi's own `()` mark of a refined
-// value), or `?` or `.`. A quoted value is text in CIF (1.1 §§10 and 13), so `'0.01'` is no number.
-std::optional<std::string> number_refusal(const CifToken& name, const CifToken& value) {
+// value), or `?` or `.`. A quoted value is text in CIF (1.1 §§10 and 13), so `'0.01'` is no number. In edi's own file
+// (`own`) the uncertainty is a number of its own, as a project keeps it: `0.231(0.0078)`.
+std::optional<std::string> number_refusal(const CifToken& name, const CifToken& value, bool own = false) {
     if (value.quoted) return name.text + " '" + value.text + "' is quoted text, not a number";
     if (value.text == "?" || value.text == ".") return std::nullopt;
     std::string text = value.text;
     if (text.ends_with("()")) text.resize(text.size() - 2);
+    if (const auto open = text.find('('); own && open != std::string::npos && open > 0 && text.ends_with(')')) {
+        const auto uncertainty = instrument_text::scan_number(std::string_view(text).substr(open + 1, text.size() - open - 2),
+                                                              instrument_text::Grammar::cif);
+        if (uncertainty && !uncertainty->negative) text.resize(open);
+    }
     if (!instrument_text::decode_field(text, false)) return name.text + " " + value.text + " is not a number";
     return std::nullopt;
 }
@@ -745,7 +753,7 @@ std::pair<std::string, std::string> calibration_term(const CifToken& power_token
 }
 
 TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std::map<std::string, int>& code_count,
-                       const std::string& where, int schema_version) {
+                       const std::string& where, int schema_version, bool own) {
     if (!block.error.empty()) throw IoError(block.error);
     const auto fail = [&](const std::string& what) { throw IoError(where + ": " + what); };
     std::set<std::string> seen;
@@ -763,12 +771,13 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
     };
     for (const CifItem& item : block.items) {
         if (detail::is_numeric_dictionary_name(current_tag(item.name.text, schema_version))) {
-            if (const auto refusal = number_refusal(item.name, item.value)) fail(*refusal);
+            if (const auto refusal = number_refusal(item.name, item.value, own)) fail(*refusal);
             note(item.value);
         }
         out.items.push_back(item);
     }
     for (const CifLoop& loop : block.loops) {
+        if (own && loop.values.empty()) continue;  // states nothing
         std::vector<std::string> columns;
         for (const CifToken& column : loop.columns) {
             if (detail::is_single_row_dictionary_name(current_tag(column.text, schema_version))) {
@@ -788,7 +797,7 @@ TypedBlock typed_block(const CifDocument& doc, const CifBlock& block, const std:
             for (std::size_t v = 0; v < loop.values.size(); ++v) {
                 const CifToken& name = loop.columns[v % loop.columns.size()];
                 if (!detail::is_numeric_dictionary_name(current_tag(name.text, schema_version))) continue;
-                if (const auto refusal = number_refusal(name, loop.values[v])) fail(*refusal);
+                if (const auto refusal = number_refusal(name, loop.values[v], own)) fail(*refusal);
                 note(loop.values[v]);
             }
             out.loops.push_back(&loop);
@@ -882,12 +891,17 @@ struct BlockKinds {
     std::size_t native = 0, instruments = 0;
 };
 
-BlockKinds block_kinds(const CifDocument& doc) {
+BlockKinds block_kinds(const CifDocument& doc, bool own) {
     BlockKinds kinds;
+    const auto single_crystal = [](const CifBlock& block) {
+        return std::ranges::any_of(block.items, [](const CifItem& item) {
+            return lower(item.name.text) == "_experiment_type.sample_form" && lower(item.value.text) == "single crystal";
+        });
+    };
     // Each block is told MAUD's or edi's by its own text: a MAUD block never hides a native one beside it.
     for (const CifBlock& block : doc.blocks) {
-        kinds.maud.push_back(is_maud_instrument(block_text(doc, block)));
-        kinds.instrument.push_back(kinds.maud.back() || describes_instrument(block.names));
+        kinds.maud.push_back(!own && is_maud_instrument(block_text(doc, block)));
+        kinds.instrument.push_back(kinds.maud.back() || (describes_instrument(block.names) && !(own && single_crystal(block))));
     }
     for (std::size_t k = 0; k < doc.blocks.size(); ++k) {
         if (!kinds.maud[k] && kinds.instrument[k]) ++kinds.native;
@@ -986,14 +1000,23 @@ std::set<std::string> supplied_items(BraggPdExperiment& experiment, const Parsed
     return supplied;
 }
 
-// The bank of one of edi's own blocks. One that lacks a term or is complete and does not read is refused when chosen;
-// a block that is no instrument text throws.
+// Whether edi's own instrument file may hold the item (lower case); a project's experiment always holds others.
+bool instrument_file_item(const std::string& name) {
+    return name == "_edi.schema_version" || name.starts_with("_experiment_type.") || name.starts_with("_peak_profile.") ||
+           name.starts_with("_instrument");
+}
+
+BraggPdExperiment standalone_calibration(const ExperimentBase& experiment, bool named_terms);
+
+// The bank of one of edi's own blocks, `own` when it is in edi's own file and not in a CIF. One that lacks a term or
+// is complete and does not read is refused when chosen; a block that is no instrument text throws.
 InstrumentBank native_bank(const CifDocument& doc, const std::string& source, const CifBlock& block,
-                           const std::map<std::string, int>& code_count, const std::string& where) {
+                           const std::map<std::string, int>& code_count, const std::string& where,
+                           const std::string& source_path, bool own) {
     InstrumentBank bank;
     bank.name = block.code;
     const int schema_version = block_schema_version(doc, block);
-    TypedBlock typed = typed_block(doc, block, code_count, where, schema_version);
+    TypedBlock typed = typed_block(doc, block, code_count, where, schema_version, own);
     std::set<std::size_t> dropped;
     const ParsedBlock parsed = parsed_block(typed, dropped, schema_version);
     const std::string text = bank_text(doc, source, block, typed, dropped, schema_version);
@@ -1010,11 +1033,26 @@ InstrumentBank native_bank(const CifDocument& doc, const std::string& source, co
         std::string list;
         for (const std::string& item : missing) list += (list.empty() ? "" : ", ") + item;
         bank.refusal = std::string(where)
-                           .append(" is an incomplete instrument: a CIF instrument block states the whole resolution, "
-                                   "and this one is missing ")
+                           .append(own ? " is an incomplete instrument: an instrument file states the whole resolution, "
+                                         "and this one is missing "
+                                       : " is an incomplete instrument: a CIF instrument block states the whole resolution, "
+                                         "and this one is missing ")
                            .append(list);
     } else {
+        // Combined widths hold the sample's part too, and a load takes them as the instrument's (edi ADR-0143).
+        if (own && !std::ranges::all_of(block.names, instrument_file_item) && width_model(bank.experiment) == "combined") {
+            bank.note = "The widths in " + base_name(source_path) +
+                        " include its sample's broadening, so size and strain fitted with this instrument come out too small.";
+        }
         try {
+            // A project's experiment may keep corrections to its instrument's terms: the terms as it uses them are taken.
+            if (own && std::ranges::any_of(instrument_corrections(bank.experiment), [](const auto* each) { return each->has_value(); })) {
+                try {
+                    bank.experiment = standalone_calibration(bank.experiment, true);
+                } catch (const std::exception& error) {
+                    throw IoError(where + " has a correction that cannot be added to its instrument: " + error.what());
+                }
+            }
             refuse_ikeda_carpenter_domain(bank.experiment, where);
             finish_instrument_bank(bank, where);
         } catch (const std::exception& error) {
@@ -1024,27 +1062,41 @@ InstrumentBank native_bank(const CifDocument& doc, const std::string& source, co
     return bank;
 }
 
+// Where the first data block's header token ends, as the one lexer reads it (any case, any line end).
+std::optional<std::size_t> after_header(const std::string& text, const std::string& where) {
+    for (const CifToken& token : cif_tokens(text, where)) {
+        if (!token.quoted && lower(token.text).starts_with("data_")) return token.end;
+    }
+    return std::nullopt;
+}
+
 // A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
 // only the instrument part is taken. A block that does not state the whole resolution, or does not read as one, is
 // refused when chosen; one that does not parse refuses the file only when it is the file's only bank.
-InstrumentFile read_cif(const std::string& path) {
+InstrumentFile read_blocks(const std::string& path, bool own) {
     const std::string source = read_text(path);
+    const auto none = [&] {
+        return IoError(own ? path + " has no instrument to load; choose an instrument file or a powder experiment's file"
+                           : path + " holds no data block describing an instrument");
+    };
+    // A project's own settings stand before any data block, in loops too.
+    if (own && !after_header(source, path)) throw none();
     // The file is framed once (frame_cif); discovery and every bank read its typed blocks only.
-    const CifDocument doc = frame_cif(source, path);
-    const BlockKinds kinds = block_kinds(doc);
+    const CifDocument doc = frame_cif(source, path, own);
+    const BlockKinds kinds = block_kinds(doc, own);
     // Block codes are unique without regard to case (CIF 1.1, and CIF 2.0's canonical caseless matching):
     // `data_PEARL` and `data_pearl` are one code twice, and neither block is a bank, while the other banks stand.
     std::map<std::string, int> code_count;
     for (const CifBlock& block : doc.blocks) ++code_count[unicode_text::caseless(block.code)];
     // MAUD exports its instrument as CIF-like text of its own, its instruments counted over the whole file. It is
     // still a CIF, framed as any other: a block that does not frame, or a code given twice, refuses it.
-    if (kinds.native == 0 && is_maud_instrument(doc.framed)) {
+    if (!own && kinds.native == 0 && is_maud_instrument(doc.framed)) {
         check_maud_blocks(doc, code_count, path);
         return read_maud_text(path, doc.framed);
     }
     InstrumentFile file;
     file.name = base_name(path);
-    file.format = "cif";
+    file.format = own ? "edi" : "cif";
     for (std::size_t k = 0; k < doc.blocks.size(); ++k) {
         const CifBlock& block = doc.blocks[k];
         const std::string& name = block.code;
@@ -1061,27 +1113,21 @@ InstrumentFile read_cif(const std::string& path) {
         const std::string where = std::string(path).append(" (block ").append(name).append(")");
         InstrumentBank bank;
         try {
-            bank = native_bank(doc, source, block, code_count, where);
+            bank = native_bank(doc, source, block, code_count, where, path, own);
         } catch (const std::exception& error) {
             if (kinds.instruments == 1) throw;
             bank = refused_bank(name, error.what());
         }
         file.banks.push_back(std::move(bank));
     }
-    if (file.banks.empty()) throw IoError(path + " holds no data block describing an instrument");
+    if (file.banks.empty()) throw none();
     return file;
 }
 
-}  // namespace
+InstrumentFile read_cif(const std::string& path) { return read_blocks(path, false); }
+// Edi's own instrument file, or the experiment file of a project, whose instrument it reads.
+InstrumentFile read_edi(const std::string& path) { return read_blocks(path, true); }
 
-namespace {
-// Where the first data block's header token ends, as the one lexer reads it (any case, any line end).
-std::optional<std::size_t> after_header(const std::string& text, const std::string& where) {
-    for (const CifToken& token : cif_tokens(text, where)) {
-        if (!token.quoted && lower(token.text).starts_with("data_")) return token.end;
-    }
-    return std::nullopt;
-}
 }  // namespace
 
 BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where,
@@ -1147,9 +1193,31 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
     }
 }
 
+bool is_instrument_file_text(const std::string& text) {
+    try {
+        bool block = false;
+        for (const CifToken& token : cif_tokens(text, "an instrument file")) {
+            const std::string word = token.quoted ? std::string() : lower(token.text);
+            block = block || word.starts_with("data_");
+            if (word.starts_with('_') && !instrument_file_item(word)) return false;
+        }
+        return block;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 namespace {
 
-void write_instrument_cif(const ExperimentBase& experiment, const std::string& path) {
+// A project's own files end in `.edi` too, so an instrument is written over an earlier instrument file only.
+void check_replaceable(const std::string& path) {
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(path, error) || std::filesystem::file_size(path, error) == 0) return;
+    if (!is_instrument_file_text(read_text(path))) throw IoError(path + " is not an instrument file, so it is not replaced; choose another name");
+}
+
+void write_instrument_edi(const ExperimentBase& experiment, const std::string& path) {
+    check_replaceable(path);
     BraggPdExperiment bank(experiment);
     check_instrument_readable(bank, path);
     const bool tof = bank.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
@@ -1207,7 +1275,8 @@ void write_instrument_cif(const ExperimentBase& experiment, const std::string& p
     instrument_text::write_text(path, text.str());
 }
 
-BraggPdExperiment standalone_calibration(const ExperimentBase& experiment, bool cif) {
+// `named_terms`: the file names every term, as edi's own does.
+BraggPdExperiment standalone_calibration(const ExperimentBase& experiment, bool named_terms) {
     BraggPdExperiment result(experiment);
     auto& p = result.peak;
     auto& i = result.instrument;
@@ -1253,7 +1322,7 @@ BraggPdExperiment standalone_calibration(const ExperimentBase& experiment, bool 
     fold(p.decay_time_thermal_1, p.correction_decay_time_thermal_1, law);
     fold(i.calib_d_to_tof_linear, i.correction_calib_d_to_tof_linear);
     fold(i.calib_d_to_tof_quadratic, i.correction_calib_d_to_tof_quadratic);
-    fold(i.calib_d_to_tof_thermal_offset, i.correction_calib_d_to_tof_thermal_offset, cif);
+    fold(i.calib_d_to_tof_thermal_offset, i.correction_calib_d_to_tof_thermal_offset, named_terms);
     fold(i.calib_d_to_tof_thermal_linear, i.correction_calib_d_to_tof_thermal_linear);
     fold(i.calib_d_to_tof_thermal_reciprocal, i.correction_calib_d_to_tof_thermal_reciprocal);
     fold(i.calib_crossover_position, i.correction_calib_crossover_position);
@@ -1274,7 +1343,9 @@ const std::vector<InstrumentFormat>& instrument_formats() {
         {"gsas-ii-instprm", "GSAS-II", {".instprm"}, read_instprm, write_instprm},
         {"gsas-prm", "GSAS", {".prm", ".iparm"}, read_gsas_prm, nullptr},
         {"maud", "MAUD", {".par", ".mdb"}, read_maud, nullptr},
-        {"cif", "CIF", {".cif"}, read_cif, write_instrument_cif},
+        {"edi", "Edi", {".edi"}, read_edi, write_instrument_edi},
+        // Edi's own files of before 26.21 end in .cif, with the same contents.
+        {"cif", "CIF", {".cif"}, read_cif, nullptr},
     };
     return formats;
 }
@@ -1933,9 +2004,9 @@ std::optional<SharedZero> shared_zero(const InstrumentFile& file) {
 void write_instrument_file(const ExperimentBase& experiment, const std::string& path, const std::string& format) {
     for (const InstrumentFormat& candidate : instrument_formats()) {
         if (candidate.key != format) continue;
-        if (!candidate.write) throw IoError(candidate.program + " instrument files are read, not written");
+        if (!candidate.write) throw IoError(candidate.program + " instrument files are read, not written; save as .irf, .instprm or .edi");
         check_instrument_readable(experiment, path);
-        candidate.write(standalone_calibration(experiment, candidate.key == "cif"), path);
+        candidate.write(standalone_calibration(experiment, candidate.key == "edi"), path);
         return;
     }
     throw IoError("no instrument file format '" + format + "'");

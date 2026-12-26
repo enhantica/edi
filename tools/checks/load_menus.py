@@ -7,7 +7,7 @@ The file types come from the core's tables, so no other QML file may:
 - use the FileFamilies type, which hands those tables to the menu;
 - open a data or instrument file chooser outside a handler declared inside a LoadFileMenu.
 
-A type belongs to one family of its table only. `.cif` and `.h5` are types of other files too: the
+A type belongs to one family of its table only. `.cif`, `.edi` and `.h5` are types of other files too: the
 routes that name them for structures, experiments and projects are listed in OTHER_ROUTES, each by
 its file and text, and the browser choosers for other files in OTHER_CHOOSERS.
 """
@@ -39,12 +39,14 @@ OTHER_ROUTES = {
         '.edi .cif',
         'Experiment files (*.cif *.edi)',
         'CIF files (*.cif)',
+        'edi block files (*.edi)',
     },
     'app/qml/Pages/Project/GetStartedGroup.qml': {'.h5'},  # Save project as
     'app/qml/Pages/Structure/StructuresGroup.qml': {
         '.cif .mcif .edi',
         'Structure files (*.cif *.mcif *.edi)',
         'CIF files (*.cif *.mcif)',
+        'edi block files (*.edi)',
     },
 }
 OTHER_CHOOSERS = {
