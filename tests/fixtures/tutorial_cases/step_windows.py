@@ -86,14 +86,22 @@ def tens_of_steps(lessons, name):
 
 def tour_walks(lessons):
     """The rows that walk the two tours of the workflow pages two steps at a time."""
-    return [
-        f'every_tour_step_restores_context:{tour}-{part}'
-        for tour in ('interface', 'tour-sidebar')
-        for part in parts_of_steps(lessons, tour, 2)
-    ] + [
-        f'each_step_scrolls_only_to_the_nearest_visible_edge:{page}'
-        for page in ('project', 'structure', 'experiment', 'analysis')
-    ]
+    return (
+        [
+            f'every_tour_step_restores_context:{tour}-{part}'
+            for tour in ('interface', 'tour-sidebar')
+            for part in parts_of_steps(lessons, tour, 2)
+        ]
+        + [
+            f'each_step_scrolls_only_to_the_nearest_visible_edge:{page}'
+            for page in ('project', 'structure', 'experiment', 'analysis')
+        ]
+        + [
+            f'tour_context_survives_page_and_tab_changes:{tour}-{way}'
+            for tour in ('interface', 'tour-sidebar')
+            for way in ('jump', 'back')
+        ]
+    )
 
 
 # The seconds a row of the native navigation test gets; the named rows were measured to need more
@@ -113,5 +121,10 @@ TIME = {
                 for part in (4, 7, 8, 10, 11, 14)
             ),
         )
+    }
+    | {
+        f'TutorialNavigation::test_tour_context_survives_page_and_tab_changes:{tour}-{way}': 400
+        for tour in ('interface', 'tour-sidebar')
+        for way in ('jump', 'back')
     },
 }

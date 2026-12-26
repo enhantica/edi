@@ -2448,6 +2448,100 @@ TestCase {
             compare(JSON.stringify(proveStepContext(steps[index])), JSON.stringify(contexts[index]), "A direct jump reproduces the forward context: " + steps[index].target);
         }
     }
+    // One step of each page and tab, the last a tour has there: the step before the next page is always among them.
+    function tourTabs(id) {
+        const steps = tourSteps(id), last = {};
+        const fit = steps.findIndex(step => step.target === "statusBar.fit.button");
+        steps.forEach((step, index) => {
+            const before = index ? String(steps[index - 1].check) : "";
+            const opened = before.startsWith("open:") ? before.slice(5) : "";
+            const tab = opened || step.tab || (/^(sideBar|mainArea)\..*tab\./.test(step.target) && !step.check ? step.target : "");
+            // Without a fit there are no correlations, fitted parameters or results to show.
+            if (tab && !tab.endsWith(".correlations") && !(index > fit && /^(fit\.|group\.fit_)/.test(step.target)))
+                last[step.page + ":" + tab.split(".").pop()] = index;
+        });
+        return Object.values(last).sort((one, other) => one - other);
+    }
+    function test_tour_context_survives_page_and_tab_changes_data() {
+        const rows = [];
+        for (const id of ["interface", "tour-sidebar"])
+            for (const way of ["jump", "back"])
+                rows.push({tag: id + "-" + way, id: id, way: way});
+        return rows;
+    }
+    function test_tour_context_survives_page_and_tab_changes(data) {
+        // Class: history-dependent tour context across pages and tabs.
+        // Accident: Back or a direct jump enters a step after another page or tab was open.
+        start(data.id);
+        const steps = tourSteps(data.id), tabs = tourTabs(data.id), contexts = {}, problems = [];
+        let compared = 0;
+        verify(new Set(tabs.map(index => steps[index].page)).size >= 5, "The walk visits every workflow page of the tour");
+        // What a step stands on; the rows of two steps measure its card and pointer.
+        const contextOf = step => {
+            settleCard();
+            const name = step.target;
+            let control = Ui.control(Probe, app, name);
+            for (const until = Date.now() + 5000; name && !control && Date.now() < until;) {
+                wait(50);
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                control = Ui.control(Probe, app, name);
+            }
+            return JSON.stringify({page: app.appBarCentralTabs.currentIndex, tabs: selectedContext(), shown: !name || control !== null, folded: name.startsWith("group.") && control !== null && control.collapsed});
+        };
+        const enterForward = index => {
+            enterTourStep(index - 1);
+            next(index + 1, steps.length);
+            contexts[index] = contextOf(steps[index]);
+            const forward = JSON.parse(contexts[index]);
+            verify(forward.page === workflowPages[steps[index].page] && forward.shown && !forward.folded, "Next opens the step on its own page with its control in view: " + steps[index].target);
+        };
+        const compareContext = (index, way) => {
+            progress(index + 1, steps.length);
+            const context = contextOf(steps[index]);
+            ++compared;
+            if (context !== contexts[index])
+                problems.push({step: index + 1, target: steps[index].target, way: way, found: JSON.parse(context), forward: JSON.parse(contexts[index])});
+        };
+        if (data.way === "jump") {
+            verify(tabs.some(index => index % 2 === 0), "Next also leads from an even step to the next odd one");
+            for (const index of tabs)
+                enterForward(index);
+            // Far apart and in both directions: each jump changes the page.
+            const half = Math.ceil(tabs.length / 2);
+            for (let turn = 0; turn < half; ++turn) {
+                for (const index of [tabs[turn + half], tabs[turn]].filter(index => index !== undefined)) {
+                    enterTourStep(index);
+                    compareContext(index, "jump");
+                }
+            }
+        } else {
+            // The step that opens the next page stands on the page before it.
+            const borders = steps.map((step, index) => index).filter(index => index && index + 1 < steps.length && steps[index + 1].page !== steps[index].page);
+            for (const index of borders) {
+                enterForward(index);
+                enterTourStep(index + 1);
+                press(one(panel, "tutorial.back"), "Back over the page border");
+                compareContext(index, "back over the page border");
+            }
+            // Next opens the tab a step asks for; Back twice comes to the step before it.
+            for (let index = 1; index + 2 < steps.length; ++index) {
+                const asks = steps[index + 1];
+                if (!String(asks.check).startsWith("open:") || asks.target.endsWith(".correlations") || !steps[index].target || steps[index].target === "fit.results.ok" || steps[index].page !== asks.page)
+                    continue;
+                enterForward(index);
+                next(index + 2, steps.length);
+                next(index + 3, steps.length);
+                press(one(panel, "tutorial.back"), "Back to the step that asks for the tab");
+                progress(index + 2, steps.length);
+                press(one(panel, "tutorial.back"), "Back to the step before it");
+                compareContext(index, "back past an opened tab");
+            }
+        }
+        verify(compared >= 4, "The walk compares a step on each side of every page border: " + compared);
+        // ADR-0064: every step sets up its whole context itself, the same on Next, Back or a jump.
+        verify(problems.length === 0, "Back and jumps across pages and tabs open what Next opens: " + JSON.stringify(problems));
+    }
     function test_each_step_scrolls_only_to_the_nearest_visible_edge_data() {
         // Sidebar in depth holds the steps inside the sidebar's scrolled groups.
         const steps = tourSteps("tour-sidebar"), rows = [];
