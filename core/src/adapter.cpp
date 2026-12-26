@@ -6505,9 +6505,9 @@ std::string series_files_taken(const std::vector<std::string>& experiments, cons
         }
         if (owners.size() != 1 || owners.contains(experiment)) continue;
         const std::string& owner = *owners.begin();
-        return "every file that the pattern '" + pattern + "' of experiment '" + experiment +
-               "' selects belongs to experiment '" + owner + "', whose longer pattern '" + patterns[owner] +
-               "' selects it too";
+        return std::format("every file that the pattern '{}' of experiment '{}' selects belongs to "
+                           "experiment '{}', whose longer pattern '{}' selects it too",
+                           pattern, experiment, owner, patterns[owner]);
     }
     return {};
 }
