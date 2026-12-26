@@ -102,7 +102,11 @@ SideBarGroup {
                 enabled: group.report !== null
                 text: Session.label("report.html")
                 checked: group.report ? group.report.writesHtml : false
-                onToggled: group.report.writesHtml = checked
+                onToggled: {
+                    group.report.writesHtml = checked;
+                    checked = Qt.binding(() => group.report ? group.report.writesHtml : false);
+                    Session.reportRefusal(Session.project.lastError);
+                }
                 ToolTip.text: qsTr("Save the report as one HTML file with interactive charts")
             }
             ReportPath {
@@ -123,7 +127,11 @@ SideBarGroup {
                 enabled: group.report !== null && group.report.writesHtml
                 text: embedMetrics.advanceWidth(longText) + embedBox.indicator.width + embedBox.spacing <= width ? longText : qsTr("Embed chart libraries (offline)")
                 checked: group.report ? group.report.embedLibraries : false
-                onToggled: group.report.embedLibraries = checked
+                onToggled: {
+                    group.report.embedLibraries = checked;
+                    checked = Qt.binding(() => group.report ? group.report.embedLibraries : false);
+                    Session.reportRefusal(Session.project.lastError);
+                }
                 ToolTip.text: qsTr("Include plotly.js and three.js in the HTML file, so the report opens offline")
 
                 FontMetrics {
@@ -145,7 +153,11 @@ SideBarGroup {
                 enabled: group.report !== null && group.preview !== null
                 text: Session.label("report.pdf")
                 checked: group.report ? group.report.writesPdf : false
-                onToggled: group.report.writesPdf = checked
+                onToggled: {
+                    group.report.writesPdf = checked;
+                    checked = Qt.binding(() => group.report ? group.report.writesPdf : false);
+                    Session.reportRefusal(Session.project.lastError);
+                }
                 ToolTip.text: qsTr("Save the report as a PDF on A4 pages, its charts as images")
             }
             ReportPath {
@@ -166,7 +178,11 @@ SideBarGroup {
                 enabled: group.report !== null
                 text: Session.label("report.cif")
                 checked: group.report ? group.report.writesCif : false
-                onToggled: group.report.writesCif = checked
+                onToggled: {
+                    group.report.writesCif = checked;
+                    checked = Qt.binding(() => group.report ? group.report.writesCif : false);
+                    Session.reportRefusal(Session.project.lastError);
+                }
                 ToolTip.text: qsTr("Save the report as a CIF, every item under its official CIF name")
             }
             ReportPath {

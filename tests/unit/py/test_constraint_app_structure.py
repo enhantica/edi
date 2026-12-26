@@ -182,10 +182,16 @@ def test_relation_tables_expose_live_append_duplicate_and_remove_actions(compone
     if component == 'AliasesGroup':
         assert 'ComboBox' in group, 'alias rows must provide a suitable-parameter combobox'
     else:
-        assert re.search(r'onClicked[^\n]*(?:enable|toggle|Enabled)', group), (
-            'constraint rows must expose a live enable action before removal'
+        enable = re.search(
+            r'objectName: `constraint\.enabled\.[^`]*`(?:(?!objectName:).)*?onClicked:\s*\{'
+            r'[^}]*\.setEnabled\(row\.index, !row\.model\.enabled\)[^}]*reportRefusal\([^}]*\}',
+            group,
+            re.DOTALL,
         )
-        assert re.search(r'(?:enable|toggle|Enabled)[^}]*}.*\.remove\(', group, re.DOTALL), (
+        assert enable, (
+            'constraint rows must expose a live enable action that says why it was refused'
+        )
+        assert '.remove(' not in group[: enable.end()] and '.remove(' in group[enable.end() :], (
             'the enable action must appear before the remove action in each constraint row'
         )
 

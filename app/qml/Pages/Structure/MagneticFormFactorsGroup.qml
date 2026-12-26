@@ -124,7 +124,7 @@ Column {
                         const token = tokens[index];
                         const formFactors = group.formFactors;
                         currentIndex = Qt.binding(() => tokens.indexOf(row.approximation));
-                        Qt.callLater(() => formFactors.setApproximation(at, token));
+                        Qt.callLater(() => Session.reportRefusal(formFactors.setApproximation(at, token)));
                     }
                     ToolTip.text: Session.optionTooltip("magnetic_form_factor.approximation", row.approximation)
                 }

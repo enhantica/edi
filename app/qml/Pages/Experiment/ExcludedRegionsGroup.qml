@@ -140,7 +140,11 @@ Column {
                     onActivated: index => {
                         const at = row.index;
                         const token = group.axisOptions.tokenAt(index);
-                        Qt.callLater(() => group.regions.setAxis(at, token));
+                        currentIndex = Qt.binding(() => group.axisOptions ? group.axisOptions.indexOf(row.axis) : -1);
+                        Qt.callLater(() => {
+                            if (!group.regions.setAxis(at, token))
+                                Session.reportRefusal(Session.project.lastError);
+                        });
                     }
                 }
             }
@@ -152,7 +156,7 @@ Column {
                 opacity: row.unmeasured ? 0 : 1  // keeps the column's width
                 background: Item {}
                 ToolTip.text: qsTr("Remove this region")
-                onClicked: group.regions.remove(row.index)
+                onClicked: Session.reportRefusal(group.regions.remove(row.index))
             }
         }
     }
@@ -175,7 +179,7 @@ Column {
             width: regionButtons.buttonWidth
             fontIcon: "ed:add-an-item"
             text: qsTr("Append new region")
-            onClicked: group.regions.append()
+            onClicked: Session.reportRefusal(group.regions.append())
         }
         // A disabled button takes no hover, so its tooltip, which then says why, hangs on the item around it.
         Item {

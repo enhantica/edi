@@ -102,7 +102,10 @@ Column {
                 objectName: `constraint.enabled.${row.index}`
                 on: row.model.enabled
                 ToolTip.text: row.model.enabled ? qsTr("Disable this constraint") : qsTr("Enable this constraint")
-                onClicked: group.constraints.setEnabled(row.index, !row.model.enabled)
+                onClicked: {
+                    if (!group.constraints.setEnabled(row.index, !row.model.enabled))
+                        Session.reportRefusal(Session.project.lastError);
+                }
             }
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
@@ -110,7 +113,7 @@ Column {
                 fontIcon: "ed:fit-skipped-or-superseded"
                 background: Item {}
                 ToolTip.text: qsTr("Remove this constraint")
-                onClicked: group.constraints.remove(row.index)
+                onClicked: Session.reportRefusal(group.constraints.remove(row.index))
             }
         }
     }
@@ -135,7 +138,7 @@ Column {
             objectName: "constraints.append"
             fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Append new constraint") : qsTr("Append")
-            onClicked: group.constraints.append()
+            onClicked: Session.reportRefusal(group.constraints.append())
         }
         EaElements.SideBarButton {
             objectName: "constraints.duplicate"
@@ -143,7 +146,7 @@ Column {
             fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected constraint") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add a constraint first")
-            onClicked: group.constraints.duplicate(table.chosenRow)
+            onClicked: Session.reportRefusal(group.constraints.duplicate(table.chosenRow))
         }
     }
 }

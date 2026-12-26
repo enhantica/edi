@@ -223,7 +223,7 @@ DataTable {
             onClicked: {
                 row.activated();
 
-                table.experiment.toggleExcludedReflection(row.model.h, row.model.k, row.model.l);
+                Session.reportRefusal(table.experiment.toggleExcludedReflection(row.model.h, row.model.k, row.model.l));
             }
         }
     }

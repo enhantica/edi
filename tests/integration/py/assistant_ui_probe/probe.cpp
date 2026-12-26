@@ -1049,12 +1049,12 @@ int main(int argc,char** argv) {
         }
         return match;
     };
-    auto find=[&](const QString& name)->QObject* {
+    auto find_among=[&](const auto& candidates,const QString& name)->QObject* {
         // Readonly observers include nonvisual/zero-size objects and deliberate
         // hidden-state checks. They are NOT physical-input readiness proofs.
         QObject* sole=nullptr;QObject* current=nullptr;int count=0,current_count=0;
-        for(auto* object:objects(window)) {
-            if(object->objectName()!=name)continue;
+        for(QObject* object:candidates) {
+            if(!object || object->objectName()!=name)continue;
             sole=object;++count;
             auto* item=qobject_cast<QQuickItem*>(object);
             if(item && item->window()==window && item->isVisible() && item->isEnabled()) {
@@ -1065,6 +1065,7 @@ int main(int argc,char** argv) {
         if(current_count>1)return nullptr;
         return count==1?sole:nullptr; // Exact unique observation only; never first-of-many.
     };
+    auto find=[&](const QString& name)->QObject* {return find_among(objects(window),name);};
     auto dispatch_click = [&](QQuickItem* target, QQuickWindow* recipient, const QPoint& point) {
         if (!dispatch_trace) {
             QTest::mouseClick(recipient, Qt::LeftButton, Qt::NoModifier, point);
@@ -1128,10 +1129,21 @@ int main(int argc,char** argv) {
     QPointer<edi_app::CodexAgent> usage_observed_agent;
     Array ui_sequence;
     UiInputObserver ui_inputs;
+    // The app types a whole text at once, so its keys share one walk over the window's objects.
+    QList<QPointer<QObject>> watched;
+    QPointer<QObject> typed_into;
     auto ui_record=[&](const QString& kind,QEvent* event=nullptr) {
         if(!window || !observed)return;
-        auto* panel=find("assistant.popup");auto* toggle=find("assistant.toggle");
-        auto* dialog=find("createProject.dialog");auto* create=qobject_cast<QQuickItem*>(find("project.create"));
+        const QStringList names{"assistant.popup","assistant.toggle","createProject.dialog","project.create"};
+        auto* focus=QGuiApplication::focusObject();
+        const bool typing=event && event->type()==QEvent::KeyPress;
+        if(!typing || !focus || typed_into!=focus) {
+            watched.clear();
+            for(auto* object:objects(window))if(names.contains(object->objectName()))watched.push_back(object);
+        }
+        typed_into=typing?focus:nullptr;
+        auto* panel=find_among(watched,names[0]);auto* toggle=find_among(watched,names[1]);
+        auto* dialog=find_among(watched,names[2]);auto* create=qobject_cast<QQuickItem*>(find_among(watched,names[3]));
         Object row{{"kind",kind},{"project_present",observed->project()!=nullptr},
             {"assistant_preference",preferences->property("assistantShown").toBool()},
             {"assistant_selected",toggle&&toggle->property("assistantSelected").toBool()},

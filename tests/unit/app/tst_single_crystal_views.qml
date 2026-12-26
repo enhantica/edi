@@ -1500,7 +1500,9 @@ TestCase {
         return chart;
     }
     function test_reflection_toggle_chart_reason_and_single_undo() {
-        const chart = openAdmission("");
+        openAdmission("");
+        // Measured against calculated has a tab of its own; the Pattern tab draws the reflections on Q.
+        const chart = selectComparison();
         const project = Session.project;
         const before = project.currentExperiment.text.inputText;
         Ui.click(test, Probe, appWindow, "sideBar.tab.extras");
@@ -1509,25 +1511,33 @@ TestCase {
         verify(table !== null && table.count === 4, "The actual reflection table retains all independently authored measurements");
         table.positionViewAtIndex(0, ListView.Contain);
         tryVerify(() => table.itemAtIndex(0) !== null, 2000, "The selected reflection row is materialized before its toggle is clicked");
+        // The table is wider than the sidebar, and the toggle is in its last column.
+        table.contentX = table.originX + Math.max(0, table.contentWidth - table.width);
         const toggle = Review.find(table.itemAtIndex(0), "singleCrystal.reflections.fitUse.0");
         verify(toggle !== null, "The existing fit-use cell owns the reflection exclusion toggle");
         Ui.scrollIntoView(toggle);
         verify(waitForPolish(appWindow.contentItem), "The reflection toggle reaches a settled pointer target");
         const point = Ui.clickPoint(toggle);
         verify(point !== null, "The reflection toggle has a real visible pointer target");
-        mouseClick(toggle, point.x, point.y);
+        // A list passes a press on after a moment, which a click without any length is over by then.
+        mousePress(toggle, point.x, point.y);
+        wait(60);
+        mouseRelease(toggle, point.x, point.y);
         tryVerify(() => !project.calculating, 10000, "The real reflection-toggle edit publishes its new calculation");
         verify(/_excluded_reflection.index_h/.test(project.currentExperiment.text.inputText), "A physical reflection toggle writes the declared exclusion loop in the same project");
         const dimmed = Review.find(chart, "singleCrystal.leftOut"), included = Review.find(chart, "singleCrystal.points");
         tryVerify(() => SettingsProof.points(dimmed).length === 1 && SettingsProof.points(included).length === 3, 3000, "Exactly the user-omitted reflection moves to the chart's dimmed layer");
         verify(dimmed.opacity > 0 && dimmed.opacity < included.opacity, "A user exclusion remains visible at a dimmed opacity");
-        const pointer = Review.descendants(chart).find(item => typeof item.pressX === "number");
-        verify(pointer !== undefined, "The excluded reflection's reason is checked through the actual chart pointer");
+        const pointer = Review.find(chart, "singleCrystal.pointer");
+        verify(pointer !== null && Ui.exposed(pointer), "The excluded reflection's reason is checked through the actual chart pointer");
         const excluded = SettingsProof.points(dimmed)[0];
         mouseMove(pointer, (excluded.x-dimmed.xMin)/(dimmed.xMax-dimmed.xMin)*pointer.width,
                   (1-(excluded.y-dimmed.yMin)/(dimmed.yMax-dimmed.yMin))*pointer.height);
-        const tooltip = Review.find(chart, "singleCrystal.hover");
-        tryVerify(() => tooltip !== null && tooltip.visible && /user|omitt|exclud/i.test(Ui.text(tooltip)), 2000, "Hovering a dimmed point explains its user exclusion rather than a fit cutoff");
+        const said = () => {
+            const tooltip = Review.find(chart, "singleCrystal.hover");
+            return tooltip === null ? "" : Ui.text(tooltip);
+        };
+        tryVerify(() => /1 0 0/.test(said()) && /user|omitt|exclud/i.test(said()), 2000, "Hovering a dimmed point explains its user exclusion rather than a fit cutoff");
         project.undo();
         tryVerify(() => !project.calculating, 10000, "Undo of the actual reflection toggle settles");
         compare(project.currentExperiment.text.inputText, before, "One undo restores the pre-toggle exclusion declaration exactly");

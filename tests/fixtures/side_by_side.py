@@ -9,12 +9,20 @@ from contextlib import contextmanager
 WORKERS = min(4, os.cpu_count() or 1)
 
 
+def outcome(code: int) -> str:
+    """How a program ended, by its exit code; a negative one is the signal that ended it."""
+    if code == 0:
+        return 'passed'
+    return f'failed with code {code}' if code > 0 else f'ended by signal {-code}'
+
+
 @contextmanager
 def started(commands: list, environments: list, timeout: float, ended=None):
     """The programs' futures, in the order given; those still running at the end end with it.
 
     A future holds a CompletedProcess, or TimeoutExpired with what the program wrote.
-    `ended` is called with each program's place in the list and its seconds as soon as it ends.
+    As soon as a program ends, `ended` is called with its place in the list, its seconds and how
+    it ended.
     """
     running, stopped = set(), []
 
@@ -22,6 +30,7 @@ def started(commands: list, environments: list, timeout: float, ended=None):
         if stopped:
             return None
         start = time.monotonic()
+        how = 'stopped with the set-up'
         with subprocess.Popen(
             command,
             env=environment,
@@ -33,14 +42,16 @@ def started(commands: list, environments: list, timeout: float, ended=None):
             running.add(process)
             try:
                 stdout, stderr = process.communicate(timeout=timeout)
+                how = outcome(process.returncode)
             except subprocess.TimeoutExpired as error:
                 process.kill()
+                how = f'stopped by its limit of {timeout:.0f} s'
                 error.output, error.stderr = process.communicate()
                 return error
             finally:
                 running.discard(process)
                 if ended and not stopped:
-                    ended(number, time.monotonic() - start)
+                    ended(number, time.monotonic() - start, how)
             return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
     pool = ThreadPoolExecutor(WORKERS)

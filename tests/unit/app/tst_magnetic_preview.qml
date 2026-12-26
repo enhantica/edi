@@ -1422,7 +1422,9 @@ TestCase {
         Preferences.colourScheme = "main";
         const reference = JSON.parse(SettingsProof.text(Probe.repoUrl("tests/fixtures/single_crystal_pattern"), "powder-colours.json"));
         const main = reference.palettes[reference.tokens.indexOf("main")];
-        const expectedPalette = main.light.slice(2, 4).map(shade => shade.toLowerCase());
+        // ADR-0084, point 7: the structure's own colour draws its magnetic part, and the crystal part of one without a parent
+        // takes the next colour of the palette.
+        const [magneticShade, crystalShade] = main.light.slice(2, 4).map(shade => shade.toLowerCase());
         Preferences.structureCurves = true;
         Preferences.patternLegendShown = true;
         const chart = pattern.createObject(appWindow.contentItem, {
@@ -1504,7 +1506,7 @@ TestCase {
             compare(rgb(area.color), rgb(tick.color), "The fill shares its contribution's colour with the tick and outline");
             actualPalette.push(String(tick.color).toLowerCase());
         }
-        compare(actualPalette, expectedPalette, "Nuclear and magnetic contributions take consecutive approved phase palette colours");
+        compare(actualPalette, [crystalShade, magneticShade], "The magnetic part takes its structure's own colour, and the crystal part the next one");
         const magneticControl = () => Render.descendants(legend).find(item => item.objectName === "chart.legend.entry" &&
             item.bragg && item.visible && item.segments.some(part => part.icon === "ed:magnetic-form-factors"));
         const nuclear = rows.find(item => item.segments.some(part => part.icon === "ed:structure"));

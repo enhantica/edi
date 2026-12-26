@@ -49,9 +49,10 @@ class SequentialExtractListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
     Q_INVOKABLE bool setRequired(int row, bool required);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void duplicate(int row);
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString duplicate(int row);
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override;
@@ -79,9 +80,10 @@ class AliasListModel : public RowTableModel {
     void sync();
     QStringList parameterNames() const { return parameter_names_; }
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void duplicate(int row);
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString duplicate(int row);
+    Q_INVOKABLE QString remove(int row);
 
    signals:
     void parameterNamesChanged();
@@ -109,9 +111,10 @@ class ConstraintListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
     Q_INVOKABLE bool setEnabled(int row, bool enabled);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void duplicate(int row);
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString duplicate(int row);
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override;

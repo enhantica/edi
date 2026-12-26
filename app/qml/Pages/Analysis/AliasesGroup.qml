@@ -107,7 +107,12 @@ Column {
                     currentIndex: parameterBox.names.indexOf(row.model.parameter)
                     displayText: row.model.parameter
                     ToolTip.text: row.model.parameter
-                    onActivated: index => group.aliases.setText(row.index, "parameter", parameterBox.names[index])
+                    onActivated: index => {
+                        if (group.aliases.setText(row.index, "parameter", parameterBox.names[index]))
+                            return;
+                        currentIndex = Qt.binding(() => parameterBox.names.indexOf(row.model.parameter));
+                        Session.reportRefusal(Session.project.lastError);
+                    }
 
                     contentItem: Item {
                         // The room the arrow takes at the right: the box's own label keeps it, this line must too.
@@ -167,7 +172,7 @@ Column {
                 fontIcon: "ed:fit-skipped-or-superseded"
                 background: Item {}
                 ToolTip.text: qsTr("Remove this alias")
-                onClicked: group.aliases.remove(row.index)
+                onClicked: Session.reportRefusal(group.aliases.remove(row.index))
             }
         }
     }
@@ -194,7 +199,7 @@ Column {
             ToolTip.text: enabled ? qsTr("Append an alias for an offered parameter") : qsTr("No parameter is available for an alias")
             fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Append new alias") : qsTr("Append")
-            onClicked: group.aliases.append()
+            onClicked: Session.reportRefusal(group.aliases.append())
         }
         EaElements.SideBarButton {
             objectName: "aliases.duplicate"
@@ -202,7 +207,7 @@ Column {
             fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected alias") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add an alias first")
-            onClicked: group.aliases.duplicate(table.chosenRow)
+            onClicked: Session.reportRefusal(group.aliases.duplicate(table.chosenRow))
         }
     }
 }

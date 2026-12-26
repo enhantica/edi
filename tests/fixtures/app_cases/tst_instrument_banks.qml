@@ -143,6 +143,7 @@ TestCase {
         compare(shown(), file_before, "the chosen run stays shown");
         if (!data.undone)
             verify(load(), project.lastError);
+        tryVerify(() => !project.calculating, 60000, "Reset waits for the last change to be calculated");
         project.fit.reset();
         tryVerify(() => !project.calculating && project.fit.scanProcessed === 0, 60000);
         const expected = chosen.map((source, row) => data.undone || source < 0 ? before[row] : constants[source]);
@@ -161,6 +162,10 @@ TestCase {
         id: informed
         signalName: "information"
     }
+    SignalSpy {
+        id: asked
+        signalName: "oneWayAsked"
+    }
     function series_files(banks, folder = "series") {
         const files = [];
         for (const run of [1001, 1002])
@@ -171,7 +176,7 @@ TestCase {
     // A series' files go to the banks by detector angle: 1 to 5 are the experiment's, 6 is at 40 degrees.
     function test_a_series_goes_to_the_banks_by_angle() {
         const project = Session.project;
-        for (const spy of [previewed, settled, informed]) {
+        for (const spy of [previewed, settled, informed, asked]) {
             spy.target = project;
             spy.clear();
         }
@@ -183,7 +188,11 @@ TestCase {
         verify(preview[2], preview[1]);
         verify(preview[1].indexOf("2 points, 5 experiments") >= 0, preview[1]);
         verify(preview[1].indexOf("*-6.gss (40") >= 0, preview[1]);
-        verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true), project.lastError);
+        verify(!project.loadSeriesOfJointFits(project.currentExperiment, files, true));
+        compare(asked.count, 1, "replacing measured data asks first");
+        compare(asked.signalArguments[0][1], "datasets.replaceData");
+        verify(!project.series);
+        project.answerOneWay(asked.signalArguments[0][0], true);
         tryVerify(() => settled.count === 1, 60000);
         verify(settled.signalArguments[0][1], project.lastError);
         tryVerify(() => !project.calculating, 30000);
@@ -199,8 +208,11 @@ TestCase {
             return project.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value;
         });
         compare(held.sort((a, b) => a - b), before.sort((a, b) => a - b), "each bank keeps its calibration");
+        tryVerify(() => !project.calculating, 30000);
+        verify(!project.canUndo, "a load that replaced measured data cannot be undone");
         project.undo();
-        tryVerify(() => !project.calculating && !project.series, 30000);
+        verify(project.series);
+        compare(project.banks.text(0, "file").slice(0, 5), "1002-");
     }
     function test_a_series_without_a_banks_files_is_refused() {
         const project = Session.project;

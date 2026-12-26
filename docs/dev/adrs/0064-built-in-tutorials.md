@@ -63,9 +63,8 @@ the app's emulated actions; the step scripts written now are what that player wi
   the status bar's Step n of N changes with the fade-in. It follows the control when the window is resized or the
   control appears. A control that cannot be shown is pointed at through the nearest group holding it (its header), else
   the step's `via` control; a step whose control is not found shows no callout.
-- The callout is the dialog background with a faint tint of the accent colour, fully opaque, with a 1 px border in a
-  pale blue only a little darker than it; Step n of N, in the callout and the strip, is in the app's accent colour, the
-  one of unfolded group names and selected tabs; the callout's padding is the same on all four sides, measured from what
+- The callout is fully opaque, with a 1 px border; its amber colours are in ADR-0120, point 3. Step n of N in the strip
+  is in the app's accent colour, the one of unfolded group names and selected tabs; the callout's padding is the same on all four sides, measured from what
   shows (the top of the heading's letters, the bottom of the icons' glyphs), so the icon buttons' taller hit area adds
   no space below; the text keeps the theme's colours.
 - The callout's actions sit at its bottom right as one row (`TutorialControls`), the status bar's strip using the same:

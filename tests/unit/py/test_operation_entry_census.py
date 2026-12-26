@@ -73,6 +73,8 @@ def test_writable_properties_cannot_bypass_the_ownership_inventory(name):
 PROJECT_WINDOW_OR_READ_WORK = frozenset([
     # Takes a message about a text away; the project stays as it is.
     'dropTextRefusal',
+    # Empties the last refusal's message; nothing of the project is written.
+    'forgetLastError',
     'countFilePatterns',
     'checkFilesTogether',
     'listDatasetFolder',

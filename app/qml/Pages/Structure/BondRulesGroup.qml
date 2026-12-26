@@ -69,7 +69,7 @@ Column {
 
             function commit(minDistance: real, maxDistance: real, enabled: bool) {
                 if (group.structure)
-                    group.structure.setBondRule(row.modelData.element1, row.modelData.element2, minDistance, maxDistance, enabled);
+                    Session.reportRefusal(group.structure.setBondRule(row.modelData.element1, row.modelData.element2, minDistance, maxDistance, enabled));
             }
 
             EaComponents.ListViewLabel {
@@ -125,7 +125,7 @@ Column {
                 fontIcon: "ed:undo"
                 background: Item {}
                 ToolTip.text: qsTr("Reset to the automatic rule (%1 to %2 Å)").arg(Session.display("geom_bond_rule.min_distance", row.modelData.automaticMin)).arg(Session.display("geom_bond_rule.max_distance", row.modelData.automaticMax))
-                onClicked: group.structure.resetBondRule(row.modelData.element1, row.modelData.element2)
+                onClicked: Session.reportRefusal(group.structure.resetBondRule(row.modelData.element1, row.modelData.element2))
             }
         }
     }

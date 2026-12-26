@@ -417,7 +417,9 @@ def test_native_turn_uses_the_actual_log_path_on_posix_and_windows():
     paths = [
         '/tmp/tutorial group/native-owner-stream.txt,txt',
         r'C:\Users\Runner\tutorial group\native-owner-stream.txt,txt',
+        '/tmp/tutorial group/native-owner-stream-2.txt,txt',
         '/tmp/tutorial group/not-native-owner-stream.txt,txt',
+        '/tmp/tutorial group/native-owner-stream-.txt,txt',
         None,
     ]
     arguments = [['-o', path] for path in paths] + [[], ['-o']]
@@ -440,6 +442,8 @@ def test_native_turn_uses_the_actual_log_path_on_posix_and_windows():
     assert json.loads(run.stdout) == [
         '/tmp/tutorial group/native-owner-stream.txt.permit',
         r'C:\Users\Runner\tutorial group\native-owner-stream.txt.permit',
+        '/tmp/tutorial group/native-owner-stream-2.txt.permit',
+        '',
         '',
         '',
         '',

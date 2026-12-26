@@ -779,6 +779,9 @@ Saving is active:
   the user, also when the assistant is connected (2026-12-25). The assistant is told of that change too, once, as what
   happened (the values it tried, those it went back to, and the reason), not as what the project holds now: in its next
   answer, or as project data with the user's next message when its turn is over.
+  A refused edit shows its reason at the field that made it. A control without such a place (a button, a check box, a
+  list of choices, a title, the project's description, a bond distance) says it in the error popup and here, and shows
+  the project's value again; the description, which may be long, keeps the typed text (2026-12-25).
 - **The status bar's first item, always present** (owner, 2026-10-05; it was the last before): the `exclamation-triangle` icon, the key *Messages*, and
   the number of messages the dialog lists, so the two always agree (owner record of 2026-11-29; it was the number
   not viewed yet, idea 24), in the status bar's own style: in the theme's red while any of them is not viewed yet

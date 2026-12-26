@@ -142,7 +142,7 @@ CASES = [
             or not re.search(r'\.(create|append|estimate|clearFilters|apply)$', step['target'])
         )
     ],
-    *[f'callout_uses_readable_opaque_accent_blue:{theme}' for theme in ('light', 'dark')],
+    *[f'callout_{c}:{t}' for c in ('uses_amber', 'text_is_readable') for t in ('light', 'dark')],
     *[
         f'callout_is_next_to_its_named_control:{index + 1}-{step["target"]}@{width}x{height}'
         for width, height in ((1200, 800), (1440, 1000))

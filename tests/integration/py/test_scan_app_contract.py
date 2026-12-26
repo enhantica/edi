@@ -1324,11 +1324,12 @@ const availability=states.map(([experiment, choices, revision, drafting=false, c
         tokenAt:index=>tokens[index],isEnabled:value=>choices[tokens.indexOf(value)]};
     return (ENABLED);
 });
-const options={revision:0,isEnabled:()=>true,tokenAt:index=>['old','chosen','other'][index],
-               indexOf:value=>['old','chosen','other'].indexOf(value)};
+const options={revision:0,isEnabled:value=>value!=='ruled out',
+               tokenAt:index=>['old','chosen','ruled out'][index],
+               indexOf:value=>['old','chosen','ruled out'].indexOf(value)};
 const editorLife={alive:true}; let activation=null;
 const selector={token:'old',options,get activation(){return activation}};
-const token=selector.token; let currentIndex=1; let refusal='';
+const token=selector.token; let currentIndex=1; let refusal=''; let ruledOutToken='';
 const Session={project:{lastError:''}};
 const ApplicationInfo={
     chooseExperimentType:(axis,token)=>calls.push([row.experimentIndex,axis,token]),
@@ -1336,8 +1337,12 @@ const ApplicationInfo={
 };
 CHOOSER
 const selected=token=>choose(AXIS,token);
-(ACTIVATION)(1);
-console.log(JSON.stringify([availability,calls,currentIndex]));"""
+const activate=ACTIVATION;
+const attempts=[2,1].map(index=>{
+    calls=[]; currentIndex=index; activate(index);
+    return [calls,currentIndex,ruledOutToken];
+});
+console.log(JSON.stringify([availability,attempts]));"""
         .replace('AVAILABILITY', availability[availability.index('{') :])
         .replace('CALIBRATED', calibrated)
         .replace('EDITABLE', editable)
@@ -1346,15 +1351,19 @@ console.log(JSON.stringify([availability,calls,currentIndex]));"""
         .replace('AXIS', json.dumps(axis))
         .replace('ACTIVATION', activation)
     )
-    observed, calls, current_index = javascript(program)
+    observed, (refused, accepted) = javascript(program)
     assert observed == [False, False, True, *[False] * 7, True], (
         'ADR-0054: a data-free selector enables only with an available alternative in a ready '
         'option model. Measured data, an instrument source, a resolution table and the files '
         'chosen in Create experiment each fix the experiment type; without a file it is free.'
     )
-    assert [calls, current_index] == [[[3, axis, 'chosen']], 0], (
-        'Type wiring: activation forwards the selected experiment, axis '
-        'and option token and restores its stored index'
+    assert refused == [[], 0, 'ruled out'], (
+        'Type wiring: a ruled-out option writes nothing to the project, restores the stored '
+        'index and is kept, so that the selector can say why it was refused'
+    )
+    assert accepted == [[[3, axis, 'chosen']], 0, ''], (
+        'Type wiring: activation forwards the selected experiment, axis and option token, '
+        'restores its stored index and forgets the option ruled out before'
     )
     require(
         block(source('src/project_view_model.cpp'), 'bool ProjectViewModel::setExperimentType('),

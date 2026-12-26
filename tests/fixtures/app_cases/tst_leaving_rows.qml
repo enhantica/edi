@@ -38,6 +38,10 @@ Item {
 
     Connections {
         target: Session.project ? Session.project.experiments : null
+        // The banks of one experiment leave together: none is left to read once they are gone.
+        function onRowsAboutToBeRemoved() {
+            root.readExperiments();
+        }
         function onRowsRemoved() {
             root.readExperiments();
         }

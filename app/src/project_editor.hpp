@@ -159,6 +159,8 @@ inline bool has_measured_data(const edi::Project& project) {
 class ProjectEditor {
    public:
     virtual ~ProjectEditor() = default;
+    /// Why an edit was refused before it reached the project; the control that asked for it shows this.
+    virtual void setLastError(const QString& /*reason*/) {}
     // Empty after an actual edit (a later presentation failure remains a held app
     // warning); nonempty only for a refusal before the core operation writes.
     // Native callers use ProjectViewModel's explicit applied/published outcome.
