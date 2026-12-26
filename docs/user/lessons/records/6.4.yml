@@ -418,7 +418,7 @@ steps:
   - cli
   callouts:
   - title: Open Constraints again
-    text: On the **Extra** tab, open **Constraints** again.
+    text: 'On the **Extra** tab, open **Constraints** again if it is closed: its list is still empty.'
     page: analysis
     target: group.constraint
     tab: extras
