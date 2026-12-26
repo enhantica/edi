@@ -25,6 +25,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
 #include "edi/categories.hpp"
+#include "edi/display.hpp"
 #include "edi/fittability.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
@@ -5287,7 +5288,7 @@ std::vector<FitValueWarning> negative_displacements(Project& fitted,
         for (const auto& atom : row.atoms) atoms += (atoms.empty() ? "" : ", ") + atom;
         row.message =
             atoms + " in " + row.structure + ": " + type + " = " +
-            (su ? value_su_text(value, *su, fitted.su_rule) : std::format("{:.4g}", value)) +
+            (su ? value_su_text(value, *su, fitted.su_rule) : undetermined_text(value)) +
             ". A negative " + type +
             " has no physical meaning and usually shows that something else is missing. "
             "Look at absorption or surface roughness, the background, the occupancy or atom type, "
