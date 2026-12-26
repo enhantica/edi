@@ -13933,6 +13933,9 @@ struct AssistantViewModel::State {
             }
             if(complete && creation->prior_saved)
                 outcome["message"]=QObject::tr("The open project %1 was saved in its own folder and closed; the new project was created.").arg(creation->prior_name);
+            else if(complete && !creation->prior_name.isEmpty())
+                outcome["message"]=(creation->ordinary_discard?QObject::tr("The open project %1 was closed without saving its changes; the new project was created."):
+                    QObject::tr("The open project %1 had no unsaved changes and was closed; the new project was created.")).arg(creation->prior_name);
             const auto factsError=creation->ordinary_facts.error;
             if(!factsError.isEmpty())outcome["message"]=bounded_error(factsError);
             else if(!creation->ordinary_failure.isEmpty())outcome["message"]=bounded_error(creation->ordinary_failure);
@@ -14034,7 +14037,7 @@ struct AssistantViewModel::State {
         const QPointer<AssistantViewModel> receiver(&owner);
         auto creation=std::make_shared<NativeCreation>();creation->ordinary_project=true;
         creation->original_project=project;creation->had_original_project=bool(project);
-        if(project)creation->prior_name=project->name();
+        if(project && !session->untitled())creation->prior_name=project->name();
         creation->epoch=session->assistantEpoch();creation->ordinary_name=args.value("name").toString();
         creation->ordinary_title_supplied=args.contains("title");creation->ordinary_title=args.value("title").toString();creation->ordinary_description=args.value("description").toString();creation->ordinary_intent=QUuid::createUuid().toString(QUuid::WithoutBraces);
         creation->selected=native_selected_bytes(*native_receipt);
@@ -17729,10 +17732,10 @@ struct AssistantViewModel::State {
     }
     bool generic_prepare_thread() {
         if(startup_restore_pending())return false;
+        archived_open_session=false;
         const auto publication = file_projection();
         // Only a session that had input exists in the runtime to resume; an empty one is started afresh.
         const auto viewed=generic_thread.isEmpty() && viewed_session && viewed_session->had_input?viewed_session:std::optional<ViewedSession>{};
-        archived_open_session=false;
         const QPointer<AssistantProvider> originalTransport(agent.get());
         const auto originalOutput=originalTransport?originalTransport->outputGeneration():0;
         const auto originalTransportCurrent=[&] {
@@ -18292,10 +18295,10 @@ struct AssistantViewModel::State {
         if(!resumed && !native_blocked && !generic_context_retention_pending)native_first_failure={}; // Same-thread once ledger survives reconnect.
         const auto policy=verified_runtime_policy(result.value("ediPolicy"),actual_thread,QJsonValue(QJsonValue::Null));
         if(!publication.input_current())return false;
+        archived_open_session=false;
         generic_thread = actual_thread;generic_thread_has_input=resumed && resume_checkpoint && resume_checkpoint->had_input;
         release_reset_files();
         if(owned_session(thread))session_metadata[actual_thread]=thread;
-        archived_open_session=false;
         generic_durable=true;generic_resuming=false;
         generic_native["resume_status"]=resumed?QStringLiteral("resumed"):QStringLiteral("started");
         resume_checkpoint.reset();
@@ -24271,13 +24274,13 @@ void AssistantViewModel::signIn() {
     }
     // Authentication is independent of local evidence maintenance. Scientific
     // mutation stays fenced until authoritative inspection reconciles actual state.
-#endif
-    if (canCancel()) { state_->error = tr("Stop the active operation before connecting."); state_->notify(); return; }
-#ifndef __EMSCRIPTEN__
     // The conversation this would start is already being started, under what the user approved.
     if(state_->generic_mode && state_->generic_authenticated && state_->generic_connecting && state_->generic_thread.isEmpty() &&
        state_->disclosure_approved())return;
     if(!publication.input_current())return;
+#endif
+    if (canCancel()) { state_->error = tr("Stop the active operation before connecting."); state_->notify(); return; }
+#ifndef __EMSCRIPTEN__
     state_->release_reset_files();  // before the approval reads the selection
 #endif
     auto context = object(state_->controller->context());

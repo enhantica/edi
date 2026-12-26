@@ -3659,7 +3659,7 @@ The same-call Estimate → original Id from position input now respects the FIRS
 
 Review68 settles Archive's SAME recovery owners as its rows. A matching empty Archive acknowledgment or actual thread/archived notification marks only that known app-created ID archived in the existing association record and removes it only when it is the durable automatic-last target. Saved association/history/report/project evidence stays retained; automatic startup cannot treat that archived record as a fresh reopen instruction. An explicit future user selection remains distinct. Matching live thread, policy, question and recovery checkpoint retire without signing out the managed account or replacing the project. Actual subtree-ID notifications are handled before turn binding; unrelated IDs neither retire another conversation nor acknowledge an outstanding Archive. If a current child retires before its parent's response, only that original Archive request's expected current-thread transition is carried forward. Existing old input/RPC owners can still settle literal late replies without reactivating the archived thread or consuming a newer draft. Preference-write failure remains explicit rather than claiming durable removal.
 
-Explicit NEW-project work extends the FIRST ordinary Create owner rather than introducing Close or another creation API. The typed create_project call captures the exact original ProjectVM-or-null, Session epoch, native call/receipt and immutable input collection. A modified original project was preserved through the existing delegated NativeSave/SaveAs owner and its actual completion before the original AppState.afterChanges guard; since 2026-11-25 only the user answers the question about unsaved changes (Closing the open project). Cancel, failed/unconfirmed Save, copy-only Save and unrelated owner changes cannot create a replacement; an actual earlier Save remains a factual partial effect. No automatic Discard is introduced. ON then reaches the same normal form and genuine OK; OFF invokes the same Session Create API only after that guard settles. Deferred guard entry is not synchronous creation success.
+Explicit NEW-project work extends the FIRST ordinary Create owner rather than introducing Close or another creation API. The typed create_project call captures the exact original ProjectVM-or-null, Session epoch, native call/receipt and immutable input collection. A modified original project was preserved through the existing delegated NativeSave/SaveAs owner and its actual completion before the original AppState.afterChanges guard; since 2026-12-14 the assistant answers the question about unsaved changes with Save (Closing the open project). Cancel, failed/unconfirmed Save, copy-only Save and unrelated owner changes cannot create a replacement; an actual earlier Save remains a factual partial effect. No automatic Discard is introduced. ON then reaches the same normal form and genuine OK; OFF invokes the same Session Create API only after that guard settles. Deferred guard entry is not synchronous creation success.
 
 The existing prepared target/controller attachment is completed before the ONE ordinary Session replacement. This normal role checks the captured original owner and expected epoch transition, while the distinct compound/complete-setup empty-only predicates remain unchanged. Account, thread, objective, once/outcome evidence and original selected-file identities transfer through the same native attachment; the existing consumed-first partitioned restoration is shared so retained lifetime inputs are not resubmitted as a message or made pending again. Project-assistance 1.9.4 and the executable tool/runtime descriptions distinguish explicit NEW from filling/refining the current project. Metadata defaults, fresh destination no-clobber, initial save and honest adopted-but-unsaved outcomes stay with the original Session implementation. Actual ON/OFF replacement, SaveAs/cancellation and runtime input continuity remain qualification work, not source-level acceptance.
 
@@ -5200,14 +5200,25 @@ used does not stay hovered; a pointer the user moved since is left alone.
 
 ## Closing the open project
 
-The assistant never closes a project that is not empty without the user's answer (the owner, 2026-11-25). Its two ways to
-close one are `create_project` and a conversation chosen in Sessions whose own project is another one. Both go through
-the window's question about unsaved changes (edi ADR-0052), which then says what the assistant asks for:
+The assistant closes a project in two ways: `create_project`, and a conversation chosen in Sessions whose own project is
+another one. Both go through the window's question about unsaved changes (edi ADR-0052).
 
-- With unsaved changes the buttons are Save, Discard and Cancel. The assistant no longer presses Save itself.
-- With nothing unsaved they are Close project and Cancel.
-- Cancel, or no answer within 300 s for `create_project`, closes nothing, and the model reads that no project was created
-  and why. Discard counts for the project as it was then: a later change asks again.
+For `create_project` the user's choice of a new project is the consent, and no second answer is asked for (the owner,
+2026-12-14, replacing the rule of 2026-11-25 that only the user answers). It is the same with Show actions on and off:
+
+- The assistant answers the question itself. The open project is saved in its own folder and closed; one with nothing
+  unsaved is closed.
+- The answer to the model names the project that was closed, and says whether it was saved, so the chat can name it.
+- When the save fails, or the project has no folder of its own yet, it stays open, nothing is created, and the model reads
+  why, so it can ask the user.
+
+A conversation chosen in Sessions closes a project that is not empty only on the user's answer:
+
+- With unsaved changes the buttons are Save, Discard and Cancel. With nothing unsaved they are Close project and Cancel.
+- Cancel closes nothing.
+
+For both:
+
 - A project without structures, experiments, relations, scan settings or results, and without unsaved changes, is
   replaced without a question.
 - While a tutorial runs, or holds the user's project aside, both are refused with that reason, and the tutorial goes on.

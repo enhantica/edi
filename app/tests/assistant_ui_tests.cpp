@@ -4591,14 +4591,18 @@ private slots:
     void createProjectSavesTheOpenProject_data() {
         QTest::addColumn<bool>("show");
         QTest::addColumn<bool>("failing");
-        QTest::newRow("shown") << true << false;
-        QTest::newRow("ordinary") << false << false;
-        QTest::newRow("shown-save-fails") << true << true;
-        QTest::newRow("ordinary-save-fails") << false << true;
+        QTest::addColumn<bool>("changed");
+        QTest::newRow("shown") << true << false << true;
+        QTest::newRow("ordinary") << false << false << true;
+        QTest::newRow("shown-unchanged") << true << false << false;
+        QTest::newRow("ordinary-unchanged") << false << false << false;
+        QTest::newRow("shown-save-fails") << true << true << true;
+        QTest::newRow("ordinary-save-fails") << false << true << true;
     }
     void createProjectSavesTheOpenProject() {
         QFETCH(bool, show);
         QFETCH(bool, failing);
+        QFETCH(bool, changed);
         const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
         const auto previousTool = qgetenv("EDI_UI_TOOL");
         const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
@@ -4649,8 +4653,8 @@ private slots:
         auto* first = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(first->readyForEdit(), 15000);
         const QString firstName = first->name();
-        first->setTitle("Changed before the new project");
-        QTRY_VERIFY(first->modified());
+        if (changed) first->setTitle("Changed before the new project");
+        QTRY_COMPARE(first->modified(), changed);
         // A folder that takes no writes: the save of the open project fails, as on a drive gone offline.
         const auto writable = QFile::permissions(saved);
         const auto unlock = qScopeGuard([&] {
@@ -4684,10 +4688,11 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
         QFile file(saved + "/project.edi");
         QVERIFY(file.open(QIODevice::ReadOnly));
-        QVERIFY2(file.readAll().contains("Changed before the new project"), "the open project was saved in its folder");
+        QCOMPARE(file.readAll().contains("Changed before the new project"), changed);  // saved in its folder
         QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), 10000);
-        QVERIFY2(result().contains("The open project " + firstName + " was saved in its own folder and closed"),
-                 qPrintable(result()));
+        // The answer names the project that the new one replaced.
+        const QString end = changed ? " was saved in its own folder and closed" : " had no unsaved changes and was closed";
+        QVERIFY2(result().contains("The open project " + firstName + end), qPrintable(result()));
         // The conversation takes the title the call gave the new project.
         const auto names = [&] { return fileText(receipt + ".names").split('\n', Qt::SkipEmptyParts); };
         QTRY_VERIFY2_WITH_TIMEOUT(names().contains("Second project"), qPrintable(names().join(", ")), 10000);
@@ -4853,13 +4858,13 @@ private slots:
         QTest::newRow("untitled-at-once") << "untitled-at-once";
         QTest::newRow("archived-then-fresh") << "archived-then-fresh";
         QTest::newRow("send-after-archive") << "send-after-archive";
+        QTest::newRow("send-after-archive-list-fails") << "send-after-archive-list-fails";
+        QTest::newRow("archived-held-back") << "archived-held-back";
         QTest::newRow("reset-with-files") << "reset-with-files";
         QTest::newRow("archived-with-files") << "archived-with-files";
         QTest::newRow("archived-after-remove") << "archived-after-remove";
         QTest::newRow("archived-after-add") << "archived-after-add";
         QTest::newRow("add-then-send") << "add-then-send";
-        QTest::newRow("send-after-archive-list-fails") << "send-after-archive-list-fails";
-        QTest::newRow("archived-held-back") << "archived-held-back";
         QTest::newRow("add-send-handoff-reset") << "add-send-handoff-reset";
         QTest::newRow("reset-file-moved") << "reset-file-moved";
         QTest::newRow("unsent-file-moved") << "unsent-file-moved";
@@ -5003,13 +5008,13 @@ private slots:
         }
         if (flow.startsWith("send-after-archive")) {
             // Without a Reset: after the open conversation was archived, the next message is sent at the first Send.
+            QFile fails(receipt + ".list-fails");
+            if (flow == "send-after-archive-list-fails") QVERIFY(fails.open(QIODevice::WriteOnly));
             assistant->archiveSession("load-thread");
             QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
             QVERIFY(!assistant->contextConsentRequired());
-            QFile fails(receipt + ".list-fails");
-            if (flow == "send-after-archive-list-fails") QVERIFY(fails.open(QIODevice::WriteOnly));
             (void)assistant->submitDraft("Start here.");
             QTRY_VERIFY2_WITH_TIMEOUT(lines(".turns").size() == 2, qPrintable("not sent: " + assistant->lastError()), 10000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
