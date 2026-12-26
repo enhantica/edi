@@ -20383,23 +20383,7 @@ error = "Failed tests/system/py/test_c13_t12_compatibility.py:343"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[cif-off]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[cif-on]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[mapped-off]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
@@ -20435,14 +20419,6 @@ issue = "498"
 
 [[test]]
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_grouped_fixed_and_free_use_exact_full_membership_with_mixed_and_subset_controls[off]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_grouped_fixed_and_free_use_exact_full_membership_with_mixed_and_subset_controls[on]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
@@ -34836,24 +34812,6 @@ reason = "The setup stops on the public release upload check, which dev already 
 issue = "515"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e09_t75_round3_pins.py:34"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_native_clear_keeps_the_current_blocked_but_free_parameter_policy[off]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A native case misses its blocked free parameter or its final capture never settles."
-issue = "517"
-expires = 2027-01-15
-error = "StopIteration tests/system/py/test_e11_t5_dev_native_integration.py:2287"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_native_clear_keeps_the_current_blocked_but_free_parameter_policy[on]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A native case misses its blocked free parameter or its final capture never settles."
-issue = "517"
-expires = 2027-01-15
-error = "StopIteration tests/system/py/test_e11_t5_dev_native_integration.py:2287"
 
 [[test]]
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_busy_retired_scope_completion_retries_current_final_capture"
