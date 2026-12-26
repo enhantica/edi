@@ -980,7 +980,8 @@ static ShownParameter shown_parameter(edi::Parameter& parameter, const Variants*
 
 // `parameters` / `free_parameters` on every node — diffraction-lib's spelling (R18). References
 // into the owning node (reference_internal), so
-// `for p in cell.parameters: p.free = True` writes through, and the node outlives every element.
+// `for p in cell.parameters: p.free = True` writes through, and the node outlives every element. A walk over several
+// rows also keeps each element's own row (parameter_handles).
 // R18 on a category block that carries no free subset of its own (D46 bounds `free_parameters`
 // to the six engine nodes): `parameters` only.
 template <typename Class>
@@ -1029,11 +1030,83 @@ static void def_parameters(nb::class_<Class>& cls) {
     });
 }
 
+// What keeps a parameter's storage: its row (a site, a background point, an extracted intensity), or else its
+// structure or experiment. A row can leave its collection while the project lives, by an edit or because a
+// calculation or fit writes new rows, so the project alone does not keep it.
+using ParameterOwners = std::unordered_map<const edi::Parameter*, std::shared_ptr<const void>>;
+
+template <typename Row>
+static void add_row_owners(ParameterOwners& owners, const edi::ItemVec<Row>& rows) {
+    for (const std::shared_ptr<Row>& row : rows) {
+        for (const edi::Parameter* parameter : row->parameters()) owners.emplace(parameter, row);
+        if constexpr (std::is_same_v<Row, edi::AtomSiteMoment>) {
+            for (const edi::Parameter* parameter : row->spherical_parameters()) owners.emplace(parameter, row);
+        }
+    }
+}
+
+static void add_owners(ParameterOwners& owners, const edi::Structure& structure) {
+    add_row_owners(owners, structure.atom_sites);
+    add_row_owners(owners, structure.atom_site_aniso);
+    add_row_owners(owners, structure.atom_site_moment);
+    add_row_owners(owners, structure.magnetic_form_factors);
+    add_row_owners(owners, structure.mode_amplitudes);
+}
+
+static void add_owners(ParameterOwners& owners, const edi::ExperimentBase& experiment) {
+    add_row_owners(owners, experiment.linked_structures);
+    add_row_owners(owners, experiment.preferred_orientation);
+    add_row_owners(owners, experiment.microstructure_shape);
+    add_row_owners(owners, experiment.sample_broadening);
+    add_row_owners(owners, experiment.size_coefficients);
+    add_row_owners(owners, experiment.strain_coefficients);
+    add_row_owners(owners, experiment.background);
+    add_row_owners(owners, experiment.background_terms);
+    add_row_owners(owners, experiment.extracted_intensities);
+    add_row_owners(owners, experiment.special_reflections);
+}
+
+static void add_owners(ParameterOwners& owners, const edi::Project& project) {
+    const auto add_blocks = [&owners](const auto& blocks) {
+        for (const auto& block : blocks) {
+            add_owners(owners, *block);
+            for (const edi::Parameter* parameter : block->parameters()) owners.emplace(parameter, block);
+        }
+    };
+    add_blocks(project.structures);
+    add_blocks(project.experiments);
+}
+
+using ParameterList = nb::typed<nb::list, edi::Parameter>;
+
+// The parameters of `node` as Python objects, each keeping `parent` and its own row alive: after the row is removed
+// the object still reads its last values and refuses writes (edi ADR-0012).
+template <typename Node>
+static ParameterList parameter_handles(const Node& node, nb::handle parent, const std::vector<edi::Parameter*>& parameters) {
+    ParameterOwners owners;
+    if constexpr (requires { add_owners(owners, node); }) add_owners(owners, node);
+    nb::list out;
+    for (edi::Parameter* parameter : parameters) {
+        // An object that exists already keeps its row: the cast returns it and drops `kept`. No nb::find here: for the
+        // first member of a bound object it makes an owning object at the same address, which destroys the member.
+        nb::object kept = nb::borrow(parent);
+        if (const auto owner = owners.find(parameter); owner != owners.end()) {
+            const nb::capsule row(new std::shared_ptr<const void>(owner->second), [](void* held) noexcept {
+                delete static_cast<std::shared_ptr<const void>*>(held);
+            });
+            kept = nb::make_tuple(parent, row);
+        }
+        out.append(nb::cast(parameter, nb::rv_policy::reference_internal, kept));
+    }
+    return nb::borrow<ParameterList>(out);
+}
+
 template <typename Class>
 static void def_parameter_walks(nb::class_<Class>& cls) {
     cls.def_prop_ro(
         "parameters",
-        [](Class& self) {
+        [](nb::pointer_and_handle<Class> held) {
+            Class& self = *held.p;
             edi::detail::point_parameters(self);  // X12: each handle's row
             auto parameters = self.parameters();
             if constexpr (std::is_same_v<Class, edi::AtomSiteMoment>) {
@@ -1044,9 +1117,8 @@ static void def_parameter_walks(nb::class_<Class>& cls) {
                     }
                 }
             }
-            return parameters;
+            return parameter_handles(self, held.h, parameters);
         },
-        nb::rv_policy::reference_internal,
         "The node's parameters, own fields then children, in field order (references).");
 }
 
@@ -1056,7 +1128,8 @@ template <typename Class>
 static void def_free_parameters(nb::class_<Class>& cls) {
     cls.def_prop_ro(
         "free_parameters",
-        [](Class& self) {
+        [](nb::pointer_and_handle<Class> held) {
+            Class& self = *held.p;
             edi::detail::point_parameters(self);  // X12: each handle's row
             std::vector<edi::Parameter*> free = self.free_parameters();
             if constexpr (std::is_same_v<Class, edi::Project>) {
@@ -1073,12 +1146,11 @@ static void def_free_parameters(nb::class_<Class>& cls) {
                         }
                         if (std::find(out.begin(), out.end(), counted) == out.end()) out.push_back(counted);
                     }
-                    return out;
+                    return parameter_handles(self, held.h, out);
                 }
             }
-            return free;
+            return parameter_handles(self, held.h, free);
         },
-        nb::rv_policy::reference_internal,
         "The subset of `parameters` whose `free` is set and that a fit varies: a disabled link's, a structure no "
         "enabled link names and, under Le Bail or Pawley, what crysta leaves out (atoms, the link scale) are not "
         "listed; a Joint shared group counts once, by the copy the fit varies.");
