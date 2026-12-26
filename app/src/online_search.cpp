@@ -991,6 +991,7 @@ OnlineEntry only_file_entry(const QUrl& file, const CollectionOrigin& origin) {
 void OnlineSearch::sortFolderFiles(int generation, const std::shared_ptr<QList<QUrl>>& files, const std::shared_ptr<QList<CollectionOrigin>>& origins,
                                    const QStringList& gone_names, const QPointer<QObject>& requestProject, const QPointer<QObject>& requestTarget,
                                    const std::shared_ptr<QTemporaryDir>& folder, bool indexed, const std::function<void()>& ready) {
+    // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
     run_in_background([self = QPointer<OnlineSearch>(this), generation, files, origins, gone_names, ready, requestProject, requestTarget, folder,
                        kinds = kinds_for(requestTarget), indexed] {
         FolderLeftOut left = keep_folder_measurements(kinds, *files, *origins);

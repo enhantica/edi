@@ -1037,7 +1037,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
         } else if (listed.id == "surface_roughness") {
             if (experiment.surface_roughness.declared()) {
                 next.rows.push_back({label("surface_roughness.type"),
-                                     option_label("surface_roughness.type", *experiment.surface_roughness.type), ""});
+                                     option_label("surface_roughness.type", experiment.surface_roughness.type.value_or("none")), ""});
                 add_fields(next.rows, listed.fields, value_cell);
             }
         } else if (listed.id == "extinction") {
@@ -1838,7 +1838,7 @@ std::string rank_text(const std::vector<std::string>& names, std::optional<std::
 
 std::vector<std::string> changed_since_fit_names(const Project& project) {
     const std::vector<std::string> changed = changed_since_fit(project);
-    if (changed.empty()) return changed;
+    if (changed.empty()) return {};
     const std::unordered_map<const Parameter*, std::string> readers = reader_names(project);
     std::vector<std::string> names;
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read

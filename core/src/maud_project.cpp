@@ -755,6 +755,7 @@ Project convert(const std::string& path, const WarningSink& warn) {
 
         BraggPdExperiment experiment = detail::imported_cw_powder_experiment(RadiationProbeEnum::XRAY);
         try {
+            // NOLINTNEXTLINE(bugprone-unchecked-optional-access): refused above without it
             apply_instrument_file(experiment, analysis.instruments, *analysis.objects[dataset].bank);
         } catch (const std::invalid_argument& error) {
             file.fail(error.what(), maud.objects[dataset].first);

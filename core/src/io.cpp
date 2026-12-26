@@ -39,6 +39,7 @@
 #include "assistant_project_io.hpp"
 #include "identity_bridge.hpp"  // Crysta's identity rules, via the adapter
 #include "import_symmetry.hpp"
+#include "joined_text.hpp"
 #include "number_token.hpp"
 #include "whole_file.hpp"
 
@@ -4119,8 +4120,8 @@ void read_microstructure(const Block& block, BraggPdExperiment& experiment,
             }
             const auto& members = kIsotropicTerms;
             for (std::size_t i = 0; i < members.size(); ++i) {
-                if (legacy_isotropic[i]) {
-                    read_into((*row).*members[i], *legacy_isotropic[i], where);
+                if (const auto& term = legacy_isotropic[i]) {
+                    read_into((*row).*members[i], *term, where);
                 }
             }
         }
@@ -5678,7 +5679,7 @@ Structure structure_from_edi_text(const std::string& text, const std::string& wh
     Structure structure = structure_from_block(block, where, on_warning);
     place_typed_sites(structure, block, on_warning);
     detail::place_sites(structure);
-    return named_for_saving(std::move(structure), on_warning);
+    return named_for_saving(structure, on_warning);
 }
 
 // The experiment of `block`, with what its reader changed or filled in told to `on_warning`, as when a project opens.
@@ -5898,7 +5899,7 @@ static Structure load_structure_as_named(const std::string& path, const WarningS
 Structure load_structure_file(const std::string& path, const WarningSink& on_warning) {
     Structure structure = load_structure_as_named(path, on_warning, true);
     detail::place_sites(structure);
-    return named_for_saving(std::move(structure), on_warning);
+    return named_for_saving(structure, on_warning);
 }
 
 Structure load_structure_edi_file(const std::string& path) { return load_structure_file(path); }
@@ -7551,8 +7552,8 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
                     loop_cell(*states, row, "_fit_start_state.id", where));
                 if (loop_cell(*states, row, "_fit_start_state.uncertainty", where) != "none" ||
                     !had_none.emplace(id, false).second) {
-                    throw IoError("analysis.edi: _fit_start_state row '" + id +
-                                  "' is given twice or is not `none`: " + where);
+                    throw IoError(detail::joined({"analysis.edi: _fit_start_state row '", id,
+                                                  "' is given twice or is not `none`: ", where}));
                 }
             }
         }
@@ -7568,8 +7569,7 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
                 continue;
             }
             if (slot->second->start_value.has_value()) {
-                throw IoError("analysis.edi: _fit_parameter declares '" + id +
-                              "' more than once: " + where);
+                throw IoError(detail::joined({"analysis.edi: _fit_parameter declares '", id, "' more than once: ", where}));
             }
             slot->second->start_value = to_double(
                 loop_cell(*fit_rows, row, "_fit_parameter.start_value",
@@ -7780,7 +7780,9 @@ static void read_experiment_files(Project& project, const std::string& directory
                     // The declared experiment, its instrument and facility included, with the file's data.
                     std::string uncertainties;
                     read_linked_file(experiment, linked, file.string(), &uncertainties);
-                    if (!uncertainties.empty()) warn("experiment '" + experiment.name + "': " + linked + ": " + uncertainties);
+                    if (!uncertainties.empty()) {
+                        warn(detail::joined({"experiment '", experiment.name.value(), "': ", linked, ": ", uncertainties}));
+                    }
                 }
             }
             if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
@@ -8175,7 +8177,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             const std::string file = (root / fs::path(relative)).string();
             if (const std::string lost = left_out_by_a_save(read_file(file), file); !lost.empty()) {
                 source = relative;
-                warn(relative + " holds " + lost + ", which a save does not keep");
+                warn(detail::joined({relative, " holds ", lost, ", which a save does not keep"}));
             }
         }
         source.clear();

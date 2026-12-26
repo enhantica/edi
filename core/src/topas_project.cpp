@@ -437,7 +437,7 @@ std::vector<Pattern> patterns_of(Inp& inp, std::vector<Tracked>& tracked) {
     while (!inp.done()) {
         const Token& token = inp.next();
         const std::string& key = token.text;
-        if (outputs.contains(key)) {
+        if (outputs.contains(key) || key == "Rs") {  // of Rs only the displacement would read it
             value(inp);
         } else if (flags.contains(key)) {
         } else if (key == "xdd") {
@@ -461,8 +461,6 @@ std::vector<Pattern> patterns_of(Inp& inp, std::vector<Tracked>& tracked) {
                                              "displacement by cos 2θ",
                               displacement.line);
             }
-        } else if (key == "Rs") {
-            value(inp);  // only the displacement reads it
         } else if (key == "bkg") {
             bool all = false;
             if (inp.peek().text == "@") {
@@ -665,8 +663,7 @@ void link_phases(const Inp& inp, const Pattern& pattern, const Tchz& profile, co
                                           std::pair{&phase.strain_l, "strain_l"}, std::pair{&phase.strain_g, "strain_g"}}) {
             if (*size) tracked.push_back({**size, phase.structure.name.value(), {}, field, name, 0.});
         }
-        const Tchz* const own_profile = phase.profile ? &*phase.profile : nullptr;
-        if (own_profile != nullptr && own_profile != &profile) fix_own_profile(inp, profile, *own_profile, experiment, link);
+        if (const auto& own = phase.profile; own && &*own != &profile) fix_own_profile(inp, profile, *own, experiment, link);
         experiment.linked_structures.push_back(link);
         broadening(inp, phase, experiment);
     }

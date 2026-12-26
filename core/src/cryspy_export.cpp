@@ -366,8 +366,8 @@ void write_crystal(std::ostream& out, const Structure& structure, const Numbers&
 // The background points in ascending angle. cryspy continues the first and last segment with their slope, where
 // EasyDiffraction holds the end heights, so a pattern that reaches beyond the points gets a point at its own first or
 // last angle with the height of the end. It is fixed: a height of its own would be another value to refine.
-void write_background(std::ostream& out, const BraggPdExperiment& experiment, const Numbers& number,
-                      program_export::Notes& notes) {
+void write_background(std::ostream& out, const BraggPdExperiment& experiment, const PdDataBase& data,
+                      const Numbers& number, program_export::Notes& notes) {
     const auto of = " of " + experiment.name.value();
     std::vector<const LineSegment*> points;
     for (const auto& point : experiment.background) points.push_back(point.get());
@@ -387,7 +387,7 @@ void write_background(std::ostream& out, const BraggPdExperiment& experiment, co
         free = free || point.intensity.free.get();
     };
     out << "\nloop_\n_pd_background_2theta\n_pd_background_intensity\n";
-    const auto& x = experiment.data->axis();
+    const auto& x = data.axis();
     if (x.front() < points.front()->position.get()) end(x.front(), *points.front());
     for (const LineSegment* point : points) {
         out << plain(point->position.get(), "a background point" + of) << " " << height(*point) << "\n";
@@ -460,7 +460,7 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
         }
     }
 
-    write_background(out, experiment, number, notes);
+    write_background(out, experiment, data, number, notes);
 
     out << "\nloop_\n_pd_meas_2theta\n_pd_meas_intensity\n_pd_meas_intensity_sigma\n";
     const auto& y = data.intensity_meas.get();

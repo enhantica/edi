@@ -280,10 +280,12 @@ bool item_known(const ExperimentBase& experiment, const std::string& item) {
 }  // namespace
 
 namespace {
-// Whether crysta's detector reads the experiment: a powder with measured data.
-bool detectable(const ExperimentBase& experiment) {
-    return !experiment.reflections && experiment.data && !experiment.calculation_only &&
-           experiment.experiment_type.effective_sample_form() == SampleFormEnum::POWDER;
+// The pattern crysta's detector reads: that of a powder with measured data; null when it reads none.
+const PdDataBase* detectable_data(const ExperimentBase& experiment) {
+    if (experiment.reflections || !experiment.data || experiment.calculation_only ||
+        experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER)
+        return nullptr;
+    return &*experiment.data;
 }
 }  // namespace
 
@@ -296,15 +298,16 @@ std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experimen
 
 std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experiment) {
     std::vector<DetectedRegion> regions;
-    if (!experiment.pending_axis.empty() || !detectable(experiment)) return regions;  // or not yet on its axis
+    const PdDataBase* const data = detectable_data(experiment);
+    if (!experiment.pending_axis.empty() || data == nullptr) return regions;  // or not yet on its axis
     const bool cw = carries_wavelength(experiment);
-    const std::vector<double> x = experiment.data->axis();
-    const std::vector<double>& su = experiment.data->intensity_meas_su.get();
+    const std::vector<double> x = data->axis();
+    const std::vector<double>& su = data->intensity_meas_su.get();
     const std::vector<std::pair<double, double>> unmeasured = unmeasured_regions(x, su);
     // The first measured point, which a region at the pattern's start reaches.
     const auto weighted = std::find_if(su.begin(), su.end(), [](double value) { return value != 0.0; });
     const std::size_t first = weighted == su.end() ? 0 : static_cast<std::size_t>(weighted - su.begin());
-    for (const auto& found : direct_beam_regions(cw, x, experiment.data->intensity_meas.get(), su)) {
+    for (const auto& found : direct_beam_regions(cw, x, data->intensity_meas.get(), su)) {
         DetectedRegion region;
         region.start = found.first;
         region.end = found.second;
@@ -320,15 +323,16 @@ std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experi
 
 std::vector<std::pair<double, double>> unmeasured_runs(const ExperimentBase& experiment,
                                                        const std::vector<std::pair<double, double>>& excluded) {
-    if (!detectable(experiment)) return {};
-    return unmeasured_regions(experiment.data->axis(), experiment.data->intensity_meas_su.get(), excluded);
+    const PdDataBase* const data = detectable_data(experiment);
+    if (data == nullptr) return {};
+    return unmeasured_regions(data->axis(), data->intensity_meas_su.get(), excluded);
 }
 
 std::vector<PointExclusion> point_exclusions(const ExperimentBase& experiment) {
     if (!experiment.data) return {};
     static const std::vector<double> kNone;
-    return point_exclusions(experiment.data->axis(),
-                            detectable(experiment) ? experiment.data->intensity_meas_su.get() : kNone,
+    const PdDataBase* const measured = detectable_data(experiment);
+    return point_exclusions(experiment.data->axis(), measured != nullptr ? measured->intensity_meas_su.get() : kNone,
                             excluded_region_ranges(experiment.excluded_regions));
 }
 

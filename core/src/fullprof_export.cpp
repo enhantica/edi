@@ -736,19 +736,21 @@ void write_setup(std::ostream& out, const Bank& bank, std::size_t index, program
 // terms free or none (program_export's chebyshev_background); FullProf has a code for each.
 void fit_chebyshev_to_data(std::vector<Field>& terms, const Bank& bank, const Codes& codes) {
     const auto& experiment = *bank.model;
+    // bank_for takes the wide interval only where both ends are given.
+    const double low = experiment.background_x_min.value_or(bank.range_min);
+    const double high = experiment.background_x_max.value_or(bank.range_max);
     const auto fixed = std::find_if(terms.begin(), terms.end(), [](const Field& term) { return term.code == 0.; });
     if (std::any_of(fixed, terms.end(), [](const Field& term) { return term.code != 0.; }) ||
         std::any_of(terms.begin(), terms.end(), [&](const Field& term) { return codes.linked(term); })) {
         unsupported(std::format("{}: FullProf takes the data's ends, {} to {}, for the interval of the Chebyshev "
                                 "background, not {} to {}. Set the interval to the data's ends, or free its terms "
                                 "from the lowest on without a gap and without a constraint",
-                                experiment.name.value(), bank.range_min, bank.range_max, *experiment.background_x_min,
-                                *experiment.background_x_max));
+                                experiment.name.value(), bank.range_min, bank.range_max, low, high));
     }
     // T_n(a t + b) in the T_k(t), with t from -1 to 1 over the data: T_n+1 = 2 (a t + b) T_n - T_n-1.
-    const double width = *experiment.background_x_max - *experiment.background_x_min;
+    const double width = high - low;
     const double a = (bank.range_max - bank.range_min) / width;
-    const double b = (bank.range_max + bank.range_min - *experiment.background_x_max - *experiment.background_x_min) /
+    const double b = (bank.range_max + bank.range_min - high - low) /
                      width;
     // Nba -5 has 24 terms.
     constexpr std::size_t most = 24;

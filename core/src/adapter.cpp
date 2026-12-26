@@ -55,6 +55,7 @@
 #include "edi/scan_demand.hpp"
 #include "adapter_test_access.hpp"  // edi::detail conversion seam (core/src only; test-only, not installed)
 #include "moment_edit.hpp"
+#include "joined_text.hpp"
 #include "number_token.hpp"
 #include "canonical_encoding.hpp"
 #include "assistant_project_io.hpp"  // edi-only logic: core/src-private, never installed
@@ -3636,8 +3637,8 @@ std::vector<crysta::KeptDeclaration> detail::mode_rows_with_renamed_site(
                 }
                 // The quotes stay as they are unless the new name needs others.
                 const std::string quote = token == *text ? "" : token.substr(0, 1);
-                const std::array written{quote + next + quote, "\"" + next + "\"",
-                                         "'" + next + "'"};
+                const std::array written{detail::joined({quote, next, quote}), detail::joined({"\"", next, "\""}),
+                                         detail::joined({"'", next, "'"})};
                 const auto readable = std::ranges::find_if(
                     written,
                     [&](const std::string& candidate) { return text_of(candidate) == next; });
@@ -4294,7 +4295,7 @@ void write_phase_rows(const std::vector<PhaseRows>& rows) {
             row.broadening->axis_k = row.axis[1];
             row.broadening->axis_l = row.axis[2];
         }
-        if (row.strained != nullptr) {
+        if (row.broadening != nullptr && row.strained != nullptr) {
             const std::string id = row.broadening->structure_id.value();
             auto& coefficients = row.strained->strain_coefficients;
             conform_coefficients(coefficients, id, row.strain.labels);
@@ -5482,7 +5483,7 @@ Index build_index(Project& model, crysta::Project& cproject) {
     // The declared surface roughness model's two; the other model's are in the engine's row and in no path.
     if (SurfaceRoughnessBase& roughness = experiment.surface_roughness;
         roughness.declared() && cexperiment.surface_roughness.size() == 4) {
-        const std::size_t slot = *roughness.type == "suortti" ? 0 : 2;
+        const std::size_t slot = roughness.type == "suortti" ? 0 : 2;
         const std::vector<Parameter*> pair = roughness.parameters();
         for (std::size_t k = 0; k < pair.size(); ++k) {
             index.emplace(std::string("experiment.surface_roughness.") + pair[k]->spec->name,
@@ -10974,6 +10975,7 @@ bool is_kept_marker(const std::string& lexeme) {
 std::string bns_declarations_differ(const MagneticDescription& magnetic, const std::string& item) {
     const auto texts = [](const auto& loop) {
         std::vector<std::string> out;
+        out.reserve(loop.size());
         for (const auto& [id, xyz] : loop) out.push_back(xyz);
         return out;
     };
@@ -10983,6 +10985,7 @@ std::string bns_declarations_differ(const MagneticDescription& magnetic, const s
         return {};  // operations that do not parse are refused where they are read
     }
     std::vector<std::pair<std::string, std::string>> rows;
+    rows.reserve(magnetic.transforms.size());
     for (const auto& [id, row] : magnetic.transforms) rows.emplace_back(row.pp_abc, row.source);
     try {
         crysta::bns_transform_of(item, rows);
@@ -11809,7 +11812,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     }
     // A surface roughness crosses with the parameters of both models, in crysta's order; only the declared model's can be
     // free. The type is read in the constant-wavelength words, so crysta refuses another experiment with its reason.
-    if (const SurfaceRoughnessBase& roughness = e.surface_roughness; roughness.declared()) {
+    if (const SurfaceRoughnessBase& roughness = e.surface_roughness; roughness.type && roughness.declared()) {
         built.surface_roughness_type = crysta::model_token_from_file(
             crysta::TokenField::SurfaceRoughnessType, crysta::BeamModeEnum::ConstantWavelength, *roughness.type);
         built.surface_roughness.clear();
@@ -11818,7 +11821,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
               std::tuple{"pitschke", &roughness.pitschke_a, "pitschke_a"},
               std::tuple{"pitschke", &roughness.pitschke_b, "pitschke_b"}}) {
             Parameter held = field->has_value() ? **field : Parameter{};
-            if (*roughness.type != model) held.free = false;
+            if (roughness.type != model) held.free = false;
             built.surface_roughness.push_back(param(held, crysta::CORRECTION, name));
         }
     }
@@ -20195,7 +20198,8 @@ std::vector<std::pair<Structure*, std::string>> detail::parent_records_with_rena
     // A site's row in a record is a line that starts with its name.
     const std::string row = "\n" + crysta::encode_id(from, "atom site") + " ";
     for (std::size_t i = 0; i < marks.size(); ++i) {
-        if (!marks[i].parent || project.structures[*marks[i].parent].get() != &parent) continue;
+        const std::optional<std::size_t>& of = marks[i].parent;
+        if (!of || project.structures[*of].get() != &parent) continue;
         std::string record = project.structures[i]->magnetic->parent.reference_structure;
         const std::size_t at = record.find(row);
         if (at == std::string::npos) continue;

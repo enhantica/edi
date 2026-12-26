@@ -208,6 +208,7 @@ QList<int> ProjectViewModel::newExperimentBlocks() const {
 
 std::vector<std::pair<QString, std::optional<double>>> ProjectViewModel::patternBanks(const std::vector<ReadPreview>& previews) {
     std::vector<std::pair<QString, std::optional<double>>> banks;
+    banks.reserve(previews.size());
     for (const ReadPreview& preview : previews)
         banks.emplace_back(preview.bank + preview.bank_file, edi::detector_angle(*preview.experiment));
     return banks;
@@ -216,17 +217,20 @@ std::vector<std::pair<QString, std::optional<double>>> ProjectViewModel::pattern
 edi::BraggPdExperiment ProjectViewModel::newWithFiles() const {
     edi::BraggPdExperiment experiment =
         new_ && new_->data ? edi::BraggPdExperiment(*new_->data->previews.front().experiment) : newExperiment();
-    if (new_ && new_->instrument && !new_->banks.empty() && new_->banks.front())
-        edi::load_initial_instrument(experiment, *new_->instrument, *new_->banks.front());
+    if (new_ && new_->instrument && !new_->banks.empty())
+        if (const std::optional<std::string>& bank = new_->banks.front())
+            edi::load_initial_instrument(experiment, *new_->instrument, *bank);
     return experiment;
 }
 
 QStringList ProjectViewModel::newExperimentStatedItems() const {
     QStringList items;
-    if (!new_ || !new_->instrument || new_->banks.empty() || !new_->banks.front()) return items;
+    if (!new_ || !new_->instrument || new_->banks.empty()) return items;
+    const std::optional<std::string>& bank = new_->banks.front();
+    if (!bank) return items;
     edi::BraggPdExperiment experiment = newExperiment();
     edi::forget_essential_values(experiment);
-    edi::load_initial_instrument(experiment, *new_->instrument, *new_->banks.front());
+    edi::load_initial_instrument(experiment, *new_->instrument, *bank);
     for (const edi::EssentialValue& value : edi::essential_values(experiment))
         if (value.known) items.append(QString::fromStdString(value.item));
     return items;
@@ -235,8 +239,9 @@ QStringList ProjectViewModel::newExperimentStatedItems() const {
 void ProjectViewModel::applyNewInstrument(std::vector<ReadPreview>& previews) const {
     for (std::size_t k = 0; k < previews.size(); ++k) {
         edi::BraggPdExperiment experiment(*previews[k].experiment);
-        if (new_->instrument && k < new_->banks.size() && new_->banks[k])
-            edi::load_initial_instrument(experiment, *new_->instrument, *new_->banks[k]);
+        if (new_->instrument && k < new_->banks.size())
+            if (const std::optional<std::string>& bank = new_->banks[k])
+                edi::load_initial_instrument(experiment, *new_->instrument, *bank);
         previews[k].missing = edi::missing_essential_values(experiment);
     }
 }
@@ -251,12 +256,13 @@ bool ProjectViewModel::chooseNewInstrument(const QString& path, const std::share
         for (qsizetype i = 0; i < blocks.size(); ++i) {
             const auto at = static_cast<std::size_t>(-blocks[i] - 1);
             if (blocks[i] >= 0 || at >= chosen.size()) return false;
-            chosen[at] = banks[i].toStdString();
+            const std::string name = banks[i].toStdString();
+            chosen[at] = name;
             edi::BraggPdExperiment tried = patterns ? edi::BraggPdExperiment(*(*patterns)[at].experiment) : newExperiment();
-            edi::load_initial_instrument(tried, *file, *chosen[at]);
+            edi::load_initial_instrument(tried, *file, name);
             for (const edi::InstrumentBank& bank : file->banks) {
                 const QString note = QString::fromStdString(bank.note);
-                if (bank.name == *chosen[at] && !note.isEmpty() && !notes.contains(note)) notes.append(note);
+                if (bank.name == name && !note.isEmpty() && !notes.contains(note)) notes.append(note);
             }
         }
     } catch (const std::exception& refusal) {
@@ -436,7 +442,7 @@ void ProjectViewModel::askNewLoad(PendingLoad pending, std::map<std::string, Rea
             choices.own = new_->own;
             choices.instrument = new_->instrument;
             for (std::size_t k = 0; k < pending.previews.size() && k < new_->banks.size(); ++k)
-                if (new_->banks[k]) choices.banks[pending.previews[k].pattern] = *new_->banks[k];
+                if (const std::optional<std::string>& bank = new_->banks[k]) choices.banks[pending.previews[k].pattern] = *bank;
             // The dialog's fields are those of the first pattern's bank, in every file, and of the patterns a file gives no bank.
             const auto matched = [&](std::size_t k) { return k < new_->banks.size() ? new_->banks[k] : std::nullopt; };
             for (std::size_t k = 0; k < pending.previews.size(); ++k) {

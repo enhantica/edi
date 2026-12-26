@@ -740,6 +740,7 @@ std::pair<std::string, std::string> calibration_term(const CifToken& power_token
         fail("_pd_calib_d_to_tof power " + (power_token.quoted ? "'" + power_token.text + "'" : power_token.text) +
              " is not one of -1, 0, 1, 2");
     }
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): fail throws without it
     return {"_instrument.calib_d_to_tof_" + name->second, decoded->known() ? number(decoded->number) : "?"};
 }
 

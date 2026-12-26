@@ -464,20 +464,20 @@ inline InstrumentFile instrument_file(const std::string& path, const std::string
 // and a link stays a link.
 inline void write_text(const std::string& path, const std::string& text) {
     namespace fs = std::filesystem;
-    const IoError refused("cannot write " + path);
+    const auto refused = [&path] { return IoError("cannot write " + path); };
     std::error_code error;
     const bool there = fs::exists(path, error);
     const fs::path target = there ? fs::canonical(path, error) : fs::path(path);
-    if (error) throw refused;
+    if (error) throw refused();
     if (there &&
         !fs::is_regular_file(target, error)) {  // a device or a pipe holds nothing to lose
         std::ofstream stream(target, std::ios::binary);
         stream << text << std::flush;
-        if (!stream) throw refused;
+        if (!stream) throw refused();
         return;
     }
     // A file the user may not write is not replaced either, though its folder would allow it.
-    if (there && !std::ofstream(target, std::ios::binary | std::ios::app)) throw refused;
+    if (there && !std::ofstream(target, std::ios::binary | std::ios::app)) throw refused();
     fs::path draft;
     int file = -1;
     for (int i = 0; file < 0 && i < 100; ++i) {  // a name nobody uses
@@ -486,9 +486,9 @@ inline void write_text(const std::string& path, const std::string& text) {
         file = crysta::output::open_new_file(draft);
         if (file < 0 && errno != EEXIST) break;
     }
-    if (file < 0) throw refused;
+    if (file < 0) throw refused();
     try {
-        if (!crysta::output::write_and_close(file, text)) throw refused;
+        if (!crysta::output::write_and_close(file, text)) throw refused();
         if (there) crysta::output::keep_file_access(draft, target);
         crysta::output::flush_to_disk(draft);
         fs::rename(draft, target);

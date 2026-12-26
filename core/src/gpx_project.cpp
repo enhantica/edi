@@ -1816,6 +1816,7 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
 
     json::Array experiments;
     std::vector<Id> histogram_ids;
+    histogram_ids.reserve(powders.size());
     for (const auto& [name, members] : powders) {
         histogram_ids.push_back(record.sequence(entry(record, *members, name)).at(0));
     }
@@ -1853,6 +1854,7 @@ json::Value decode_project(std::string_view bytes, const std::string& filename) 
     }
     auto settled = settle_constraints(read, structures, experiments, !magnetics.empty());
     Object source{{"filename", filename}};
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): find_sections requires it
     if (const auto saved = record.find(*controls, "LastSavedUsing"); saved && !record.none(*saved)) {
         source.emplace_back("last_saved_using", record.text(*saved));
     }
