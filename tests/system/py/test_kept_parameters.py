@@ -5,6 +5,7 @@ keep their name and last value and refuse to be written.
 """
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -29,6 +30,13 @@ CASES = {
     'atom removed': POINTS,
     'atom removed, list of the structure': POINTS,
     'second Pawley fit': 'pawley',
+}
+
+
+LET_GO = {
+    'sc-neut-cwl_pr2nio4-5c2': {'AtomSiteAniso', 'LinkedStructure', 'CwlPdNeutronInstrument'},
+    AUTOMATIC: {'AtomSiteMoment', 'MagneticFormFactor', 'CwlTchPseudoVoigtFcj', 'LineSegment'},
+    POINTS: {'TofJorgensenVonDreele', 'TofPdInstrument', 'LineSegment', 'LinkedStructure'},
 }
 
 
@@ -84,3 +92,28 @@ def test_a_kept_parameter_outlives_its_project(tmp_path):
     told = answer(tmp_path, 'project released', POINTS)
     assert len(told['gone']) == told['kept'] > 0, 'Every parameter was kept'
     assert told['unchanged'], 'Each keeps its name and its last value'
+
+
+@pytest.mark.parametrize('example', LET_GO)
+def test_listed_parameters_may_go_before_their_project(tmp_path, example):
+    # The first parameter of a cell or an atom lies at the address of that object itself. It must
+    # not be released together with a list that nobody keeps.
+    folder = tmp_path / 'project'
+    shutil.copytree(EXAMPLES / example / 'project', folder)
+    done = subprocess.run(
+        [sys.executable, '-X', 'faulthandler', str(SCRIPT.with_name('let_go.py')), str(folder)],
+        capture_output=True,
+        encoding='utf-8',
+        errors='replace',
+        timeout=60,
+        check=False,
+        # Freed memory is overwritten, so a wrong release shows at once (glibc, macOS).
+        env={**os.environ, 'MALLOC_PERTURB_': '165', 'MallocScribble': '1'},
+    )
+    assert done.returncode == 0, (
+        f'The project can be released; Python ended with {done.returncode}: {done.stderr[-600:]}'
+    )
+    told = json.loads(done.stdout.splitlines()[-1])
+    expected = LET_GO[example] | {'AtomSite', 'Cell', 'Structure', 'Project'}
+    assert expected <= set(told['kinds']), 'Every kind of object of the example was asked'
+    assert told['changed'] == [], 'Listing parameters changes no name, value or free mark'
