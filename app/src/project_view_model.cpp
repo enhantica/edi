@@ -1646,10 +1646,7 @@ QString ProjectViewModel::phaseControlRefusal(const CreationAction& actual, cons
             }
         }
     }
-    if(refusal.isEmpty() && !link_refused.empty()) {
-        refusal=QString::fromStdString(link_refused);
-        if(!input)announceRefused(refusal);
-    }
+    if(refusal.isEmpty() && !link_refused.empty())refusal=QString::fromStdString(link_refused);
     return refusal;
 }
 
@@ -1748,7 +1745,15 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
             self->captureWidgetEditProof(input->proof,input->applied_result);
     });
     const bool experiment_control=is_experiment_control(actual.kind);
-    if(experiment_control)return applyExperimentControl(change,structural,actual,input);
+    if(experiment_control) {
+        const QString refusal=applyExperimentControl(change,structural,actual,input);
+        // The linked structures' table has no field to show it at; the other controls show the project's last error.
+        if(!input && self && !retired_ && !refusal.isEmpty()) {
+            if(is_phase_control(actual.kind))announceRefused(refusal);
+            else setLastError(refusal);
+        }
+        return refusal;
+    }
     const bool structure_metadata=is_structure_metadata(actual.kind);
     const bool site_edit=is_site_edit(actual.kind);
     if(!structure_metadata && !site_edit) {
@@ -12351,7 +12356,11 @@ void ProjectViewModel::eraseExperiment(int index) {
         return;
     }
     edi::Project& project = *project_;
-    apply(edi::Edit::erase_experiment(project, static_cast<std::size_t>(index)), true);
+    if (const QString refusal = apply(edi::Edit::erase_experiment(project, static_cast<std::size_t>(index)), true);
+        !refusal.isEmpty()) {
+        announceRefused(refusal);
+        return;
+    }
     qCInfo(lcApp, "experiment removed");
 }
 
@@ -12402,7 +12411,10 @@ void ProjectViewModel::removeExperimentBlocks(const std::vector<std::size_t>& me
     std::vector<const edi::ExperimentBase*> gone;
     for (const std::size_t dataset : members)
         if (dataset < project.experiments.size()) gone.push_back(project.experiments[dataset].get());
-    apply(edi::Edit::erase_experiments(project, std::move(gone)), true);
+    if (const QString refusal = apply(edi::Edit::erase_experiments(project, std::move(gone)), true); !refusal.isEmpty()) {
+        announceRefused(refusal);
+        return;
+    }
     qCInfo(lcApp, "experiment removed with its datasets");
 }
 
@@ -13096,15 +13108,20 @@ QString ProjectViewModel::apply_background_edit(const edi::ExperimentBase& exper
 
 QString ProjectViewModel::apply_report_setting(const edi::Edit& change, bool during_fit) {
     const PublicationScope publication(*this);
-    if (const QString held = holdForShownFit(change); !held.isEmpty()) return held;
-    if (const QString critical = criticalEditRefusal(); !critical.isEmpty()) return critical;
+    const auto refuse = [this](const QString& refusal) {
+        setLastError(refusal);
+        return refusal;
+    };
+    if (const QString held = holdForShownFit(change); !held.isEmpty()) return refuse(held);
+    if (const QString critical = criticalEditRefusal(); !critical.isEmpty()) return refuse(critical);
     const QString warning = tr("The report setting was applied and Undo retained, but its presentation failed");
-    if (const QString full = pendingFullRefusal(); !full.isEmpty()) return full;
+    if (const QString full = pendingFullRefusal(); !full.isEmpty()) return refuse(full);
     auto extra = std::make_shared<StepExtra>();
     extra->report = true;
     StepRecorder step(*this, change.footprint(), std::move(extra));
     const QString refusal = write_report_settings(change, false, during_fit);
-    if (retired_ || !refusal.isEmpty()) return refusal;
+    if (retired_) return refusal;
+    if (!refusal.isEmpty()) return refuse(refusal);
     step.written();
     endShownFitForEdit();
     try { syncUndo(); }
@@ -14262,34 +14279,36 @@ ProjectEditor::BackgroundOutcome ProjectViewModel::edit_background_point(edi::Ex
     return {result.applied, result.published, result.message};
 }
 QString ProjectViewModel::rename_background_point(edi::ExperimentBase& experiment, edi::LineSegment& point, const std::string& id) {
-    if(const auto refusal=estimated_background_refusal(experiment);!refusal.isEmpty())return refusal;
+    // The cell shows the last error as its reason; a rename that is taken leaves none.
+    const auto refuse = [this](const QString& reason) { setLastError(reason); return reason; };
+    if (const QString refusal = estimated_background_refusal(experiment); !refusal.isEmpty()) return refuse(refusal);
     const PublicationScope publication(*this);
     const auto input = widget_background_input_;
     const QPointer<ProjectViewModel> original(this);
     const bool previous = widget_input_executing_;
     if (input) {
         if (!input->rename || input->consumed || input->experiment != &experiment || input->row != &point || input->expected.id != id)
-            return tr("A different background ID cannot enter the original control");
+            return refuse(tr("A different background ID cannot enter the original control"));
         input->consumed = true; widget_input_executing_ = true;
     }
     const auto release = qScopeGuard([original, previous] { if (original) original->widget_input_executing_ = previous; });
     const edi::Edit edit = edi::Edit::background_id(point, id);
-    if (const QString refusal = userEditRefusal(edit); !refusal.isEmpty()) return refusal;
+    if (const QString refusal = userEditRefusal(edit); !refusal.isEmpty()) return refuse(refusal);
     if (!currentExperiment() || currentExperiment()->experiment() != &experiment ||
         std::none_of(project_->experiments.begin(), project_->experiments.end(), [&](const auto& bank) { return bank.get() == &experiment; }))
-        return tr("The background experiment was replaced or is not selected");
+        return refuse(tr("The background experiment was replaced or is not selected"));
     bool found = false;
     for (const auto& row : experiment.background) {
         found = found || row.get() == &point;
     }
-    if (!found) return tr("The exact background row was replaced");
+    if (!found) return refuse(tr("The exact background row was replaced"));
     const QPointer<ProjectViewModel> self(this);
     const StepRecorder step(*this, edit.footprint());
     EditOutcome result = applyEdit(edit, true);
     if (input) input->outcome = result;
     if (!self || retired_) return result.applied ? QString{} : result.message;
     try { syncUndo(); } catch (...) { if (!result.applied) throw; holdPublicationFailure(tr("The background rename and Undo are retained")); }
-    return result.applied ? QString{} : result.message;
+    return refuse(result.applied ? QString{} : result.message);
 }
 
 ProjectEditor::RelationOutcome ProjectViewModel::append_constraint(edi::Project& project, edi::ParameterConstraint&& complete, const ProjectEditor::RelationAction& action) {
@@ -14741,7 +14760,7 @@ void ProjectViewModel::keepStructureView() {
     if (refusal.isEmpty()) refusal = pendingFullRefusal();
     if (!refusal.isEmpty()) {
         showStructureView();
-        setLastError(refusal);
+        announceRefused(refusal);
         return;
     }
     StepRecorder step(*this, change.footprint());

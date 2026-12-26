@@ -144,7 +144,7 @@ Column {
                 fontIcon: "ed:fit-skipped-or-superseded"
                 background: Item {}
                 ToolTip.text: qsTr("Remove this row")
-                onClicked: group.rows.remove(row.index)
+                onClicked: Session.reportRefusal(group.rows.remove(row.index))
             }
         }
     }
@@ -156,6 +156,6 @@ Column {
         fontIcon: "ed:add-an-item"
         text: qsTr("Add preferred orientation")
         ToolTip.text: enabled ? "" : qsTr("Every linked structure has its preferred orientation already: link another structure first")
-        onClicked: group.rows.append()
+        onClicked: Session.reportRefusal(group.rows.append())
     }
 }

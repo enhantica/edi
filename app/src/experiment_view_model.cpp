@@ -1197,9 +1197,11 @@ void ExperimentViewModel::setReflnsAbsences(const QString& token) {
     setLastError(editor_.apply_unread(edi::Edit::reflns_absences(experiment, value)));
 }
 
-void ExperimentViewModel::toggleExcludedReflection(int h, int k, int l) {
+QString ExperimentViewModel::toggleExcludedReflection(int h, int k, int l) {
     edi::ExperimentBase& experiment = experiment_;
-    setLastError(editor_.apply_unread(edi::Edit::toggle_excluded_reflection(project_, experiment, h, k, l)));
+    const QString refusal = editor_.apply_unread(edi::Edit::toggle_excluded_reflection(project_, experiment, h, k, l));
+    setLastError(refusal);
+    return refusal;
 }
 
 bool ExperimentViewModel::reflectionExcluded(int h, int k, int l) const {

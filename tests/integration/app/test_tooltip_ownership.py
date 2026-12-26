@@ -239,6 +239,39 @@ def text_states(words, refusal):
     return {'help'}
 
 
+def after_ruled_out_reason(words):
+    """What a selector warns of when no ruled-out option was reached: the rest of its warning.
+
+    Its own ruled-out option may come first, only with a reason that is never empty.
+    """
+    condition = split_top(words, ['?'])
+    if not condition:
+        return words
+    guard, answers = condition
+    first = split_top(guard, ['&', '&'])
+    choices = split_top(answers, [':'])
+    if not choices or (first[0] if first else guard) != ['ruledOutToken', '!', '=', '=', '""']:
+        return words
+    if split_top(guard, ['|', '|']):
+        return words
+    reason, rest = unwrap(choices[0]), choices[1]
+    own = [
+        'optionDisabledReason',
+        '!',
+        '=',
+        '=',
+        '""',
+        '?',
+        'optionDisabledReason',
+        ':',
+        'qsTr',
+        '(',
+    ]
+    text = reason[len(own) : -1]
+    said = len(text) == 1 and len(text[0].strip('"').strip()) > 0
+    return rest if reason[: len(own)] == own and reason[-1:] == [')'] and said else words
+
+
 class Census:
     def __init__(self, inventory):
         self.components = [c for path, source in inventory.items() for c in parse(path, source)]
@@ -448,6 +481,10 @@ class Census:
                 continue
             if owner.name == 'ComboBox' and 'toolTipWarning' in owner.root.props:
                 warning, _ = self.effective(node, 'toolTipWarning')
+                if {'ruledOutToken', 'optionDisabledReason'} <= {
+                    prop for n in self.chain(node) for prop in n.props
+                }:
+                    warning = after_ruled_out_reason(warning)
                 supplied = text_states(self.expand_refusal(warning, node, names), names)
                 separate = any(
                     self.warning(child) and self.root_target(child, node)
@@ -937,6 +974,46 @@ def test_contract_input_and_warning_boundary_controls():
         assert contract_owner_issues({
             key: value for key, value in clean.items() if key != path
         }), 'ADR-0076 removing an assigned base cannot silently shrink the owner inventory'
+
+
+def test_selector_may_first_say_why_a_ruled_out_option_was_refused():
+    owner = 'EasyApplication.Gui.Elements.ComboBox'
+    clean = {
+        'base/Gui/Elements/ComboBox.qml': (
+            'import QtQuick.Templates as T; T.ComboBox { id: control; '
+            'property string toolTipWarning: ""; '
+            'ToolTip { text: control.toolTipWarning || control.ToolTip.text; '
+            'warning: control.toolTipWarning !== ""; requested: control.hovered } }'
+        )
+    }
+    assert owner in CONTRACT_OWNERS, 'ADR-0076 the ComboBox owns the one popup of a selector'
+    guard = 'ruledOutToken !== "" && options'
+    ruled_out = (
+        'ComboBox { property string refusal: ""; property string ruledOutToken: ""; '
+        'property string optionDisabledReason: ""; property var options: null; '
+        f'toolTipWarning: {guard} ? '
+        '(optionDisabledReason !== "" ? optionDisabledReason : qsTr("Why")) : refusal }'
+    )
+    assert not Census({**clean, 'app/qml/SelectorField.qml': ruled_out}).run(), (
+        'ADR-0076 a selector may first say why its own ruled-out option was refused'
+    )
+    for old, new in (
+        (': refusal }', ': "" }'),
+        (': refusal }', ': other.refusal }'),
+        (guard, 'other.' + guard),
+        (guard, 'options'),
+        (guard, guard + ' || options'),
+        (guard, guard.replace('!==', '===')),
+        ('qsTr("Why")', '""'),
+        ('qsTr("Why")', 'qsTr("")'),
+        ('qsTr("Why")', 'helpText'),
+        ('property string ruledOutToken: ""; ', ''),
+    ):
+        changed = ruled_out.replace(old, new)
+        assert changed != ruled_out, 'Each counterexample changes the selector'
+        assert Census({**clean, 'app/qml/SelectorField.qml': changed}).run(), (
+            'ADR-0076 a ruled-out option neither hides the refusal nor lacks a reason'
+        )
 
 
 def test_help_has_one_element_owner_and_refusal_priority():

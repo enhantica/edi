@@ -228,11 +228,11 @@ class AtomSiteListModel : public RowTableModel {
     QStringList wyckoffLabels() const { return wyckoff_labels_; }
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
     // A random atom (edi::new_atom_site), from this model's random source.
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void duplicate(int row);
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString duplicate(int row);
     // The demo driver's and the tests' seam: every model made after it draws from this seed; the app never sets it.
     static void fixRandomSeed(std::uint64_t seed);
-    Q_INVOKABLE void remove(int row);
+    Q_INVOKABLE QString remove(int row);
 
    signals:
     void wyckoffLettersChanged();
@@ -272,7 +272,7 @@ class AtomSiteAdpListModel : public RowTableModel {
     bool anisotropic() const { return anisotropic_; }
     void sync();
     // A new type converts the site's values (edi::change_adp_type).
-    Q_INVOKABLE void setType(int row, const QString& type);
+    Q_INVOKABLE QString setType(int row, const QString& type);
 
    signals:
     void anisotropicChanged();
@@ -354,7 +354,7 @@ class MagneticFormFactorListModel : public RowTableModel {
     // Whether the row's ion's table carries the term of coefficient `n` (0: <j2>, 1: <j4>, 2: <j6>).
     Q_INVOKABLE bool hasTerm(int row, int n) const;
     // Sets the row's approximation; the type gets a form-factor row when it has none.
-    Q_INVOKABLE void setApproximation(int row, const QString& approximation);
+    Q_INVOKABLE QString setApproximation(int row, const QString& approximation);
 
    private:
     edi::Structure& structure_;
@@ -471,8 +471,8 @@ class ScatteringLengthListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setTypeSymbol(int row, const QString& symbol);
     Q_INVOKABLE bool setLengthFm(int row, double length);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void remove(int row);
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override {
@@ -618,10 +618,10 @@ class StructureViewModel : public QObject {
     double bondDistanceIncrement() const;
     QList<BondPairView> bondPairs() const;
     // Declares the pair's rule (one Undo step); a range the rule refuses leaves the pair as it was.
-    Q_INVOKABLE void setBondRule(const QString& element1, const QString& element2, double minDistance,
+    Q_INVOKABLE QString setBondRule(const QString& element1, const QString& element2, double minDistance,
                                  double maxDistance, bool enabled);
     // Removes the pair's rule, so the pair follows the automatic rule again (one Undo step).
-    Q_INVOKABLE void resetBondRule(const QString& element1, const QString& element2);
+    Q_INVOKABLE QString resetBondRule(const QString& element1, const QString& element2);
     void setBondDistanceIncrement(double increment);
     QVariantList bonds() const;
     RotationalModeListModel* rotationalModes() const { return rotational_modes_; }

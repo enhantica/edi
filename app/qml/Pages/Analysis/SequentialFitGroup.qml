@@ -101,7 +101,10 @@ Column {
             toolTip: Session.tooltip("sequential_fit.reverse")
             hint: qsTr("last file first")
             checked: group.fit ? group.fit.reverse : false
-            onToggled: checked => group.project.setScanReverse(checked)
+            onToggled: checked => {
+                if (!group.project.setScanReverse(checked))
+                    Session.reportRefusal(group.project.lastError);
+            }
         }
         CheckRowBox {
             objectName: "sequentialFit.savePatterns"
@@ -110,7 +113,10 @@ Column {
             toolTip: qsTr("After each dataset's fit, save its measured and calculated pattern as a CSV file in the project's analysis/patterns folder. A joint fit saves none: after it, use Save data as CSV, All datasets, on the pattern chart")
             hint: qsTr("CSV in analysis/patterns")
             checked: group.fit ? group.fit.savePatterns : false
-            onToggled: checked => group.fit.savePatterns = checked
+            onToggled: checked => {
+                group.fit.savePatterns = checked;
+                Session.reportRefusal(group.project.lastError);
+            }
         }
     }
     FolderDialog {

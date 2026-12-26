@@ -1785,6 +1785,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_tooltip_ownership.py::t
 0.140	tests/integration/app/test_tooltip_ownership.py::test_qt_control_namespace_reference_matches_the_pinned_sdk
 0.000	tests/integration/app/test_tooltip_ownership.py::test_refusal_guards_follow_bindings_and_preserve_newline_boundaries
 UNMEASURED:failed-in-this-run	tests/integration/app/test_tooltip_ownership.py::test_retained_wrappers_inherit_the_declared_popup_owner
+UNMEASURED:awaiting-ci	tests/integration/app/test_tooltip_ownership.py::test_selector_may_first_say_why_a_ruled_out_option_was_refused
 0.000	tests/integration/app/test_tooltip_ownership.py::test_warning_owner_requires_the_help_route_to_yield
 0.000	tests/integration/app/test_tooltip_ownership.py::test_wrapper_cannot_open_an_inherited_popup_alias
 UNMEASURED:awaiting-ci	tests/integration/app/test_undo_of_loaded_data.py::test_loading_data_can_be_undone_and_redone[crystal-cwl-loaded]

@@ -98,11 +98,12 @@ class BackgroundListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setId(int row, const QString& id);
     Q_INVOKABLE bool setPosition(int row, double position);
-    Q_INVOKABLE void append();
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
     Q_INVOKABLE edi_app::BackgroundEditOutcome changeDefined(const QString& operation, const QString& id, double position, double intensity, bool free);
     Q_PROPERTY(QString operationError READ operationError NOTIFY operationErrorChanged)
     QString operationError() const { return operation_error_; }
-    Q_INVOKABLE void remove(int row);
+    Q_INVOKABLE QString remove(int row);
  signals:
     void operationErrorChanged();
 
@@ -133,8 +134,9 @@ class BackgroundTermListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setId(int row, const QString& id);
     Q_INVOKABLE bool setOrder(int row, int order);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override {
@@ -347,11 +349,12 @@ class ExcludedRegionListModel : public RowTableModel {
     Q_INVOKABLE bool setEnd(int row, double end);
     // A single crystal's region axis, `d_spacing` or `sin_theta_over_lambda`.
     Q_INVOKABLE bool setAxis(int row, const QString& axis);
-    Q_INVOKABLE void append();
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
     // Estimate: the regions the data's detectors find (edi ADR-0126: the low-angle direct beam of constant-wavelength
     // powder data), each added unless an equal one is there, as one undo step. Empty when one was added, else why not.
     Q_INVOKABLE QString estimate();
-    Q_INVOKABLE void remove(int row);
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override {
@@ -494,8 +497,9 @@ class PrefOrientListModel : public RowTableModel {
     bool canAppend() const { return can_append_; }
     Q_INVOKABLE bool setStructureId(int row, const QString& id);
     Q_INVOKABLE bool setIndex(int row, const QString& axis, int value);
-    Q_INVOKABLE void append();
-    Q_INVOKABLE void remove(int row);
+    // Why the edit was refused, for the page to report; empty when it was made.
+    Q_INVOKABLE QString append();
+    Q_INVOKABLE QString remove(int row);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override {

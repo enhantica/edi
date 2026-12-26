@@ -216,7 +216,9 @@ Rectangle {
 
                     // Return and leaving the field both commit; the second of the two finds nothing new.
                     function commit() {
-                        ApplicationInfo.descriptionCommit(1, undefined);
+                        ApplicationInfo.descriptionCommit(1, () => {
+                            text = Qt.binding(() => tab.project ? tab.project.title : "");
+                        });
                     }
                 }
             }
@@ -233,7 +235,9 @@ Rectangle {
 
                     // Return and leaving the field both commit; the second of the two finds nothing new.
                     function commit() {
-                        ApplicationInfo.descriptionCommit(2, undefined);
+                        ApplicationInfo.descriptionCommit(2, () => {
+                            text = Qt.binding(() => tab.project ? tab.project.authors : "");
+                        });
                     }
                 }
             }
@@ -249,7 +253,9 @@ Rectangle {
                     wrapMode: TextEdit.Wrap
                     placeholderText: qsTr("Enter project description here")
                     text: tab.project ? tab.project.description : ""
-                    onEditingFinished: ApplicationInfo.descriptionCommit(3, undefined)
+                    onEditingFinished: ApplicationInfo.descriptionCommit(3, () => {
+                        text = Qt.binding(() => tab.project ? tab.project.description : "");
+                    })
                     // Tab moves on to the next field and commits, as from the one-line fields above.
                     Keys.onTabPressed: event => ApplicationInfo.focusChainStep(event, true)
                     Keys.onBacktabPressed: event => ApplicationInfo.focusChainStep(event, false)

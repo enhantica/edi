@@ -115,7 +115,7 @@ bool SequentialExtractListModel::setRequired(int row, bool required) {
     return rule != nullptr && editor_.apply_extract_rules(edi::Edit::assign(rule->required, required)).isEmpty();
 }
 
-void SequentialExtractListModel::append() {
+QString SequentialExtractListModel::append() {
     // A starting rule for the user to edit: the sample temperature, the value most scans follow, while no rule reads
     // it. Not required, so a file without a match is still read and fitted.
     edi::SequentialExtractRule rule = edi::temperature_rule(unusedName("rule_"));
@@ -124,13 +124,13 @@ void SequentialExtractListModel::append() {
     const bool read = std::any_of(rules.begin(), rules.end(),
                                   [&temperature](const auto& held) { return held->target.value() == temperature; });
     if (read) rule.target = rule.id.value();
-    editor_.apply_extract_rules(edi::Edit::append_extract_rule(project_, rule));
+    return editor_.apply_extract_rules(edi::Edit::append_extract_rule(project_, rule));
 }
 
-void SequentialExtractListModel::duplicate(int row) {
+QString SequentialExtractListModel::duplicate(int row) {
     const edi::SequentialExtractRule* source = ruleAt(row);
     if (source == nullptr) {
-        return;
+        return {};
     }
     // Two rules cannot write one results column: the copy's target is the source's with a number, kept to the two parts
     // a target may have, whatever the rule's id is.
@@ -151,14 +151,14 @@ void SequentialExtractListModel::duplicate(int row) {
     } catch (const std::invalid_argument&) {
         copy.target = unusedName("value_");
     }
-    editor_.apply_extract_rules(edi::Edit::append_extract_rule(project_, copy));
+    return editor_.apply_extract_rules(edi::Edit::append_extract_rule(project_, copy));
 }
 
-void SequentialExtractListModel::remove(int row) {
+QString SequentialExtractListModel::remove(int row) {
     if (keyAt(row) == nullptr) {
-        return;
+        return {};
     }
-    editor_.apply_extract_rules(edi::Edit::erase_extract_rule(project_, static_cast<std::size_t>(row)));
+    return editor_.apply_extract_rules(edi::Edit::erase_extract_rule(project_, static_cast<std::size_t>(row)));
 }
 
 // ---- AliasListModel -----------------------------------------------------------------------------
@@ -204,7 +204,7 @@ bool AliasListModel::setText(int row, const QString& role, const QString& value)
     return false;
 }
 
-void AliasListModel::append() {
+QString AliasListModel::append() {
     edi::Project& project = project_;
     edi::ParameterAlias alias;
     alias.id = unused_name("alias_", [&project](const std::string& id) { return holds_id(project.aliases, id); });
@@ -221,30 +221,30 @@ void AliasListModel::append() {
             break;
         }
     }
-    editor_.apply_relation_control(edi::Edit::append(project.aliases, alias), {ProjectEditor::RelationAction::Kind::AliasAppend});
+    return editor_.apply_relation_control(edi::Edit::append(project.aliases, alias), {ProjectEditor::RelationAction::Kind::AliasAppend});
 }
 
-void AliasListModel::duplicate(int row) {
+QString AliasListModel::duplicate(int row) {
     const auto* source = static_cast<const edi::ParameterAlias*>(keyAt(row));
     if (source == nullptr) {
-        return;
+        return {};
     }
     edi::Project& project = project_;
     edi::ParameterAlias copy = *source;
     copy.id = unused_name(source->id.value() + "_", [&project](const std::string& id) { return holds_id(project.aliases, id); });
-    editor_.apply_relation_edit(edi::Edit::append(project.aliases, copy));
+    return editor_.apply_relation_edit(edi::Edit::append(project.aliases, copy));
 }
 
-void AliasListModel::remove(int row) {
+QString AliasListModel::remove(int row) {
     if (keyAt(row) == nullptr) {
-        return;
+        return {};
     }
     edi::Project& project = project_;
     // The row's own alias: a shown row maps to the model in one place, edi::ActiveView (reviews 31 and 33).
     const std::optional<std::size_t> found = edi::ActiveView(project).alias_index(static_cast<std::size_t>(row));
-    if (!found || project.aliases[*found].get() != keyAt(row)) return;
+    if (!found || project.aliases[*found].get() != keyAt(row)) return {};
     const std::size_t index = *found;
-    editor_.apply_relation_control(edi::Edit::erase(project.aliases, index), {ProjectEditor::RelationAction::Kind::AliasRemove,keyAt(row)});
+    return editor_.apply_relation_control(edi::Edit::erase(project.aliases, index), {ProjectEditor::RelationAction::Kind::AliasRemove,keyAt(row)});
 }
 
 // ---- ConstraintListModel ------------------------------------------------------------------------
@@ -297,11 +297,11 @@ bool ConstraintListModel::setEnabled(int row, bool enabled) {
     return editor_.apply_relation_control(edi::Edit::constraint_enabled(project_, *constraint, enabled), {ProjectEditor::RelationAction::Kind::ConstraintEnabled,constraint,{},enabled}).isEmpty();
 }
 
-void ConstraintListModel::append() {
+QString ConstraintListModel::append() {
     if (const auto* prepared = editor_.prepared_append()) {
         const auto row = *prepared;
-        (void)appendComplete(row.text, row.expression, row.enabled);
-        return;
+        const ProjectEditor::RelationOutcome outcome = appendComplete(row.text, row.expression, row.enabled);
+        return outcome.applied ? QString() : outcome.message;
     }
     edi::Project& project = project_;
     edi::ParameterConstraint constraint;
@@ -349,8 +349,10 @@ void ConstraintListModel::append() {
             constraint.expression = name + " = " + std::string(text.data(), written.ptr);
         }
     }
-    (void)appendComplete(QString::fromStdString(constraint.id.value()),
-                         QString::fromStdString(constraint.expression.value()), constraint.enabled.get());
+    const ProjectEditor::RelationOutcome outcome =
+        appendComplete(QString::fromStdString(constraint.id.value()),
+                       QString::fromStdString(constraint.expression.value()), constraint.enabled.get());
+    return outcome.applied ? QString() : outcome.message;
 }
 
 ProjectEditor::RelationOutcome ConstraintListModel::appendComplete(const QString& id, const QString& expression, bool enabled) {
@@ -362,28 +364,28 @@ ProjectEditor::RelationOutcome ConstraintListModel::appendComplete(const QString
     return editor_.append_constraint(project_, std::move(row), action);
 }
 
-void ConstraintListModel::duplicate(int row) {
+QString ConstraintListModel::duplicate(int row) {
     const auto* source = static_cast<const edi::ParameterConstraint*>(keyAt(row));
     if (source == nullptr) {
-        return;
+        return {};
     }
     edi::Project& project = project_;
     edi::ParameterConstraint copy = *source;
     copy.id = unused_name(source->id.value() + "_",
                           [&project](const std::string& id) { return holds_id(project.constraints, id); });
-    editor_.apply_relation_edit(edi::Edit::append(project.constraints, copy));
+    return editor_.apply_relation_edit(edi::Edit::append(project.constraints, copy));
 }
 
-void ConstraintListModel::remove(int row) {
+QString ConstraintListModel::remove(int row) {
     if (keyAt(row) == nullptr) {
-        return;
+        return {};
     }
     edi::Project& project = project_;
     // The row's own constraint: a shown row maps to the model in one place, edi::ActiveView (reviews 31 and 33).
     const std::optional<std::size_t> found = edi::ActiveView(project).constraint_index(static_cast<std::size_t>(row));
-    if (!found || project.constraints[*found].get() != keyAt(row)) return;
+    if (!found || project.constraints[*found].get() != keyAt(row)) return {};
     const std::size_t index = *found;
-    editor_.apply_relation_control(edi::Edit::erase(project.constraints, index), {ProjectEditor::RelationAction::Kind::ConstraintRemove,keyAt(row)});
+    return editor_.apply_relation_control(edi::Edit::erase(project.constraints, index), {ProjectEditor::RelationAction::Kind::ConstraintRemove,keyAt(row)});
 }
 
 // ---- FitStartListModel --------------------------------------------------------------------------

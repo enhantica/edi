@@ -244,7 +244,7 @@ Column {
                         fontIcon: "ed:fit-skipped-or-superseded"
                         background: Item {}
                         ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Remove this background point")
-                        onClicked: group.points.remove(row.index)
+                        onClicked: Session.reportRefusal(group.points.remove(row.index))
                     }
                 }
             }
@@ -265,7 +265,7 @@ Column {
                     text: qsTr("Add point")
                     ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Append new point")
                     enabled: !group.automatic
-                    onClicked: group.points.append()
+                    onClicked: Session.reportRefusal(group.points.append())
                 }
                 EaElements.SideBarButton {
                     objectName: "background.namePoints"
@@ -376,7 +376,7 @@ Column {
                         fontIcon: "ed:fit-skipped-or-superseded"
                         background: Item {}
                         ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Remove this background term")
-                        onClicked: group.terms.remove(termRow.index)
+                        onClicked: Session.reportRefusal(group.terms.remove(termRow.index))
                     }
                 }
             }
@@ -398,7 +398,7 @@ Column {
                     text: qsTr("Add term")
                     ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Append new term")
                     enabled: !group.automatic
-                    onClicked: group.terms.append()
+                    onClicked: Session.reportRefusal(group.terms.append())
                 }
                 EaElements.SideBarButton {
                     objectName: "background.nameTerms"

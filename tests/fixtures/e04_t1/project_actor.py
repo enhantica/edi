@@ -145,18 +145,18 @@ def project_collection(destination, cases):
 
 
 def progress(session, cases):
-    """Print each example and its seconds as it ends, so that the log of a cut job shows them."""
+    """Print each example, its seconds and how it ended, for the log of a cut job."""
     config = getattr(session, 'config', None)
     capture = config and config.pluginmanager.get_plugin('capturemanager')
     lock = Lock()
     # The first line starts below pytest's row of dots.
     begin = ['\n']
 
-    def ended(number, seconds):
+    def ended(number, seconds, how):
         name = cases[number].rsplit(':', 1)[-1]
         # Pytest would hold the line back until the whole set-up is over.
         with lock, capture.global_and_fixture_disabled() if capture else nullcontext():
-            print(f'{begin.pop() if begin else ""}{name} {seconds:.0f} s', flush=True)
+            print(f'{begin.pop() if begin else ""}{name} {seconds:.0f} s, {how}', flush=True)
 
     return ended
 

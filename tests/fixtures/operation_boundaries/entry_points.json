@@ -1129,6 +1129,11 @@
           "domain": "error-state",
           "proof": "tests/unit/app/tst_project_text.qml",
           "overloads": 1
+        },
+        "forgetLastError": {
+          "domain": "error-state",
+          "proof": "tests/unit/app/tst_refused_action_reasons.qml",
+          "overloads": 1
         }
       },
       "property_writers": {
