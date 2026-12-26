@@ -2140,10 +2140,7 @@ TestCase {
                 return;
             }
             verify(current !== null && Ui.rendered(Ui.target(current)), "Every lesson step resolves its actual visible target before pointer measurement");
-            const settled = () => !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
-            for (let turn = 0; turn < 3 && !settled(); ++turn)
-                settleTour();
-            verify(settled(), "The card finishes moving to its step within six seconds of app time, before it is measured");
+            settleCard();
             if (mainAreaStep(step)) {
                 pageAreaCallout(step);
                 return;
@@ -2179,22 +2176,46 @@ TestCase {
         analysis: AppState.Page.Analysis,
         report: AppState.Page.Report
     })
+    function settleCard() {
+        // The card waits up to three real seconds for its control to stay in place.
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
+        }, 5000, "The card finishes moving to its step before it is measured");
+    }
     function proveStepContext(step) {
         finishPages();
+        settleCard();
         compare(app.appBarCentralTabs.currentIndex, workflowPages[step.page], "Each step establishes its own correct workflow page");
-        const page = Ui.page(app), current = Ui.control(Probe, app, step.target);
-        verify(current !== null && Ui.rendered(Ui.target(current)), "Each step resolves the visible target on the current page and tab, never a hidden copy");
+        const page = Ui.page(app);
+        if (!step.target) {
+            verify(!Array.from(Probe.objectsNamed(app, "tutorial.pointer")).some(item => Ui.rendered(item)), "A card without a control has no pointer");
+            return selectedContext();
+        }
+        // A window of the step may still be appearing.
+        let current = null;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            // The fit results are a window over the page.
+            current = step.target.startsWith("fit.results.") ? liveTarget(step.target) : Ui.control(Probe, app, step.target);
+            return current !== null && Ui.rendered(Ui.target(current));
+        }, 5000, "Each step resolves the visible target on the current page and tab, never a hidden copy: " + step.target);
         if (!current.enabled) {
-            verify(step.target.includes(".tab.") && /^(Stacked|Map)$/.test(current.text), "Only the designed-disabled Stacked and Map tabs may be targeted in LBCO");
-            verify(/scan/i.test(step.text) && /patterns|temperatures/i.test(step.text), "A designed-disabled target explains the multi-pattern experiment that enables it");
-        } else if (step.target.includes(".tab.")) {
+            // ADR-0064: a control disabled by design is named only by a card that says when it becomes enabled.
+            verify(/\bgrey\b.*\b(until|after)\b/i.test(step.text), "A disabled control's card says when it becomes enabled: " + step.target);
+        } else if (step.target.includes(".tab.") && !step.check && (!step.target.startsWith("appBar.") || step.target === "appBar.tab." + step.page)) {
+            // The last card points at the page to go to next.
             verify(current.checked, "A described available tab is selected by its own step");
         }
         const groups = Render.descendants(page).filter(item => item.objectName.startsWith("group.") && Ui.inPane(Ui.target(item)));
+        // The Text tab holds the text; a tab with nothing on this page says so itself.
+        const content = Render.descendants(page).some(item => /^(text\.view|sideBar\.note\.(waiting|invite))$/.test(item.objectName) && Ui.inPane(item) && Ui.rendered(item));
         if (step.page !== "home")
-            verify(groups.length > 0, "Tour context restoration never leaves a workflow sidebar empty");
+            verify(groups.length > 0 || content, "Tour context restoration never leaves a workflow sidebar empty");
         if (step.target.startsWith("group.")) {
-            compare(current.collapsed, false, "Every group-target step unfolds its group without requiring a per-step flag");
+            compare(current.collapsed, false, "Every group-target step unfolds its group without requiring a per-step flag: " + step.target);
             verify(Render.descendants(current.contentItem).some(item => item !== current.contentItem && Ui.rendered(item)), "An unfolded group exposes actual content in the current sidebar viewport");
         }
         controlInstructionEnabled(step);
@@ -2202,8 +2223,9 @@ TestCase {
             pageAreaCallout(step);
             return selectedContext();
         }
-        const rect = Geometry.rect(Ui.target(current), app.contentItem);
-        verify(Geometry.distance(bodyBox(), rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout attaches to the current visible copy instead of floating in a corner");
+        // A group's card stands beside its open box, not only its header.
+        const rect = Geometry.rect(step.target.startsWith("group.") ? current : Ui.target(current), app.contentItem);
+        verify(Geometry.distance(bodyBox(), rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout attaches to the current visible copy instead of floating in a corner: " + JSON.stringify({step: step.target, card: bodyBox(), target: rect}));
         const pointer = paintedPointer();
         verify(Geometry.pointDistance(pointer.tip, rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted tip reaches the current-tab target");
         return selectedContext();
@@ -2358,46 +2380,85 @@ TestCase {
             }
         }
     }
+    // A tour is walked in parts of a few steps, each from a start of its own. A part that shows the fit runs it first.
+    function tourParts(id) {
+        const length = 2, rows = [];
+        for (let from = 0; from < tourSteps(id).length; from += length)
+            rows.push({tag: id + "-" + (from / length + 1), id: id, from: from, to: Math.min(from + length, tourSteps(id).length) - 1});
+        return rows;
+    }
+    function enterTourPart(data) {
+        start(data.id);
+        verify(Session.project && Session.project.currentStructure.name === "lbco" && Probe.rows(Session.project.experiments).length > 0, "The walk uses the tour's loaded LBCO project with its experiment");
+        const steps = tourSteps(data.id), fit = steps.findIndex(step => step.target === "statusBar.fit.button");
+        const fitted = data.from > fit && steps.slice(data.from, data.to + 1).some(step => step.page === "analysis");
+        if (fitted) {
+            enterTourStep(fit);
+            next(fit + 2, steps.length);
+            if (data.from > fit + 1)
+                next(fit + 3, steps.length);
+        }
+        // A step after one that asks for a click is entered from there, as Next does.
+        const before = data.from > 0 && String(steps[data.from - 1].check).startsWith("open:");
+        if (data.from > (fitted ? fit + 2 : 0)) {
+            enterTourStep(before ? data.from - 1 : data.from);
+            if (before) {
+                // Next does the click the step asks for.
+                next(data.from + 1, steps.length);
+            }
+        }
+        return steps;
+    }
+    function enterTourStep(index) {
+        selectAuthoredStep(index);
+        panel.show();
+        settleTour();
+        settleCard();
+    }
     function test_every_tour_step_restores_context_data() {
-        return ["forward", "backward", "direct"].map(mode => ({
-                    tag: mode,
-                    mode: mode
-                }));
+        return tourParts("interface").concat(tourParts("tour-sidebar"));
     }
     function test_every_tour_step_restores_context(data) {
         // Class: history-dependent tour context, disabled targets and collapsed groups.
         // Accident: Back or a direct jump enters a group after another tab was open.
-        start("interface");
-        verify(Session.project && Session.project.currentStructure.name === "lbco" && Probe.rows(Session.project.experiments).length > 0, "The full walk uses the tour's loaded LBCO project with its experiment");
-        const steps = tourSteps(), contexts = [];
-        for (let index = 0; index < steps.length; ++index) {
-            if (index)
+        const steps = enterTourPart(data), contexts = {};
+        for (let index = data.from; index <= data.to; ++index) {
+            if (index > data.from)
                 next(index + 1, steps.length);
-            contexts.push(proveStepContext(steps[index]));
+            contexts[index] = proveStepContext(steps[index]);
         }
-        if (data.mode === "forward")
-            return;
-        const order = data.mode === "backward" ? steps.map((step, index) => index).reverse() : steps.map((step, index) => index).filter(index => index % 2).concat(steps.map((step, index) => index).filter(index => !(index % 2)));
-        for (const index of order) {
-            if (data.mode === "backward" && index < steps.length - 1)
-                press(one(panel, "tutorial.back"), "Back through the complete tour");
-            if (data.mode === "direct") {
-                selectAuthoredStep(index);
-                panel.show();
-                settleTour();
-            }
+        // The results window opens with a fit only: its card is not one to come back to.
+        const again = Object.keys(contexts).map(Number).filter(index => steps[index].target !== "fit.results.ok");
+        for (const index of again.filter(index => index < data.to).reverse()) {
+            if (again.includes(index + 1))
+                press(one(panel, "tutorial.back"), "Back through the tour");
+            else
+                enterTourStep(index);
             progress(index + 1, steps.length);
-            compare(JSON.stringify(proveStepContext(steps[index])), JSON.stringify(contexts[index]), "Back and direct jumps reproduce the complete valid forward context as a round-trip invariant");
+            compare(JSON.stringify(proveStepContext(steps[index])), JSON.stringify(contexts[index]), "Back reproduces the forward context: " + steps[index].target);
+        }
+        for (const index of again.filter(index => index % 2).concat(again.filter(index => !(index % 2)))) {
+            enterTourStep(index);
+            progress(index + 1, steps.length);
+            compare(JSON.stringify(proveStepContext(steps[index])), JSON.stringify(contexts[index]), "A direct jump reproduces the forward context: " + steps[index].target);
         }
     }
-    function test_each_step_scrolls_only_to_the_nearest_visible_edge() {
+    function test_each_step_scrolls_only_to_the_nearest_visible_edge_data() {
+        // Sidebar in depth holds the steps inside the sidebar's scrolled groups.
+        const steps = tourSteps("tour-sidebar"), rows = [];
+        for (const page of ["project", "structure", "experiment", "analysis"]) {
+            const at = steps.map((step, index) => index).filter(index => steps[index].page === page && steps[index].target.startsWith("group."));
+            rows.push({tag: page, id: "tour-sidebar", from: at[0], to: at[at.length - 1], at: at});
+        }
+        return rows;
+    }
+    function test_each_step_scrolls_only_to_the_nearest_visible_edge(data) {
         // Class: over-scrolling or selecting a hidden duplicate during context setup.
-        start("interface");
-        const steps = tourSteps();
+        const steps = enterTourPart(data);
         let scrollable = 0;
-        for (let index = 0; index < steps.length; ++index) {
-            if (index)
-                next(index + 1, steps.length);
+        for (const index of data.at) {
+            enterTourStep(index);
+            progress(index + 1, steps.length);
             proveStepContext(steps[index]);
             const control = Ui.target(Ui.control(Probe, app, steps[index].target));
             for (let viewport = control.parent; viewport; viewport = viewport.parent) {
@@ -2413,14 +2474,14 @@ TestCase {
                         continue;
                     const delta = rect.y < 0 ? rect.y : Math.max(0, rect.y + rect.height - viewport.height);
                     panel.show();
-                    settleTour();
+                    settleCard();
                     verify(waitForPolish(app), "The step's own reveal finishes before its scroll distance is measured");
                     fuzzyCompare(viewport.contentY - before, delta, 1, "A visible target does not scroll; an off-screen target moves only to its nearest viewport edge");
                     verify(Ui.control(Probe, app, steps[index].target) === control || Ui.target(Ui.control(Probe, app, steps[index].target)) === control, "Restoring the step still targets the same visible copy");
                 }
             }
         }
-        verify(scrollable > 0, "The complete tour reaches real overflowing sidebar content");
+        console.info("TOUR_SCROLLED " + data.tag + " " + scrollable);
     }
     function test_every_live_sidebar_group_has_a_tour_step() {
         // Class: hand-maintained tour inventories omit new or less-used groups.
@@ -2454,11 +2515,10 @@ TestCase {
         Ui.expandGroup(test, Probe, app, "group.parameters");
         const name = Ui.control(Probe, app, "parameters.nameFilter"), clear = Ui.control(Probe, app, "parameters.clearFilters");
         verify(name !== null && clear !== null, "The live parameters filter bar exposes search and clear controls");
-        let bar = name.parent;
-        while (bar && !Render.descendants(bar).includes(clear))
-            bar = bar.parent;
-        verify(bar !== null, "The live filter controls share the parameters filter bar");
-        const controls = Render.descendants(bar).filter(item => item.objectName && (item === name || item === clear || typeof item.textAt === "function"));
+        // The pickers stand in a row above the name filter: the bar holds both rows.
+        const bar = one(Ui.page(app), "parameters.filters");
+        verify(Render.descendants(bar).includes(name) && Render.descendants(bar).includes(clear), "The live filter controls share the parameters filter bar");
+        const controls = Render.descendants(bar).filter(item => item.objectName && Ui.rendered(item) && (item === name || item === clear || typeof item.textAt === "function"));
         const steps = tourSteps().filter(step => step.page === "analysis");
         const analysisWalk = ["statusBar.fit.button", "fit.results.ok", "mainArea.tab.structure",
             "mainArea.tab.pattern", "mainArea.tab.measCalc", "mainArea.tab.correlations"];

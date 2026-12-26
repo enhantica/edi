@@ -73,7 +73,24 @@ def field_measured_alone(lesson, index):
     return not BUTTONS.search(steps[index]['target']) and index not in needs_the_walk(steps)
 
 
-def tens_of_steps(lessons, name):
-    """The parts, from 1, in which a test walks a lesson ten steps at a time."""
+def parts_of_steps(lessons, name, length):
+    """The parts, from 1, in which a test walks a lesson some steps at a time."""
     steps = next(lesson['steps'] for lesson in lessons if lesson['id'] == name)
-    return range(1, (len(steps) + 9) // 10 + 1)
+    return range(1, (len(steps) + length - 1) // length + 1)
+
+
+def tens_of_steps(lessons, name):
+    """The parts of ten steps of a lesson."""
+    return parts_of_steps(lessons, name, 10)
+
+
+def tour_walks(lessons):
+    """The rows that walk the two tours of the workflow pages two steps at a time."""
+    return [
+        f'every_tour_step_restores_context:{tour}-{part}'
+        for tour in ('interface', 'tour-sidebar')
+        for part in parts_of_steps(lessons, tour, 2)
+    ] + [
+        f'each_step_scrolls_only_to_the_nearest_visible_edge:{page}'
+        for page in ('project', 'structure', 'experiment', 'analysis')
+    ]
