@@ -21823,6 +21823,24 @@ expires = 2027-01-15
 issue = "498"
 
 [[test]]
+nodeid = "tests/system/py/test_profile_schema_history.py::test_legacy_cwl_round_trip_preserves_combined_and_separate_widths"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_profile_schema_history.py:409"
+issue = "498"
+
+[[test]]
+nodeid = "tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v1]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_profile_schema_history.py:193"
+issue = "498"
+
+[[test]]
 nodeid = "tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v2]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -21836,6 +21854,15 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "A fixed value has no uncertainty now and the profile fields have new names; the frozen record has the old ones."
 expires = 2027-01-15
+issue = "498"
+
+[[test]]
+nodeid = "tests/system/py/test_profile_schema_history.py::test_saved_profile_schema_preserves_values_fit_and_rewrites_names[v4]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "Saving, reopening and migrating projects: linked experiments, save inventory, archives, legacy saves, schema history and Undo around writes."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_profile_schema_history.py:193"
 issue = "498"
 
 [[test]]

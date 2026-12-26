@@ -2211,10 +2211,8 @@ int main(int argc, char** argv) {
             rows.append(draftRecovery(source, group.endsWith("/browser"), group.section('/', 1, 1)));
         else if (group == "save-experiment-order")
             rows.append(saveExperimentOrder(source));
-        else if (group.startsWith("draft-exit/"))
-            rows.append(draftExit(source, group.section('/', 1)));
-        else if (group.startsWith("draft-refused-link/"))
-            rows.append(refusedLinkedDraft(source, group.section('/', 1)));
+        else if (group == "late-browser-reply")
+            rows.append(lateBrowserReply(source));
         else if (group.startsWith("standalone-scan-history/"))
             rows.append(standaloneScanHistory(source));
         else if (group.startsWith("scan-projection-refresh/"))

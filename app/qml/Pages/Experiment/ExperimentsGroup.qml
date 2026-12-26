@@ -490,7 +490,7 @@ SideBarGroup {
     // One instrument menu for every row (edi ADR-0129): load the resolution from a file, replacing the row's, or save
     // it for another program.
     // `blocks`: the experiment blocks a loaded file fills, all of an experiment's banks or one (edi ADR-0135).
-    // `drafting`: opened in Create experiment, whose experiment may not exist yet.
+    // `drafting`: opened in Create experiment, whose experiment is not in the project.
     function openInstrumentMenu(experiment, anchor, blocks, drafting = false) {
         instrumentMenu.target = experiment;
         instrumentMenu.blocks = blocks;
@@ -505,15 +505,15 @@ SideBarGroup {
         kind: LoadFileMenu.InstrumentFile
         namePrefix: "experiments.instrument"
         property bool drafting: false
-        canLoad: target !== null ? target.canLoadInstrument : drafting
+        canLoad: target !== null && target.canLoadInstrument
         onFilesChosen: families => {
             if (!group.project.takesChanges())
                 return;
-            const experiment = group.menuTarget(target, drafting);
-            if (experiment === null)
+            if (target === null)
                 return;
+            const experiment = target;
             instrumentDialog.experiment = experiment;
-            instrumentDialog.blocks = drafting ? group.project.instrumentBlocks(group.project.currentExperimentGroup) : blocks;
+            instrumentDialog.blocks = drafting ? group.project.newExperimentBlocks() : blocks;
             // In a browser the page's own file chooser copies the file into memory (WebFiles).
             if (WebFiles.available) {
                 group.instrumentRequest = WebFiles.openFiles(group.fileTypes(families).join(","), false);
@@ -598,18 +598,48 @@ SideBarGroup {
     function openInstrumentFile(experiment: ExperimentViewModel, blocks: var, path: string): void {
         if (experiment === null || project === null || !project.takesChanges())
             return;
-        const plan = project.planInstrumentLoad(path, blocks);
-        if (plan.error !== "")
-            Session.reportRefusal(plan.error);
-        else if (!plan.direct)
+        // Create experiment shows a refusal under its own row, and the data chosen meanwhile decide what is filled.
+        const fresh = experiment === project.newExperimentTarget;
+        const filled = fresh ? project.newExperimentBlocks() : blocks;
+        const plan = project.planInstrumentLoad(path, filled);
+        if (plan.error !== "") {
+            if (!fresh)
+                Session.reportRefusal(plan.error);
+        } else if (!plan.direct)
             banksDialog.openFor(path, plan);
-        else if (!project.loadInstrumentBanks(path, blocks, [plan.sources[0].bank]))
+        else if (!project.loadInstrumentBanks(path, filled, [plan.sources[0].bank]))
             Session.reportRefusal(project.lastError);
     }
     InstrumentBanksDialog {
         id: banksDialog
         parent: Overlay.overlay
         project: group.project
+        // Data whose banks were not matched are not chosen.
+        onRejected: if (group.matchingData) {
+            group.matchingData = false;
+            project?.cancelDataLoad();
+        }
+        onAccepted: group.matchingData = false
+    }
+    // Create experiment's data have other banks than its instrument file was matched to: the match is asked, the
+    // load's own question after it.
+    property bool matchingData: false
+    Connections {
+        target: group.project
+        function onNewExperimentBanksAsked() {
+            const path = group.project.newExperimentInstrumentFile;
+            const plan = group.project.planInstrumentLoad(path, group.project.newExperimentBlocks());
+            if (plan.error !== "") {
+                group.project.cancelDataLoad();
+                return;
+            }
+            group.matchingData = true;
+            banksDialog.openFor(path, plan);
+        }
+    }
+    // Whether `experiment` is the project's only one, as a scan needs; Create experiment's is one more.
+    function alone(experiment: ExperimentViewModel): bool {
+        return project !== null && project.experiments.count + (experiment !== null && experiment === project.newExperimentTarget ? 1 : 0) === 1;
     }
     FileDialog {
         id: instrumentDialog
@@ -652,10 +682,10 @@ SideBarGroup {
         id: typeDialog
         parent: Overlay.overlay
         project: group.project
-        waiting: dataMenu.visible || instrumentMenu.visible || group.choosingFile || group.webRequest !== 0 || group.instrumentRequest !== 0 || onlineLoad.visible || webAddress.visible || banksDialog.visible || group.filesDialog !== null || group.countedFile !== null || group.checkedFiles !== null || group.project !== null && (group.project.loadingData || group.project.listingDatasetFolder || group.project.draftWaiting)
+        waiting: dataMenu.visible || instrumentMenu.visible || group.choosingFile || group.webRequest !== 0 || group.instrumentRequest !== 0 || onlineLoad.visible || webAddress.visible || banksDialog.visible || group.filesDialog !== null || group.countedFile !== null || group.checkedFiles !== null || group.project !== null && (group.project.loadingData || group.project.listingDatasetFolder || group.project.newExperimentWaiting)
         // The tables' menus, under the dialog's own buttons.
-        onLoadDataRequested: anchor => group.openDataMenu(group.project.draftExperiment, anchor, false, false, true)
-        onLoadInstrumentRequested: anchor => group.openInstrumentMenu(group.project.draftExperiment, anchor, [], true)
+        onLoadDataRequested: anchor => group.openDataMenu(group.project.newExperimentTarget, anchor, false, false, true)
+        onLoadInstrumentRequested: anchor => group.openInstrumentMenu(group.project.newExperimentTarget, anchor, [], true)
         onCancelled: group.dropFileChoices()
     }
     // A system file chooser is open. Read once what opened or closed it is done: one that closes while its opening is
@@ -676,12 +706,6 @@ SideBarGroup {
     }
     // The question about several files, or about a file of several patterns, while it is open.
     property AppDialog filesDialog: null
-    // The experiment a menu loads into: its row's, or the one Create experiment makes for the first file chosen.
-    function menuTarget(target: ExperimentViewModel, drafting: bool): ExperimentViewModel {
-        if (!drafting)
-            return target;
-        return project !== null && project.beginExperimentDraft() ? project.draftExperiment : null;
-    }
     // Added datasets join the experiment; any other route replaces the dataset's data. The intent and its experiment
     // travel with the request an item starts, through its picker, worker and dialog, to the load: another menu opened
     // meanwhile changes neither.
@@ -699,35 +723,35 @@ SideBarGroup {
         property bool replacing: false
         property bool adding: false
         property bool drafting: false
-        sampleForm: target ? target.sampleFormToken : drafting && group.project ? group.project.newExperimentSampleFormToken : "powder"
+        sampleForm: target ? target.sampleFormToken : "powder"
         title: replacing ? qsTr("Replace measured data") : Session.categoryTitle("data")
         namePrefix: "experiments.load.data"
         canLoadFolder: group.project !== null && !group.project.listingDatasetFolder
         // The answer goes to the experiment the menu opened for wherever its row is by then, and is refused if it has
         // gone.
         onFilesChosen: families => {
-            const experiment = group.menuTarget(target, drafting);
+            const experiment = target;
             if (experiment === null)
                 return;
             const joining = adding;
             group.confirmDataReplacement(experiment, joining, () => ApplicationInfo.chooseExperimentData(experiment, families, joining));
         }
         onFolderChosen: {
-            const experiment = group.menuTarget(target, drafting);
+            const experiment = target;
             if (experiment === null)
                 return;
             const joining = adding;
             group.confirmDataReplacement(experiment, joining, () => ApplicationInfo.chooseDatasetFolder(dataFolderDialog, group.project, experiment, joining));
         }
         onOnlineChosen: {
-            const experiment = group.menuTarget(target, drafting);
+            const experiment = target;
             if (experiment === null)
                 return;
             const joining = adding;
             group.confirmDataReplacement(experiment, dataMenu.adding, () => onlineLoad.openFor("data", experiment, joining));
         }
         onAddressChosen: {
-            const experiment = group.menuTarget(target, drafting);
+            const experiment = target;
             if (experiment === null)
                 return;
             const joining = adding;
@@ -955,7 +979,9 @@ SideBarGroup {
     }
     // `start` loads into `experiment` in this call: as datasets of it when joining.
     function loadInto(experiment, joining, start) {
-        group.project.setDataJoin(joining ? experiment : null);
+        // A file for a new experiment leaves the project as it is, its next join included.
+        if (experiment !== group.project.newExperimentTarget)
+            group.project.setDataJoin(joining ? experiment : null);
         return start();
     }
     // Whether copy or link is settled before the dialog, which then leaves its box out: `answer` was given in From web
@@ -1032,7 +1058,7 @@ SideBarGroup {
     property var checkedFiles: null
     function askDatasets(experiment, files, origins = [], copy = null, joining = false, leftOut = origins[0]?.leftOut ?? 0) {
         group.dropWaitingChoice();
-        const request = group.project.checkFilesTogether(files, copy !== null);
+        const request = group.project.checkFilesTogether(files, copy !== null, experiment !== null && experiment === group.project.newExperimentTarget);
         if (request < 0) {
             group.project.forgetReplacing();
             return;
@@ -1082,7 +1108,7 @@ SideBarGroup {
         // Copied by default for a small set, linked above 20 files or 50 MB (the owner, 2026-11-04). Files from a data
         // collection carry their entry and digest (`origins`): linked, they are downloaded again when a fit needs them.
         // Several experiments take many files as a series: a scan has one.
-        const banks = group.project.experiments.count > 1 && files.length > 5;
+        const banks = !group.alone(experiment) && files.length > 5;
         const dialog = datasetsComponent.createObject(Overlay.overlay, {
             experiment: experiment,
             files: files,
@@ -1118,7 +1144,7 @@ SideBarGroup {
             property bool copyAsked: false
             property bool fromAddress: false
             // A scan fits one experiment, so a project of several takes the first pattern only.
-            readonly property bool scanPossible: group.scan ? !group.series : group.project !== null && group.project.experiments.count === 1
+            readonly property bool scanPossible: group.scan ? !group.series : group.alone(fileSeries.experiment)
             property bool firstOnly: false
             readonly property bool asScan: fileSeries.scanPossible && !fileSeries.firstOnly
             title: qsTr("Load %1 patterns as").arg(fileSeries.patterns)
@@ -1251,7 +1277,7 @@ SideBarGroup {
             readonly property bool oneEntry: datasetsChoice.origins.length > 1 && (datasetsChoice.origins.every(origin => origin.id !== "" && origin.id === datasetsChoice.origins[0].id && origin.url === "") || datasetsChoice.origins.every(origin => (origin.folder ?? "") !== "" && origin.folder === datasetsChoice.origins[0].folder))
             // GSAS files are converted when they are loaded, so they are always copied (ADR-0136).
             property bool gsas: false
-            readonly property bool mustCopy: datasetsChoice.gsas || (datasetsChoice.asSeries && group.project !== null && group.project.experiments.count > 1) || datasetsChoice.origins.length > 0 && (datasetsChoice.asSeries || (datasetsChoice.asScan && !datasetsChoice.oneEntry))
+            readonly property bool mustCopy: datasetsChoice.gsas || (datasetsChoice.asSeries && group.project !== null && !group.alone(datasetsChoice.experiment)) || datasetsChoice.origins.length > 0 && (datasetsChoice.asSeries || (datasetsChoice.asScan && !datasetsChoice.oneEntry))
             title: qsTr("Load %1 datasets as").arg(files.length)
             standardButtons: Dialog.Ok | Dialog.Cancel
             contentWidth: AppSizes.fittedWidth(datasetsColumn.children)
@@ -1281,7 +1307,9 @@ SideBarGroup {
                     wrapMode: Text.Wrap
                     color: EaStyle.Colors.textSecondary
                     font.pixelSize: EaStyle.Sizes.textMinorPixelSize
-                    text: datasetsChoice.leftOut === 1 ? qsTr("1 file was left out, see Messages") : qsTr("%1 files were left out, see Messages").arg(datasetsChoice.leftOut)
+                    // Create experiment's are in Messages only once the experiment is made.
+                    readonly property bool told: datasetsChoice.experiment !== group.project?.newExperimentTarget
+                    text: told ? (datasetsChoice.leftOut === 1 ? qsTr("1 file was left out, see Messages") : qsTr("%1 files were left out, see Messages").arg(datasetsChoice.leftOut)) : datasetsChoice.leftOut === 1 ? qsTr("1 file was left out") : qsTr("%1 files were left out").arg(datasetsChoice.leftOut)
                 }
                 ChoiceRadioButton {
                     id: jointChoice

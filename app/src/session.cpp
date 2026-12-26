@@ -1150,7 +1150,6 @@ bool Session::hold(SaveOperation& operation) {
 
 QString Session::replacementRefusal() const {
     if (project_ == nullptr) return {};
-    if (const QString created = project_->createdRefusal(); !created.isEmpty()) return created;
     if (const QString held = project_->operationRefusal(); !held.isEmpty() || !aside_next_) return held;
     // A tutorial keeps the project it sets aside: not one a shown fit or a trial has its own edits on.
     return project_->setAsideRefusal();
@@ -3499,16 +3498,14 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
         setLastError(refusal);
         return false;
     }
-    // An experiment that was never created goes before its project does, so one set aside comes back as the user left it;
-    // when it cannot be taken back, the project stays open.
+    // What Create experiment's dialog collected is for this project alone, one set aside included.
     if (project_ != nullptr) {
         const QPointer<Session> open(this);
         const QPointer<ProjectViewModel> leaving(project_);
-        const bool left = leaving->leaveExperimentDraft();
+        leaving->forgetNewExperiment();
         if (!open) return false;
-        if (!left || !leaving || project_ != leaving) {
+        if (!leaving || project_ != leaving) {
             aside_next_ = false;
-            if (!left && leaving) setLastError(leaving->lastError());
             return false;
         }
     }
@@ -3574,17 +3571,11 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     if (project != nullptr && WebFiles::available()) {
         web_place_ = {newWebKey(), QStringLiteral("browser"), folderNameFor(project->name())};
         connect(project, &ProjectViewModel::edited, keep_timer_, qOverload<>(&QTimer::start));
-        connect(project, &ProjectViewModel::experimentDraftStarting, this, [this] {
-            if (keep_timer_->isActive()) keepChanges();
-        });
     }
     if (project != nullptr && !WebFiles::available()) {
         connect(project, &ProjectViewModel::edited, this, [this] {
             recovery_discarded_ = false;
             if (untitled_) recovery_timer_->start();
-        });
-        connect(project, &ProjectViewModel::experimentDraftStarting, this, [this] {
-            if (recovery_timer_->isActive()) keepRecoveryCopy();
         });
     }
     read_only_copy_ = false;
@@ -4227,9 +4218,9 @@ void Session::keepChanges() {
     if (!WebFiles::available() || project_ == nullptr || !project_->modified() || !WebStorage::instance()->usable()) {
         return;
     }
-    // A fit changes the project on every step, a shown one between its presses too, the assistant's trial may still be
-    // taken back, and Create experiment may be cancelled: the project is kept once they have ended.
-    if (project_->holdsRecovery()) {
+    // A fit changes the project on every step, a shown one between its presses too, and the assistant's trial may
+    // still be taken back: the project is kept once they have ended.
+    if (project_->fitHoldsProject()) {
         keep_timer_->start();
         return;
     }
@@ -4252,9 +4243,9 @@ void Session::keepChanges() {
 void Session::keepRecoveryCopy() {
     if (WebFiles::available() || !untitled_ || recovery_discarded_ || project_ == nullptr || !project_->modified())
         return;
-    // A fit changes the project on every step, a shown one between its presses too, the assistant's trial may still be
-    // taken back, and Create experiment may be cancelled: the project is kept once they have ended.
-    if (project_->holdsRecovery()) {
+    // A fit changes the project on every step, a shown one between its presses too, and the assistant's trial may
+    // still be taken back: the project is kept once they have ended.
+    if (project_->fitHoldsProject()) {
         recovery_timer_->start();
         return;
     }

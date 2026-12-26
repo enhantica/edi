@@ -1367,7 +1367,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only.startsWith(QLatin1String("create-files-"))) {
         const QString instrument = qEnvironmentVariable("EDI_DEMO_CREATE_INSTRUMENT");
         const QString data = qEnvironmentVariable("EDI_DEMO_CREATE_DATA");
-        const QStringList files{"draft-experiment", "choose-instrument:" + instrument, "wait-settled",
+        const QStringList files{"choose-instrument:" + instrument, "wait-settled",
                                 "load-reflections:" + data, "wait-settled"};
         steps_.push_back({"create-files-1-empty-light", QStringList{"resize:1280x800", "theme:light"} + start +
                                                             open_example("pd-neut-cwl_cosio-d20") +
@@ -1386,13 +1386,13 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"create-files-8-second-loaded", QStringList{"experiments.create"} + files});
         // By name: the load's own question can still be closing, with a Cancel of its own.
         steps_.push_back({"create-files-9-cancelled", {"experiments.createDialog.cancel", "wait-settled"}});
-        // An instrument file the calculation refuses after the data loaded: the data stay. Before another type is
+        // An instrument file the calculation refuses at Create: the dialog stays with its choices. Before another type is
         // chosen, which the dialog keeps.
         const QString refused = qEnvironmentVariable("EDI_DEMO_CREATE_REFUSED");
         if (!refused.isEmpty()) {
-            steps_.push_back({"create-files-10-data", {"experiments.create", "draft-experiment", "load-reflections:" + data, "wait-settled"}});
-            steps_.push_back({"create-files-11-refused", {"choose-instrument:" + refused, "wait-settled"}});
-            steps_.push_back({"create-files-12-instrument", {"choose:OK", "wait-settled", "choose-instrument:" + instrument, "wait-settled"}});
+            steps_.push_back({"create-files-10-data", {"experiments.create", "load-reflections:" + data, "wait-settled"}});
+            steps_.push_back({"create-files-11-refused", {"choose-instrument:" + refused, "wait-settled", "choose:Create", "wait-settled"}});
+            steps_.push_back({"create-files-12-instrument", {"choose-instrument:" + instrument, "wait-settled"}});
             steps_.push_back({"create-files-13-created", {"choose:Create", "wait-settled"}});
             steps_.push_back({"create-files-14-undone", {"appBar.button.undo", "wait-settled"}});
         }
@@ -1400,6 +1400,41 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // The narrowest window the app supports: the dialog scrolls.
         steps_.push_back({"create-files-16-narrow", {"experiments.createDialog.cancel", "resize:360x640", "experiments.create", "wait-settled"}});
         steps_.push_back({"create-files-17-closed", {"experiments.createDialog.cancel", "resize:1280x800"}});
+    }
+    // Create experiment's value fields (edi ADR-0126): each type's start values, those an instrument file fills, with data,
+    // a refused value, the questions after one data file and after those of a folder, a refused data file and a single
+    // crystal, in both themes with each icon style. The files are EDI_DEMO_CREATE_INSTRUMENT, EDI_DEMO_CREATE_TOF,
+    // EDI_DEMO_CREATE_DATA, EDI_DEMO_CREATE_REFUSED (data that cannot be read) and the folder EDI_DEMO_CREATE_FILES. Run
+    // only when asked (`--demo-only create-values-`).
+    if (only.startsWith(QLatin1String("create-values-"))) {
+        const QString instrument = "choose-instrument:" + qEnvironmentVariable("EDI_DEMO_CREATE_INSTRUMENT");
+        const QString data = qEnvironmentVariable("EDI_DEMO_CREATE_DATA");
+        const QString cancel = QStringLiteral("experiments.createDialog.cancel");
+        const auto both = [this](const QString& name, QStringList actions) {
+            steps_.push_back({"create-values-" + name, actions << "wait-settled"});
+            for (const char* look : {"dark-light", "dark-tech", "light-solid", "light-light", "light-tech", "dark-solid"}) {
+                const QString theme = QString::fromLatin1(look).section(QLatin1Char('-'), 0, 0);
+                const QString icons = QString::fromLatin1(look).section(QLatin1Char('-'), 1);
+                steps_.push_back({"create-values-" + name + "-" + theme + "-" + icons + "-icons",
+                                  {"theme:" + theme, "preference:iconStyle=ed-" + icons, "wait-settled"}});
+            }
+        };
+        both("cwl", QStringList{"resize:1480x920", "theme:dark"} + start + open_example("pd-neut-cwl_cosio-d20") +
+                        QStringList{experiment, basic, "experiments.create"});
+        both("invalid", {"experiments.createDialog.value.instrument.setup_wavelength", "key:Ctrl+A", "type:0"});
+        both("cwl-file", {cancel, "wait-settled", "experiments.create", "wait-settled", instrument});
+        both("question", {"load-question:" + data});
+        both("cwl-both", {"choose:OK", "wait-settled"});
+        both("refused", {"load-refused:" + qEnvironmentVariable("EDI_DEMO_CREATE_REFUSED")});
+        both("files", {"ask-series:" + qEnvironmentVariable("EDI_DEMO_CREATE_FILES"), "wait-control:datasets.series"});
+        steps_.push_back({"create-values-files-closed", {"key:Escape", "wait-settled"}});
+        both("xray", {cancel, "wait-settled", "experiments.create", "wait-settled", "experiments.createDialog.type.radiationProbe", "choose:X-ray"});
+        both("tof", {"experiments.createDialog.type.radiationProbe", "choose:Neutron", "wait-settled",
+                     "experiments.createDialog.type.beamMode", "choose:Time-of-flight"});
+        both("tof-file", {"choose-instrument:" + qEnvironmentVariable("EDI_DEMO_CREATE_TOF")});
+        both("sc", {cancel, "wait-settled", "experiments.create", "wait-settled", "experiments.createDialog.type.sampleForm", "choose:Single crystal"});
+        both("sc-tof", {"experiments.createDialog.type.beamMode", "choose:Time-of-flight"});
+        steps_.push_back({"create-values-closed", {cancel, "wait-settled"}});
     }
     // The value marks where no page capture shows them: the Analysis slider's value with a shared and a plain row
     // selected, then the Iso/eq and moment cells with the tooltip level Off (edi ADR-0116 §8). Run only when asked
@@ -7336,7 +7371,7 @@ bool DemoDriver::perform(const QString& action) {
         // fromValue(nullptr) makes the same value, but MSVC warns of the code in it that nullptr never reaches (C4702).
         const QVariant null = QVariant::fromMetaType(QMetaType::fromType<std::nullptr_t>());
         if (group == nullptr || project == nullptr || files.isEmpty() ||
-            !QMetaObject::invokeMethod(group, "askDatasets", Q_ARG(QVariant, QVariant::fromValue<QObject*>(project->currentExperiment())), Q_ARG(QVariant, QVariant(files)), Q_ARG(QVariant, QVariantList()), Q_ARG(QVariant, null))) {
+            !QMetaObject::invokeMethod(group, "askDatasets", Q_ARG(QVariant, QVariant::fromValue<QObject*>(project->newExperimentTarget() ? project->newExperimentTarget() : project->currentExperiment())), Q_ARG(QVariant, QVariant(files)), Q_ARG(QVariant, QVariantList()), Q_ARG(QVariant, null), Q_ARG(QVariant, false), Q_ARG(QVariant, 0))) {
             fail(QStringLiteral("step %1: no series dialog for %2").arg(steps_[current_].image, folder.path()));
             return false;
         }
@@ -8248,7 +8283,9 @@ bool DemoDriver::perform(const QString& action) {
             // Read off the GUI thread (edi ADR-0110): the capture after this step shows the loaded data. The load's
             // options popup (edi ADR-0126) is answered with its defaults, so the step still ends with the data in.
             ProjectViewModel& project = *session->project();
-            LoadWait waited = wait_for_load_question(project, project.loadDataInto(project.currentExperiment(), QUrl::fromLocalFile(path)));
+            // Into Create experiment's dialog while it is open.
+            ExperimentViewModel* const target = project.newExperimentTarget() ? project.newExperimentTarget() : project.currentExperiment();
+            LoadWait waited = wait_for_load_question(project, project.loadDataInto(target, QUrl::fromLocalFile(path)));
             if (waited == LoadWait::asking) {
                 const int load = project.startedDataLoad();
                 waited = project.applyDataLoadDefaults() && wait_for_settled(project, load) ? LoadWait::settled : LoadWait::refused;
@@ -8260,12 +8297,17 @@ bool DemoDriver::perform(const QString& action) {
         }
         return true;
     }
-    if (action == QLatin1String("draft-experiment")) {
-        // What choosing a line of Create experiment's load menus does before its file chooser opens.
+    // A load into Create experiment's dialog up to its question, or up to its refusal.
+    const bool question = action.startsWith(QLatin1String("load-question:"));
+    if (question || action.startsWith(QLatin1String("load-refused:"))) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
         auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
-        if (session != nullptr && session->project() != nullptr && session->project()->beginExperimentDraft()) return true;
-        fail(QStringLiteral("step %1: no experiment was created").arg(steps_[current_].image));
+        ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
+        if (project == nullptr || project->newExperimentTarget() == nullptr) return false;
+        const QUrl file = QUrl::fromLocalFile(action.section(QLatin1Char(':'), 1));
+        const LoadWait waited = wait_for_load_question(*project, project->loadDataInto(project->newExperimentTarget(), file));
+        if (waited == (question ? LoadWait::asking : LoadWait::refused)) return true;
+        fail(QStringLiteral("step %1: the load did not end as the step says").arg(steps_[current_].image));
         return false;
     }
     if (action.startsWith(QLatin1String("load-instrument:"))) {
@@ -8289,8 +8331,10 @@ bool DemoDriver::perform(const QString& action) {
         QQuickItem* group = find(QStringLiteral("group.experiments"), true);
         if (project == nullptr || group == nullptr) return false;
         const QString file = action.mid(18);
+        // Into Create experiment's dialog while it is open.
+        ExperimentViewModel* const target = project->newExperimentTarget() ? project->newExperimentTarget() : project->currentExperiment();
         return QMetaObject::invokeMethod(
-            group, "openInstrumentFile", Q_ARG(edi_app::ExperimentViewModel*, project->currentExperiment()),
+            group, "openInstrumentFile", Q_ARG(edi_app::ExperimentViewModel*, target),
             Q_ARG(QVariant, QVariant::fromValue(project->instrumentBlocks(project->currentExperimentGroup()))),
             Q_ARG(QString, QDir::isAbsolutePath(file) ? file : QString::fromUtf8(EDI_CLI_PROJECTS_DIR) + u'/' + file));
     }

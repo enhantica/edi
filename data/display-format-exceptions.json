@@ -929,8 +929,8 @@
   },
   {
    "file": "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
-   "literal": "Instrument file",
-   "reason": "the dialog's own choice title, written before the experiment that would carry the dictionary label exists"
+   "literal": "Instrument",
+   "reason": "the title of the section with the instrument file and its values, not the instrument category's title"
   },
   {
    "file": "core/src/gsas_project.cpp",
