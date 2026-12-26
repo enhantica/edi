@@ -6431,14 +6431,18 @@ def test_held_old_history_clear_new_conversation_and_vm_destruction_flush_latest
         gate.arm(actor, 'hold')
         actor.request('Old original conversation while the actual archive writer is held.')
         history_poll(gate.opened, seconds=3)
+        # New session is offered once the turn has ended; only the file is still held then.
         actor.until(lambda _row: len(actor.responses()) == 1)
+        actor.gate.touch()
+        actor.command('refresh_usage')
+        actor.until(lambda row: row['ui']['state'] == 'idle')
         old_ids = {row['id'] for row in actor.last['ui']['messages']}
         actor.command('clear_history')
         assert not actor.last['ui']['messages'], (
             'Clear retires memory/authority before durable I/O can complete'
         )
+        actor.until(lambda row: row['ui']['state'] == 'idle')
         actor.append_turn([_free_offset('new-history-step')])
-        actor.gate.touch()
         actor.connect()
         actor.request(
             'New original conversation that must survive owner destruction and supersede the '
@@ -6458,11 +6462,25 @@ def test_held_old_history_clear_new_conversation_and_vm_destruction_flush_latest
             'Required: held old history clear new conversation and vm destruction flush latest.'
         )
         gate.finish()
-        history_poll(
-            lambda: (
-                set(expected).issubset(canonical_row_map(gate.disk()))
-                and not (old_ids & set(canonical_row_map(gate.disk())))
+        # New session keeps the previous conversation in its file and writes to a file of its own.
+        previous = gate.target
+        history_poll(lambda: old_ids <= set(canonical_row_map(gate.disk())))
+
+        def rows_of(path):
+            return set(canonical_row_map(json.loads(path.read_text())))
+
+        gate.target = history_poll(
+            lambda: next(
+                (
+                    path
+                    for path in previous.parent.glob('*.json')
+                    if path != previous and set(expected) <= rows_of(path)
+                ),
+                None,
             )
+        )
+        assert not old_ids & rows_of(gate.target), (
+            'The new conversation is saved without a row of the previous one'
         )
         for row in expected.values():
             assert_canonical_disk_row(gate.disk(), row)
