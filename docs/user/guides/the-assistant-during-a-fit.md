@@ -64,6 +64,11 @@ example, two parameters it had already accepted now correlate strongly, or a val
 the last accepted state. The assistant explains the reason and suggests what to try, such as holding a parameter or
 giving an anchor. It does not work around the hand-back on its own.
 
+A project that was already fitted well can end worse, because the sequence holds a parameter that the data do not
+determine. When the weighted sum of squares ends more than 2 % above the start, edi gives your project back unchanged.
+The report names both sums and the parameters it had held. Datasets fitted together are judged by their sum, so one of
+them may end worse for the good of the others; the report then names it. Datasets fitted one by one are judged each.
+
 ## Where the assistant looks things up
 
 Each assistant first searches edi's own sources: this version's user guide, the EasyDiffraction physics reference and

@@ -50,4 +50,4 @@ tests/fixtures/scan_app/io_faults.cpp:95: platform-function: Unix scan fixture r
 tests/fixtures/scan_app/io_faults.cpp:105: platform-function: Unix scan fixture reaches the C library function it replaces.
 tests/fixtures/scan_app/io_faults.cpp:115: platform-function: Unix scan fixture reaches the C library function it replaces.
 tests/fixtures/scan_app/io_faults.cpp:127: platform-function: Unix scan fixture reaches the C library function it replaces.
-tests/fixtures/scan_app/probe.cpp:2: platform-header: Unix scan probe observes native resource use.
+tests/fixtures/scan_app/probe.cpp:1: platform-header: Unix scan probe observes native resource use.

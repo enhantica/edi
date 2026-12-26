@@ -78,7 +78,9 @@ TestCase {
         Ui.click(test, Probe, app, "experiments.create");
         const dialog = Ui.experimentDialog(test, app, "experiments.createDialog");
         compare(p.experiments.count, 0, "Opening the type dialog leaves the untitled experiment list empty");
-        press(dialog.standardButton(Dialog.Ok));
+        const create = Ui.dialogButton(dialog, "experiments.createDialog.create");
+        verify(create !== null, "The Create experiment window has its own Create button");
+        press(create);
         tryCompare(p.experiments, "count", 1, 2000, "Confirming the default experiment type adds usable untitled work");
         tryCompare(dialog, "visible", false, 2000, "The experiment dialog releases modal input before the next action");
         verify(p.modified, "Actual untitled edits enable ordinary Save and unsaved-work protection");

@@ -51,9 +51,36 @@ TestCase {
     }
 
     function test_copies_gsas_data() {
+        // Several banks without a DIFC replace no calibrated experiment (test_refuses_banks_without_a_calibration).
         return [].concat(...Object.keys(fixture().banks).map(name => [false, true].map(multiple => ({
             tag: name + (multiple ? "-separate" : "-single"), name, multiple
-        }))));
+        })))).filter(data => data.multiple || data.name.startsWith("1-"));
+    }
+
+    function test_refuses_banks_without_a_calibration_data() {
+        return ["2-banks.gss", "2-banks.dat"].map(tag => ({tag}));
+    }
+
+    function test_refuses_banks_without_a_calibration(data) {
+        refuses(project => project.loadDataInto(project.currentExperiment, fixture().banks[data.tag]), message => {
+            named(message, data.tag);
+            verify(/2 detector banks/i.test(message) && /\bDIFC\b/.test(message) && /new experiment/i.test(message),
+                   "ADR-0136: the file does not show which bank the calibration is for, and the way out is named: " + message);
+        });
+    }
+
+    function test_scan_keeps_a_small_uncertainty() {
+        const input = fixture();
+        const project = Session.project;
+        MeasuredLoad.run(test, null, project, () => {
+            project.loadDatasets(project.currentExperiment, [input.plain, input.invalid["tiny.gss"]], true, true);
+            MeasuredLoad.answerOneWay(test, replacementQuestion(), true);
+        });
+        verify(project.scan && project.experiments.count === 2, "The plain and the GSAS file form one scan");
+        project.currentExperimentIndex = 1;
+        const [first, second, last] = input.normalized[0];
+        // 0.0004 counts in a bin of 8 us. ADR-0126 leaves out an uncertainty below 1/100000 of the others, not this one.
+        checkPattern([first, second, [last[0], last[1], 0.0004 / 8]]);
     }
 
     function checkPattern(expected) {
@@ -174,7 +201,7 @@ TestCase {
     }
 
     function test_refuses_non_template_members_data() {
-        return ["folder-linked", "folder-copied", "scan-banks", "scan-small-uncertainty", "crystal-dat", "crystal-h5"]
+        return ["folder-linked", "folder-copied", "scan-banks", "crystal-dat", "crystal-h5"]
                    .map(tag => ({tag}));
     }
 
@@ -185,7 +212,7 @@ TestCase {
         const folder = data.tag.startsWith("folder");
         const file = crystal ? input.crystal[data.tag === "crystal-h5" ? 1 : 0] :
                      folder ? input.folder + "/03-gsas.gsa" :
-                     data.tag === "scan-banks" ? input.banks["2-banks.gss"] : input.invalid["tiny.gss"];
+                     input.banks["2-banks.gss"];
         if (crystal) {
             verify(project.setNewExperimentType("sampleForm", "single crystal") && project.createExperiment(),
                    "The packed GSAS witness enters the actual single-crystal load route");
@@ -225,8 +252,7 @@ TestCase {
                        /move|separate experiments/i.test(message),
                        "The explicitly chosen mixed scan explains which files must be separated: " + message);
             } else {
-                const reason = data.tag === "scan-banks" ? /2 detector banks.*one pattern/i : /uncertainty.*0\.0001/i;
-                verify(reason.test(message) && /separate experiments/i.test(message),
+                verify(/2 detector banks.*one pattern/i.test(message) && /separate experiments/i.test(message),
                        "The scan explains its restriction and proposes loading separate experiments: " + message);
             }
         });

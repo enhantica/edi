@@ -10,6 +10,7 @@ import pytest
 
 from tests.fixtures.app_environment import builds
 from tests.fixtures.app_environment.closure import dependencies, seal_bundle
+from tests.fixtures.scan_app.build_probe import engine_files
 
 
 @pytest.fixture
@@ -339,6 +340,6 @@ def test_real_receipt_inputs_keep_portable_source_keys_on_both_path_styles(
     assert actual == expected, (
         'Every compiled source/header/recipe key is independent of host separators'
     )
-    assert 'src/value.cpp' in actual['sdk']['sources'], (
+    assert 'src/value.cpp' in engine_files(source), (
         'Real receipt inputs keep portable source keys on both path styles.'
     )

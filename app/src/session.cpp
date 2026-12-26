@@ -1280,7 +1280,8 @@ bool Session::askAboutForeignFiles() {
 
 void Session::answerSaveOverwrite(int request, bool overwrite) {
     if (!overwrite_question_ || overwrite_question_->request != request || project_ == nullptr) return;
-    const OverwriteQuestion question = *std::exchange(overwrite_question_, std::nullopt);
+    const OverwriteQuestion question = std::move(*overwrite_question_);
+    overwrite_question_.reset();
     if (!overwrite) {
         setLastError({});
         settleSave(false);

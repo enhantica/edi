@@ -579,7 +579,8 @@ struct IncidentSpectrum {
         }
         if (type == 1 || type == 2) {
             for (std::size_t i = type == 1 ? 1 : 3; i < 11; i += 2) {
-                const double power = std::pow(t, static_cast<double>((i + 1) / 2));
+                const std::size_t half = (i + 1) / 2;  // i is odd
+                const double power = std::pow(t, static_cast<double>(half));
                 slope[i] = std::exp(-p[i + 1] * power);
                 slope[i + 1] = -p[i] * power * slope[i];
                 value += p[i] * slope[i];

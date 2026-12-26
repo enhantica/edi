@@ -21846,6 +21846,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "A fixed value has no uncertainty now and the profile fields have new names; the frozen record has the old ones."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_profile_schema_history.py:193"
 issue = "498"
 
 [[test]]
@@ -21854,6 +21855,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "A fixed value has no uncertainty now and the profile fields have new names; the frozen record has the old ones."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_profile_schema_history.py:193"
 issue = "498"
 
 [[test]]
@@ -21871,7 +21873,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "A fixed value has no uncertainty now and the profile fields have new names; the frozen record has the old ones."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_profile_schema_history.py:283"
+error = "AssertionError tests/system/py/test_profile_schema_history.py:193"
 issue = "498"
 
 [[test]]
@@ -28378,14 +28380,6 @@ owner = "slot A"
 reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_staging_cleanup.py:248"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_untitled_recovery.py::test_untitled_edits_reach_autosave"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The host of the test takes longer than ten minutes to build."
-expires = 2027-01-15
 issue = "498"
 
 [[test]]
@@ -37541,14 +37535,6 @@ reason = "Native view checks disagree with the rendered controls, geometry, pale
 issue = "508"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_pattern_range.py:29"
-
-[[test]]
-nodeid = "tests/system/py/test_untitled_recovery.py::test_untitled_recovery_restores_science_and_save_state"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The host of the test takes longer than ten minutes to build."
-issue = "498"
-expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/system/py/test_report_native_codec.py::test_native_offline_html_renders_with_collision_shaped_style_metadata"

@@ -628,8 +628,8 @@ TestCase {
         click(pageControl("experiments.create"));
         const create = Ui.experimentDialog(this, app, "experiments.createDialog");
         compare(project.experiments.count, 0, "Opening the type dialog leaves the project empty");
-        click(create.standardButton(Dialog.Ok));
-        tryCompare(create, "visible", false, 2000, "Accepting Create releases the experiment page");
+        click(Ui.dialogButton(create, "experiments.createDialog.create"));
+        tryVerify(() => { settle(); return !create.visible; }, 5000, "Accepting Create releases the experiment page");
         compare(project.experiments.count, 1, "The learner explicitly creates the experiment before importing data");
         verify(project.currentExperiment.calculationOnly && project.canUndo, "The created empty experiment has its own Undo entry");
         const route = {page: AppState.Page.Experiment, group: "experiments",

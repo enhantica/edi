@@ -52,6 +52,27 @@ def fingerprint_headers(root):
     }
 
 
+def listing_digest(files):
+    """One digest for a listing of files: a receipt a run stores must not name crysta's sources."""
+    return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+
+
+def engine_files(engine_source):
+    """The engine's source files, each with its digest."""
+    engine_source = Path(engine_source).resolve()
+    files = {
+        path.relative_to(engine_source).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for part in ('src', 'include', 'data', 'cmake', 'lib')
+        for path in sorted((engine_source / part).rglob('*'))
+        if path.is_file()
+    }
+    for name in ('CMakeLists.txt', 'pyproject.toml'):
+        files[name] = hashlib.sha256((engine_source / name).read_bytes()).hexdigest()
+    if not any(name.startswith('src/') for name in files):
+        raise RuntimeError('App receipts require actual source inputs for the selected SDK')
+    return files
+
+
 def sdk_inputs(sdk, engine_source):
     sdk, engine_source = Path(sdk).resolve(), Path(engine_source).resolve()
     manifest = json.loads((sdk / 'share/crysta-sdk/manifest.json').read_text())
@@ -66,23 +87,12 @@ def sdk_inputs(sdk, engine_source):
         source_sha = (engine_source / 'CRYSTA_SOURCE_SHA').read_text().strip()
     if source_sha != identity:
         raise RuntimeError('App receipts require the SDK source identity in the selected tree')
-    sources = {
-        path.relative_to(engine_source).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-        for part in ('src', 'include', 'data', 'cmake', 'lib')
-        for path in sorted((engine_source / part).rglob('*'))
-        if path.is_file()
-    }
-    for name in ('CMakeLists.txt', 'pyproject.toml'):
-        path = engine_source / name
-        sources[name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    if not any(name.startswith('src/') for name in sources):
-        raise RuntimeError('App receipts require actual source inputs for the selected SDK')
     return {
         'identity': identity,
         'manifest': manifest,
         'headers': fingerprint_headers(sdk / 'include'),
         'library': hashlib.sha256((sdk / 'lib/libcrysta_core.a').read_bytes()).hexdigest(),
-        'sources': sources,
+        'sources': listing_digest(engine_files(engine_source)),
     }
 
 
@@ -175,7 +185,7 @@ def install_fit_input_observer(source, fixture):
 def install_transfer_observer(source):
     adapter = source / 'core/src/adapter.cpp'
     opening = '        // Translate the terminal result exactly as fit does:'
-    allocation = '        refined.reserve(result.values.size());'
+    allocation = 'const std::vector<detail::RefinedValue> refined = refined_scan_values('
     text = adapter.read_text()
     if text.count(opening) != 1 or allocation not in text.split(opening, 1)[1]:
         raise RuntimeError('The transfer observer needs the terminal scan allocation')
@@ -185,7 +195,7 @@ def install_transfer_observer(source):
         + prefix
         + opening
         + transfer.replace(
-            allocation, '        scan_contract_before_scan_transfer();\n' + allocation, 1
+            allocation, 'scan_contract_before_scan_transfer();\n        ' + allocation, 1
         )
     )
 
@@ -482,11 +492,6 @@ def main():
         'executable': str(build / 'cmake/tests/fixtures/scan_app/scan_app_probe'),
     }
     receipt['reference_package'] = str(build / 'cmake/tests/fixtures/scan_app/reference/package')
-    receipt['reference_source'] = {
-        str(path.relative_to(args.engine_source)): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in sorted((args.engine_source / 'src/bindings').rglob('*'))
-        if path.is_file()
-    }
     receipt['reference_binary'] = {
         path.name: hashlib.sha256(path.read_bytes()).hexdigest()
         for path in sorted(Path(receipt['reference_package']).glob('crysta/_crysta.*'))

@@ -48,4 +48,11 @@ class ItemLocator : public QObject {
     Q_INVOKABLE QRectF visibleRect(QQuickItem* item) const;
 };
 
+
+// Every object below `root`, or those named `name`, as findChildren gives them, but safe while a part of the tree is
+// being deleted. A page or dialog tells its last changes from its destructor, and Qt has by then set the entries of the
+// children it deletes to null: findChildren reads those entries, this passes over them, and what hangs below them with
+// them.
+QList<QObject*> objectsBelow(const QObject& root, const QString& name = {});
+
 }  // namespace edi_app

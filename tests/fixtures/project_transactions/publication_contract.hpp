@@ -567,16 +567,35 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
             file.write("independent content A\n");
         }
     }
+    // A zip refuses a name with a pipe or a line break, so an archive the user already has holds none:
+    // the file with such a name is put aside while that archive is made.
+    const bool unstorable = !scanPayload && !probe.recordPayload && !probe.ownerNeighbors &&
+                            (spelling == "pipe" || spelling == "newline");
+    const auto withoutUnstorable = [&](const auto& make) {
+        const auto file = QDir(probe.source).filePath(probe.victim);
+        const auto aside = input.temp.filePath("put-aside.bin");
+        if (unstorable) need(QFile::rename(file, aside), "The oddly named file can be put aside");
+        make();
+        if (unstorable) need(QFile::rename(aside, file), "The oddly named file is put back");
+    };
     probe.phase = phase;
     probe.mutation = mutation;
     probe.expected = sealNeighborPayload(sealTree(probe.source), probe.ownerNeighbors);
     QString target = input.temp.filePath(
         route.contains("zip") || route == "save-archive" ? "sealed.zip" : "sealed");
     if (route == "save-archive") {
-        edi::write_project_archive(session.project()->path().toStdString(), target.toStdString());
+        const auto authored = QDir(probe.source).filePath(probe.victim);
+        withoutUnstorable([&] {
+            edi::write_project_archive(session.project()->path().toStdString(),
+                                       target.toStdString());
+        });
         need(session.openProject(QUrl::fromLocalFile(target)),
              "The archive Save uses a real archive-opened user project");
         settle(session);
+        if (unstorable)
+            need(QFile::copy(authored, QDir(session.project()->path())
+                                           .filePath(probe.relative + "/" + probe.victim)),
+                 "The oddly named file joins the opened archive's working folder");
         if (!carried) {
             // ADR-0069: an outside scan folder has no per-file archive receipt. Locate
             // the authored folder explicitly before asking what this Save should copy.
@@ -592,7 +611,8 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
         }
         if (!scanPayload) probe.source = QDir(session.project()->path()).filePath(probe.relative);
     }
-    const auto choice = policyDestination(route, target, input.input, true);
+    PolicyDestination choice;
+    withoutUnstorable([&] { choice = policyDestination(route, target, input.input, true); });
     target = choice.path;
     probe.live = route == "save" ? session.project()->path() : target;
     probe.baseline = sealTree(probe.live);
@@ -670,6 +690,8 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
                            sealNeighborPayload(probe.changedSource, probe.ownerNeighbors)},
             {"frame", probe.victim},
             {"browserError", webFailures.isEmpty() ? QString() : webFailures.last().at(0).toString()},
+            {"browserDetails",
+             webFailures.isEmpty() ? QString() : webFailures.last().at(1).toString()},
             {"error", session.lastError()}};
 }
 }  // namespace

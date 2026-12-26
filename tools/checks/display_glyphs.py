@@ -299,7 +299,7 @@ NATIVE_TEXT_BINDINGS = {
     ('app/qml/Components/OnlineLoadDialog.qml', 'delivery.message'),
     ('app/qml/Components/OnlineLoadDialog.qml', 'dialog.search.message'),
     ('app/qml/Components/OnlineLoadDialog.qml', 'dialog.search.progress'),
-    ('app/qml/Pages/Report/ReportCorrelations.qml', 'chart.correlations.emptyText'),
+    ('app/qml/Pages/Report/ReportCorrelations.qml', 'chart.correlations.empty_text'),
     ('app/qml/Components/ScanViewChart.qml', 'chart.scan.error'),
 }
 RUNTIME_TEXT_BINDINGS = {('app/qml/Pages/Project/DescriptionTab.qml', 'tab.project.name')}

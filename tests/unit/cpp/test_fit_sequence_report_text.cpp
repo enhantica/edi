@@ -157,3 +157,64 @@ TEST_CASE("A fit sequence report text gives each stage its rows and closes with 
     REQUIRE_MESSAGE(start != std::string::npos, "The stage table must have its heading");
     CHECK_MESSAGE(text.substr(start) == expected, "Each stage must keep its rows, with the one fit last");
 }
+
+TEST_CASE("A fit sequence report text says how far the fit ended above its start") {
+    edi::FitSequenceReport report;
+    report.rise.emplace();
+    report.rise->start = 9407.64449;
+    report.rise->end = 9411.679143;
+    report.rise->held = {{"experiment.width", "undetermined", 0.0}, {"structure.moment", "undetermined", 0.25}};
+    const std::string sums = "The weighted sum of squares ended above the start: 9407.644490 → 9411.679143\n";
+    const std::string held =
+        "Held at another value than the project had: experiment.width at 0.000000, structure.moment at 0.250000\n";
+
+    const auto whole = edi::fit_sequence_report_text(report);
+    CHECK_MESSAGE(whole.find("\n" + sums + held) != std::string::npos,
+                  "Both sums stand in one line and the held terms with their values in the next");
+
+    report.rise->scope = "lab";
+    CHECK_MESSAGE(edi::fit_sequence_report_text(report).find("\nDataset lab: " + sums + held) != std::string::npos,
+                  "A rise of one dataset names it");
+
+    report.rise->held.clear();
+    const auto bare = edi::fit_sequence_report_text(report);
+    CHECK_MESSAGE((bare.find(sums) != std::string::npos && bare.find("Held at another value") == std::string::npos),
+                  "Without a held term the second line is left out");
+
+    report.rise.reset();
+    CHECK_MESSAGE(edi::fit_sequence_report_text(report).find("above the start") == std::string::npos,
+                  "Without a rise the text says nothing about one");
+}
+
+TEST_CASE("A fit sequence report that gave the project back does not call a result kept") {
+    edi::FitSequenceStageOutcome refit;
+    refit.name = "refit";
+    refit.status = "skipped";
+    refit.reason = "same_selection";
+    edi::FitSequenceReport report;
+    report.stages = {refit};
+    const std::string kept = "the last kept result stands";
+    CHECK_MESSAGE(edi::fit_sequence_report_text(report).find(kept) != std::string::npos,
+                  "A run that keeps its result and has nothing else to try says so");
+
+    report.status = "handed_back";
+    report.reason = "objective_rose";
+    report.project_restored = true;
+    report.rise.emplace();
+    report.rise->start = 801.0;
+    report.rise->end = 835.5;
+    report.trial.emplace();
+    report.trial->stage = "plateau";
+    report.trial->reduced_chi_square = 1.25;
+    const std::string advice = "The result fits worse than the project did at the start; the project is unchanged.";
+    const auto text = edi::fit_sequence_report_text(report);
+    CHECK_MESSAGE(text.find(kept) == std::string::npos, "A run that gave the project back kept no result");
+    CHECK_MESSAGE(text.find("Last trial, not kept (plateau): reduced chi-square 1.250000") != std::string::npos,
+                  "The result given up is told as a trial");
+    CHECK_MESSAGE(text.find("801.000000 → 835.500000\n" + advice + "\n") != std::string::npos,
+                  "The advice follows the two sums");
+
+    const auto json = edi::fit_sequence_report_json(report);
+    CHECK_MESSAGE(json.find("\"suggested_action\"") != std::string::npos, "The JSON report has the advice as well");
+    CHECK_MESSAGE(json.find(advice) != std::string::npos, "The advice in the JSON report has the same words");
+}

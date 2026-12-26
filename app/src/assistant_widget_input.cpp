@@ -246,7 +246,7 @@ void AssistantWidgetInput::watchDialogs() {
     }
     if (window_->isActive()) return;
     // A file chooser of the system: the window is inactive while it is open.
-    for (QObject* object : window_->findChildren<QObject*>())
+    for (QObject* object : objectsBelow(*window_))
         if (object->inherits("QQuickAbstractDialog"))
             connect(object, SIGNAL(visibleChanged()), this, SLOT(lookForHold()), Qt::UniqueConnection);
 }
@@ -400,7 +400,7 @@ QList<QObject*> AssistantWidgetInput::dialogsToClose() const {
     dialogs.removeIf(own);
     // A file chooser of the system is no item of the window, which is inactive while it is open.
     if (!window_->isActive())
-        for (QObject* object : window_->findChildren<QObject*>())
+        for (QObject* object : objectsBelow(*window_))
             if (object->inherits("QQuickAbstractDialog") && object->property("visible").toBool()) dialogs.append(object);
     return dialogs;
 }

@@ -51,7 +51,9 @@ def check_trial_refusal(folder, edits):
             parameter_edit(f'trial-value-{index}', TRIAL_PATH, 18.25 + index / 16)
             for index in range(edits)
         )
-        submit_held(actor, turn, f'trial-value-{edits - 1}')
+        # Every edit is answered after its own calculation, about 0.7 s each, so 22 of them take
+        # longer than the usual ten seconds. The wait ends with the last answer.
+        submit_held(actor, turn, f'trial-value-{edits - 1}', seconds=10 + 2 * edits)
         assert state(actor)['value'] == TRIAL_VALUE, (
             'The first action changes a separate coefficient before the later edits'
         )

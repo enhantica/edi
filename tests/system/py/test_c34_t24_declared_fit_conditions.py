@@ -191,7 +191,8 @@ def test_tolerance_changes_real_stopping_behavior(tmp_path, mode, monkeypatch):
             name=f'tolerance-{index}',
             descent='fast_descent',
             chi_square_tolerance=tolerance,
-            max_iterations=4 if mode == 'single' else 2,
+            # Far enough that the strict single fit runs on after the loose one has stopped.
+            max_iterations=20 if mode == 'single' else 2,
         )
         records.append(run_fit(project))
     assert int(records[0]['iterations']) < int(records[1]['iterations']), (
@@ -241,14 +242,14 @@ def test_scan_inner_fits_and_provenance_match_declared_conditions(tmp_path):
         tmp_path, descent=chosen[0], chi_square_tolerance=chosen[1], max_iterations=chosen[2]
     )
     # Prepare independent controls BEFORE fitting mutates the scan's model.
+    files = sorted((project / 'experiments/d20_scan').glob('*.dat'))
     controls = [
-        single_from_scan(tmp_path, project, data, f'single-{i}')
-        for i, data in enumerate(sorted((project / 'experiments/d20_scan').glob('*.dat')))
+        single_from_scan(tmp_path, project, data, f'single-{i}') for i, data in enumerate(files)
     ]
     dropped = single_from_scan(
         tmp_path,
         project,
-        max((project / 'experiments/d20_scan').glob('*.dat')),
+        files[0],
         'dropped',
         descent='multistart_prune',
     )
@@ -269,15 +270,24 @@ def test_scan_inner_fits_and_provenance_match_declared_conditions(tmp_path):
         'fit_result.iterations': int(live['iterations']),
         'fit_result.reduced_chi_square': float(live['reduced_chi_square']),
     }
-    assert_same_fit(terminal, records[-1], reporting=False)
+    # Four iterations end none of the three fits, and the scan reports the first that failed.
+    assert [record['converged'] for record in records] == ['false'] * len(files), (
+        'No single fit may finish within the declared four iterations'
+    )
+    assert live['x-crysta.where'] == f'experiments/d20_scan/{files[0].name}', (
+        'The scan names the first file that failed'
+    )
+    assert_same_fit(terminal, records[0], reporting=False)
+    assert float(records[-1]['reduced_chi_square']) != pytest.approx(
+        terminal['fit_result.reduced_chi_square'], rel=1e-3
+    ), 'The last file has another agreement, so the comparison tells the files apart'
     with pytest.raises(AssertionError, match=' scan inner fit'):
         assert_same_fit(terminal, run_fit(dropped), reporting=False)
     assert not (project / 'analysis/results-provenance.csv').exists(), (
         'Fresh scans keep fit conditions in their results.csv rows'
     )
-    provenance = rows
-    assert_provenance(provenance, rows, [chosen] * len(rows))
-    corrupted = [dict(row) for row in provenance]
+    assert_provenance(rows, rows, [chosen] * len(rows))
+    corrupted = [dict(row) for row in rows]
     key = next(key for key in corrupted[-1] if key.rsplit('.', 1)[-1] == 'descent')
     corrupted[-1][key] = 'ladder'
     with pytest.raises(AssertionError, match='descent that actually produced'):

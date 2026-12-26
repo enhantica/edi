@@ -476,7 +476,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_optional_parameter(out, experiment.absorption.abscor1, scope);
     put_optional_parameter(out, experiment.absorption.mu_r, scope);  // The CW body
     // The declared surface roughness model and its two parameters; none adds nothing.
-    if (const SurfaceRoughnessBase& roughness = experiment.surface_roughness; roughness.declared()) {
+    if (const SurfaceRoughnessBase& roughness = experiment.surface_roughness; roughness.type && roughness.declared()) {
         const bool suortti = *roughness.type == "suortti";
         put_text(out, *roughness.type);
         put_optional_parameter(out, suortti ? roughness.suortti_a : roughness.pitschke_a, scope);

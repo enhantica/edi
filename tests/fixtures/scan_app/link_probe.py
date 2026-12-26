@@ -9,6 +9,8 @@ observers and the command line. The compiled QML and every other object come fro
 """
 
 import argparse
+import contextlib
+import filecmp
 import hashlib
 import json
 import os
@@ -47,6 +49,40 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def same_files(one: Path, other: Path) -> bool:
+    """Whether two folders hold the same files with the same bytes, their links followed.
+
+    A build names its engine by a folder of links of its own, so two paths can hold one engine.
+    """
+    ours, theirs = (
+        {
+            (at / name).relative_to(folder): at / name
+            for at, _, names in folder.walk(follow_symlinks=True)
+            for name in names
+        }
+        for folder in (one, other)
+    )
+    return ours.keys() == theirs.keys() and all(
+        path.samefile(theirs[name]) or filecmp.cmp(path, theirs[name], shallow=False)
+        for name, path in ours.items()
+    )
+
+
+@contextlib.contextmanager
+def whole_or_absent(output: Path):
+    """An empty folder for a link to fill, removed again when the link does not finish.
+
+    The run packs what lies beside it, so a half-made folder would stop the app's own artifact.
+    """
+    shutil.rmtree(output, ignore_errors=True)
+    output.mkdir(parents=True)
+    try:
+        yield
+    except BaseException:
+        shutil.rmtree(output, ignore_errors=True)
+        raise
+
+
 class AppBuild:
     """The compile and link commands of a finished app build, turned to the observed sources."""
 
@@ -55,6 +91,11 @@ class AppBuild:
         cache = (native / 'CMakeCache.txt').read_text(encoding='utf-8')
         self.home = re.search(r'^CMAKE_HOME_DIRECTORY:[^=]*=(.+)$', cache, re.MULTILINE)[1]
         self.sdk = Path(re.search(r'^crysta_DIR:[^=]*=(.+)$', cache, re.MULTILINE)[1]).parents[2]
+        # The engine's library as the build's own link commands name it.
+        self.engine_library = self.sdk / 'lib/libcrysta_core.a'
+        # CMake always writes this entry, and leaves it empty for the pinned GUI library.
+        gui = r'^FETCHCONTENT_SOURCE_DIR_GUI_COMPONENTS:[^=]*=(.+)$'
+        self.selected_gui = re.search(gui, cache, re.MULTILINE) is not None
         self.commands = {}
         for entry in json.loads((native / 'compile_commands.json').read_text(encoding='utf-8')):
             made = os.path.relpath(entry['output'], entry['directory'])
@@ -170,14 +211,16 @@ def link_host(app: AppBuild, observed: list[Path], faults: Path) -> tuple[Path, 
 
 def link(root: Path, native: Path, output: Path, sdk: Path, engine_source: Path) -> dict:
     """Link the host to the app build and write the receipt the scan tests read."""
-    root, native, output = root.resolve(), native.resolve(), output.resolve()
-    sdk, engine_source = sdk.resolve(), engine_source.resolve()
-    shutil.rmtree(output, ignore_errors=True)
-    output.mkdir(parents=True)
+    paths = [path.resolve() for path in (root, native, output, sdk, engine_source)]
+    with whole_or_absent(paths[2]):
+        return link_into(*paths)
+
+
+def link_into(root: Path, native: Path, output: Path, sdk: Path, engine_source: Path) -> dict:
     compiled_sdk = sdk_inputs(sdk, engine_source)
     source, production = snapshot(root, output, FIXTURE)
     app = AppBuild(native, source, output)
-    if app.sdk.resolve() != sdk:
+    if not same_files(app.sdk, sdk):
         raise RuntimeError('The scan host must use the engine the app was built with')
     faults = output / 'libscan_io_faults.so'
     host, command_line = link_host(app, list(observed_object(sdk, output, FIXTURE)), faults)
@@ -195,11 +238,6 @@ def link(root: Path, native: Path, output: Path, sdk: Path, engine_source: Path)
         'cli': {'path': str(command_line), 'sha256': digest(command_line)},
         'io_fault_library': {'path': str(faults), 'sha256': digest(faults)},
         'reference_package': str(package),
-        'reference_source': {
-            str(path.relative_to(engine_source)): digest(path)
-            for path in sorted((engine_source / 'src/bindings').rglob('*'))
-            if path.is_file()
-        },
         'reference_binary': {
             path.name: digest(path) for path in sorted(package.glob('crysta/_crysta.*'))
         },
@@ -209,6 +247,9 @@ def link(root: Path, native: Path, output: Path, sdk: Path, engine_source: Path)
     for name in ('objects', 'source', 'reference-project', 'reference-build'):
         shutil.rmtree(output / name)
     for path in (output / 'source.tar', *output.glob('*.o')):
+        path.unlink()
+    # crysta's Python files are not stored: whoever uses the binding has them in the source.
+    for path in (package / 'crysta').glob('*.py'):
         path.unlink()
     (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
     return receipt

@@ -5,9 +5,11 @@ import re
 import shutil
 
 import edi
+import gemmi
 import pytest
 
 from tests.fixtures.assistant_sequence.finish_rule_projects import finish_rule_project
+from tests.fixtures.project_save.completion import apply_declared, tree
 from tests.fixtures.project_save.reference import declared_rule, saved_triplet
 from tests.system.app import test_visible_staged_fit as shown
 from tests.system.py import test_e11_t5_dev_native_integration as native
@@ -105,10 +107,12 @@ def as_saved(actor, project):
     A value whose uncertainty the file states ends at that uncertainty's last digit. The file
     states it for a free value and for one a declared relation defines.
     The position of a background point is a setting, not a parameter, and is written exactly.
+    Opening calculates what a relation defines from the saved values it names.
     """
     model = science(actor)
     aliases = dict(model['relations']['aliases'])
-    defined = {aliases[text.split('=')[0].strip()] for text in model['relations']['enabled']}
+    sides = [text.split('=', 1) for text in model['relations']['enabled']]
+    defined = {aliases[left.strip()] for left, _ in sides}
     rows = parameter_rows(actor)
     rule = declared_rule(project)
     saved = {
@@ -121,8 +125,46 @@ def as_saved(actor, project):
     for row in rows:
         if re.search(r'\.background\[[^]]+\]\.position$', row['path']):
             values[row['path']] = row['value']
+    paths = {row['name']: row['path'] for row in rows}
+    names = {alias: paths[name] for alias, name in aliases.items()}
+    tied = {path: (value, None, False) for path, value in values.items()}
+    apply_declared(
+        tied, names, {names[left.strip()]: tree(right.strip()) for left, right in sides}
+    )
+    values = {path: triplet[0] for path, triplet in tied.items()}
     assert values.keys() == model['values'].keys(), 'Read every parameter of the open model'
     return {**model, 'values': values, 'su': {path: row[1] for path, row in saved.items()}}
+
+
+def ceb6_mode_moments(project):
+    """The Ce moments that the magnetic mode amplitudes in the project file give (ADR-0078).
+
+    A mode moves a moment by amplitude x norm x cell length along [-1, 1, 0] of the crystal axes.
+    The components beside them in the authored file are rounded to one digit.
+    """
+    block = gemmi.cif.read(str(project / 'structures/ceb6_55_360.edi')).sole_block()
+
+    def column(tag):
+        return [gemmi.cif.as_number(text) for text in block.find_loop(tag)]
+
+    amplitudes = column('_iso_magneticmode_value')
+    norms = column('_iso_magneticmodenorm_value')
+    length = gemmi.cif.as_number(block.find_value('_cell.length_a'))
+    along = {'Ce_1': 0.0, 'Ce_2': 0.0}
+    for row, number, factor in zip(
+        *(column(f'_iso_magneticmodematrix_{name}') for name in ('row', 'col', 'value')),
+        strict=True,
+    ):
+        mode = int(number) - 1
+        along[f'Ce_{int(row)}'] += factor * amplitudes[mode] * norms[mode] * length
+    assert all(abs(size - 0.2) < 1e-5 for size in along.values()), (
+        'The amplitudes must give the authored moment within its rounding'
+    )
+    return {
+        f'structures[ceb6_55_360].atom_site_moment[{site}].crystalaxis_{axis}': sign * size
+        for site, size in along.items()
+        for axis, sign in (('x', -1), ('y', 1), ('z', 0))
+    }
 
 
 def check_reopened_science(actor, expected):
@@ -324,6 +366,35 @@ EDIT_NEW_RELATION = """
 """
 
 
+RELATION_REFUSAL = (
+    'The standard fit is still running, and until it ends only values, Free flags and settings '
+    'can be changed: press Stop, or wait until it has finished, before you make this change'
+)
+
+
+def open_refusal(actor):
+    return native.qml(
+        actor,
+        """(() => {
+            const text = testAppObjects.snapshot()
+                .find(o => o.objectName === 'refusal.dialog.message' && o.visible);
+            return refusal.opened && text ? String(text.text) : '';
+        })()""",
+    )
+
+
+def close_refusal(actor):
+    """Read the refused edit's dialog, which holds the shown fit while open, and press its OK."""
+    seen = shown.await_playback(
+        actor, lambda host: open_refusal(host) or shown.playback_reply(host)
+    )
+    assert seen == RELATION_REFUSAL, 'The refused relation edit must tell the user why'
+    assert shown.playback_reply(actor) is None, 'The shown fit waits while the dialog is open'
+    delivery = actor.command('dialog_ok', name='refusal.dialog', role='ok')['reply']
+    assert delivery['pressed_changes'] > 0, "The user closes the refusal with the dialog's own OK"
+    actor.until(lambda _row: not native.qml(actor, 'refusal.visible'))
+
+
 def test_editing_a_playback_relation_preserves_its_dependencies_and_history(tmp_path):
     project = shown.stage_rule_project(tmp_path, 'ceb6-full')
     subset = [
@@ -338,36 +409,39 @@ def test_editing_a_playback_relation_preserves_its_dependencies_and_history(tmp_
         )
         before = science(actor)
         shown.submit(actor)
+        close_refusal(actor)
         outcome = shown.settle(actor)
         playback_idle(actor)
         edit = native.qml(actor, shown.LOG).get('relationEdit')
         assert edit and edit['original'] in edit['live']['enabled'], (
             'The user must attempt an expression edit on a newly generated, enabled relation'
         )
+        assert not edit['accepted'] and outcome.get('adopted'), (
+            'The edit is refused while the fit is shown, and the fit then goes on and is kept'
+        )
         final = science(actor)
-        expected = edit['wanted'] if edit['accepted'] else edit['original']
-        if edit['accepted'] or outcome.get('adopted'):
-            assert expected in final['relations']['enabled'], (
-                'The accepted expression must remain, or the kept fit must retain its original tie'
-            )
-            aliases = dict(final['relations']['aliases'])
-            original_aliases = dict(edit['live']['aliases'])
-            dependencies = (
-                set(re.findall(r'[A-Za-z_]\w*', edit['original'])) & original_aliases.keys()
-            )
-            assert dependencies and all(
-                aliases.get(name) == original_aliases[name] for name in dependencies
-            ), 'A surviving expression must keep every alias it refers to and its original binding'
-            step(actor, 'undo')
-            assert science(actor) == before and history(actor)['title'] == titles[-1], (
-                'One Undo removes the whole relation and its aliases without taking the user title'
-            )
-            step(actor, 'redo')
-            assert science(actor) == final, 'One Redo restores the relation and every dependency'
-        else:
-            assert final == before, 'Refusal of the edit and the fit leaves no playback relations'
+        assert edit['original'] in final['relations']['enabled'], (
+            'The kept fit must retain its original tie'
+        )
+        aliases = dict(final['relations']['aliases'])
+        original_aliases = dict(edit['live']['aliases'])
+        dependencies = set(re.findall(r'[A-Za-z_]\w*', edit['original'])) & original_aliases.keys()
+        assert dependencies and all(
+            aliases.get(name) == original_aliases[name] for name in dependencies
+        ), 'A surviving expression must keep every alias it refers to and its original binding'
+        step(actor, 'undo')
+        assert science(actor) == before and history(actor)['title'] == titles[-1], (
+            'One Undo removes the whole relation and its aliases without taking the user title'
+        )
+        step(actor, 'redo')
+        assert science(actor) == final, 'One Redo restores the relation and every dependency'
         assert history(actor)['title'] == titles[-1], 'Playback preserves the preceding user edit'
         final_file = as_saved(actor, project)
+        final_file['values'] |= ceb6_mode_moments(project)
+        # The tie is a plain factor, so opening scales the leader's uncertainty by it too.
+        leader, tied = subset
+        factor = final_file['values'][tied] / final_file['values'][leader]
+        final_file['su'][tied] = factor * final_file['su'][leader]
         assert actor.command('save')['reply']['saved'], 'Save the resolved project through the app'
         reopen(actor, project)
         check_reopened_science(actor, final_file)

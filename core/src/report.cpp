@@ -188,7 +188,7 @@ bool su_undetermined(const Parameter& parameter) { return parameter.uncertainty.
 
 std::string rank_advice(std::size_t names, std::optional<std::size_t> directions) {
     if (names == 1) return "the data cannot determine it: fix it";
-    const std::string count = directions.value_or(0) > 0 ? std::to_string(*directions) : std::string("at least one");
+    const std::string count = directions && *directions > 0 ? std::to_string(*directions) : std::string("at least one");
     return "the data cannot separate them: " + count + " of them must be fixed";
 }
 

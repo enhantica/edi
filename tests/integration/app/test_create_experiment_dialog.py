@@ -199,6 +199,11 @@ def test_undo_of_create_puts_back_fit_record_and_link_choice(dialog_host, mark):
     dialog_host.check('marks_after_undo', mark)
 
 
+@pytest.mark.parametrize('files', ['one-file', 'two-files'])
+def test_undo_of_create_keeps_the_fit_before_it(dialog_host, files):
+    dialog_host.check('undo_keeps_fit', files)
+
+
 @pytest.mark.parametrize('data', ['without-data', 'with-data'])
 def test_an_emptied_second_line_is_not_in_the_experiment(dialog_host, data):
     dialog_host.check('emptied_line', data)

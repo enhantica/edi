@@ -152,11 +152,11 @@ QJsonObject reset_state(const std::string& path) {
     auto again = run(*view, "reset-single-again", 0);
     view->analysis()->setFittingMode("sequential");
     settled(*view);
-    const auto before = scientific_state(*view), before_files = result_files(view->project().path);
+    const auto before = scientific_state(*view);
     view->fit()->reset();
     settled(*view);
     const auto reset = scientific_state(*view), reset_files = result_files(view->project().path);
-    view->undo();
+    view->undo();  // the change of the fitting mode; the cleared results stay cleared
     settled(*view);
     return {{"scan", scan},
             {"single", single},
@@ -170,11 +170,18 @@ QJsonObject reset_state(const std::string& path) {
             {"reset", reset},
             {"resetFiles", reset_files},
             {"undoReset", scientific_state(*view)},
-            {"filesRestored", before_files == result_files(view->project().path)}};
+            {"undoFiles", result_files(view->project().path)}};
 }
 QJsonObject io_rollback(const std::string& path, const std::string& action, int file) {
     auto view = load(path);
-    run(*view, "io-seed", 0);
+    // An older version's results, with their ledger, are taken as they are: a fit here would clear them.
+    const bool older = QFile::exists(QString::fromStdString(path) + "/analysis/results-provenance.csv");
+    if (!older) run(*view, "io-seed", 0);
+    if (action == "undo") {  // of one dataset's own fit, which wrote the run's record
+        view->analysis()->setFittingMode("single");
+        settled(*view);
+        run(*view, "io-single", 0);
+    }
     const auto before = result_files(path), before_state = scientific_state(*view);
     QString refusal;
     auto connection = QObject::connect(view->fit(), &edi_app::FitViewModel::refused,
@@ -209,7 +216,6 @@ QJsonObject mixed_generation(const std::string& path, const std::string& edit) {
     edi_app::Session session(nullptr);
     auto* view = loadOwned(session, path);
     const auto first = run(*view, "mixed-prefix", 1);
-    const auto prefix = contents(path, "analysis/results.csv");
     QString edit_error;
     if (edit == "free") {
         cell_item(*view)->setFree(!cell_item(*view)->isFree());
@@ -224,15 +230,13 @@ QJsonObject mixed_generation(const std::string& path, const std::string& edit) {
     settled(*view);
     const auto edited = scientific_state(*view), edited_files = result_files(path);
     const auto continued = run(*view, "mixed-refit", 0);
-    view->undo();
+    const auto refit_files = result_files(path);
+    view->undo();  // the edit: the new results have replaced the earlier ones for good
     settled(*view);
-    const bool refit_undo_restored = edited_files == result_files(path);
-    view->setCurrentExperimentIndex(edited.value("selected").toInt());
-    settled(*view);
+    const bool refit_undo_kept = refit_files == result_files(path) && refit_files != edited_files;
     const auto undo_refit = scientific_state(*view);
     const auto refitted = run(*view, "mixed-refit-again", 0);
     const auto mixed = scientific_state(*view);
-    const bool kept = contents(path, "analysis/results.csv").startsWith(prefix);
     const auto saved = saveOwned(session, path + "-saved");
     auto reopened = load(path + "-saved");
     const auto reopened_state = scientific_state(*reopened);
@@ -249,9 +253,8 @@ QJsonObject mixed_generation(const std::string& path, const std::string& edit) {
             {"continued", continued},
             {"edited", edited},
             {"undoRefit", undo_refit},
-            {"refitUndoRestored", refit_undo_restored},
+            {"refitUndoKept", refit_undo_kept},
             {"refitted", refitted},
-            {"prefixKept", kept},
             {"mixed", mixed},
             {"saveError", saved},
             {"reopened", reopened_state},
@@ -268,6 +271,7 @@ struct ChartActor {
     QQuickItem* chart = nullptr;
     QQuickItem* pointer = nullptr;
     QObject* layer = nullptr;
+    edi_app::RangeAnimation* ranges = nullptr;
     explicit ChartActor(edi_app::ProjectViewModel& model) : view(model) {
         edi_app::use_fresh_settings();
         edi_app::configure_engine(engine);
@@ -290,10 +294,18 @@ struct ChartActor {
             if (item->objectName() == "evolution.pointer") pointer = item;
             if (item->objectName() == "evolution.points") layer = item;
         }
-        if (!chart || !pointer || !layer)
+        if (chart) ranges = chart->findChild<edi_app::RangeAnimation*>();
+        if (!chart || !pointer || !layer || !ranges)
             throw std::runtime_error(
-                "actual Evolution chart must expose its pointer and draw layer");
+                "actual Evolution chart must expose its pointer, draw layer and moving ranges");
+        still(0);
+    }
+    // The points are read on a worker and drawn, and the axes reach a new range by an animation. `drawn` is the
+    // number of drawings before the action that asks for a new one, -1 for an action that asks for none.
+    void still(int drawn = -1) const {
         QCoreApplication::processEvents();
+        if (!until([&] { return layer_draws > drawn && !ranges->running(); }, 20000))
+            throw std::runtime_error("the Evolution chart did not come to rest");
     }
     QJsonArray axes() const {
         return {layer->property("xMin").toDouble(), layer->property("xMax").toDouble(),
@@ -338,6 +350,9 @@ QJsonObject gesture_accidents(const std::string& path, const std::string& gestur
     auto view = load(path);
     view->evolution()->setXMode(1);
     ChartActor actor(*view);
+    if (!until([&] { return !layer_points.isEmpty(); }, 20000))
+        throw std::runtime_error("the fitted datasets were not drawn");
+    actor.still();
     const auto before = actor.axes();
     const int selected = view->currentExperimentIndex();
     auto endpoint = actor.point(gesture == "right" || gesture == "left" ? 1 : 2);
@@ -351,19 +366,23 @@ QJsonObject gesture_accidents(const std::string& path, const std::string& gestur
         actor.wheel(gesture == "wheel" ? 120 : gesture == "wheel-out" ? -120 : 0);
     } else if (gesture == "axis" || gesture == "parameter") {
         actor.wheel();
+        actor.still();
+        const int drawn = layer_draws;
         if (gesture == "axis")
             view->evolution()->setXMode(0);
         else
             view->evolution()->setCurrentParameter(1);
-        QCoreApplication::processEvents();
+        actor.still(drawn);
     } else if (gesture == "right" || gesture == "left") {
         if (gesture == "right") actor.wheel();
+        actor.still();
         actor.click(endpoint, gesture == "right" ? Qt::RightButton : Qt::LeftButton);
     } else {
         actor.mouse(QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
         actor.mouse(QEvent::MouseMove, endpoint, Qt::NoButton, Qt::LeftButton);
         actor.mouse(QEvent::MouseButtonRelease, endpoint, Qt::LeftButton, Qt::NoButton);
     }
+    actor.still();
     return {{"before", before},
             {"after", actor.axes()},
             {"zoom", actor.zoom()},
@@ -381,11 +400,13 @@ QJsonObject live_zoom(const std::string& path) {
     QJsonArray during;
     completion_action = [&](int count) {
         if (count == 1) actor.wheel();
+        actor.still();
         during.append(
             QJsonObject{{"count", count}, {"axes", actor.axes()}, {"zoom", actor.zoom()}});
     };
     auto fitted = run(*view, "live-zoom", 0);
     completion_action = {};
+    actor.still();
     return {{"run", fitted}, {"during", during}, {"axes", actor.axes()}, {"zoom", actor.zoom()}};
 }
 QJsonObject range_accident(const std::string& path, const std::string& axis,

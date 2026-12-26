@@ -707,10 +707,9 @@ FitFigures held_figures(const PresentAgreement& held) {
     return FitFigures{held.chi_square, static_cast<double>(held.n_points), held.observation_weight};
 }
 
-BankMetric held_bank(const One& one) {
-    return BankMetric{one.copy.experiment().name.value(), one.held->n_points,
-                      rwp_of(one.held->chi_square.value_or(0.0), one.held->observation_weight),
-                      one.held->chi_square.value_or(0.0)};
+BankMetric held_bank(const One& one, const PresentAgreement& held) {
+    return BankMetric{one.copy.experiment().name.value(), held.n_points,
+                      rwp_of(held.chi_square.value_or(0.0), held.observation_weight), held.chi_square.value_or(0.0)};
 }
 
 std::size_t loaded_points(const One& one) {
@@ -802,7 +801,7 @@ void read_starts(const std::deque<One>& fits, const std::string& surface, FitPre
             start.n_points_unmeasured += unmeasured_points(one.copy.experiment());
             start.n_points_fitted += one.held->n_points;
             figures.push_back(held_figures(*one.held));
-            if (one.held->chi_square) start_banks.push_back(held_bank(one));
+            if (one.held->chi_square) start_banks.push_back(held_bank(one, *one.held));
         }
         if (!one.fitted) continue;
         // The engine's own starting record, before any descent step.
@@ -988,8 +987,8 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             started.push_back(own);
             ended.add(own);
             if (own.residual) {
-                combined.pre_fit_banks.push_back(held_bank(one));
-                combined.banks.push_back(held_bank(one));
+                combined.pre_fit_banks.push_back(held_bank(one, *one.held));
+                combined.banks.push_back(held_bank(one, *one.held));
             }
             combined.n_points_loaded += loaded_points(one);
             combined.n_points_fitted += one.held->n_points;

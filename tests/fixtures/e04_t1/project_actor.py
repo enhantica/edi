@@ -3,9 +3,11 @@
 import json
 import os
 import subprocess
+from contextlib import nullcontext
 from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Lock
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import yaml
@@ -142,7 +144,24 @@ def project_collection(destination, cases):
     return destination
 
 
-def _run_project_cases(binary, reference, cases, collection):
+def progress(session, cases):
+    """Print each example and its seconds as it ends, so that the log of a cut job shows them."""
+    config = getattr(session, 'config', None)
+    capture = config and config.pluginmanager.get_plugin('capturemanager')
+    lock = Lock()
+    # The first line starts below pytest's row of dots.
+    begin = ['\n']
+
+    def ended(number, seconds):
+        name = cases[number].rsplit(':', 1)[-1]
+        # Pytest would hold the line back until the whole set-up is over.
+        with lock, capture.global_and_fixture_disabled() if capture else nullcontext():
+            print(f'{begin.pop() if begin else ""}{name} {seconds:.0f} s', flush=True)
+
+    return ended
+
+
+def _run_project_cases(binary, reference, cases, collection, ended):
     collection_url = collection.as_uri()
     environment = {
         **os.environ,
@@ -168,7 +187,7 @@ def _run_project_cases(binary, reference, cases, collection):
         }
         for number in range(len(cases))
     ]
-    runs = run_all(commands, environments, 300)
+    runs = run_all(commands, environments, 300, ended)
     for case, run in zip(cases, runs, strict=True):
         if isinstance(run, subprocess.TimeoutExpired):
             return run
@@ -182,11 +201,11 @@ def _run_project_cases(binary, reference, cases, collection):
 
 
 @cache
-def _projects_result(_session, binary, reference, cases):
+def _projects_result(session, binary, reference, cases):
     binary = native_arguments([binary])[0]
     with TemporaryDirectory(prefix='edi-project-acceptance-') as scratch:
         collection = project_collection(Path(scratch), cases)
-        return _run_project_cases(binary, reference, cases, collection)
+        return _run_project_cases(binary, reference, cases, collection, progress(session, cases))
 
 
 def run_projects(session, binary, reference):

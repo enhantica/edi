@@ -53,7 +53,7 @@ def test_empty_current_session_uses_normal_create_load_and_current_save(  # noqa
         'The autonomous Create fixture supplies a valid name under the unchanged original '
         'dialog validator'
     )
-    destination = documents / project_name
+    destination = documents.resolve() / project_name
     assert not destination.exists(), (
         'The native ordinary Create action owns creating its previously absent project destination'
     )
@@ -104,7 +104,7 @@ def test_empty_current_session_uses_normal_create_load_and_current_save(  # noqa
         and created['presentation_complete']
         and created['saved'] is True
         and created['name'] == project_name
-        and Path(created['path']) == destination
+        and Path(created['path']).resolve() == destination
         and created['title'] == project_title
         and created['description'] == project_description
     ), (
@@ -179,7 +179,7 @@ def test_empty_current_session_uses_normal_create_load_and_current_save(  # noqa
             for row in before_adoption
         ), 'Show OFF keeps assistant presentation unchanged before ordinary project adoption'
     owner = actor.last['ui']['project']
-    assert owner['name'] == project_name and Path(owner['path']) == destination, (
+    assert owner['name'] == project_name and Path(owner['path']).resolve() == destination, (
         'Normal native Create retains its actual requested name and ordinary Documents destination'
     )
     assert (

@@ -187,6 +187,9 @@ def region_patterns(mailbox, d20):
             'intervals': [(coordinate, coordinate)],
             'legacyReason': 'direct beam' if tag == 'cwl' else 'noisy end',
         }
+    for name, case in unmeasured.items():
+        rows = [tuple(map(float, row.split())) for row in (mailbox / f'{name}.xye').open()]
+        case['countedWithoutUncertainty'] = sum(y > 0 and su == 0 for _, y, su in rows)
     return {'wish': wish.as_uri(), 'unmeasured': unmeasured}
 
 

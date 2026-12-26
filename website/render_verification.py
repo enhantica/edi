@@ -314,6 +314,9 @@ def _download_assets(case: dict, ref: str) -> tuple[str, str]:
             encoding='utf-8',
         )
     notebook = notebook_from_source(source)
+    # Each cell as one text, as the run notebooks have it.
+    for cell in notebook['cells']:
+        cell['source'] = ''.join(cell['source'])
     (ASSETS / f'{stem}.ipynb').write_text(
         json.dumps(notebook, ensure_ascii=False, indent=1) + '\n', encoding='utf-8'
     )

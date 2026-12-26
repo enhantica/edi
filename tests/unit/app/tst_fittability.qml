@@ -166,7 +166,7 @@ TestCase {
             occupancy.free = true;
             const powder = Probe.rows(Session.project.experiments).findIndex(row => row.name === "powder");
             verify(powder >= 0, "The bulk-clear witness starts with powder linked to the shared cell");
-            Session.project.removeExperiment(powder);
+            Ui.agreeToRemoval(test, Session.project, powder);
             const filter = table.sourceModel;
             filter.datablockFilter = "structure:phase";
             filter.categoryFilter = mixed ? "" : "cell";
@@ -368,7 +368,7 @@ TestCase {
         const experiments = Probe.rows(Session.project.experiments);
         const powder = experiments.findIndex(row => row.name === "powder");
         verify(powder >= 0, "The changing context includes the authored powder experiment");
-        Session.project.removeExperiment(powder);
+        Ui.agreeToRemoval(test, Session.project, powder);
         const changed = selectRow(table, "structure:phase", "cell", "length_a");
         compare(changed.row.free, true, "Removing powder preserves the existing free flag");
         compare(changed.row.fittable, false, "Removing powder re-derives the data limitation");

@@ -4286,6 +4286,140 @@ private slots:
         QCOMPARE(fileCues, 1);
         assistant->clearHistory();
     }
+    // With Show actions on, the experiment is made by the Create experiment window (ADR-0149), whatever type was last
+    // chosen there. The project ends as with Show actions off, and the window is closed.
+    void aShownExperimentIsMadeAsAnOrdinaryOne_data() {
+        QTest::addColumn<bool>("setUp");
+        QTest::addColumn<QString>("beam");
+        QTest::addColumn<QString>("probe");
+        QTest::newRow("set-up") << true << "constant wavelength" << "neutron";
+        QTest::newRow("set-up after time-of-flight") << true << "time-of-flight" << "neutron";
+        QTest::newRow("set-up after X-rays") << true << "constant wavelength" << "xray";
+        QTest::newRow("experiment") << false << "constant wavelength" << "neutron";
+        QTest::newRow("time-of-flight experiment") << false << "time-of-flight" << "neutron";
+        QTest::newRow("X-ray experiment") << false << "constant wavelength" << "xray";
+        QTest::newRow("set-up after a single crystal") << true << "single crystal" << "neutron";
+        QTest::newRow("single crystal experiment") << false << "single crystal" << "neutron";
+    }
+    void aShownExperimentIsMadeAsAnOrdinaryOne() {
+        QFETCH(bool, setUp);
+        QFETCH(QString, beam);
+        QFETCH(QString, probe);
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unrecorded = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const auto fixtures = QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/";
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        edi_app::RunLog log({storage.path(), {}, 3, 5'000'000, false});
+        auto* previous = edi_app::RunLog::instance();
+        edi_app::RunLog::install(&log);
+        const auto restoreLog = qScopeGuard([&] { edi_app::RunLog::install(previous); });
+        QVERIFY(log.start({}));
+        log.setLevel("Info");
+        const auto made = [&](bool shown, QString& text) {
+            QQmlApplicationEngine engine;
+            edi_app::configure_engine(engine);
+            edi_app::test::assistant_defaults();
+            QQmlComponent component(&engine);
+            component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+            QScopedPointer<QObject> root(component.create());
+            QVERIFY2(root, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(root.data());
+            QVERIFY(window);
+            window->requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(window));
+            auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+            QVERIFY(session);
+            const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
+            if (session->hasProject()) session->closeProject();
+            QVERIFY(session->startUntitledProject());
+            auto* project = session->project();
+            const auto& model = *project->assistantProject();
+            const bool crystal = beam == "single crystal";  // of a constant wavelength
+            QVERIFY(project->setNewExperimentType(crystal ? "sampleForm" : "beamMode", beam));
+            QVERIFY(project->setNewExperimentType("radiationProbe", probe));
+            const auto structure = fixtures + "assistant_save_replay/lbco.cif";
+            if (!setUp) QVERIFY(project->loadStructure(QUrl::fromLocalFile(structure)));
+            auto* assistant = session->assistant();
+            assistant->setActionWindow(window);
+            assistant->setShowActions(shown);
+            const auto token = assistant->beginFileSelection();
+            QVERIFY2(!token.isEmpty(), qPrintable(assistant->lastError()));
+            QVERIFY2(assistant->addSelectedFiles(token, {QUrl::fromLocalFile(structure),
+                         QUrl::fromLocalFile(fixtures + "background_estimate/meas-lbco-hrpt.xye")}), qPrintable(assistant->lastError()));
+            QCOMPARE(assistant->selectedFiles()->rowCount(), 2);
+            const QJsonObject recipe{{"project_name", "lbco"}, {"description", ""}, {"experiment_name", "hrpt"},
+                {"sample_form", "powder"}, {"beam_mode", "constant wavelength"}, {"radiation_probe", "neutron"},
+                {"scattering_type", "bragg"}, {"peak_profile", "cwl_pseudo_voigt"}, {"wavelength", 1.494}, {"zero_offset", 0.1},
+                {"phase_scale", 2}, {"exclusions", QJsonArray{}}, {"initial_parameters", QJsonArray{}}};
+            const QJsonObject mapped{{"name", "lbco"}, {"space_group", QJsonObject{{"name_h_m", "P m -3 m"}, {"coord_system_code", ""}}},
+                {"cell", QJsonObject{{"length_a", 3.88}, {"length_b", 3.88}, {"length_c", 3.88},
+                                     {"angle_alpha", 90}, {"angle_beta", 90}, {"angle_gamma", 90}}},
+                {"atom_sites", QJsonArray{QJsonObject{{"id", "Co"}, {"type_symbol", "Co"}, {"fract_x", 0.5}, {"fract_y", 0.5},
+                                                     {"fract_z", 0.5}, {"occupancy", 1}}}},
+                {"atom_site_adps", QJsonArray{QJsonObject{{"id", "Co"}, {"adp_type", "Biso"}, {"adp_iso", 0.4}}}}};
+            QJsonObject arguments{{"purpose", "Set up the attached data"}};
+            if (setUp) {
+                arguments["mapped_structure"] = mapped;
+                arguments["data_file_id"] = assistant->selectedFiles()->text(1, "id");
+                arguments["recipe"] = recipe;
+            }
+            QTemporaryDir answers;
+            QVERIFY(answers.isValid());
+            const auto receipt = answers.filePath("receipt");
+            const auto restore = offlinePeer(QJsonArray{QJsonObject{
+                {"tool", setUp ? "create_cwl_project" : "create_experiment"}, {"arguments", arguments}}}, receipt);
+            assistant->signIn();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+            QString entered;  // the wavelength the window shows when its Create is pressed
+            QObject observer;
+            connect(project, &edi_app::ProjectViewModel::newExperimentClosed, &observer, [&](bool) {
+                for (auto* field : root->findChildren<QQuickItem*>("experiments.createDialog.value.instrument.setup_wavelength"))
+                    entered = field->property("text").toString();
+                if (entered.isEmpty())
+                    if (auto* field = namedItem(window->contentItem(), "experiments.createDialog.value.instrument.setup_wavelength"))
+                        entered = field->property("text").toString();
+            });
+            assistant->send("Set up an experiment.");
+            QTRY_VERIFY_WITH_TIMEOUT(!fileText(receipt + ".results").isEmpty(), 80000);
+            const auto answer = fileText(receipt + ".results");
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
+            QVERIFY2(model.structures.size() == 1 && model.experiments.size() == 1, qPrintable(answer));
+            QVERIFY2(!answer.contains("\"refused\"") && !answer.contains("unconfirmed"), qPrintable(answer));
+            if (shown) {
+                const auto errors = assistantErrors(log);
+                QVERIFY2(errors.isEmpty(), qPrintable(errors.join('\n')));
+                if (setUp) QCOMPARE(entered, QString("1.494"));
+            }
+            QVERIFY2(!project->newExperimentTarget(), "The Create experiment window is closed");
+            for (const auto* dialog : root->findChildren<QObject*>("experiments.createDialog"))
+                QTRY_VERIFY(!dialog->property("visible").toBool());
+            const auto& experiment = *model.experiments.front();
+            QCOMPARE(QString::fromLatin1(edi::token(experiment.effective_beam_mode())), setUp || crystal ? QString("constant wavelength") : beam);
+            QCOMPARE(QString::fromLatin1(edi::token(experiment.experiment_type.effective_sample_form())),
+                     crystal && !setUp ? QString("single crystal") : QString("powder"));
+            QCOMPARE(QString::fromLatin1(edi::token(experiment.experiment_type.effective_radiation_probe())), setUp ? QString("neutron") : probe);
+            QCOMPARE(experiment.calculation_only, !setUp);
+            if (setUp) {
+                QVERIFY(experiment.instrument.setup_wavelength);
+                QCOMPARE(experiment.instrument.setup_wavelength->value.get(), 1.494);
+            }
+            text = QString::fromStdString(edi::block_edi_text(model, edi::BlockKind::STRUCTURE, model.structures.front()->name.value()) +
+                                          edi::block_edi_text(model, edi::BlockKind::EXPERIMENT, experiment.name.value()));
+            // An ordinary set-up reads the assistant's own copy of the file, which has another name.
+            text.remove(QRegularExpression("_data_source\\.file_name [^\n]*"));
+            assistant->clearHistory();
+        };
+        QString ordinary, shown;
+        made(false, ordinary);
+        if (QTest::currentTestFailed()) return;
+        made(true, shown);
+        if (QTest::currentTestFailed()) return;
+        const auto on = shown.split('\n'), off = ordinary.split('\n');
+        for (qsizetype line = 0; line < std::min(on.size(), off.size()); ++line) QCOMPARE(on.at(line), off.at(line));
+        QCOMPARE(on.size(), off.size());
+    }
     // A load through the assistant of a file that lacks an essential value, the wavelength here, is refused with the
     // item to set first, in both modes: the model sets it and loads again instead of guessing a value from the file.
     void loadDataLackingAValueNamesTheItem_data() {
@@ -5112,6 +5246,92 @@ private slots:
                                                              : edi_app::ControlCause::Superseded);
             QCOMPARE(presses, 0); QCOMPARE(prepares, 0); QCOMPARE(finishes, 0); QCOMPARE(clicks, 0);
         }
+    }
+    // A page goes while its dialog is open in a window that is not active: closed under the user's text field, or
+    // behind another window. The dialog's destructor tells its last changes while Qt empties the page's list of
+    // children, and the input that watches the window's dialogs looks through the window at that moment. The offscreen
+    // platform is what the rows are made for: another one may keep the window active, and the rows then fail by name.
+    void aPageGoesWithItsDialogOpen_data() {
+        QTest::addColumn<bool>("closed");
+        QTest::newRow("window-closed") << true;
+        QTest::newRow("window-behind") << false;
+    }
+    void aPageGoesWithItsDialogOpen() {
+        QFETCH(bool, closed);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            ApplicationWindow {
+                width: 400; height: 300; visible: true
+                property alias pageShown: page.active
+                readonly property var pageItem: page.item
+                readonly property var dialog: page.item ? page.item.dialog : null
+                readonly property var field: page.item ? page.item.field : null
+                Loader {
+                    id: page
+                    anchors.fill: parent
+                    sourceComponent: Item {
+                        property alias dialog: pageDialog
+                        property alias field: nameField
+                        QtObject {}
+                        Item {}
+                        GroupBox {
+                            Item {}
+                            Dialog {
+                                id: pageDialog
+                                parent: Overlay.overlay
+                                popupType: Popup.Item
+                                focus: true
+                                TextField { id: nameField }
+                            }
+                        }
+                    }
+                }
+            }
+        )", QUrl("qrc:/page-goes-with-its-dialog.qml"));
+        const QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        const edi_app::AssistantWidgetInput input(*window);
+        const QPointer<QObject> dialog = root->property("dialog").value<QObject*>();
+        const QPointer<QQuickItem> field = root->property("field").value<QQuickItem*>();
+        QVERIFY(dialog && field);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        field->forceActiveFocus();
+        QTRY_VERIFY(field->hasActiveFocus());
+        QVERIFY2(input.dialogToClose(), "The input sees the page's open dialog");
+        QWindow front;
+        if (closed) {
+            window->close();
+        } else {
+            front.show();
+            front.requestActivate();
+        }
+        QTRY_VERIFY2(!window->isActive(), "The page goes in a window that is not active");
+        QVERIFY2(dialog->property("visible").toBool(), "The dialog is still open when the page goes");
+        if (closed) QVERIFY2(field->hasActiveFocus(), "The closed window's field still holds the focus");
+        // The page says it goes right before its children do; what is told until the next event is told meanwhile.
+        bool going = false;
+        int looks = 0;
+        auto* pageItem = root->property("pageItem").value<QObject*>();
+        QVERIFY(pageItem);
+        QObject::connect(pageItem, &QObject::destroyed, window, [&] {
+            going = true;
+            QMetaObject::invokeMethod(window, [&going] { going = false; }, Qt::QueuedConnection);
+        });
+        QObject::connect(&input, &edi_app::AssistantWidgetInput::holdChanged, window, [&] { looks += going ? 1 : 0; });
+        QVERIFY(root->setProperty("pageShown", false));
+        QTRY_VERIFY2(!dialog && !field, "The page takes its dialog with it");
+        QVERIFY2(looks > 0, "The input looked through the window while the page went");
+        QCoreApplication::processEvents();
+        QVERIFY2(!input.dialogToClose(), "No dialog is left to close");
     }
     // A request that start() refuses leaves the helper idle: no serial is used and no completion is called. An
     // identifier holds at most 256 characters, the box offers two options, and 0xD800 alone is half a surrogate pair.

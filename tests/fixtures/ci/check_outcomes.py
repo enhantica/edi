@@ -591,14 +591,16 @@ def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
 
 def test_a_named_setup_has_its_own_limit_and_the_others_keep_theirs(monkeypatch):
     long = 'tests/integration/app/test_e04_t1_runtime_escapes.py'
+    projects = 'tests/integration/app/test_e04_t1_projects.py'
     chart = 'tests/integration/app/test_shared_pattern_chart.py'
     other = 'tests/integration/app/test_other.py'
     monkeypatch.delenv('EDI_SETUP_MINUTES', raising=False)
     monkeypatch.setattr(outcomes, 'SHORT_SETUP', {chart, 'listed.py'})
     found = [
-        outcomes.setup_minutes(f'{path}::test_a') for path in (long, chart, other, 'listed.py')
+        outcomes.setup_minutes(f'{path}::test_a')
+        for path in (long, projects, chart, other, 'listed.py')
     ]
-    assert found == [15, 6, 10, 2], 'Only the named set-ups may differ from the common limits'
+    assert found == [45, 45, 6, 10, 2], 'Only the named set-ups may differ from the common limits'
     assert all((ROOT / path).is_file() for path in outcomes.LONG_SETUP), (
         'Every named set-up must belong to a test file that exists'
     )

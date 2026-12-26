@@ -4731,8 +4731,8 @@ void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<co
             const auto own = chosen.find(groups[g].files.front());
             edi::PlainDataLoad read = edi::experiment_with_plain_data(
                 *next->experiments[g], own == chosen.end() ? path : own->second, path, false);
-            if (!banks.empty() && next->experiments[g]->data)
-                edi::follow_intensity_unit(read.experiment, *next->experiments[g]->data);
+            if (const auto& data = next->experiments[g]->data; !banks.empty() && data)
+                edi::follow_intensity_unit(read.experiment, *data);
             gsas.add(read, QString::fromStdString(std::filesystem::path(own == chosen.end() ? path : own->second).filename().string()));
             detectors.push_back(read.bin_counts);
             held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
@@ -5046,7 +5046,7 @@ struct ProjectViewModel::DatasetsLoad {
 };
 
 // One NeXus file of many patterns as a scan that reads the file in place, linked or copied.
-bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run) {
+bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run, const edi::nexus::Layout& series) {
     const auto& self = run.self;
     auto& attempt = run.attempt;
     const auto& files = run.files;
@@ -5055,7 +5055,6 @@ bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run) {
     const auto& project = run.project;
     const auto& base = run.base;
     const auto& source = run.source;
-    const auto& series = run.series;
     const auto& refuse = run.refuse;
     const auto& fileName = run.fileName;
     const auto& stageCopied = run.stageCopied;
@@ -5143,13 +5142,13 @@ bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run) {
             next.linked_series_file = cached;
             next.linked_series_serving = 0;  // read whole
         }
-        read.experiment.data_member = series->signal;
+        read.experiment.data_member = series.signal;
         make_scan_of(next, std::move(read.experiment), scanFolder.toStdString(), "*",
-                     edi::nexus::point_key(*series, 0));
+                     edi::nexus::point_key(series, 0));
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
     }
-    const auto count = static_cast<qlonglong>(series->points());
+    const auto count = static_cast<qlonglong>(series.points());
     const QString name = fileName(files.front());
     // The same file loaded again may have grown: the load always lists its datasets anew.
     scan_declaration_.clear();
@@ -5773,7 +5772,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                            .source = source, .entry = entry, .webFolder = webFolder, .oneFolder = oneFolder,
                            .series = series, .gsas = gsas, .taken = taken, .refuse = refuse, .fileName = fileName,
                            .linkSource = linkSource, .uniqueName = uniqueName, .stage = stage, .stageCopied = stageCopied};
-    if (series && !firstPattern) return linkSeriesFileAsScan(run);
+    if (series && !firstPattern) return linkSeriesFileAsScan(run, *series);
     if (replacing && files.size() == 1 && !asScan) return replaceScanByOneFile(run);
     if (!asScan) return loadFilesAsExperiments(run);
     // One experiment with a scan. Copied: the files go into scans/<name> in the project's folder. Linked (ADR-0069):
@@ -6937,6 +6936,7 @@ bool ProjectViewModel::startDatasets(ExperimentViewModel* experiment, const QLis
     // job opens it, never this thread.
     const bool series = files.size() == 1 && origins.size() <= 1 &&
                         edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString());
+    // NOLINTNEXTLINE(bugprone-branch-clone): the order of the cases decides, so equal ones stay apart
     if (replacing && files.size() == 1 && !asScan) {
         read(files.front().toLocalFile(), false);
     } else if (!asScan) {
@@ -7052,6 +7052,7 @@ void ProjectViewModel::linkRead(ReadOutcome& outcome, const DataReadOrder& wante
 void ProjectViewModel::copyNewScan(std::optional<PreparedScan>& scan, const QStringList& copies, const QString& into,
                                    const std::vector<DataReadOrder>& reads,
                                    const std::shared_ptr<std::atomic<bool>>& cancelled, QString& copy_error) {
+    if (!scan) return;
     for (const QString& file : copies) {
         if (cancelled->load()) break;
         try {
@@ -11073,7 +11074,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     const bool modified = modified_;
     applying_view_ = true;
     const QString error =
-        view.data && !view_fitted_.empty()
+        view.data && !view_fitted_.empty() && scan_template_
             ? apply(edi::Edit::fitted_view(project, project.experiment(), std::make_shared<edi::Project>(*scan_template_),
                                            std::move(*view.data), view_fitted_, view_last_start_),
                     false)

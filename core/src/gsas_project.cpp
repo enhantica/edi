@@ -113,7 +113,7 @@ std::optional<int> ticks_of(double shift) {
 void set_shift(SymmetryRow& row, std::size_t axis, double fraction) {
     const auto ticks = ticks_of(fraction);
     require(ticks.has_value(), "unsupported fractional GPX symmetry translation");
-    row[axis + 9] = *ticks;
+    row[axis + 9] = *ticks;  // NOLINT(bugprone-unchecked-optional-access): required above
 }
 
 crysta::SpaceGroup standard_group(const Value& phase) {
@@ -1461,7 +1461,7 @@ std::set<SymmetryRow> symmetry_rows(const crysta::SpaceGroup& group) {
     for (const auto& op : crysta::symmetry_operations(group)) {
         const auto row = symmetry_row(op.rotation, op.translation);
         require(row.has_value(), "unsupported translation in the symmetry of " + group.name_h_m);
-        rows.insert(*row);
+        rows.insert(*row);  // NOLINT(bugprone-unchecked-optional-access): required above
     }
     return rows;
 }

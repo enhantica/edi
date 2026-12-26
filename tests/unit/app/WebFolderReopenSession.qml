@@ -70,6 +70,8 @@ OnlineLoadRefusalSession {
 
     function saveLinkedScan(project, question) {
         chooseOrganization(question, "scan", false);
+        // The options are asked for after the files are read (ADR-0126 point 2).
+        MeasuredLoad.confirm(this, app, {uncheck: ["excludedRegions", "background", "scale"]});
         tryVerify(() => project.scan && !project.loadingData, 6000,
                   "The two downloaded files become an ordinary linked scan");
         checkLoadedFolder(project, 0, powderFiles, true);
