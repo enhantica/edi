@@ -49,6 +49,16 @@ TestCase {
         repeat: true
         onTriggered: ++test.clockTicks
     }
+    // Qt runs a lone Timer on real time: the injected clock drives it only while an animation runs too.
+    property bool beating: false
+    property real beat: 0
+    NumberAnimation on beat {
+        running: test.beating || sentinel.running
+        loops: Animation.Infinite
+        duration: 1000
+        from: 0
+        to: 1
+    }
     SignalSpy { id: recipeBackgroundReset; signalName: "modelReset" }
     SignalSpy { id: recipeBackgroundInserted; signalName: "rowsInserted" }
     SignalSpy {
@@ -126,6 +136,7 @@ TestCase {
     }
     function resetContext() {
         sentinel.stop();
+        beating = false;
         lessonWalking = false;
         if (tourLogOpen)
             OnboardingProbe.finishHostLog();
@@ -2196,6 +2207,7 @@ TestCase {
                 group.collapsed = true;
             settleTour();
         }
+        beating = true;
         const trace = [transitionState()];
         if (data.index) {
             const button = one(panel, "tutorial.next"), point = Ui.clickPoint(button);
@@ -2205,8 +2217,13 @@ TestCase {
             selectAuthoredStep(0);
             panel.show();
         }
-        for (let time = 0; time < 2000; time += 16) {
-            OnboardingProbe.advanceClock(16);
+        // Every frame until the new card stands, then a frame every 100 ms: it must not move again.
+        for (let time = 0, stands = false; time < 2000;) {
+            const last = trace[trace.length - 1];
+            stands = stands || trace.length > 3 && last.opacity > 0.99 && trace.some(frame => frame.opacity <= 0.001);
+            const frame = stands ? 100 : 16;
+            time += frame;
+            OnboardingProbe.advanceClock(frame);
             app.update();
             verify(waitForRendering(app.contentItem), "Each transition sample observes an actually rendered frame");
             trace.push(transitionState());
