@@ -3778,7 +3778,7 @@ def test_valid_large_stream_reaches_native_continuation_without_work_quota_logou
     )
 
 
-def test_same_project_reconnect_resumes_original_durable_thread_files_and_cached_report(
+def test_same_project_reconnect_resumes_original_durable_thread_files_and_cached_report(  # noqa: PLR0914
     main_actor, tmp_path
 ):
     actor = main_actor([
@@ -3803,7 +3803,9 @@ def test_same_project_reconnect_resumes_original_durable_thread_files_and_cached
     config_path.write_text(json.dumps(config))
     original = 'Keep this project and attached CIF; inspect its current scientific state.'
     actor.request(original)
-    actor.until(lambda row: len(actor.responses()) == 1 and not row['ui']['connected'])
+    actor.until(
+        lambda _row: len(actor.responses()) == 1 and _reopened_by_the_app(actor) is not None
+    )
     native_result(actor.responses()[0])
     model = actor.last['ui']['project']
     document = qml(actor, 'Session.assistant.workReportDocument()')
@@ -3839,11 +3841,11 @@ def test_same_project_reconnect_resumes_original_durable_thread_files_and_cached
         )
     config['disconnect_after_turn'] = False
     config_path.write_text(json.dumps(config))
-    actor.choose_account()
     actor.until(lambda row: row['ui']['connected'])
     assert (
         not actor.last['ui']['context_consent_required']
-        and actor.last['ui']['selected_files'] == selected
+        # The message took the file with it, so it no longer waits for one.
+        and actor.last['ui']['selected_files'] == [{**row, 'pending': False} for row in selected]
     ), (
         'Actual same-project Connect resumes the unchanged approved task/files without Clear '
         'or new consent'
@@ -3859,8 +3861,13 @@ def test_same_project_reconnect_resumes_original_durable_thread_files_and_cached
     starts = [row['params'] for row in wire if row.get('method') == 'thread/start']
     resumes = [row['params'] for row in wire if row.get('method') == 'thread/resume']
     turns = [row['params'] for row in wire if row.get('method') == 'turn/start']
-    assert len(starts) == 1 and starts[0]['ephemeral'] is False, (
+    assert starts and all(start['ephemeral'] is False for start in starts), (
         'A resumable actual provider thread is durable from its original thread/start request'
+    )
+    # The file attached before the first message may open the empty conversation anew.
+    first_turn = next(at for at, row in enumerate(wire) if row.get('method') == 'turn/start')
+    assert all(row.get('method') != 'thread/start' for row in wire[first_turn:]), (
+        'After the first message no new conversation takes the place of the original one'
     )
     assert (
         len(resumes) == 1
