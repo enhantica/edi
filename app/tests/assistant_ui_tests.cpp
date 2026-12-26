@@ -5113,6 +5113,79 @@ private slots:
             QCOMPARE(presses, 0); QCOMPARE(prepares, 0); QCOMPARE(finishes, 0); QCOMPARE(clicks, 0);
         }
     }
+    // A page goes while its dialog is open in a window that is not active: closed under the user's text field, or
+    // behind another window. The dialog's destructor tells its last changes while Qt empties the page's list of
+    // children, and the input that watches the window's dialogs looks through the window at that moment.
+    void aPageGoesWithItsDialogOpen_data() {
+        QTest::addColumn<bool>("closed");
+        QTest::newRow("window-closed") << true;
+        QTest::newRow("window-behind") << false;
+    }
+    void aPageGoesWithItsDialogOpen() {
+        QFETCH(bool, closed);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            ApplicationWindow {
+                width: 400; height: 300; visible: true
+                property alias pageShown: page.active
+                readonly property var dialog: page.item ? page.item.dialog : null
+                readonly property var field: page.item ? page.item.field : null
+                Loader {
+                    id: page
+                    anchors.fill: parent
+                    sourceComponent: Item {
+                        property alias dialog: pageDialog
+                        property alias field: nameField
+                        QtObject {}
+                        Item {}
+                        GroupBox {
+                            Item {}
+                            Dialog {
+                                id: pageDialog
+                                parent: Overlay.overlay
+                                popupType: Popup.Item
+                                focus: true
+                                TextField { id: nameField }
+                            }
+                        }
+                    }
+                }
+            }
+        )", QUrl("qrc:/page-goes-with-its-dialog.qml"));
+        const QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        const edi_app::AssistantWidgetInput input(*window);
+        const QPointer<QObject> dialog = root->property("dialog").value<QObject*>();
+        const QPointer<QQuickItem> field = root->property("field").value<QQuickItem*>();
+        QVERIFY(dialog && field);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        field->forceActiveFocus();
+        QTRY_VERIFY(field->hasActiveFocus());
+        QVERIFY2(input.dialogToClose(), "The input sees the page's open dialog");
+        QWindow front;
+        if (closed) {
+            window->close();
+        } else {
+            front.show();
+            front.requestActivate();
+        }
+        QTRY_VERIFY2(!window->isActive(), "The page goes in a window that is not active");
+        QVERIFY2(dialog->property("visible").toBool(), "The dialog is still open when the page goes");
+        if (closed) QVERIFY2(field->hasActiveFocus(), "The closed window's field still holds the focus");
+        QVERIFY(root->setProperty("pageShown", false));
+        QTRY_VERIFY2(!dialog && !field, "The page takes its dialog with it");
+        QCoreApplication::processEvents();
+        QVERIFY2(!input.dialogToClose(), "No dialog is left to close");
+    }
     // A request that start() refuses leaves the helper idle: no serial is used and no completion is called. An
     // identifier holds at most 256 characters, the box offers two options, and 0xD800 alone is half a surrogate pair.
     // Which exception each refusal throws pins today's output.
