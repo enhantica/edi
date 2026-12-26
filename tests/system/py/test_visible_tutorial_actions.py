@@ -1,6 +1,7 @@
 """Each built-in step teaches one visible control operation, including web-load substeps."""
 
 import json
+import re
 from operator import itemgetter
 from pathlib import Path
 
@@ -12,6 +13,7 @@ WEB_IMPORTS = {
     'lesson-2.2': ('experiment',),
     'lesson-3.1': ('data',),
     'lesson-3.2': ('structure', 'data'),
+    'lesson-3.17': ('structure', 'data'),
     'lesson-4.1': ('data',),
     'lesson-5.2': ('structure', 'experiment'),
     'lesson-5.3': ('structure', 'experiment'),
@@ -25,6 +27,80 @@ def scripts():
             pages = json.loads((ROOT / 'app/tutorials' / entry['tour']).read_text())['pages']
             entry['steps'] = [step for page in pages for step in page['steps']]
     return entries
+
+
+# Actions that one control takes: the control its card must name, from the action's argument. The
+# walk of test_required_tutorial_replays finds each of them on screen in the running app.
+CONTROLS = {
+    'atom-type': lambda argument: 'atomSite.typeSymbol.' + argument.partition('=')[0],
+    'current': lambda argument: argument.partition('=')[0],
+    'load-options': lambda _: r'onlineLoad\.row\.\d+',
+    'magnetic-group': lambda _: 'magnetic.add',
+    'report-saved': lambda _: 'report.save',
+    'shown-experiment': lambda _: r'experiments\.row\.\d+',
+    'value': lambda argument: 'parameters.value@' + argument.partition('=')[0],
+    'web-asked': lambda argument: (
+        'experiments.load.dataAddress' if argument == 'address' else 'experiments.load.dataWeb'
+    ),
+    'zoomed': lambda argument: 'chart.view.main' if argument else 'chart.toolbar.reset',
+}
+ARGUMENTS = {
+    'atom-type': r'\d+=[A-Z][a-z]?',
+    'current': r'[\w.]+=\d+',
+    'load-options': r'data:[\w-]+',
+    'magnetic-group': r'\d+\.\d+',
+    'report-saved': r'',
+    'shown-experiment': r'\w+',
+    'value': r'[\w.]+=-?\d+(\.\d+)?',
+    'web-asked': r'address|data',
+    'zoomed': r'(\d+(\.\d+)?,\d+(\.\d+)?)?',
+}
+# What the app does by itself on one click or in one file window, checked with that action: the
+# card's control, the action and what follows from it.
+FOLLOWS = [
+    ('project.saveAs.folder', 'menu-closed:project.saveAs.folder', r'saved-as:[^;]*[^;\s][^;]*'),
+    ('project.load.folder', 'menu-closed:project.load.folder', r'opened:[^;]*[^;\s][^;]*'),
+    (
+        'experiments.instrument.export',
+        'menu-closed:experiments.instrument.export',
+        r'instrument-exported:[\w.-]+',
+    ),
+    (
+        'experiments.instrumentFile',
+        'menu-closed:experiments.instrumentFile',
+        r'instrument-file:[\w.-]+',
+    ),
+    (
+        'experiments.createDialog.create',
+        'rows:experiments.createDialog.create=1',
+        r'current:experiments\.list=0',
+    ),
+    ('dataLoad.options.ok', r'web-row:data:[\w-]+=\w+', r'data-file:[\w.-]+'),
+    # The scale box is ticked when the question opens: the card asks to leave it so.
+    ('dataLoad.background', 'checked:dataLoad.background=false', r'checked:dataLoad\.scale=true'),
+]
+
+
+def one_action(target, check):
+    """The check without what follows from its one action by itself."""
+    action, separator, following = check.partition(';')
+    known = separator and any(
+        target == control and re.fullmatch(first, action) and re.fullmatch(second, following)
+        for control, first, second in FOLLOWS
+    )
+    return action if known else check
+
+
+def control_error(target, verb, argument):
+    if not re.fullmatch(ARGUMENTS[verb], argument):
+        return 'the action must name exactly one thing'
+    if verb == 'zoomed' and argument:
+        low, high = map(float, argument.split(','))
+        if not low < high:
+            return 'the action must name exactly one thing'
+    wanted = CONTROLS[verb](argument)
+    same = re.fullmatch(wanted, target) if '\\d' in wanted else target == wanted
+    return '' if same else 'the action belongs to another control'
 
 
 def visible_action_errors(steps):  # noqa: PLR0912, PLR0914 - independently classified card commands
@@ -41,7 +117,6 @@ def visible_action_errors(steps):  # noqa: PLR0912, PLR0914 - independently clas
         'background-named',
         'constraint',
         'data',
-        'value',
     }
     primitive = {
         '',
@@ -103,24 +178,13 @@ def visible_action_errors(steps):  # noqa: PLR0912, PLR0914 - independently clas
         'results-closed',
         'descent',
         'chi-tolerance',
+        *CONTROLS,
     }
     errors = []
     estimate_settings = {}
     for index, step in enumerate(steps):
-        check = step.get('check', '')
         target = step['target']
-        closing, separator, receipt = check.partition(';')
-        # A folder picker closes its menu and produces one saved/opened-folder
-        # receipt. No second user action is required by that conjunction.
-        folder_receipt = (
-            closing == 'menu-closed:' + target
-            and (
-                (target == 'project.saveAs.folder' and receipt.startswith('saved-as:'))
-                or (target == 'project.load.folder' and receipt.startswith('opened:'))
-            )
-            and ';' not in receipt
-            and bool(receipt.partition(':')[2].strip())
-        )
+        check = one_action(target, step.get('check', ''))
         verb, _, argument = check.partition(':')
         if verb not in primitive | composite:
             errors.append((
@@ -128,7 +192,7 @@ def visible_action_errors(steps):  # noqa: PLR0912, PLR0914 - independently clas
                 'unclassified operation requires a visible-control contract',
                 check,
             ))
-        if (separator and not folder_receipt) or verb in composite:
+        if ';' in check or verb in composite:
             errors.append((index, 'composite action', check))
         if verb == 'examples-search' and (
             step['target'] != 'examples.search' or not argument.strip()
@@ -162,7 +226,14 @@ def visible_action_errors(steps):  # noqa: PLR0912, PLR0914 - independently clas
                 'the web Search action must use the visible Search button',
                 check,
             ))
-        if verb == 'web-row' and not target.startswith('onlineLoad.row.'):
+        if verb in CONTROLS and (reason := control_error(target, verb, argument)):
+            errors.append((index, reason, check))
+        # A row of measured data opens a question first; its OK loads that row.
+        asked = 'load-options:' + argument.partition('=')[0]
+        answers = target == 'dataLoad.options.ok' and any(
+            row.get('check') == asked for row in steps[:index]
+        )
+        if verb == 'web-row' and not (target.startswith('onlineLoad.row.') or answers):
             errors.append((index, 'a web result must be selected through a visible row', check))
         if verb in {'fit-running', 'fit-stopped'} and (
             step['target'] != 'statusBar.fit.button' or check != verb
@@ -309,3 +380,66 @@ def test_deleting_any_visible_web_action_keeps_the_independent_recipe(missing):
     assert web_workflow_errors(steps, ['structure']), (
         'Deleting any visible control cannot delete the independent web-load obligation'
     )
+
+
+ACTIONS = [
+    ('atomSite.typeSymbol.2', 'atom-type:2=Co'),
+    ('background.list', 'current:background.list=3'),
+    ('onlineLoad.row.0', 'load-options:data:some-data'),
+    ('magnetic.add', 'magnetic-group:62.441'),
+    ('report.save', 'report-saved'),
+    ('experiments.row.1', 'shown-experiment:lab'),
+    ('parameters.value@iso_magneticmode.1.value', 'value:iso_magneticmode.1.value=0'),
+    ('experiments.load.dataAddress', 'web-asked:address'),
+    ('chart.view.main', 'zoomed:10,40'),
+    ('chart.toolbar.reset', 'zoomed'),
+]
+
+
+@pytest.mark.parametrize(('target', 'check'), ACTIONS, ids=[check for _, check in ACTIONS])
+def test_each_single_action_belongs_to_its_own_control(target, check):
+    assert not visible_action_errors([{'target': target, 'check': check}]), (
+        'One action on the control it names is one visible operation'
+    )
+    for wrong in ('', 'project.title', target + '.other'):
+        assert visible_action_errors([{'target': wrong, 'check': check}]), (
+            'The same action on another control, or on none, is refused'
+        )
+    assert visible_action_errors([{'target': target, 'check': check + ';fit-done'}]), (
+        'A second operation on the same card is refused'
+    )
+
+
+def test_every_bound_action_has_a_control():
+    assert {check.partition(':')[0] for _, check in ACTIONS} == set(CONTROLS) == set(ARGUMENTS), (
+        'Each action tied to a control has an example, a form and a refusal here'
+    )
+
+
+@pytest.mark.parametrize(
+    ('target', 'check'),
+    [
+        ('experiments.instrumentFile', 'menu-closed:experiments.instrumentFile;fit-done'),
+        ('project.title', 'menu-closed:experiments.instrumentFile;instrument-file:lemans.irf'),
+        ('dataLoad.background', 'checked:dataLoad.background=false;checked:dataLoad.scale=false'),
+        (
+            'experiments.createDialog.create',
+            'rows:experiments.createDialog.create=1;current:experiments.list=0;fit-done',
+        ),
+        ('dataLoad.options.ok', 'web-row:data:some-data=sample;data-file:some.xye'),
+        ('project.saveAs.folder', 'menu-closed:project.saveAs.folder;saved-as:x;fit-done'),
+        ('project.load.folder', 'menu-closed:project.load.folder;opened:x;structures:2'),
+    ],
+)
+def test_a_second_operation_cannot_pass_as_what_follows(target, check):
+    assert visible_action_errors([{'target': target, 'check': check}]), (
+        "Only what the app does by itself after the card's one action may stand beside it"
+    )
+
+
+def test_the_load_question_answers_the_row_chosen_before_it():
+    row = {'target': 'onlineLoad.row.0', 'check': 'load-options:data:some-data'}
+    accept = {'target': 'dataLoad.options.ok', 'check': 'web-row:data:some-data=sample'}
+    assert not visible_action_errors([row, accept]), 'The row and the OK are two visible steps'
+    other = {**accept, 'check': 'web-row:data:other-data=sample'}
+    assert visible_action_errors([row, other]), 'An OK cannot load a row nobody chose'
