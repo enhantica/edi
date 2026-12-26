@@ -733,6 +733,11 @@ for line in sys.stdin:
             original = human_pending.pop(request['id'])
             state.setdefault('human_answers', []).append(json.loads(json.dumps(request)))
             persist()
+            # The runtime confirms each answer; until then the app takes the question as open.
+            notify(
+                'serverRequest/resolved',
+                {'threadId': original['threadId'], 'requestId': request['id']},
+            )
             if 'item' in original:
                 success = 'result' in request and 'error' not in request
                 item = {
