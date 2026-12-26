@@ -11153,6 +11153,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     syncDataset(index);
     if (series()) syncBanks();
     publishCurrent();
+    if (retired_) return;
     if (fit_ && fit_->scan_ending_) {
         // Keep the last drawn pattern until the preview publishes the final dataset and its calculation together.
         fit_->scan_ending_->preview_generation = preview_->newest_request();
@@ -12981,7 +12982,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         result.applied = *applied;
         // A change the user made to a project that calculates, data loaded into it included: its calculation decides
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
-        if (result.applied && !restoring && !applying_view_ && !scan_projection &&
+        // A listener of the edit can have closed the project, whose preview is gone then: nothing waits for it.
+        if (result.applied && self && !retired_ && !restoring && !applying_view_ && !scan_projection &&
             (!calculation_refused_ || edit_calculation_)) {
             // An edit no calculation reads, with none due, has nothing to wait for.
             if ((preview_->newest_request() != asked && calculation_reads(*project_, change.footprint())) || edit_calculation_ ||
@@ -13004,6 +13006,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         if (!restores && edi::background_estimates_due(*project_)) {
             pending_structural_ = true;
             refreshBackgroundEstimates(applied_result);
+            if (!self || retired_) { result.message = applied_warning; return result; }
         }
         // An admitted edit while a scan dataset is shown (edi ADR-0017 §19): a project-wide setting goes to the
         // template too; an edit of the experiment or the structures makes the shown values the template's, over the
@@ -16532,8 +16535,8 @@ void ProjectViewModel::awaitCalculation(EditCalculation next) {
 void ProjectViewModel::awaitWithEarlier() {
     // A change no calculation reads, such as a chart's setting, made over one still being calculated: refused, that one
     // goes back, so this one goes back before it.
-    if (!edit_calculation_ || reversing_ || publication_depth_ == 0 || edit_calculation_->from == action_from_ ||
-        history_.revision() == action_from_) return;
+    if (retired_ || !edit_calculation_ || reversing_ || publication_depth_ == 0 ||
+        edit_calculation_->from == action_from_ || history_.revision() == action_from_) return;
     EditCalculation next;
     next.from = action_from_;
     next.generation = preview_->newest_request();

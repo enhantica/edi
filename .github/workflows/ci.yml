@@ -1401,7 +1401,8 @@ jobs:
   # The native tree (the core library, its Python module and its C++ tests) builds beside the app tree: each compiles
   # its own copy of the core, so neither waits for the other; the build and test jobs take this job's archive.
   native-linux:
-    timeout-minutes: 60
+    # A new crysta version compiles the whole core: a slow machine reached 55 minutes with 164 of 165 files done.
+    timeout-minutes: 85
     name: native · Linux
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -1447,7 +1448,7 @@ jobs:
       - *crysta-source
       - name: Build the native code once (core-build, then edi_tests in the same tree)
         # Under the job's own limit, so that a stopped build still saves what it compiled.
-        timeout-minutes: ${{ runner.os == 'Windows' && 150 || 55 }}
+        timeout-minutes: ${{ runner.os == 'Windows' && 150 || runner.os == 'Linux' && 80 || 55 }}
         id: build
         run: pixi run core-build
         env:

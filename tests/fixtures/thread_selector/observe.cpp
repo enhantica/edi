@@ -73,7 +73,7 @@ QJsonArray pattern(const edi::Project& p) {
     for (const auto& experiment : p.experiments) {
         const auto values = experiment->data->intensity_calc.values();
         const QByteArray bytes(reinterpret_cast<const char*>(values.data()),
-                               values.size() * sizeof(double));
+                               static_cast<qsizetype>(values.size() * sizeof(double)));
         result.append(QString::fromLatin1(
             QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()));
     }

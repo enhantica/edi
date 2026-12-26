@@ -1,0 +1,79 @@
+"""Check that the sequence keeps what an earlier fit found (ADR-0124).
+
+A stage starts an optional width or asymmetry term at zero. After a fit it can only find the fitted
+value again, so its chi-square is no lower than before.
+"""
+
+import edi
+import pytest
+
+from tests.fixtures.assistant_sequence.determined_terms import (
+    GAUSS_W,
+    LORENTZ_Y,
+    RISE,
+    RISE_1,
+    RISE_SCALE,
+    SCALE,
+    X,
+    Y,
+    determined_pattern,
+)
+from tests.fixtures.assistant_sequence.sequence_rule_projects import plain_fit
+
+
+def held_rows(report):
+    return {row['path']: row for row in report['held']}
+
+
+def fitted_pattern(folder, variant, names):
+    """Fit the scale and the named terms of a pattern, and give the project and that fit."""
+    folder = determined_pattern(folder, variant)
+    project = edi.Project.load(folder)
+    for parameter in project.free_parameters:
+        parameter.free = False
+    experiment = project.experiments[0]
+    experiment.linked_structures[0].scale.free = True
+    for name in names:
+        getattr(experiment.instrument_profile, name).free = True
+    return project, plain_fit(project, folder)
+
+
+def test_a_fitted_width_that_a_stage_cannot_improve_keeps_its_value(tmp_path):
+    names = ['broad_gauss_w', 'broad_lorentz_y']
+    project, plain = fitted_pattern(tmp_path, 'fitted-width', names)
+    profile = project.experiments[0].instrument_profile
+    fitted = profile.broad_lorentz_y.value
+    # The authored value lies within the uncertainty of the fit, 0.055.
+    assert fitted == pytest.approx(LORENTZ_Y, abs=0.01) and profile.broad_lorentz_x.value == 0, (
+        'The plain fit finds the width the pattern was calculated with, and X was never fitted'
+    )
+    report = project.fit_sequence(givens={'subset': [SCALE, GAUSS_W, X, Y]})
+    (stage,) = [row for row in report['stages'] if row['tried'] == [Y]]
+    assert 'not_lower' in stage['reason'] and held_rows(report)[Y]['rule'] == 'not_lower', (
+        'The stage tries the width and finds no lower chi-square'
+    )
+    assert held_rows(report)[Y]['value'] == profile.broad_lorentz_y.value == fitted, (
+        'The width stays where the plain fit put it, because the kept result has that value'
+    )
+    assert held_rows(report)[X]['value'] == profile.broad_lorentz_x.value == 0, (
+        'A width term without a fitted value stays at zero'
+    )
+    assert report['status'] == 'completed', 'The sequence runs to its end'
+    assert max(row['rwp'] for row in report['fits']) <= plain.rwp * (1 + 1e-6), (
+        'No fit of the sequence ends higher than the plain fit'
+    )
+
+
+def test_a_higher_order_rate_that_a_stage_cannot_improve_is_held_at_zero(tmp_path):
+    project, _ = fitted_pattern(tmp_path, 'fitted-rise', ['rise_alpha_1'])
+    rate = project.experiments[0].instrument_profile.rise_alpha_1
+    # The authored value lies within the uncertainty of the fit, 0.019.
+    assert rate.value == pytest.approx(RISE_1, abs=0.01), (
+        'The plain fit finds the rate the pattern was calculated with'
+    )
+    report = project.fit_sequence(givens={'subset': [RISE_SCALE, RISE]})
+    held = held_rows(report)[RISE]
+    assert held['rule'] == 'not_lower' and held['value'] == rate.value == 0 and not rate.free, (
+        'A rise or decay term above the base one is extra asymmetry and is held at zero'
+    )
+    assert report['status'] == 'completed', 'The sequence runs to its end'

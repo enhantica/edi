@@ -5827,6 +5827,8 @@ struct FitResultBase : FitOutcome {
     // The free parameters whose derivative is zero at every data point, named the same two ways.
     std::vector<std::string> zero_jacobian_columns;
     std::vector<std::string> engine_zero_jacobian_columns;
+    // For each limit of the model the fit ended at, the free parameters it depends on, by identity path.
+    std::vector<std::vector<std::string>> limit_columns;
     // A parametric series' points in their order; `values` and the rest are its last point's view, `n_free` the
     // series' own count.
     std::vector<SeriesPointResult> series_points;

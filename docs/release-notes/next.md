@@ -167,6 +167,7 @@
 - A background point inside an excluded region keeps its value in a fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A propagation vector written with uncertainties, such as `0.268(3),0,0`, is read. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A fit that ended with no extinction starts the next fit from there. Until 26.20 the radius started again at 1. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Auto fit, pressed again or after another fit, keeps a fitted peak width that it cannot improve and goes on past the peak profile. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Duplicate copies the marked row. In some tables it copied another one. `desktop` `web` <!-- interfaces: desktop,web -->
 - In Python, data outside a project stay linked when the project is saved again after `save_as` or as an archive. `py` <!-- interfaces: python -->
 - An option with an empty value, such as `--output ""`, is refused. Until 26.20 `fit` then saved into the input project. `cli-py` `cli` <!-- interfaces: cli-python,cli-standalone -->
@@ -175,6 +176,7 @@
 - The installed app holds its own licence text beside those of the components. `desktop` <!-- interfaces: desktop -->
 - A scan fit starts at once, however many data files it has: each file is checked when the fit reaches it. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In a scan fit, a file of another format is left out with its reason, and the others are fitted. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A scan in which every file was skipped no longer blocks the next fit after you correct a file and change a parameter. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The Evolution, Stacked and Map charts of a scan show the unit of the temperature again. `desktop` `web` <!-- interfaces: desktop,web -->
 - Older symbols of cubic space groups without the bar, such as `I a 3 d`, are read. `desktop` `web` <!-- interfaces: desktop,web -->
 - A space group whose name leaves the setting open lists its settings to choose from. `desktop` `web` <!-- interfaces: desktop,web -->

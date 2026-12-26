@@ -85,6 +85,12 @@ QJsonArray events;
 QJsonObject expected_measurements;
 std::vector<double> early_times, late_times;
 Clock::time_point previous;
+
+QJsonArray rgb(const QColor& color) {
+    return {static_cast<double>(color.redF()), static_cast<double>(color.greenF()),
+            static_cast<double>(color.blueF())};
+}
+
 long peak_1000 = 0, peak_end = 0;
 std::size_t work_index = 0;
 std::atomic<bool> worker_off_owner{true};
@@ -579,7 +585,7 @@ Window {
             template_tags.append(
                 QJsonObject{{"site", "table"},
                             {"text", object->property("text").toString()},
-                            {"color", QJsonArray{color.redF(), color.greenF(), color.blueF()}}});
+                            {"color", rgb(color)}});
         }
         const QVariant value = object->property("segments");
         const QVariantList segments = value.canConvert<QJSValue>()
@@ -592,7 +598,7 @@ Window {
             template_tags.append(
                 QJsonObject{{"site", "selector"},
                             {"text", "template"},
-                            {"color", QJsonArray{color.redF(), color.greenF(), color.blueF()}}});
+                            {"color", rgb(color)}});
         }
     }
     const double height = list->property("height").toDouble();
@@ -630,7 +636,7 @@ Window {
     int popup_bound = -1;
     if (popup_list) {
         auto* items = popup_list->property("contentItem").value<QQuickItem*>();
-        if (items) delegates = items->childItems().size();
+        if (items) delegates = static_cast<int>(items->childItems().size());
         const double item_height = popup_list->property("height").toDouble();
         const double buffer = popup_list->property("cacheBuffer").toDouble();
         double entry_height = 0;
@@ -663,10 +669,10 @@ Window {
                                     (model->xMax() - model->xMin()) * pointer->width(),
                                 (model->yMax() - (point[2].toDouble() + point[3].toDouble()) / 2) /
                                     (model->yMax() - model->yMin()) * pointer->height());
-            const QPointF position = pointer->mapToScene(local);
-            QMouseEvent down(QEvent::MouseButtonPress, position, position, Qt::LeftButton,
+            const QPointF pressed = pointer->mapToScene(local);
+            QMouseEvent down(QEvent::MouseButtonPress, pressed, pressed, Qt::LeftButton,
                              Qt::LeftButton, Qt::NoModifier);
-            QMouseEvent up(QEvent::MouseButtonRelease, position, position, Qt::LeftButton,
+            QMouseEvent up(QEvent::MouseButtonRelease, pressed, pressed, Qt::LeftButton,
                            Qt::NoButton, Qt::NoModifier);
             QCoreApplication::sendEvent(window, &down);
             QCoreApplication::sendEvent(window, &up);
@@ -755,7 +761,7 @@ void scan_contract_layer_receipt(const QList<QPointF>& points, const QList<doubl
             QJsonArray{points[index].x(), points[index].y(), low.value(index), high.value(index)});
 }
 
-void scan_contract_work(const std::string& file, const crysta::Project& project) {
+void scan_contract_work(const std::string&, const crysta::Project& project) {
     if (active && QThread::currentThread() == qApp->thread()) worker_off_owner = false;
     if (!work_stream.is_open()) return;
     // The public entry dispatches a scan before its first dataset is populated.

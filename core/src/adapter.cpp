@@ -16801,6 +16801,13 @@ void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
     };
     outcome.undetermined_columns = paths(result.undetermined_columns);
     outcome.zero_jacobian_columns = paths(result.zero_jacobian_columns);
+    outcome.limit_columns.clear();
+    for (const crysta::FitLimit& limit : result.limits) {
+        auto& columns = outcome.limit_columns.emplace_back(limit.columns);
+        // A label without a path stays as it is, for the reader to refuse.
+        for (std::string& column : columns)
+            if (const auto found = path_of.find(column); found != path_of.end()) column = found->second;
+    }
     outcome.series_points.clear();
     if (!result.series) return;
     for (const crysta::FitResultBase::SeriesPoint& point : result.series->points) {

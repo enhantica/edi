@@ -144,7 +144,19 @@ an estimate is due; it is never fitted to be measured.
   pass. The limit was a draft 0.95 until the comparison below: FullProf fits the BEER banks' σ₁ and σ₂ at r = −0.979,
   the D1A and lab U, V and W at −0.964 and −0.976 and lab PbSO₄'s cell a and c (−0.998 early in the sequence) with
   every term free, so the owner set 0.99 with the end retry on 2026-12-01; it changes again only with evidence from
-  that comparison. A stage fit that finds no step lowering the objective leaves the values unchanged and its group free.
+  that comparison. A pair of two accepted parameters does not count while the fit ends at one limit of the model that
+  depends on both, such as a Gaussian width near zero, which depends on U, V and W. The engine gives the correlations
+  with that limit held, so the limit itself correlates the two, even where the data tell them apart. In the CeO₂ round
+  robin the step that adds a Lorentzian term ends at such a limit with r(U, V) = −0.998; without the limit held, r is
+  −0.848 at the same values. The rule undid that step, and the sequence ended at reduced χ² 4.64 instead of 3.60 (the
+  standard alone at 5.36 instead of 4.65). The first fit that ends away from the limit judges the pair again; until then
+  it is not judged. A pair with a newly freed parameter, or one that no single limit covers, counts as before, except in
+  a fit that started at the limit: when no parameter the limit depends on moved by more than a tenth of its s.u., two of
+  them freed together both stay. Three s.u. would also take a fit that came to the limit from far away, whose s.u. are
+  large. A project already fitted to such a limit starts there, and holding one of the two only took the fit back to the
+  same limit with the same correlation, so Auto fit after a fit of the CeO₂ round robin stopped at the profile stage. A
+  limit that names something the fit did not vary makes the check unavailable, with that name in the reason. A stage fit
+  that finds no step lowering the objective leaves the values unchanged and its group free.
 - **Undetermined s.u.** A free parameter that loads on a direction crysta's covariance dropped has an undetermined
   s.u., never a small number: the fit result counts those directions in `rank_deficiency` and names the parameters
   in `undetermined_columns`. The app shows the warning icon alone in the s.u.'s place, the reason on
@@ -198,9 +210,11 @@ an estimate is due; it is never fitted to be measured.
     the stage is tried once more with such terms held at their kept values, judged by the same checks (CeCoAl on
     POLARIS with the Chebyshev background, 2026-12-24: put back, background 12 made the width's refit rise and the width
     was given up). Once such a second try is kept, every later fit that holds the term again holds it at its kept value
-    at once. The value never comes from the fit that found it undetermined. A term that starts from the project's
-    value and does not lower the objective (`not_lower`, an FCJ aperture) is held at that value, not at zero: the pattern
-    already had what it gives (CeO₂ round robin: S/L at 0 took χ² from 5.51 to 12.38). A tensor diagonal held at
+    at once. The value never comes from the fit that found it undetermined. A term that does not
+    lower the objective (`not_lower`) is held at the project's value, not at zero: the pattern already had what it gives
+    (CeO₂ round robin: S/L at 0 took χ² from 5.51 to 12.38). That holds for a term its stage started at zero too: in the
+    ferrite and austenite pair a fitted γ₀ of 4.99, held at 0, took χ² from 13.84 to 15.26. Only a higher-order rise or
+    decay coefficient is held at zero, as below. A tensor diagonal held at
     the zero it started from, with both its off-diagonal terms held at zero too, leaves the atom no displacement along
     that axis, and the tensor check judges the other axes (taurine's S1 starts from a zero tensor, and its adp_33 is
     determined while adp_22 is not).
@@ -246,9 +260,9 @@ an estimate is due; it is never fitted to be measured.
   - Why: on Co₂SiO₄ (D20, 2 K) X = −0.007(29) and Y = 0.033(19) were refined together, strongly correlated; with X held at zero
     the fit is as good and Y = 0.0289(49). Toby's GSAS recipes release the two terms one at a time and keep those well above
     zero; McCusker et al. (1999) advise against refining both of a strongly correlated pair.
-- **Hand-back.** A strong pair between two accepted parameters, missing covariance, a failed reduced-set fit, no
-  remaining subset, a failed or unavailable check, missing prerequisites or an engine refusal stop the sequence at the
-  last accepted state with a typed reason.
+- **Hand-back.** A strong pair between two accepted parameters that no held limit covers, missing covariance, a failed
+  reduced-set fit, no remaining subset, a failed or unavailable check, missing prerequisites or an engine refusal stop
+  the sequence at the last accepted state with a typed reason.
   A stage whose hold-and-retry refit still fails, or whose fit the engine refuses, is the exception: it is undone
   (status `undone`, the failure in its reason) and the later stages run. A reintroduced parameter that fails its
   check again, or a kept one that fails one there, is held and the rest are refitted at once in the same reintroduction row, down to what was kept before, whose reason keeps the

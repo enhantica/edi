@@ -1,5 +1,5 @@
 {
-  "about": "The last fit of each tutorial notebook that ends at least as well as its example in expected.json, but not at the same numbers: a notebook builds its project in steps and fits after each. The scan of 213 files is fitted on its template file in the notebook, and its example pins the last file. Regression pins measured on 25 December 2026 on Linux with one thread.",
+  "about": "The last fit of each tutorial notebook that ends well but not at the same numbers as its example in expected.json: a notebook builds its project in steps and fits after each. It ends at least as well as the example, or every fitted value agrees with the example's within a tenth of its uncertainty. Two notebooks fit something else than their example: the scan of 213 files is fitted on its template file, and its example pins the last file; pd-neut-cwl_cosio-d20_2k frees 47 parameters, its example 31. The pin of pd-xray-cwl_latp-bm01_scan's example was renewed on 25 December 2026, because its starting files and the engine had changed; the notebook builds the project in steps and ends lower than that: a weighted sum of squares of 434516878345.146 against 434523503356.869 (1.5e-5), and the largest shift of a fitted value is the scale of latp, 0.18 of its uncertainty. Regression pins measured on 25 and 26 December 2026 on Linux with one thread.",
   "fits": {
     "pd-neut-cwl_cosio-d20": {
       "iterations": 3.0,
@@ -58,6 +58,38 @@
       "rwp": 0.04179088167,
       "iterations": 7.0,
       "reduced_chi_square": 0.6190179228
+    },
+    "pd-neut-cwl_cosio-d20_2k": {
+      "n_free": 47.0,
+      "reduced_chi_square": 6.250193806,
+      "iterations": 20.0,
+      "param.Co.j2_coefficient.value": 0.6148495879
+    },
+    "pd-neut-tof_si-sepd": {
+      "iterations": 5.0,
+      "reduced_chi_square": 3.61094082
+    },
+    "pd-neut-tof_ferrite-austenite-beer": {
+      "iterations": 5.0,
+      "reduced_chi_square": 13.78490044
+    },
+    "sc-neut-cwl_tb2ti2o7-heidi": {
+      "n_free": 12.0,
+      "rwp": 0.02876724943,
+      "iterations": 6.0,
+      "reduced_chi_square": 1.333346073
+    },
+    "sc-neut-cwl_pr2nio4-5c2": {
+      "iterations": 9.0,
+      "reduced_chi_square": 9.74955318
+    },
+    "sc-neut-tof_taurine-senju": {
+      "iterations": 4.0,
+      "reduced_chi_square": 30.27114897
+    },
+    "pd-xray-cwl_latp-bm01_scan": {
+      "iterations": 2.0,
+      "reduced_chi_square": 142231384.1
     }
   }
 }
