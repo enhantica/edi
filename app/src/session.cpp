@@ -323,6 +323,12 @@ Session::Session(edi::assistant::native::NativeDependencies dependencies,QObject
 #endif
 void Session::initializeSession() {
     connect(collection_examples_, &CollectionExamples::noticeChanged, this, &Session::examplesNoticeChanged);
+    // After the collections, which read the changed sources first. Files of a source no longer chosen are not used.
+    connect(online_sources_, &OnlineSourcesModel::sourcesChanged, this, [this] {
+        if (!tutorial_staging_ && !tutorial_saving_) return;
+        cancelTutorialFiles();
+        emit tutorialFilesOutdated();
+    });
 #if EDI_APP_ASSISTANT
     connect(assistant_, &AssistantViewModel::conversationRetired, this, &Session::retireAssistantIntent);
     connect(this, &Session::projectDirectoryUsed, assistant_, &AssistantViewModel::projectSaved);

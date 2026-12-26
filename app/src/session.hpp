@@ -506,6 +506,9 @@ class Session : public QObject {
     void tutorialFilesStaged(int request, const QUrl& folder);
     void tutorialFilesSaved(int request);
     void tutorialFilesFailed(int request, const QString& message);
+    /// The online sources changed while tutorial files were fetched: those requests ended without an answer, and the
+    /// files are to be asked for again.
+    void tutorialFilesOutdated();
     void projectSetAsideChanged();
     void projectSetAsideNameChanged();
     void projectSetAsideModifiedChanged();
