@@ -51,6 +51,7 @@
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
 #include "edi/project_files.hpp"
+#include "edi/project_archive.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_demand.hpp"
 #include "adapter_test_access.hpp"  // edi::detail conversion seam (core/src only; test-only, not installed)
@@ -7812,8 +7813,8 @@ bool is_scan_factor_column(const std::string& name) { return name.starts_with("f
 namespace {
 // Whether two spellings of a scan's folder (absolute, relative to the project in `root`, through a
 // link, with a slash at the end) lead to one folder. The whole path decides, never the last
-// folder's name.
-bool same_scan_folder(const std::string& root, const std::string& a, const std::string& b) {
+// folder's name. None when the system cannot follow one of them, which proves nothing.
+std::optional<bool> compared_scan_folders(const std::string& root, const std::string& a, const std::string& b) {
     if (a == b) return true;
     const auto resolved = [&root](const std::string& folder) {
         const std::filesystem::path path = crysta::resolve_sequential_scan_dir(root, folder);
@@ -7822,8 +7823,12 @@ bool same_scan_folder(const std::string& root, const std::string& a, const std::
     try {
         return resolved(a) == resolved(b);
     } catch (const std::exception&) {
-        return false;  // a path the system cannot follow proves nothing
+        return std::nullopt;
     }
+}
+
+bool same_scan_folder(const std::string& root, const std::string& a, const std::string& b) {
+    return compared_scan_folders(root, a, b).value_or(false);
 }
 
 // The folder the first row of a scan's results names, else that of its notes; none when no row
@@ -7890,13 +7895,20 @@ std::string scan_rows_folder(const Project& project) {
     return same_scan_folder(base, saved, declared) ? saved : declared;
 }
 
+// The folder the saved results name when it is not the scan's: another one was chosen since (ADR-0069).
+std::optional<std::string> other_results_folder(const Project& project) {
+    if (linked_scan_experiment(project) != nullptr) return std::nullopt;
+    auto recorded = recorded_scan_folder(project);
+    if (recorded && same_scan_folder(scan_data_base(project), *recorded, project.sequential_fit.data_dir)) recorded.reset();
+    return recorded;
+}
+
 // Refuses to go on from results whose files lie in another folder than the scan's, naming both.
 void require_results_of_scan_folder(const Project& project) {
-    if (linked_scan_experiment(project) != nullptr) return;
     const std::string& declared = project.sequential_fit.data_dir;
     const std::string& base = scan_data_base(project);
-    const auto recorded = recorded_scan_folder(project);
-    if (!recorded || same_scan_folder(base, *recorded, declared)) return;
+    const auto recorded = other_results_folder(project);
+    if (!recorded) return;
     throw std::invalid_argument(
         "the results in analysis/ are of files in '" + *recorded +
         "', which are not the scan's files: the project reads '" +
@@ -8024,6 +8036,21 @@ void check_scan_header(const Project& project, ScanResultIndex& index) {
 }
 
 }  // namespace
+
+bool scan_results_name(const std::string& folder, const std::string& root, const std::string& data_dir) {
+    const std::filesystem::path analysis = std::filesystem::path(folder) / "analysis";
+    auto recorded = recorded_scan_folder(analysis, false);
+    if (!recorded) recorded = recorded_scan_folder(analysis, true);
+    if (!recorded) return false;
+    std::error_code error;
+    if (std::filesystem::is_directory(root, error)) return same_scan_folder(root, *recorded, data_dir);
+    // An archive stands for a folder at its own path, so '..' in it is resolved by name.
+    const auto named = [&root](const std::string& written) {
+        const std::filesystem::path path(written);
+        return (path.is_absolute() ? path : std::filesystem::absolute(root) / path).lexically_normal().string();
+    };
+    return same_scan_folder(root, named(*recorded), named(data_dir));
+}
 
 double scan_display_value(const std::string& name, double recorded) {
     return is_scan_factor_column(name) ? recorded * 100.0 : recorded;
@@ -8544,6 +8571,15 @@ ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& d
         refused.error = refusal.what();
         refused.rows.resize(datasets.files.size());
         return refused;
+    }
+    if (const auto other = writing ? std::nullopt : other_results_folder(project)) {
+        // Rows of another folder are not this scan's: it has no results yet, and the files stay until the next fit.
+        ScanResultIndex none;
+        none.other_folder = *other;
+        none.other_folder_unproven =
+            !compared_scan_folders(scan_data_base(project), *other, project.sequential_fit.data_dir);
+        none.rows.resize(datasets.files.size());
+        return none;
     }
     ScanResultIndex index = index_scan_rows(project, datasets, places, writing);
     if (index.error.empty()) {

@@ -3129,12 +3129,13 @@ std::optional<QString> copy_linked_series(edi::Project& written, std::size_t i, 
 // names and `written` reads. None, or why the save cannot include it (then nothing copied stays).
 std::optional<QString> copy_scan_files(edi::Project& written, const QString& directory, const QString& source,
                                        const edi::ScanDatasets& datasets, const std::vector<Embedded>& embedded,
-                                       const QJsonObject* frames, QString& target) {
+                                       const QJsonObject* frames, const QString& taken, QString& target) {
     const QDir root(directory);
     const QString name =
         QString::fromStdString(written.experiments.empty() ? std::string("scan") : written.experiment().name.value());
     QString folder = QStringLiteral("scans/") + name;
-    for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    // Nor a name that the rows of other data still hold (`taken`): they would count as this data's.
+    for (int n = 2; root.exists(folder) || folder == taken; ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
     if (!root.mkpath(folder)) {
         return ProjectViewModel::tr("The folder %1 could not be made in the saved project").arg(folder);
     }
@@ -3236,7 +3237,8 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
     const std::string before_root = written.scan_data_root;
     QString target;
     if (!source.isEmpty() && scan_session_ != nullptr) {  // a source is only set from the scan session
-        if (const auto refusal = copy_scan_files(written, directory, source, scan_session_->datasets(), embedded, frames, target)) {
+        if (const auto refusal = copy_scan_files(written, directory, source, scan_session_->datasets(), embedded, frames,
+                                                 QString::fromStdString(scan_session_->index().other_folder), target)) {
             restore();
             return *refusal;
         }
@@ -3331,7 +3333,7 @@ void ProjectViewModel::adoptIncludedData(edi::Project& linkedState, const QStrin
     const bool seriesMoved = seriesFile(*project_) != seriesFile(linkedState);
     // The scan's files are the same, but a read in flight was of the linked folder or file: the listing and the shown
     // dataset are read again from the copies.
-    if (!linkedScan.isEmpty() || seriesMoved) followScanDeclaration();
+    if (!linkedScan.isEmpty() || seriesMoved) followScanDeclaration(true);
     if (retired_) return;
     emit missingDataFolderChanged();
     qCInfo(lcApp, "linked data included in the save");
@@ -9511,7 +9513,7 @@ void ProjectViewModel::ensureScanFolder() {
     }
 }
 
-void ProjectViewModel::followScanDeclaration() {
+void ProjectViewModel::followScanDeclaration(bool copied) {
     // The scan as the project declares it now, whichever door the edit came through (a page, an applied text, an
     // undo): a changed declaration lists its datasets, reads its results and extraction and is admitted again, as
     // opening the edited project does. A read the previous listing asked for delivers nothing (ScanSession::load).
@@ -9519,9 +9521,17 @@ void ProjectViewModel::followScanDeclaration() {
     if (declared == scan_declaration_) {
         return;
     }
-    scan_declaration_ = declared;
+    // What says which data are the scan's (scanDeclaration): the folder and the pattern, which come first, and what each
+    // experiment reads, after them. A download changes only the places between.
+    const auto data = [](const std::string& text) {
+        const std::size_t rest = text.find('\x1e');
+        return text.substr(0, text.find('\x1f', text.find('\x1f') + 1)) + (rest == std::string::npos ? "" : text.substr(rest));
+    };
     std::string file = seriesFile(*project_);
     const bool otherFile = file != scan_series_file_;
+    const bool downloaded = otherFile && !project_->linked_series_file.empty();
+    if (!copied && ((otherFile && !downloaded) || data(declared) != data(scan_declaration_))) unwritten_outcome_.reset();
+    scan_declaration_ = declared;
     scan_series_file_ = std::move(file);
     if (QStringList columns = scanColumns(*project_); columns != scan_columns_) {
         scan_columns_ = std::move(columns);
@@ -11648,6 +11658,11 @@ void ProjectViewModel::showScanResults() {
     wantWatchedRows();
     scan_views_->setScan(scan_session_, project_.get(), extractedTitle());
     ScanSession::Run provenance = scan_session_->run();
+    if (!scan_session_->index().other_folder.empty()) {
+        // The last run was of the other folder's files.
+        provenance.outcome.clear();
+        provenance.seconds = -1.0;
+    }
     if (unwritten_outcome_) provenance.outcome = *unwritten_outcome_;
     if (!scan_session_->index().error.empty()) {
         // A refused read has no rows to summarise: no summary is built from it, the refusal is shown instead.
@@ -15606,7 +15621,11 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     if (changed || scan.shown) {
         syncFitMarks(FitMarks::Adopted);
         if (retired_) return;
+        // The save may have named the scan's folder anew, but its data are the same: how the last run ended still holds.
+        const auto outcome = unwritten_outcome_;
         publish(false);
+        if (retired_) return;
+        unwritten_outcome_ = outcome;
         // The save's own calculation reaches the charts as a preview's does.
         published(edi::PreviewResult{0, refusal});
     }

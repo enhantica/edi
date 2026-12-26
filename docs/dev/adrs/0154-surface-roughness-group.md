@@ -84,7 +84,7 @@ without starts, of an older project, is read with those.
 
 Only the saved fit result is removed, not the finished rows of a scan. Those stay in `analysis/results.csv` when the
 folder is linked or located, and they are matched to the data by the path or name they were saved with, not by the
-content of the files. If the files were replaced by others under the same path, the rows of the earlier data are shown
+content of the files. Rows of another folder are kept but not shown (ADR-0069). If the files were replaced by others under the same path, the rows of the earlier data are shown
 for them, and a resumed scan skips them, until Reset.
 
 A result saved by an older version takes its scope once, when it is opened, and the next save writes it. Without scan

@@ -22,6 +22,7 @@
 #include "crysta/results_publication.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/hdf5_blocks.hpp"
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/safe_names.hpp"
@@ -499,10 +500,11 @@ std::shared_ptr<const std::string> snapshot_results(const Project& scan) {
 }
 
 
-// The scan as the export reads it: its results from the copy.
+// The scan as the export reads it: its results from the copy, its data folder still from the project's own place.
 Project reading_snapshot(const Project& scan, const std::string& snapshot) {
     Project reads(scan);
     reads.path = snapshot;
+    reads.scan_data_root = link_folder(scan);
     return reads;
 }
 
@@ -517,6 +519,10 @@ ScanPatterns::ScanPatterns(const Project& scan, ScanDatasets listing)
       listing_(std::move(listing)),
       index_(index_scan_results(scan_, listing_)) {
     if (!index_.error.empty()) throw std::invalid_argument(index_.error);
+    if (index_.other_folder_unproven)
+        throw std::invalid_argument("the results in analysis/ are of files in '" + index_.other_folder +
+                                    "', a folder that cannot be followed, so it is not known whether they are the "
+                                    "scan's: the patterns are not saved");
     if (listing_.joint()) rule_ = SeriesBankRule(scan_);
     names_ = pattern_file_names(listing_.files, experiment_names(scan_, listing_));
 }

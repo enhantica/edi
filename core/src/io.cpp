@@ -19,6 +19,7 @@
 #include "utc_time.hpp"
 #include <type_traits>
 #include "edi/project_archive.hpp"
+#include "edi/history.hpp"
 #include "edi/project_files.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/parameter_walk.hpp"
@@ -8918,7 +8919,22 @@ static void save_project_impl(const Project& project, const std::string& directo
     }
     try {
         detail::check_mode_amplitude_save(project);
+        // Whether the rows are of the scan's folder is asked where the project is: read from another place, two
+        // spellings of one folder may part.
+        const std::string& base = link_folder(project);
+        const std::string& data = project.sequential_fit.data_dir;
+        std::error_code apart;
+        const bool moves = !base.empty() && project.sequential_fit.declared() &&
+                           linked_scan_experiment(project) == nullptr &&
+                           !std::filesystem::equivalent(base, directory, apart) &&
+                           scan_results_name(project.path.empty() ? base : project.path, base, data);
         save_project_via_crysta(project, directory, nullptr, migrated_results, purpose);
+        if (moves) {
+            for (std::string& file :
+                 move_scan_results(directory, crysta::relink_sequential_data_dir(base, data, directory)))
+                if (migrated_results != nullptr && std::ranges::find(*migrated_results, file) == migrated_results->end())
+                    migrated_results->push_back(std::move(file));
+        }
     } catch (const IoError&) {  // a coded refusal (a ValidationError) keeps its codes
         throw;
     } catch (const std::exception& error) {
