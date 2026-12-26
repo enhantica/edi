@@ -1513,7 +1513,7 @@ jobs:
   test-macos:
     name: test · macOS · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 30  # no green run yet since the tests were split into 30-minute parts
+    timeout-minutes: 90  # no green run yet; at 30 every part was cut inside the project tests' shared set-up
     environment: crysta-source
     needs: [changes, build-macos]
     env:
@@ -1528,7 +1528,7 @@ jobs:
       # Only the macOS platform files in the nightly and the candidate (tests/test-groups.json, ADR-0147).
       EDI_CORE_GROUP: ${{ needs.changes.outputs.macos_cadence == 'platform' && 'macos-platform' || '' }}
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 30
+      JOB_MINUTES: 90
     strategy:
       fail-fast: false
       matrix:

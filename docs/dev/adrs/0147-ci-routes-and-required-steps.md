@@ -108,7 +108,8 @@ run them. `Report` compares that list with what the parts recorded.
   write the same form. A Qt function has the worst outcome of its data rows.
 - Tests stop 5 minutes before the job's limit, so the record is uploaded and the failures are in the log. A test
   that runs past 10 minutes (`EDI_TEST_MINUTES`) fails with the line it was on, and its part goes on with the next
-  test. The system parts and the Linux and macOS test parts have 30 minutes each. The one known exception is the
+  test. The system parts and the Linux test parts have 30 minutes each, the macOS test parts 90:
+  at 30 every part was cut inside the shared set-up of the project tests (2026-12-26). The one known exception is the
   nightly's and the release run's `static · Linux · apart`, the analyzer on a file too large to analyse in 30 minutes (ADR-0093, decision 10).
 - The Linux system parts get what the lesson and site gates read from the full runs' own jobs: `wheel · Linux` builds
   the wheel as the release does, with the qualified SDK, and the wheels its offline lesson run installs

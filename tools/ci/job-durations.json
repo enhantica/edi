@@ -94,7 +94,7 @@
     "ci.yml/system-durations": {"limit": 10, "why": "not measured yet; it ran after green system parts only until 25 December"},
     "ci.yml/system-macos": {"limit": 30, "why": "no green run yet since the tests were split into 30-minute parts"},
     "ci.yml/system-time": {"limit": 10, "why": "runs at night, after green system parts only"},
-    "ci.yml/test-macos": {"limit": 30, "why": "no green run yet since the tests were split into 30-minute parts"},
+    "ci.yml/test-macos": {"limit": 90, "why": "no green run yet; all three parts reached their limit of 30 minutes on 26 December, inside the shared set-up of the project tests"},
     "coverage.yml/coverage": {"limit": 120, "why": "started by hand; no recent run"},
     "coverage.yml/pin": {"limit": 3, "why": "started by hand; no recent run"},
     "crysta.yml/asan": {"limit": 150, "why": "compiles two files at a time on Linux since 25 December, not measured since; 86.3 minutes with more"},
