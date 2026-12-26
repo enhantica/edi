@@ -219,7 +219,8 @@ try {
       await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await frame();await page.mouse.up();await frame();
       await page.keyboard.press('ControlOrMeta+A');await page.keyboard.type(value);await page.keyboard.press('Tab');await frame();
       const deadline=Date.now()+45000;let observed=false;
-      while(Date.now()<deadline){observed=(await ax()).some(n=>n.value?.value===value||n.name?.value===value);if(observed)break;await frame();}
+      // The page's accessibility tree holds nothing of a dialog, so the field itself is asked.
+      while(Date.now()<deadline){observed=await evaluate(item=>window.ediControlGeometry(item)?.text,name)===value;if(observed)break;await frame();}
       assert(observed,'The real editor must display the requested input before persistence is tested');
     };
     const activate=async()=>{
@@ -431,17 +432,10 @@ try {
       } else {
         const checkStored=async prefix=>{
           const record=prefix+'/'+projectName+'/project.edi';
-          await page.waitForFunction(async ({prefix,projectName})=>{
-            try {
-              const parent=await (prefix==='selected-folder'?window.__storageHandles:window.__storageExportHandles);
-              const folder=await parent.getDirectoryHandle(projectName);
-              return (await (await folder.getFileHandle('project.edi')).getFile()).size>0;
-            } catch(error) {
-              if(error.name==='NotFoundError')return false;
-              throw error;
-            }
-          },{prefix,projectName});
-          const files=await readFiles(true);
+          // The save writes the folder file by file, so its record comes a moment after the click.
+          const deadline=Date.now()+45000;let files=await readFiles(true);
+          while(!files[record]&&Date.now()<deadline){await frame();files=await readFiles(true);}
+          assert(files[record],'The browser-picked parent receives the new project folder: '+record);
           assert(Buffer.from(files[record],'base64').toString('utf8').includes(projectName),
             'The project record is saved inside its own folder under the browser-picked parent');
         };
