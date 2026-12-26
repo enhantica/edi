@@ -74,7 +74,7 @@ export function assertFallbackChoices(folder,zip,copy,tooltip) {
 export function assertBrowserWarning(text,icon,privateStorage=false) {
   assert.equal(typeof text,'string','The browser-storage warning must expose its actual rendered text');
   assert.equal(icon.visible,true,'The storage warning must show the app warning icon');
-  assert(/warning|exclamation/i.test(icon.text||''),'The warning uses the app warning icon, not a blank label');
+  assert(/warning|exclamation|\uE22C/i.test(icon.text||''),'The warning uses the app warning icon, not a blank label');
   assert(/Save project as/i.test(text),'The warning must explain how to keep the project on disk');
   if(privateStorage)assert(/keep.*nothing|cannot.*keep|not.*keep|unavailable/i.test(text),
     'Unavailable storage must explain in plain words that the browser keeps nothing');
