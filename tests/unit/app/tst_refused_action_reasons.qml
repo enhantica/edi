@@ -8,7 +8,8 @@ import "UiInteraction.js" as Ui
 
 // Every edit the project refuses says why, in the window all refused edits share or at the field that was typed in. Each
 // row makes one edit as a user does. The refusal is the project's own: it takes no edit while a fit runs, and the fit is
-// held at its start. One row needs no fit: the engine refuses its value (crysta, geom_bond_rule_refusal).
+// held at its start. The other refusals need no fit: the engine refuses the value (crysta,
+// geom_bond_rule_refusal), or the page itself does.
 TestCase {
     id: test
     name: "RefusedActionReasons"
@@ -27,6 +28,9 @@ TestCase {
     readonly property string powder: "docs/user/cli/pd-neut-cwl_lbco-hrpt/project"
     readonly property string magnetic: "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"
     readonly property string isotopes: "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project"
+    readonly property string phases: "docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"
+    readonly property string textured: "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"
+    readonly property string crystal: "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project"
     // Saved with the correlations of its fit.
     readonly property string fitted: "tests/fixtures/report_context/joint"
 
@@ -87,7 +91,7 @@ TestCase {
             verify(Session.openProject(copy), "The example opens");
             opened = data.example;
         }
-        tryVerify(() => project.readyForEdit() && !project.calculating && project.fit.available, 30000, "The example is ready to fit");
+        tryVerify(() => project.readyForEdit() && !project.calculating && (data.calculated || project.fit.available), 30000, "The example is ready to fit");
         AppState.open(data.page);
         tryVerify(() => Ui.preparingWorkflowTabs(app).length === 0, 15000, "The pages are made");
         tryVerify(() => !Ui.moving(Ui.page(app)), 5000, "The page is shown");
@@ -104,6 +108,15 @@ TestCase {
             press(control(data.first));
             tryVerify(() => project.modified && project.readyForEdit() && !project.calculating && project.fit.available, 30000, "The first edit is made");
             opened = "";
+        }
+        // A table wider than the sidebar is scrolled to its last columns.
+        if (data.wide) {
+            tryVerify(() => (control(data.wide)?.count ?? 0) > 0, 5000, "The page has the table " + data.wide);
+            const table = control(data.wide);
+            tryVerify(() => {
+                table.contentX = table.originX + Math.max(0, table.contentWidth - table.width);
+                return control(data.control) !== null;
+            }, 5000, "The table shows its last columns");
         }
         tryVerify(() => control(data.control) !== null, 5000, "The page has the control " + data.control);
         Ui.scrollIntoView(control(data.control));
@@ -161,7 +174,13 @@ TestCase {
             search(item, data.find);
         else if (data.pick)
             pick(item);
-        else
+        else if (data.wide) {
+            // A list passes a press on after a moment, which a click without any length is over by then.
+            const point = Ui.clickPoint(item);
+            mousePress(item, point.x, point.y);
+            wait(60);
+            mouseRelease(item, point.x, point.y);
+        } else
             press(item);
     }
     function warns(field) {
@@ -187,6 +206,14 @@ TestCase {
                 tag: "structure: " + tag,
                 example: example,
                 page: AppState.Page.Structure,
+                tab: tab,
+                group: "group." + group,
+                control: name
+            }, how);
+        const experiment = (tag, example, tab, group, name, how = {}) => Object.assign({
+                tag: "experiment: " + tag,
+                example: example,
+                page: AppState.Page.Experiment,
                 tab: tab,
                 group: "group." + group,
                 control: name
@@ -221,10 +248,12 @@ TestCase {
             analysis("remove an extracted value", scan, "sequential_fit_extract", "sequentialExtract.remove.0"),
             analysis("add an alias", powder, "alias", "aliases.append"),
             analysis("duplicate an alias", powder, "alias", "aliases.duplicate"),
+            analysis("parameter of an alias", powder, "alias", "alias.parameter.0", {find: "lbco.cell.length_a"}),
             analysis("remove an alias", powder, "alias", "alias.remove.0"),
             analysis("duplicate a constraint", powder, "constraint", "constraints.duplicate"),
             analysis("remove a constraint", powder, "constraint", "constraint.remove.0"),
             analysis("save the patterns of a scan", scan, "sequential_fit", "sequentialFit.savePatterns.box"),
+            analysis("reverse order of a scan", scan, "sequential_fit", "sequentialFit.reverse.box"),
             analysis("fitting mode", scan, "fitting_mode", "fittingMode.type", {pick: true}),
             structure("space group name", powder, "basic", "space_group", "spaceGroup.nameHM", {find: "F m -3 m"}),
             structure("space group setting", scan, "basic", "space_group", "spaceGroup.coordSystemCode", {find: "cab"}),
@@ -245,9 +274,31 @@ TestCase {
             structure("switch a bond rule off", powder, "extras", "geom", "geom.bondRules.enabled.0"),
             structure("reset a bond rule", powder, "extras", "geom", "geom.bondRules.reset.0", {first: "geom.bondRules.enabled.0"}),
             structure("a bond rule the engine refuses", powder, "extras", "geom", "geom.bondRules.minDistance.0", {text: "9", engine: "min_distance 9 is above its max_distance"}),
+            experiment("add a background point", powder, "basic", "background", "background.append"),
+            experiment("remove a background point", powder, "basic", "background", "background.remove.0"),
+            experiment("name of a background point", powder, "basic", "background", "background.id.0", {text: "first"}),
+            experiment("position of a background point", powder, "basic", "background", "background.position.0", {text: "11"}),
+            experiment("add a background term", isotopes, "basic", "background", "background.appendTerm"),
+            experiment("remove a background term", isotopes, "basic", "background", "background.removeTerm.0"),
+            experiment("name of a background term", isotopes, "basic", "background", "background.termId.0", {text: "first"}),
+            experiment("order of a background term", isotopes, "basic", "background", "background.order.0", {text: "9"}),
+            experiment("add an excluded region", powder, "basic", "excluded_region", "excludedRegions.append"),
+            experiment("remove an excluded region", powder, "basic", "excluded_region", "excludedRegion.remove.0"),
+            experiment("start of an excluded region", powder, "basic", "excluded_region", "excludedRegion.start.0", {text: "1"}),
+            experiment("axis of an excluded region", crystal, "basic", "excluded_region", "excludedRegion.axis.0", {pick: true}),
+            experiment("add a linked structure", phases, "basic", "linked_structure", "linkedStructure.append", {first: "linkedStructure.remove.1"}),
+            experiment("remove a linked structure", phases, "basic", "linked_structure", "linkedStructure.remove.0"),
+            experiment("switch a linked structure off", phases, "basic", "linked_structure", "linkedStructure.enabled.0"),
+            experiment("one linked structure alone", phases, "basic", "linked_structure", "linkedStructure.solo.0"),
+            experiment("another linked structure", phases, "basic", "linked_structure", "linkedStructure.structureId.0", {first: "linkedStructure.remove.1", pick: true}),
+            experiment("mode of magnetic reflections", magnetic, "extras", "magnetic_reflections", "magneticReflections.mode.0", {pick: true}),
+            experiment("add a preferred orientation", powder, "extras", "preferred_orientation", "preferredOrientation.append"),
+            experiment("remove a preferred orientation", textured, "extras", "preferred_orientation", "preferredOrientation.remove.0"),
+            experiment("axis of a preferred orientation", textured, "extras", "preferred_orientation", "preferredOrientation.indexH.0", {text: "1"}),
+            experiment("structure of a preferred orientation", textured, "extras", "preferred_orientation", "preferredOrientation.structureId.0", {text: "other"}),
+            experiment("exclude a reflection", crystal, "extras", "refln", "singleCrystal.reflections.fitUse.1", {wide: "singleCrystal.reflections"}),
             described("name", "project.name", {text: "renamed"}),
             described("title", "project.title", {text: "Another title"}),
-            described("description", "project.description", {text: "Another description", leave: true}),
             described("authors", "project.authors", {text: "A. Author"}),
             described("rule for uncertainties", "project.suRule", {tab: "extras", group: "group.su_format", pick: true}),
             charted("axis of the pattern", powder, "chart.toolbar.xaxis", {main: "mainArea.tab.pattern", pick: true}),
@@ -259,13 +310,17 @@ TestCase {
             report("contents", "reportContents", "report.contents.data")
         ].filter(row => row.tag.startsWith(page));
     }
+    function startHeldFit() {
+        verify(SettingsProof.holdWorker(project), "The fit waits at its start");
+        project.fit.start();
+        verify(project.fit.running, "The fit runs");
+    }
     function check(data) {
         show(data);
-        if (!data.engine) {
-            verify(SettingsProof.holdWorker(project), "The fit waits at its start");
-            project.fit.start();
-            verify(project.fit.running, "The fit runs");
-        }
+        if (!data.engine)
+            startHeldFit();
+        // An older refusal must not stand in for this one's reason.
+        project.forgetLastError();
         untouched = state();
         used = control(data.control);
         act(data);
@@ -294,6 +349,13 @@ TestCase {
         check(data);
     }
 
+    function test_experiment_data() {
+        return rows("experiment");
+    }
+    function test_experiment(data) {
+        check(data);
+    }
+
     function test_project_data() {
         return rows("project");
     }
@@ -306,5 +368,163 @@ TestCase {
     }
     function test_report(data) {
         check(data);
+    }
+
+    function closeWindows() {
+        windows().forEach(dialog => dialog.close());
+        tryVerify(() => windows().every(dialog => !dialog.visible), 5000, "The window with the reason closes");
+    }
+    // An older refusal of another edit, which no later one may show as its own.
+    function refuseAnother() {
+        const older = "min_distance 9 is above its max_distance";
+        const rule = rows("structure").find(row => row.engine);
+        show(rule);
+        type(control(rule.control), rule.text, Qt.Key_Return);
+        tryVerify(() => said(rule).join("|").includes(older), 2000, "The older edit is refused");
+        closeWindows();
+        return older;
+    }
+    function hasOwnReason(data, older) {
+        tryVerify(() => said(data).length > 0, 2000, "The reason is shown");
+        compare(said(data).length, 1, "The user reads one reason");
+        verify(!said(data)[0].includes(older), "The reason is not that of an older edit");
+    }
+
+    // A long description typed while a fit runs is the user's work: it stays, and is written once the project takes edits.
+    function test_description_typed_during_a_fit() {
+        const typed = "First paragraph of a long description.\n\nSecond paragraph, typed while the fit runs.";
+        const data = {example: powder, page: AppState.Page.Project, control: "project.description"};
+        show(data);
+        startHeldFit();
+        opened = "";
+        const before = project.description;
+        untouched = state();
+        const field = control(data.control);
+        type(field, typed, Qt.Key_Tab);
+        tryVerify(() => said(data).length > 0, 2000, "The reason is shown");
+        compare(said(data).join("|"), reason, "The user reads the project's own reason, once");
+        compare(field.text, typed, "The typed description stays in its field");
+        compare(project.description, before, "The running fit's project is unchanged");
+        compare(state(), untouched, "The refused description leaves the project as it was");
+        cleanup();
+        compare(field.text, typed, "The typed description is still there after the fit");
+        press(field);
+        tryCompare(field, "activeFocus", true, 2000, "The field takes the keys");
+        SettingsProof.key(field, Qt.Key_Tab);
+        tryCompare(project, "description", typed, 2000, "The project takes the description once the fit has ended");
+        compare(field.text, typed, "The field shows the project's description");
+        compare(windows().filter(dialog => dialog.visible).length, 0, "A description that is written gives no reason");
+    }
+
+    // The model's form factor has no limit of its own and the pattern is only calculated: Manual has no d to begin with.
+    function test_manual_magnetic_reflections_with_no_d_to_start_from() {
+        const older = refuseAnother();
+        Session.closeProject();
+        const copy = SettingsProof.copyProject(Probe.repoUrl(magnetic));
+        const model = SettingsProof.text(copy, "structures/nio.edi");
+        verify(model.includes("Ni Ni2+ dipole 0\n"), "The example's form factor ends in a second term of 0");
+        verify(SettingsProof.write(copy, "structures/nio.edi", model.replace("Ni Ni2+ dipole 0\n", "Ni Ni2+ dipole 0.5\n")), "The second term counts");
+        const pattern = SettingsProof.text(copy, "experiments/d20.edi");
+        const data = pattern.indexOf("loop_\n_data.two_theta");
+        verify(data > 0, "The example holds a measured pattern");
+        verify(SettingsProof.write(copy, "experiments/d20.edi", pattern.slice(0, data) + "_data_range.two_theta_min 10\n_data_range.two_theta_max 90\n_data_range.two_theta_step 0.1\n"), "The pattern is only calculated");
+        verify(Session.openProject(copy), "The changed example opens: " + Session.lastError);
+        opened = "nio without a measured pattern";
+        const row = Object.assign({}, rows("experiment").find(entry => entry.control === "magneticReflections.mode.0"), {example: opened, calculated: true});
+        show(row);
+        opened = "";
+        untouched = state();
+        const mode = control(row.control);
+        const before = mode.displayText;
+        pick(mode);
+        hasOwnReason(row, older);
+        compare(control(row.control).displayText, before, "The list shows the mode the project has");
+        compare(state(), untouched, "The refused mode leaves the project as it was");
+    }
+
+    function test_distance_that_is_none_data() {
+        return [
+            {tag: "negative shortest bond", control: "geom.min_bond_distance_cutoff", text: "-1"},
+            {tag: "unreadable shortest bond", control: "geom.min_bond_distance_cutoff", text: "1.2.3"},
+            {tag: "negative tolerance", control: "geom.bond_distance_inc", text: "-1"},
+            {tag: "unreadable tolerance", control: "geom.bond_distance_inc", text: "1.2.3"}
+        ];
+    }
+    function test_distance_that_is_none(data) {
+        const older = refuseAnother();
+        const row = Object.assign({}, rows("structure").find(entry => entry.control === data.control), {text: data.text});
+        show(row);
+        opened = "";
+        untouched = state();
+        const field = control(row.control);
+        const before = field.text;
+        type(field, data.text, Qt.Key_Return);
+        hasOwnReason(row, older);
+        compare(control(row.control).text, before, "The field shows the held distance again");
+        compare(state(), untouched, "The refused distance leaves the project as it was");
+    }
+
+    // The mouse cannot choose an option the other settings rule out; the keys reach it in the closed box.
+    function test_ruled_out_option_reached_by_key() {
+        const data = {example: crystal, page: AppState.Page.Experiment, tab: "basic", group: "group.extinction", control: "extinction.type"};
+        show(data);
+        project.currentExperiment.reflnsMerge = "laue_class";
+        opened = "";
+        const box = control(data.control);
+        const tokens = Array.from({length: box.options.count}, (_, i) => box.options.tokenAt(i));
+        const ruledOut = tokens.indexOf("larson-anisotropic");
+        tryVerify(() => !box.options.isEnabled(tokens[ruledOut]) && project.readyForEdit() && !project.calculating, 30000, "Merged reflections rule out this extinction type (ADR-0095)");
+        project.currentExperiment.extinctionType = tokens[ruledOut - 1];
+        tryVerify(() => project.readyForEdit() && !project.calculating && box.currentIndex === ruledOut - 1, 30000, "The option before it is chosen");
+        const shown = box.displayText;
+        untouched = state();
+        used = box;
+        box.forceActiveFocus();
+        SettingsProof.key(box, Qt.Key_Down);
+        tryVerify(() => said(data).length > 0, 2000, "The reason is shown");
+        compare(said(data).join("|"), box.optionDisabledReason, "The user reads why the option cannot be chosen, once");
+        compare(box.displayText, shown, "The box shows the held option again");
+        compare(state(), untouched, "The refused option leaves the project as it was");
+    }
+
+    // The evolution chart's two switches change no calculation, so a fit does not stop them (ADR-0017): they are taken, and
+    // an older refusal is not shown for them.
+    function test_evolution_switch_during_a_fit_data() {
+        return [
+            {tag: "error bars", control: "evolution.toolbar.errorBars", setting: "evolutionErrorBars"},
+            {tag: "range", control: "evolution.toolbar.range", setting: "evolutionRangeWithSu"}
+        ];
+    }
+    function test_evolution_switch_during_a_fit(data) {
+        show(Object.assign({example: scan, page: AppState.Page.Analysis, main: "mainArea.tab.evolution"}, data));
+        startHeldFit();
+        opened = "";
+        const title = project.title;
+        project.title = title + ", changed";
+        compare(project.title, title, "A title is refused while the fit runs");
+        closeWindows();
+        const before = project[data.setting];
+        press(control(data.control));
+        tryVerify(() => project[data.setting] === !before, 2000, "The switch is taken while the fit runs");
+        compare(control(data.control).checked, !before, "The switch shows its new state");
+        wait(200);
+        compare(windows().filter(dialog => dialog.visible).length, 0, "A switch that is taken gives no reason");
+        verify(project.fit.running, "The fit still runs after the switch");
+    }
+
+    // Peaks are marked on the pattern's own axis only.
+    function test_peaks_are_not_marked_on_a_refused_axis() {
+        const data = {example: powder, page: AppState.Page.Experiment, main: "mainArea.tab.pattern", tab: "tools", group: "group.k_search", control: "kSearch.mark"};
+        show(data);
+        opened = "";
+        project.patternXAxis = "d_spacing";
+        tryVerify(() => project.patternXAxis === "d_spacing" && project.readyForEdit() && !project.calculating, 30000, "The pattern is shown along d");
+        startHeldFit();
+        press(control(data.control));
+        tryVerify(() => said(data).length > 0, 2000, "The reason is shown");
+        compare(said(data).join("|"), reason, "The user reads the project's own reason, once");
+        compare(project.patternXAxis, "d_spacing", "The pattern stays along d");
+        verify(!project.kSearch.active, "No peak can be marked while d is shown");
+        compare(control(data.control).checked, false, "The button does not say that peaks are marked");
     }
 }
