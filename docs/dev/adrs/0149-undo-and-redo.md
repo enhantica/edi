@@ -50,11 +50,11 @@ parameters records 30 628 correlations, which take 26 MB as rows.
    an edit, not the button that starts it, so a menu, the assistant and a tutorial ask alike. The answer is for that
    edit and what it would remove; if that has changed since, the project asks again.
 8. **A fit is a step like any other.** Undo puts back the values before it, Redo the accepted result. Neither fits. A
-   scan's dataset fitted alone is then shown with that result again, not with its row of an earlier run. The
-   correlations are held packed, each name once and a pair as its numbers: 1 MB instead of 26.5 MB for the largest
-   example. A project's file keeps the start of its last fit, so an opened project has that one step. Its
-   Undo brings back the values and uncertainties; Free boxes and relations stay as the file has them, because the file
-   does not keep the earlier ones.
+   scan's dataset fitted alone is then shown with that result again, not with its row of an earlier run. A start typed
+   for the dataset after that fit stays shown over it, and the next fit begins from it. The correlations are held
+   packed, each name once and a pair as its numbers: 1 MB instead of 26.5 MB for the largest example. A project's file
+   keeps the start of its last fit, so an opened project has that one step. Its Undo brings back the values and
+   uncertainties; Free boxes and relations stay as the file has them, because the file does not keep the earlier ones.
 9. **The assistant's trial stays apart** until it is accepted, or the user or an edit with no way back takes it over,
    and then joins the history in one go. Rejecting it brings back the project, the scan's run record and the redo steps
    as they were when it opened. A report the trial saved goes with it, its row and its file, unless either changed since.
@@ -116,19 +116,24 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     for a listed term is always written, so it is read back as zero. A Text edit that deletes the line of a listed
     term is refused, naming it. A project saved by an older version with a listed term set to zero cannot be told
     from one that lost the line: it opens with the listed value and the message.
-17. **Create experiment is one step with its files.** Its dialog stays open while an instrument file and data load.
-    The first file chosen creates the experiment, as a load needs one to read for. The stacks, the revision and the redo
-    steps are set aside then, as for a fit shown step by step (point 9), and each file is a step of a history of its own.
-    So a file the calculation refuses goes back alone, and of two that do not fit together the one chosen last. Another
-    choice replaces a file without a question. Create is one step from the project before the first file. Cancel, or the
-    dialog closed any other way, puts that project back as one step, with the stacks, the saved mark, the experiment
-    shown and the choice to keep linked data as they were, and removes the folders its loads copied. A Cancel that
-    cannot put it back changes nothing and says why. Create waits while a chooser is open or a file is being read or
-    calculated. Until either, neither Save nor a recovery copy takes the project, and Undo, Redo, a fit and every edit
-    that is not the draft's are refused, so nothing else can become part of the step or go with it. Closing the project, or a tutorial setting it aside,
-    cancels the draft first, so what is asked about, saved or brought back later is the user's own work, and every choice
-    of a file still open goes with it. A draft that cannot be taken back keeps the project open. A recovery copy that is
-    still due when the draft begins is taken then, of the project as it was before it.
+17. **Create experiment is one step with its files.** Its dialog only collects: the type, the instrument file, the
+    values, the data and the answers about them. They describe an experiment that is not in the project. A file is read
+    and checked when it is chosen, and a refusal is shown in the dialog. Until Create the project has no new experiment,
+    curve, message, file or step, so Undo, Save, a recovery copy and a fit need no rule of their own, and Cancel only
+    forgets the choices. Create makes the experiment on a copy of the project as it is then, with the instrument file
+    and the values first and the data after them, and publishes the copy as one step. The data are read again for that.
+    A file that changed since it was chosen, is gone, or gives a pattern the calculation refuses leaves the project
+    without a step and without a copied folder, and the dialog open with every choice and the reason.
+    A file refused as it was chosen stays named with its reason in place of the one before, and Create waits for another.
+    The files of a folder that were left out are named in Messages with the experiment made, not before.
+    Only an instrument file replaces a value the user typed: data and another type fill the values left as they were.
+    The same holds for each further detector bank, whose values Load measured data asks for: an instrument file chosen
+    later replaces the answers of the banks it is matched to, and the other banks keep theirs. The match is for the
+    banks it was made with, so data with other banks ask for it again. A file taken out or replaced takes the values it
+    filled with it. If reading again would ask what was not answered, Create stops and asks it. Create takes exactly the
+    files that were chosen: one that came into a copied folder since stays out, and a linked folder holding one is
+    refused, as a fit reads the whole folder. Create also waits for a running fit, another load and an edit still being
+    calculated, and says so. When the project is closed, replaced or set aside, the choices are forgotten.
 
 ## Consequences
 

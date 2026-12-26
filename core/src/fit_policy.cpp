@@ -327,6 +327,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
     result.start = translated(result.start, paths);
     result.undetermined_columns = translated(result.undetermined_columns, paths);
     result.zero_jacobian_columns = translated(result.zero_jacobian_columns, paths);
+    for (auto& columns : result.limit_columns) columns = translated(columns, paths);
     for (SeriesPointResult& point : result.series_points) {
         point.values = translated(point.values, paths);
         point.uncertainty = translated(point.uncertainty, paths);
@@ -1025,6 +1026,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             alone.start = translated(alone.start, one.paths);
             alone.undetermined_columns = translated(alone.undetermined_columns, one.paths);
             alone.zero_jacobian_columns = translated(alone.zero_jacobian_columns, one.paths);
+            for (auto& columns : alone.limit_columns) columns = translated(columns, one.paths);
             project.fit_result = one.copy.fit_result;
             // Which of several experiments was fitted, for the save and every later reader.
             if (project.experiments.size() > 1) {
@@ -1073,6 +1075,9 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             for (const std::string& label : result.*labels) {
                 (combined.*labels).push_back(fitted.name.value() + "." + label);
             }
+        }
+        for (const auto& columns : result.limit_columns) {
+            combined.limit_columns.push_back(translated(columns, one.paths));
         }
         const FitResultRecord& own = one.copy.fit_result;
         const int own_dof = std::max(0, own.degrees_of_freedom);

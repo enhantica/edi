@@ -19,7 +19,7 @@ EXAMPLES = ROOT / 'docs/user/cli'
 PROJECT = EXAMPLES / 'pd-neut-cwl_lbco-hrpt/project'
 # What a program can hold: cryspy no constraints, MAUD only X-ray patterns.
 EXPORTED = {
-    'cryspy': 'pd-neut-cwl_lbco-hrpt_start-4',
+    'cryspy': 'pd-neut-cwl_cosio-d20_start-1',
     'FullProf': 'pd-neut-cwl_lbco-hrpt',
     'GSAS-II': 'pd-neut-cwl_lbco-hrpt',
     'Jana2020': 'pd-neut-cwl_lbco-hrpt',

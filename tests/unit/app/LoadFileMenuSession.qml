@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import OnboardingAcceptance 1.0
 import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "MeasuredLoad.js" as MeasuredLoad
@@ -17,6 +18,11 @@ OnlineLoadSession {
 
     property string previousTips: ""
 
+    // The saved project most cases begin from: one structure and no experiment. A case that takes back what it did
+    // hands it on; after any other, the next case opens a new one.
+    property var ground: null
+    property var messageDialogs: null
+
     function cleanup() {
         if (previousTips !== "") {
             TooltipSettings.setLevel(Preferences, previousTips);
@@ -24,20 +30,81 @@ OnlineLoadSession {
         }
         if (renderedLoadMenu?.visible)
             renderedLoadMenu.close();
-        for (const name of ["datasets.choice", "datasets.replaceScan"])
-            for (const question of Probe.objectsNamed(app, name))
-                if (question.visible)
-                    question.reject();
+        closeEverything();
         for (const folder of [false, true])
             for (const chooser of SettingsProof.projectFileDialogs(app, folder))
                 chooser.reject();
-        const options = findChild(app, "dataLoad.options");
-        if (options?.visible)
-            options.reject();
-        const draft = findChild(app, "experiments.createDialog");
-        if (draft?.visible)
-            draft.reject();
         cleanupOnlineControls();
+    }
+
+    // Declines every open dialog of these names, in this order.
+    function closeOpen(names) {
+        const open = Array.from(Probe.visiblePopups(app));
+        for (const name of names)
+            for (const dialog of open.filter(item => item?.objectName === name && item.visible))
+                dialog.reject();
+        settle();
+    }
+
+    function closeEverything() {
+        closeOpen(["instrumentBanks", "datasets.choice", "datasets.fileSeries", "datasets.replaceScan", "datasets.replaceData",
+                   "dataLoad.options", "experiments.createDialog"]);
+        closeMessages();
+    }
+
+    function showExperiments() {
+        // A page is built in slices of a few milliseconds, so it gets many before its controls are looked for.
+        AppState.open(experimentPage.page);
+        for (let slice = 0; slice < 40; ++slice)
+            OnboardingProbe.incubate(app);
+        openPage(experimentPage);
+        if (loadGroupsOnly) {
+            app.activeGroup.pageShown = true;
+            app.activeGroup.width = 920;
+            settle();
+        }
+    }
+
+    function structureProject(structure) {
+        app.width = 1280;
+        app.height = 800;
+        if (ground?.structure !== String(structure) || !returned(Session.project)) {
+            ground = null;
+            resetProject(false);
+            const project = Session.project;
+            verify(project.loadStructure(structure), "The ordinary structure reader opens the authored structure");
+            showExperiments();
+            decided(project);
+            saveNow(project);
+            ground = {structure: String(structure), path: project.path, title: project.title, copy: project.includeDataOnSave};
+        }
+        const project = Session.project;
+        for (const [axis, token] of [["sampleForm", "powder"], ["beamMode", "constant wavelength"], ["radiationProbe", "neutron"]])
+            project.setNewExperimentType(axis, token);
+        compare([project.structures.count, project.experiments.count, project.modified], [1, 0, false],
+                "A case begins with one saved structure and no experiment");
+        return project;
+    }
+
+    function returned(project) {
+        if (!project || !loadGroupsOnly && app.appBarCentralTabs.currentIndex !== experimentPage.page || app.activeGroup?.collapsed)
+            return false;
+        for (let step = 0; step < 12 && project.experiments.count > 0 && project.canUndo; ++step) {
+            project.undo();
+            decided(project);
+        }
+        if (project.experiments.count !== 0 || project.structures.count !== 1 || project.path !== ground.path || project.title !== ground.title ||
+                project.includeDataOnSave !== ground.copy || openMessages().length > 0)
+            return false;
+        if (project.modified)
+            saveNow(project);
+        return true;
+    }
+
+    // Asked while a change is still being calculated, a save answers false and is written once that is done (ADR-0149).
+    function saveNow(project) {
+        verify(Session.save() || Session.lastError === "", "The project is saved: " + Session.lastError);
+        tryVerify(() => { settle(); return !project.modified && !project.saving; }, 8000, "The save has ended");
     }
 
     function input() {
@@ -70,16 +137,11 @@ OnlineLoadSession {
                    "Create experiment uses the instrument source's radiation probe");
         }
         project.askDataLoadOptions = true;
-        openPage(experimentPage);
-        if (loadGroupsOnly) {
-            app.activeGroup.pageShown = true;
-            app.activeGroup.width = 920;
-            settle();
-        }
+        showExperiments();
         return project;
     }
 
-    function openMenu(route) {
+    function openMenu(route, row = 0) {
         let instrument = false;
         if (route === "create-data" || route === "create-instrument") {
             instrument = route === "create-instrument";
@@ -101,7 +163,7 @@ OnlineLoadSession {
                 click(datasets.titleArea);
             click(pageControl("datasets.load"));
         } else {
-            const name = route === "table-replace" ? "experiments.datasets.0" : "experiments.loadData.0";
+            const name = (route === "table-replace" ? "experiments.datasets." : "experiments.loadData.") + row;
             const cell = pageControl(name);
             if (route === "table-replace") {
                 click(cell);
@@ -125,10 +187,14 @@ OnlineLoadSession {
         let dialog = findChild(app, "experiments.createDialog");
         if (!dialog?.opened) {
             click(pageControl("experiments.create"));
-            dialog = Ui.experimentDialog(this, app, "experiments.createDialog");
+            tryVerify(() => { settle(); return !!(dialog = findChild(app, "experiments.createDialog"))?.opened; }, 5000,
+                      "Pointer input opens Create experiment");
         }
         return dialog;
     }
+
+    function createButton(dialog) { return Ui.dialogButton(dialog, "experiments.createDialog.create"); }
+    function cancelButton(dialog) { return Ui.dialogButton(dialog, "experiments.createDialog.cancel"); }
 
     // An offscreen window runs a popup's opening and closing only as the test advances its clock.
     function waitForPopup(popup, property, expected, message, timeout = 2000) {
@@ -145,17 +211,173 @@ OnlineLoadSession {
         return field;
     }
 
-    function sourcePath(name) {
-        const url = input().paths[name];
-        return decodeURIComponent(url.replace(Qt.platform.os === "windows" ? /^file:\/\/\// : /^file:\/\//, ""));
+    function sourcePath(name) { return localPath(input().paths[name]); }
+
+    readonly property var fieldItems: ({
+        "Wavelength": "setup_wavelength", "Wavelength 1": "setup_wavelength",
+        "Wavelength 2": "setup_wavelength_2", "Intensity ratio 2/1": "setup_wavelength_2_to_1_ratio",
+        "TOF offset": "calib_d_to_tof_offset", "TOF linear": "calib_d_to_tof_linear",
+        "TOF quadratic": "calib_d_to_tof_quadratic"
+    })
+    // ----- The dialog's own fields, by the titles it draws.
+
+    function valueFields(dialog) {
+        return Render.descendants(dialog.contentItem).filter(item => item.visible && item.width > 0 &&
+            typeof item.shortPrettyName === "string" && item.shortPrettyName !== "" && typeof item.text === "string");
+    }
+
+    function valueField(dialog, title) {
+        let field;
+        tryVerify(() => { settle(); return !!(field = valueFields(dialog).find(item => item.shortPrettyName === title)); }, 3000,
+                  "Create experiment shows a field titled " + title);
+        return field;
+    }
+
+    // A closed file chooser leaves the window without the keyboard when no window manager gives it back.
+    function takeKeyboard() {
+        app.requestActivate();
+        tryVerify(() => { settle(); return app.active; }, 5000, "The app's window has the keyboard");
+    }
+
+    function typeValue(dialog, title, value) {
+        const field = valueField(dialog, title);
+        takeKeyboard();
+        click(field);
+        tryVerify(() => { settle(); return field.activeFocus; }, 3000, "A click puts the cursor into the field " + title);
+        if (value === "") {
+            field.selectAll();
+            verify(SettingsProof.key(field, Qt.Key_Delete), "The field can be emptied: " + title);
+        } else
+            verify(SettingsProof.type(field, value), "The field takes the typed text: " + title);
+        settle();
+        compare(field.text, value, "The field shows what was typed: " + title);
+    }
+
+    function chosen(dialog, kind, file) {
+        tryVerify(() => { settle(); return draftField(dialog, kind).fullText === sourcePath(file); }, 14000,
+                  "The dialog shows the chosen file " + file);
+        verify(dialog.opened, "Choosing a file keeps the dialog open");
+    }
+
+    // The window's two message dialogs exist from its start, so they are looked up once. The small window has none, so
+    // there the refusals they would show are kept.
+    property var refusals: []
+    Connections {
+        target: loadGroupsOnly ? Session : null
+        function onRefused(message) { refusals = refusals.concat(message); }
+    }
+    Connections {
+        target: loadGroupsOnly ? Session.project : null
+        function onRefused(message) { refusals = refusals.concat(message); }
+    }
+    function openMessages() {
+        if (loadGroupsOnly)
+            return refusals;
+        if (messageDialogs === null)
+            messageDialogs = Array.from(Probe.objectsNamed(app, "refusal.dialog")).concat(Array.from(Probe.objectsNamed(app, "change.error")));
+        return messageDialogs.filter(dialog => dialog.visible).map(dialog => String(dialog.message ?? dialog.objectName));
+    }
+    function closeMessages() {
+        refusals = [];
+        if (openMessages().length === 0)
+            return;
+        for (const dialog of messageDialogs.filter(item => item.visible))
+            dialog.close();
+        settle();
+    }
+
+    // A change whose calculation is refused is taken back only after that calculation, and until then no edit is taken.
+    // Asked on turns of the event loop that follow one another, so an answer still on its way is seen.
+    function decided(project) {
+        const ready = () => !project.calculating && !project.loadingData && !project.newExperimentWaiting && project.readyForEdit();
+        const end = Date.now() + 14000;
+        let turns = 0;
+        while (turns < 3 && Date.now() < end) {
+            settle();
+            turns = ready() ? turns + 1 : 0;
+            wait(turns > 0 ? 0 : 10);
+        }
+        compare(turns, 3, "Nothing is left to read, to calculate or to decide");
+    }
+
+    function sameValue(text, expected) {
+        return expected === "" ? text === "" : text !== "" && Math.abs(Number(text) - Number(expected)) <= 1e-9 * Math.max(1, Math.abs(expected));
+    }
+
+    function showsValues(dialog, expected, when) {
+        const shown = () => valueFields(dialog).map(item => [item.shortPrettyName, item.text]);
+        try {
+            tryVerify(() => {
+                settle();
+                const now = shown();
+                return now.length === expected.length &&
+                    now.every(([title, text], index) => title === expected[index][0] && sameValue(text, expected[index][1]));
+            }, 4000, "The fields show their values");
+        } catch (failure) {
+            fail(when + ", the fields show " + JSON.stringify(expected) + ", not " + JSON.stringify(shown()));
+        }
+        verify(valueFields(dialog).every(item => item.enabled && !item.readOnly), when + ", every field can be edited");
+    }
+
+    function drawnReason(dialog) {
+        const red = String(Style.Colors.red);
+        return Render.texts(dialog.contentItem).filter(item => String(item.color) === red);
+    }
+
+    // tryVerify counts its own waits, so a check that reads the whole window would run far past its limit.
+    function waitedFor(condition, limit, what) {
+        const end = Date.now() + limit;
+        let met = condition();
+        while (!met && Date.now() < end) {
+            wait(10);
+            met = condition();
+        }
+        verify(met, what);
+    }
+
+    // Why the dialog did not take a file, wherever it says so; where that stands is reason_place's.
+    function shownReasons(dialog) {
+        return openMessages().concat(dialog.visible ? drawnReason(dialog).map(item => item.text) : []).map(String);
+    }
+
+    function refusedWithReason(dialog, what) {
+        waitedFor(() => { settle(); return !Session.project.loadingData && shownReasons(dialog).some(text => text.trim() !== ""); }, 8000,
+                  "The user is told why " + what + " is not taken");
+        const reasons = shownReasons(dialog);
+        closeMessages();
+        verify(dialog.opened, "Create experiment stays open after a refusal of " + what);
+        return reasons;
+    }
+
+    // A refused file is named in its row with the reason, and Create waits until another is chosen.
+    function namesRefused(dialog, kind, file) {
+        refusedWithReason(dialog, "the refused file " + file);
+        compare(draftField(dialog, kind).fullText, sourcePath(file), "The refused file is named in its row");
+        verify(!createButton(dialog).enabled, "Create is off while a refused file is named");
+    }
+
+    function dismissCreate(dialog) {
+        click(cancelButton(dialog));
+        waitForPopup(dialog, "visible", false, "Cancel closes Create experiment", 5000);
+    }
+
+    function pressCreateAndWait(project, dialog) {
+        tryVerify(() => { settle(); return createButton(dialog).enabled; }, 14000, "Create is on once everything is chosen");
+        click(createButton(dialog));
+        waitForPopup(dialog, "visible", false, "Create closes the dialog", 14000);
+        decided(project);
+        compare(openMessages(), [], "Create brings up no message");
     }
 
     function waitForDraftPath(dialog, kind, file) {
         const field = draftField(dialog, kind);
         tryCompare(field, "fullText", sourcePath(file), 5000, "The read-only field holds the loaded file's whole path");
         verify(field.text.endsWith(file), "ADR-0017: the path is cut in its middle, so the file's name still shows");
-        tryCompare(Session.project, "draftWaiting", false, 7000, "The loaded file settles before the draft accepts another action");
+        tryVerify(() => { settle(); return !Session.project.calculating && findChild(dialog, "experiments.createDialog.loadData").enabled; }, 7000,
+                  "The chosen file settles before the dialog accepts another action");
         verify(dialog.opened, "Loading a file keeps Create experiment open");
+        compare(openMessages(), [], "Choosing a file brings up no message");
+        compare(field.fullText, sourcePath(file), "The chosen file stays in the dialog until Create");
         if (previousTips === "") {
             previousTips = TooltipSettings.level(Preferences);
             TooltipSettings.setLevel(Preferences, "All");
@@ -176,10 +398,10 @@ OnlineLoadSession {
                "The no-data witness has a real structure for its simulation");
         const dialog = createDialog();
         verify(waitForPolish(dialog.contentItem), "The Create sections finish layout before their order is checked");
-        const headings = ["Type", "Instrument file", "Data"].map(label => Render.texts(dialog.contentItem).find(item => item.visible && item.text === label));
+        const headings = ["Type", "Instrument", "Data"].map(label => Render.texts(dialog.contentItem).find(item => item.visible && item.text === label));
         verify(headings.every(Boolean), "Create shows the three approved section headings");
         const y = headings.map(item => item.mapToItem(dialog.contentItem, 0, 0).y);
-        verify(y[0] < y[1] && y[1] < y[2], "Type precedes Instrument file, which precedes Data");
+        verify(y[0] < y[1] && y[1] < y[2], "Type precedes Instrument, which precedes Data");
         for (const [kind, buttonName, label] of [["instrument", "loadResolution", "Load instrument file"], ["data", "loadData", "Load data"]]) {
             const field = draftField(dialog, kind);
             const button = findChild(dialog, "experiments.createDialog." + buttonName);
@@ -191,11 +413,12 @@ OnlineLoadSession {
             verify(gap >= -1 && Math.abs(field.width - (2 * button.width + gap)) <= 2, "The path spans the two columns to the right of Load");
         }
         const text = Render.texts(dialog.contentItem).filter(item => item.visible).map(item => item.text);
-        verify(text.includes("Optional. Without a file the instrument starts from default values."), "The instrument section describes the default values");
+        verify(text.includes("Load an instrument file, or set the wavelength here."), "The instrument section says how to give the wavelength");
         verify(text.includes("Optional. Without data the experiment simulates its pattern."), "The data section describes simulation without a file");
         const before = project.experiments.count;
-        click(dialog.standardButton(Dialog.Ok));
-        tryCompare(dialog, "visible", false, 5000, "Create releases the dialog");
+        click(createButton(dialog));
+        tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create releases the dialog");
+        decided(project);
         compare(project.experiments.count, before + 1, "Create inserts one experiment");
         const experiment = project.currentExperiment;
         compare(experiment.instrument.parameterNamed("setup_wavelength").value, 1, "An experiment created without an instrument file gets the documented one-angstrom default");
@@ -209,8 +432,8 @@ OnlineLoadSession {
                 instrument: "beam.prm",
                 file: "values.xye",
                 keep: true,
-                required: ["instrument.setup_wavelength"],
                 parameter: "setup_wavelength",
+                field: "Wavelength",
                 value: 1.01,
                 rows: "text"
             },
@@ -219,8 +442,8 @@ OnlineLoadSession {
                 instrument: "tof.instprm",
                 file: "uncalibrated.gsa",
                 keep: false,
-                required: ["instrument.calib_d_to_tof_linear", "instrument.calib_d_to_tof_offset", "instrument.calib_d_to_tof_quadratic"],
                 parameter: "calib_d_to_tof_linear",
+                field: "TOF linear",
                 value: 16000,
                 rows: "gsas"
             },
@@ -230,37 +453,34 @@ OnlineLoadSession {
                 file: "values.xye",
                 keep: false,
                 clean: true,
-                required: ["instrument.setup_wavelength"],
                 parameter: "setup_wavelength",
+                field: "Wavelength",
                 value: 1.01,
                 rows: "text"
             }
         ];
     }
 
-    function draftOptions(dialog, project, file, required, publish) {
-        const chooser = draftChooser("data");
-        choose(chooser, file, null, accept => {
-            const submit = () => {
-                accept();
-                const options = findChild(app, "dataLoad.options");
-                tryVerify(() => {
-                    settle();
-                    return options.opened;
-                }, 7000, "The selected pattern reaches the real data load question");
-                verify(dialog.opened, "Create experiment stays open while data options are answered");
-                compare(options.essentials.map(entry => entry.item).sort(), [...required].sort(), "The data question asks for exactly the essentials missing from its draft and input file");
-                if (!publish) {
-                    click(options.standardButton(Dialog.Cancel));
-                    tryCompare(options, "visible", false, 3000, "Cancelling the question returns to the draft");
-                }
-            };
-            // The TOF file's times lie near 0.06 Å, where the first calculation has very many reflections.
-            if (publish)
-                MeasuredLoad.run(this, app, project, submit, {settling: 60000});
-            else
-                submit();
-        });
+    function draftOptions(dialog, file, accepted, uncheck = []) {
+        choose(draftChooser("data"), file, null, accept => accept());
+        const options = findChild(app, "dataLoad.options");
+        tryVerify(() => { settle(); return options.opened; }, 7000, "The selected pattern reaches the real data load question");
+        verify(dialog.opened, "Create experiment stays open while data options are answered");
+        compare(options.essentials.map(entry => entry.item), [], "The data question asks for no value that Create experiment shows itself");
+        if (accepted) {
+            MeasuredLoad.confirm(this, app, {uncheck});
+            waitForDraftPath(dialog, "data", file);
+        } else
+            click(options.standardButton(Dialog.Cancel));
+        tryVerify(() => { settle(); return !options.visible; }, 3000, "The answered question returns to Create experiment");
+    }
+
+    // Every dialog opened anew starts empty: what an earlier one collected is forgotten.
+    function startsEmpty(what) {
+        const dialog = createDialog();
+        for (const kind of ["instrument", "data"])
+            compare(draftField(dialog, kind).text, "", what + " forgets the chosen file: " + kind);
+        return dialog;
     }
 
     function check_draft_files(data) {
@@ -271,7 +491,7 @@ OnlineLoadSession {
         const savedTitle = project.title;
         if (data.clean) {
             // Asked while a change is still being calculated, a save answers false and is written once that is done (ADR-0149).
-            verify(Session.save() || Session.lastError === "", "A named save establishes the clean revision before the draft: " + Session.lastError);
+            verify(Session.save() || Session.lastError === "", "A named save establishes the clean revision before the dialog: " + Session.lastError);
             tryVerify(() => {
                 settle();
                 return !project.modified;
@@ -285,60 +505,54 @@ OnlineLoadSession {
             tryVerify(() => project.canRedo && project.modified === !data.clean, 5000, "Undo establishes an older Redo and the intended starting modified mark");
         }
         const before = project.experiments.count;
+        const steps = () => [project.canUndo, project.undoLabel, project.canRedo, project.redoLabel, project.modified, project.title];
+        const history = steps();
+        const untouched = when => {
+            decided(project);
+            compare(project.experiments.count, before, when + " puts no experiment into the project");
+            compare(project.currentExperiment, original, when + " leaves the shown experiment");
+            compare(steps(), history, when + " leaves Undo, Redo and the modified mark");
+        };
         const dialog = createDialog();
-        draftOptions(dialog, project, data.file, data.required, false);
+        draftOptions(dialog, data.file, false);
+        compare(draftField(dialog, "data").text, "", "Cancelling the question leaves the data path empty");
 
         choose(draftChooser("instrument"), data.instrument, null, accept => accept());
         waitForDraftPath(dialog, "instrument", data.instrument);
-        const draft = project.draftExperiment;
-        verify(draft !== null, "The selected instrument belongs to the pending experiment");
-        fuzzyCompare(draft.instrument.parameterNamed(data.parameter).value, data.value, 1e-9, "The draft receives the independently specified instrument coefficient");
+        fuzzyCompare(Number(valueField(dialog, data.field).text), data.value, 1e-9, "The dialog shows the independently specified instrument coefficient");
+        untouched("The chosen instrument file");
 
-        const previous = project.startedDataLoad();
-        const outcomes = [];
-        const record = (id, loaded) => outcomes.push([id, loaded]);
-        project.dataLoadSettled.connect(record);
-        try {
-            choose(draftChooser("data"), "corrupt.xye", null, accept => accept());
-            tryVerify(() => outcomes.some(([id, loaded]) => id > previous && !loaded), 7000, "The corrupt pattern settles as a refused load");
-        } finally {
-            project.dataLoadSettled.disconnect(record);
-        }
-        compare(draftField(dialog, "data").text, "", "Refused data leaves its path empty");
-        compare(draftField(dialog, "instrument").fullText, sourcePath(data.instrument), "Refused data keeps the loaded instrument in its own field");
-        verify(dialog.opened, "A refused file keeps Create experiment open");
+        choose(draftChooser("data"), "corrupt.xye", null, accept => accept());
+        namesRefused(dialog, "data", "corrupt.xye");
+        compare(draftField(dialog, "instrument").fullText, sourcePath(data.instrument), "Refused data keeps the chosen instrument in its own field");
+        untouched("The refused pattern");
 
-        draftOptions(dialog, project, data.file, [], true);
-        waitForDraftPath(dialog, "data", data.file);
-        compare(project.draftDataCount, 1, "The pending experiment holds the one selected pattern");
+        draftOptions(dialog, data.file, true);
+        untouched("The chosen pattern");
         if (!data.keep) {
-            const cancel = findChild(dialog, "experiments.createDialog.cancel");
-            verify(cancel && cancel.enabled, "Create offers its own Cancel when the files have settled");
-            click(cancel);
-            tryCompare(dialog, "visible", false, 5000, "Cancel closes the loaded draft");
-            compare(project.experiments.count, before, "Cancel removes the draft and its loaded pattern");
-            compare(project.currentExperiment, original, "Cancel restores the previous experiment selection");
-            compare(project.modified, !data.clean, "Cancel restores the starting modified mark");
-            verify(project.canRedo, "Cancel restores the Redo that existed before the draft");
+            dismissCreate(dialog);
+            untouched("Cancel");
+            verify(project.canRedo, "Cancel keeps the Redo that existed before the dialog");
             project.redo();
             tryCompare(project, "title", data.clean ? "Before the draft" : "Older Redo", 5000, "Redo after Cancel replays the original title edit");
             project.undo();
-            tryCompare(project, "title", data.clean ? savedTitle : "Before the draft", 5000, "Undo still returns to the pre-draft revision");
-            compare(project.experiments.count, before, "The restored history contains no draft experiment");
-            verify(!project.draftExperiment && !project.draftInstrumentFile && !project.draftDataFile && project.draftDataCount === 0, "Cancel clears the draft, its file references and its data rows");
+            tryCompare(project, "title", data.clean ? savedTitle : "Before the draft", 5000, "Undo still returns to the revision before the dialog");
+            compare(project.experiments.count, before, "The history contains no experiment of the dialog");
+            dismissCreate(startsEmpty("Cancel"));
             return;
         }
 
-        click(dialog.standardButton(Dialog.Ok));
-        tryCompare(dialog, "visible", false, 5000, "Create commits the loaded draft");
+        pressCreateAndWait(project, dialog);
         compare(project.experiments.count, before + 1, "Create publishes just one experiment for the two files");
         verify(project.currentExperiment !== original, "Create selects the published experiment");
-        fuzzyCompare(project.currentExperiment.instrument.parameterNamed(data.parameter).value, data.value, 1e-9, "The published experiment retains the imported instrument value");
+        fuzzyCompare(project.currentExperiment.instrument.parameterNamed(data.parameter).value, data.value, 1e-9, "The published experiment holds the imported instrument value");
         measured(project, input().rows[data.rows]);
         project.undo();
+        decided(project);
         compare(project.experiments.count, before, "One Undo removes the experiment and both of its files");
-        verify(project.currentExperiment.calculationOnly && !project.currentExperiment.instrumentFile, "Undo leaves the original experiment without either draft file");
+        verify(project.currentExperiment.calculationOnly && !project.currentExperiment.instrumentFile, "Undo leaves the original experiment without either file");
         project.redo();
+        decided(project);
         compare(project.experiments.count, before + 1, "One Redo restores the experiment with both files");
         // Redo leaves the selection where Undo put it, as it does after a Create without files.
         project.currentExperimentIndex = before;
@@ -348,107 +562,62 @@ OnlineLoadSession {
 
     function check_draft_instrument_refusal() {
         const project = prepare("powder");
+        const before = project.experiments.count;
         const dialog = createDialog();
-        const previous = project.startedDataLoad();
-        const chooser = draftChooser("data");
-        choose(chooser, "values.xye", null, accept => MeasuredLoad.run(this, app, project, () => {
-                accept();
-                tryVerify(() => project.startedDataLoad() > previous && project.dataLoadQuestion.active, 7000, "The uncalibrated pattern asks for its wavelength");
-                const options = findChild(app, "dataLoad.options");
-                tryVerify(() => {
-                settle();
-                return options.opened;
-            }, 5000, "The missing wavelength is asked in the real popup");
-                const field = findChild(options.contentItem, "dataLoad.essential.instrument.setup_wavelength");
-                verify(field && field.visible, "The data-only draft shows an editable wavelength");
-                options.checkEssential("instrument.setup_wavelength", "1.54");
-            }));
-        waitForDraftPath(dialog, "data", "values.xye");
-        const warnings = Probe.rows(Session.loadWarnings).length;
+        typeValue(dialog, "Wavelength", "1.54");
+        draftOptions(dialog, "values.xye", true);
         choose(draftChooser("instrument"), "beam.foreign", null, accept => accept());
-        tryVerify(() => project.lastError !== "" || Probe.rows(Session.loadWarnings).length > warnings, 5000, "The unsupported instrument suffix reaches an explicit refusal");
-        tryCompare(project, "draftWaiting", false, 7000, "The early instrument refusal releases the draft");
-        verify(dialog.opened, "The refused instrument file keeps Create experiment open");
-        compare(draftField(dialog, "instrument").text, "", "The refused instrument keeps its No file placeholder");
-        compare(draftField(dialog, "data").fullText, sourcePath("values.xye"), "Refusing an instrument preserves the loaded data path");
-        compare(project.draftDataCount, 1, "Refusing an instrument preserves the loaded data rows");
+        namesRefused(dialog, "instrument", "beam.foreign");
+        compare(draftField(dialog, "data").fullText, sourcePath("values.xye"), "Refusing an instrument preserves the chosen data path");
+        compare(valueField(dialog, "Wavelength").text, "1.54", "Refusing an instrument preserves the typed wavelength");
+        choose(draftChooser("instrument"), "beam.prm", null, accept => accept());
+        waitForDraftPath(dialog, "instrument", "beam.prm");
+        pressCreateAndWait(project, dialog);
+        compare(project.experiments.count, before + 1, "With another instrument file the choices make one experiment");
+        fuzzyCompare(project.currentExperiment.instrument.parameterNamed("setup_wavelength").value, 1.01, 1e-9, "The wavelength of the file chosen last reaches the experiment");
+        measured(project, input().rows.text);
     }
 
     function check_draft_calculation_refusal_data() {
         return ["instrument", "data"].map(tag => ({tag}));
     }
 
-    function lowAngleDraftData(beforeConfirm) {
-        choose(draftChooser("data"), "low-angle.xye", null, accept => {
-            accept();
-            const options = findChild(app, "dataLoad.options");
-            tryVerify(() => {
-                settle();
-                return options?.opened;
-            }, 5000, "The parsed powder data reach the actual data options");
-            beforeConfirm(options);
-            MeasuredLoad.confirm(this, app, {uncheck: ["excludedRegions", "background", "scale"]});
-        });
-    }
-
     function check_draft_calculation_refusal(data) {
         const project = prepare("powder");
         verify(project.loadStructure(fixture({file: "easydiffraction/structures/lbco.cif"})),
-               "The powder draft links a real structure for its calculation");
+               "The new powder experiment links a real structure for its calculation");
+        const before = project.experiments.count;
+        const undo = [project.canUndo, project.undoLabel];
         const dialog = createDialog();
-        const instrumentFirst = data.tag === "instrument";
-        const attempted = instrumentFirst ? "data" : "instrument";
-        const accepted = data.tag;
-        const acceptedFile = instrumentFirst ? "offset.prm" : "low-angle.xye";
-        const attemptedFile = instrumentFirst ? "low-angle.xye" : "offset.prm";
-        if (instrumentFirst)
-            choose(draftChooser("instrument"), acceptedFile, null, accept => accept());
-        else
-            lowAngleDraftData(options => options.checkEssential("instrument.setup_wavelength", "1.54"));
-        waitForDraftPath(dialog, accepted, acceptedFile);
+        const instrument = () => {
+            choose(draftChooser("instrument"), "offset.prm", null, accept => accept());
+            waitForDraftPath(dialog, "instrument", "offset.prm");
+        };
+        const pattern = () => draftOptions(dialog, "low-angle.xye", true, ["excludedRegions", "background", "scale"]);
+        for (const step of data.tag === "instrument" ? [instrument, pattern] : [pattern, instrument])
+            step();
+        compare(project.experiments.count, before, "Two files that do not fit together are only collected");
 
         // GSAS ICONS gives the zero offset in centidegrees. Subtracting 5° moves every
         // 1.5–4.125° data point below zero, while the 10–150° simulation still calculates.
-        const seen = [];
-        const problems = [];
-        const settlements = [];
-        const snapshot = () => seen.push(String(instrumentFirst ? project.draftDataFile : project.draftInstrumentFile));
-        const changed = instrumentFirst ? project.draftDataFileChanged : project.draftInstrumentFileChanged;
-        const onRefusal = (id, message) => problems.push(String(message));
-        const onEditRefusal = message => problems.push(String(message));
-        const onSettlement = (id, loaded) => settlements.push([id, loaded]);
-        changed.connect(snapshot);
-        project.storedLoadRefused.connect(onRefusal);
-        project.refused.connect(onEditRefusal);
-        project.dataLoadSettled.connect(onSettlement);
-        try {
-            if (instrumentFirst)
-                lowAngleDraftData(options => compare(options.essentials.length, 0, "The installed instrument supplies the wavelength before data is applied"));
-            else
-                choose(draftChooser("instrument"), attemptedFile, null, accept => accept());
-            tryVerify(() => seen.includes(sourcePath(attemptedFile)), 7000, "The refused file reached the live draft before calculation rejected it");
-            tryVerify(() => problems.some(message => message.includes("no point remains to calculate")), 7000, "Calculation refuses the grid moved outside the physical angular range");
-            tryCompare(project, "draftWaiting", false, 7000, "The calculation refusal settles the attempted file");
-            if (instrumentFirst)
-                tryVerify(() => settlements.some(([id, loaded]) => id === project.startedDataLoad() && !loaded), 5000,
-                          "The published data load settles with a calculation refusal");
-        } finally {
-            changed.disconnect(snapshot);
-            project.storedLoadRefused.disconnect(onRefusal);
-            project.refused.disconnect(onEditRefusal);
-            project.dataLoadSettled.disconnect(onSettlement);
-        }
-        verify(dialog.opened, "A calculation refusal keeps Create experiment open");
-        compare(draftField(dialog, attempted).text, "", "The refused file's path is cleared");
-        compare(draftField(dialog, accepted).fullText, sourcePath(acceptedFile), "The first file's path survives the second file's refusal");
-        const experiment = project.draftExperiment;
-        fuzzyCompare(experiment.instrument.parameterNamed("setup_wavelength").value, instrumentFirst ? 1.01 : 1.54,
-                     1e-9, "The independent wavelength of the accepted input survives");
-        fuzzyCompare(experiment.instrument.parameterNamed("calib_twotheta_offset").value, instrumentFirst ? 5 : 0,
-                     1e-9, "The accepted calibration survives the refusal");
-        compare(project.draftDataCount, instrumentFirst ? 0 : 1, "Only accepted measured data remain in the draft");
-        if (!instrumentFirst)
-            measured(project, input().rows.lowAngle);
+        click(createButton(dialog));
+        waitedFor(() => { settle(); return shownReasons(dialog).some(text => text.includes("no point remains to calculate")); }, 14000,
+                  "Create says that the calculation has no point left inside the physical angular range");
+        refusedWithReason(dialog, "the shifted pattern");
+        decided(project);
+        compare(project.experiments.count, before, "A calculation refusal leaves the project without the experiment");
+        compare([project.canUndo, project.undoLabel], undo, "A calculation refusal leaves no step");
+        compare(draftField(dialog, "instrument").fullText, sourcePath("offset.prm"), "The instrument file stays chosen after the refusal");
+        compare(draftField(dialog, "data").fullText, sourcePath("low-angle.xye"), "The data file stays chosen after the refusal");
+
+        // Another pattern replaces the refused one, and the same dialog creates the experiment.
+        draftOptions(dialog, "values.xye", true);
+        pressCreateAndWait(project, dialog);
+        compare(project.experiments.count, before + 1, "The corrected choice makes one experiment");
+        const parameters = project.currentExperiment.instrument;
+        fuzzyCompare(parameters.parameterNamed("setup_wavelength").value, 1.01, 1e-9, "The instrument file's wavelength survives the refusal");
+        fuzzyCompare(parameters.parameterNamed("calib_twotheta_offset").value, 5, 1e-9, "The instrument file's calibration survives the refusal");
+        measured(project, input().rows.text);
     }
 
     function check_draft_interrupted() {
@@ -457,38 +626,27 @@ OnlineLoadSession {
         const count = project.experiments.count;
         const dialog = createDialog();
         draftChooser("instrument");
-        verify(!dialog.standardButton(Dialog.Ok).enabled, "Create waits for the open file chooser");
+        verify(!createButton(dialog).enabled, "Create waits for the open file chooser");
         dialog.close();
-        waitForPopup(dialog, "visible", false, "Closing Create dismisses the draft", 5000);
-        tryVerify(() => SettingsProof.projectFileDialogs(app, false).length === 0, 5000, "Dismissing the draft closes its file chooser");
+        waitForPopup(dialog, "visible", false, "Create experiment closes over its file chooser", 5000);
+        tryVerify(() => SettingsProof.projectFileDialogs(app, false).length === 0, 5000, "Closing Create experiment closes its file chooser");
         compare(project.experiments.count, count, "Dismissing the chooser leaves no experiment behind");
 
         const reopened = createDialog();
-        const chooser = draftChooser("data");
-        choose(chooser, "values.xye", null, accept => accept());
+        choose(draftChooser("data"), "values.xye", null, accept => accept());
         const options = findChild(app, "dataLoad.options");
         tryVerify(() => {
             settle();
             return options?.opened;
-        }, 5000, "The second draft reaches an outstanding file question");
-        verify(!reopened.standardButton(Dialog.Ok).enabled, "Create waits for the outstanding load");
-        const load = project.startedDataLoad();
-        const outcomes = [];
-        const record = (id, loaded) => outcomes.push([id, loaded]);
-        project.dataLoadSettled.connect(record);
-        try {
-            reopened.close();
-            tryVerify(() => {
-                settle();
-                return outcomes.some(([id, loaded]) => id === load && !loaded);
-            }, 5000, "Dismissing Create settles the outstanding load as cancelled");
-            tryCompare(options, "visible", false, 5000, "Cancelling the outstanding load also closes its question");
-        } finally {
-            project.dataLoadSettled.disconnect(record);
-        }
+        }, 5000, "The second dialog reaches an outstanding file question");
+        verify(!createButton(reopened).enabled, "Create waits for the outstanding load");
+        reopened.close();
+        tryVerify(() => { settle(); return !options.visible && !project.loadingData; }, 5000,
+                  "Closing Create experiment ends the outstanding load and closes its question");
+        decided(project);
         compare(project.experiments.count, count, "Neither interrupted load publishes an experiment");
         compare(project.currentExperiment, original, "The original experiment remains selected");
-        verify(!project.draftExperiment && !project.draftDataFile && !project.draftInstrumentFile, "Interrupted loads leave no draft or pending paths");
+        dismissCreate(startsEmpty("An interrupted load"));
     }
 
     function check_draft_pointer_menus_data() {

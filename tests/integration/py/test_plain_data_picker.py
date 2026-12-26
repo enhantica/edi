@@ -110,7 +110,6 @@ const dataDialog={intent:null,experiment:null,project:null,visible:false,
     open:()=>calls.push(['desktop',dataDialog.experiment.id])};
 group.loadDataFile=LOAD_DATA_FILE;
 group.openDataMenu=function(experiment,anchor,replacing,adding=false,drafting=false) OPEN_MENU
-group.menuTarget=function(target,drafting) { with(group) MENU_TARGET };
 group.confirmDataReplacement=function(experiment,adding,proceed) CONFIRM_REPLACEMENT
 group.loadInto=(experiment,joining,start)=>LOAD_INTO;
 function click() {
@@ -171,7 +170,6 @@ console.log(JSON.stringify({calls,confirmations,openingCalls,desktopFilters}));
         'DATA_FILTER': property_value(text, 'dataFilter'),
         'LOAD_DATA_FILE': block(text, 'function loadDataFile('),
         'OPEN_MENU': function_body(text, 'openDataMenu'),
-        'MENU_TARGET': function_body(text, 'menuTarget'),
         'CONFIRM_REPLACEMENT': function_body(text, 'confirmDataReplacement'),
         'LOAD_INTO': function_body(text, 'loadInto'),
         'TYPE_FILTERS': function_body(text, 'typeFilters'),
@@ -303,65 +301,6 @@ def test_load_data_click_and_result_reach_the_initiating_row(browser, scenario):
     if scenario in refused:
         route, grouped = refused[scenario]
         require_picker(source(PATH), browser, route, grouped=grouped, takes=False)
-
-
-@pytest.mark.parametrize('begins', [True, False], ids=['draft-begun', 'draft-refused'])
-def test_create_experiment_menu_loads_into_its_draft(begins):
-    text = source(PATH)
-    menu = by_id(text, 'dataMenu')
-    program = """
-const observed={};
-const AppSizes={inputSpacing:6};
-for (const route of ['files','folder','online','address']) {
-    const calls=[];
-    const dataMenu={target:null,adding:false,drafting:false,
-        popup:(anchor,x,y)=>calls.push(['menu',y])};
-    const dataFolderDialog={};
-    const project={draftExperiment:null,
-        beginExperimentDraft:()=>{
-            calls.push(['begin']);
-            if (BEGINS) project.draftExperiment={id:'draft'};
-            return BEGINS;
-        }};
-    const group={project,
-        confirmDataReplacement:(experiment,adding,proceed)=>{
-            calls.push(['confirm',experiment.id,adding]);
-            proceed();
-        }};
-    group.menuTarget=function(target,drafting) { with(group) MENU_TARGET };
-    group.openDataMenu=function(experiment,anchor,replacing,adding=false,drafting=false) OPEN_MENU
-    const ApplicationInfo={
-        chooseExperimentData:(experiment,families,joining)=>calls.push([experiment.id,joining]),
-        chooseDatasetFolder:(dialog,owner,experiment,joining)=>calls.push([experiment.id,joining])};
-    const onlineLoad={openFor:(kind,experiment,joining)=>calls.push([experiment.id,joining])};
-    const webAddress={openFor:(kind,experiment,joining)=>calls.push([experiment.id,joining])};
-    group.openDataMenu(null,{height:24},false,false,true);
-    with (dataMenu) {
-        const handlers={files:FILES,folder:()=>FOLDER,online:()=>ONLINE,address:()=>ADDRESS};
-        handlers[route]([]);
-    }
-    observed[route]=calls;
-}
-console.log(JSON.stringify(observed));
-"""
-    for token, value in {
-        'BEGINS': json.dumps(begins),
-        'MENU_TARGET': function_body(text, 'menuTarget'),
-        'OPEN_MENU': function_body(text, 'openDataMenu'),
-        'FILES': property_value(menu, 'onFilesChosen'),
-        'FOLDER': property_value(menu, 'onFolderChosen'),
-        'ONLINE': property_value(menu, 'onOnlineChosen'),
-        'ADDRESS': property_value(menu, 'onAddressChosen'),
-    }.items():
-        program = program.replace(token, value)
-    chosen = [['confirm', 'draft', False], ['draft', False]] if begins else []
-    expected = [['menu', 30], ['begin'], *chosen]
-    assert javascript(program) == dict.fromkeys(
-        ('files', 'folder', 'online', 'address'), expected
-    ), (
-        'Each source of Create experiment begins the draft and loads into it, '
-        'and a draft that cannot begin opens no chooser'
-    )
 
 
 def test_multi_pattern_file_asks_before_loading_into_the_initiating_row():

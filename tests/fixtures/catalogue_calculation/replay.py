@@ -8,14 +8,21 @@ import hashlib
 import io
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from edi import __main__ as cli
 
+from tests.fixtures.metadata_transition import yap_padding
+from tests.fixtures.rank_deficiency.catalogue import CERIA, materialize
 from tools.checks.cli_projects import CLI_DIR, ROOT, archived, registry
 from tools.ci.crysta_sdk import pinned
 
 PINS = Path(__file__).with_name('patterns.json')
+HEIDI = 'sc-neut-cwl_cosio-heidi'
+# Recorded before the CeO2 standard was joined by its sample, sucrose got another start, YAP listed
+# its unmeasured points and the CoSiO crystal named the order of its experiments.
+CHANGED = {CERIA, HEIDI, 'pd-neut-cwl_yap-spodi_3k', 'pd-xray-cwl_sucrose-11bm'}
 
 
 def entries():
@@ -31,7 +38,26 @@ def _digest(values):
 def calculate(name):
     """Run the actual CLI and record each bank's ordered calculated intensities."""
     case = ROOT / CLI_DIR / name
-    project_path = case / ('project.h5' if archived(case) else 'project')
+    if name not in CHANGED:
+        return calculated(name, case / ('project.h5' if archived(case) else 'project'))
+    with TemporaryDirectory() as scratch:
+        return calculated(name, earlier_example(Path(scratch) / 'project', name))
+
+
+def earlier_example(root, name):
+    """The example as it was when its pattern was recorded."""
+    materialize(root, {'id': name, 'path': Path(CLI_DIR) / name / 'project'})
+    for path in root.glob('experiments/*.edi'):
+        path.write_bytes(yap_padding.previous_bytes(path.read_bytes()))
+    if name == HEIDI:
+        project = root / 'project.edi'
+        before, order, _ = project.read_bytes().partition(b'\nloop_\n_project_experiment.id\n')
+        assert order, 'The CoSiO crystal names the order of its three experiments'
+        project.write_bytes(before)
+    return root
+
+
+def calculated(name, project_path):
     report = io.StringIO()
     banks = []
     real_calc = cli._calc

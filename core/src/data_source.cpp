@@ -110,18 +110,21 @@ std::size_t DataSource::bytes() const noexcept {
     return out;
 }
 
+std::string changed_file(const DataPlace& place) {
+    std::error_code unread;
+    const std::uintmax_t bytes = std::filesystem::file_size(place.path, unread);
+    if (unread) return "the file is missing or cannot be read";
+    if (bytes != place.bytes || online::file_sha256(place.path) != place.digest) return "the file has changed";
+    return {};
+}
+
 MeasuredColumns read_again(const DataSource& source) {
     std::string reasons;
     for (const DataPlace& place : source.places) {
         std::string reason;
         try {
-            std::error_code unread;
-            const std::uintmax_t bytes = std::filesystem::file_size(place.path, unread);
-            if (unread) {
-                reason = "the file is missing or cannot be read";
-            } else if (bytes != place.bytes || online::file_sha256(place.path) != place.digest) {
-                reason = "the file has changed";
-            } else {
+            reason = changed_file(place);
+            if (reason.empty()) {
                 MeasuredColumns columns = place.read(place.path);
                 if (columns_digest(columns) == place.columns) return columns;
                 reason = "the file no longer gives the same data";

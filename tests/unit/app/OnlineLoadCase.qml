@@ -19,6 +19,8 @@ TestCase {
     property var renderedLoadMenu
     property bool loadGroupsOnly: false
     property bool managedKeyboard: false
+    // The status bar asks before a change that cannot be undone, so a small window that needs the question has one.
+    property bool asksInStatusBar: false
 
     Component { id: application; Main {} }
 
@@ -28,6 +30,10 @@ TestCase {
             visible: true
             property bool showStructures: true
             readonly property Item activeGroup: showStructures ? structures : experiments
+            footer: Loader {
+                active: asksInStatusBar
+                sourceComponent: StatusBar {}
+            }
             DataLoadOptionsDialog {}
             StructuresGroup {
                 id: structures
@@ -67,9 +73,13 @@ TestCase {
         OnboardingProbe.advanceClock(1000);
     }
 
+    function localPath(url) {
+        return decodeURIComponent(String(url).replace(Qt.platform.os === "windows" ? /^file:\/\/\// : /^file:\/\//, ""));
+    }
+
     function resetProject(withControls = true) {
         Session.closeProject();
-        verify(Session.createProject("load_menu", "", String(SettingsProof.emptyDirectory())),
+        verify(Session.createProject("load_menu", "", localPath(SettingsProof.childUrl(SettingsProof.emptyDirectory(), "load_menu"))),
                "The load menu starts from an isolated project");
         if (withControls) {
             verify(Session.project.createStructure(), "The structure page starts with a selected structure");

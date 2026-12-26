@@ -106,6 +106,14 @@ Item {
             return project;
         }
 
+        // The example ties two components of its moment; the structures written here have other moments.
+        function copyOfNiOWithoutItsRelation() {
+            const copy = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"));
+            const text = SettingsProof.text(copy, "analysis/analysis.edi"), settings = text.split("loop_")[0];
+            verify(settings !== text, "The example relates two components of its moment");
+            verify(SettingsProof.write(copy, "analysis/analysis.edi", settings), "The copy keeps the settings without the relation");
+            return copy;
+        }
         function writeAlternateTypeIVStructure(copy) {
             const structure = `
 data_nio
@@ -159,8 +167,7 @@ Co Co2+ 0
         }
 
         function test_type_iv_setting_carries_directional_broadening() {
-            const example = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project");
-            const copy = SettingsProof.copyProject(example);
+            const copy = copyOfNiOWithoutItsRelation();
             writeAlternateTypeIVStructure(copy);
             const directional = `
 loop_
@@ -246,8 +253,7 @@ nio S004 7
         }
 
         function test_indexed_reflection_survives_history(data) {
-            const example = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project");
-            const copy = SettingsProof.copyProject(example);
+            const copy = copyOfNiOWithoutItsRelation();
             if (data.changeSetting)
                 writeAlternateTypeIVStructure(copy);
             else {
@@ -331,8 +337,7 @@ _data.intensity_meas_su
         }
 
         function test_same_axes_crystal_keeps_written_relation() {
-            const example = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project");
-            const copy = SettingsProof.copyProject(example);
+            const copy = copyOfNiOWithoutItsRelation();
             // The signed 4c orbit is in the standard Pnma axes. The chosen site is
             // (-x, y + 1/2, -z) from the table's other representative.
             const structure = `data_nio
@@ -449,7 +454,7 @@ _constraint.expression
         }
 
         function test_same_cell_magnetic_edit_checks_parent(data) {
-            const copy = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"));
+            const copy = copyOfNiOWithoutItsRelation();
             // The Crystal file names a parent and gives no child transform. P 1 has no inversion, so it cannot be the
             // parent of the grey group that Magnetic builds from P -1 in this same cell.
             const structure = `data_nio

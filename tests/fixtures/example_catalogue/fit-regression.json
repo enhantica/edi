@@ -140,13 +140,13 @@
       "offline": false
     },
     "pd-xray-cwl_ceo2-round-robin": {
-      "project": "53c818e25267b2d881992d0e8c3e0a37caec89bfdf34f41ca979cdb4696a47f1",
+      "project": "249198b6123239f2272197438b7db53ec430b26479c3a3fe34b74c891d0de6df",
       "expected": "a0a810562bae7678464a19220e5a8921a28e15e98e1355f7fbf09a6c9e895415",
       "executing": true,
       "offline": false
     },
     "pd-xray-cwl_ceo2-round-robin_sample": {
-      "project": "182369f1b5865aa2e9480b98141481f4be8d8f175b466f24298967150b6655b0",
+      "project": "19cdfadc0251bfe0426ff6c8f88ccc9d716c75b73b911c21c34c0902a33748d1",
       "expected": "a5f28549213bc4a913d61127f32b33a154f3cba08721744062cad92db24c712b",
       "executing": true,
       "offline": false
@@ -165,7 +165,7 @@
     },
     "pd-neut-cwl_cosio-d20_scan-213f": {
       "project": "8de26a38aa79af7d81454223bb10b0e73ecd39d3d97ec9c7afae90f72de938a8",
-      "expected": "facd09f68b767909c946bfb695912b43c37c7c9e868230e8315d7091cb9c41af",
+      "expected": "d1eeced30fd36d901bb6f914a165d224135445298a575334bb1c10af37878e1f",
       "executing": true,
       "offline": true
     },
@@ -177,7 +177,7 @@
     },
     "pd-xray-cwl_latp-bm01_scan": {
       "project": "5f7e1cf49c224074ec926237f0f985e0dd33f1aed255092c45dc1f89afd1b903",
-      "expected": "26a2f36e123ecbf5fd967570474572b913e7da65ff18e9b06a1dcfbe780c4efa",
+      "expected": "f9ad8eac14890d2faa8d66e0e6d209cc645367168643a0c52b4a0ed08afb8dff",
       "executing": true,
       "offline": true
     },

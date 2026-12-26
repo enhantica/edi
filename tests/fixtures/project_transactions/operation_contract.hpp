@@ -345,7 +345,7 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
                 settle(session);
             }
             session.project()->setIncludeDataOnSave("ask");
-            if (route == "unsaved-folder") session.project()->project_->path.clear();
+            if (route == "unsaved-folder") clearProjectPlace(session);
             const auto attempts = nativeSaveAttempts.load();
             const auto livePath = session.project()->path();
             const auto liveBefore = livePath.isEmpty() ? Image{} : image(livePath, true);

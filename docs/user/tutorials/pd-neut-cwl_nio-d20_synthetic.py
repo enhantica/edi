@@ -9,7 +9,7 @@
 #
 # NiO orders with k = (½, ½, ½) of its face-centred cubic cell. The magnetic cell doubles each
 # cubic axis, and the magnetic space group C_c2/c is a Type IV group: half of its centring
-# translations reverse time. The Ni moment has the form (My, My, Mz), so two components are free.
+# translations reverse time. The Ni moment has the form (My, My, Mz).
 #
 # It builds the catalogue case `pd-neut-cwl_nio-d20_synthetic` step by step: the same project the
 # command line fits and the app's Examples open.
@@ -90,7 +90,7 @@ project.display.pattern('d20')
 # %% [markdown]
 # ## Perform the analysis
 #
-# Two stages free the four values that start away from the generating ones.
+# Two stages free the three values that start away from the generating ones.
 #
 # ### Scale and peak width
 #
@@ -115,13 +115,18 @@ project.display.pattern('d20')
 # %% [markdown]
 # ### Magnetic moment
 #
-# The second stage frees the two independent moment components, which the purely magnetic peaks
-# set, such as the first one near 2θ = 22°. The x component follows y by symmetry, so it is not
-# freed.
+# The second stage frees the size of the moment, which the purely magnetic peaks set, such as the
+# first one near 2θ = 22°. A powder pattern hardly tells its direction in this cubic cell, so a
+# constraint holds the published one, (1, 1, -2): z is -2 times y. The x component follows y by
+# symmetry.
 
 # %%
-structure.atom_site_moment['Ni'].crystalaxis_y.free = True
-structure.atom_site_moment['Ni'].crystalaxis_z.free = True
+moment = structure.atom_site_moment['Ni']
+project.analysis.aliases.create(id='moment_y', param=moment.crystalaxis_y)
+project.analysis.aliases.create(id='moment_z', param=moment.crystalaxis_z)
+project.analysis.constraints.create(id='moment_z', expression='moment_z = -2 * moment_y')
+moment.crystalaxis_y.free = True
+project.display.constraints()
 
 # %%
 project.display.parameters.free()

@@ -81,6 +81,9 @@ PROJECT_WINDOW_OR_READ_WORK = frozenset([
     'setExperimentListShown',
     'watchExperimentRow',
     'setNewExperimentType',
+    # Create experiment's dialog collects beside the project until Create.
+    'openNewExperiment',
+    'cancelNewExperiment',
     'previewSeriesGroups',
     'clearKMarks',
     'removeKMark',
@@ -149,8 +152,8 @@ PROJECT_PREFLIGHT = {
         ]
     },
     'loadStructures': ('loadStructure', None),
+    'createNewExperiment': ('createNewExperiment', 'creating = true'),
     'applyText': ('applyTextRefusal', 'savedFile'),
-    'beginExperimentDraft': ('beginExperimentDraft', 'draft_ = '),
 }
 
 # Synchronous typed edits go through the ordinary Project writer. History
@@ -185,8 +188,6 @@ PROJECT_HISTORY_OR_ANSWER = frozenset([
     'applyUnappliedFit',
     'answerOneWay',
     'askReplacing',
-    # Create or Cancel answers the draft, which cannot stand beside a shown fit.
-    'finishExperimentDraft',
 ])
 
 
@@ -214,7 +215,10 @@ def test_project_entry_census_requires_a_shown_fit_disposition():
 
 
 def _project_method_bodies():
-    project = (ROOT / 'app/src/project_view_model.cpp').read_text()
+    project = ''.join(
+        (ROOT / 'app/src' / name).read_text()
+        for name in ('project_view_model.cpp', 'new_experiment.cpp')
+    )
     tokens = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', '', project, flags=re.DOTALL)
     bodies = {}
     headers = r'^.*?\bProjectViewModel::(\w+)\([^;{}]*?\)\s*(?:const\s*)?(?:noexcept\s*)?\{'
@@ -231,11 +235,12 @@ def _project_method_bodies():
 
 def test_project_preparations_have_a_visible_shown_fit_refusal_before_work():
     bodies = _project_method_bodies()
-    # The last two name their refusal beside the question: a held load, and a draft under any fit.
+    # A held load names its refusal beside the question, and Create in its own dialog.
     admission = re.compile(
         r'\b(?:heldForShownFit|holdForShownFit|userEditRefusal)\s*\('
         r'|\buserEditsShownFit\(\)\)\s*\{\s*announceRefusal\('
-        r'|\bfitHoldsProject\(\)\)\s*refusal\s*='
+        r'|\buserEditsShownFit\(\)\s*\?\s*shownFitEditRefusal\(\).*?\brefuseNew\(refusal\)',
+        re.DOTALL,
     )
     missing = []
     for entry, (route, work) in PROJECT_PREFLIGHT.items():

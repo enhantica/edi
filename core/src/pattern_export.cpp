@@ -548,13 +548,16 @@ namespace {
 // The pending starts that hold at point `shown`, by the unique name of every parameter they set. As the fit uses them
 // (crysta apply_point_starts): the point's own, by exact name, and in a Joint fit of the scan, where sharing is in
 // effect, a shared name's start at every point. A shared name's start sets each parameter that shares it.
-std::map<std::string, double> pending_starts_at(const Project& scan, const std::string& shown) {
+// With `last`, only those typed after the start of that number.
+std::map<std::string, double> pending_starts_at(const Project& scan, const std::string& shown,
+                                                std::optional<std::uint64_t> last = std::nullopt) {
     std::map<std::string, double> pending;
     const bool series_shared = fit_kind(scan) == "parametric";
     std::set<std::string> shared;
     for (const auto& row : scan.sequential_fit.shared) shared.insert(row->parameter_unique_name.value());
     for (const auto& start : scan.sequential_fit.starts) {
         const std::string& name = start->parameter_unique_name.value();
+        if (last && start->serial <= *last) continue;
         if (!(series_shared && shared.contains(name)) && start->point.value() != shown) continue;
         pending[name] = start->value.get();
         if (!shared.contains(name)) continue;
@@ -600,14 +603,30 @@ void show_template_alone(Project& shown) {
     shown.fit_result.forget_fitted();
 }
 
-void show_point_starts(Project& project, const std::string& point) {
-    const std::map<std::string, double> pending = pending_starts_at(project, point);
+namespace {
+void show_as_starts(Project& project, const std::map<std::string, double>& pending) {
     for (const NamedSlot& slot : named_slots(project)) {
         if (!pending.contains(slot.unique_name)) continue;
         slot.parameter->uncertainty = Uncertainty::none();
         slot.parameter->start_value = std::nullopt;
         std::erase(project.fit_result.shown_fitted_names, slot.unique_name);
     }
+}
+}  // namespace
+
+void show_point_starts(Project& project, const std::string& point) {
+    show_as_starts(project, pending_starts_at(project, point));
+}
+
+void put_later_starts(Project& project, const std::string& point, std::uint64_t last) {
+    const std::map<std::string, double> typed = pending_starts_at(project, point, last);
+    std::vector<std::pair<Parameter*, double>> values;
+    for (const NamedSlot& slot : named_slots(project))
+        if (const auto start = typed.find(slot.unique_name); start != typed.end())
+            values.emplace_back(slot.parameter, start->second);
+    if (values.empty()) return;
+    write_values(project, values);
+    show_as_starts(project, typed);
 }
 
 Edit::ScanValues scan_point_values(const Project& scan, const ScanDatasets& listing,

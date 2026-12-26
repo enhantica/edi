@@ -7,7 +7,7 @@
 The fonts are edi's own that cmake/EdiGuiBase.cmake packs into the app; their total is checked
 always.
 With SITE, the packed web app's folder, each edi_app.wasm in it is checked too: the release puts
-the file in a Git repository, where GitHub refuses a file over 100 MB.
+the file in a Git repository, where GitHub refuses a file over 100 MiB.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RULES = ROOT / 'cmake/EdiGuiBase.cmake'
-MAIN_FILE = 100_000_000
+MAIN_FILE = 100 * 1024 * 1024
 FONTS = 3_500_000
 FONT = re.compile(r'"([^"]+\.(?:ttf|otf))"')
 

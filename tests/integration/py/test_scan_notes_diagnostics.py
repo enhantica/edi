@@ -88,9 +88,8 @@ def test_cli_accepts_valid_all_skipped_resume(tmp_path, report, dry):
         + result.stderr
     )
     assert result.stderr.splitlines()[-1] == (
-        'edi fit: sequential fit: no file could be fitted, so the results are unchanged: '
-        'experiments/scan/01.xy: no intensity above zero'
-    ), 'The last line names the first file and why it was not fitted, not the notes'
+        'edi fit: no file of the scan was fitted: no file has an intensity above zero'
+    ), 'The last line must say why no file was fitted, and not that the notes cannot be read'
     assert notes.read_bytes() == before, (
         'A valid all-skipped no-op resume must retain its complete notes, including dry runs'
     )

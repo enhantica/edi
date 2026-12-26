@@ -536,6 +536,29 @@ std::vector<EssentialValue> write_essentials(ExperimentBase& experiment,
     return written_values;
 }
 
+}  // namespace
+
+void forget_essential_values(ExperimentBase& experiment) {
+    if (carries_doublet(experiment)) {
+        experiment.instrument.setup_wavelength_2.reset();
+        experiment.instrument.setup_wavelength_2_to_1_ratio.reset();
+    }
+    for (const EssentialValue& value : essential_values(experiment))
+        if (!value.optional) essential_parameter(experiment, value.item)->placeholder = true;
+}
+
+void set_essential_values(BraggPdExperiment& experiment, const Project& project,
+                          const std::vector<std::pair<std::string, double>>& values) {
+    DataLoadOptions options;
+    options.essentials = values;
+    LoadOptionCheck check(project);
+    if (const auto refusals = check.refusals(experiment, options); !refusals.empty())
+        throw std::invalid_argument(refusals.front().second);
+    write_essentials(experiment, values);
+}
+
+namespace {
+
 // What the data needs must be known once the load is in, whoever answered: an experiment still holding a
 // placeholder refuses the load, explicit and silent publication alike.
 void refuse_missing_essentials(const ExperimentBase& experiment) {

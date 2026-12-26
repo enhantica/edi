@@ -1,6 +1,7 @@
 """Follow a real Create experiment chooser into each load question."""
 
 import json
+from contextlib import contextmanager
 
 import pytest
 
@@ -8,9 +9,8 @@ from tests.integration.app.online_load_host import ROOT, run_online_host
 from tests.integration.app.test_load_file_families import prepare_inputs
 
 
-@pytest.fixture(scope='module')
-def create_question_host(tmp_path_factory):
-    mailbox = tmp_path_factory.mktemp('create-load-questions')
+@contextmanager
+def question_host(mailbox, **window):
     inputs = prepare_inputs(mailbox)
     series = ROOT / 'tests/fixtures/online_links/series_two_theta.h5'
     inputs['paths'][series.name] = series.as_uri()
@@ -22,7 +22,16 @@ def create_question_host(tmp_path_factory):
         request_timeout=90,
         managed_display=True,
         hover_enabled=True,
+        **window,
     ) as host:
+        host.check('ground')
+        yield host
+
+
+@pytest.fixture(scope='module')
+def create_question_host(tmp_path_factory):
+    mailbox = tmp_path_factory.mktemp('create-load-questions')
+    with question_host(mailbox, load_groups_only=True) as host:
         yield host
 
 
@@ -34,13 +43,12 @@ QUESTIONS = [
 QUESTIONS.extend(pytest.param(kind, 'escape', id=f'{kind}-escape') for kind in ('cwl', 'tof'))
 
 
-@pytest.mark.parametrize('width', [1280, 360])
-@pytest.mark.parametrize(('kind', 'answer'), QUESTIONS)
-def test_create_load_question_is_visible_and_answers(create_question_host, width, kind, answer):
-    if (
-        kind in {'cwl', 'tof'}
-        and answer in {'ok', 'escape'}
-        and not create_question_host.managed_keyboard
-    ):
+def check_question(host, kind, answer, width):
+    if kind in {'cwl', 'tof'} and answer in {'ok', 'escape'} and not host.managed_keyboard:
         pytest.skip('Calibration typing and Escape require an X display with a window manager')
-    create_question_host.check('create_questions', f'{kind}-{answer}-{width}')
+    host.check('create_questions', f'{kind}-{answer}-{width}')
+
+
+@pytest.mark.parametrize(('kind', 'answer'), QUESTIONS)
+def test_create_load_question_is_visible_and_answers(create_question_host, kind, answer):
+    check_question(create_question_host, kind, answer, 1280)

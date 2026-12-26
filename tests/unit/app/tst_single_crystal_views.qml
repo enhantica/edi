@@ -1513,25 +1513,72 @@ TestCase {
         mouseClick(choice,choice.width/2,choice.height/2);
         tryCompare(box.popup,"visible",false,2000,"Choosing an admission token closes its real popup");
     }
+    function openedChoice(box, token) {
+        Ui.scrollIntoView(box);
+        verify(waitForPolish(appWindow.contentItem), "The selector finishes layout before pointer input");
+        const target = Ui.clickPoint(box);
+        verify(target !== null, "The selector has a visible pointer target");
+        mouseClick(box, target.x, target.y);
+        tryCompare(box.popup, "opened", true, 2000, "A real click opens the choices");
+        const list = box.popup.contentItem, index = box.options.indexOf(token);
+        list.positionViewAtIndex(index, ListView.Contain);
+        tryVerify(() => list.itemAtIndex(index) !== null, 2000, "The list shows the choice " + token);
+        return list.itemAtIndex(index);
+    }
+    // The owner, 25 December 2026: merging and anisotropic Larson extinction cannot be chosen together.
+    function checkRuledOut(box, token, reason) {
+        const choice = openedChoice(box, token), before = box.token;
+        verify(!choice.enabled, "The ruled-out choice cannot be picked: " + token);
+        verify(choice.text.includes(String(Style.Colors.themeForegroundDisabled)), "The ruled-out choice is grey: " + token);
+        mouseMove(appWindow.contentItem, 1, 1);
+        mouseMove(choice, choice.width / 2, choice.height / 2);
+        tryVerify(() => Probe.objectsWithProperty(choice, "enterAnimationDuration").some(tip => tip.visible && tip.text === reason), 5000, "The pointer over the grey choice shows why it cannot be chosen: " + token);
+        mouseClick(choice, choice.width / 2, choice.height / 2);
+        compare(box.token, before, "A click on the grey choice changes nothing");
+        box.popup.close();
+        tryCompare(box.popup, "visible", false, 2000, "The list closes");
+    }
+    function test_merge_and_anisotropic_extinction_rule_each_other_out() {
+        openAdmission("_reflns.merge laue_class\n");
+        const shown = (tab, group, name) => {
+            Ui.click(test, Probe, appWindow, `sideBar.tab.${tab}`);
+            tryVerify(() => Review.findGroup(Ui.page(appWindow), `group.${group}`) !== null, 2000, `The ${tab} tab loads its ${group} group`);
+            return Review.find(expand(`group.${group}`), name);
+        };
+        const extinction = () => shown("basic", "extinction", "extinction.type");
+        const merge = () => shown("extras", "refln", "reflns.merge");
+        const grey = box => Probe.rows(box.options).filter(row => !box.options.isEnabled(row.token)).map(row => row.token).sort().join(" ");
+        compare(grey(merge()), "", "Every merge can be chosen while the extinction allows it");
+        compare(grey(extinction()), "larson-anisotropic", "With merged reflections only the anisotropic type is ruled out");
+        checkRuledOut(extinction(), "larson-anisotropic", "Needs the reflections as measured: set Merge to None");
+        chooseAdmissionToken(merge(), "none");
+        compare(grey(extinction()), "", "Reflections as measured allow every extinction type");
+        chooseAdmissionToken(extinction(), "larson-anisotropic");
+        compare(grey(merge()), "laue_class point_group", "The anisotropic type leaves None as the only merge");
+        checkRuledOut(merge(), "laue_class", "Anisotropic Larson extinction needs the reflections as measured: choose another extinction type");
+        chooseAdmissionToken(extinction(), "larson-isotropic");
+        compare(grey(merge()), "", "Another extinction type allows every merge again");
+    }
     function test_merge_and_absence_selectors_edit_and_undo() {
         openAdmission("_reflns.merge laue_class\n_reflns.absences exclude\n");
         const project = Session.project;
-        Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
-        const selectors = Review.descendants(Ui.page(appWindow));
+        Ui.click(test, Probe, appWindow, "sideBar.tab.extras");
+        tryVerify(() => Review.findGroup(Ui.page(appWindow), "group.refln") !== null, 2000, "The Extras tab loads its reflection group");
+        const selectors = Review.descendants(expand("group.refln"));
         const merge = selectors.find(item => item.uid === "reflns.merge");
         const absences = selectors.find(item => item.uid === "reflns.absences");
-        verify(merge !== undefined && absences !== undefined, "The single-crystal Main tab exposes the dictionary-backed merge and absence selectors");
+        verify(merge !== undefined && absences !== undefined, "The single-crystal Extras tab exposes the dictionary-backed merge and absence selectors");
         verify(merge.visible && absences.visible, "Merge and absence choices are visible for the current experiment");
-        verify(/laue_class/.test(project.currentExperiment.text.inputText), "The Main tab reads the actual per-experiment merge declaration");
+        verify(/laue_class/.test(project.currentExperiment.text.inputText), "The Extras tab reads the actual per-experiment merge declaration");
         const before=project.currentExperiment.text.inputText;
         chooseAdmissionToken(merge,"point_group");
         tryVerify(()=>/_reflns.merge\s+point_group/.test(project.currentExperiment.text.inputText),2000,"A real merge choice writes the per-experiment file declaration");
         project.undo();
-        compare(project.currentExperiment.text.inputText,before,"One undo restores the former merge policy");
+        tryVerify(()=>project.currentExperiment.text.inputText===before,10000,"One undo restores the former merge policy, and the recalculation its counts");
         chooseAdmissionToken(absences,"include");
         tryVerify(()=>/_reflns.absences\s+include/.test(project.currentExperiment.text.inputText),2000,"A real absence choice writes the current experiment's file declaration");
         project.undo();
-        compare(project.currentExperiment.text.inputText,before,"One undo restores the former absence policy");
+        tryVerify(()=>project.currentExperiment.text.inputText===before,10000,"One undo restores the former absence policy, and the recalculation its counts");
 
     }
     function openSummary(defined) {

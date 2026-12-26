@@ -56,6 +56,8 @@ import edi
 import pytest
 import yaml
 
+from tools.checks.cli_projects import fit_template_only
+
 try:
     import fcntl
 except ImportError:  # Windows: the copy goes only at the end of a whole run
@@ -213,7 +215,8 @@ def _declared_catalogue_origin(node_file: str, origin: str | None) -> bool:
     This is a second named corpus authority, restricted to an exact registered gate file.
     A gate may name exact executing CLI examples in place of the user-facing catalogue.
     Copies must match the whole canonical starting tree, with an exact registered analysis
-    replacement allowed for the named example and gate.
+    replacement allowed for the named example and gate. A gate may name the scans it fits on
+    their template file alone.
     Unit-tier refusal and resolution of the linked engine corpus remain preconditions.
     """
     if origin is None:
@@ -256,7 +259,20 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
                     canonical['analysis/analysis.edi'] = analysis.read_bytes()
                     if actual == canonical:
                         return True
+            if row['id'] in matches[0].get('scan_templates', []) and actual == _template_bytes(
+                source
+            ):
+                return True
     return False
+
+
+def _template_bytes(source: Path) -> dict[str, bytes]:
+    """The files of a scan example made to fit its template file alone."""
+    with tempfile.TemporaryDirectory() as folder:
+        project = Path(folder) / 'project'
+        shutil.copytree(source, project)
+        fit_template_only(project)
+        return _catalogue_tree_bytes(project)
 
 
 def _catalogue_tree_bytes(root: Path) -> dict[str, bytes]:

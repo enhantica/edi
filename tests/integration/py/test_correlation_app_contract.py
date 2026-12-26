@@ -290,7 +290,6 @@ for (const [accepted,adding,scan,takes] of [[false,false,false,true],[true,false
             },
             forgetReplacing:()=>calls.push(['forget'])};
         const group={project,scan,
-            menuTarget:function(target,drafting) MENU_TARGET,
             confirmDataReplacement:function(experiment,adding,proceed) CONFIRM_REPLACEMENT};
         const onlineLoad={
             openFor:(kind,target,joins)=>calls.push(['database',kind,target.id,joins])};
@@ -320,7 +319,7 @@ return observed;
 """
     menu_check = menu_check.replace(
         'CONFIRM_REPLACEMENT', function_body(experiments, 'confirmDataReplacement')
-    ).replace('MENU_TARGET', function_body(experiments, 'menuTarget'))
+    )
     for route, signal in (
         ('FILE', 'onFilesChosen'),
         ('FOLDER', 'onFolderChosen'),

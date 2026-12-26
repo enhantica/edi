@@ -81,6 +81,10 @@ std::string microstructure_category_of(const std::string& term);
 std::size_t magnetic_coefficients_used(const std::string& approximation);
 // Validates the embedded Crystal document and its agreement with the outer parent declaration.
 void check_magnetic_parent_record(const crysta::ParentSpaceGroup& reference);
+// Whether the file gives a name, number or setting for the parent space group.
+bool declares_magnetic_parent(const crysta::ParentSpaceGroup& parent);
+// Throws std::invalid_argument when the declared parent names no single space group setting.
+void require_magnetic_parent_group(const crysta::ParentSpaceGroup& parent);
 
 // The category a loop column's identity names, or nullptr when `tag` is not an identity column.
 const char* identity_category(const std::string& tag);
@@ -135,7 +139,9 @@ std::vector<double> cwl_pseudo_voigt_fcj_peak(const std::vector<double>& two_the
 
 // Versioned `.edi` spellings and fit references share the native loader's migration table.
 int experiment_schema_version(std::string_view token);
-int current_experiment_schema_version();
+int current_experiment_schema_version();  // the one written, but for a surface roughness
+int newest_experiment_schema_version();   // the newest one read
+bool experiment_schema_is_newer(std::string_view token);  // newer than the newest one read
 bool has_legacy_experiment_widths(std::string_view version);
 struct ProjectItemSpelling {
     std::string name;

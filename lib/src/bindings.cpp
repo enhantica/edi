@@ -3710,7 +3710,8 @@ NB_MODULE(_edi, m) {
                         edi::put_value(*member, value);
                         member->placeholder = false;  // supplied, as the addressed one
                     }
-                    if (!before_uncertainty.is_none() && p.uncertainty.get().is_none())
+                    if ((!before_uncertainty.is_none() && p.uncertainty.get().is_none()) ||
+                        (before != value && edi::counts_by_fit_list(*owner, p)))
                         static_cast<void>(edi::apply_relations(*owner));  // what follows from it has none now either
                 }
             })
@@ -3771,6 +3772,7 @@ NB_MODULE(_edi, m) {
                     throw std::invalid_argument(parameter_name(p) + " " + refusal);
                 }
                 edi::Project* owner = project_of(p);  // a shared group has one free flag (ADR-0116)
+                const bool was = p.free.get();
                 if (!(owner != nullptr ? edi::set_group_free(*owner, p, free) : edi::set_free(p, free))) {
                     const std::string name = p.spec != nullptr ? p.spec->name : std::string("parameter");
                     const std::string message =
@@ -3781,6 +3783,8 @@ NB_MODULE(_edi, m) {
                         "; free = True is ignored and it stays dependent" +
                         (p.fit_reason.empty() ? std::string() : " (cannot be fitted: " + p.fit_reason + ")");
                     warn_text(message);
+                } else if (owner != nullptr && was != free) {
+                    edi::follow_free_flags(*owner, {&p});
                 }
             })
         // ADR-0116: whether the parametric fit gives this parameter one value for every point, fixed or free. It is
@@ -7965,6 +7969,14 @@ NB_MODULE(_edi, m) {
             "What ends a fit as converged: 'chi_square_change', 'shift_su' or both, separated by a space "
             "(project analysis.edi _minimizer.stop_rules). Reading gives the rules the fit uses (both when "
             "none are declared); assigning None restores that default.")
+        .def_prop_rw(
+            "threshold_sigma", [](const edi::Project& self) { return self.refine_ls_threshold_sigma; },
+            [](edi::Project& self, std::optional<double> value) {
+                edi::Edit::refine_ls_threshold_sigma(self, value)();
+            },
+            nb::arg().none(),
+            "The single-crystal fit's limit n: only reflections with F² above n su(F²) are fitted; None fits "
+            "every one (project analysis.edi _refine_ls.threshold_sigma).")
         // The descent selection is MODEL STATE, public on the engine Project exactly as
         // `fitting_mode` is; the analysis facade's `descent` property (lib/edi) delegates here.
         // The setter validates fail-closed against the linked crysta registry, naming the

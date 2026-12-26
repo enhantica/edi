@@ -61,6 +61,10 @@ background and the scale belong to the loaded data, in the order regions, backgr
    give refuses that load, the refusal names the value, and the assistant asks for it or sets it before loading
    again (the owner, 2026-12-17).
 
+   Create experiment shows the same values as fields under its instrument file, with their start values, checked by the
+   same rules: Create is off while one is refused. A typed value is written as supplied. A start value left as it is
+   stays unsupplied without data, so a later load asks for it.
+
 2. **One popup after the reads, before the apply.** Measurement swaps in a measured experiment are left to a later change.
    Every route that first loads measured data into an experiment
    (a file, from the web, several files as separate experiments or a scan, and a data file for a new experiment)

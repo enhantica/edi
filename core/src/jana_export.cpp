@@ -20,6 +20,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -293,7 +294,7 @@ std::string symmetry_text(Structure& structure) {
     if (!setting) unsupported(name + "the space group '" + group.name_h_m.value() + "' has no number");
     const std::string symbol = symbol_in_file(structure, *setting, name, code);
     std::string out = "spgroup " + symbol + " " + std::to_string(setting->it_number) + "\n";
-    out += std::string("lattice ") + static_cast<char>(std::toupper(static_cast<unsigned char>(symbol.front()))) + "\n";
+    out += std::string("lattice ") + ascii_upper(symbol.front()) + "\n";
     out += operator_lines(structure);
     return out;
 }
@@ -305,8 +306,7 @@ std::string element(const std::string& symbol, const std::string& where) {
         unsupported(where + ": the atom type '" + symbol + "' is not an element; isotopes are not written to Jana2020");
     }
     for (std::size_t i = 0; i < out.size(); ++i) {
-        const auto c = static_cast<unsigned char>(out[i]);
-        out[i] = static_cast<char>(i == 0 ? std::toupper(c) : std::tolower(c));
+        out[i] = i == 0 ? ascii_upper(out[i]) : ascii_lower(out[i]);
     }
     return out;
 }

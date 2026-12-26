@@ -278,7 +278,8 @@ QtObject {
         }
     }
     function startLoad(target, file, entry) {
-        delivery.project.setDataJoin(delivery.joining ? target : null);
+        if (target !== delivery.project.newExperimentTarget)
+            delivery.project.setDataJoin(delivery.joining ? target : null);
         const started = delivery.attempt(() => delivery.copyAsked ? delivery.project.loadDataStored(target, file, entry.origin, delivery.copy) : delivery.project.loadDataInto(target, file, entry.origin));
         if (started)
             delivery.settleLoaded("data", entry);

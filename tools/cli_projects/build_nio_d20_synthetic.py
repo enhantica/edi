@@ -10,7 +10,8 @@ No measured pattern is used. The script writes a generating project with the val
 calculates it with ``python -m edi calc`` on a D20-like instrument, draws Poisson counts from that
 pattern with a fixed seed, and writes the case's project with those counts as its data, their
 square roots as the uncertainties, and the start in START, which moves the moment, the scale and
-the Gaussian width W away from the generating values.
+the Gaussian width W away from the generating values. A powder pattern does not tell the direction
+of the moment in this cubic cell, so a constraint holds it and the fit finds the size alone.
 
     python tools/cli_projects/build_nio_d20_synthetic.py
 """
@@ -51,6 +52,17 @@ _edi.schema_version 3
 _fitting_mode.type single
 
 _minimizer.type crysta
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+moment_y nio.atom_site_moment.Ni.crystalaxis_y
+moment_z nio.atom_site_moment.Ni.crystalaxis_z
+
+loop_
+_constraint.id
+_constraint.expression
+moment_z "moment_z = -2 * moment_y"
 """
 
 CENTRINGS = [
@@ -67,7 +79,7 @@ OPERATIONS = ['x,y,z,+1', '-y+3/4,-x+3/4,-z,+1', '-x+1/4,-y+3/4,-z,+1', 'y,x+1/2
 
 
 def structure(moment: tuple[float, float], *, free: bool) -> str:
-    """The NiO structure with the Ni moment (m, m, mz), its two independent components free."""
+    """The NiO structure with the Ni moment (m, m, mz), its y component free and z tied to it."""
     m, mz = moment
     size = math.sqrt(2 * m * m + mz * mz)
     polar = math.degrees(math.acos(mz / size))
@@ -132,7 +144,7 @@ _atom_site_moment.symmform
 _atom_site_moment.spherical_modulus
 _atom_site_moment.spherical_polar
 _atom_site_moment.spherical_azimuthal
-Ni {m:g} {m:g}{mark} {mz:g}{mark} My,My,Mz {size:.5f} {polar:.4f} 45
+Ni {m:g} {m:g}{mark} {mz:g} My,My,Mz {size:.5f} {polar:.4f} 45
 
 loop_
 _magnetic_form_factor.type_symbol

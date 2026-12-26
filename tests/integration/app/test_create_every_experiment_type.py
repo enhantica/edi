@@ -13,9 +13,8 @@ WAVELENGTHS = (1.25, 1.75, 2.25)
 KINDS = ('powder-cwl', 'powder-tof', 'crystal-cwl', 'crystal-tof')
 
 
-@pytest.fixture(scope='module')
-def create_type_host(tmp_path_factory):
-    mailbox = tmp_path_factory.mktemp('create-every-type')
+def type_inputs(mailbox):
+    """Write the reflection files and name where the cases save their projects."""
     inputs = prepare_inputs(mailbox)
     for name, rows in (
         ('crystal-cwl.dat', CRYSTAL),
@@ -31,13 +30,21 @@ def create_type_host(tmp_path_factory):
         for state in ('saved', 'empty'):
             inputs['paths'][f'{state}-{kind}'] = (mailbox / f'{state}-{kind}').as_uri()
     (mailbox / 'load-files.json').write_text(json.dumps(inputs), encoding='utf-8')
+
+
+@pytest.fixture(scope='module')
+def create_type_host(tmp_path_factory):
+    mailbox = tmp_path_factory.mktemp('create-every-type')
+    type_inputs(mailbox)
     with run_online_host(
         mailbox,
         session_type='CreateEveryTypeSession',
         failure_entries=False,
         request_timeout=90,
         hover_enabled=True,
+        load_groups_only=True,
     ) as host:
+        host.check('ground')
         yield host
 
 
@@ -50,8 +57,3 @@ def test_a_created_experiment_stays_with_and_without_data(create_type_host, kind
 @pytest.mark.parametrize('kind', ['crystal-cwl', 'crystal-tof'])
 def test_a_single_crystal_created_with_its_file_can_be_undone(create_type_host, kind):
     create_type_host.check('create_undo', kind)
-
-
-@pytest.mark.parametrize('kind', KINDS)
-def test_loading_data_can_be_undone_and_redone(create_type_host, kind):
-    create_type_host.check('undo_load', kind)

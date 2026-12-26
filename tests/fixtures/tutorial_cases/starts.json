@@ -1,0 +1,102 @@
+{
+  "starts": {
+    "pd-neut-cwl_lbco_simulation": {
+      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
+      "reason": "The profile widths have their new names (instrument_profile, peak_profile), the unused stop rule is gone, and the description is new; no value changed."
+    },
+    "sc-neut-cwl_tb2ti2o7-heidi_simulation": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "The unused stop rule is gone and the description is new; no value changed."
+    },
+    "pd-neut-cwl_lbco-hrpt": {
+      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-cwl_hs-hrpt": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-cwl_cosio-d20": {
+      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-cwl_cosio-d20_2k": {
+      "commit": "5b2599f6c7817d7685ba6543bbbe1a2c073f1c0d",
+      "reason": "The profile terms have their new names, the magnetic and parent space groups are written in full, the background mode is named, the comment lines are gone and the description is new."
+    },
+    "pd-neut-cwl_lmo-echidna": {
+      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-cwl_y2o3-spodi": {
+      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-cwl_yalo3-al2o3-spodi": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-tof_si-sepd": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-tof_cecoal-polaris": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-tof_ceo2-pearl": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-tof_lbco-si-mcstas": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-tof_ncaf-wish": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-tof_ferrite-austenite-beer": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "The scales both banks share are named as shared parameters instead of by constraints, the profile terms have their new names and the description is new."
+    },
+    "pd-xray-cwl_lam7o3-p021": {
+      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-xray-cwl_pbso4-d1a-lab": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+    },
+    "pd-neut-cwl_cosio-d20_scan-213f": {
+      "commit": "5b2599f6c7817d7685ba6543bbbe1a2c073f1c0d",
+      "reason": "The profile terms have their new names, the magnetic and parent space groups are written in full, the comment lines are gone and the description is new."
+    },
+    "pd-xray-cwl_latp-bm01_scan": {
+      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
+      "reason": "The scan reads its patterns from the collection instead of from the project, the profile terms have their new names and the description is new."
+    },
+    "sc-neut-cwl_tb2ti2o7-heidi": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "Only the description is new."
+    },
+    "sc-neut-cwl_pr2nio4-5c2": {
+      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
+      "reason": "Only the description is new."
+    },
+    "sc-neut-tof_taurine-senju": {
+      "commit": "a6edc4cd05c23210e9c8918b8a3460d6fb6b544b",
+      "reason": "The extinction all six datasets share is named as shared parameters instead of by constraints, the fit uses the Combined descent, and the description is new."
+    },
+    "sc-neut-cwl_cosio-heidi": {
+      "commit": "5b2599f6c7817d7685ba6543bbbe1a2c073f1c0d",
+      "reason": "The datasets are listed in their order, the magnetic and parent space groups and the full cell contents are written, and the description is new."
+    }
+  },
+  "renewals": {
+    "2e36fb5383811392fdeb2ade2cbe279c95530d9b": "The release of 18 November renewed the numbers of 17 examples, most of them iteration counts, without saying why.",
+    "ffb27403ee0118aa2fcd82055a1c89599928bd9f": "The reduced chi-square of the D20 fit at 2 K changed by 4e-7, relative; the commit repaired the CI of main and gives no reason.",
+    "3e9d655709c6b9e9c527f740743f946f19280426": "The background points of the D20 fit at 2 K are estimated automatically, 31 free parameters instead of 47.",
+    "126ad0a4914f6ed3a18fd0bd28cca574bc448633": "The reduced chi-square of two joint fits is written on another scale: exactly twice the earlier value in both."
+  }
+}

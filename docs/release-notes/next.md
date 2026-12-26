@@ -2,7 +2,7 @@
 
 - Undo takes back every edit, not only fits, aliases and constraints, and Redo brings it back; the tip of each button names the change. `desktop` `web` <!-- interfaces: desktop,web -->
 - Loading a first pattern can be undone too. Replacing or removing measured data cannot. `desktop` `web` <!-- interfaces: desktop,web -->
-- Projects of GSAS (`.EXP`), MAUD (`.par`), TOPAS (`.inp`), Jana2006 and Jana2020 open too. What cannot be taken over is refused or named. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Projects of GSAS (`.EXP`), MAUD (`.par`), TOPAS (`.inp`), Jana2006 and Jana2020 open too. What cannot be taken over is refused or named. A Jana X-ray job is taken as measured with an unpolarised laboratory beam, and a message says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Measured data load from Bruker (`.raw`, `.brml`), PANalytical (`.xrdml`), Rigaku (`.ras`, `.rasx`), STOE (`.raw`) and older ILL instrument files. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Data files of X-ray and ILL instruments that give their wavelengths load with them. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Save project as exports a TOPAS job, `project.inp` with one `.xye` per pattern, from the app, Python (`project.export`) and both command lines (`export`). `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
@@ -11,58 +11,64 @@
 - Save project as exports a GSAS-II project, `project.gpx`, from the app, Python (`project.export`) and both command lines (`export`). `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - A surface roughness correction for X-ray powder data of flat samples measured in reflection, by Suortti's model or Pitschke's, with two parameters to fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The type of an atom is picked in a periodic table, which lists the isotopes with their abundances, scattering lengths and cross sections. `desktop` `web` <!-- interfaces: desktop,web -->
+- An atom type can be an isotope, such as 11B or 7Li: 275 isotopes have their neutron scattering lengths and cross sections. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - After a crash, the app offers the last copy of a project that was never saved. A copy is kept from 3 seconds after an edit. `desktop` <!-- interfaces: desktop -->
 - After a fit, a value that is not physical, such as an occupancy above 1 or a negative peak width, is red in its cell, and Messages names it with the reason. `desktop` `web` <!-- interfaces: desktop,web -->
 - Save data as CSV writes the measured and calculated pattern of one dataset, or of all datasets of a scan. `desktop` `web` <!-- interfaces: desktop,web -->
 - Save structure as CIF writes the shown structure. `desktop` `web` <!-- interfaces: desktop,web -->
 - A scan can save each pattern as it is fitted. `desktop` `web` <!-- interfaces: desktop,web -->
 - With Show actions on, Auto fit shows each of its stages in the app as it runs. `desktop` <!-- interfaces: desktop -->
-- A saved project records which parameters the last fit varied. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🔄 Changed
 
 - The minimizer offers three descents: Fast descent (the default), Ladder and Combined. Combined replaces Auto and Fast descent and ladder. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Projects that name `auto` or `fast_descent_and_ladder` open as Combined and are saved as `combined`, which 26.20 and earlier cannot open. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- A sequential fit with `fast_descent_and_ladder` now uses fast descent alone where a point starts from the one before, so it can end at other values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Scans of several experiments, independent points and a finished scan fitted again still run fast descent and ladder. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- In a sequential fit, Fast descent and ladder is now Combined: a point that starts from the one before runs fast descent alone and can end at other values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- With Combined, scans of several experiments, independent points and a finished scan fitted again still run both descents. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- In a Le Bail fit the intensities follow each parameter step, so it can end at other values than in 26.20. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A value you type or drag after a fit loses its standard uncertainty, and so does what symmetry or a constraint sets from it. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - After such a change the results of the fit stay, marked as changed since the fit, with the names of the changed values. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Marks beside a value say why it has no uncertainty, that the data cannot determine it, or that it changed since the fit; the reason is the tip of the mark. `desktop` `web` <!-- interfaces: desktop,web -->
 - A parameter that the data cannot determine shows "undetermined" instead of an uncertainty. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In the sidebar, the folded groups above the open one are one line of icons, and so are those below when the open group needs the room. `desktop` `web` <!-- interfaces: desktop,web -->
 - A long table fills the free height of the sidebar. `desktop` `web` <!-- interfaces: desktop,web -->
-- A Le Bail or Pawley fit with no free parameter no longer starts, as for Rietveld: the app says so and offers Auto fit where it can run. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Python and the command lines refuse a Le Bail or Pawley fit with no free parameter, with a message. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A Le Bail or Pawley fit with no free parameter no longer starts, as for Rietveld: the app says so and offers Auto fit where it can run. `desktop` `web` <!-- interfaces: desktop,web -->
+- Python and the command lines refuse a Le Bail or Pawley fit with no free parameter, with a message. `py` `cli-py` `cli` <!-- interfaces: python,cli-python,cli-standalone -->
 - The load menus name each place once: files on this computer, a folder, the EasyDiffraction database or a web address. `desktop` `web` <!-- interfaces: desktop,web -->
 - After you choose data files, the app asks once how they become experiments. `desktop` `web` <!-- interfaces: desktop,web -->
+- Create experiment also asks for the wavelength or the d-to-TOF conversion, which an instrument file can fill. The project changes only when you press Create. `desktop` `web` <!-- interfaces: desktop,web -->
 - The peak function can be changed beside an instrument file. `desktop` `web` <!-- interfaces: desktop,web -->
-- The cards of the magnetic space groups show the moment components each group allows. `desktop` `web` <!-- interfaces: desktop,web -->
 - The unit cell is shown and hidden by a button in the toolbar of the structure view, no longer by a tick box in the sidebar. `desktop` `web` <!-- interfaces: desktop,web -->
-- Most sidebar groups and many filter entries have an icon of their own, and the hint of every search field stands at the left. `desktop` `web` <!-- interfaces: desktop,web -->
+- Most sidebar groups and many filter entries have an icon of their own. `desktop` `web` <!-- interfaces: desktop,web -->
+- The hint of every search field stands at the left. `desktop` `web` <!-- interfaces: desktop,web -->
 - The Show actions button is filled while it is on. `desktop` <!-- interfaces: desktop -->
 - Save a copy is now the tick box Stay in this project in Save project as. `desktop` `web` <!-- interfaces: desktop,web -->
 - The app lists 31 examples instead of 34. New is sucrose measured at 11-BM; the two of the CeO₂ round robin are now one. `desktop` `web` <!-- interfaces: desktop,web -->
-- Of the PbSO₄ fits the joint one stays in the example list, and the LBCO Le Bail example is no longer listed. `desktop` `web` <!-- interfaces: desktop,web -->
-- The web app downloads faster: its files are built for size. `web` <!-- interfaces: web -->
-- Lessons 5.7, 5.8 and 5.10, which repeat another program's results, moved from the tutorials to the verification cases. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The NiO example holds the direction of its moment, which the powder pattern hardly tells. A fit saved from it no longer opens with a worse χ². `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The PbSO₄ laboratory X-ray example, its Pawley fit and the LBCO Le Bail example are no longer listed; the joint PbSO₄ fit stays. `desktop` `web` <!-- interfaces: desktop,web -->
 - In Chrome and Edge, Create project and Save project as… choose the folder with the browser's folder picker and create the project folder in it. `web` <!-- interfaces: web -->
-- In Chrome and Edge, a cloud folder that is still syncing gives a clear message. `web` <!-- interfaces: web -->
+- In Chrome and Edge, a cloud folder that is still syncing is named as not available yet: wait, or choose another folder. `web` <!-- interfaces: web -->
 - In Python, setting another background type removes the points, terms and constants set before it, as the app does, and a warning names them. `py` <!-- interfaces: python -->
 - A Python script that set the background before its type fits another background than in 26.20: set the type first. `py` <!-- interfaces: python -->
 - In Python, `save_as` and `export_zip` refuse a name that exists, so a script stops on its second run: give a new name, or rename or delete the earlier one. `py` <!-- interfaces: python -->
+- In Python, `project.analysis.threshold_sigma` sets which single-crystal reflections a fit uses: those with F² above that many s.u. `py` <!-- interfaces: python -->
 - In Python, a value assigned to an experiment of several banks is refused, naming the bank to set. Until 26.20 it was dropped silently: check such scripts. `py` <!-- interfaces: python -->
 - In Python, a parameter without an uncertainty gives `None` instead of `0.0`, and `uncertainty_state` tells an unknown uncertainty from none. `py` <!-- interfaces: python -->
 - A Python script that calculates with `uncertainty` must check for `None` first. `py` <!-- interfaces: python -->
 - In Python, `excluded_regions.auto_detect()` also returns the runs of points that were not measured; it stores only the others. `py` <!-- interfaces: python -->
 - A project whose instrument file lists a line shift that was set to zero opens with the listed value, and a message names it: set it to zero again and save. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- A project with a surface roughness opens in 26.20 and earlier without it, and so with another pattern. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Auto fit with no parameter freed keeps the values of a loaded instrument file; it fits the size, strain and roughness models you chose. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- An experiment with a surface roughness is saved in file format 7. EasyDiffraction 26.20 and earlier refuse such a file with a message; all other experiments keep format 6. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Known limit: neutron patterns with natural Sm, Eu, Gd or Cd are calculated with the real part of the scattering length only. So Sm scatters nothing, and Gd about a third of its intensity. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Beside a loaded instrument file, Auto fit frees no instrument parameter; it fits the size, strain and roughness models you chose. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - A plain `Eu` with a magnetic moment is taken as Eu2+, no longer as Eu3+, so an older project can show other magnetic peaks. For Eu3+, name that ion. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A point at a detector's mask value, 65535 or 4294967295, is left out of the fit, and a message gives their number. A real count of 65535 is too. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A file whose name begins with a dot is no longer part of a scan, unless a digit follows, as in `.5K.dat`. A scan that fitted such files must be reset. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A scan file with an empty field in a row, or a line of comma-separated numbers after its data, is refused. Until 26.20 it was read wrongly or the line skipped. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A table in a project file without the column its rows are found by is refused. Until 26.20 its rows were dropped unread. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The `results.csv` of a scan has `start.` columns with the values each fit started from. 26.20 and earlier cannot continue a scan saved with them. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In a scan, a file whose fit cannot start is skipped with a note and the scan goes on. Until 26.20 it stopped the scan. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- `fit` ends with status 0 when a scan skipped files but fitted one, and with 1 when it fitted none: scripts must read the notes. `cli-py` `cli` <!-- interfaces: cli-python,cli-standalone -->
+- In a scan of several experiments, a file that two patterns match goes to the narrower one, as `run*_hr.xye` beside `run*.xye`. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In a joint fit of a scan, a shared zero shift or wavelength is now one value for all files. Until 26.20 each file kept its own, without a message. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A joint fit of a scan names a value held at a limit, and gives it no uncertainty. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The FullProf export writes a Chebyshev background whose interval is wider than the measured points for the measured range, so FullProf draws the same curve. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
@@ -78,15 +84,31 @@
 - A data file whose uncertainties are all the same, zero or tiny gets the square roots of its intensities, and a message says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A two-column data file with intensities below 1 gets the square roots of its intensities as uncertainties. Until 26.20 each such point got 1: fits differ. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In an older project, load a data file again if its uncertainties are all the same, zero or tiny. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Anisotropic Larson extinction needs unmerged reflections: with Merge on, the app greys it, and a project that holds both opens but is not fitted. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 
 ## 🐞 Fixed
 
+- A project saved after a fit keeps its calculated pattern and can be fitted again. In some projects with several experiments rounded peak widths prevented both. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A value far smaller than its uncertainty is saved with two digits of its own, such as `-0.00010(2000)`, and no longer with a decimal in the brackets. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A project saved by a newer version is refused with a message that says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The datasets of a new scan are ordered by the numbers in their names, so `scan_2` comes before `scan_10`. A scan with results keeps its order. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Crystallite size and strain that a CIF gives for each phase are read. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A powder CIF without uncertainties loads: they are set to the square root of the intensities, and the report of the load says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A project taken back after a page reload or a crash keeps all digits, so it can be fitted again. `desktop` `web` <!-- interfaces: desktop,web -->
+- Opening a project no longer changes the uncertainty of a constrained parameter when one of the parameters it depends on was fixed after the fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A cryspy project with a polarization correction (`_setup_K` not 0) is refused by name; the correction was left out without a word. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A powder CIF whose measured intensities cannot be read opens without data, with a message that says why, instead of being refused. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A measured pattern in a CIF that names no phase can be loaded into a project without a structure. Until now it was linked to a structure called Si that nobody had named. A project that holds a structure called Si gets no link any more either: you link the structure. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A linked scan from a data collection or a web folder asks for a missing wavelength instead of being refused. `desktop` `web` <!-- interfaces: desktop,web -->
+- Calculations and fits are as fast as in 26.18 again; 26.19 and 26.20 were slower. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A project saved as `.zip` or `.h5` with Keep linked opens again, with its data; a linked scan folder is confirmed once with Locate folder. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Such an archive saved by 26.20 or earlier opens with Data not found; Locate file or Locate folder points it at the data. `desktop` `web` <!-- interfaces: desktop,web -->
 - Points with an uncertainty of zero or practically zero count as not measured and are left out of the fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The load, the experiment and the fit say how many points were left out because their uncertainty is zero or practically zero. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A crystal's atom at rounded 0.33 0.67 goes onto its special position within 0.05 Å, with a message; to keep it elsewhere, name that Wyckoff letter. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - An atom at another equivalent point of its special position, or at rounded 0.3333 0.6667, is placed and counted correctly; its pattern can change. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Save asks before it replaces what another program changed in the project, or removes the other files of a `.zip`. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
-- When another program changed the project, save with `project.save(overwrite=True)` in Python, or with `--overwrite` in `fit` and in `undo` of `python -m edi`. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- When another program changed the project, save with `project.save(overwrite=True)` in Python, or with `--overwrite` in `fit` and in `undo` of `python -m edi`. `py` `cli-py` `cli` <!-- interfaces: python,cli-python,cli-standalone -->
 - A fit that may not overwrite a project changed by another program is kept in a new folder beside it. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - A data file with decimal commas, such as `10,02`, is read rightly. Until 26.20 the comma was taken as a separator. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A data file whose commas could be decimal commas or separators is refused with a message. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
@@ -97,34 +119,12 @@
 - Importing a FullProf project of a single crystal says for how many reflections an uncertainty of zero or below was replaced by 2, as FullProf does. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A reflection file is read up to its closing `0 0 0` row, as SHELX reads it. Until 26.20 rows after it were read too: split a file joined from several. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Opening a project says which comments and unknown items of its files a save does not keep. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- On Windows, the structure view draws bonds, axes and other cylinders again. `desktop` <!-- interfaces: desktop -->
-- After a fit, a cell length the file writes in full is shown rounded by its uncertainty, like every other parameter. `desktop` `web` <!-- interfaces: desktop,web -->
 - After a fit is undone or the project is saved, a value tied by symmetry or a constraint keeps the standard uncertainty of the value it follows, not none. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A duplicated experiment or structure no longer shows the R factors, uncertainties and result rows of the earlier fit. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - A second data file loaded as a new experiment no longer shows the results of the earlier fit. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
-- A field shows one help pop-up at a time. `desktop` `web` <!-- interfaces: desktop,web -->
-- Saving a project keeps a linked web series linked instead of copying it. `desktop` `web` <!-- interfaces: desktop,web -->
-- A web address whose file is missing gives a clear message. `desktop` `web` <!-- interfaces: desktop,web -->
-- A closed magnetic search no longer blocks the next one. `desktop` `web` <!-- interfaces: desktop,web -->
-- The load window refuses a DIFC of zero or less, as loading does. `desktop` `web` <!-- interfaces: desktop,web -->
-- Closing a project while its scan view is shown no longer reports an error. `desktop` `web` <!-- interfaces: desktop,web -->
-- The evolution chart's filter says All experiments when there are no banks. `desktop` `web` <!-- interfaces: desktop,web -->
-- Stop keeps its small icon beside Auto fit. `desktop` `web` <!-- interfaces: desktop,web -->
-- GSAS instrument files with non-English characters load on Windows. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
-- Lesson 5.6 draws its measured versus calculated chart with EasyDiffraction's own view, so it needs no extra package. `py` <!-- interfaces: python -->
-- From folder with Copy ticked copies every file into the project. `desktop` <!-- interfaces: desktop -->
-- The app no longer closes unexpectedly when a second project is opened while the first one is still loading. `desktop` `web` <!-- interfaces: desktop,web -->
-- The assistant opens the Extra tab when it sets the peak cutoff. `desktop` <!-- interfaces: desktop -->
-- Reports and exported CIF files name the release version, and saved reports stay current after an update. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- With software drawing, the sidebar tables show current values after a fit. `desktop` <!-- interfaces: desktop -->
-- Reflection tables keep the h k l columns in view. `desktop` `web` <!-- interfaces: desktop,web -->
-- Lesson pages offer Open in Google Colab again. `py` <!-- interfaces: python -->
-- Lessons 1.3, 2.5 and 3.1 match what the app shows, and lessons use fit and free throughout. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- A project whose linked data folder was moved, renamed or deleted opens, names the folder and offers Locate folder. `desktop` <!-- interfaces: desktop -->
 - Data files linked as a scan in a project that is not saved yet all show, not only the first. `desktop` <!-- interfaces: desktop -->
-- A project whose experiments have no measured data names them when it opens and on the Fit button, and each experiment can load its data file again. `desktop` `web` <!-- interfaces: desktop,web -->
-- FullProf files whose resolution comes from an .irf file (Res=1), whose space group is given by number or whose peak shape is set per phase import. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- FullProf time-of-flight files whose phases refine their own Gaussian or Lorentzian widths, such as FullProf's WISH example, import. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- FullProf files import whose resolution file (Res 1 to 4) comes with an Npr other than 7, whose space group is a number or whose phase has its own Npr. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- FullProf time-of-flight files whose phases have their own Gaussian or Lorentzian widths, such as FullProf's WISH example, import. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A GSAS data file whose header's first bin width differs slightly from its x values loads; the x values win. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The load menus for measured data and instrument files each have one GSAS / GSAS-II entry. `desktop` `web` <!-- interfaces: desktop,web -->
 - In a narrow window, the Load online results show fewer columns with whole titles instead of cutting the last ones. `desktop` `web` <!-- interfaces: desktop,web -->
@@ -137,44 +137,53 @@
 - Until 26.20 such a locale in Python could give wrong magnetic intensities and projects that did not open. `py` <!-- interfaces: python -->
 - A project saved for FullProf no longer ends with an extra point of zero counts, which FullProf fitted as measured. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - A constraint, alias, joint-fit weight or similar row written as single items is read. Until 26.20 it was ignored and lost at the next save: check such files. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- FullProf laboratory X-ray files with a sample displacement (`SyCos`) are refused: its angle rule was read wrongly. Export again a project exported before. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- FullProf laboratory X-ray files with a sample displacement (`SyCos`) are refused: FullProf moves a line by cos θ there, EasyDiffraction by cos 2θ. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A project with an X-ray sample displacement exported to FullProf before had other line positions there: export it again. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - Five more settings of a FullProf file that change the pattern are read or refused by name: `Ilo`, `Ste`, `Cor`, `Sent0` and `Nor`. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - FullProf X-ray projects: the import says when FullProf's f' and f'' of the nearest tube line matter, and the export writes EasyDiffraction's values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Renaming an atom of a magnetic structure with symmetry modes no longer stops the project from being saved. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A magnetic structure keeps its parent when an atom of the parent is renamed. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - On the Python command line, `--output sub/../result` leaves no empty folder `sub`, and an existing output is refused before the fit starts. `cli-py` <!-- interfaces: cli-python -->
-- Space groups named F 4/m m m, C 4/m m m, C 42/m c m or C 6/m m m are read as tetragonal or hexagonal groups instead of orthorhombic ones. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Misprinted X-ray dispersion values are corrected: Ta at Cu, I at Fe and Co, Ca at Co and U at W wavelengths. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Space groups named F 4/m m m, C 4/m m m, C 42/m c m or C 6/m m m are read as tetragonal or hexagonal, not orthorhombic: open such a file again. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Misprinted X-ray dispersion values are corrected: Ta at Cu, I at Fe and Co, Ca at Co and U at W wavelengths. Patterns with them change. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The misprinted X-ray form factors of Bi5+ and Ru4+ are corrected. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Turning a magnetic structure into a crystal keeps the same crystal, or says why it cannot. `desktop` `web` <!-- interfaces: desktop,web -->
 - A change of a magnetic structure's setting turns its size axis and strain terms with the axes, so the pattern stays the same. `desktop` `web` <!-- interfaces: desktop,web -->
-- Magnetic structures no longer get extra atoms and a wrong pattern: from Te at a rounded 0.3333 0.6667, MnTe could hold 6 Te atoms per cell instead of 2. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
+- Magnetic structures no longer get extra atoms and a wrong pattern: from Te typed as 0.3333 0.6667, MnTe could hold 6 Te atoms per cell instead of 2. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - A magnetic structure already saved with such extra atoms keeps them, and its wrong pattern, until you build it again from its crystal. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - In a magnetic structure given by its operators alone, an atom at rounded coordinates such as 0.3333 0.6667 counts once instead of three times. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Magnetic symmetry analysis lists the right groups and modes for rounded coordinates: for hcp Co at k = 0, 75 groups instead of 99 and 6 modes instead of 18. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
+- Magnetic symmetry analysis lists the right groups and modes for coordinates typed rounded: for hcp Co at k = 0, 75 groups instead of 99 and 6 modes instead of 18. `desktop` `web` `py` `cli-py` <!-- interfaces: desktop,web,python,cli-python -->
 - When the axes of a magnetic structure change, as in CuO, a moment given by its length and angles keeps its direction in the crystal. `desktop` `web` <!-- interfaces: desktop,web -->
-- In magnetic settings with a reversed axis, fitted coordinates are saved with the right sign. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Magnetic space groups with two origin choices use choice 2, as the magnetic tables do. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Fits with strong low-angle asymmetry, and time-of-flight fits whose Lorentzian width starts at zero, follow the right slope. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- When the default fit tries a second way to the minimum, it reports the result with the lower chi-square. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- In a setting with a reversed axis, such as c,-b,a, fitted coordinates are saved with the right sign. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Magnetic space groups with two origin choices use choice 2, as the magnetic tables do; an older project opens in the choice its own records fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Fits with strong low-angle asymmetry, and time-of-flight fits whose Lorentzian width starts at zero, use the right derivatives and can end at lower values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- When Combined hands over to its other descent, it reports the result with the lower chi-square. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The FullProf export of a time-of-flight project writes the extinction and the special reflections. Until 26.20 the file had none. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - The extinction in a time-of-flight FullProf file is read right for rhombohedral axes and for occupancies given as multiples. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Import such a FullProf file with extinction again: a project saved from it before keeps the wrong value. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A scan goes on after its project is saved and opened again when its data folder was given as an absolute path or through a link. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - After a structure, experiment, atom or background point is renamed, Shared stays on and the project calculates and saves. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - When the removal of a structure or of a shared relation is refused, the project stays as it was. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- After a fit, every copy of a shared parameter takes the fitted value, also the copy of a phase that is switched off. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A background point inside an excluded region keeps its value in a fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A propagation vector written with uncertainties, such as `0.268(3),0,0`, is read. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A fit that ended with no extinction starts the next fit from there. Until 26.20 the radius started again at 1. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- Auto fit, pressed again or after another fit, keeps a fitted peak width that it cannot improve and goes on past the peak profile. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Duplicate copies the marked row. In some tables it copied another one. `desktop` `web` <!-- interfaces: desktop,web -->
 - In Python, data outside a project stay linked when the project is saved again after `save_as` or as an archive. `py` <!-- interfaces: python -->
 - An option with an empty value, such as `--output ""`, is refused. Until 26.20 `fit` then saved into the input project. `cli-py` `cli` <!-- interfaces: cli-python,cli-standalone -->
-- `fit` saves the result of a `.zip` or `.h5` project beside that file. `cli` <!-- interfaces: cli-standalone -->
+- `fit` of a `.zip` or `.h5` project takes an `--output` folder beside that file. Until 26.20 such a folder was refused. `cli` <!-- interfaces: cli-standalone -->
 - A new COD search no longer shows entries of the search before or waits without end. `desktop` `web` <!-- interfaces: desktop,web -->
 - The installed app holds its own licence text beside those of the components. `desktop` <!-- interfaces: desktop -->
 - A scan fit starts at once, however many data files it has: each file is checked when the fit reaches it. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In a scan fit, a file of another format is left out with its reason, and the others are fitted. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A scan in which every file was skipped no longer blocks the next fit after you correct a file and change a parameter. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The Evolution, Stacked and Map charts of a scan show the unit of the temperature again. `desktop` `web` <!-- interfaces: desktop,web -->
 - Older symbols of cubic space groups without the bar, such as `I a 3 d`, are read. `desktop` `web` <!-- interfaces: desktop,web -->
 - A space group whose name leaves the setting open lists its settings to choose from. `desktop` `web` <!-- interfaces: desktop,web -->
 - A CIF that gives its space group by number and Hall symbol alone opens in the setting the Hall symbol names. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- A private project stays private when it is saved under a new name or as an archive, and so do the folders of results and exports made from its folder. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- A project folder that only you may read stays so when saved under a new name or as an archive; so do its results and exports. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - The structure in a report stays in view when the page is zoomed out. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- A tutorial says why its fit was refused, and the app says what became of feedback whose form was closed while it was being sent. `desktop` `web` <!-- interfaces: desktop,web -->
+- A tutorial says why its fit was refused. `desktop` `web` <!-- interfaces: desktop,web -->
+- The app says what became of feedback whose form was closed while it was being sent. `desktop` `web` <!-- interfaces: desktop,web -->
 - The browser asks before it deletes a recent project for good. `web` <!-- interfaces: web -->

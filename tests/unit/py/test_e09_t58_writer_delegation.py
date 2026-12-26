@@ -51,8 +51,8 @@ def _assert_shared_entrypoints(source, save_signature):
     ), 'The receipt-bearing Save As overload uses the same write implementation'
     impl = _function_body(source, 'static void save_project_impl(')
     assert impl.count('save_project_via_crysta(') == 1 and (
-        'save_project_via_crysta(project, directory, nullptr, migrated_results);' in impl
-    ), 'The shared writer delegates exactly once and forwards its optional receipt'
+        'save_project_via_crysta(project, directory, nullptr, migrated_results, purpose);' in impl
+    ), 'The shared writer delegates exactly once and forwards its optional receipt and purpose'
     assert all(not re.search(WRITE, entry) for entry in (body, as_wrapper, as_body, impl)), (
         'The public and shared edi save bodies cannot write or publish a second time'
     )
