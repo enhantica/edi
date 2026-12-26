@@ -1728,6 +1728,19 @@ jobs:
             echo "EDI_TUTORIAL_WHEELHOUSE=$GITHUB_WORKSPACE/build/tutorial-wheel/wheelhouse" >>"$GITHUB_ENV"
           fi
           if [ -d website/_build ]; then echo "EDI_DOCS_SITE=$GITHUB_WORKSPACE/website/_build" >>"$GITHUB_ENV"; fi
+      # One file of the browser app fills the runner's 16 GB on its own, so its builds get swap as `build-webassembly` does.
+      - &browser-swap
+        name: Add 16 GB of swap for the browser app
+        timeout-minutes: 5
+        if: ${{ env.SYSTEM_TIER == 'builders' || github.job == 'selector-receipt' }}
+        run: |
+          dir=/mnt
+          if [ "$(df --output=avail -k /mnt 2>/dev/null | tail -1)" -lt 18000000 ] 2>/dev/null; then dir=/; fi
+          sudo fallocate -l 16G "$dir/edi-swap"
+          sudo chmod 600 "$dir/edi-swap"
+          sudo mkswap "$dir/edi-swap"
+          sudo swapon "$dir/edi-swap"
+          free -m
       - name: Tests (declared group, system part)
         timeout-minutes: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'macOS' && 25 || env.SYSTEM_TIER == 'builders' && 115 || 85 }}
         run: pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS" "$SYSTEM_TIER"
@@ -1806,6 +1819,7 @@ jobs:
       - *crysta-source
       - name: Build the native code
         run: pixi run core-build
+      - *browser-swap
       - name: Build the instrumented app and its receipt
         run: >-
           pixi run -e app python -m tests.fixtures.thread_selector.build --root "$GITHUB_WORKSPACE"
