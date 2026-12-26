@@ -174,6 +174,7 @@
 - When one stage of Auto fit makes the fit worse, that stage is undone and the next ones run; before, Auto fit stopped there. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit no longer gives up the atomic displacements when a peak width in an excluded region cannot be calculated. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit works in Pawley mode with fixed intensities: reflections that come into the range during the fit stay fixed too. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Screen readers can now read the windows and menus of the web app. `web` <!-- interfaces: web -->
 - Duplicate copies the marked row. In some tables it copied another one. `desktop` `web` <!-- interfaces: desktop,web -->
 - In Python, data outside a project stay linked when the project is saved again after `save_as` or as an archive. `py` <!-- interfaces: python -->
 - An option with an empty value, such as `--output ""`, is refused. Until 26.20 `fit` then saved into the input project. `cli-py` `cli` <!-- interfaces: cli-python,cli-standalone -->
