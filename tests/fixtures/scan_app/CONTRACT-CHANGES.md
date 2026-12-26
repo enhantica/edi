@@ -119,7 +119,6 @@ A start typed at a fitted dataset of a stopped scan fits that dataset and all af
 A new fit writes no `results-provenance.csv`. An older project may still have one, and Reset clears it with the other
 results (ADR-0026), so the storage failure of that file under Reset is tested on results of the older form.
 
-One case stays red: `test_single_fit_undo_restores_the_scan_summary_live_and_after_reopening[reopenedUndoSingle]`. A
-reopened scan shows no "Rp range" and "Rwp range" rows, after any save and reopening, with or without Undo: the app
-takes them from the run of the session and does not read them back. The test meets it because it compares the reopened
-summary with the live one, and stays as it is until the app shows both rows again.
+The "Rp range" and "Rwp range" rows are compared with the factors in the result files, percent to two decimals: after a
+run, after a second run, after an Undo that leaves those results, and after saving and opening again. For a series of
+several banks the range is over the banks, also where the file holds no pooled factor.

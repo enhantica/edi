@@ -351,16 +351,16 @@ TestCase {
                     for (const cell of cells.slice(1, 4)) {
                         Ui.scrollIntoView(cell);
                         tryVerify(() => Ui.rendered(cell), 2000, "The measured token is visible in the sidebar: " + cell.text);
-                        const room = cell.width - cell.leftPadding - cell.rightPadding;
-                        verify(Number.isFinite(cell.contentWidth) && cell.contentWidth <= room + 1 &&
-                               cell.truncated !== true,
+                        // The columns take their widths once the rows are measured, a moment after the page opens.
+                        const room = () => cell.width - cell.leftPadding - cell.rightPadding;
+                        tryVerify(() => Number.isFinite(cell.contentWidth) && cell.contentWidth <= room() + 1 &&
+                               cell.truncated !== true, 2000,
                                "The complete measured token fits its column: " + cell.text +
-                               " needs " + cell.contentWidth + " px in " + room + " px");
+                               " needs " + cell.contentWidth + " px in " + room() + " px");
                     }
                     for (const [left, right] of [[cells[1], cells[2]], [cells[2], cells[3]]]) {
-                        const edge = left.mapToItem(table, left.width, 0).x;
-                        verify(edge <= right.mapToItem(table, 0, 0).x + 1,
-                               "Neighbouring measured columns do not overlap at the tested width");
+                        tryVerify(() => left.mapToItem(table, left.width, 0).x <= right.mapToItem(table, 0, 0).x + 1, 2000,
+                                  "Neighbouring measured columns do not overlap at the tested width");
                     }
                     const completeValues = index === 0 ? full : ["0", "1"];
                     for (const [offset, expected] of completeValues.entries())

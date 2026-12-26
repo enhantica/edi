@@ -7,8 +7,10 @@ import ReportAcceptance 1.0
 
 ExperimentWorkflowSession {
     function cleanup() {
-        const panels = Probe.objectsWithProperty(app, "objectName").filter(item => item.objectName === "tutorial");
-        if (panels.length === 1 && panels[0].opened) panels[0].stop();
+        const panel = findChild(app, "tutorialPanel");
+        if (panel && panel.opened) panel.stop();
+        const chooser = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "tutorials");
+        if (chooser && chooser.visible) chooser.close();
         cleanupOnlineControls();
     }
     function beginContinuationTutorial(id) {
@@ -45,14 +47,14 @@ ExperimentWorkflowSession {
         return rows;
     }
     function check_tutorial_request_ownership(data) {
-        let panel = beginContinuationTutorial(data.accident === "repeat" ? "pd-neut-cwl_lbco-hrpt" : "pd-neut-cwl_lbco_simulation");
+        let panel = beginContinuationTutorial(data.accident === "repeat" ? "lesson-2.1" : "lesson-2.2");
         let old = pendingStaging(panel, "structures:2");
         if (data.accident === "back") {
             panel.step = Math.min(1, panel.steps.length - 1);
             panel.back();
         } else if (data.accident === "stop-new" || data.accident === "new-tutorial") {
             panel.stop();
-            launchTutorial(data.accident === "new-tutorial" ? "pd-neut-cwl_lbco-hrpt" : "pd-neut-cwl_lbco_simulation");
+            launchTutorial(data.accident === "new-tutorial" ? "lesson-2.1" : "lesson-2.2");
             panel = tutorialPanel();
             tryCompare(panel, "opened", true, 3000, "A successor tutorial starts before the earlier reply is delivered");
         } else if (data.accident === "project-replace") {
@@ -81,7 +83,7 @@ ExperimentWorkflowSession {
             old.check = "structures:2";
         }
         if (!panel.opened) {
-            launchTutorial("pd-neut-cwl_lbco_simulation");
+            launchTutorial("lesson-2.2");
             panel = tutorialPanel();
             tryCompare(panel, "opened", true, 3000, "A closed predecessor is followed by a new admitted tutorial");
         }
@@ -123,8 +125,49 @@ ExperimentWorkflowSession {
             compare(project.structures.count, before + 1, "The successor continuation executes its real action exactly once");
         }
     }
+    function changeSources() {
+        Session.onlineSources.add();
+        Session.onlineSources.setKinds("new-source", ["structure", "data"]);
+        Session.onlineSources.setUrl("new-source", String(Qt.resolvedUrl("../../fixtures/online_sources/easydiffraction/")));
+    }
+    function check_tutorial_goes_on_after_a_source_change() {
+        const panel = beginContinuationTutorial("lesson-2.2");
+        const project = Session.project;
+        const before = project.structures.count;
+        panel.stagedFolder = "";
+        panel.perform("structure-file:lbco");
+        verify(panel.afterStaging !== null, "Next on the step waits for the tutorial's files");
+        const old = panel.afterStaging.request;
+        let oldReplies = 0;
+        const staged = (request, folder) => { oldReplies += request === old; };
+        const failed = (request, message) => { oldReplies += request === old; };
+        Session.tutorialFilesStaged.connect(staged);
+        Session.tutorialFilesFailed.connect(failed);
+        try {
+            changeSources();
+            compare(project.structures.count, before, "Nothing is loaded before the new files are there");
+            tryVerify(() => project.structures.count === before + 1, 5000, "The step the user started is done without a second click");
+            wait(300);
+            compare(project.structures.count, before + 1, "The step is done once");
+            compare(oldReplies, 0, "The request to the old source never answers");
+        } finally {
+            Session.tutorialFilesStaged.disconnect(staged);
+            Session.tutorialFilesFailed.disconnect(failed);
+        }
+    }
+    function check_tutorial_saves_where_chosen_after_a_source_change() {
+        const panel = beginContinuationTutorial("lesson-2.2");
+        const folder = SettingsProof.emptyDirectory();
+        panel.filesSaved = false;
+        panel.saveFiles(folder);
+        verify(!panel.filesSaved, "The files are still on their way when the sources change");
+        changeSources();
+        tryVerify(() => panel.filesSaved, 5000, "Saving the tutorial's files comes to its end without a second click");
+        for (const name of ["lbco.cif", "hrpt.xye"])
+            verify(SettingsProof.fileObservation(folder, name).exists, "The files are in the folder the user chose");
+    }
     function check_tutorial_producer_tags_each_terminal_reply() {
-        beginContinuationTutorial("pd-neut-cwl_lbco_simulation");
+        beginContinuationTutorial("lesson-2.2");
         const replies = [];
         const staged = function(request, folder) { replies.push({request:request, kind:"staged"}); };
         const failed = function(request, reason) { replies.push({request:request, kind:"failed"}); };

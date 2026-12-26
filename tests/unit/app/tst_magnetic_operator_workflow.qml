@@ -1608,7 +1608,8 @@ O1 O a ${oxygen} 1 .2 Biso
         }, 2000, "The open Sites dropdown exposes its Atom sites table and header");
         verify(waitForPolish(table), "The open Sites table finishes its layout");
         compare(headerUids(table), sourceHeaders, "The dropdown renders the Atom sites headers in their original order");
-        compare(table.columnKinds, atomTable.columnKinds, "The site table keeps the Atom sites column layout, including the trailing control slot");
+        // The type is chosen in the sidebar's table only, whose column holds the widest type it can take.
+        compare(table.columnKinds, atomTable.columnKinds.map((kind, i) => i === 2 ? "short" : kind), "The site table keeps the Atom sites column layout, including the trailing control slot");
         let cobalt;
         tryVerify(() => {
             table.forceLayout();
