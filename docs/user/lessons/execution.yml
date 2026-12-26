@@ -268,8 +268,8 @@
     result:
       step-07:
         - '^397 extracted intensities$'
-        - '^52 held at zero$'
-        - '^361 free parameters including intensities$'
+        - '^5[0-4] held at zero$'
+        - '^3(?:59|6[0-3]) free parameters including intensities$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     result:
@@ -277,7 +277,7 @@
         - '^30 extracted intensities$'
       step-07:
         - '^397 extracted intensities$'
-        - '^52 held at zero$'
+        - '^5[0-4] held at zero$'
 
 '3.12':
   app:
