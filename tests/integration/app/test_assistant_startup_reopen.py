@@ -191,6 +191,7 @@ def process_parent_and_command(pid):
         capture_output=True,
         text=True,
         check=True,
+        timeout=5,
     ).stdout
     parent, *command = row.split()
     return int(parent), command

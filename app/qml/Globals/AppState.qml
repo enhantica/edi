@@ -120,6 +120,10 @@ QtObject {
         beforeChanges();
         ApplicationInfo.afterProjectChanges(action, abandoned, creating === true, closing ?? "");
     }
+    // The project whose refused description still waits in its field, or null: an unsaved change (DescriptionTab).
+    property ProjectViewModel waitingDescription: null
+    // That text is written now if the project takes it.
+    signal finishDescription
     // The Text tab holding an edit not yet applied, or null. What would replace what it shows (another project,
     // closing the window, another Show choice) settles the edit first, as leaving the tab does (TextTab.settleEdit).
     property var textEdit: null

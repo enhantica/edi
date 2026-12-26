@@ -65,8 +65,10 @@ not the project being read (measured with the app's software renderer, as on the
    read-only folder. The web app shows *In this browser only*, or the disk's folder or `.zip` by its name (decision 9).
 
 1. **Unsaved changes and temporary folders.** Opening, creating or closing a project, or quitting, while the project
-   has unsaved changes first asks to save or discard them (a project with nowhere to write yet opens Save as). When the assistant would
-   close a project that is not empty, the same question asks even with nothing unsaved (ADR-0057). Each
+   has unsaved changes first asks to save or discard them (a project with nowhere to write yet opens Save as). When a
+   conversation chosen in Sessions would close a project that is not empty, the same question asks even with nothing
+   unsaved. A new project the user asked the assistant for needs no answer: the open project is saved and closed, and the
+   chat names it (ADR-0057). Each
    temporary folder (an unpacked archive, a zip-saved project's working folder, a copy on its way into an archive)
    carries its process's id. The app releases a project's folder when the project is replaced, saved elsewhere or
    closed; a process removes the rest of its own when it ends; and each start of the app removes those a crashed

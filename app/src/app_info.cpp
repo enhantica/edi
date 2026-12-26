@@ -3543,7 +3543,9 @@ Leaving leavingProject(const PanelUsageFrame& frame, const QJSValue& project) {
         open->forgetNewExperiment();
         if (open) open->checkRunFiles();
     }
-    return panelUsageTruth(panelUsageRead(frame, project, "modified")) ? Leaving::Unsaved : Leaving::Saved;
+    // A description refused so far, a fit running, is lost with the project too.
+    const bool waiting = projectFieldIs(frame, "AppState", "waitingDescription", project);
+    return waiting || panelUsageTruth(panelUsageRead(frame, project, "modified")) ? Leaving::Unsaved : Leaving::Saved;
 }
 bool projectHasContent(const QJSValue& project) {
     auto* const open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject());
@@ -3695,7 +3697,9 @@ void ApplicationInfo::projectWindowClosing(const QJSValue& close) const {
 void ApplicationInfo::projectChangesQuestion(const QJSValue& action, const QJSValue& abandoned, bool setAside, const QString& closing) const {
     const auto frame = panelUsageEngine(this);
     const auto asked = assistantContextField(frame, "Session", "project");
-    const bool saved = !closing.isEmpty() && !asked.isNull() && !panelUsageTruth(panelUsageRead(frame, asked, "modified"));
+    // A description that still waits in its field is an unsaved change too, as in leavingProject.
+    const bool saved = !closing.isEmpty() && !asked.isNull() && !panelUsageTruth(panelUsageRead(frame, asked, "modified")) &&
+                       !projectFieldIs(frame, "AppState", "waitingDescription", asked);
     projectWrite(frame, "unsavedChanges", "setAside", QJSValue(setAside));
     projectWrite(frame, "unsavedChanges", "closing", QJSValue(closing));
     projectWrite(frame, "unsavedChanges", "saved", QJSValue(saved));
@@ -12059,7 +12063,13 @@ void ApplicationInfo::appearanceCommit(bool probability, const QJSValue& restore
     const auto f = panelUsageEngine(this); if (assistantContextField(f, "group", "options").isNull()) return;
     const auto text = panelUsageContextRead(f, "text"), value = assistantContextField(f, probability ? "probability" : "scale", "value");
     if (text.strictlyEquals(value)) return;
-    const auto options = assistantContextField(f, "group", "options"); assistantMemberWrite(f, options, probability ? "adpProbability" : "atomScale", panelUsageGlobalCall(f, "Number", {panelUsageContextRead(f, "text")})); projectCall(f, restoreBinding);
+    const auto number = panelUsageGlobalCall(f, "Number", {text}); const double typed = number.toNumber();
+    const bool taken = typed > 0.0 && (probability ? typed < 1.0 : typed <= 1.0);  // diffraction-lib's ranges; NaN fails both
+    if (taken) assistantMemberWrite(f, assistantContextField(f, "group", "options"), probability ? "adpProbability" : "atomScale", number);
+    projectCall(f, restoreBinding);
+    if (!taken) projectInvoke(f, "Session", "reportRefusal", {panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(
+        probability ? QT_TRANSLATE_NOOP("AppearanceGroup", "A probability must be a number between 0 and 1")
+                    : QT_TRANSLATE_NOOP("AppearanceGroup", "An atom scale must be a number above 0, at most 1")))})});
 }
 QJSValue ApplicationInfo::spaceGroupNumberAdmitted(const QJSValue& text) const {
     const auto f = panelUsageEngine(this); const auto pattern = panelRegex(f, QStringLiteral("^\\s*\\d+\\s*$")); if (!panelUsageTruth(panelUsageMemberCall(f, pattern, "test", {text}))) return QJSValue(false);
