@@ -173,6 +173,18 @@ try {
       throw Error('The real browser UI must expose '+regex);
     };
     let selectedExample='sc-neut-cwl_tb2ti2o7-heidi';
+    // Opening Examples closes the Project group, and a button inside a closed group still has a place.
+    const openProjectGroup=async()=>{
+      await settle();
+      const shown=async()=>{
+        const group=await geometry('group.getStarted'),button=await geometry('project.saveAs');
+        return button.y>=group.y&&button.y+button.height<=group.y+group.height;
+      };
+      if(await shown())return;
+      const header=await geometry('group.getStarted');
+      await page.mouse.move(header.x+50,header.y+15);await page.mouse.down();await frame();await page.mouse.up();await settle();
+      assert(await shown(),'A click on the header of the Project group must open it and show Save project as');
+    };
     const click=async(regex,role)=>{
       await restoreCanvasViewport(expression=>evaluate(expression));
       if(role==='checkbox') {
@@ -193,6 +205,7 @@ try {
       const recentLabels=[...new Set((await ax()).filter(n=>n.role?.value==='StaticText'&&/^(Continue where you left off:)| · (in this browser|on this computer)$/.test(n.name?.value||'')).map(n=>n.name.value))];
       const recentIndex=recentLabels.indexOf(item.node.name?.value);
       const nativeName=(recentIndex>=0?'recentProjects.path.'+recentIndex:null)||names[item.node.name?.value]||(item.node.name?.value?.startsWith(selectedExample+':')?'examples.open.'+selectedExample:null);
+      if(nativeName==='project.saveAs')await openProjectGroup();
       if(nativeName){const rect=await geometry(nativeName);point={x:rect.x+rect.width/2,y:rect.y+rect.height/2};}
       if(item.node.role?.value==='tab'&&/^(Home|Project|Structure|Experiment|Analysis|Report)$/.test(item.node.name?.value||'')){
         const rect=await geometry('appBar.tab.'+item.node.name.value.toLowerCase());point={x:rect.x+rect.width/2,y:rect.y+rect.height/2};

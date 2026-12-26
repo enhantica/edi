@@ -96,8 +96,12 @@ export function checkChoiceAndWarningControls() {
   assert.throws(()=>assertFallbackChoices(folder,zip,copy,undefined),/actual visible tooltip/,
     'A missing tooltip observation cannot satisfy the disabled Folder explanation');
   const icon={visible:true,text:'exclamation-triangle'};
-  assertBrowserWarning('Saved in this browser only. Browser data may be cleared; use Save project as…',icon);
   assertBrowserWarning('This browser keeps nothing. Use Save project as…',icon,true);
+  const saved='Saved in this browser only. Browser data may be cleared; use Save project as…';
+  for(const text of [icon.text,'\uE22C'])assertBrowserWarning(saved,{visible:true,text});
+  for(const text of ['\uE22D',''])
+    assert.throws(()=>assertBrowserWarning(saved,{visible:true,text}),/not a blank label/,
+      'Another icon or an empty label cannot stand in for the warning icon');
   assert.throws(()=>assertBrowserWarning('UnknownError: use Save project as…; this browser keeps nothing',icon,true),/raw browser exception/,
     'The private-storage warning must refuse raw exceptions even when plain fallback words are also present');
   assert.throws(()=>assertBrowserWarning('Browser data may be cleared; use Save project as…',{visible:false,text:'warning'}),/warning icon/,
