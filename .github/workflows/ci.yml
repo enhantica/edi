@@ -586,6 +586,7 @@ jobs:
       - name: Build the tutorial transaction observer for the system jobs
         id: observer
         if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (needs.changes.outputs.mode == 'full') }}
+        continue-on-error: true  # without it the app is still packed, and each test that needs it fails by its name
         env:
           REUSED: ${{ steps.previous-app-verify.outcome == 'success' }}
         run: |
