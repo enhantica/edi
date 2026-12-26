@@ -335,7 +335,7 @@ def test_auth_retry_is_bounded_and_exhaustion_never_substitutes_a_sibling(
         'import sys; from pathlib import Path; import crysta_fetch as fetch; '
         'operation, pin, token = sys.argv[1:]; '
         'root = Path.cwd(); '
-        'fetch.branch_head(root, "main", token) if operation == "ls-remote" else '
+        'fetch.base_commit(root, "main", token) if operation == "ls-remote" else '
         'fetch.fetch(root.parent / "fetched-source", pin, set(), token)'
     )
     outcome = subprocess.run(
