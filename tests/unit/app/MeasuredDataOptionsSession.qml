@@ -629,7 +629,15 @@ ExperimentWorkflowSession {
             compare(proposed.map(region => region.note), listed.map(() => count),
                     "Only a row that stands for many places counts its points and places");
         const messages = loadInformation.signalArguments.map(args => String(args[0]));
-        const deadMessages = messages.filter(message => /\bnot measured\b/i.test(message));
+        const notMeasured = messages.filter(message => /\bnot measured\b/i.test(message));
+        // Reading the file tells how many points have counts and no uncertainty (ADR-0126), apart from the places.
+        const fileMessages = notMeasured.filter(message => /\buncertainty of zero\b/i.test(message));
+        const deadMessages = notMeasured.filter(message => !fileMessages.includes(message));
+        compare(fileMessages.length, fixture.countedWithoutUncertainty > 0 ? 1 : 0,
+                "One message tells of the points with counts and an uncertainty of zero: " + JSON.stringify(notMeasured));
+        if (fileMessages.length > 0)
+            compare(Number(fileMessages[0].match(/(\d+) of \d+ points/)?.[1]), fixture.countedWithoutUncertainty,
+                    "The message on the uncertainties gives the number of these points: " + fileMessages[0]);
         compare(deadMessages.length, listed.length,
                 "Messages gives the reason not measured in one line for each row of the sidebar");
         if (fixture.count) {

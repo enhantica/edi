@@ -4335,13 +4335,15 @@ Rectangle {
 
         function loadBankedUnmeasuredWindow(data, factor) {
             const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
+            // One point has its own uncertainty: one value in every row says that nobody measured them (ADR-0126).
+            const uncertainty = tof => tof === 10000 ? 2 : 1;
             const held = Array.from({length: 2021}, (_, i) => {
                 const tof = 9990 + i;
                 if (tof >= data.window[0] && tof <= data.window[1])
                     return [tof, tof >= data.band[0] && tof <= data.band[1] ? data.count : 0, 0];
-                return [tof, tof === 10000 ? 10000 : 1, 1];
+                return [tof, tof === 10000 ? 10000 : 1, uncertainty(tof)];
             });
-            const incoming = held.map(([tof]) => [tof, (tof === 10000 ? 10000 : 1) / factor, 1]);
+            const incoming = held.map(([tof]) => [tof, (tof === 10000 ? 10000 : 1) / factor, uncertainty(tof)]);
             // Dev's Bragg reader admitted positive counts and floored their supplied zeros.
             // Its area rule joins consecutive admitted points inside the common range.
             const devRows = held.filter(([, count]) => count > 0);
