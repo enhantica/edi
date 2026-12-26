@@ -475,6 +475,17 @@ class MainActor:
             self.command('click', name='home.start')
             self.until(lambda row: _unique_input_control(row, 'assistant.composer') is not None)
         required = self.last['ui']['context_consent_required']
+        # A text of several lines makes the field grow and moves Send, which can be pressed only after that.
+        self.command(
+            'evaluate',
+            expression=control_expression('assistant.composer') + '.text=' + json.dumps(text),
+        )
+        self.until(
+            lambda row: any(
+                c['name'] == 'assistant.send' and c['fully_exposed'] and c['enabled']
+                for c in row['ui']['controls']
+            )
+        )
         self.command('send_text', text=text)
         # Same fixture authorization, through the actual original context
         # disclosure owner. Never accept a file/project chooser as a substitute.
