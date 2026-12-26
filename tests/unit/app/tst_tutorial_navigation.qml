@@ -1961,7 +1961,7 @@ TestCase {
         compare(Session.project.description, "unsaved before Project-first lesson", "The user's unsaved edits survive both tutorial endings");
     }
     function tutorialStrip() {
-        const status = objects(app).filter(item => item.objectName.startsWith("statusBar") && Ui.rendered(item));
+        const status = statusItems().filter(item => item.objectName.startsWith("statusBar") && Ui.rendered(item));
         const root = status.find(item => Render.texts(item).some(label => label.text === one(panel, "tutorial.progress").text));
         verify(root !== undefined, "The running tutorial has matching progress in the status bar");
         verify(!Render.texts(root).some(label => label.text === panel.title), "The status strip shows only progress, without the tutorial name");
@@ -1977,10 +1977,12 @@ TestCase {
         const a = back.x - stop.x - stop.width, b = next.x - back.x - back.width;
         verify(a >= 0 && b >= 0 && Math.abs(stop.y - next.y) <= 1, "The strip uses Stop/Back/Next order in one nonoverlapping row");
         fuzzyCompare(a, b, 1, "The status strip uses equal Stop/Back and Back/Next gaps");
-        const popupStop = Geometry.rect(one(panel, "tutorial.stop"), app.contentItem), popupBack = Geometry.rect(one(panel, "tutorial.back"), app.contentItem), popupNext = Geometry.rect(one(panel, "tutorial.next"), app.contentItem);
+        // On the last step of a tutorial with a project of its own the card closes or keeps that project (ADR-0064).
+        const ending = panel.atEnd && panel.offersKeep;
+        const popupStop = Geometry.rect(one(panel, ending ? "tutorial.discard" : "tutorial.stop"), app.contentItem), popupBack = Geometry.rect(one(panel, "tutorial.back"), app.contentItem), popupNext = Geometry.rect(one(panel, ending ? "tutorial.keep" : "tutorial.next"), app.contentItem);
         fuzzyCompare(a, popupBack.x - popupStop.x - popupStop.width, 1, "Strip and callout use the same equal navigation gap");
         fuzzyCompare(b, popupNext.x - popupBack.x - popupBack.width, 1, "Strip and callout use the same Back/Next gap");
-        const fitItems = objects(app).filter(item => item.objectName.startsWith("statusBar.fit.") && Ui.rendered(item));
+        const fitItems = statusItems().filter(item => item.objectName.startsWith("statusBar.fit.") && Ui.rendered(item));
         if (Session.project && Session.project.fit.canUndo)
             verify(fitItems.some(item => item.objectName === "statusBar.fit.outcome"), "After a real fit the placement witness includes the visible fit-status items");
         // Without data to fit the button is not shown and takes no room. ADR-0064: the strip is Step n of N, then its actions.
@@ -2006,13 +2008,14 @@ TestCase {
         return actions;
     }
     function test_status_strip_stays_fixed_and_drives_the_same_tutorial_data() {
+        // Ten steps a row: Stop ends each, on the last card in the last row.
         const rows = [];
         for (const lesson of ["interface", "lesson-2.1", "lesson-3.2"])
-            for (const ending of ["stop", "last"])
+            for (let from = 0; from < tourSteps(lesson).length; from += 10)
                 rows.push({
-                    tag: lesson + "-" + ending,
+                    tag: lesson + "-" + (from / 10 + 1),
                     lesson: lesson,
-                    ending: ending
+                    from: from
                 });
         return rows;
     }
@@ -2035,7 +2038,7 @@ TestCase {
         progress(explain + 2, steps.length);
         press(tutorialStrip().back, "Status-bar Back");
         progress(explain + 1, steps.length);
-        for (let index = 0; index < steps.length; ++index) {
+        for (let index = data.from; index < Math.min(data.from + 10, steps.length); ++index) {
             selectAuthoredStep(index);
             panel.show();
             settleTour();
@@ -2047,11 +2050,11 @@ TestCase {
             });
         }
         const progressText = one(panel, "tutorial.progress").text;
-        if (data.ending === "last")
+        if (data.from + 10 >= steps.length)
             compare(tutorialStrip().next.clickable, false, "The status Next stays disabled on the final card");
         press(tutorialStrip().stop, "End from the fixed strip");
         tryCompare(panel, "visible", false, 2000, "The strip's Stop ends the same tutorial as the callout");
-        verify(!objects(app).some(item => item.objectName.startsWith("statusBar") && Ui.rendered(item) && Render.texts(item).some(label => label.text === progressText)), "The tutorial status strip disappears after Stop and after the last step");
+        verify(!statusItems().some(item => Ui.rendered(item) && Render.texts(item).some(label => label.text === progressText)), "The tutorial status strip disappears after Stop and after the last step");
     }
     // ADR-0120: the tip lies within 2 px of the control's edge. A status-bar button is drawn up to 4 px outside its item.
     function tipReach(name) {
@@ -2101,9 +2104,8 @@ TestCase {
             fuzzyCompare(distance, gap, 2, "The nearest callout edge uses one fixed gap across every lesson step");
         });
     }
-    function selectedContext() {
-        const page = Ui.page(app);
-        return Render.descendants(page).filter(item => item.checked && (/^mainArea\..*\.tab\./.test(item.objectName) || item.objectName.startsWith("sideBar.tab."))).map(item => item.objectName).sort();
+    function selectedContext(items = Render.descendants(Ui.page(app))) {
+        return items.filter(item => item.checked && (/^mainArea\..*\.tab\./.test(item.objectName) || item.objectName.startsWith("sideBar.tab."))).map(item => item.objectName).sort();
     }
     readonly property var workflowPages: ({
         home: AppState.Page.Home,
@@ -2173,10 +2175,13 @@ TestCase {
         verify(measured > 0 && text.includes("tour-log-warning-control"), "The witness reaches real table remeasurement and proves warnings enter the actual run log");
         verify(!/(TypeError|ReferenceError):/.test(text), "No QML TypeError or ReferenceError reaches the run log during the complete tour and table remeasurement");
     }
+    function statusItems() {
+        return Array.from(Probe.visualObjectsNamed(Ui.windowRoot(app), "statusBar", true));
+    }
     function transitionState() {
-        const page = Ui.page(app), groups = Render.descendants(page).filter(item => item.objectName.startsWith("group.") && Ui.inPane(Ui.target(item)));
-        const scrolls = Render.descendants(page).filter(item => typeof item.contentY === "number" && Ui.inPane(item));
-        const progressLabels = objects(app).filter(item => item.objectName.startsWith("statusBar") && Ui.rendered(item));
+        const items = Render.descendants(Ui.page(app)), groups = items.filter(item => item.objectName.startsWith("group.") && Ui.inPane(Ui.target(item)));
+        const scrolls = items.filter(item => typeof item.contentY === "number" && Ui.inPane(item));
+        const progressLabels = statusItems().filter(item => item.objectName.startsWith("statusBar") && Ui.rendered(item));
         const progress = [];
         for (const root of progressLabels)
             for (const label of Render.texts(root))
@@ -2184,7 +2189,7 @@ TestCase {
                     progress.push(label.text);
         const at = bodyBox();
         return {
-            context: JSON.stringify([app.appBarCentralTabs.currentIndex, selectedContext(), groups.map(item => [item.objectName, item.height]), scrolls.map(item => [item.objectName, item.contentY])]),
+            context: JSON.stringify([app.appBarCentralTabs.currentIndex, selectedContext(items), groups.map(item => [item.objectName, item.height]), scrolls.map(item => [item.objectName, item.contentY])]),
             opacity: panel.visible ? panel.opacity * panel.contentItem.opacity * panel.background.opacity : 0,
             x: at.x,
             y: at.y,
@@ -2476,7 +2481,7 @@ TestCase {
         const strip = one(app, "statusBar.tutorial"), fit = one(app, "statusBar.fit.button");
         const stripBox = Geometry.rect(strip, app.contentItem), fitBox = Geometry.rect(fit, app.contentItem);
         verify(stripBox.x > fitBox.x + fitBox.width, "The tutorial strip is after Fit at the rightmost status-bar position");
-        const others = objects(app).filter(item => item.objectName.startsWith("statusBar.") && Ui.rendered(item) && !Render.descendants(strip).includes(item));
+        const others = statusItems().filter(item => item.objectName.startsWith("statusBar.") && Ui.rendered(item) && !Render.descendants(strip).includes(item));
         verify(others.every(item => {
             const box = Geometry.rect(item, app.contentItem);
             return box.x <= stripBox.x || box.width > stripBox.width;
