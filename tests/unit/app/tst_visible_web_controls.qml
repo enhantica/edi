@@ -48,7 +48,8 @@ OnlineLoadCase {
             const available = cell.width - cell.leftPadding - cell.rightPadding;
             if (metrics.advanceWidth > available + 1) {
                 ++overflow;
-                if (cell.elide !== Text.ElideRight || !cell.truncated)
+                // An id and a reference are cut in their middle, so that their ends show; other text at its end.
+                if (![Text.ElideRight, Text.ElideMiddle].includes(cell.elide) || !cell.truncated)
                     problems.push({text: cell.fullText, problem: "overflow is not elided"});
                 if (!cell.shortened) {
                     problems.push({text: cell.fullText, problem: "overflow has no full-text tooltip trigger"});
