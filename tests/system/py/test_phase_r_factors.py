@@ -501,7 +501,8 @@ def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noq
                 'XYDATA\n' + doublet_phase.rows(grid, scan_observed, sigma)
             )
     if selection == 'negative-sigma':
-        # The square root of the intensity replaces a negative uncertainty: its point counts.
+        # The square root of the intensity replaces a negative uncertainty (ADR-0126): its point
+        # counts.
         used[:] = True
     refusal = None
     capfd.readouterr()
@@ -533,6 +534,11 @@ def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noq
         for bank in project.experiments:
             assert f"experiment '{bank.name}': {note}" in messages, (
                 'Opening the project names each experiment with replaced uncertainties'
+            )
+            taken = np.asarray(bank.data.intensity_meas_su)
+            # The replaced points measure 1e9, so their uncertainty is 31622.8; the others keep 1.
+            assert taken == pytest.approx(np.where(sigma < 0, math.sqrt(1e9), 1.0), rel=1e-12), (
+                'A negative uncertainty becomes the square root of its intensity, the others stay'
             )
     saved = tmp_path / 'saved'
     project.save_as(saved)
