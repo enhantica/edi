@@ -487,29 +487,41 @@ TestCase {
             verify(item.source === undefined || String(item.source) === "", "Callout navigation does not substitute an image for its forbidden background");
         }
     }
+    // The tooltips of Stop, Back and Next, on a card and on the status bar's strip.
+    function actionTip(action) {
+        if (action === "stop")
+            return panel.atEnd ? "Finish the tutorial (Esc)" : "Stop the tutorial (Esc)";
+        return action === "back" ? "Previous step (Left arrow)" : "Next step (Right arrow)";
+    }
+    function handler(button, type) {
+        const matches = Array.from(button.data).filter(item => OnboardingProbe.inheritsType(item, type));
+        compare(matches.length, 1, "The icon button has one input handler of this type: " + type);
+        return matches[0];
+    }
     function test_navigation_uses_icon_buttons_with_tooltips() {
         start("interface");
         const reference = one(app, "appBar.button.preferences");
         const symbols = {
-            back: /chevron.*left|angle.*left/,
-            next: /chevron.*right|angle.*right/,
-            stop: /^(x|xmark|times|close)$/
+            back: "ed:back",
+            next: "ed:continue",
+            stop: "ed:close"
         };
         for (const action of ["back", "next", "stop"]) {
             const button = one(panel, "tutorial." + action);
-            verify(button.visible && button.text === "", "Tour actions are visible icon buttons without text labels: " + action);
-            verify(symbols[action].test(button.fontIcon), "Tour navigation paints its close or directional chevron icon: " + action);
-            compare(button.ToolTip.text || button.toolTip, action[0].toUpperCase() + action.slice(1), "Every tour icon has its exact action tooltip");
+            verify(button.visible && !Render.texts(button).some(label => /[a-z]/i.test(label.text)), "Tour actions are visible icon buttons without text labels: " + action);
+            compare(button.keyIcon, symbols[action], "Tour navigation paints its close or directional chevron icon: " + action);
+            compare(button.Accessible.name, action[0].toUpperCase() + action.slice(1), "Every tour icon names its exact action");
+            compare(button.ToolTip.text, actionTip(action), "Every tour icon has its exact action tooltip");
             compare(button.Accessible.role, reference.Accessible.role, "Tour icons retain the app icon button's accessible role");
             plainCalloutIcon(button, button.enabled ? "normal" : "disabled");
             if (button.enabled) {
                 mouseMove(button, button.width / 2, button.height / 2, 0);
                 settleTour();
-                verify(button.hovered, "The no-background witness reaches the icon's actual hovered state");
+                verify(handler(button, "QQuickHoverHandler").hovered, "The no-background witness reaches the icon's actual hovered state");
                 plainCalloutIcon(button, "hovered");
                 mousePress(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
                 settleTour();
-                verify(button.pressed, "The no-border witness reaches the icon's actual pressed state");
+                verify(handler(button, "QQuickTapHandler").pressed, "The no-border witness reaches the icon's actual pressed state");
                 plainCalloutIcon(button, "pressed");
                 // Release outside the control so this style witness cannot navigate.
                 mouseMove(app.contentItem, 1, 1, 0);
@@ -1399,6 +1411,10 @@ TestCase {
     }
     function test_parameter_status_splits_only_measured_projects(data) {
         verify(Examples.bundled(test, Session, data.example), "The status count uses an independent bundled simulation or measured example");
+        Examples.waitForOpen(test, Session, data.example);
+        AppState.open(AppState.Page.Analysis); // Home's status bar has no count of parameters.
+        finishPages();
+        settleTour();
         verify(waitForPolish(app), "The status bar publishes its count without waiting for unrelated workflow pages");
         compare(Session.project.fit.measured, data.measured, "The status witness has the intended presence or absence of measured data");
         const status = target("statusBar.parameters");
@@ -1408,7 +1424,7 @@ TestCase {
             verify(Number(text) > 0, "A populated simulation displays a nonzero parameter count");
             verify(!/free|fixed/i.test(Ui.text(status)), "The rendered simulation status has no hidden free/fixed suffix");
         } else {
-            const counts = /^(\d+) \((\d+) free, (\d+) fixed\)$/.exec(text);
+            const counts = /^(\d+) in this fit \((\d+) free, (\d+) fixed\)$/.exec(text);
             verify(counts !== null, "With measured data Parameters retains its total, free and fixed counts");
             compare(Number(counts[1]), Number(counts[2]) + Number(counts[3]), "The measured status count equals its free and fixed parts");
             verify(Number(counts[1]) > 0, "The measured example displays a nonempty parameter census");
@@ -1695,7 +1711,7 @@ TestCase {
             verify(at >= 0, "The step's named parameter exists in the current filtered and sorted table");
             compare(rows.map(row => row.parameter.uid).join("|"), before.join("|"), "Resolving a named row preserves the user's current filter and sort");
             const delegate = table.itemAtIndex(at);
-            verify(delegate !== null && Ui.rendered(delegate), "The tutorial exposes its named row without relying on a fixed index");
+            verify(delegate !== null && Ui.rendered(delegate), "The tutorial exposes its named row without relying on a fixed index: " + JSON.stringify({step: index + 1, target: steps[index].target, row: at, of: rows.length, wanted: wanted.uid, contentY: table.contentY, height: table.height}));
             verify(Geometry.pointDistance(paintedPointer().tip, Geometry.rect(delegate, app.contentItem)) <= 4, "Every named-parameter explanation points at that parameter's actual current row");
             ++checked;
         }
@@ -1731,7 +1747,9 @@ TestCase {
             settleTour();
             createLessonProject("dew");
         }
-        const tutorial = Session.project, destination = Session.projectLocation, steps = scripts().find(item => item.id === data.lesson).steps;
+        // An example has no folder until it is saved: its location is a sentence, not a path.
+        const destination = Session.needsSaveAs ? "" : Session.projectLocation;
+        const tutorial = Session.project, steps = scripts().find(item => item.id === data.lesson).steps;
         verify(tutorial !== null, "Each tutorial owns an actual project at its completion");
         const saved = destination ? SettingsProof.text(destination, "project.edi") : "";
         tutorial.description = "An unsaved tutorial edit";
@@ -1742,8 +1760,8 @@ TestCase {
         compare(keep.ToolTip.text, "Keep working in this project");
         compare(leave.ToolTip.text, "Close the tutorial and its project");
         const ending = one(panel, "tutorial.end").text;
-        verify(ending.includes(data.prior ? "return to yours" : "close it without saving"), "The close explanation distinguishes an earlier project from a fresh session");
-        verify(ending.includes("leave it open and unsaved"), "The keep explanation describes the real unsaved tutorial project");
+        verify(ending.includes(data.prior ? "close the tutorial and its project and return to yours" : "close the tutorial and its project without saving"), "The close explanation distinguishes an earlier project from a fresh session");
+        verify(ending.includes("keep working in this project, unsaved"), "The keep explanation describes the real unsaved tutorial project");
         const a = Geometry.rect(keep, app.contentItem), b = Geometry.rect(leave, app.contentItem), c = Geometry.rect(back, app.contentItem);
         verify(Math.abs(a.y - b.y) <= 1 && Math.abs(a.y - c.y) <= 1, "The completion icons share the arrows' row");
         verify(b.x + b.width < c.x && c.x + c.width < a.x, "Close, Back and Keep have distinct nonoverlapping input areas");
@@ -1877,12 +1895,13 @@ TestCase {
         verify(!Render.texts(root).some(label => label.text === panel.title), "The status strip shows only progress, without the tutorial name");
         const actions = {};
         for (const action of ["stop", "back", "next"]) {
-            const expected = action === "next" && panel.atEnd ? "Finish" : action[0].toUpperCase() + action.slice(1);
-            const matches = Render.descendants(root).filter(item => typeof item.clicked === "function" && Ui.rendered(item) && (item.toolTip === expected || item.ToolTip.text === expected));
-            compare(matches.length, 1, "The tutorial status strip has one real icon action with the matching tooltip: " + expected);
+            const expected = action[0].toUpperCase() + action.slice(1);
+            const matches = Render.descendants(root).filter(item => typeof item.clicked === "function" && Ui.rendered(item) && item.Accessible.name === expected);
+            compare(matches.length, 1, "The tutorial status strip has one real icon action of that name: " + expected);
+            compare(matches[0].ToolTip.text, actionTip(action), "Every strip action has its exact tooltip");
             actions[action] = matches[0];
         }
-        const stop = Geometry.rect(actions.stop, app.contentItem), back = Geometry.rect(actions.back, app.contentItem), next = Geometry.rect(actions.next, app.contentItem), fit = Geometry.rect(one(app, "statusBar.fit.button"), app.contentItem);
+        const stop = Geometry.rect(actions.stop, app.contentItem), back = Geometry.rect(actions.back, app.contentItem), next = Geometry.rect(actions.next, app.contentItem);
         const a = back.x - stop.x - stop.width, b = next.x - back.x - back.width;
         verify(a >= 0 && b >= 0 && Math.abs(stop.y - next.y) <= 1, "The strip uses Stop/Back/Next order in one nonoverlapping row");
         fuzzyCompare(a, b, 1, "The status strip uses equal Stop/Back and Back/Next gaps");
@@ -1892,18 +1911,20 @@ TestCase {
         const fitItems = objects(app).filter(item => item.objectName.startsWith("statusBar.fit.") && Ui.rendered(item));
         if (Session.project && Session.project.fit.canUndo)
             verify(fitItems.some(item => item.objectName === "statusBar.fit.outcome"), "After a real fit the placement witness includes the visible fit-status items");
-        const fitRight = Math.max(fit.x + fit.width, ...fitItems.map(item => {
+        // Without data to fit the button is not shown and takes no room. ADR-0064: the strip is Step n of N, then its actions.
+        const fitRight = Math.max(0, ...fitItems.map(item => {
             const box = Geometry.rect(item, app.contentItem);
             return box.x + box.width;
         }));
         verify(stop.x > fitRight, "The tutorial strip follows the complete fit group at the right of the status bar");
+        const progressBox = Geometry.rect(Render.texts(root).find(label => label.text === one(panel, "tutorial.progress").text), app.contentItem);
         const separators = Render.descendants(root).filter(item => Ui.rendered(item) && item.width > 0 && item.width <= 2 && item.height >= next.height / 2 && item.color !== undefined && item.color.a > 0);
         verify(separators.some(item => {
             const r = Geometry.rect(item, app.contentItem);
             return r.x > fitRight && r.x + r.width < stop.x;
         }), "A visible vertical separator divides the tutorial strip from Fit");
         verify(separators.some(item => {
-            const r = Geometry.rect(item, app.contentItem), gap = stop.x - r.x - r.width;
+            const r = Geometry.rect(item, app.contentItem), gap = progressBox.x - r.x - r.width;
             return gap >= 0 && gap <= 2 * one(panel, "tutorial.text").font.pixelSize;
         }), "The tutorial strip also retains the status bar's usual separator on its left");
         for (const action of Object.keys(actions)) {
