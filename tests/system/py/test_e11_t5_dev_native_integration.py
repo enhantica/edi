@@ -468,13 +468,7 @@ class MainActor:
         )
         return token
 
-    def request(self, text='Use the current native operation and report actual outcomes.'):
-        self.observe_whole()
-        if _unique_input_control(self.last, 'home.start') is not None:
-            # A restarted app waits on its Home page; the panel is one click further.
-            self.command('click', name='home.start')
-            self.until(lambda row: _unique_input_control(row, 'assistant.composer') is not None)
-        required = self.last['ui']['context_consent_required']
+    def send(self, text):
         # A text of several lines makes the field grow and moves Send; wait for that.
         self.command(
             'evaluate',
@@ -487,6 +481,15 @@ class MainActor:
             )
         )
         self.command('send_text', text=text)
+
+    def request(self, text='Use the current native operation and report actual outcomes.'):
+        self.observe_whole()
+        if _unique_input_control(self.last, 'home.start') is not None:
+            # A restarted app waits on its Home page; the panel is one click further.
+            self.command('click', name='home.start')
+            self.until(lambda row: _unique_input_control(row, 'assistant.composer') is not None)
+        required = self.last['ui']['context_consent_required']
+        self.send(text)
         # Same fixture authorization, through the actual original context
         # disclosure owner. Never accept a file/project chooser as a substitute.
         if required:
@@ -10316,7 +10319,7 @@ def test_session_selection_preserves_required_current_disclosure_until_real_dial
         history = actor.last['ui']['messages']
     text = 'Continue this selected conversation with the newly attached original file.'
     turns_before = len(_session_wire(actor, 'turn/start'))
-    actor.command('send_text', text=text)
+    actor.send(text)
     actor.until(lambda value: _original_context_disclosure_ready(actor, value))
     assert len(_session_wire(actor, 'turn/start')) == turns_before, (
         'The first actual new Send waits for its own changed-context Share instead of '
@@ -14961,7 +14964,7 @@ def test_one_actual_send_and_visible_share_after_real_clock_crossing_admits_orig
     source_bytes = source.read_bytes()
     source_inode = (source.stat().st_dev, source.stat().st_ino)
     before_inputs = len(_session_state(actor)['inputs'])
-    actor.command('send_text', text=text)
+    actor.send(text)
     actor.until(
         lambda value: any(
             row['name'] == 'AssistantConnectionDialog' and row['fully_exposed']
@@ -15073,7 +15076,7 @@ def test_one_send_share_waits_for_real_same_account_readiness_without_losing_ori
     pending = [row for row in _attachment_rows(actor) if row['pending']]
     text = 'Continue this exact original attached read-only task after sharing approval.'
     account = qml(actor, 'Session.assistant.account')
-    actor.command('send_text', text=text)
+    actor.send(text)
     actor.until(
         lambda value: any(
             row['name'] == 'AssistantConnectionDialog' and row['fully_exposed']
@@ -15226,7 +15229,7 @@ def test_uncertain_original_send_write_does_not_auto_replay_on_actual_same_owner
     )
     pending = [row for row in _attachment_rows(actor) if row['pending']]
     text = 'This original draft must not be replayed after an uncertain transport write.'
-    actor.command('send_text', text=text)
+    actor.send(text)
     actor.until(
         lambda value: any(
             row['name'] == 'AssistantConnectionDialog' and row['fully_exposed']
@@ -16680,7 +16683,7 @@ def test_original_share_wait_cannot_approve_changed_or_cancelled_input(
     )
     late = actor.begin_current_file_selection() if boundary == 'files' else None
     text = 'Use this exact original pending input only after the original Share.'
-    actor.command('send_text', text=text)
+    actor.send(text)
     actor.until(
         lambda value: any(
             row['name'] == 'AssistantConnectionDialog' and row['fully_exposed']
