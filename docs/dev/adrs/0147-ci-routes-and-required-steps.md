@@ -64,7 +64,7 @@ and two nightlies a day waited for each other.
   once a run by `app inputs · Linux` and handed to every part.
 - A system part takes whole files, split by recorded times, also from red runs. The files that compile an app of their
   own (`builders` in `ci-shards.json`) run at night in `app builders · Linux`, 90 minutes a part, since a build alone
-  can take a system part's 30 minutes; those that share an app run in one part. The app is not handed on from the build
+  can take most of that; those that share an app run in one part. The app is not handed on from the build
   job: its receipt and package hold some of the calculation library's source, which no stored file may (ADR-0083).
 - The thread selector's checks (`selector` in `ci-shards.json`) run an instrumented copy of the app for each of the
   desktop and the browser. A full run makes each copy once: the Linux build job links the desktop one from its own
@@ -108,8 +108,12 @@ run them. `Report` compares that list with what the parts recorded.
   write the same form. A Qt function has the worst outcome of its data rows.
 - Tests stop 5 minutes before the job's limit, so the record is uploaded and the failures are in the log. A test
   that runs past 10 minutes (`EDI_TEST_MINUTES`) fails with the line it was on, and its part goes on with the next
-  test. The system parts and the Linux test parts have 30 minutes each, the macOS test parts 90:
-  at 30 every part was cut inside the shared set-up of the project tests (2026-12-26). The one known exception is the
+  test. The rule is 30 minutes for a job. The Linux test parts keep to it; the macOS test parts have
+  90, because at 30 every part was cut inside the shared set-up of the project tests (2026-12-26).
+- The Linux system parts have 90 minutes for a time. At 30, twelve of the 24 were cut (2026-12-26), so there were no
+  times to split them by. The first full run whose parts all end gives those times; then the parts are split by them
+  and the limit goes back to 30. More parts now was rejected: without times they would be split by count again.
+- The one lasting exception to the 30 minutes is the
   nightly's and the release run's `static · Linux · apart`, the analyzer on a file too large to analyse in 30 minutes (ADR-0093, decision 10).
 - The Linux system parts get what the lesson and site gates read from the full runs' own jobs: `wheel · Linux` builds
   the wheel as the release does, with the qualified SDK, and the wheels its offline lesson run installs

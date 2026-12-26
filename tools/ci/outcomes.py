@@ -55,8 +55,8 @@ LONG_SETUP = {
     # not measured: on macOS the set-up was cut after 9.5 to 11 minutes and has not finished yet.
     'tests/integration/app/test_e04_t1_projects.py': 45,
     'tests/integration/app/test_e04_t1_runtime_escapes.py': 45,
-    # Every tutorial walked to its end; a system part's tests have 25 minutes.
-    'tests/system/py/test_required_tutorial_replays.py': 18,
+    # Every tutorial walked to its end: not done in 18 minutes, and never measured to the end.
+    'tests/system/py/test_required_tutorial_replays.py': 60,
     # 28 programs, about two minutes.
     'tests/integration/app/test_shared_pattern_chart.py': 6,
 }
