@@ -1088,8 +1088,8 @@ private slots:
             }
         QVERIFY(core && core->uncertainty.get().has_value());
         // The assistant is given the pair as the file's text only where the field shows that text; the number and
-        // its s.u. go with every row. Another fitted value outside the cell, given in the same call, shows that the
-        // file's text is current.
+        // its s.u. go with every row. A fitted value of the experiment, whose text is rounded in both rows, shows
+        // that the file's text is current.
         const auto rowOf = [](const edi::Parameter& given, const QString& givenPath) {
             return QJsonObject{{"path", givenPath},
                                {"value", given.value.get()},
@@ -1100,7 +1100,7 @@ private slots:
         const auto rowsFor = [&](const edi::Parameter& first, const QString& firstPath) {
             QJsonArray rows{rowOf(first, firstPath)};
             for (const edi::ParameterEntry& entry : edi::parameter_entries(*session->project()->assistantProject()))
-                if (rows.size() == 1 && entry.category != "cell" && entry.parameter->free.get() &&
+                if (rows.size() == 1 && entry.path.starts_with("experiment") && entry.parameter->free.get() &&
                     entry.parameter->uncertainty.get().has_value() &&
                     entry.parameter->dependence == edi::Dependence::Independent)
                     rows.append(rowOf(*entry.parameter, QString::fromStdString(entry.path)));
@@ -1114,7 +1114,7 @@ private slots:
         const QJsonArray rows = rowsFor(*core, path);
         QCOMPARE(rows.size(), qsizetype(2));
         QCOMPARE(core->dependence, edi::Dependence::Independent);
-        QTRY_VERIFY_WITH_TIMEOUT(current(rows), 20000);
+        QTRY_VERIFY2_WITH_TIMEOUT(current(rows), QJsonDocument(given).toJson(QJsonDocument::Compact).constData(), 20000);
         const QJsonObject row = given.at(0).toObject();
         const QString text = QString::fromUtf8(QJsonDocument(row).toJson(QJsonDocument::Compact));
         if (exact) {
