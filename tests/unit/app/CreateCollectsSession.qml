@@ -108,6 +108,23 @@ CreateEveryTypeSession {
         return question;
     }
 
+    // Where a click without effect went: the place in the window, and the items there from the front to the back.
+    function clicked(box, at) {
+        const place = box.mapToItem(null, at.x, at.y);
+        const there = [];
+        const visit = item => {
+            if (!item.visible)
+                return;
+            const own = item.mapFromItem(null, place.x, place.y);
+            if (item.width > 0 && item.height > 0 && item.contains(own))
+                there.unshift(item.objectName || String(item).split("(")[0]);
+            Array.from(item.children).sort((first, second) => first.z - second.z).forEach(visit);
+        };
+        visit(Ui.windowRoot(app));
+        return "clicked at " + Math.round(place.x) + ", " + Math.round(place.y) + " in a window of " + app.width + " by " + app.height
+            + "; box " + box.width + " by " + box.height + ", enabled " + box.enabled + "; there, front to back: " + there.slice(0, 12).join(", ");
+    }
+
     function answerSteps(question, off = []) {
         for (const step of ["excludedRegions", "background", "scale"]) {
             const box = findChild(question.contentItem, "dataLoad." + step);
@@ -118,9 +135,10 @@ CreateEveryTypeSession {
         for (const step of off) {
             const box = findChild(question.contentItem, "dataLoad." + step);
             verify(box?.visible, "The choice is offered: " + step);
+            const at = Qt.point(box.leftPadding + box.indicator.width / 2, box.topPadding + box.indicator.height / 2);
             if (box.checked)
-                mouseClick(box, box.leftPadding + box.indicator.width / 2, box.topPadding + box.indicator.height / 2);
-            compare(box.checked, false, "The choice can be declined: " + step);
+                mouseClick(box, at.x, at.y);
+            verify(!box.checked, "The choice can be declined: " + step + (box.checked ? "; " + clicked(box, at) : ""));
         }
         answerQuestion(question, "ok");
     }
