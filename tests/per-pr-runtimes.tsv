@@ -340791,6 +340791,9 @@ UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_para
 UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_row[background cleared, list of the experiment]
 UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_row[background cleared]
 UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_row[second Pawley fit]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_listed_parameters_may_go_before_their_project[pd-neut-cwl_cosio-d20_2k]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_listed_parameters_may_go_before_their_project[pd-neut-tof_si-sepd]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_listed_parameters_may_go_before_their_project[sc-neut-cwl_pr2nio4-5c2]
 UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_two_lists_give_the_same_objects_while_they_are_kept
 1.860	tests/system/py/test_large_magnetic_site_images.py::test_a_large_bundled_magnetic_site_counts_its_written_images[pd-neut-cwl_ceb6-d20-ceb6_55_360]
 1.040	tests/system/py/test_large_magnetic_site_images.py::test_a_large_bundled_magnetic_site_counts_its_written_images[pd-neut-tof_ho2bacuo5-wish-Ho2BaCuO5]
