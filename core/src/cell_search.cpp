@@ -26,11 +26,15 @@ constexpr double kLargestShift = 1.0;      // of the zero, in degrees 2theta, an
 constexpr double kShiftWidths = 30.0;      // at most so many widths of the measured peaks: narrow ones have a good zero
 // When a cell is taken:
 constexpr double kGoodStart = 0.45;        // a start this good that is the best cell near it needs no search
-constexpr double kLeastScore = 0.40;       // below it nothing agrees
+constexpr double kLeastScore = kGoodStart;  // a cell that was found is at least as good as such a start
 constexpr double kClearlyBetter = 1.15;    // the score against the start's, and against the one with two like axes swapped
 constexpr double kStandsOut = 1.15;        // the best cell against the next best one more than kOther away
 constexpr double kOther = 0.01;
-constexpr double kLikeAxes = 0.01;         // two free lengths this near each other may be swapped
+constexpr double kExplained = 0.92;        // the part of the measured peaks, by their height, that have a reflection of the cell
+constexpr double kEdge = 5e-4;             // a cell this near the edge of the range, or beyond it, is not taken
+constexpr double kPeak = 0.02;             // of the highest one: a lower peak is not asked, and
+constexpr std::size_t kPeaks = 30;         // at most so many are
+constexpr double kLikeAxes = 0.1;          // two free lengths this near each other may be swapped
 constexpr double kMainPhase = 2.0;         // the strongest phase against the next one, or it is not clear which is the main one
 constexpr double kMultiple = 1e-3;         // how near a magnetic length comes to a whole multiple of the main phase's
 // How the cells are gone through:
@@ -506,7 +510,7 @@ public:
         // Nothing is written before this point, so a Stop or an exception leaves the project as it was.
         if (cancelled()) result.reason = "cancelled";
         if (result.reason.empty() && changes.empty()) result.reason = "start_agrees";
-        if (result.reason.empty() && !write(changes, result)) result.reason = "not_applied";
+        if (result.reason.empty()) result.reason = write(changes, result);
         for (const auto& change : result.changes)
             if (change.path.find(".cell.") != std::string::npos)
                 result.largest_change = std::max(result.largest_change, std::abs(change.value / change.start - 1.0));
@@ -520,8 +524,9 @@ private:
 
     bool cancelled() const { return options_.should_cancel && options_.should_cancel(); }
 
-    // Writes all of `changes`, or none when the relations of the project do not hold with them.
-    bool write(const std::vector<Change>& changes, CellSearchResult& result) {
+    // Writes all of `changes` and returns nothing, or writes none and returns why: the relations of the project do not hold
+    // with them, or a structure's symmetry modes from its file, whose norms belong to the cell.
+    std::string write(const std::vector<Change>& changes, CellSearchResult& result) {
         std::vector<CellSearchChange> listed;
         std::vector<std::pair<Parameter*, double>> before;
         for (const auto& entry : parameter_entries(project_)) {
@@ -534,18 +539,28 @@ private:
         const auto back = [&before] {
             for (const auto& [parameter, value] : before) parameter->value = value;
         };
+        std::optional<Project> own;
+        if (detail::has_magnetic_mode_families(project_)) own.emplace(project_);
         try {
             for (const auto& change : changes) change.parameter->value = change.value;
             if (!apply_relations(project_)) {
                 back();
-                return false;
+                return "not_applied";
+            }
+            if (own) {
+                try {
+                    detail::check_mode_amplitude_edit(*own, project_);
+                } catch (const std::invalid_argument&) {
+                    back();
+                    return "modes_need_the_cell";
+                }
             }
         } catch (...) {
             back();
             throw;
         }
         result.changes = std::move(listed);
-        return true;
+        return {};
     }
 
     bool read(CellSearchResult& result) {
@@ -838,6 +853,13 @@ private:
         if (score < kLeastScore || score < kStandsOut * next) return keep("no_agreement");
         if (score < kClearlyBetter * result.score_start) return keep("start_agrees");
         if (score < kClearlyBetter * swapped) return keep("axes_not_told_apart");
+        // The best cell at the edge of what was scanned says only that a better one may lie beyond it.
+        for (const double factor : best.factors)
+            if (std::abs(factor - 1.0) > kRange - kEdge || std::abs(factor - best.factors.front()) > kSkewRange - kEdge)
+                return keep("edge_of_range");
+        // A wrong cell can agree with some of the peaks, above all where the atoms are not right yet. It leaves others alone.
+        result.explained = explained(phase, scale_of(phase, best.factors), shifts);
+        if (result.explained < kExplained) return keep("peaks_left_over");
 
         std::vector<Change> changes;
         const auto change = [&changes](Parameter& parameter, double value) {
@@ -860,6 +882,50 @@ private:
             change(offset, value_of(offset) + shifts[i]);
         }
         return changes;
+    }
+
+    // The part of the strongest measured peaks, by their height, with an allowed reflection within a peak's width, whatever
+    // its intensity: the main phase with its lengths times `scale`, the others as they are. The least over the patterns.
+    double explained(const Phase& main, const Scale& scale, const std::vector<double>& shifts) const {
+        double least = 1.0;
+        for (std::size_t i = 0; i < main.parts.size(); ++i) {
+            const std::size_t index = main.parts[i].pattern;
+            const auto& pattern = patterns_[index];
+            std::vector<double> places;
+            for (const auto& phase : phases_) {
+                const Metric metric(*phase.structure, &phase == &main ? scale : Scale{1, 1, 1});
+                for (std::size_t p = 0; p < phase.parts.size(); ++p) {
+                    if (phase.parts[p].pattern != index) continue;
+                    for (const auto& [hkl, reflection] : phase.found[p]) {
+                        const double x = pattern.position(metric.spacing(hkl)) + reflection.correction;
+                        if (!std::isfinite(x) || (pattern.tof && !(x > 0.0))) continue;
+                        places.push_back(pattern.place(x) + shifts[i] / pattern.step);
+                    }
+                }
+            }
+            std::sort(places.begin(), places.end());
+            std::vector<std::pair<double, std::size_t>> tops;
+            for (std::size_t k = 1; k + 1 < pattern.root.size(); ++k)
+                if (pattern.root[k] > 0.0 && pattern.root[k] >= pattern.root[k - 1] && pattern.root[k] > pattern.root[k + 1])
+                    tops.emplace_back(pattern.root[k], k);
+            std::sort(tops.rbegin(), tops.rend());
+            std::vector<double> asked;
+            double all = 0.0, met = 0.0;
+            for (const auto& [root, k] : tops) {
+                const auto at = static_cast<double>(k);
+                const double height = root * root;
+                if (asked.size() == kPeaks || height < kPeak * tops.front().first * tops.front().first) break;
+                // A lesser top beside a higher one is its flank.
+                const auto beside = [&](double other) { return std::abs(other - at) <= 2.0 * pattern.width; };
+                if (std::any_of(asked.begin(), asked.end(), beside)) continue;
+                asked.push_back(at);
+                all += height;
+                const auto near = std::lower_bound(places.begin(), places.end(), at - pattern.width);
+                if (near != places.end() && *near <= at + pattern.width) met += height;
+            }
+            if (all > 0.0) least = std::min(least, met / all);
+        }
+        return least;
     }
 
     // The best score of `found` with two free lengths swapped that are nearly equal, in the project or there; 0 without any.
@@ -909,7 +975,22 @@ private:
 CellSearchResult search_cell(Project& project, const CellSearchOptions& options) {
     CellSearchResult result;
     const auto begin = std::chrono::steady_clock::now();
-    Search(project, options).run(result);
+    // A length typed by hand may not have reached those tied to it yet.
+    std::vector<std::pair<Parameter*, double>> given;
+    for (const auto& entry : parameter_entries(project))
+        if (entry.parameter != nullptr) given.emplace_back(entry.parameter, value_of(*entry.parameter));
+    const auto back = [&given] {
+        for (const auto& [parameter, value] : given)
+            if (value_of(*parameter) != value) parameter->value = value;
+    };
+    try {
+        (void)apply_relations(project);
+        Search(project, options).run(result);
+    } catch (...) {
+        back();
+        throw;
+    }
+    if (result.changes.empty()) back();
     result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
     return result;
 }
