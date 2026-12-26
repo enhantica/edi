@@ -1,4 +1,5 @@
-// Pinned gui-components copy; a menu opens above the dialog its control is in (AppState.popupLevel).
+// Pinned gui-components copy; a menu opens above the dialog its control is in (AppState.popupLevel) and lays out late
+// entries while closed.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -25,6 +26,16 @@ T.Menu {
 
     // Above the dialog it opens from, else Qt puts it behind.
     onAboutToShow: z = AppState.popupLevel(parent, T.Overlay.overlay)
+
+    // Entries that come after the menu is made are laid out while it is closed. Those first laid out as it opens are left
+    // out of what a screen reader in the browser is told.
+    onCountChanged: Qt.callLater(layOutEntries)
+    function layOutEntries(): void {
+        const list = contentItem as ListView;
+        list?.forceLayout();
+        // The first makes the list as tall as its entries, the second lays out those that have room only then.
+        list?.forceLayout();
+    }
 
     transformOrigin: !cascade ? Item.Top : (mirrored ? Item.TopRight : Item.TopLeft)
 
