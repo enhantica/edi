@@ -3,13 +3,12 @@
 
 Al1 of the Al2O3 impurity beside YAlO3 fits below zero within two uncertainties: it is not
 determined, and held at 0. The CeO2 round robin sample without its surface roughness fits both of
-its atoms clearly below zero: the values stay, with a warning each. The reference is a plain fit
-of the same project, never Auto fit.
+its atoms clearly below zero: both are held at 0, and the report says what they
+would have been. The reference is a plain fit of the same project, never Auto fit.
 """
 
 from __future__ import annotations
 
-import re
 import shutil
 from pathlib import Path
 
@@ -66,33 +65,38 @@ def test_a_b_of_the_impurity_that_is_not_determined_is_held_at_zero(tmp_path):
     assert report['status'] == 'completed', 'The run is a good one'
 
 
-def test_without_its_roughness_the_oxide_keeps_its_negative_b_with_a_warning(tmp_path):
-    values, chi_square = plain_fit(tmp_path / 'plain', ROUGH, rough=False)
+def test_without_its_roughness_the_oxide_ends_with_both_b_at_zero(tmp_path):
+    values, _ = plain_fit(tmp_path / 'plain', ROUGH, rough=False)
     assert all(value < -10 * uncertainty for value, uncertainty in values.values()), (
         'A plain fit gives both atoms clearly below zero'
     )
+    reference = opened(tmp_path / 'reference', ROUGH)
+    reference.experiments[0].surface_roughness_type = 'none'
+    for atom in reference.structures['broadened'].atom_sites:
+        atom.adp_iso.value, atom.adp_iso.free = 0, False
+    chi_square = reference.analysis.fit(verbosity='off').reduced_chi_square
+
     project = opened(tmp_path / 'auto', ROUGH)
     project.experiments[0].surface_roughness_type = 'none'
     report = project.fit_sequence()
-    assert report['reduced_chi_square'] <= chi_square * (1 + REPEAT), (
-        'The run ends as good as the plain fit'
-    )
-    rows = report['warnings']
-    assert {tuple(row['atoms']) for row in rows} == {('Ce',), ('O',)}, (
-        'Each atom with a negative B is warned about'
-    )
-    assert len(rows) == 2, 'Each atom is warned about once'
     ended = displacements(project)
-    for row in rows:
-        atom = row['atoms'][0]
-        assert row['kind'] == 'negative_adp_iso', 'The warning says what it is about'
-        assert row['value'] == ended['broadened', atom][0] < 0, 'The fitted value stays'
-        assert re.match(rf'{atom} in broadened: B = -[0-9.]+\([0-9]+\)\. ', row['message']), (
-            'The sentence names atom, structure and value'
-        )
-        assert 'surface roughness' in ' '.join(row['look_at']), 'It says to look at roughness'
-    assert (report['status'], report['reason']) == ('not_physical', 'negative_adp_iso'), (
-        'The outcome says that the values describe no specimen'
+    assert [ended['broadened', atom][0] for atom in ('Ce', 'O')] == [0, 0], 'Both are at 0'
+    assert report['reduced_chi_square'] <= chi_square * (1 + REPEAT), (
+        'The run ends as good as a plain fit with both at 0'
+    )
+    held = {
+        atom: row
+        for row in report['held']
+        for atom in ('Ce', 'O')
+        if row['path'].endswith(f'atom_sites[{atom}].adp_iso')
+    }
+    assert set(held) == {'Ce', 'O'}, 'The report names both'
+    for atom, row in held.items():
+        assert row['value'] == 0 > row['fitted'], f'{atom} would have been below zero'
+        assert row['chi_square_fitted'] < row['chi_square_held'], 'The report says what it costs'
+    assert 'surface roughness' in report['table'], 'It says to look at roughness'
+    assert (report['status'], report['warnings']) == ('completed', []), (
+        'Nothing in the result is impossible'
     )
 
 

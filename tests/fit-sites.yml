@@ -704,6 +704,15 @@ sites:
     generated_projects: auto_fit_groups/written.py
     why: Powder patterns from textbook formulas, one X-ray example with an instrument file and two crystals, one with extinction and one without, are fitted by Auto fit from near and from poor starts.
     assertion_feed: The truth and the best fit of any set of terms, computed by least squares on the formulas alone, and for the crystals what the published fits say of extinction.
+  - file: tests/system/py/test_auto_fit_physical_end.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_ho2banio5-d1b
+      - pd-neut-cwl_y2o3-spodi
+      - pd-xray-cwl_ceo2-round-robin
+    generated_projects: auto_fit_physical/projects.py
+    why: Patterns from textbook formulas whose best fit has a value no specimen or instrument can have, and three examples, are fitted by Auto fit to possible values.
+    assertion_feed: The best fit with the value free and with it at its limit, computed by least squares on the formulas alone, and for the example a plain fit with the value held.
   - file: tests/system/py/test_auto_fit_rule.py
     generated_projects: auto_fit_rule/projects.py
     why: Patterns of iron from textbook formulas, each with a weak, a needed or a negative term, are fitted by Auto fit.

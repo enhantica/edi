@@ -19,7 +19,7 @@ import pytest
 
 from tests.fixtures.assistant_sequence.after_first_fit import check_what_follows
 from tests.fixtures.assistant_sequence.sequence_rule_projects import write_files
-from tests.fixtures.auto_fit_groups import pulsed
+from tests.fixtures.auto_fit_groups import mixing, pulsed
 from tests.fixtures.auto_fit_groups.projects import (
     CASES,
     PATHS,
@@ -262,7 +262,7 @@ def test_a_structure_far_wrong_ends_by_itself_and_stop_gives_it_back(tmp_path, n
         return len(asked) > ENDLESS
 
     report = project.fit_sequence(on_iteration=seen.append, should_cancel=stop)
-    assert report['status'] in {'completed', 'not_physical'}, 'The run ends by itself'
+    assert report['status'] == 'completed', 'The run ends by itself'
     assert sum_of(project, name) < start, 'The project ends below its start'
     counted = sum(fit['iterations'] for fit in report['fits'])
     assert len(seen) == counted > 0, 'Every iteration of every fit is shown'
@@ -570,7 +570,7 @@ def test_a_roughness_the_pattern_hardly_shows_is_not_kept(tmp_path):
     assert not kept or any(abs(one.value) >= 3 * one.uncertainty for one in kept), (
         'A roughness stays only with a term at least 3 s.u. from 0'
     )
-    assert report['status'] in {'completed', 'not_physical'}, 'The run gives a result'
+    assert report['status'] == 'completed', 'The run gives a result'
 
 
 def test_a_term_without_a_neutral_value_is_held_at_that_of_the_project(tmp_path):
@@ -590,7 +590,7 @@ def test_a_term_without_a_neutral_value_is_held_at_that_of_the_project(tmp_path)
     )
 
 
-def test_a_far_lower_end_is_kept_although_its_mixing_is_impossible(tmp_path):
+def test_a_far_lower_end_is_kept_and_its_mixing_brought_to_its_limit(tmp_path):
     # The other end has a possible mixing and more than four times the chi-square: a wrong minimum.
     project = load(tmp_path, 'long-tails')
     for term in TERMS:
@@ -601,14 +601,18 @@ def test_a_far_lower_end_is_kept_although_its_mixing_is_impossible(tmp_path):
     report = project.fit_sequence()
     (second,) = [row for row in rows_of(report, 'first_fit') if row.get('part')]
     assert second['status'] in {'accepted', 'reduced'}, 'The far lower end is kept'
-    # The pattern is one sigma off at each point, so the true model has a chi-square near one.
-    assert report['reduced_chi_square'] < 1.05, 'It is the best fit'
-    assert share.free and share.value > 1, 'Its mixing is that of the pattern'
-    assert (report['status'], report['reason']) == ('not_physical', 'mixing_outside'), (
-        'The report judges the end that is kept'
+    assert (share.value, share.free) == (1, False), 'The mixing is held at its limit'
+    assert (report['status'], report['warnings']) == ('completed', []), (
+        'Nothing in the result is impossible'
     )
-    assert [row['kind'] for row in report['warnings']] == ['mixing_outside'], (
-        'The user is warned about the peak shape'
+    (row,) = [row for row in report['held'] if row['path'].endswith('.mixing_eta_0')]
+    assert row['fitted'] == pytest.approx(mixing.MIXING, abs=0.05), (
+        'The report says what the mixing would have been: that of the pattern'
+    )
+    # The pattern is one sigma off at each point, so the true model has a chi-square near one.
+    assert row['chi_square_fitted'] < 1.05, 'With the mixing fitted it is the best fit'
+    assert row['chi_square_held'] == pytest.approx(report['reduced_chi_square'], rel=1e-3), (
+        'The report gives what the limit costs'
     )
 
 
