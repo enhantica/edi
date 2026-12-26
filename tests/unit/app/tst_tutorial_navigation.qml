@@ -1797,8 +1797,14 @@ TestCase {
             const rows = Probe.rows(model), at = rows.findIndex(row => row.parameter.uid === wanted.uid);
             verify(at >= 0, "The step's named parameter exists in the current filtered and sorted table");
             compare(rows.map(row => row.parameter.uid).join("|"), before.join("|"), "Resolving a named row preserves the user's current filter and sort");
-            const delegate = table.itemAtIndex(at);
-            verify(delegate !== null && Ui.rendered(delegate), "The tutorial exposes its named row without relying on a fixed index: " + JSON.stringify({step: index + 1, target: steps[index].target, row: at, of: rows.length, wanted: wanted.uid, contentY: table.contentY, height: table.height}));
+            // The table makes the rows of a new order over several frames.
+            let delegate = null;
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                delegate = table.itemAtIndex(at);
+                return delegate !== null && Ui.rendered(delegate) && !panel.settling;
+            }, 2000, "The tutorial exposes its named row without relying on a fixed index: " + JSON.stringify({step: index + 1, target: steps[index].target, row: at, of: rows.length, wanted: wanted.uid, contentY: table.contentY, height: table.height}));
             verify(Geometry.pointDistance(paintedPointer().tip, Geometry.rect(delegate, app.contentItem)) <= 4, "Every named-parameter explanation points at that parameter's actual current row");
             ++checked;
         }
