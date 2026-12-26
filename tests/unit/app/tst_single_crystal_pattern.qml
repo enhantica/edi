@@ -499,7 +499,7 @@ Item {
             click(findChild(page, "experiments.create"));
             const dialog = Ui.experimentDialog(test, surface.Window.window, "experiments.createDialog");
             choose(Ui.experimentTypeField(test, dialog, "sampleForm"), text => /single.*crystal/i.test(text));
-            click(dialog.standardButton(Dialog.Ok));
+            click(Ui.dialogButton(dialog, "experiments.createDialog.create"));
             tryCompare(Session.project.experiments, "count", before + 1, 2000, "Accepting the Create dialog adds one experiment");
             tryCompare(Session.project.currentExperiment, "sampleFormToken", "single crystal", 2000, "Real type input makes the new experiment single-crystal before loading data");
             tryVerify(() => Session.project.currentExperiment.singleCrystalReflections.simulated, 5000, "The newly created single-crystal experiment immediately calculates its simulated reflections");

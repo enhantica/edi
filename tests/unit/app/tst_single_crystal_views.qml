@@ -1023,7 +1023,7 @@ TestCase {
         Ui.scrollIntoView(create);
         Ui.click(test, Probe, appWindow, "experiments.create");
         const createDialog = Ui.experimentDialog(test, appWindow, "experiments.createDialog");
-        const createButton = createDialog.standardButton(Dialog.Ok);
+        const createButton = Ui.dialogButton(createDialog, "experiments.createDialog.create");
         verify(createButton && createButton.enabled, "The real Create dialog has an enabled acceptance button");
         mouseClick(createButton, createButton.width / 2, createButton.height / 2);
         tryCompare(createDialog, "visible", false, 2000, "Accepting Create closes the dialog");
@@ -1654,7 +1654,7 @@ TestCase {
         Ui.click(test, Probe, appWindow, "experiments.create");
         const dialog = Ui.experimentDialog(test, appWindow, "experiments.createDialog");
         chooseTypeToken(dialog, "sampleForm", "single crystal");
-        const create = dialog.standardButton(Dialog.Ok);
+        const create = Ui.dialogButton(dialog, "experiments.createDialog.create");
         verify(create && create.enabled, "The selected single-crystal type can be created");
         mouseClick(create, create.width / 2, create.height / 2);
         tryCompare(Session.project.currentExperiment,"sampleFormToken","single crystal",2000,"The actual Create experiment workflow produces a single crystal");
