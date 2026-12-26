@@ -16488,7 +16488,7 @@ struct AssistantViewModel::State {
                 add(Kind::Choose,QStringLiteral("experiments.createDialog.type.")+QLatin1StringView(axis));
             if(const auto& wavelength=experiment.instrument.setup_wavelength)
                 add(Kind::FormText,"experiments.createDialog.value.instrument.setup_wavelength",
-                    QString::number(wavelength->value.get(),'g',QLocale::FloatingPointShortest));
+                    QString::fromStdString(edi::edit_text(wavelength->value.get())));
             add(Kind::Navigate,"experiments.createDialog.create");
             add(Kind::Navigate,"experiments.type.0");
             add(Kind::Choose,"experiments.typeDialog.type.beamMode");add(Kind::Choose,"experiments.typeDialog.type.radiationProbe");
