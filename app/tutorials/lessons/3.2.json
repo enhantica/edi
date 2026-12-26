@@ -314,7 +314,7 @@
         },
         {
           "title": "Add an excluded region",
-          "text": "Click **Append new region** under **Excluded regions**. An excluded region is a 2θ range that the fit leaves out.",
+          "text": "Click **Add region** under **Excluded regions**. An excluded region is a 2θ range that the fit leaves out.",
           "page": "experiment",
           "target": "excludedRegions.append",
           "check": "rows:excludedRegions.append=1",
@@ -338,7 +338,7 @@
         },
         {
           "title": "Add a second region",
-          "text": "Click **Append new region** under **Excluded regions**.",
+          "text": "Click **Add region** under **Excluded regions**.",
           "page": "experiment",
           "target": "excludedRegions.append",
           "check": "rows:excludedRegions.append=2",

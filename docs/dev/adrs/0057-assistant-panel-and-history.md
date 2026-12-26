@@ -2355,7 +2355,7 @@ an observed reproduction.
 Instructional Draft/Confirm distinction (2026-10-21): the prior
 project-assistance Show-actions paragraph and native add_relations description
 called a new Draft a disabled row and omitted Confirm. Both now describe the
-existing model-local unsaved Draft: manual Append intends enabled=true, while
+existing model-local unsaved Draft: manual Add intends enabled=true, while
 native preparation retains the complete supplied ID/expression and exact enabled
 flag, including false. The original Confirm cues/calls one ordinary validated
 commit with receipt/readback; no blank backend declaration, scientific keyboard
@@ -2399,7 +2399,7 @@ the exact body; prior Draft/default/post-save guidance remains intact.
 
 ### Held native Draft presentation continuation candidate (2026-10-21)
 
-Manual constraint Append creates/syncs its model-local Draft, then requests
+Manual constraint Add creates/syncs its model-local Draft, then requests
 focus; ConstraintsGroup's original handler first calls DataTable.revealRow,
 which forces layout/positions the exact row before focus. Native Add instead
 begins its complete Draft, prepares its immutable commit and immediately

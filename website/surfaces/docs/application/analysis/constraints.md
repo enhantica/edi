@@ -11,7 +11,7 @@ template: gui.html
 
 ## Define constraints
 
-On **Analysis → Extra**, expand **Constraints** and append a row. Set its target alias and expression, using the aliases you defined. Enable the row to apply the relation, or disable it to retain the definition without applying it.
+On **Analysis → Extra**, expand **Constraints** and choose **Add constraint**. Set its target alias and expression, using the aliases you defined. Enable the row to apply the relation, or disable it to retain the definition without applying it.
 
 Check the resulting parameter values before fitting. See [constraints and parameter dependencies](../../physics/minimization.md).
 

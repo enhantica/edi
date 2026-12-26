@@ -310,8 +310,8 @@ steps:
     \    wyckoff_letter='a',\n    occupancy=0.5,\n    adp_iso=0.5,\n)"
   cli: echo 'Ba Ba 0 0 0 a 0.5 0.5 Biso' >> lbco/structures/lbco.edi
   callouts:
-  - title: Append site 2
-    text: Click **Append new atom site** to add site 2. A new site starts as a random element on the general position, **48n**,
+  - title: Add site 2
+    text: Click **Add atom site** to add site 2. A new site starts as a random element on the general position, **48n**,
       so the structure view fills with its 48 copies. They go when the next cards make it Ba on position a.
     page: structure
     target: atomSites.append
@@ -367,8 +367,8 @@ steps:
     \    wyckoff_letter='b',\n    occupancy=1,\n    adp_iso=0.5,\n)"
   cli: echo 'Co Co 0.5 0.5 0.5 b 1 0.5 Biso' >> lbco/structures/lbco.edi
   callouts:
-  - title: Append site 3
-    text: Click **Append new atom site** to add site 3. Like site 2, it starts on the general position and fills the view
+  - title: Add site 3
+    text: Click **Add atom site** to add site 3. Like site 2, it starts on the general position and fills the view
       until its Wyckoff position is set; the next cards make it Co.
     page: structure
     target: atomSites.append
@@ -420,8 +420,8 @@ steps:
 
     cat lbco/structures/lbco.edi'
   callouts:
-  - title: Append site 4
-    text: Click **Append new atom site** to add site 4. Like site 2, it starts on the general position and fills the view
+  - title: Add site 4
+    text: Click **Add atom site** to add site 4. Like site 2, it starts on the general position and fills the view
       until its Wyckoff position is set; the next cards make it O.
     page: structure
     target: atomSites.append

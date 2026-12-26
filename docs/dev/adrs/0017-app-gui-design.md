@@ -1442,7 +1442,7 @@ are required; source repair is not final browser or scientific acceptance.
   (name, title, description, fitting mode, minimizer, extraction rules) goes to the template unchanged otherwise. A save writes the
   template, never a dataset's data; a refused edit changes nothing.
 - **The extraction rules are edited** in their table (Analysis, Extra), which a declared scan shows with no rule too, so
-  the first can be added: id, target and pattern as text, Required, append, duplicate and remove, as the constraints,
+  the first can be added: id, target and pattern as text, Required, add, duplicate and remove, as the constraints,
   each one Undo step. A pattern must be a regular expression with a group, a target a results column nothing else has,
   and both text the file holds without quotes; anything else is refused in the cell. The columns a target cannot take
   are the fit's own (`file_path`, `point`, `fit_result.*`), the other rules', and any name of three dotted parts or more,

@@ -176,7 +176,8 @@ def test_relation_tables_expose_live_append_duplicate_and_remove_actions(compone
         assert re.search(r'onClicked\s*:[^\n]*\.' + action + r'\(', group), (
             'each relation table action must call its live model operation'
         )
-    assert 'Append new' in group and 'Duplicate selected' in group, (
+    add = 'Add alias' if component == 'AliasesGroup' else 'Add constraint'
+    assert f'qsTr("{add}")' in group and 'Duplicate selected' in group, (
         'relation editing must expose both requested footer actions'
     )
     if component == 'AliasesGroup':
