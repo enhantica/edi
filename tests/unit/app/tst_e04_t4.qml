@@ -148,9 +148,14 @@ TestCase {
             ["basic", "extras"].forEach(tier => {
                 pane(page, tier);
                 const groups = Review.descendants(Ui.page(appWindow)).filter(item => item.visible && item.objectName.startsWith("group.") && Ui.inPane(Ui.target(item)));
+                // Folded groups with little room stand beside each other in one row, read from left to right.
+                const drawnOrder = (a, b) => {
+                    const first = a.mapToItem(appWindow.contentItem, 0, 0), second = b.mapToItem(appWindow.contentItem, 0, 0);
+                    return Math.abs(first.y - second.y) > 1 ? first.y - second.y : first.x - second.x;
+                };
                 verify(groups.length > 0, "ideas 10/11: active pane has observable groups");
                 for (const parent of new Set(groups.map(item => item.parent))) {
-                    const siblings = groups.filter(item => item.parent === parent).sort((a, b) => a.mapToItem(appWindow.contentItem, 0, 0).y - b.mapToItem(appWindow.contentItem, 0, 0).y);
+                    const siblings = groups.filter(item => item.parent === parent).sort(drawnOrder);
                     siblings.filter(item => item.collapsible).forEach(item => compare(item.collapsed, tier !== "basic" || item !== siblings[0], "Only the first Main group starts unfolded; all other foldable groups start closed"));
                     compare(siblings[siblings.length - 1].last, true, "The last shown group in each actual sidebar column suppresses its bottom border");
                     siblings.slice(0, -1).filter(item => item.collapsible).forEach(item => compare(item.last, false, "Preceding foldable groups in the same shown sidebar column retain their separators"));
