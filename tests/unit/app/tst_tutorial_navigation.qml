@@ -2453,40 +2453,44 @@ TestCase {
         const steps = tourSteps("tour-sidebar"), rows = [];
         for (const page of ["project", "structure", "experiment", "analysis"]) {
             const at = steps.map((step, index) => index).filter(index => steps[index].page === page && steps[index].target.startsWith("group."));
-            rows.push({tag: page, id: "tour-sidebar", from: at[0], to: at[at.length - 1], at: at});
+            rows.push({tag: page, id: "tour-sidebar", from: at[0], to: at[at.length - 1], at: at, tall: page === "analysis"});
         }
         return rows;
     }
     function test_each_step_scrolls_only_to_the_nearest_visible_edge(data) {
         // Class: over-scrolling or selecting a hidden duplicate during context setup.
+        // In the smallest window the fit results are taller than the sidebar; no other group of the tour is.
+        app.height = app.minimumHeight;
         const steps = enterTourPart(data);
-        let scrollable = 0;
+        let measured = 0;
         for (const index of data.at) {
             enterTourStep(index);
             progress(index + 1, steps.length);
             proveStepContext(steps[index]);
-            const control = Ui.target(Ui.control(Probe, app, steps[index].target));
+            const named = Ui.control(Probe, app, steps[index].target), control = Ui.target(named);
+            // A step on a group shows the whole open group, not only its title.
+            const box = steps[index].target.startsWith("group.") ? named : control;
             for (let viewport = control.parent; viewport; viewport = viewport.parent) {
                 if (typeof viewport.contentY !== "number" || viewport.contentHeight <= viewport.height)
                     continue;
-                ++scrollable;
                 for (const offset of [0, viewport.height / 2, -viewport.height / 2]) {
                     const origin = viewport.originY || 0;
                     viewport.contentY = Math.max(origin, Math.min(origin + viewport.contentHeight - viewport.height, viewport.contentY + offset));
                     verify(waitForPolish(app), "The independent scroll accident settles before context is restored");
-                    const before = viewport.contentY, rect = Geometry.rect(control, viewport);
-                    if (rect.height > viewport.height)
-                        continue;
-                    const delta = rect.y < 0 ? rect.y : Math.max(0, rect.y + rect.height - viewport.height);
+                    const before = viewport.contentY, rect = Geometry.rect(box, viewport);
+                    // A group taller than the sidebar stands at its top.
+                    const shown = Math.min(rect.height, viewport.height);
+                    const delta = rect.y < 0 ? rect.y : Math.max(0, rect.y + shown - viewport.height);
                     panel.show();
                     settleCard();
                     verify(waitForPolish(app), "The step's own reveal finishes before its scroll distance is measured");
                     fuzzyCompare(viewport.contentY - before, delta, 1, "A visible target does not scroll; an off-screen target moves only to its nearest viewport edge");
+                    ++measured;
                     verify(Ui.control(Probe, app, steps[index].target) === control || Ui.target(Ui.control(Probe, app, steps[index].target)) === control, "Restoring the step still targets the same visible copy");
                 }
             }
         }
-        console.info("TOUR_SCROLLED " + data.tag + " " + scrollable);
+        verify(!data.tall || measured > 0, "A sidebar taller than the window is scrolled away and back");
     }
     function test_every_live_sidebar_group_has_a_tour_step() {
         // Class: hand-maintained tour inventories omit new or less-used groups.
