@@ -20736,6 +20736,11 @@ def test_original_connect_preempted_usage_continues_after_real_bootstrap_without
         actor.connect()
         actor.until(lambda _value: Path(first['ready']).is_file())
         request_id = json.loads(Path(first['ready']).read_text(encoding='utf-8'))['request_id']
+        # The usage is asked for last, once the conversation has started. The list of conversations
+        # is asked for while that answer is still open, and it must not wait for it.
+        assert not _session_wire(actor, 'thread/list'), 'The list is not asked for unprompted'
+        qml(actor, 'Session.assistant.refreshSessions()')
+        actor.until(lambda _value: _session_wire(actor, 'thread/list'))
         wire = _session_wire(actor)
         index = next(i for i, row in enumerate(wire) if row.get('id') == request_id)
         required = [
