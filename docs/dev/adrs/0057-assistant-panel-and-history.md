@@ -3672,7 +3672,7 @@ The FIRST dependency acquisition owners move from cached developer tasks to genu
 
 The package migration has now generated the actual Pixi lock for both declared platforms and installed the Linux source artifacts. The installed runtime executable/resource hashes and modes match the retained qualified official closure; all notices match the original authoritative tree, and the installed math member/hash closure matches the prior qualified source. Existing environment package bindings are unchanged; additional lock records belong to the new source/build dependencies. This does not claim macOS installation or an app link. Default CMake discovery explicitly chooses the installed receipt instead of reusing the old provision-task cache entry; qualified dedicated input remains an explicit separate option. Prefix discovery honors the actual Pixi environment while the original app compiler/Qt kit can remain independently pinned.
 
-Review72 corrects normal Create's preservation ordering: the FIRST AppState.afterChanges opens its original unsaved-work dialog BEFORE any prior-project write. The assistant chose its Save then; since 2026-11-25 only the user answers it (Closing the open project). Only the actual accepted in-place Save uses the existing own-edit/NativeSave outcome owner, then returns to the original QML continuation. The original needsSaveAs branch abandons this Create before opening SaveAs; no saved-result helper revives it. Actual Cancel/manual takeover or a replaced dialog/action retires only its matching Create, and completed prior Save remains factual. No new permission prompt, auto-Discard, second form or pre-guard write is introduced.
+Review72 corrects normal Create's preservation ordering: the FIRST AppState.afterChanges opens its original unsaved-work dialog BEFORE any prior-project write. The assistant chooses its Save, which the user's choice of a new project allows (Closing the open project, 2026-12-14). Only the actual accepted in-place Save uses the existing own-edit/NativeSave outcome owner, then returns to the original QML continuation. The original needsSaveAs branch abandons this Create before opening SaveAs; no saved-result helper revives it. Actual Cancel/manual takeover or a replaced dialog/action retires only its matching Create, and completed prior Save remains factual. No new permission prompt, auto-Discard, second form or pre-guard write is introduced.
 
 Review73 separates valid nullable account metadata from identity proof. A missing/empty expected or returned identity on a viable current managed connection retains accepted work and pauses new authority through the existing account-confirmation owner; it is not labelled a proved account change. New cross-helper session staging/checkpoints require a real nonempty original identity before retiring the current helper; an empty saved email cannot override a known current identity. Verified different/nonmanaged accounts still revoke authority. Existing account/browser diagnostics record only closed read-role, shape/presence, comparison and reached substage; shape, unavailable proof, saved/current mismatch, login-not-established, disclosure change and local processing no longer collapse into ACCOUNT_KIND. No credential/response dump or new account registry is added.
 
@@ -5206,10 +5206,10 @@ another one. Both go through the window's question about unsaved changes (edi AD
 For `create_project` the user's choice of a new project is the consent, and no second answer is asked for (the owner,
 2026-12-14, replacing the rule of 2026-11-25 that only the user answers). It is the same with Show actions on and off:
 
-- The assistant answers the question itself. The open project is saved in its own folder and closed; one with nothing
-  unsaved is closed.
+- The assistant answers the question itself. The open project is saved in its own folder or `.zip` and closed; one with
+  nothing unsaved is closed.
 - The answer to the model names the project that was closed, and says whether it was saved, so the chat can name it.
-- When the save fails, or the project has no folder of its own yet, it stays open, nothing is created, and the model reads
+- When the save fails, or a project with changes was never saved, it stays open, nothing is created, and the model reads
   why, so it can ask the user.
 
 A conversation chosen in Sessions closes a project that is not empty only on the user's answer:

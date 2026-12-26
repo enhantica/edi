@@ -66,8 +66,10 @@ Item {
             refusals.clear();
         }
         // The project of an example with a fit running, and a description typed and left while it runs.
-        function typeDuringFit(example) {
+        function typeDuringFit(example, prepare) {
             folder = copyOf(example);
+            if (prepare !== undefined)
+                prepare();
             open(folder);
             AppState.open(AppState.Page.Project);
             tryVerify(() => Session.project.fit.available, 30000);
@@ -131,6 +133,18 @@ Item {
             tryVerify(() => question.visible, 5000);
             verify(question.standardButton(Dialog.Save) !== null, "Save is offered");
             verify(question.standardButton(Dialog.Yes) === null, "not Close project");
+        }
+
+        // The peak widths have no value at the high angles, so the fit cannot calculate the pattern.
+        function test_a_failed_fit_writes_it() {
+            typeDuringFit("pd-neut-cwl_lbco-hrpt", () => {
+                const path = `${folder}/experiments/hrpt.edi`, text = TestFiles.readText(path);
+                const refusing = text.replace("broad_gauss_u 0.08()", "broad_gauss_u 0").replace("broad_gauss_v -0.1()", "broad_gauss_v -1").replace("broad_gauss_w 0.1()", "broad_gauss_w 0.8");
+                verify(refusing !== text && TestFiles.writeText(path, refusing));
+            });
+            tryVerify(() => !Session.project.fit.running, 60000);
+            compare(Session.project.fit.outcome, "failed");
+            tryCompare(Session.project, "description", root.typed, 10000);
         }
 
         function test_a_stopped_fit_writes_it() {

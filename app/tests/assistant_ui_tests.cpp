@@ -4691,7 +4691,7 @@ private slots:
         QCOMPARE(file.readAll().contains("Changed before the new project"), changed);  // saved in its folder
         QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), 10000);
         // The answer names the project that the new one replaced.
-        const QString end = changed ? " was saved in its own folder and closed" : " had no unsaved changes and was closed";
+        const QString end = changed ? " was saved and closed" : " had no unsaved changes and was closed";
         QVERIFY2(result().contains("The open project " + firstName + end), qPrintable(result()));
         // The conversation takes the title the call gave the new project.
         const auto names = [&] { return fileText(receipt + ".names").split('\n', Qt::SkipEmptyParts); };

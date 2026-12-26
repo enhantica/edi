@@ -13932,7 +13932,7 @@ struct AssistantViewModel::State {
                 outcome["name"]=project->name();outcome["title"]=project->title();outcome["description"]=project->description();
             }
             if(complete && creation->prior_saved)
-                outcome["message"]=QObject::tr("The open project %1 was saved in its own folder and closed; the new project was created.").arg(creation->prior_name);
+                outcome["message"]=QObject::tr("The open project %1 was saved and closed; the new project was created.").arg(creation->prior_name);
             else if(complete && !creation->prior_name.isEmpty())
                 outcome["message"]=(creation->ordinary_discard?QObject::tr("The open project %1 was closed without saving its changes; the new project was created."):
                     QObject::tr("The open project %1 had no unsaved changes and was closed; the new project was created.")).arg(creation->prior_name);
