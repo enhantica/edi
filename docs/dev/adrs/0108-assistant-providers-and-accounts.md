@@ -670,6 +670,8 @@ After a restart edi reopens the last conversation, as ADR-0057 has it, when its 
 would be sent; with no conversation to reopen it reconnects the last account when the approval that account was last
 connected with (kept under `Assistant/accountApprovals`, the same digest a saved conversation records: project, inputs,
 metadata, selection, capabilities, skills and skill sources) still covers it. Otherwise the panel shows Connect.
+When the runtime ends while edi is open, edi reconnects once by itself to a conversation that already had messages, for
+the same account, project and shared inputs; an approval the user had given still holds, and none is added.
 Account states: not installed, signed out, signing in, signed in, needs attention, no seat.
 
 ### 10. Packaging
