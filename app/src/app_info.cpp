@@ -12004,8 +12004,11 @@ void ApplicationInfo::descriptionCommit(int field, const QJSValue& restoreBindin
         const auto text = panelUsageContextRead(f, "text"), current = panelUsageRead(f, assistantContextField(f, "tab", "project"), name);
         if (!text.strictlyEquals(current)) {
             const auto project = assistantContextField(f, "tab", "project"); assistantMemberWrite(f, project, name, panelUsageContextRead(f, "text"));
+            // A refused description, which may be long, stays in its field and is written when the field is left again.
+            const bool kept = field == 3 && panelUsageRead(f, assistantContextField(f, "tab", "project"), name).strictlyEquals(current);
             // Before the popup takes the focus, which would commit a refused text once more.
-            projectCall(f, restoreBinding); reportProjectRefusal(f);
+            if (!kept) projectCall(f, restoreBinding);
+            reportProjectRefusal(f);
         }
     }
 }
