@@ -200,9 +200,9 @@ def test_a_one_fit_with_nothing_else_to_try_ends_on_its_undo(tmp_path):
     assert report['reduced_chi_square'] == plateau['chi_square_after']
 
 
-def test_a_last_trial_refused_with_a_kept_term_is_fitted_without_both(tmp_path):
-    # Tried again at the end, the rise rate is undetermined and so is the offset an earlier stage
-    # kept. Both are held and the rest fitted, which is worse: the kept result and its offset stay.
+def test_a_last_trial_that_leaves_a_kept_term_undetermined_holds_that_term(tmp_path):
+    # Tried again at the end, the rise rate leaves the offset that an earlier stage kept
+    # undetermined. The offset is held and the rest fitted. That is better, so the rise rate stays.
     copied = tmp_path / 'project'
     shutil.copytree(EXAMPLES / 'pd-neut-tof_diamond-dream_basic' / 'project', copied)
     project = edi.Project.load(str(copied))
@@ -210,18 +210,24 @@ def test_a_last_trial_refused_with_a_kept_term_is_fitted_without_both(tmp_path):
         parameter.free = False
     report = project.fit_sequence()
 
-    assert report['status'] == 'completed'
+    assert report['status'] == 'completed', 'The sequence runs to its end'
     offset = 'experiment.instrument.calib_d_to_tof_offset'
     rise = 'experiment.instrument_profile.rise_alpha_0'
     trial = next(row for row in report['terminal_trials'] if row['tried'] == [rise])
-    assert trial['status'] == 'rejected'
-    assert trial['undone'] is True
-    refused, refit = trial['reason'].split('; ')
-    assert refused.startswith('undetermined:')
-    assert {rise, offset} <= set(refused.removeprefix('undetermined:').split())
-    assert refit == 'reduced_set_failed:objective_rose'
-    assert offset in {row['path'] for row in report['parameters']}
-    assert offset not in {row['path'] for row in report['held']}
+    assert trial['status'] == 'accepted', 'The last trial is kept'
+    assert trial['reason'] == f'undetermined:{offset}', 'The trial names the term it holds'
+    fitted = {row['path'] for row in report['parameters']}
+    assert rise in fitted and offset not in fitted, 'The rise rate is fitted, the offset is not'
+    held = {row['path']: row['rule'] for row in report['held']}
+    assert held[offset] == 'undetermined', 'The report says why the offset is held'
+    # FullProf fits the same 1948 points with 15 parameters and prints 18.1 (PROVENANCE.md of the
+    # example).
+    assert (report['n_points'], len(fitted)) == (1948, 15), (
+        'The fit has as many points and parameters as that of FullProf'
+    )
+    assert report['reduced_chi_square'] == pytest.approx(18.1, rel=0.01), (
+        "The fit ends within one percent of FullProf's reduced chi-square"
+    )
 
 
 def test_a_dataset_that_pays_for_the_others_is_named_and_the_result_stands(tmp_path):
