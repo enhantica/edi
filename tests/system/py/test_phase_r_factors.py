@@ -447,7 +447,7 @@ def test_phase_and_profile_results_follow_reload_and_changed_free_set_refit(tmp_
     ],
 )
 def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noqa: PLR0912, PLR0914, PLR0915
-    tmp_path, case, reverse, selection, entry
+    tmp_path, capfd, case, reverse, selection, entry
 ):
     root = tmp_path / 'input'
     mode = (
@@ -500,9 +500,14 @@ def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noq
             (scan / f'{index}.dat').write_text(
                 'XYDATA\n' + doublet_phase.rows(grid, scan_observed, sigma)
             )
+    if selection == 'negative-sigma':
+        # The square root of the intensity replaces a negative uncertainty: its point counts.
+        used[:] = True
     refusal = None
+    capfd.readouterr()
     try:
         project = ENGINE.Project.load(root)
+        messages = capfd.readouterr().err
         call = (
             project.fit
             if entry == 'direct'
@@ -514,12 +519,21 @@ def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noq
     except ValueError as error:
         refusal = str(error)
     if refusal is not None:
-        assert selection.endswith('sigma'), 'Positive-sigma doublet fits must reach phase quality'
+        assert selection == 'zero-sigma', 'Only a zero uncertainty may refuse a doublet fit'
         assert re.search(r'(?i)sigma|intensity_meas_su|uncertaint', refusal), (
             'Only an explicit invalid-sigma refusal may replace used-point quality evaluation'
         )
         return
     assert result is not None, 'Every admitted fit path must return its phase-quality record'
+    if selection == 'negative-sigma':
+        note = (
+            f'{np.count_nonzero(sigma < 0)} of {len(grid)} uncertainties are negative: '
+            'the square root of the intensity is used there'
+        )
+        for bank in project.experiments:
+            assert f"experiment '{bank.name}': {note}" in messages, (
+                'Opening the project names each experiment with replaced uncertainties'
+            )
     saved = tmp_path / 'saved'
     project.save_as(saved)
     loaded = ENGINE.Project.load(saved)
@@ -531,6 +545,10 @@ def test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload(  # noq
             profiles = doublet_phase.component_weights(grid, positions)
             total = profiles[0] + profiles[1]
             share = np.sum(total[used] * multiplier[used]) / np.sum(total[used])
+        if selection == 'negative-sigma':
+            # The orbit makes the whole pattern, so its observed part of a point is the point.
+            painted = calculated > 0
+            share = np.sum(observed[painted]) / np.sum(calculated[painted])
         expected = (abs(share - 1) / share, abs(math.sqrt(share) - 1) / math.sqrt(share))
     expected = tuple(map(six_digits, expected))
     for destination in (saved, tmp_path / 'copied'):
