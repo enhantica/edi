@@ -340782,6 +340782,16 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_joint_series.py::test_scan_re
 0.770	tests/system/py/test_joint_series_starts.py::test_actual_joint_fit[3-False-sequential]
 0.550	tests/system/py/test_joint_series_starts.py::test_actual_joint_fit[3-True-independent]
 0.600	tests/system/py/test_joint_series_starts.py::test_actual_joint_fit[3-True-sequential]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_project
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_row[another background type]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_row[atom removed, list of the structure]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_row[atom removed]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_row[automatic background, free ones]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_row[automatic background]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_row[background cleared, list of the experiment]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_row[background cleared]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_a_kept_parameter_outlives_its_row[second Pawley fit]
+UNMEASURED:awaiting-ci	tests/system/py/test_kept_parameters.py::test_two_lists_give_the_same_objects_while_they_are_kept
 1.860	tests/system/py/test_large_magnetic_site_images.py::test_a_large_bundled_magnetic_site_counts_its_written_images[pd-neut-cwl_ceb6-d20-ceb6_55_360]
 1.040	tests/system/py/test_large_magnetic_site_images.py::test_a_large_bundled_magnetic_site_counts_its_written_images[pd-neut-tof_ho2bacuo5-wish-Ho2BaCuO5]
 1.200	tests/system/py/test_large_magnetic_site_images.py::test_the_children_of_nio_count_their_images
