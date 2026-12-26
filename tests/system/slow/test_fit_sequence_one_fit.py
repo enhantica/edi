@@ -222,3 +222,33 @@ def test_a_last_trial_refused_with_a_kept_term_is_fitted_without_both(tmp_path):
     assert refit == 'reduced_set_failed:objective_rose'
     assert offset in {row['path'] for row in report['parameters']}
     assert offset not in {row['path'] for row in report['held']}
+
+
+def test_a_dataset_that_pays_for_the_others_is_named_and_the_result_stands(tmp_path):
+    # PbSO4 fitted with more weight on the neutron pattern, then with even weights. The laboratory
+    # pattern gains more than the neutron pattern loses.
+    copied = tmp_path / 'project'
+    shutil.copytree(EXAMPLES / 'pd-neut-xray-cwl_pbso4-d1a-lab' / 'project', copied)
+    project = edi.Project.load(str(copied))
+    neutron, laboratory = project.experiments
+    neutron.dataset_weight, laboratory.dataset_weight = 0.6, 0.4
+    begun = {bank.name: bank.chi_square for bank in plain_fit(project, copied).banks}
+    neutron.dataset_weight = laboratory.dataset_weight = 0.5
+    report = project.fit_sequence()
+
+    assert report['status'] == 'completed' and not report['project_restored'], (
+        'Patterns fitted together are judged by their sum, so the result stands'
+    )
+    ended = {bank['name']: bank['chi_square'] for bank in report['banks']}
+    assert ended['d1a'] > 1.02 * begun['d1a'], (
+        'The neutron pattern ends more than 2 percent above the plain fit'
+    )
+    assert sum(ended.values()) < sum(begun.values()), 'The two patterns together end lower'
+    rise = report['rise']
+    assert rise['dataset'] == 'd1a', 'The report names the pattern that ended higher'
+    assert rise['weighted_sum_of_squares_start'] == pytest.approx(begun['d1a'], rel=1e-6), (
+        'Its start is the sum the plain fit gave this pattern'
+    )
+    assert rise['weighted_sum_of_squares'] == pytest.approx(ended['d1a'], rel=1e-9), (
+        'Its end is the sum of this pattern in the kept result'
+    )

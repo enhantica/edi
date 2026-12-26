@@ -649,6 +649,7 @@
 "tests/system/py/test_yap_agreement.py": 0.27,
 "tests/system/py/test_yap_fullprof.py": 0.01,
 "tests/system/slow/test_fit_sequence_one_fit.py": 0.41,
+"tests/system/slow/test_fit_sequence_one_fit.py::test_a_dataset_that_pays_for_the_others_is_named_and_the_result_stands": 24.7,
 "tests/system/slow/test_fit_sequence_one_fit.py::test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on": 139.2,
 "tests/system/slow/test_fit_sequence_one_fit.py::test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters": 140.3,
 "tests/system/slow/test_fit_sequence_one_fit.py::test_the_ceria_standard_is_fitted_through_after_a_plain_fit": 5.4,

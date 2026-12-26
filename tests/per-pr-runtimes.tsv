@@ -339993,6 +339993,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_param
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_weak_or_negative_lorentz_x_is_held_exactly_at_zero[negative]
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_weak_or_negative_lorentz_x_is_held_exactly_at_zero[zero]
 1.170	tests/system/py/test_fit_sequence_determined_parameters.py::test_width_whose_fit_from_zero_ends_worse_is_fitted_once
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_end_above_start.py::test_a_fit_that_does_not_end_higher_has_no_rise
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_end_above_start.py::test_a_small_rise_stands_and_is_reported
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_end_above_start.py::test_a_stopped_fit_has_no_rise[last-question]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_end_above_start.py::test_a_stopped_fit_has_no_rise[one-before]
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget.py::test_exact_fit_with_zero_uncertainty_is_undetermined
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget.py::test_missing_uncertainty_holds_an_unidentifiable_scale_without_inventing_a_solver_end
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget.py::test_small_project_limit_keeps_the_default_accepted_fit[1]
@@ -351973,6 +351977,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_cli.py::test_cli
 0.020	tests/system/py/test_yap_agreement.py::test_yap_project_reproduces_the_external_instrument_and_profile_settings
 0.010	tests/system/py/test_yap_fullprof.py::test_fullprof_reference_retains_every_non_asymmetry_parameter_and_occupancy
 0.010	tests/system/py/test_yap_fullprof.py::test_yalo3_single_phase_control_calculates_from_the_external_structure
+UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_a_dataset_that_pays_for_the_others_is_named_and_the_result_stands
 UNMEASURED:not-measured-in-this-join	tests/system/slow/test_fit_sequence_one_fit.py::test_a_last_trial_refused_with_a_kept_term_is_fitted_without_both
 UNMEASURED:not-measured-in-this-join	tests/system/slow/test_fit_sequence_one_fit.py::test_a_one_fit_with_nothing_else_to_try_ends_on_its_undo
 131.830	tests/system/slow/test_fit_sequence_one_fit.py::test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on
@@ -352870,6 +352875,8 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_experiment_encoding.cpp::e
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_experiment_encoding.cpp::experiment encoding: the sections after the phases' names keep their order
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_fit_sequence_report_text.cpp::A fit sequence report text gives each stage its rows and closes with the one fit
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_fit_sequence_report_text.cpp::A fit sequence report text lists its figures, datasets and parameter tables in order
+UNMEASURED:awaiting-ci	tests/unit/cpp/test_fit_sequence_report_text.cpp::A fit sequence report text says how far the fit ended above its start
+UNMEASURED:awaiting-ci	tests/unit/cpp/test_fit_sequence_report_text.cpp::A fit sequence report that gave the project back does not call a result kept
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_fit_sequence_report_text.cpp::A single crystal fit sequence report text gives R factors on F squared and leaves empty tables out
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_link_cached_files.cpp::A cached folder that fails its saved list loses no file
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_link_cached_files.cpp::A cached folder with its saved list keeps the listed files only
