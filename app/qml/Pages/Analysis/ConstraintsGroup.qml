@@ -137,7 +137,7 @@ Column {
             id: appendButton
             objectName: "constraints.append"
             fontIcon: "ed:add-an-item"
-            text: buttons.wholeLabels ? qsTr("Append new constraint") : qsTr("Append")
+            text: buttons.wholeLabels ? qsTr("Add constraint") : qsTr("Add")
             onClicked: Session.reportRefusal(group.constraints.append())
         }
         EaElements.SideBarButton {

@@ -147,7 +147,7 @@
         },
         {
           "title": "Add an excluded region",
-          "text": "Under **Excluded regions**, click **Append new region**.",
+          "text": "Under **Excluded regions**, click **Add region**.",
           "page": "experiment",
           "target": "excludedRegions.append",
           "check": "rows:excludedRegions.append=1",

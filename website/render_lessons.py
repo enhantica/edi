@@ -147,7 +147,7 @@ def _heredocs_as_files(text: str) -> str:
                 i += 1
                 continue
             _flush(out, block, indent)
-            verb = 'Append to' if heredoc[1] == '>>' else 'Write'
+            verb = 'Add to' if heredoc[1] == '>>' else 'Write'
             body = []
             i += 1
             while i < len(lines) and lines[i][len(indent) :] != heredoc[3]:

@@ -12,7 +12,7 @@ absorption.type=none	None
 alias	Aliases		tag
 alias.id	Alias		
 alias.parameter_unique_name	Parameter		
-aliases.append	Append new alias	Append	plus-circle
+aliases.append	Add alias	Add	plus-circle
 aliases.duplicate	Duplicate selected alias	Duplicate	clone
 app.tooSmall.text	Increase the window size		
 appBar.preparingToolTip	Preparing this page…		
@@ -58,7 +58,7 @@ assistant.tryAgain	Try again		redo
 assistant.usageDialog	Usage		
 assistant.voiceMissing	Voice input		
 assistant.voiceMissing.updates	Open Updates in Preferences to add voice input		cog
-atomSites.append	Append new atom site	Append	plus-circle
+atomSites.append	Add atom site	Add	plus-circle
 atomSites.duplicate	Duplicate selected atom site	Duplicate	clone
 atomType.dialog	Atom type		
 atom_site	Atom sites		atom
@@ -243,7 +243,7 @@ constraint	Constraints		equals
 constraint.enabled	Enabled		
 constraint.expression	Expression		
 constraint.id	ID		
-constraints.append	Append new constraint	Append	plus-circle
+constraints.append	Add constraint	Add	plus-circle
 constraints.duplicate	Duplicate selected constraint	Duplicate	clone
 correlation_chart	Correlation chart		th
 correlation_chart.threshold	Threshold		
@@ -319,7 +319,7 @@ evolution_chart.error_bars	Error bars
 evolution_chart.range	Range		
 evolution_chart.range=values	Values		
 evolution_chart.range=values_su	Values ± s.u.		
-excludedRegions.append	Append new region		plus-circle
+excludedRegions.append	Add region		plus-circle
 excludedRegions.estimate	Estimate		magic
 excluded_reflection	Excluded reflections		eraser
 excluded_reflection.id	ID		
@@ -1109,7 +1109,7 @@ saveAs.dataLinked	Keep linked
 saveAs.folder	Folder		
 saveAs.h5	NeXus file (.h5)		
 saveAs.zip	Zip archive		
-scatteringLengths.append	Append a scattering length		plus-circle
+scatteringLengths.append	Add scattering length		plus-circle
 scattering_length	Scattering lengths		ruler
 scattering_length.length_fm	b		ruler
 scattering_length.type_symbol	Type		
@@ -1125,7 +1125,7 @@ scattering_source.xray_dispersion=sasaki1989	Sasaki (1989)
 scattering_source.xray_form_factor	X-ray form factors		
 scattering_source.xray_form_factor=it1992	International Tables C (1992)		
 scattering_source.xray_form_factor=wk1995	Waasmaier & Kirfel (1995)		
-sequentialExtract.append	Append new rule	Append	plus-circle
+sequentialExtract.append	Add rule	Add	plus-circle
 sequentialExtract.duplicate	Duplicate selected rule	Duplicate	clone
 sequential_fit	Sequential fit		list-ol
 sequential_fit.data_dir	Data directory		

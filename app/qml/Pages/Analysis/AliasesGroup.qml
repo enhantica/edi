@@ -196,9 +196,9 @@ Column {
             id: appendButton
             objectName: "aliases.append"
             enabled: group.aliases !== null && group.aliases.parameterNames.length > 0
-            ToolTip.text: enabled ? qsTr("Append an alias for an offered parameter") : qsTr("No parameter is available for an alias")
+            ToolTip.text: enabled ? qsTr("Add an alias for an offered parameter") : qsTr("No parameter is available for an alias")
             fontIcon: "ed:add-an-item"
-            text: buttons.wholeLabels ? qsTr("Append new alias") : qsTr("Append")
+            text: buttons.wholeLabels ? qsTr("Add alias") : qsTr("Add")
             onClicked: Session.reportRefusal(group.aliases.append())
         }
         EaElements.SideBarButton {

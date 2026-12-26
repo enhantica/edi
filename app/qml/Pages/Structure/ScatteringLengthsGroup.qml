@@ -101,7 +101,7 @@ Column {
         objectName: "scatteringLengths.append"
         wide: true  // the row to itself, as the original's append actions fill theirs
         fontIcon: "ed:add-an-item"
-        text: qsTr("Append a scattering length")
+        text: qsTr("Add scattering length")
         onClicked: Session.reportRefusal(group.lengths.append())
     }
 }

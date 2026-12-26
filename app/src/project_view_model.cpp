@@ -1639,7 +1639,7 @@ QString ProjectViewModel::phaseControlRefusal(const CreationAction& actual, cons
         const std::string next=next_link_target(*project_,experiment,link_refused);
         if(!next.empty() || link_refused.empty()) {
             link_refused.clear();
-            if(next.empty() || next!=actual.text.toStdString())refusal=tr("The original linked structure append offer changed");
+            if(next.empty() || next!=actual.text.toStdString())refusal=tr("The linked structure offered to be added has changed");
             if(input && input->bounded_result && !assistant_result_name(next)) {
                 input->result_identity_refused=true;
                 refusal=tr("The linked structure identity exceeds the assistant result limit; no edit was made");
