@@ -47,7 +47,8 @@ struct CellSearchResult {
 /// the one with the largest share of the calculated pattern; when that is not clear, nothing changes. Every other phase
 /// keeps its cell, but a magnetic phase of its own in the same crystal follows. Angles stay, and lengths tied by
 /// symmetry follow. The project's peak widths and background are not used. A time-of-flight offset is not searched.
-/// All values are written together at the end: a Stop, an exception or the limit of time leaves the project as it was.
+/// All values are written together at the end: a Stop or an exception leaves the project as it was. A search
+/// that would be too much work is not begun; that depends on the project alone, not on the computer.
 /// `changes` holds what to write back when the fit that follows does not end lower. Never throws for a pattern it
 /// cannot use: `reason` says why.
 CellSearchResult search_cell(Project& project, const CellSearchOptions& options = {});

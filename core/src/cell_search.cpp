@@ -24,7 +24,6 @@ constexpr double kDegree = std::numbers::pi / 180.0;
 constexpr double kRange = 0.06;            // the largest relative change of a length
 constexpr double kLargestShift = 1.0;      // of the zero, in degrees 2theta, and
 constexpr double kShiftWidths = 30.0;      // at most so many widths of the measured peaks: narrow ones have a good zero
-constexpr double kLargestTime = 10.0;      // seconds; the start is kept when the search would take longer
 // When a cell is taken:
 constexpr double kGoodStart = 0.45;        // a start this good that is the best cell near it needs no search
 constexpr double kLeastScore = 0.40;       // below it nothing agrees
@@ -40,6 +39,8 @@ constexpr double kLongestStep = 0.004;     // the relative step of the wide scan
 constexpr std::array kShortestSteps{0.0005, 0.001, 0.002};
 constexpr double kNearStep = 0.0005;       // the step around a good start
 constexpr double kLastStep = 1.5e-4;       // the search ends with a step below this one
+constexpr double kLargestWork = 6e7;       // the first scan's cells times shifts times reflections: above it the step grows
+constexpr double kCoarsest = 0.008;        // up to this one; the start is kept when that is still too much
 constexpr int kRounds = 40;                // of steps from one cell to a better one
 constexpr double kApart = 0.5;             // the scan's peaks are at most this part of their mean distance wide
 constexpr std::size_t kReflections = 400;  // the strongest ones of a phase and pattern that are compared
@@ -378,6 +379,16 @@ public:
         return std::max(step, kShortestSteps[std::min<std::size_t>(phase.axes.size(), 3) - 1]);
     }
 
+    // The shifts tried for a part of the phase, times its reflections, summed over the patterns: the work of one cell.
+    double work() const {
+        double sum = 0.0;
+        for (std::size_t p = 0; p < phase_.parts.size(); ++p) {
+            const auto count = static_cast<double>(std::min(most_, phase_.parts[p].reflections.size()));
+            sum += count * (2.0 * std::floor(largest_shift(patterns_[phase_.parts[p].pattern]) / first_stride(levels_[p])) + 1.0);
+        }
+        return sum;
+    }
+
     // The mean score over the patterns; the shift of each, in degrees, in `shifts`. No shift with `still`.
     double operator()(const Scale& scale, std::vector<double>& shifts, bool still = false) {
         const Metric metric(*phase_.structure, scale);
@@ -398,10 +409,9 @@ public:
             std::sort(places_.begin(), places_.end(), [](const Place& a, const Place& b) { return a.at < b.at; });
             overlap(level);
             const double finest = std::max(0.5, stride_ * level.width);
-            const double limit =
-                still || !pattern.shifts ? 0.0 : std::min(kLargestShift / pattern.step, kShiftWidths * pattern.width);
+            const double limit = still ? 0.0 : largest_shift(pattern);
             // The curve is smooth over half a width: step by that first, then halve around the best.
-            double stride = std::max(finest, 0.4 * level.width), best = 0.0, at = 0.0;
+            double stride = first_stride(level), best = 0.0, at = 0.0;
             const auto look = [&](double shift) {
                 if (std::abs(shift) > limit) return;
                 const double value = agreement(level, pattern, shift);
@@ -430,6 +440,12 @@ private:
         std::vector<double> curve;
         double width = 1.0, norm = 0.0;
     };
+
+    // In steps of the grid.
+    static double largest_shift(const Pattern& pattern) {
+        return pattern.shifts ? std::min(kLargestShift / pattern.step, kShiftWidths * pattern.width) : 0.0;
+    }
+    double first_stride(const Level& level) const { return std::max({0.5, stride_ * level.width, 0.4 * level.width}); }
 
     // One calculated peak: its place on the grid, its height, and its share of the pattern's own square sum.
     struct Place {
@@ -489,7 +505,6 @@ public:
         const auto changes = search(result);
         // Nothing is written before this point, so a Stop or an exception leaves the project as it was.
         if (cancelled()) result.reason = "cancelled";
-        else if (late_) result.reason = "too_slow";
         if (result.reason.empty() && changes.empty()) result.reason = "start_agrees";
         if (result.reason.empty() && !write(changes, result)) result.reason = "not_applied";
         for (const auto& change : result.changes)
@@ -504,14 +519,6 @@ private:
     };
 
     bool cancelled() const { return options_.should_cancel && options_.should_cancel(); }
-
-    double seconds() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - begin_).count(); }
-
-    // Whether to end here: a Stop, or no time left for `more` seconds.
-    bool stopped(double more = 0.0) {
-        late_ = late_ || seconds() + more > kLargestTime;
-        return late_ || cancelled();
-    }
 
     // Writes all of `changes`, or none when the relations of the project do not hold with them.
     bool write(const std::vector<Change>& changes, CellSearchResult& result) {
@@ -626,12 +633,10 @@ private:
         return nullptr;
     }
 
-    bool calculate(Project& trial, CellSearchResult& result) {
-        const double begin = seconds();
+    static bool calculate(Project& trial, CellSearchResult& result) {
         try {
             ++result.calculations;
             trial.calculate(DueEstimates::Defer);
-            calculation_ = seconds() - begin;
             return true;
         } catch (const std::exception&) {
             return false;
@@ -674,13 +679,28 @@ private:
         return scale;
     }
 
+    static int steps_of(double range, double step) { return static_cast<int>(std::lround(range / step)); }
+
+    // The step of the wide scan: as fine as the peaks ask for, but coarser where that is more than kLargestWork. It counts
+    // the work and not the time, so that a project ends the same on every computer. 0 when the coarsest is too much.
+    double first_step(const Phase& phase) const {
+        double step = Scorer::wide_step(patterns_, phase);
+        while (true) {
+            const double across = 2.0 * steps_of(kSkewRange, step) + 1.0;
+            const double cells = (2.0 * steps_of(kRange, step) + 1.0) * std::pow(across, static_cast<double>(phase.axes.size()) - 1.0);
+            const double work = cells * Scorer(patterns_, phase, step, true).work();
+            if (work <= kLargestWork) return step;
+            if (step >= kCoarsest) return 0.0;
+            step = std::min(kCoarsest, 1.15 * step);
+        }
+    }
+
     // Every cell of the wide scan: a common change, and each further length up to kSkewRange from it.
-    std::vector<Candidate> wide(const Phase& phase, CellSearchResult& result) {
-        const double step = Scorer::wide_step(patterns_, phase);
+    std::vector<Candidate> wide(const Phase& phase, double step, CellSearchResult& result) {
         Scorer score(patterns_, phase, step, true);
         const std::size_t n = phase.axes.size();
-        const int common = static_cast<int>(std::lround(kRange / step));
-        const int skew = static_cast<int>(std::lround(kSkewRange / step));
+        const int common = steps_of(kRange, step);
+        const int skew = steps_of(kSkewRange, step);
         std::vector<Candidate> all;
         std::vector<double> shifts;
         std::vector<int> at(n, -skew);
@@ -698,7 +718,7 @@ private:
                 while (i < n && ++at[i] > skew) at[i++] = -skew;
                 if (i >= n) break;
             }
-            if (stopped()) return {};
+            if (cancelled()) return {};
         }
         std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.score > b.score; });
         std::vector<Candidate> kept;
@@ -742,16 +762,18 @@ private:
     // The best cell, and in `next` the score of the best one that is another cell. The wide scan runs once: `seeds`
     // keeps its cells for a second call.
     Candidate best_of(const Phase& phase, CellSearchResult& result, double& next, std::vector<Candidate>& seeds) {
-        if (seeds.empty()) seeds = wide(phase, result);
+        // With the reflections of the second call the work may be too much for a scan, which does not run again.
+        double step = first_step(phase);
+        if (step == 0.0) step = kCoarsest;
+        if (seeds.empty()) seeds = wide(phase, step, result);
         auto kept = seeds;
-        double step = Scorer::wide_step(patterns_, phase);
         const std::vector<double> own(phase.axes.size(), 1.0);
         kept.push_back({0.0, own});
         while (true) {
             step *= 0.5;
             Scorer score(patterns_, phase, step);
             for (auto& candidate : kept) {
-                if (stopped()) return {0.0, own};
+                if (cancelled()) return {0.0, own};
                 climb(phase, score, candidate, step, result);
             }
             std::stable_sort(kept.begin(), kept.end(), [](const auto& a, const auto& b) { return a.score > b.score; });
@@ -785,16 +807,17 @@ private:
             climb(phase, first, near, kNearStep, result);
             if (near.score < kClearlyBetter * start) return keep("start_agrees");
         }
+        if (first_step(phase) == 0.0) return keep("too_large");
         double next = 0.0;
         std::vector<Candidate> seeds;
         auto best = best_of(phase, result, next, seeds);
-        if (stopped()) return {};
+        if (cancelled()) return {};
         seeds.push_back(best);
         double score = first(scale_of(phase, best.factors), shifts);
         if (score < kClearlyBetter * start) return keep("start_agrees");
         // The start is poor: with the reflections a smaller and a larger cell bring into the range, once more.
         for (const double factor : {1.0 + kRange, 1.0 - kRange}) {
-            if (stopped(calculation_)) return {};
+            if (cancelled()) return {};
             Project trial(project_);
             for (auto& structure : trial.structures) {
                 if (structure->name.value() != phase.structure->name.value()) continue;
@@ -809,7 +832,7 @@ private:
         Scorer last(patterns_, phase, 0.0);
         result.score_start = last(scale_of(phase, own), shifts, true);
         best = best_of(phase, result, next, seeds);
-        if (stopped()) return {};
+        if (cancelled()) return {};
         const double swapped = swapped_score(phase, last, best);
         result.score = score = last(scale_of(phase, best.factors), shifts);
         if (score < kLeastScore || score < kStandsOut * next) return keep("no_agreement");
@@ -876,9 +899,6 @@ private:
 
     Project& project_;
     const CellSearchOptions& options_;
-    const std::chrono::steady_clock::time_point begin_ = std::chrono::steady_clock::now();
-    double calculation_ = 0.0;  // the seconds of the last calculation
-    bool late_ = false;
     std::vector<Pattern> patterns_;
     std::vector<Phase> phases_;
     Phase* main_ = nullptr;  // the only one that is searched
