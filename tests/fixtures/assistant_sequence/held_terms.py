@@ -40,6 +40,10 @@ CASES = {
 }
 
 
+# The cases with peaks: one or two of their profile terms are fitted.
+WIDTHS = {'negative', 'just-negative', 'trapped-width', 'fitted-rise'}
+
+
 def places(name):
     return [40 + 10 * i for i in range(len(CASES[name][2]))]
 
@@ -88,7 +92,7 @@ def project_files(name):
     if name == 'two-negative':
         return two_datasets()
     if name not in CASES:
-        return width_files(name) if name in {'negative', 'trapped-width', 'fitted-rise'} else {}
+        return width_files(name) if name in WIDTHS else {}
     x, observed, start = CASES[name]
     with TemporaryDirectory() as folder:
         root = materialize(

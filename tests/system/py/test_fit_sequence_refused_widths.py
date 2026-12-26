@@ -82,20 +82,23 @@ def test_a_stage_that_leaves_one_bank_worse_is_undone_and_the_run_goes_on(tmp_pa
     )
 
 
-def test_a_small_rise_undoes_a_stage_without_free_intensities(tmp_path):
-    """Only a fit of free Pawley intensities may end up to 2 percent higher."""
+def test_a_stage_may_rise_by_what_its_undetermined_term_was_worth(tmp_path):
+    """The F-test allows 4 times the reduced chi-square for each term held as undetermined."""
     project, _folder = _load(tmp_path, 'two-displacements')
     report = project.fit_sequence()
 
-    rose = [row for row in report['stages'] if 'objective_rose' in row['reason']]
-    assert {row['name'] for row in rose} == {'profile'}, (
-        'A stage of the peak widths ends above the sum it started from'
+    base = 'experiments[second].instrument_profile.broad_gauss_sigma_0'
+    rows = [row for row in report['stages'] if row['name'] == 'profile' and base in row['tried']]
+    assert len(rows) == 1, 'The peak widths of the second pattern have one stage'
+    before, after = rows[0]['chi_square_before'], rows[0]['chi_square_after']
+    assert after > before, 'It ends above the sum it started from'
+    assert rows[0]['status'] == 'reduced' and base in rows[0]['reason'], (
+        'It is kept without the constant width, which the data do not tell'
     )
-    for row in rose:
-        assert row['status'] == 'undone', 'That stage is undone'
-        assert row['chi_square_after'] < 1.02 * row['chi_square_before'], (
-            'Its rise is a small one, below 2 percent'
-        )
+    # It fits no fewer parameters than the fit before, so its sum rose by no more than this.
+    assert (after - before) * report['n_points'] < 4 * after, (
+        'Its rise is what that one term was worth'
+    )
 
 
 def test_stop_during_the_second_fit_leaves_the_project_as_it_was(tmp_path):

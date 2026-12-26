@@ -209,17 +209,46 @@ def sum_of_squares(project):
 
 
 @pytest.mark.parametrize(
-    ('name', 'free'),
+    ('name', 'free', 'reason'),
     [
-        ('negative', ('broad_lorentz_x', 'broad_lorentz_y')),
-        ('two-negative', ('broad_lorentz_x', 'broad_lorentz_y')),
-        ('fitted-rise', ('rise_alpha_1',)),
+        ('negative', ('broad_lorentz_x', 'broad_lorentz_y'), 'objective_rose'),
+        ('two-negative', ('broad_lorentz_x', 'broad_lorentz_y'), 'engine_refusal'),
+        ('fitted-rise', ('rise_alpha_1',), 'no_remaining_subset'),
     ],
     ids=['one-pattern', 'two-together', 'rise-term'],
 )
-def test_the_end_is_compared_with_the_project_before_a_term_is_put_to_zero(tmp_path, name, free):
+def test_the_end_is_compared_with_the_project_before_a_term_is_put_to_zero(
+    tmp_path, name, free, reason
+):
     # The first stage starts its term from zero. The project before that is where the run began.
-    project = load(tmp_path, name)
+    project, fitted = fitted_alone(tmp_path, name, free)
+    before, values = sum_of_squares(project), [parameter.value for parameter in fitted]
+    report = project.fit_sequence()
+    assert sum_of_squares(project) <= 1.02 * before, (
+        f'The project may not end more than 2 percent above {before:.6g}, where it began: '
+        f'{report["status"]} at {report["weighted_sum_of_squares"]}'
+    )
+    tried = [row for row in report['stages'] if row['status'] != 'skipped']
+    points = sum(
+        status == 'incl' for bank in project.experiments for status in bank.data.calc_status
+    )
+    assert tried[0]['chi_square_before'] * (points - len(tried[0]['tried'])) == pytest.approx(
+        before, rel=1e-6
+    ), 'The first stage starts from the project, not from its own first fit'
+    # Regression pin, recorded on 26 December 2026: no stage fits better, so each comes back.
+    ending = (report['project_restored'], report['status'], report['reason'])
+    assert ending == (True, 'handed_back', reason), (
+        'The run ends as it did when this was recorded, with the same reason'
+    )
+    assert {row['path'].rsplit('.', 1)[1] for row in report['held']} == set(free), (
+        'It names every term it could not fit better'
+    )
+    assert [parameter.value for parameter in fitted] == values, 'The values are as before'
+
+
+def fitted_alone(folder, name, free):
+    """Return the project after a fit of the terms in `free`, and those terms, free again."""
+    project = load(folder, name)
     for parameter in project.free_parameters:
         parameter.free = False
     fitted = [
@@ -232,26 +261,28 @@ def test_the_end_is_compared_with_the_project_before_a_term_is_put_to_zero(tmp_p
         parameter.free = True
     project.analysis.fit(verbosity='off')
     # A fit writes its results beside the project. The run starts from the open project alone.
-    shutil.rmtree(tmp_path / name)
-    write_files(tmp_path / name, project_files(name))
+    shutil.rmtree(folder / name)
+    write_files(folder / name, project_files(name))
     for parameter in fitted:
         parameter.free = True
-    before, values = sum_of_squares(project), [parameter.value for parameter in fitted]
+    return project, fitted
+
+
+def test_a_small_rise_undoes_a_stage_when_no_undetermined_term_explains_it(tmp_path):
+    # The first width is told by the data and just below zero, so it is held at zero for its sign.
+    free = ('broad_lorentz_x', 'broad_lorentz_y')
+    project, _fitted = fitted_alone(tmp_path, 'just-negative', free)
+    before = sum_of_squares(project)
     report = project.fit_sequence()
-    assert sum_of_squares(project) <= 1.02 * before, (
-        f'The project may not end more than 2 percent above {before:.6g}, where it began: '
-        f'{report["status"]} at {report["weighted_sum_of_squares"]}'
+    refused = [row for row in report['stages'] if row['status'] == 'undone']
+    assert refused and refused[-1]['tried'] == [PROFILE + 'broad_lorentz_y'], (
+        'The other width is fitted with the first at zero'
     )
-    if report['project_restored']:
-        assert (report['status'], report['reason']) == ('handed_back', 'objective_rose'), (
-            'The report says why the project was given back'
-        )
-        assert report['rise']['weighted_sum_of_squares_start'] == pytest.approx(
-            before, rel=1e-6
-        ), 'It compares with the project before the run'
-        assert [parameter.value for parameter in fitted] == values, 'The values are as before'
-    else:
-        freedom = report['n_points'] - report['n_free']
-        assert report['reduced_chi_square_start'] * freedom == pytest.approx(before, rel=1e-6), (
-            'The report gives the start of the project, not of its first fit'
-        )
+    assert refused[-1]['reason'] == 'objective_rose', 'Its stage is undone, for it rose'
+    rise = refused[-1]['chi_square_after'] / refused[-1]['chi_square_before']
+    assert 1 < rise < 1.02, 'The rise is a small one, below 2 percent'
+    held = {row['path']: row['rule'] for row in report['held']}
+    assert held[PROFILE + 'broad_lorentz_x'] == 'negative', 'The first width is held for its sign'
+    assert sum_of_squares(project) == pytest.approx(before, rel=1e-9), (
+        'The project is no worse than it was'
+    )
