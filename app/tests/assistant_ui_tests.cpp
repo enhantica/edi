@@ -6718,12 +6718,12 @@ private slots:
                 if (on("appBar.button.undo")) { clicks << "undo"; kept = before; }
                 if (const auto inputs = fit->stagedInputs(); on("statusBar.fit.button") && inputs) {
                     // The boxes ticked, whatever the table's filters show, are the fit's.
-                    edi_app::ParameterFilterModel ticked;
-                    ticked.setSourceModel(model->parameters());
-                    ticked.setVariability(edi_app::ParameterFilterModel::Free);
+                    edi_app::ParameterFilterModel freeRows;
+                    freeRows.setSourceModel(model->parameters());
+                    freeRows.setVariability(edi_app::ParameterFilterModel::Free);
                     std::set<std::string> listed;
-                    for (int row = 0; row < ticked.rowCount(); ++row)
-                        if (const auto* item = ticked.parameterAt(row)) listed.insert(item->path().toStdString());
+                    for (int row = 0; row < freeRows.rowCount(); ++row)
+                        if (const auto* item = freeRows.parameterAt(row)) listed.insert(item->path().toStdString());
                     const auto starts = values(*inputs->project);
                     for (auto it = starts.cbegin(); it != starts.cend(); ++it)
                         if (before.value(it.key()) != it.value())
