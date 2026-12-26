@@ -192,7 +192,7 @@ an estimate is due; it is never fitted to be measured.
     one directional model are one term. One is kept only when it lowers the objective; one that cannot be kept never ends the sequence.
   - Every released parameter, of any kind, is kept only when |value| ≥ 2 s.u. Every fit asks this of all it varied, the
     parameters kept before it included, so none stays free that the last fit no longer determines (decision record
-    2026-12-21 09:20).
+    2026-12-21 09:20). Only a parameter that the F-test at the end has kept is not asked again.
   - One function, `admission`, decides whether a fit may replace the kept result, and nothing else can: a stage, a retry,
     the reintroduction, the plateau, the late optional trial, the one fit and the refit after it all go through it. It
     asks that the fit finished, that no Lorentzian term is negative and every physical check passes, that everything it
@@ -204,6 +204,12 @@ an estimate is due; it is never fitted to be measured.
     than 2 % above the lowest sum the sequence has kept so far, its start included, so that small rises do not add up.
     Datasets fitted one by one each have a lowest sum of their own. When no stage was kept and the one fit ends above
     the start within that limit, the reason is `one_fit_kept`. (2026-12-26.)
+  - A refit with a term held as undetermined ends above the kept sum by what that term was worth. While the rise is no more
+    than 4 times the reduced χ² for each term held as undetermined at another value than the kept result had, the same
+    F-test as at the end, the fit is as good without them and the stage is kept. Here too the rise counts from the lowest sum
+    kept so far. For a term a rule holds, such as a negative Lorentzian one at zero, there is no such allowance: while another
+    new term of its stage is free the stage is undone for any rise, and with all of them held only the end against the start
+    bounds the refit. (2026-12-26.)
   - Datasets fitted one by one are judged over the ones the new result changes. That includes one with no fit of its own
     this time, whose term was held at another value or which the one fit puts back at its start: its sum of squares is
     calculated without fitting. A dataset nothing changed is not asked for.
