@@ -2080,8 +2080,7 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
     assert actor.command('create', name='compound-prefix')['reply']['created'], (
         'The compound refusal witness starts from the actual ordinary empty project'
     )
-    # One real observation is valid input for ordinary import but cannot supply
-    # the distinct endpoints required by the native background Estimate action.
+    # One observation is valid input, and with it excluded nothing is left to estimate a background from.
     data = tmp_path / 'one-observation.xye'
     data.write_text('34.25 17.25 .75\n')
     cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
@@ -2104,7 +2103,7 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
         'wavelength': 1.237,
         'zero_offset': 0.013,
         'phase_scale': 1.1,
-        'exclusions': [],
+        'exclusions': [{'first': 30.0, 'second': 40.0}],
         'initial_parameters': [],
     }
     arguments = {'data_file_id': data_id, 'recipe': recipe}
@@ -2152,10 +2151,18 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
     assert current['structures'] == 1 and len(current['backgrounds']) == 1, (
         'The real compound setup prefix must be adopted before the expected Estimate refusal'
     )
-    receipts = [row for row in objects(payload) if 'complete' in row and 'steps_completed' in row]
-    assert any(not row['complete'] and row['steps_completed'] > 0 for row in receipts), (
-        'Default Estimate refusal cannot become completed setup or erase its actual applied prefix'
+    assert not current['backgrounds'][0]['points'], (
+        'A refused Estimate leaves no background points'
     )
+    receipts = [row for row in objects(payload) if 'complete' in row and 'adopted' in row]
+    assert receipts and all(
+        not row['complete'] and row['adopted'] and row['status'] == 'partial' for row in receipts
+    ), 'Default Estimate refusal cannot become completed setup or erase its actual applied prefix'
+    if show_actions:
+        # Only a shown set-up counts its steps.
+        assert any(row.get('steps_completed', 0) > 0 for row in receipts), (
+            'A shown set-up says how many of its steps were applied before the refusal'
+        )
 
 
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
