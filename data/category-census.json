@@ -8642,6 +8642,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::limit_columns",
+      "type": "std::vector<std::vector<std::string>>",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::series_points",
       "type": "std::vector<SeriesPointResult>",
       "not_storage": "a fit report"

@@ -778,7 +778,7 @@ QJsonObject state(edi_app::ProjectViewModel& view) {
     for (auto* parameter : const_cast<edi::Project&>(p).parameters())
         parameters.append(QJsonArray{parameter->value.get(), parameter->free.get()});
     for (int i = 0; i < static_cast<int>(p.experiments.size()); ++i) {
-        const auto& e = *p.experiments[i];
+        const auto& e = *p.experiments[static_cast<std::size_t>(i)];
         auto* vm = view.experimentModels()[i];
         QJsonArray excluded;
         for (const auto& region : e.excluded_regions)
@@ -975,7 +975,7 @@ int main(int argc, char** argv) {
                 if (experiments)
                     view.experimentModels()[i]->setName(QString::fromStdString(name));
                 else {
-                    const auto old_name = view.project().structures[i]->name.value();
+                    const auto old_name = view.project().structures[static_cast<std::size_t>(i)]->name.value();
                     view.structureModels()[i]->setName(QString::fromStdString(name));
                     // Fixture setup: retain the loaded link identities when choosing user
                     // spellings.

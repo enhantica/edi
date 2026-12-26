@@ -10,6 +10,7 @@ import gemmi
 
 from conftest import crysta_reference_prefix
 from tests.fixtures.assistant_sequence.oracles import CASES
+from tests.fixtures.rank_deficiency import catalogue
 
 FCJ = 'pd-neut-cwl_lab6-echidna_fcj-asymmetry'
 CEB6 = 'pd-neut-cwl_ceb6-d20'
@@ -18,11 +19,14 @@ DISTINCT_SOURCE = 0.052
 DISTINCT_DETECTOR = 0.073
 CELL_SCALE_DIVISOR = (4 * 4 * 2) ** 2
 
+CERIA_STANDARD = 'ceria-standard'
 _VARIANTS = {
     'fcj-common': (FCJ, 'echidna', COMMON_APERTURE, COMMON_APERTURE, 0.0),
+    'fcj-weak': (FCJ, 'echidna', COMMON_APERTURE, COMMON_APERTURE, 0.0),
     'fcj-distinct': (FCJ, 'echidna', DISTINCT_SOURCE, DISTINCT_DETECTOR, DISTINCT_DETECTOR),
     'ceb6-full': (CEB6, 'd20', None, None, None),
 }
+_COMMON = {'fcj-common', 'fcj-weak'}
 
 
 def write_files(folder, files):
@@ -30,6 +34,21 @@ def write_files(folder, files):
         path = folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
+
+
+def plain_fit(project, folder):
+    """Fit, then take back the result tables the fit writes into the project's folder.
+
+    The folder is the registered input again, and the project keeps the fitted values.
+    """
+    before = {path: path.read_bytes() for path in folder.rglob('*') if path.is_file()}
+    fitted = project.analysis.fit()
+    for path in [path for path in folder.rglob('*') if path.is_file()]:
+        if path in before:
+            path.write_bytes(before[path])
+        else:
+            path.unlink()
+    return fitted
 
 
 def marked_apertures(header, source, detector):
@@ -121,8 +140,16 @@ def background_covering(header, window):
     return f'{prefix}_background.intensity\n{retained}\n\n{rest}'
 
 
+def with_tenfold_error(row):
+    """Keep what the rounding adds to the sum of squares below the least gain that counts."""
+    *point, error = row
+    return [*point, f'{10 * float(error):g}']
+
+
 @cache
 def project_files(name):
+    if name == CERIA_STANDARD:
+        return catalogue.project_files(catalogue.CERIA)
     if name not in _VARIANTS:
         return {}
     case, bank, *apertures = _VARIANTS[name]
@@ -133,8 +160,8 @@ def project_files(name):
     # The common FCJ aperture is identifiable from the isolated low-angle
     # LaB6 (100) reflection. The separate-aperture and magnetic cases keep
     # their broader measurement ranges.
-    window = (20, 26) if name == 'fcj-common' else (16, 55)
-    if name == 'fcj-common':
+    window = (20, 26) if name in _COMMON else (16, 55)
+    if name in _COMMON:
         # Bracketing knots preserve the same piecewise-linear background over
         # the retained observations without loading the rest of the table.
         header = background_covering(header, window)
@@ -146,6 +173,8 @@ def project_files(name):
     rows = [
         [x, str(index), observed, su] for index, (x, _, observed, su) in enumerate(angles, start=1)
     ]
+    if name == 'fcj-weak':
+        rows = [with_tenfold_error(row) for row in rows]
     truth, start = scale_headers(header) if case == CEB6 else aperture_headers(header, *apertures)
 
     def encode(initial, observations):

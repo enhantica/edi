@@ -694,10 +694,18 @@ sites:
     generated_projects: assistant_sequence/determined_terms.py
     why: Authored width, rate and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
     assertion_feed: Neutral width and moment values, authored rates, exact polynomial residuals and covariance geometry.
+  - file: tests/system/py/test_fit_sequence_after_a_fit.py
+    generated_projects: assistant_sequence/determined_terms.py
+    why: Authored width and rate values, sampled by standalone crysta, are fitted once and then once more in stages.
+    assertion_feed: The authored values, the zero of a term never fitted, and the agreement factor of the first fit.
   - file: tests/system/py/test_fit_sequence_stage_rwp.py
     generated_projects: assistant_sequence/finish_rule_projects.py
     why: A generated single-bank background has one adopted fit stage whose agreement factor can be recomputed.
     assertion_feed: The inverse-variance weighted measured and calculated intensities of the saved fitted model.
+  - file: tests/system/py/test_fit_sequence_limit_correlation.py
+    generated_projects: assistant_sequence/correlated_pairs.py
+    why: Standalone crysta calculates LaB6 patterns whose fit correlates chosen parameters, with and without a held limit.
+    assertion_feed: The correlations of the authored geometry and the Gaussian width at the limit.
   - file: tests/system/py/test_fit_sequence_iteration_budget.py
     generated_projects: assistant_sequence/finish_rule_projects.py
     why: Byte-checked solver budget variants of known synthetic and published powder starts.
@@ -709,8 +717,11 @@ sites:
       - pd-neut-cwl_lbco-hrpt
       - pd-neut-cwl_cosio-d20
       - pd-neut-tof_diamond-dream_basic
-    why: Auto fit of whole example copies, compared with one fit of the same parameters.
-    assertion_feed: The weighted sums of squares and the stage statuses of the two ways to fit one project.
+      - pd-xray-cwl_ceo2-round-robin
+      - pd-neut-tof_ferrite-austenite-beer_joint
+    generated_projects: assistant_sequence/sequence_rule_projects.py
+    why: Auto fit of whole example copies, compared with one fit of the same parameters, with an earlier end or with the plain fit before it.
+    assertion_feed: The weighted sums of squares and the stage statuses of the two ways to fit one project, and the chi-square reached before fits followed the limits.
   - file: tests/system/slow/test_fit_sequence_tensor_and_moments.py
     catalogue: true
     executing_projects:

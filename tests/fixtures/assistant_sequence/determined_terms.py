@@ -21,7 +21,10 @@ MOMENT_Z = 'structure.atom_site_moment[Co1].crystalaxis_z'
 GAUSS_W = 'experiment.instrument_profile.broad_gauss_w'
 BACKGROUND_A = 'experiment.background[1].coef'
 BACKGROUND_B = 'experiment.background[2].coef'
+RISE = 'experiment.instrument_profile.rise_alpha_1'
+RISE_SCALE = 'experiment.linked_structures[si].scale'
 LORENTZ_Y = 0.18
+RISE_1 = 0.1
 MOMENT_Y_TRUTH = 2.4
 MOMENT_Z_START = 2.0
 WEAK_SCALE_START = 0.3
@@ -94,10 +97,13 @@ def encode_pattern(header, observations, tail):
     return f'{header}_data.intensity_meas_su\n{text}\n{tail}'.encode()
 
 
-def with_errors(rows):
-    """Give each calculated intensity an error of one sigma, with alternating sign."""
+def with_errors(rows, times=1):
+    """Give each calculated intensity an error of one sigma, with alternating sign.
+
+    Sigma is `times` the square root of the intensity, or of one count.
+    """
     for i, row in enumerate(rows):
-        sigma = max(1.0, math.sqrt(abs(float(row[2]))))
+        sigma = times * max(1.0, math.sqrt(abs(float(row[2]))))
         row[2:] = [f'{float(row[2]) + sigma * (-1) ** i:.10g}', f'{sigma:.10g}']
     return rows
 
@@ -118,6 +124,27 @@ def add_observations(files, experiment, truth, rows, tail, variant):
         sigma = 50 if variant == 'weak-scale' else max(1.0, 0.02 * math.sqrt(abs(intensity)))
         row[2:] = [f'{intensity + sigma * (-1) ** i:.10g}', f'{sigma:.10g}']
     return measurements
+
+
+def fitted_width_files():
+    """LBCO peaks with a known Lorentzian Y and large errors.
+
+    Where a fit stops short of the minimum by rounding, the large errors keep its sum of squares
+    the same: a second fit ends neither lower nor higher than the first.
+    """
+    files = {
+        path: raw.replace(b'()', b'')
+        for path, raw in source_files('pd-neut-cwl_lbco-hrpt').items()
+    }
+    experiment = 'experiments/hrpt.edi'
+    header, rows, tail = powder_input(files[experiment])
+    truth, start = width_headers(header, 'release')
+    start = start.replace('broad_lorentz_x 0.04', 'broad_lorentz_x 0')
+    files[experiment] = encode_pattern(truth, rows, tail)
+    masks = excluded_regions(files[experiment])
+    measured = with_errors(measured_rows(rows, calculate(files, experiment), masks), times=10)
+    files[experiment] = encode_pattern(start, measured, tail)
+    return files
 
 
 def shared_width_files():
@@ -165,6 +192,10 @@ def project_files(variant):
     own_files = {
         'shared-widths': shared_width_files,
         'refused-relation': refused_relation_files,
+        'fitted-width': fitted_width_files,
+        'fitted-rise': lambda: first_order_rate_files(
+            'rise_alpha_1', RISE_1, 0.15, {'rise_alpha_0': 0.5}
+        ),
         'background-pair': lambda: background_files(already_optimal=False),
         'background-optimal': lambda: background_files(already_optimal=True),
         'background-correlated': lambda: background_files(already_optimal=False, intercept=100),

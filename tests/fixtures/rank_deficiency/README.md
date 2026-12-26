@@ -57,6 +57,89 @@ the same numbers. The other cases keep the original capture.
 | `pd-xray-cwl_ceo2-round-robin_sample` | 8.478740431               | 2.538481766 | The example frees its surface roughness and B iso (15 free parameters, was 11)   |
 | `pd-xray-cwl_ceo2-round-robin`        | 4.766674895               | 4.695243532 | The 444 reflection at 161°, beyond the data, no longer limits the Gaussian width |
 
+Four cases were recorded once more on 2026-12-25; both programs give the same numbers.
+
+| Case                                | Reduced chi-square before | After       | Reason                                                                                                                     |
+| ----------------------------------- | ------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `pd-xray-cwl_ceo2-round-robin`      | 4.695243532               | 4.653854262 | A step that would leave the limits of the model now follows them (4.690886 without that)                                  |
+| `pd-xray-cwl_pbso4-lab`             | 2.975780656               | 2.975771822 | The same change                                                                                                            |
+| `pd-neut-cwl_cosio-d20_2k`          | 6.685732224               | 6.686314492 | The same change; accepted although it ends higher, see below                                                               |
+| `sc-neut-tof_taurine-senju`, engine | 138.7293989               | 30.27112013 | The extinction coefficients shared by the detector banks are one free value, as in edi; 135 free parameters instead of 150 |
+
+A case is recorded again only when its fit ends no higher than before. `pd-neut-cwl_cosio-d20_2k` is the one accepted
+exception: it ends 8.7e-5 higher, relative, which is less than the 1e-4 at which a fit stops, after 7 iterations instead
+of 12, and no parameter moves by more than 0.2 of its uncertainty.
+
+The test gives both programs the CeO2 standard as it was before the sample joined it. For `pd-xray-cwl_pbso4-lab` and
+`sc-neut-tof_taurine-senju` the hash of `analysis/analysis.edi` is new as well: its line `_minimizer.descent auto` now
+reads `_minimizer.descent combined`, the new name of the same option.
+
+### A bound for fits that end where they did
+
+Twelve cases also store their reduced chi-square and are not compared to 5e-9, a bound made for two programs that report
+one fit. A fit stops once chi-square changes by less than 1e-4 relative, so a change of the path alone moves its last
+digits. Eleven of them are held to `fit_bound.py`:
+
+- **Chi-square** at most 1e-6 relative above the stored one, and at most 1e-4 below it. A lower one at the same values
+  would mean that something else is fitted.
+- **Each value** within 0.1 of its stored uncertainty.
+- **Each uncertainty** within 1 %.
+
+The 1e-6 and the 1 % are chosen margins, not derived ones: they lie well above what was measured on these fits and well
+below what has to be refused. The 0.1 goes with the 1e-6: near the minimum a relative rise r of chi-square moves the
+parameters by up to sqrt(r * (points - free)) uncertainties, 0.04 to 0.09 for the first six cases below.
+
+| Case                                  | Chi-square, relative | Largest move, in s.u. | Largest change of an s.u. |
+| ------------------------------------- | -------------------- | --------------------- | ------------------------- |
+| `pd-neut-cwl_cosio-d20`               | +4.1e-8              | 0.007                 | 0.007 %                   |
+| `pd-neut-cwl_cosio-d20_start-1`       | +1.6e-7              | 0.010                 | 0.022 %                   |
+| `pd-neut-tof_si-sepd`                 | +1.1e-7              | 0.010                 | 0.012 %                   |
+| `pd-neut-tof_si-sepd_ikeda-carpenter` | -2.8e-8              | 0.013                 | 0.013 %                   |
+| `pd-neut-xray-cwl_pbso4-d1a-lab`      | -3.6e-8              | 0.028                 | 0.085 %                   |
+| `pd-xray-cwl_pbso4-lab_pawley`        | 0                    | 0.00001               | 0.00001 %                 |
+| `pd-xray-cwl_sucrose-11bm`            | +2.6e-8              | 0.00004               | 0.00016 %                 |
+| `pd-neut-tof_ncaf-wish`               | -1e-10               | 0.002                 | 0.005 %                   |
+
+These eight keep their earlier numbers. The stored chi-square is that of an older crysta which gives the stored values
+back exactly: of 18 December for the first six, of 23 December for the last two. The table compares it with the crysta
+of 25 December 2026:
+
+| Case                       | Stored chi-square | On 25 December | Iterations, before and after |
+| -------------------------- | ----------------- | -------------- | ---------------------------- |
+| `pd-xray-cwl_sucrose-11bm` | 1.87173913        | 1.871739179    | 5, 5                         |
+| `pd-neut-tof_ncaf-wish`    | 9.496660897       | 9.496660896    | 13, 8                        |
+
+`pd-xray-cwl_pbso4-lab`, `pd-neut-cwl_cosio-d20_2k` and
+`pd-xray-cwl_ceo2-round-robin` are held to the same bound around the numbers recorded on 2026-12-25, so that the next
+harmless change of the path does not turn them red.
+
+`pd-neut-cwl_lbco-hrpt_le-bail` has no single end. It was recorded on 2026-12-25 as well: 1.410601981 before, 1.388969091
+once the Le Bail intensities follow the parameter step, 1.364917028 once an intensity that no cycle can update starts
+from a lower level. The stored numbers are those of 25 December. The end depends on the start:
+
+| Start                                                    | Chi-square, 23 December | 25 December |
+| -------------------------------------------------------- | ----------------------- | ----------- |
+| the example                                              | 1.410602                | 1.364917    |
+| the end of 23 December                                   | 1.406949                | 1.381675    |
+| the values FullProf fitted                               | 1.405855                | 1.382096    |
+| every value mirrored about the new end                   | 1.410794                | 1.377193    |
+| half that distance                                       | 1.403715                | 1.378653    |
+| a fifth of that distance                                 | 1.385645                | 1.380564    |
+| the new end, its intensities started from the atom sites | 1.370937                | 1.365554    |
+
+The last two background points end up to 7.8 and 1.4 uncertainties apart, because background and intensity can stand for
+each other there; the other nine values stay within 0.72. The test therefore holds:
+
+- **Chi-square** at most 1e-4 above the stored one, and at most 2 % below it. The seven ends lie 1.3 % apart.
+- **Each of the nine values** within its uncertainty.
+- **Their uncertainties** within 10 %. Between the two recorded ends they change by at most 1.9 %.
+
+It does not hold the two background points (`open_end`). The bound refuses the end recorded before.
+
+The two programs are compared with each other at 5e-9 for all twelve, two of them with the slow cases. `moved_fits.json`
+holds five fits that did end elsewhere on 25 December 2026, with the numbers before and after; the bound must refuse each
+of them. Made-up changes of one number at a time show that each part of the bound decides on its own.
+
 ## Scan rank and pending edits in Analysis
 
 The transaction observer uses authored rows with distinct values, seeds and uncertainties. It

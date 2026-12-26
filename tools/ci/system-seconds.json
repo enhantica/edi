@@ -651,6 +651,9 @@
 "tests/system/slow/test_fit_sequence_one_fit.py": 0.41,
 "tests/system/slow/test_fit_sequence_one_fit.py::test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on": 139.2,
 "tests/system/slow/test_fit_sequence_one_fit.py::test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters": 140.3,
+"tests/system/slow/test_fit_sequence_one_fit.py::test_the_ceria_standard_is_fitted_through_after_a_plain_fit": 5.4,
+"tests/system/slow/test_fit_sequence_one_fit.py::test_the_joint_ceria_example_ends_no_higher_than_without_the_limits": 20.9,
+"tests/system/slow/test_fit_sequence_one_fit.py::test_the_joint_steel_example_is_fitted_through_after_a_plain_fit": 13.0,
 "tests/system/slow/test_fit_sequence_tensor_and_moments.py": 0.12,
 "tests/system/slow/test_fullprof_magnetic_phase.py": 0.76
 }

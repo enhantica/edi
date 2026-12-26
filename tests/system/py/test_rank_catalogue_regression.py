@@ -1,8 +1,10 @@
 """Regression pins, not physics oracles: retain the catalogue's fitted values and s.u.
 
-The committed SDK captures predate the product change. The documented machine-record
+The README of the captures says when each one was recorded. The documented machine-record
 tolerance is 5e-9 relative / 5e-10 absolute. Admission depends only on the frozen
 capture: a candidate cannot evade a comparison by reporting itself undetermined.
+A case that stores its reduced chi-square is held to a bound of fit_bound.py, because a change of
+the path alone moves its last digits; both programs must then agree within that tolerance.
 """
 
 import hashlib
@@ -10,11 +12,13 @@ import json
 import math
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
 from tests.fixtures.e05_t1.iteration_record import cli_environment
 from tests.fixtures.rank_deficiency.catalogue import BASELINE, INPUTS, materialize
+from tests.fixtures.rank_deficiency.fit_bound import departures, open_end_departures
 from tests.fixtures.tutorial_cases.pins import compare_regression_pin, machine_values
 from tests.integration.py.test_e05_t1_fit_result import (
     test_cli_fixture_inventory as check_cli_fixture_inventory,
@@ -22,6 +26,7 @@ from tests.integration.py.test_e05_t1_fit_result import (
 from tests.system.py.test_c09_t9_output_contract_and_cli import _crysta_cli  # noqa: PLC2701
 
 CAPTURES = json.loads(BASELINE.read_text())['cases']
+MOVED = json.loads(BASELINE.with_name('moved_fits.json').read_text())
 YAP = 'pd-neut-cwl_yap-spodi_3k'
 
 
@@ -62,7 +67,7 @@ def determined_capture(case, surface):
 def test_catalogue_regression_inventory_keeps_every_committed_fit_input():
     check_cli_fixture_inventory()
     assert {case['id'] for case in CAPTURES} == {case['id'] for case in INPUTS}, (
-        'Every registered CLI fit witness retains its explicit pre-change regression pin'
+        'Every registered CLI fit witness retains its explicit regression pin'
     )
     assert len(CAPTURES) == len({case['id'] for case in CAPTURES}), (
         'Regression pin identities are unique'
@@ -94,6 +99,124 @@ def compare_catalogue_fit(case, surface, tmp_path):
     assert all(math.isfinite(row['value']) for row in quantities.values()), (
         'The committed determined-fit pin supplies finite values and uncertainties'
     )
+    actual = catalogue_fit(case, surface, tmp_path)
+    if 'reduced_chi_square' not in case:
+        compare_regression_pin(actual, quantities)
+        return
+    stored = {'reduced_chi_square': case['reduced_chi_square'], **case['parameters'][surface]}
+    if 'open_end' in case:
+        assert open_end_departures(stored, actual, case['open_end']) == [], (
+            'The fit ends no higher than the stored one and at the same determined parameters'
+        )
+        return
+    assert departures(stored, actual) == [], (
+        'The fit ends no higher than the stored one and at the same parameters and uncertainties'
+    )
+
+
+def bounded_cases(*, slow):
+    for case in CAPTURES:
+        if 'reduced_chi_square' in case and (f'consumer-{case["id"]}' in SLOW_CASES) == slow:
+            yield pytest.param(case, id=case['id'])
+
+
+@pytest.mark.parametrize('case', list(bounded_cases(slow=False)))
+def test_both_programs_end_a_catalogue_fit_at_the_same_numbers(case, tmp_path):
+    compare_both_programs(case, tmp_path)
+
+
+def compare_both_programs(case, tmp_path):
+    with ThreadPoolExecutor(2) as pool:  # side by side, within the time limit of one test
+        engine, consumer = pool.map(
+            lambda surface: catalogue_fit(case, surface, tmp_path / surface),
+            ('engine', 'consumer'),
+        )
+    names = ['reduced_chi_square', *case['parameters']['engine']]
+    compare_regression_pin(
+        consumer,
+        {
+            name: {'value': float(engine[name]), 'tol_abs': 5e-10, 'tol_rel': 5e-9}
+            for name in names
+        },
+    )
+
+
+@pytest.mark.parametrize('name', MOVED)
+def test_the_fit_bound_refuses_a_catalogue_fit_that_moved(name):
+    stored, moved = MOVED[name]['stored'], MOVED[name]['moved']
+    assert departures(stored, stored) == [], 'A fit that ends where it did is accepted'
+    assert departures(stored, moved), 'A fit that ended elsewhere on 25 December 2026 is refused'
+    change = float(moved['reduced_chi_square']) / float(stored['reduced_chi_square']) - 1
+    assert ('reduced_chi_square' in departures(stored, moved)) == (
+        change > 1e-6 or change < -1e-4
+    ), 'Chi-square itself refuses a fit that is worse, and one better than a new path can make it'
+    case = next(case for case in CAPTURES if case['id'] == name)
+    if 'open_end' in case:
+        kept = {'reduced_chi_square': case['reduced_chi_square'], **case['parameters']['engine']}
+        assert open_end_departures(kept, kept, case['open_end']) == [], (
+            'The wider bound of this case accepts the end it was recorded at'
+        )
+        assert open_end_departures(kept, stored, case['open_end']), (
+            'The wider bound of this case refuses the end recorded before'
+        )
+
+
+@pytest.mark.parametrize(
+    ('part', 'change', 'refused'),
+    [
+        ('chi_square', 2e-6, True),
+        ('chi_square', 5e-7, False),
+        ('chi_square', -2e-4, True),
+        ('chi_square', -5e-5, False),
+        ('value', 0.11, True),
+        ('value', 0.09, False),
+        ('uncertainty', 0.011, True),
+        ('uncertainty', 0.009, False),
+    ],
+)
+def test_each_part_of_the_fit_bound_decides_alone(part, change, refused):
+    stored = MOVED['pd-xray-cwl_pbso4-lab']['stored']
+    value = next(name for name in stored if name.endswith('.value'))
+    error = value.removesuffix('value') + 'uncertainty'
+    name = {'chi_square': 'reduced_chi_square', 'value': value, 'uncertainty': error}[part]
+    number = float(stored[name])
+    step = change * float(stored[error]) if part == 'value' else change * number
+    found = departures(stored, {**stored, name: repr(number + step)})
+    assert found == ([name] if refused else []), (
+        'A fit that differs in one number only is judged by the bound of that number'
+    )
+
+
+@pytest.mark.parametrize(
+    ('name', 'change', 'refused'),
+    [
+        ('param.cell_length_a.value', 1.1, True),
+        ('param.cell_length_a.value', 0.9, False),
+        ('param.background[4].value', 8, False),
+        ('param.cell_length_a.uncertainty', 0.11, True),
+        ('param.cell_length_a.uncertainty', -0.09, False),
+        ('param.background[4].uncertainty', 0.5, False),
+    ],
+)
+def test_an_open_end_holds_its_determined_values(name, change, refused):
+    case = next(case for case in CAPTURES if 'open_end' in case)
+    stored = {'reduced_chi_square': case['reduced_chi_square'], **case['parameters']['engine']}
+    # A value moves by a share of its uncertainty, an uncertainty by a share of itself.
+    step = change * float(stored[name.rpartition('.')[0] + '.uncertainty'])
+    end = {**stored, name: repr(float(stored[name]) + step)}
+    assert open_end_departures(stored, end, case['open_end']) == ([name] if refused else []), (
+        'Only what every start leads to is held: a value within its uncertainty, that within 10 %'
+    )
+    chi = float(stored['reduced_chi_square'])
+    refusal = ['reduced_chi_square']
+    for rise, found in ((2e-4, refusal), (5e-5, []), (-0.019, []), (-0.021, refusal)):
+        end = {**stored, 'reduced_chi_square': repr(chi * (1 + rise))}
+        assert open_end_departures(stored, end, case['open_end']) == found, (
+            'Chi-square may rise by no more than the change that ends a fit, and fall by 2 %'
+        )
+
+
+def catalogue_fit(case, surface, tmp_path):
     private = materialize(tmp_path / case['id'], case)
     assert catalogue_input_hashes(private, case['id']) == case['inputs_sha256'], (
         'The regression fit retains every captured input byte after accounting for the authored '
@@ -120,7 +243,9 @@ def compare_catalogue_fit(case, surface, tmp_path):
     assert int(actual['n_free']) == case['n_free'][surface], (
         'Each surface retains its own pre-change selection of independent fit parameters'
     )
-    compare_regression_pin(actual, quantities)
+    # edi reports the chi-square of the pattern it calculates after the fit; take the fit's own.
+    last = f'iter.{actual["iterations"]}.reduced_chi_square'
+    return {**actual, 'reduced_chi_square': actual[last]}
 
 
 def catalogue_input_hashes(project, case_id):
