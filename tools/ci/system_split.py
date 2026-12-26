@@ -22,7 +22,8 @@ from statistics import mean
 ROOT = Path(__file__).resolve().parents[2]
 # Seconds from three nights of December 2026, for tests no run has recorded since: slow tests by
 # name, and for the others of a file one typical time under the file's name. A recorded time
-# replaces them.
+# replaces them. The times of the tutorial walks are calculated from single walks and not measured
+# on CI yet.
 FIRST = ROOT / 'tools/ci/system-seconds.json'
 
 
