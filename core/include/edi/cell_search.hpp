@@ -19,7 +19,6 @@ struct CellSearchOptions {
     std::vector<std::string> experiments;          ///< the powder experiments to use; empty: every one a fit uses
     std::optional<std::set<std::string>> lengths;  ///< identity paths of the cell lengths it may change; none: every
                                                    ///< length symmetry and constraints leave free
-    double range = 0.06;                           ///< the largest relative change of a length
     std::function<bool()> should_cancel;           ///< asked between the calculations and trial cells
 };
 
@@ -31,8 +30,8 @@ struct CellSearchChange {
 };
 
 struct CellSearchResult {
-    std::string reason;                     ///< why nothing changed; empty when something did
-    std::string structure;                  ///< the phase searched first, the strongest one
+    std::string reason;                     ///< why nothing changed; empty exactly when `changes` is not
+    std::string structure;                  ///< the main phase, the only one searched
     std::vector<CellSearchChange> changes;  ///< the lengths, then the 2theta offsets
     double score_start = 0.0;  ///< how well the peaks agree, 0 to 1, before the search and at its end
     double score = 0.0;
@@ -43,9 +42,12 @@ struct CellSearchResult {
     double largest_change = 0.0;
 };
 
-/// Looks for the cell lengths and 2theta offsets at which the calculated reflections lie on the measured peaks, and
-/// writes them onto `project` when they agree clearly better than its own values. Angles, and lengths tied by symmetry,
-/// follow or stay. The project's peak widths, scale and background are not used. A time-of-flight offset is not searched.
+/// Looks for the cell lengths of the main phase and the 2theta offsets at which its calculated reflections lie on the
+/// measured peaks, and writes them onto `project` when they agree clearly better than its own values. The main phase is
+/// the one with the largest share of the calculated pattern; when that is not clear, nothing changes. Every other phase
+/// keeps its cell, but a magnetic phase of its own in the same crystal follows. Angles stay, and lengths tied by
+/// symmetry follow. The project's peak widths and background are not used. A time-of-flight offset is not searched.
+/// All values are written together at the end: a Stop, an exception or the limit of time leaves the project as it was.
 /// `changes` holds what to write back when the fit that follows does not end lower. Never throws for a pattern it
 /// cannot use: `reason` says why.
 CellSearchResult search_cell(Project& project, const CellSearchOptions& options = {});

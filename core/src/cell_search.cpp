@@ -19,21 +19,32 @@ namespace edi {
 namespace {
 
 constexpr double kDegree = std::numbers::pi / 180.0;
-constexpr double kLargestShift = 1.0;      // degrees 2theta, and
+// The limits of the search. All of them are our own choice, set on the powder examples of edi; none comes from a paper.
+// What may change:
+constexpr double kRange = 0.06;            // the largest relative change of a length
+constexpr double kLargestShift = 1.0;      // of the zero, in degrees 2theta, and
 constexpr double kShiftWidths = 30.0;      // at most so many widths of the measured peaks: narrow ones have a good zero
+constexpr double kLargestTime = 10.0;      // seconds; the start is kept when the search would take longer
+// When a cell is taken:
+constexpr double kGoodStart = 0.45;        // a start this good that is the best cell near it needs no search
+constexpr double kLeastScore = 0.40;       // below it nothing agrees
+constexpr double kClearlyBetter = 1.15;    // the score against the start's, and against the one with two like axes swapped
+constexpr double kStandsOut = 1.15;        // the best cell against the next best one more than kOther away
+constexpr double kOther = 0.01;
+constexpr double kLikeAxes = 0.01;         // two free lengths this near each other may be swapped
+constexpr double kMainPhase = 2.0;         // the strongest phase against the next one, or it is not clear which is the main one
+constexpr double kMultiple = 1e-3;         // how near a magnetic length comes to a whole multiple of the main phase's
+// How the cells are gone through:
 constexpr double kSkewRange = 0.03;        // how far one length may go from the common change in the wide scan
 constexpr double kLongestStep = 0.004;     // the relative step of the wide scan; the shortest for 1, 2 and 3 free lengths:
 constexpr std::array kShortestSteps{0.0005, 0.001, 0.002};
+constexpr double kNearStep = 0.0005;       // the step around a good start
+constexpr double kLastStep = 1.5e-4;       // the search ends with a step below this one
+constexpr int kRounds = 40;                // of steps from one cell to a better one
 constexpr double kApart = 0.5;             // the scan's peaks are at most this part of their mean distance wide
 constexpr std::size_t kReflections = 400;  // the strongest ones of a phase and pattern that are compared
-constexpr std::size_t kKept = 24;          // the cells the wide scan hands on
-constexpr double kClearlyBetter = 1.15;    // the score against the start's
-constexpr double kWeakPhase = 0.2;         // a phase below this share of the strongest one keeps its cell
 constexpr std::size_t kWideReflections = 120;  // and in the wide scan
-constexpr double kStandsOut = 1.15;        // the best cell against the next best one more than kOther away
-constexpr double kOther = 0.01;
-constexpr double kLeastScore = 0.40;        // below it nothing agrees
-constexpr double kGoodStart = 0.45;        // a start this good that is the best cell near it needs no search
+constexpr std::size_t kKept = 24;          // the cells the wide scan hands on
 
 using Scale = std::array<double, 3>;
 
@@ -237,6 +248,8 @@ struct Phase {
     double strength = 0.0;
     std::vector<std::vector<int>> axes;  // the lengths that move together, one entry per free length
     std::string kept;                    // why the cell is not searched
+    std::vector<std::array<int, 9>> rotations;
+    std::vector<std::map<std::array<int, 3>, Reflection>> found;  // every reflection collected, one map per part
 };
 
 // The lengths of a structure that may move, each with those symmetry ties to it.
@@ -473,19 +486,60 @@ public:
 
     void run(CellSearchResult& result) {
         if (!read(result)) return;
-        for (std::size_t p = 0; p < phases_.size(); ++p) {
-            auto& phase = phases_[p];
-            if (!phase.kept.empty() || (p > 0 && phase.strength < kWeakPhase * phases_.front().strength)) continue;
-            search(phase, result, p == 0);
-            if (cancelled()) break;
-        }
+        const auto changes = search(result);
+        // Nothing is written before this point, so a Stop or an exception leaves the project as it was.
+        if (cancelled()) result.reason = "cancelled";
+        else if (late_) result.reason = "too_slow";
+        if (result.reason.empty() && changes.empty()) result.reason = "start_agrees";
+        if (result.reason.empty() && !write(changes, result)) result.reason = "not_applied";
         for (const auto& change : result.changes)
             if (change.path.find(".cell.") != std::string::npos)
                 result.largest_change = std::max(result.largest_change, std::abs(change.value / change.start - 1.0));
     }
 
 private:
+    struct Change {
+        Parameter* parameter = nullptr;
+        double value = 0.0;
+    };
+
     bool cancelled() const { return options_.should_cancel && options_.should_cancel(); }
+
+    double seconds() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - begin_).count(); }
+
+    // Whether to end here: a Stop, or no time left for `more` seconds.
+    bool stopped(double more = 0.0) {
+        late_ = late_ || seconds() + more > kLargestTime;
+        return late_ || cancelled();
+    }
+
+    // Writes all of `changes`, or none when the relations of the project do not hold with them.
+    bool write(const std::vector<Change>& changes, CellSearchResult& result) {
+        std::vector<CellSearchChange> listed;
+        std::vector<std::pair<Parameter*, double>> before;
+        for (const auto& entry : parameter_entries(project_)) {
+            if (entry.parameter == nullptr) continue;
+            before.emplace_back(entry.parameter, value_of(*entry.parameter));
+            for (const auto& change : changes)
+                if (change.parameter == entry.parameter) listed.push_back({entry.path, value_of(*entry.parameter), change.value});
+        }
+        std::stable_partition(listed.begin(), listed.end(), [](const auto& change) { return change.path.find(".cell.") != std::string::npos; });
+        const auto back = [&before] {
+            for (const auto& [parameter, value] : before) parameter->value = value;
+        };
+        try {
+            for (const auto& change : changes) change.parameter->value = change.value;
+            if (!apply_relations(project_)) {
+                back();
+                return false;
+            }
+        } catch (...) {
+            back();
+            throw;
+        }
+        result.changes = std::move(listed);
+        return true;
+    }
 
     bool read(CellSearchResult& result) {
         for (const auto index : fit_context(project_)) {
@@ -539,35 +593,31 @@ private:
             if (phase.parts.empty()) continue;
             read_axes(phase, project_, options_.lengths);
             try {
-                phase_rotations_.push_back(space_group_rotations(structure->space_group));
+                phase.rotations = space_group_rotations(structure->space_group);
             } catch (const std::exception&) {
-                phase_rotations_.push_back({{1, 0, 0, 0, 1, 0, 0, 0, 1}});
+                phase.rotations = {{1, 0, 0, 0, 1, 0, 0, 0, 1}};
             }
+            phase.found.resize(phase.parts.size());
+            collect(phase, trial, {1, 1, 1});
+            settle(phase);
             phases_.push_back(std::move(phase));
         }
         if (phases_.empty()) return result.reason = "no_phase", false;
-        for (std::size_t p = 0; p < phases_.size(); ++p) {
-            found_.emplace_back(phases_[p].parts.size());
-            collect(p, trial, {1, 1, 1});
-            settle(p);
-        }
-        std::vector<std::size_t> order(phases_.size());
-        std::iota(order.begin(), order.end(), std::size_t{0});
-        std::stable_sort(order.begin(), order.end(), [this](auto a, auto b) { return phases_[a].strength > phases_[b].strength; });
-        std::vector<Phase> phases;
-        for (const auto i : order) phases.push_back(std::move(phases_[i]));
-        phases_ = std::move(phases);
-        reorder(phase_rotations_, order);
-        reorder(found_, order);
-        if (!phases_.front().kept.empty()) return result.reason = phases_.front().kept, false;
+        // A magnetic phase of its own that belongs to the crystal of another phase is carried with it.
+        const auto carried = [this](const Phase& phase) {
+            return std::any_of(phases_.begin(), phases_.end(), [&](const Phase& other) {
+                return !structure_magnetic(*other.structure) && same_crystal(other, phase);
+            });
+        };
+        for (auto& phase : phases_)
+            if (!carried(phase) && (main_ == nullptr || phase.strength > main_->strength)) main_ = &phase;
+        if (main_ == nullptr) main_ = &phases_.front();
+        result.structure = main_->structure->name.value();
+        if (!main_->kept.empty()) return result.reason = main_->kept, false;
+        for (const auto& phase : phases_)
+            if (&phase != main_ && !same_crystal(*main_, phase) && main_->strength < kMainPhase * phase.strength)
+                return result.reason = "main_phase_unclear", false;
         return true;
-    }
-
-    template <class T>
-    static void reorder(std::vector<T>& values, const std::vector<std::size_t>& order) {
-        std::vector<T> next;
-        for (const auto i : order) next.push_back(std::move(values[i]));
-        values = std::move(next);
     }
 
     static BraggPdExperiment* same(Project& project, const BraggPdExperiment& own) {
@@ -576,35 +626,35 @@ private:
         return nullptr;
     }
 
-    static bool calculate(Project& trial, CellSearchResult& result) {
+    bool calculate(Project& trial, CellSearchResult& result) {
+        const double begin = seconds();
         try {
             ++result.calculations;
             trial.calculate(DueEstimates::Defer);
+            calculation_ = seconds() - begin;
             return true;
         } catch (const std::exception&) {
             return false;
         }
     }
 
-    void collect(std::size_t p, Project& trial, const Scale& scale) {
-        auto& phase = phases_[p];
+    void collect(Phase& phase, Project& trial, const Scale& scale) const {
         // A phase whose intensities are free has none of its own that say anything before a fit.
         const bool equal = calc_method_token(*phase.structure) != "rietveld" || phase.structure->atom_sites.empty();
         for (std::size_t i = 0; i < phase.parts.size(); ++i) {
             const auto& pattern = patterns_[phase.parts[i].pattern];
             if (auto* calculated = same(trial, *pattern.experiment))
-                add_reflections(found_[p][i], pattern, *calculated, *phase.structure, scale, phase_rotations_[p], equal);
+                add_reflections(phase.found[i], pattern, *calculated, *phase.structure, scale, phase.rotations, equal);
         }
     }
 
     // Keeps the strongest reflections of what was collected.
-    void settle(std::size_t p) {
-        auto& phase = phases_[p];
+    static void settle(Phase& phase) {
         phase.strength = 0.0;
         for (std::size_t i = 0; i < phase.parts.size(); ++i) {
             auto& part = phase.parts[i];
             part.reflections.clear();
-            for (const auto& [hkl, reflection] : found_[p][i]) part.reflections.push_back(reflection);
+            for (const auto& [hkl, reflection] : phase.found[i]) part.reflections.push_back(reflection);
             const auto count = std::min(kReflections, part.reflections.size());
             std::partial_sort(part.reflections.begin(), part.reflections.begin() + static_cast<std::ptrdiff_t>(count),
                               part.reflections.end(), [](const auto& a, const auto& b) { return a.area > b.area; });
@@ -625,11 +675,11 @@ private:
     }
 
     // Every cell of the wide scan: a common change, and each further length up to kSkewRange from it.
-    std::vector<Candidate> wide(const Phase& phase, CellSearchResult& result, bool still) {
+    std::vector<Candidate> wide(const Phase& phase, CellSearchResult& result) {
         const double step = Scorer::wide_step(patterns_, phase);
         Scorer score(patterns_, phase, step, true);
         const std::size_t n = phase.axes.size();
-        const int common = static_cast<int>(std::lround(options_.range / step));
+        const int common = static_cast<int>(std::lround(kRange / step));
         const int skew = static_cast<int>(std::lround(kSkewRange / step));
         std::vector<Candidate> all;
         std::vector<double> shifts;
@@ -640,15 +690,15 @@ private:
             while (true) {
                 Candidate candidate;
                 for (std::size_t i = 0; i < n; ++i)
-                    candidate.factors.push_back(std::clamp(1.0 + (c + at[i]) * step, 1.0 - options_.range, 1.0 + options_.range));
-                candidate.score = score(scale_of(phase, candidate.factors), shifts, still);
+                    candidate.factors.push_back(std::clamp(1.0 + (c + at[i]) * step, 1.0 - kRange, 1.0 + kRange));
+                candidate.score = score(scale_of(phase, candidate.factors), shifts);
                 ++result.cells;
                 all.push_back(std::move(candidate));
                 std::size_t i = 1;
                 while (i < n && ++at[i] > skew) at[i++] = -skew;
                 if (i >= n) break;
             }
-            if (cancelled()) return {};
+            if (stopped()) return {};
         }
         std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.score > b.score; });
         std::vector<Candidate> kept;
@@ -665,11 +715,11 @@ private:
     }
 
     // Climbs from the candidate with steps of `step` along every length and all of them together.
-    void climb(const Phase& phase, Scorer& score, Candidate& candidate, double step, CellSearchResult& result, bool still) const {
+    void climb(const Phase& phase, Scorer& score, Candidate& candidate, double step, CellSearchResult& result) const {
         std::vector<double> shifts;
-        candidate.score = score(scale_of(phase, candidate.factors), shifts, still);
+        candidate.score = score(scale_of(phase, candidate.factors), shifts);
         const std::size_t n = candidate.factors.size();
-        for (int round = 0; round < 40; ++round) {
+        for (int round = 0; round < kRounds; ++round) {
             Candidate best = candidate;
             for (std::size_t i = 0; i < n + (n > 1 ? 1 : 0); ++i)
                 for (const double move : {-2.0 * step, -step, step, 2.0 * step}) {
@@ -677,10 +727,10 @@ private:
                     bool inside = true;
                     for (std::size_t j = 0; j < n; ++j) {
                         if (i == j || i == n) next.factors[j] += move;
-                        inside = inside && std::abs(next.factors[j] - 1.0) <= options_.range + 1e-9;
+                        inside = inside && std::abs(next.factors[j] - 1.0) <= kRange + 1e-9;
                     }
                     if (!inside) continue;
-                    next.score = score(scale_of(phase, next.factors), shifts, still);
+                    next.score = score(scale_of(phase, next.factors), shifts);
                     ++result.cells;
                     if (next.score > best.score) best = std::move(next);
                 }
@@ -691,8 +741,8 @@ private:
 
     // The best cell, and in `next` the score of the best one that is another cell. The wide scan runs once: `seeds`
     // keeps its cells for a second call.
-    Candidate best_of(const Phase& phase, CellSearchResult& result, bool still, double& next, std::vector<Candidate>& seeds) {
-        if (seeds.empty()) seeds = wide(phase, result, still);
+    Candidate best_of(const Phase& phase, CellSearchResult& result, double& next, std::vector<Candidate>& seeds) {
+        if (seeds.empty()) seeds = wide(phase, result);
         auto kept = seeds;
         double step = Scorer::wide_step(patterns_, phase);
         const std::vector<double> own(phase.axes.size(), 1.0);
@@ -701,11 +751,11 @@ private:
             step *= 0.5;
             Scorer score(patterns_, phase, step);
             for (auto& candidate : kept) {
-                if (cancelled()) return {0.0, own};
-                climb(phase, score, candidate, step, result, still);
+                if (stopped()) return {0.0, own};
+                climb(phase, score, candidate, step, result);
             }
             std::stable_sort(kept.begin(), kept.end(), [](const auto& a, const auto& b) { return a.score > b.score; });
-            if (step < 1.5e-4) break;
+            if (step < kLastStep) break;
             kept.resize(std::min(kept.size(), std::max<std::size_t>(6, kept.size() * 2 / 3)));
         }
         next = 0.0;
@@ -718,37 +768,33 @@ private:
         return kept.front();
     }
 
-    void search(Phase& phase, CellSearchResult& result, bool main) {
-        const auto index = static_cast<std::size_t>(&phase - phases_.data());
-        // Only the main phase moves the zero of a pattern.
-        const bool still = !main;
+    // What to write for the cell found, or nothing and the reason in `result`.
+    std::vector<Change> search(CellSearchResult& result) {
+        auto& phase = *main_;
         std::vector<double> shifts;
         const std::vector<double> own(phase.axes.size(), 1.0);
         Scorer first(patterns_, phase, 0.0);
         const double start = first(scale_of(phase, own), shifts, true);
-        if (main) {
-            result.structure = phase.structure->name.value();
-            result.score_start = result.score = start;
-        }
+        result.score_start = result.score = start;
+        const auto keep = [&result](const char* reason) {
+            result.reason = reason;
+            return std::vector<Change>{};
+        };
         if (start >= kGoodStart) {
             Candidate near{start, own};
-            climb(phase, first, near, 0.0005, result, still);
-            if (near.score < kClearlyBetter * start) {
-                if (main) result.reason = "start_agrees";
-                return;
-            }
+            climb(phase, first, near, kNearStep, result);
+            if (near.score < kClearlyBetter * start) return keep("start_agrees");
         }
         double next = 0.0;
         std::vector<Candidate> seeds;
-        auto best = best_of(phase, result, still, next, seeds);
+        auto best = best_of(phase, result, next, seeds);
+        if (stopped()) return {};
         seeds.push_back(best);
-        double score = first(scale_of(phase, best.factors), shifts, still);
-        if (score < kClearlyBetter * start || cancelled()) {
-            if (main) result.reason = cancelled() ? "cancelled" : "start_agrees";
-            return;
-        }
+        double score = first(scale_of(phase, best.factors), shifts);
+        if (score < kClearlyBetter * start) return keep("start_agrees");
         // The start is poor: with the reflections a smaller and a larger cell bring into the range, once more.
-        for (const double factor : {1.0 + options_.range, 1.0 - options_.range}) {
+        for (const double factor : {1.0 + kRange, 1.0 - kRange}) {
+            if (stopped(calculation_)) return {};
             Project trial(project_);
             for (auto& structure : trial.structures) {
                 if (structure->name.value() != phase.structure->name.value()) continue;
@@ -756,69 +802,86 @@ private:
                 for (const auto& axis : phase.axes)
                     for (const int length : axis) lengths[static_cast<std::size_t>(length)]->value = value_of(*lengths[static_cast<std::size_t>(length)]) * factor;
             }
-            if (cancelled()) return;
-            (void)apply_relations(trial);
-            if (calculate(trial, result)) collect(index, trial, scale_of(phase, std::vector<double>(phase.axes.size(), factor)));
+            if (apply_relations(trial) && calculate(trial, result))
+                collect(phase, trial, scale_of(phase, std::vector<double>(phase.axes.size(), factor)));
         }
-        settle(index);
+        settle(phase);
         Scorer last(patterns_, phase, 0.0);
-        const double before = last(scale_of(phase, own), shifts, true);
-        best = best_of(phase, result, still, next, seeds);
-        score = last(scale_of(phase, best.factors), shifts, still);
-        if (main) {
-            result.score_start = before;
-            result.score = score;
-        }
-        if (cancelled() || score < kClearlyBetter * before || score < kLeastScore || score < kStandsOut * next) {
-            if (main) result.reason = cancelled() ? "cancelled" : score < kLeastScore || score < kStandsOut * next ? "no_agreement" : "start_agrees";
-            return;
-        }
-        std::map<const Parameter*, std::string> paths;
-        for (const auto& entry : parameter_entries(project_)) paths[entry.parameter] = entry.path;
-        const auto write = [&](Parameter& parameter, double value) {
-            result.changes.push_back({paths[&parameter], value_of(parameter), value});
-            parameter.value = value;
+        result.score_start = last(scale_of(phase, own), shifts, true);
+        best = best_of(phase, result, next, seeds);
+        if (stopped()) return {};
+        const double swapped = swapped_score(phase, last, best);
+        result.score = score = last(scale_of(phase, best.factors), shifts);
+        if (score < kLeastScore || score < kStandsOut * next) return keep("no_agreement");
+        if (score < kClearlyBetter * result.score_start) return keep("start_agrees");
+        if (score < kClearlyBetter * swapped) return keep("axes_not_told_apart");
+
+        std::vector<Change> changes;
+        const auto change = [&changes](Parameter& parameter, double value) {
+            if (value != value_of(parameter)) changes.push_back({&parameter, value});
         };
         const auto scale = scale_of(phase, best.factors);
         const auto lengths = lengths_of(*phase.structure);
-        if (main) carry_magnetic(phase, lengths, scale, write);
-        for (std::size_t i = 0; i < 3; ++i)
-            if (scale[i] != 1.0) write(*lengths[i], value_of(*lengths[i]) * scale[i]);
-        for (std::size_t i = 0; i < phase.parts.size() && main; ++i) {
-            auto& pattern = patterns_[phase.parts[i].pattern];
-            if (shifts[i] == 0.0 || !pattern.shifts) continue;
-            auto& offset = *pattern.experiment->instrument.calib_twotheta_offset;
-            write(offset, value_of(offset) + shifts[i]);
+        for (std::size_t i = 0; i < 3; ++i) change(*lengths[i], value_of(*lengths[i]) * scale[i]);
+        for (const auto& other : phases_) {
+            const auto along = same_crystal(phase, other);
+            const auto carried = lengths_of(*other.structure);
+            // One whose own cell is held stays; one tied by a constraint follows through it.
+            if (!along || !other.kept.empty()) continue;
+            for (std::size_t i = 0; i < 3; ++i) change(*carried[i], value_of(*carried[i]) * scale[(*along)[i]]);
         }
-        (void)apply_relations(project_);
+        for (std::size_t i = 0; i < phase.parts.size(); ++i) {
+            auto& pattern = patterns_[phase.parts[i].pattern];
+            if (!pattern.shifts) continue;
+            auto& offset = *pattern.experiment->instrument.calib_twotheta_offset;
+            change(offset, value_of(offset) + shifts[i]);
+        }
+        return changes;
     }
 
-    // A magnetic phase of its own whose lengths are whole multiples of the found phase's is the same crystal: its
-    // lengths change with those they are multiples of.
-    template <class Write>
-    void carry_magnetic(const Phase& found, const std::array<Parameter*, 3>& lengths, const Scale& scale, const Write& write) {
-        for (const auto& other : phases_) {
-            if (&other == &found || !other.kept.empty() || !structure_magnetic(*other.structure)) continue;
-            const auto own = lengths_of(*other.structure);
-            Scale factors{};
-            for (std::size_t i = 0; i < 3; ++i)
-                for (std::size_t step = 0; step < 3 && factors[i] == 0.0; ++step) {
-                    const std::size_t j = (i + step) % 3;  // its own axis first
-                    const double ratio = value_of(*own[i]) / value_of(*lengths[j]);
-                    if (std::lround(ratio) >= 1 && std::abs(ratio / std::round(ratio) - 1.0) < 1e-3) factors[i] = scale[j];
-                }
-            if (std::find(factors.begin(), factors.end(), 0.0) != factors.end()) continue;
-            for (std::size_t i = 0; i < 3; ++i)
-                if (factors[i] != 1.0) write(*own[i], value_of(*own[i]) * factors[i]);
-        }
+    // The best score of `found` with two free lengths swapped that are nearly equal, in the project or there; 0 without any.
+    static double swapped_score(const Phase& phase, Scorer& score, const Candidate& found) {
+        const auto lengths = lengths_of(*phase.structure);
+        double best = 0.0;
+        std::vector<double> shifts;
+        for (std::size_t i = 0; i < phase.axes.size(); ++i)
+            for (std::size_t j = i + 1; j < phase.axes.size(); ++j) {
+                const double a = value_of(*lengths[static_cast<std::size_t>(phase.axes[i].front())]);
+                const double b = value_of(*lengths[static_cast<std::size_t>(phase.axes[j].front())]);
+                const double after = a * found.factors[i] / (b * found.factors[j]);
+                if (std::abs(a / b - 1.0) > kLikeAxes && std::abs(after - 1.0) > kLikeAxes) continue;
+                auto factors = found.factors;
+                factors[i] = b * found.factors[j] / a;
+                factors[j] = a * found.factors[i] / b;
+                best = std::max(best, score(scale_of(phase, factors), shifts));
+            }
+        return best;
+    }
+
+    // The length of `phase` each length of `other` is a whole multiple of, when `other` is a magnetic phase of its own
+    // in the same crystal.
+    static std::optional<std::array<std::size_t, 3>> same_crystal(const Phase& phase, const Phase& other) {
+        if (&phase == &other || !structure_magnetic(*other.structure)) return std::nullopt;
+        const auto lengths = lengths_of(*phase.structure), own = lengths_of(*other.structure);
+        std::array<std::size_t, 3> along{3, 3, 3};
+        for (std::size_t i = 0; i < 3; ++i)
+            for (std::size_t step = 0; step < 3 && along[i] == 3; ++step) {
+                const std::size_t j = (i + step) % 3;  // its own axis first
+                const double ratio = value_of(*own[i]) / value_of(*lengths[j]);
+                if (std::lround(ratio) >= 1 && std::abs(ratio / std::round(ratio) - 1.0) < kMultiple) along[i] = j;
+            }
+        if (std::find(along.begin(), along.end(), std::size_t{3}) != along.end()) return std::nullopt;
+        return along;
     }
 
     Project& project_;
     const CellSearchOptions& options_;
+    const std::chrono::steady_clock::time_point begin_ = std::chrono::steady_clock::now();
+    double calculation_ = 0.0;  // the seconds of the last calculation
+    bool late_ = false;
     std::vector<Pattern> patterns_;
     std::vector<Phase> phases_;
-    std::vector<std::vector<std::array<int, 9>>> phase_rotations_;
-    std::vector<std::vector<std::map<std::array<int, 3>, Reflection>>> found_;
+    Phase* main_ = nullptr;  // the only one that is searched
 };
 
 }  // namespace
@@ -834,8 +897,8 @@ CellSearchResult search_cell(Project& project, const CellSearchOptions& options)
 void undo_cell_search(Project& project, const CellSearchResult& result) {
     std::map<std::string, Parameter*> parameters;
     for (const auto& entry : parameter_entries(project)) parameters[entry.path] = entry.parameter;
-    for (const auto& change : result.changes)
-        if (const auto found = parameters.find(change.path); found != parameters.end()) found->second->value = change.start;
+    for (auto change = result.changes.rbegin(); change != result.changes.rend(); ++change)
+        if (const auto found = parameters.find(change->path); found != parameters.end()) found->second->value = change->start;
     (void)apply_relations(project);
 }
 
