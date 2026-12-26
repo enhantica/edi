@@ -19571,8 +19571,8 @@ def _original_streamed_math_capacity_keeps_formatted_prefix_and_source(actor, ba
 
 
 @pytest.fixture(scope='module')
-def post_adoption_rename_failure_library(tmp_path_factory):
-    folder = tmp_path_factory.mktemp('original-save-second-replacement')
+def rename_failure_library(tmp_path_factory):
+    folder = tmp_path_factory.mktemp('refused-rename')
     library = folder / 'failure.so'
     command = [
         'cc',
@@ -19589,7 +19589,7 @@ def post_adoption_rename_failure_library(tmp_path_factory):
     ]
     result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, (
-        ('Required: post adoption rename failure library.'),
+        ('The library that refuses one rename is built'),
         result.stderr,
     )
     (folder / 'compile-command.json').write_text(json.dumps(command) + '\n')
@@ -19597,12 +19597,11 @@ def post_adoption_rename_failure_library(tmp_path_factory):
 
 
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
-def test_original_save_second_replacement_failure_publishes_retained_adopted_state_without_retry(  # noqa: PLR0914, PLR0915
-    main_actor, tmp_path, monkeypatch, post_adoption_rename_failure_library, show_actions
+def test_original_refused_save_keeps_the_folder_and_the_project_as_they_were_without_retry(  # noqa: PLR0914, PLR0915
+    main_actor, tmp_path, monkeypatch, rename_failure_library, show_actions
 ):
     assert sys.platform.startswith('linux'), (
-        'This exact original rename-after-first-success carrier is Linux-qualified only; other '
-        'platforms are an unreached entrance, never a passing post-adoption witness'
+        'The library that refuses the rename is made for Linux; elsewhere this is not reached'
     )
     project = copied_estimate_project(tmp_path)
     structure = project / 'structures/phase.edi'
@@ -19620,25 +19619,28 @@ def test_original_save_second_replacement_failure_publishes_retained_adopted_sta
         'The original fixture has no duplicate metadata timestamp'
     )
     record.write_text(record.read_text() + '\n_metadata.last_modified "22 Oct 2026 18:00:00"\n')
-    armed = tmp_path / 'arm-original-second-save-replacement'
-    receipt = tmp_path / 'original-second-save-replacement.jsonl'
-    monkeypatch.setenv('LD_PRELOAD', str(post_adoption_rename_failure_library))
+    receipt = tmp_path / 'refused-save-replacement.txt'
+    monkeypatch.setenv('LD_PRELOAD', str(rename_failure_library))
     monkeypatch.setenv('TEMPORARY_FAILURE_TARGET', str(project.resolve()))
     monkeypatch.setenv('TEMPORARY_FAILURE_RECEIPT', str(receipt))
-    monkeypatch.setenv('TEMPORARY_FAILURE_AFTER_FIRST', '1')
-    monkeypatch.setenv('TEMPORARY_FAILURE_ARMED', str(armed))
     actor = main_actor(
-        [[tool_call('save_project', 'original-post-adoption-save-once', destination='current')]],
+        [[tool_call('save_project', 'refused-save-once', destination='current')]],
         show_actions=show_actions,
     )
     assert actor.command('open', path=str(project))['reply']['opened'], (
         'A real ordinary Open establishes the original complete measured cubic project'
     )
     actor.until(lambda value: not value['ui']['project']['calculating'])
-    qml(actor, 'Session.project.title="Original post-adoption failure"')
+    qml(actor, 'Session.project.title="Kept unsaved title"')
+    # The report is built while its page is shown.
+    actor.until(lambda value: _unique_input_control(value, 'appBar.tab.report') is not None)
+    actor.command('click', name='appBar.tab.report')
     actor.connect()
-    # Warm actual Registry/Text/report/graph owners before adoption. A cached
-    # stale projection must not pass merely because nobody read it before Save.
+    actor.until(
+        lambda _value: bool(
+            actor.command('save_readback_snapshot')['reply'].get('report_parameters')
+        )
+    )
     before = actor.command('save_readback_snapshot')['reply']
     assert (
         before['original_owner_current']
@@ -19657,7 +19659,7 @@ def test_original_save_second_replacement_failure_publishes_retained_adopted_sta
         'Original cached Text and Report numeric projections are actually warmed before the '
         'failure, not merely absent lazy owners'
     )
-    marker = 'e11.original-post-adoption-publication'
+    marker = 'e11.refused-save-publication'
     assert qml(
         actor,
         r"""(function(){const p=Session.project,t=p.parameters,session=Session;
@@ -19673,11 +19675,8 @@ def test_original_save_second_replacement_failure_publishes_retained_adopted_sta
         'through a Qt slot'
     )
     disk_before = _new_project_file_hashes(_new_project_scientific_bytes(project))
-    assert (
-        not project.with_name(project.name + '.edi-save-staging').exists()
-        and not project.with_name(project.name + '.edi-save-previous').exists()
-    ), 'The original transaction begins without a leftover sibling staging/previous tree'
-    armed.touch()
+    beside_before = sorted(path.name for path in project.parent.iterdir())
+    assert not receipt.exists(), 'Nothing has been refused before the Save'
     actor.request('Save this current project once and retain any original failure; do not retry.')
     actor.until(
         lambda value: bool(actor.responses()) and value['ui']['state'] == 'idle',
@@ -19686,19 +19685,14 @@ def test_original_save_second_replacement_failure_publishes_retained_adopted_sta
     response = actor.responses()[0]
     after = actor.command('save_readback_snapshot')['reply']
     canonical_report = json.loads(qml(actor, 'Session.assistant.workReportDocument()'))
-    (actor.folder / 'original-post-adoption-native-report.json').write_text(
-        json.dumps(canonical_report, indent=2)
-    )
     values = qml(actor, '(' + _scene_control_expression(marker) + ').values')
     errors = qml(actor, '(' + _scene_control_expression(marker) + ').errors')
-    actual = (
-        [json.loads(line) for line in receipt.read_text().splitlines()] if receipt.exists() else []
-    )
+    refused = receipt.read_text().splitlines() if receipt.exists() else []
     facts = {
         'before': before,
         'after': after,
         'response': response,
-        'filesystem_receipt': actual,
+        'filesystem_receipt': refused,
         'registry_events': values,
         'original_errors': errors,
         'write_requests': 1,
@@ -19706,35 +19700,24 @@ def test_original_save_second_replacement_failure_publishes_retained_adopted_sta
         'disk_before': disk_before,
         'disk_after': _new_project_file_hashes(_new_project_scientific_bytes(project)),
     }
-    (actor.folder / 'original-post-adoption-failure.json').write_text(json.dumps(facts, indent=2))
-    # Reached proof precedes every publication oracle: an early first-write
-    # refusal is explicitly unable to pass this gate.
+    (actor.folder / 'refused-save.json').write_text(json.dumps(facts, indent=2))
+    # The old folder is moved aside, the new one is refused its name, the old one is put back
+    # (ADR-0069).
+    assert refused == ['rename-after-write', 'rename'], (
+        'The rename that puts the saved project in place is refused once'
+    )
+    assert facts['disk_after'] == disk_before, 'The folder holds what it held before the Save'
+    assert sorted(path.name for path in project.parent.iterdir() if path != receipt) == (
+        beside_before
+    ), 'No stage and no moved-aside folder is left beside the project'
     assert (
-        [row['phase'] for row in actual]
-        == ['first_tree_moved_aside', 'first_commit_succeeded', 'second_transaction_refused']
-        and [row['successful_commits'] for row in actual] == [0, 1, 1]
-        and [row['operation'] for row in actual]
-        == ['root_to_previous', 'staging_to_root', 'root_to_previous']
-        and all(row['pid'] == actor.process.pid for row in actual)
-        and actual[2]['error'] == errno.EACCES
-        and actual[1]['device'] == actual[2]['device']
-        and actual[1]['inode'] == actual[2]['inode']
-        and actual[2]['inode'] > 0
-    ), (
-        'The original exact owned project tree really commits once, then its next move-aside '
-        'gets EACCES before the second transaction can replace it'
-    )
-    old = {row['path']: row for row in before['current_parameters']}
-    current = {row['path']: row for row in after['current_parameters']}
-    changed = [path for path in old if current[path]['value'] != old[path]['value']]
-    assert before['metadata_last_modified'] != after['metadata_last_modified'], (
-        'The original old valid metadata timestamp really changes during this Save, so '
-        'prewarmed Text cache freshness is a reached channel without sleeping'
-    )
-    assert 'structure.cell.length_a' in changed, (
-        'Real native adoption changes the original precise mean before the genuine failure; '
-        'otherwise this post-adoption channel is unreached'
-    )
+        after['metadata_last_modified'] == before['metadata_last_modified']
+        and after['current_parameters'] == before['current_parameters']
+        and after['current_descriptors'] == before['current_descriptors']
+        and after['banks'] == before['banks']
+        and qml(actor, 'Session.project.title') == 'Kept unsaved title'
+    ), 'The open project keeps its values, its calculation and its unsaved change'
+    assert not values, 'No value is announced as changed'
     assert (
         len(actor.responses()) == 1
         and not response['result']['success']
@@ -19742,12 +19725,10 @@ def test_original_save_second_replacement_failure_publishes_retained_adopted_sta
         and after['path'] == before['path']
         and after['modified']
         and after['session_last_error']
-    ), (
-        'The original Save remains failed/dirty with its actual retained owner/error, never a '
-        'false clean success, replacement or automatic retry'
-    )
-    first_project_error = next(
-        row['text'] for row in errors if row['owner'] == 'Project' and row['text']
+    ), 'The refused Save is reported as failed, the project stays unsaved and nothing is retried'
+    shown_error = after['session_last_error']
+    assert [row['text'] for row in errors if row['text']] == [shown_error], (
+        'The user reads the reason once'
     )
     native_outcome = json.loads(response['result']['contentItems'][0]['text'])
     sent = [
@@ -19759,29 +19740,20 @@ def test_original_save_second_replacement_failure_publishes_retained_adopted_sta
         for row in sent
         if row.get('method') == 'item/tool/call' and row.get('id') == response['id']
     ]
-    assert (
-        len(requests) == 1
-        and requests[0]['params']['callId'] == 'original-post-adoption-save-once'
-    ), (
+    assert len(requests) == 1 and requests[0]['params']['callId'] == 'refused-save-once', (
         'The decoded native failure belongs to the one original actual Save RPC, not an '
         'unrelated reported error'
     )
     message = native_outcome.get('message')
     assert (
         isinstance(message, str)
-        and message.endswith(first_project_error)
-        and message != first_project_error
-        and 'Session' in message[: -len(first_project_error)]
+        and message.endswith(shown_error)
         and native_outcome.get('status') == 'unconfirmed'
         and native_outcome.get('code') == 'uncertain'
         and native_outcome.get('uncertain') is True
         and native_outcome.get('saved') is False
         and native_outcome.get('committed') is False
-    ), (
-        'This returned-false original Session failure is retained as a qualified '
-        'current-Session reason in the actual uncertain native reply, never replaced by the '
-        'old generic Save message or described as a caught exception'
-    )
+    ), 'The reply names the reason the user reads and claims neither a saved nor a written project'
     retained = [
         entry
         for entry in canonical_report['history_evidence']
@@ -19805,11 +19777,8 @@ def test_original_save_second_replacement_failure_publishes_retained_adopted_sta
         'presentation alone is not '
         'evidence'
     )
-    assert after['session_last_error'] == after[
-        'project_last_error'
-    ] == first_project_error and all(row['current'] for row in errors if row['text']), (
-        'Publication repair preserves the first genuine original Save cause instead of '
-        'clearing it or substituting a successor error'
+    assert all(row['current'] for row in errors if row['text']), (
+        'The reason is told while the same project is open'
     )
     for snapshot in (before, after):
         core_rows = snapshot['current_parameters']
@@ -19861,40 +19830,23 @@ def test_original_save_second_replacement_failure_publishes_retained_adopted_sta
                 for key in ('uid', 'block_kind', 'block_name', 'category', 'row_label', 'name')
             )
             and registry[path]['free'] is False
-            and registry[path]['has_uncertainty'] is True
+            and registry[path]['has_uncertainty'] is False
             and registry[path]['uncertainty'] == 0
             and registry[path]['refinable'] is False
             and registry[path]['fittable'] is False
             for path, row in descriptors.items()
         ), (
-            'Each legitimate Registry descriptor follows FIRST native model_descriptors '
-            'value/identity, remains read-only and keeps its original zero-uncertainty display '
-            'carrier without treating it as a fitted scientific SU'
+            'Every read-only value keeps its identity and value, cannot be fitted and has no '
+            'uncertainty'
         )
-    assert all(
-        any(
-            event['current'] and event['path'] == path and event['value'] == current[path]['value']
-            for event in values
-        )
-        for path in changed
-    ), 'Every changed retained value is genuinely published to its original Qt owner'
+    # The texts round a value by its uncertainty, so they are compared with those before the Save.
     assert (
-        after['text_semantics']
+        after['text_semantics'] == before['text_semantics']
         and not after.get('text_error')
-        and all(
-            row['parameters'] == after['current_parameters'] and row['matches_fresh_projection']
-            for row in after['text_semantics']
-        )
-    ), (
-        'Prewarmed Text projections are invalidated and FIRST-parsed input semantics match the '
-        'retained model without writing or recalculating it'
-    )
-    old_text = {row['file']: row for row in before['text_semantics']}
-    assert any(
-        row['fresh_sha256'] != old_text[row['file']]['sha256'] for row in after['text_semantics']
-    ), (
-        'The retained state has a genuinely changed FIRST Text projection; unchanged prewarmed '
-        'bytes cannot accidentally pass invalidation coverage'
+        and all(row['matches_fresh_projection'] for row in after['text_semantics'])
+    ), 'The Text page shows the texts it showed before the Save, and they are the current ones'
+    assert after['report_parameters'] == before['report_parameters'], (
+        'The report keeps the values it showed before the Save'
     )
     assert len({row['id'] for row in after['report_parameters']}) == len(
         after['report_parameters']
@@ -21846,20 +21798,17 @@ def test_original_successful_native_save_folder_link_uses_os_handler_without_rep
 
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
 def test_original_failed_native_save_cannot_authorize_its_proposed_folder_link(
-    main_actor, tmp_path, monkeypatch, post_adoption_rename_failure_library, show_actions
+    main_actor, tmp_path, monkeypatch, rename_failure_library, show_actions
 ):
     assert sys.platform.startswith('linux'), (
         'This independently reached original transaction fault is Linux-qualified; another '
         'platform is an unreached failure boundary'
     )
     project = copied_estimate_project(tmp_path)
-    armed = tmp_path / 'arm-original-link-save-failure'
     receipt = tmp_path / 'original-link-save-failure.jsonl'
-    monkeypatch.setenv('LD_PRELOAD', str(post_adoption_rename_failure_library))
+    monkeypatch.setenv('LD_PRELOAD', str(rename_failure_library))
     monkeypatch.setenv('TEMPORARY_FAILURE_TARGET', str(project.resolve()))
     monkeypatch.setenv('TEMPORARY_FAILURE_RECEIPT', str(receipt))
-    monkeypatch.delenv('TEMPORARY_FAILURE_AFTER_FIRST', raising=False)
-    monkeypatch.setenv('TEMPORARY_FAILURE_ARMED', str(armed))
     actor = main_actor(
         [[tool_call('save_project', 'original-failed-save-link', destination='current')]],
         show_actions=show_actions,
@@ -21884,7 +21833,6 @@ def test_original_failed_native_save_cannot_authorize_its_proposed_folder_link(
     source = '[FAILED-SAVE](' + str(project) + ')'
     _session_configure(actor, final_text=source)
     actor.connect()
-    armed.touch()
     _session_request_with_original_disclosure(
         actor,
         (
