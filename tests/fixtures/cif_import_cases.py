@@ -310,7 +310,7 @@ def accounted(result, name, value, canonical, block='witness', count=1):
     )
 
 
-def tensor(group='P 1', form='U', scalar=None, *, moved=False, sparse=False):
+def tensor(group='P 1', form='U', scalar=None, *, moved=False, sparse=False, occupancy=None):
     hexagonal = group == 'P 3 1 2'
     cubic = group == 'P m -3 m'
     values = (
@@ -365,10 +365,13 @@ def tensor(group='P 1', form='U', scalar=None, *, moved=False, sparse=False):
     )
     if scalar is not None:
         text += '_atom_site_U_iso_or_equiv\n'
+    if occupancy is not None:
+        text += '_atom_site_occupancy\n'
     text += (
         'Ba1 Ba '
         + xyz
         + (' ' + scalar if scalar is not None else '')
+        + (' ' + occupancy if occupancy is not None else '')
         + '\nloop_\n_atom_site_aniso_label\n'
     )
     count = 3 if sparse else 6
