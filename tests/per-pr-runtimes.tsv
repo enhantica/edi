@@ -364,6 +364,8 @@ UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::t
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_the_fields_hold_for_the_experiment_of_every_file[untouched]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_three_files_become_three_experiments
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_undo_is_named_and_shows_the_earlier_experiment
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_undo_of_create_keeps_the_fit_before_it[one-file]
+UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_undo_of_create_keeps_the_fit_before_it[two-files]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_undo_of_create_puts_back_fit_record_and_link_choice[fit]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_undo_of_create_puts_back_fit_record_and_link_choice[link]
 UNMEASURED:awaiting-ci	tests/integration/app/test_create_experiment_dialog.py::test_undo_save_and_fit_work_behind_the_open_dialog

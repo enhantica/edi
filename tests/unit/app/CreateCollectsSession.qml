@@ -1217,31 +1217,33 @@ CreateEveryTypeSession {
         return project.analysis.text.text.split("\n").filter(line => line.startsWith("_fit_result.")).join("\n");
     }
 
+    // One measured experiment and the recorded fit of its wavelength.
+    function beginFitted() {
+        const project = begin(false);
+        const first = createDialog();
+        chooseData(first, "pattern.xye", ["excludedRegions", "background"]);
+        create(project, first, 0);
+        project.currentExperiment.instrument.parameterNamed("setup_wavelength").free = true;
+        project.analysis.maxIterations = 1;
+        decided(project);
+        const empty = fitRecord(project);
+        project.fit.start();
+        tryVerify(() => { settle(); return project.canUndo && project.undoLabel === "Fit" && !project.fit.running; }, 25000, "The fit ends as one step");
+        decided(project);
+        verify(fitRecord(project) !== empty, "The project records its fit");
+        return project;
+    }
+
     function check_marks_after_undo_data() { return ["fit", "link"].map(tag => ({tag})); }
 
     function check_marks_after_undo(data) {
         const ask = Preferences.askDataLoadOptions;
         try {
             const fitted = data.tag === "fit";
-            const project = begin(false);
-            if (fitted) {
-                const first = createDialog();
-                chooseData(first, "pattern.xye", ["excludedRegions", "background"]);
-                create(project, first, 0);
-                project.currentExperiment.instrument.parameterNamed("setup_wavelength").free = true;
-                project.analysis.maxIterations = 1;
-                decided(project);
-            }
+            const project = fitted ? beginFitted() : begin(false);
             const count = project.experiments.count;
             const record = () => fitRecord(project);
-            const empty = record();
-            if (fitted) {
-                project.fit.start();
-                tryVerify(() => { settle(); return project.canUndo && project.undoLabel === "Fit" && !project.fit.running; }, 25000, "The fit ends as one step");
-                decided(project);
-            }
             const before = fitted ? record() : project.includeDataOnSave;
-            verify(!fitted || before !== empty, "The project records its fit");
             const dialog = createDialog();
             chooseData(dialog, "values.xye", ["excludedRegions", "background", "scale"].concat(fitted ? [] : ["copy"]));
             createAfterFit(project, dialog, count);
@@ -1252,6 +1254,89 @@ CreateEveryTypeSession {
             compare(project.experiments.count, count, "One Undo takes the experiment away");
             compare(fitted ? record() : project.includeDataOnSave, before,
                     fitted ? "Undo puts the record of the fit back" : "Undo puts the choice to copy or link data back");
+        } finally {
+            closeEverything();
+            Preferences.askDataLoadOptions = ask;
+        }
+    }
+
+    // What the user has of a fit: its record, the agreement it reached and the uncertainty of every parameter. The status
+    // bar also shows the agreement it started from, only until the next change.
+    function fitFacts(project) {
+        const known = {};
+        for (const row of Probe.rows(project.parameters)) {
+            const parameter = row.parameter;
+            if (parameter.hasUncertainty)
+                known[parameter.path] = [parameter.value, parameter.uncertainty];
+        }
+        return {"the record": fitRecord(project), "the agreement": project.fit.goodnessOfFit.split("→").pop().trim(), "the uncertainties": known};
+    }
+
+    function sameFit(project, before, when) {
+        const now = fitFacts(project);
+        for (const part of Object.keys(before))
+            compare(JSON.stringify(now[part]), JSON.stringify(before[part]), when + ", the fit keeps " + part);
+    }
+
+    // The files that hold the model and its fit; project.edi also holds the time of the save.
+    function modelFiles(project) {
+        const files = SettingsProof.projectFolderBytes("file://" + project.path);
+        const names = Object.keys(files).filter(name => /(analysis|experiments|structures)\/.*\.edi$/.test(name)).sort();
+        verify(names.some(name => name.endsWith("analysis.edi")), "The saved project has its analysis file: " + names);
+        return names.map(name => [name, String(files[name])]);
+    }
+
+    function check_undo_keeps_fit_data() { return ["one-file", "two-files"].map(tag => ({tag})); }
+
+    // Create with one file clears the fit and with several keeps it; Undo leads back to the fitted project either way.
+    function check_undo_keeps_fit(data) {
+        const ask = Preferences.askDataLoadOptions;
+        try {
+            const several = data.tag === "two-files";
+            const project = beginFitted();
+            // The project takes no save until the ended fit is written down.
+            tryVerify(() => { settle(); return Session.save() || Session.lastError === ""; }, 10000, "The fitted project can be saved");
+            saveNow(project);
+            const before = fitFacts(project);
+            const files = modelFiles(project);
+            verify(before["the agreement"] !== "" && Object.keys(before["the uncertainties"]).length > 0,
+                   "The fit has an agreement and an uncertainty: " + JSON.stringify(before));
+            const dialog = createDialog();
+            if (several) {
+                typeValue(dialog, "Wavelength", "1.5473");
+                pick("files", Object.assign({}, input().selections.three, {files: input().selections.three.files.slice(0, 2)}));
+                answerQuestion(openedQuestion("datasets.choice"), "ok");
+                answerSteps(openedQuestion("dataLoad.options"));
+                tryVerify(() => { settle(); return draftField(dialog, "data").fullText.startsWith("2 files"); }, 14000, "The dialog shows the two chosen files");
+                pressCreate(dialog);
+                tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create closes the dialog");
+                decided(project);
+                compare(project.experiments.count, 3, "Create adds an experiment for each file");
+            } else {
+                chooseData(dialog, "values.xye", ["excludedRegions", "background", "scale"]);
+                createAfterFit(project, dialog, 1);
+            }
+            compare(fitRecord(project) === before["the record"], several, "Create keeps the record of the fit only beside several new files");
+            project.undo();
+            decided(project);
+            compare(project.experiments.count, 1, "One Undo takes the new experiments away");
+            sameFit(project, before, "After Undo");
+            project.redo();
+            decided(project);
+            compare(project.experiments.count, several ? 3 : 2, "Redo brings the new experiments back");
+            compare(fitRecord(project) === before["the record"], several, "Redo leads to the record that Create left");
+            saveNow(project);
+            project.undo();
+            decided(project);
+            sameFit(project, before, "After Redo and Undo");
+            // The save in between makes this one write the project again.
+            verify(project.modified, "The project differs from the saved one after Undo");
+            saveNow(project);
+            compare(JSON.stringify(modelFiles(project)), JSON.stringify(files), "The save after Undo writes the fitted project as it was before Create");
+            const saved = "file://" + project.path;
+            verify(Session.openProject(SettingsProof.copyProject(saved)), "The saved project opens: " + Session.lastError);
+            decided(Session.project);
+            compare(fitRecord(Session.project), before["the record"], "The opened project has the record of the fit");
         } finally {
             closeEverything();
             Preferences.askDataLoadOptions = ask;
