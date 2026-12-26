@@ -136,7 +136,7 @@
 "tests/system/py/test_catalogue_check_escapes.py": 1.75,
 "tests/system/py/test_ceb6_fullprof_profiles.py": 0.5,
 "tests/system/py/test_chart_control_app.py": 0.0,
-"tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_preferences_strip_uses_shared_project_colours]": 76.7,
+"tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_preferences_strip_shows_the_palettes_colours]": 76.7,
 "tests/system/py/test_chart_control_colours.py": 0.25,
 "tests/system/py/test_chart_fonts.py": 0.0,
 "tests/system/py/test_chart_fonts.py::test_ticks_and_axis_titles_share_the_app_font[powder-main]": 10.7,
