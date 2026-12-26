@@ -249,7 +249,7 @@ Column {
                 }
             }
 
-            // Append; name every point by its position, rounded as strongly as keeps the names apart (the owner,
+            // Add; name every point by its position, rounded as strongly as keeps the names apart (the owner,
             // 2026-10-11); and Estimate, the points from the measured pattern (edi ADR-0040). Three at equal widths.
             Row {
                 id: pointButtons
@@ -263,7 +263,7 @@ Column {
                     width: pointButtons.buttonWidth
                     fontIcon: "ed:add-an-item"
                     text: qsTr("Add point")
-                    ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Append new point")
+                    ToolTip.text: group.automatic ? group.autoPointsTip : qsTr("Add a background point")
                     enabled: !group.automatic
                     onClicked: Session.reportRefusal(group.points.append())
                 }
@@ -381,7 +381,7 @@ Column {
                 }
             }
 
-            // Append; name every term by its order, as the points by their position; and Estimate the terms from the
+            // Add; name every term by its order, as the points by their position; and Estimate the terms from the
             // measured pattern (edi ADR-0040). Three at equal widths, together as wide as the table, as the
             // line-segment points' buttons are (owner, 2026-10-11).
             Row {
@@ -396,7 +396,7 @@ Column {
                     width: termButtons.buttonWidth
                     fontIcon: "ed:add-an-item"
                     text: qsTr("Add term")
-                    ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Append new term")
+                    ToolTip.text: group.automatic ? group.autoTermsTip : qsTr("Add a background term")
                     enabled: !group.automatic
                     onClicked: Session.reportRefusal(group.terms.append())
                 }

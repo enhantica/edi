@@ -18,7 +18,7 @@ it has a search field, which matches any part of the entry, the temperature incl
 
 The rules themselves are on the Analysis page, Extra, under **Scan extraction rules**: each is a
 regular expression whose group in parentheses is the value read, and the results column it goes to.
-Edit them in the table, and use **Append**, **Duplicate** and the remove button for rows.
+Edit them in the table, and use **Add**, **Duplicate** and the remove button for rows.
 
 Choosing a dataset shows its measured points with the template's settings. Once the scan has
 been fitted, it shows that dataset's fitted values from `analysis/results.csv` on the Experiment

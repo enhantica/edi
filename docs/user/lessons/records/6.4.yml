@@ -212,6 +212,17 @@ steps:
   - python
   - cli
   callouts:
+  - title: Open the Extra tab
+    text: Open the **Extra** tab of the sidebar. It holds the aliases and the constraints.
+    page: analysis
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
+  - title: Open Aliases
+    text: On the **Extra** tab, open **Aliases**.
+    page: analysis
+    target: group.alias
+    tab: extras
+    check: open:group.alias
   - title: Check the aliases
     text: '**Aliases** stays empty: sharing needs no aliases. Without sharing, you would name each bank''s coefficient here,
       such as **x11_2** for bank 2.'
@@ -231,6 +242,12 @@ steps:
   - python
   - cli
   callouts:
+  - title: Open Constraints
+    text: On the **Extra** tab, open **Constraints**.
+    page: analysis
+    target: group.constraint
+    tab: extras
+    check: open:group.constraint
   - title: Check the constraints
     text: '**Constraints** stays empty too. Without sharing, you would write one row for each bank, such as `x11_2 = x11_1`.'
     page: analysis
@@ -405,6 +422,12 @@ steps:
   - python
   - cli
   callouts:
+  - title: Open Constraints again
+    text: 'On the **Extra** tab, open **Constraints** again if it is closed: its list is still empty.'
+    page: analysis
+    target: group.constraint
+    tab: extras
+    check: open:group.constraint
   - title: Compare with the hand-written ties
     text: 'The same ties written by hand need one alias for each bank''s coefficient and one constraint for each of banks
       2 to 6, such as `x11_2 = x11_1`. That copy is not in **Examples**: step 8 of this lesson''s Python and command-line

@@ -12321,7 +12321,7 @@ private slots:
         add("last link removed", Kind::PhaseRemove, "link", "", "", 0, false, "The final linked structure cannot be removed");
         add("flag neither on nor off", Kind::PhaseEnabled, "link", "", "", 2, false, "The linked structure flag must be boolean");
         add("no structure left to link", Kind::PhaseAppend, "experiment", "", "y2o3", 0, false,
-            "The original linked structure append offer changed");
+            "The offered linked structure has changed");
         add("atom gone", Kind::AtomText, "none", "label", "Y1", 0, false,
             "The original structure or atom is no longer in this project");
     }
