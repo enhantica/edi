@@ -30,6 +30,7 @@ from tests.fixtures.scan_app.harness import (
     files,
     measured,
     measured_hash,
+    parameter_columns,
     projection_csv,
     read_csv,
     scale_project,
@@ -37,6 +38,8 @@ from tests.fixtures.scan_app.harness import (
 )
 
 MODES = ('sequential', 'independent')
+EXAMPLE_ID = 'pd-neut-cwl_cosio-d20_scan-213f'
+EXAMPLE = FULL.parents[1] / EXAMPLE_ID / 'project'
 # Free flags and names in scan_template/project and the full cooling-scan input.
 SCAN_FREE_PARAMETER_NAMES = {
     *(f'cosio.cell.length_{axis}' for axis in 'abc'),
@@ -255,9 +258,7 @@ def transition_observations(harness, root, observed):
     single = copy_project(FULL, root / 'single', iterations=1)
     observed['single'] = harness.invoke('single', single, 17)
     observed['singleReopened'] = harness.invoke('inventory', Path(str(single) + '-saved'))
-    observed['bundle'] = harness.invoke(
-        'bundle', 'pd-neut-cwl_cosio-d20_scan-213f', root / 'saved-bundle'
-    )
+    observed['bundle'] = harness.invoke('bundle', EXAMPLE, root / 'saved-bundle', EXAMPLE_ID)
     readonly = copy_project(FULL, root / 'readonly', iterations=1)
     paths = list(readonly.rglob('*'))
     try:
@@ -407,7 +408,7 @@ def test_evolution_all_parameter_values_errors_and_both_axes_equal_csv(projectio
         for name in csv_names
     }
     expected_names = SCAN_FREE_PARAMETER_NAMES | set(model_to_csv)
-    columns = execution['evolution'].get('columns', [])
+    columns = parameter_columns(execution['evolution'].get('columns', []))
     assert (
         len(columns) == len(expected_names)
         and {column['name'] for column in columns} == expected_names
@@ -435,13 +436,14 @@ def test_evolution_all_parameter_values_errors_and_both_axes_equal_csv(projectio
 
 
 def synthetic_evolution_column(columns, expected_names=None):
+    columns = parameter_columns(columns)
     by_name = {column['name']: column for column in columns}
     if expected_names is None:
         expected_names = {'cosio.cell.length_a', 'd20.background.1.intensity'}
         assert [column['name'] for column in columns] == [
-            'd20.background.1.intensity',
             'cosio.cell.length_a',
-        ], 'Evolution tab: free model names precede additional CSV parameter columns'
+            'd20.background.1.intensity',
+        ], 'Evolution tab: parameters follow the order of the Analysis table (ADR-0017)'
     assert (
         len(columns) == len(by_name) == len(expected_names) and set(by_name) == expected_names
     ), 'Evolution tab: list all free model parameters once and exclude CSV metadata'
@@ -495,8 +497,8 @@ def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_ex
     assert flow['resetState']['available'] and not flow['resetState']['continuable'], (
         'Reset fits: no fitted datasets re-enables Start rather than Continue'
     )
-    assert flow['resetRestored'] and flow['restoredState']['available'], (
-        'Reset fits: one Undo restores every prior result byte and its available Refit state'
+    assert flow['resetKept'], (
+        'Reset fits has no Undo: the cleared result files stay cleared (ADR-0149)'
     )
     assert flow['stop']['entered'] and flow['stop']['completed'] == 40, (
         'Stop and continue: Stop after file 40 must reach the real worker boundary'
@@ -508,11 +510,8 @@ def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_ex
         'Stop and continue: a partial unedited run must permit continuation'
     )
     assert not flow['stop']['after']['following'], 'Follow: it must be off after a stopped run'
-    assert flow['stop']['after']['canUndo'], (
-        'Undo: a completed partial worker run must enable Undo'
-    )
-    assert flow['undoRestored'], (
-        'Undo: a first partial run restores absence of all prior result files as one step'
+    assert flow['partialKept'], (
+        'Stop and continue: Undo leaves the rows of a stopped run, which Continue needs'
     )
     assert flow['continue']['completed'] == 122 and flow['prefixKept'], (
         'Stop and continue: continuation keeps the prefix and fits only files 41 through 162; '
@@ -527,8 +526,9 @@ def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_ex
         'Refit: the edited template replaces every dataset result, including already fitted files'
     )
     assert_work(flow['work'], expected, 'refit')
-    assert flow['refitUndoRestored'] and flow['refitUndoStale'], (
-        'Refit Undo: one step restores all prior result/provenance bytes and outdated state'
+    assert flow['refitUndoKept'] and flow['refitUndoStale'], (
+        'Refit has no Undo: taking back the edit leaves the new result bytes and marks them '
+        'out of date (ADR-0149)'
     )
     assert (
         flow['editKept']
@@ -541,9 +541,6 @@ def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_ex
     )
     assert all(value is None for value in flow['editResetFiles'].values()), (
         'Reset fits: clearing stale results removes every result and provenance file'
-    )
-    assert flow['editResetRestored'] and flow['undoStale'], (
-        'Reset fits: one Undo restores the stale results and their template provenance'
     )
     assert flow['restart']['completed'] == 162, (
         'Reset fits: clearing completed results makes Start refit all datasets from the template'
@@ -566,8 +563,9 @@ def test_continue_starts_at_first_unfitted_and_skips_later_fitted_datasets(
     )
     expected = transition_execution['modes'][mode]['files']
     assert_work(actual['work'], [expected[index] for index in (17, 41, 115)], 'run')
-    assert not actual['after']['available'], (
-        'Continue fitting: completing the last missing datasets disables Start again'
+    assert actual['after']['available'] and not actual['after']['continuable'], (
+        'Continue fitting: once every dataset is fitted, Fit offers to fit them all again '
+        '(ADR-0116, point 12)'
     )
 
 
@@ -650,7 +648,7 @@ def assert_follow_observations(flow, paths):
         )
 
 
-def test_single_fit_persists_template_tag_and_selection(execution):
+def test_single_fit_keeps_the_scan_start_and_its_own_result(execution):
     single, reopened = execution['single'], execution['singleReopened']
     assert single['run']['entered'] and single['run']['ended'], (
         'Template: a single fit on the selected dataset must actually run'
@@ -661,18 +659,21 @@ def test_single_fit_persists_template_tag_and_selection(execution):
     assert not single['saveError'], 'Template: Save As must persist the fitted project'
     name = execution['projectionFiles'][17].name
     assert re.search(
-        r'^_sequential_fit\.template_file\s+' + re.escape(name) + r'\s*$',
-        single['analysis'],
-        re.MULTILINE,
-    ), 'Template: fitting a selected dataset must persist its template_file declaration'
-    assert [index for index, row in enumerate(single['rows']) if row.get('isTemplate')] == [17], (
-        'Result tagging: the fitted single dataset must carry the unique template tag'
+        r'^_fit_result\.message\s.*' + re.escape(name), single['analysis'], re.MULTILINE
+    ), 'Template: the saved fit result names the dataset it fitted (ADR-0017)'
+    assert '_sequential_fit.template_file' not in single['analysis'], (
+        'Template: fitting a selected dataset leaves the declared start in place (ADR-0017)'
     )
-    assert reopened['initial'] == 17, (
-        'Template: reopening the saved single result selects its template dataset'
-    )
+    for rows in (single['rows'], reopened['rows']):
+        assert [index for index, row in enumerate(rows) if row.get('isTemplate')] == [0], (
+            'Result tagging: the first dataset stays the start of the scan'
+        )
+        assert [index for index, row in enumerate(rows) if row['fitOutcome']] == [17], (
+            'Result tagging: only the dataset fitted on its own carries a fit outcome'
+        )
+    assert reopened['initial'] == 0, 'Template: a reopened project shows the start of its scan'
     assert reopened['selected'][17]['parameters'] == single['result'], (
-        'Template: saved template parameter values and uncertainties must round-trip'
+        'Template: the values and uncertainties of the fitted dataset must round-trip'
     )
 
 
@@ -805,16 +806,17 @@ def test_large_evolution_thins_points_and_regression_bucket_partition_preserves_
                 )
 
 
-def test_template_tag_is_blue_in_the_actual_table_and_selector(execution):
-    tags = execution['click'].get('templateTags', [])
-    assert {tag['site'] for tag in tags} == {'table', 'selector'}, (
-        'Result tagging: actual table and selector must both render the template tag'
+def test_the_scan_start_is_marked_in_the_actual_table_and_selector(execution):
+    marks = execution['click'].get('startMarks', [])
+    assert {(mark['site'], mark['row']) for mark in marks} == {
+        ('table', '17'),
+        ('selector', '17'),
+    }, 'Result tagging: the table and the selector list both mark the declared start, and only it'
+    entry = next(mark for mark in marks if mark['site'] == 'selector')
+    red, green, blue = entry['color']
+    assert entry['text'] == 'Start' and blue > max(red, green), (
+        'Result tagging: the word Start in the selector list uses a blue accent'
     )
-    for tag in tags:
-        red, green, blue = tag['color']
-        assert tag['text'] == 'template' and blue > max(red, green), (
-            'Result tagging: the rendered template word must use a blue accent'
-        )
 
 
 @pytest.mark.parametrize('kind', ['bundle', 'readonly'])
@@ -864,7 +866,7 @@ def test_cached_scan_reads_require_the_published_row_identity(tmp_path, scan_app
     )
 
 
-def test_continued_scan_only_creates_fit_undo_for_a_new_pass(tmp_path, scan_app_harness):
+def test_a_scan_pass_installs_no_undo_of_its_results(tmp_path, scan_app_harness):
     root = copy_project(SMALL, tmp_path / 'passes', iterations=2)
     observed = scan_app_harness.invoke('scan-pass-undo', root, deadline=120)
     continuation = observed['continued']
@@ -881,8 +883,8 @@ def test_continued_scan_only_creates_fit_undo_for_a_new_pass(tmp_path, scan_app_
     assert refit['entered'] and refit['completed'] == len(files(root)), (
         'A new pass over complete results fits every declared file again'
     )
-    assert refit['after']['canUndo'] and observed['restored'], (
-        'A new pass installs one Fit Undo that restores the entire prior results generation'
+    assert not refit['after']['canUndo'] and observed['kept'], (
+        'Results that a new pass replaced have no Undo (ADR-0149)'
     )
 
 
@@ -998,7 +1000,9 @@ def test_joint_fit_projects_the_actual_iterate_slice_for_the_selected_bank(
     experiment = root / 'experiments/0_zeta.edi'
     experiment.write_text(
         sharing.replace_line(
-            experiment.read_text(), '_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.17()'
+            experiment.read_text(),
+            '_instrument_profile.broad_gauss_w 0.15',
+            '_instrument_profile.broad_gauss_w 0.17()',
         )
     )
     if axis == 'd-constant':
@@ -1051,18 +1055,18 @@ def test_save_uses_the_generation_the_app_indexed(tmp_path, scan_app_harness, sc
     assert 'sameRows' in observed, 'The Session-owned generation observation must finish: ' + str(
         observed.get('error')
     )
-    assert observed['sameRows'], 'The bytes of the main point table must be identical'
     if scenario == 'identical':
         assert observed['second']['entered'] and observed['second']['ended'], (
             'The second Joint run enters Fit and reaches its terminal state'
         )
         assert observed['republished'], (
-            'The second Joint run actually publishes another identical point table'
+            'The second Joint run, which starts from the first one, publishes its point table'
         )
         assert observed['written'] and not observed['error'], (
             'The app adopts its own second publication and can immediately Save As'
         )
     else:
+        assert observed['sameRows'], 'The bytes of the main point table must be identical'
         assert observed['replaced'], 'The external stimulus changed a generation file'
         assert observed['error'] and not observed['written'], (
             'A Save As that would combine different generations must refuse publication'
@@ -1133,14 +1137,14 @@ def test_scan_terminal_transfer_failure_keeps_the_published_outcome(
     assert not healthy['outcome']['historyUnavailable'], 'A complete transfer carries real history'
     expected = {**healthy['outcome'], 'history': 0, 'historyUnavailable': True}
     if native is not None:
-        # The usual Edi Joint presentation selects its own template factors. At the
-        # transfer fault, the committed fit is the engine outcome, including its Rwp.
-        expected['rwp'] = scan_app_harness.python_reference(native, terminal_rwp=True)[
-            'terminal_rwp'
-        ]
-    assert expected['rwp'] is not None and np.isfinite(expected['rwp']), (
-        'The matching reference supplies a finite committed Rwp for every scan mode'
-    )
+        # A Joint series has its counts and its chi-square, but no Rwp of the whole series
+        # (ADR-0154).
+        reference = scan_app_harness.python_reference(native, terminal_rwp=True)
+        assert reference['terminal_rwp'] is None and expected['rwp'] is None, (
+            'The engine and the app name no single Rwp for a Joint series'
+        )
+    else:
+        assert np.isfinite(expected['rwp']), 'The committed fit of a scan has a finite Rwp'
     assert tested['outcome'] == expected, (
         'The fallback preserves committed status, mode, convergence, count and metrics'
     )
@@ -1243,17 +1247,18 @@ def test_native_cli_renders_a_scan_committed_before_a_transfer_fault(
     assert report['descent'] == 'ladder', 'The terminal record preserves the declared descent'
     assert int(report['iterations']) > 0, 'The terminal record preserves real solver work'
     assert report['status'] == committed['status'], 'The terminal record preserves the fit status'
-    expected_rwp = (
-        scan_app_harness.python_reference(native, terminal_rwp=True)['terminal_rwp']
-        if native is not None
-        else float(committed['rwp'])
-    )
-    assert expected_rwp is not None and np.isfinite(expected_rwp), 'The committed Rwp is measured'
+    if native is not None:
+        reference = scan_app_harness.python_reference(native, terminal_rwp=True)
+        assert reference['terminal_rwp'] is None and report['rwp'] == committed['rwp'] == 'nan', (
+            'The engine and the report name no single Rwp for a Joint series'
+        )
+    else:
+        assert np.isfinite(float(committed['rwp'])), 'The committed Rwp is measured'
+        assert float(report['rwp']) == pytest.approx(float(committed['rwp']), rel=1e-8, abs=0), (
+            'The terminal record preserves the measured Rwp even without history'
+        )
     assert not any(key.startswith('iter.') for key in report), (
         'The CLI fabricates no missing history'
-    )
-    assert float(report['rwp']) == pytest.approx(expected_rwp, rel=1e-8, abs=0), (
-        'The terminal record preserves the measured Rwp even without history'
     )
 
 

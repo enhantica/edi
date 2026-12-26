@@ -271,12 +271,20 @@ class Harness:
             )
         if result.returncode:
             raise RuntimeError(
-                'Scan execution: actual host failed: ' + stem.with_suffix('.stderr').read_text()
+                f'Scan execution: actual host failed with return code {result.returncode}: '
+                + stem.with_suffix('.stderr').read_text()
             )
         answer = json.loads(result.stdout.strip().splitlines()[-1])
         answer['work'] = work_rows(log)
         answer['trace'] = trace.read_text().splitlines() if trace.exists() else []
         return answer
+
+
+def parameter_columns(columns):
+    """The Evolution list's parameters, without the measures of fit quality in it."""
+    quality = [column for column in columns if column['name'].startswith('fit_result.')]
+    assert quality, 'Evolution tab: the list offers how well each dataset was fitted'
+    return [column for column in columns if column not in quality]
 
 
 def scale_project(harness, destination, count):

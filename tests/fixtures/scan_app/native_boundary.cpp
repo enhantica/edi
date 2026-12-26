@@ -39,7 +39,8 @@ PdDataBase read_sequential_scan_data(const std::string& path, std::vector<std::s
 }
 FitResultBase fit_scan_file(Project& project, const IterationCallback& iteration,
                             const CancelCallback& cancel) {
-    scan_contract_work("", project);
+    // The driver first checks its input by a call cancelled before the first step: no fit of a file.
+    if (!cancel || !cancel()) scan_contract_work("", project);
     return scan_contract_real_fit(project, iteration, cancel);
 }
 

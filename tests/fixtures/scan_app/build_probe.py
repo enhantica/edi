@@ -185,7 +185,7 @@ def install_fit_input_observer(source, fixture):
 def install_transfer_observer(source):
     adapter = source / 'core/src/adapter.cpp'
     opening = '        // Translate the terminal result exactly as fit does:'
-    allocation = '        refined.reserve(result.values.size());'
+    allocation = 'const std::vector<detail::RefinedValue> refined = refined_scan_values('
     text = adapter.read_text()
     if text.count(opening) != 1 or allocation not in text.split(opening, 1)[1]:
         raise RuntimeError('The transfer observer needs the terminal scan allocation')
@@ -195,7 +195,7 @@ def install_transfer_observer(source):
         + prefix
         + opening
         + transfer.replace(
-            allocation, '        scan_contract_before_scan_transfer();\n' + allocation, 1
+            allocation, 'scan_contract_before_scan_transfer();\n        ' + allocation, 1
         )
     )
 
