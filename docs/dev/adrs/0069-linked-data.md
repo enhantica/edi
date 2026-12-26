@@ -40,7 +40,9 @@ load several files at once and to keep large data where it is. crysta now lets a
    when the project is saved elsewhere.
    A scan's result rows name the folder as a save writes it, so the scan goes on after the project is opened again.
    Rows that spell it otherwise (an absolute path) are read, and continued, while that path leads to the scan's folder;
-   the same file names in another folder are not the scan's.
+   the same file names in another folder are not the scan's. When the rows name another folder than the scan's, the scan
+   has no results: it is not fitted, no page, report or export shows the rows, and a fit in the app starts with the first
+   file and replaces them. Until then the files stay, so Undo of the change shows them again (2026-12-26).
    A .zip or .h5 counts as a project folder at its own path: `../data` in it is the folder beside it, so a link holds
    when the archive and its data move together. Writing an archive and opening one convert the links, and the folder an
    open archive works in has its own; a report written back into the archive converts its copy's links the same way.

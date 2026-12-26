@@ -7890,13 +7890,20 @@ std::string scan_rows_folder(const Project& project) {
     return same_scan_folder(base, saved, declared) ? saved : declared;
 }
 
+// The folder the saved results name when it is not the scan's: another one was chosen since (ADR-0069).
+std::optional<std::string> other_results_folder(const Project& project) {
+    if (linked_scan_experiment(project) != nullptr) return std::nullopt;
+    auto recorded = recorded_scan_folder(project);
+    if (recorded && same_scan_folder(scan_data_base(project), *recorded, project.sequential_fit.data_dir)) recorded.reset();
+    return recorded;
+}
+
 // Refuses to go on from results whose files lie in another folder than the scan's, naming both.
 void require_results_of_scan_folder(const Project& project) {
-    if (linked_scan_experiment(project) != nullptr) return;
     const std::string& declared = project.sequential_fit.data_dir;
     const std::string& base = scan_data_base(project);
-    const auto recorded = recorded_scan_folder(project);
-    if (!recorded || same_scan_folder(base, *recorded, declared)) return;
+    const auto recorded = other_results_folder(project);
+    if (!recorded) return;
     throw std::invalid_argument(
         "the results in analysis/ are of files in '" + *recorded +
         "', which are not the scan's files: the project reads '" +
@@ -8520,6 +8527,12 @@ ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& d
         refused.error = refusal.what();
         refused.rows.resize(datasets.files.size());
         return refused;
+    }
+    if (!writing && other_results_folder(project)) {
+        // Rows of another folder are not this scan's: it has no results yet, and the files stay until the next fit.
+        ScanResultIndex none;
+        none.rows.resize(datasets.files.size());
+        return none;
     }
     ScanResultIndex index = index_scan_rows(project, datasets, places, writing);
     if (index.error.empty()) {
