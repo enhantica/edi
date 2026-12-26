@@ -545,6 +545,10 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
         probe.recordBefore = sealRecordText(file.fileName());
         need(probe.recordBefore.contains("independent content A"),
              "The planned retained record contains its original independently authored content");
+        // Read with these items, or the save would first ask about a file another program changed.
+        need(session.openProject(QUrl::fromLocalFile(probe.source)),
+             "The project is opened again with its authored carried items");
+        settle(session);
         session.project()->setDescription("Independently authored live save description");
     } else {
         need(QDir().mkpath(probe.source),
