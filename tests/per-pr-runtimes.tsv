@@ -239398,6 +239398,10 @@ UNMEASURED:awaiting-ci	tests/integration/py/test_linked_app_engine.py::test_one_
 0.130	tests/integration/py/test_load_menu_ownership.py::test_lint_refuses_a_second_file_loading_menu[second-menu-using-core-table]
 0.010	tests/integration/py/test_load_menu_ownership.py::test_menu_family_inventory_covers_existing_reader_aliases
 0.680	tests/integration/py/test_load_menu_ownership.py::test_shipped_qml_passes_the_shared_menu_lint
+0.000	tests/integration/py/test_load_project_controls.py::test_a_narrow_add_button_names_its_object_in_the_tooltip[Analysis/AliasesGroup-Add alias-Add an alias for an offered parameter]
+0.000	tests/integration/py/test_load_project_controls.py::test_a_narrow_add_button_names_its_object_in_the_tooltip[Analysis/ConstraintsGroup-Add constraint-Add a constraint]
+0.000	tests/integration/py/test_load_project_controls.py::test_a_narrow_add_button_names_its_object_in_the_tooltip[Analysis/SequentialExtractGroup-Add rule-Add an extraction rule]
+0.000	tests/integration/py/test_load_project_controls.py::test_a_narrow_add_button_names_its_object_in_the_tooltip[Structure/AtomSitesGroup-Add atom site-Add an atom site]
 0.000	tests/integration/py/test_load_project_controls.py::test_get_started_declares_exactly_the_three_project_actions
 0.000	tests/integration/py/test_load_project_controls.py::test_load_popup_declares_the_native_and_program_choices_in_order
 0.010	tests/integration/py/test_load_project_controls.py::test_save_as_popup_keeps_native_choices_and_orders_registered_exporters
