@@ -193,7 +193,7 @@ TestCase {
         OnboardingProbe.advanceClock(1000);
         verify(waitForPolish(polishTarget || app), "The injected transition settles its clicked control during a fit and the whole window for ordinary inputs");
     }
-    function clickTutorialRow(row, fraction) {
+    function showTutorialRow(row) {
         const table = one(chooser, "tutorials.list");
         fuzzyCompare(table.height, Math.min(6.5 * table.tableRowHeight, chooser.listRoom), 0.1, "The Tutorials viewport shows up to six and a half rows within the available dialog room");
         function fullyVisible() {
@@ -211,22 +211,38 @@ TestCase {
         }
         verify(fullyVisible(), "The requested tutorial row is fully inside the real list viewport before its click");
         lastTutorialRowScroll = {before: before, after: table.contentY, wheels: wheels};
+    }
+    function clickTutorialRow(row, fraction) {
+        showTutorialRow(row);
         verify(waitForPolish(row), "The tutorial row finishes layout before pointer input");
         verify(Ui.exposed(row) && row.enabled, "The actual tutorial row is exposed and enabled");
         mouseClick(row, row.width * fraction, row.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+    }
+    function tagChips(row) {
+        return Render.descendants(row).filter(item => item.radius > 0 && item.border !== undefined && item.border.width > 0 && item.ink !== undefined && Render.texts(item).length > 0);
+    }
+    // The row's colours, read from the whole window: a grab of a list's row alone shows another place of the window.
+    function rowColours(row) {
+        const root = Ui.windowRoot(app), image = grabImage(root), scale = image.width / root.width, box = Geometry.rect(row, root);
+        const colours = [];
+        for (let x = 0.05; x < 1; x += 0.1)
+            for (let y = 0.1; y < 1; y += 0.2)
+                colours.push(String(image.pixel(Math.floor((box.x + x * box.width) * scale), Math.floor((box.y + y * box.height) * scale))));
+        return colours.join();
     }
     function hoverTreatment(row) {
         mouseMove(app.contentItem, 1, 1, 0);
         OnboardingProbe.advanceClock(1000);
         app.update();
         verify(waitForRendering(row), "The unhovered Examples-style row is rendered");
-        const before = grabImage(row);
+        const before = rowColours(row);
         mouseMove(row, row.width * 0.85, row.height / 2, 0);
         OnboardingProbe.advanceClock(1000);
         app.update();
-        verify(waitForRendering(row), "The actual pointer hover is rendered on the row");
-        const after = grabImage(row);
-        verify(!before.equals(after), "Pointer hover visibly highlights an actionable row");
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            return rowColours(row) !== before;
+        }, 2000, "Pointer hover visibly highlights an actionable row");
         const areas = Probe.objectsWithProperty(row, "cursorShape");
         verify(areas.some(item => item.cursorShape === Qt.PointingHandCursor && (item.containsMouse || item.hovered)), "The hovered row shows the same pointing-hand cursor as Examples");
     }
@@ -2842,6 +2858,8 @@ TestCase {
     }
     function test_tutorial_rows_reuse_examples_and_table_actions(data) {
         const recent = RecentProjects.settings.recent.slice();
+        OnboardingProbe.startClock();
+        beating = true; // The groups open and the rows show by timers.
         try {
             RecentProjects.settings.recent = ["/missing/tutorial-row-style-reference"];
             RecentProjects.refresh();
@@ -2857,12 +2875,13 @@ TestCase {
             verify(reference !== null, "The independent Examples row is instantiated");
             const rowType = Geometry.buttonComponent(reference);
             hoverTreatment(reference);
-            const chips = Render.descendants(reference).filter(item => item.radius > 0 && item.color !== undefined && item.color.a > 0 && item.color.a < 1 && Render.texts(item).length > 0);
+            const chips = tagChips(reference);
             verify(chips.length > 0, "The Examples reference includes its actual coloured tag chips");
-            const chipRadius = chips[0].radius, chipAlpha = chips[0].color.a;
+            const chip = chips[0];
             AppState.open(AppState.Page.Home);
             let links = [];
             tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
                 links = Probe.objectsWithProperty(app, "text").filter(item => item.text === "Tutorials" && Ui.rendered(item) && typeof item.clicked === "function");
                 return links.length === 1;
             }, 2000, "The row-style test waits for the actual Home Tutorials link to enter the viewport");
@@ -2874,21 +2893,25 @@ TestCase {
             // separate play button. Judge the painted affordance and rectangle.
             const plays = objects(row).filter(item => /play/.test(String(item.fontIcon || "")) || (item.objectName.startsWith("tutorials.open.") && (item.width < row.width - 1 || item.height < row.height - 1)));
             compare(plays.length, 0, "The Tutorials popup contains no separate play buttons");
+            showTutorialRow(row);
             hoverTreatment(row);
             const tutorial = scripts().find(entry => entry.id === data.tutorial), ordinal = scripts().findIndex(entry => entry.id === data.tutorial) + 1;
             const labels = Render.texts(row);
-            verify(labels.some(item => item.text === String(ordinal)), "A tutorial row includes its row number like Examples");
+            // A lesson's title carries its number: a running number beside it read as a second one.
+            verify(!labels.some(item => item.text === String(ordinal)), "A tutorial row has no running number beside its title");
             verify(labels.some(item => item.text === tutorial.title), "The tutorial row paints its title");
             const description = labels.find(item => item.text === tutorial.description);
             verify(description !== undefined && description.lineCount === 1 && description.wrapMode === Text.NoWrap, "The tutorial row paints a single-line description like Examples");
-            const badges = Render.descendants(row).filter(item => item.radius > 0 && item.color !== undefined && item.color.a > 0 && item.color.a < 1 && Render.texts(item).length > 0);
+            const badges = tagChips(row);
             verify(badges.length > 0, "Every tutorial row contains visible coloured tag chips");
             for (const badge of badges) {
-                compare(badge.radius, chipRadius, "Tutorial chips use the Examples chip shape");
-                fuzzyCompare(badge.color.a, chipAlpha, 1 / 255, "Tutorial chips use the Examples translucent colour treatment");
+                compare(badge.radius, chip.radius, "Tutorial chips use the Examples chip shape");
+                compare(badge.color.a, 1, "A chip is opaque, so its text keeps its contrast on a highlighted row");
+                compare(badge.border.width, chip.border.width, "Tutorial chips have the Examples chip border");
+                fuzzyCompare(badge.border.color.a, chip.border.color.a, 1 / 255, "Tutorial chips have the Examples soft border");
             }
             clickTutorialRow(row, data.fraction);
-            tryCompare(panel, "opened", true, 2000, "Clicking the row's number, middle or trailing space starts its tutorial");
+            tryCompare(panel, "opened", true, 2000, "Clicking the start, middle or trailing space of a row starts its tutorial");
             compare(panel.tutorial.id, data.tutorial, "Each row starts its own tutorial, not another row's script");
         } finally {
             RecentProjects.settings.recent = recent;
