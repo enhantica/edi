@@ -92,7 +92,7 @@ TestCase {
         tryCompare(scan, "reverse", !wasReversed, 2000, "Reverse order updates the actual scan");
         Ui.click(test, Probe, app, "sequentialFit.savePatterns.box");
         tryCompare(scan, "savePatterns", true, 2000, "Save patterns updates the actual scan");
-        verify(Session.save(), "Saving the scan persists the four edited settings");
+        Ui.saveProject(this, Session, "Saving the scan persists the four edited settings");
         Session.closeProject();
         verify(Session.openProject(root), "Reopening the scan loads the saved directory");
         const restored = Session.project.analysis.sequentialFit;

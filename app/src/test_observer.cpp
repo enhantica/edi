@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -105,6 +106,18 @@ void file_completed(const std::string& file) {
 QStringList completed() {
     const std::lock_guard lock(completed_mutex);
     return completed_files;
+}
+
+// The window asks before a fit replaces the results of an earlier one. Nobody is there to answer, so its OK is taken.
+void agree(ProjectViewModel* project) {
+    QObject::connect(
+        project, &ProjectViewModel::oneWayAsked, project,
+        [project](int question, const QString& name) {
+            for (auto* window : QGuiApplication::topLevelWindows())
+                if (auto* dialog = window->findChild<QObject*>(name)) QMetaObject::invokeMethod(dialog, "accept");
+            project->answerOneWay(question, true);  // for no window; an answered question ignores it
+        },
+        Qt::QueuedConnection);
 }
 
 QString setting(const char* name, const char* fallback) {
@@ -274,6 +287,7 @@ void start_fit(ScreenObservation& o, const QString& mode) {
             visibility->start();
         }
     }
+    agree(project);
     project->fit()->start();
 }
 
@@ -537,6 +551,7 @@ void install_lifecycle(QQmlApplicationEngine& engine) {
                 finish_lifecycle(result, 0);
             });
         };
+        agree(project);
         started = static_cast<double>(clock.nsecsElapsed()) / 1e6;
         fit->start();
     });
@@ -674,6 +689,7 @@ void install_cycle(QQmlApplicationEngine& engine) {
         }
         cycle.model = session->project();
         cycle.fit = cycle.model->fit();
+        agree(cycle.model);
         std::vector<QString> names;
         QJsonArray watched;
         const QMetaObject& meta = FitViewModel::staticMetaObject;

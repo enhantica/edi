@@ -461,6 +461,10 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
         if (!result.results_problem.empty())
             std::cout << "The results table was not replaced: " << result.results_problem << '\n';
     }
+    std::cout << std::flush;
+    // A value without a physical meaning is said beside the result; the exit code stays. A cancelled fit kept no value.
+    if (result.status != edi::FitStatus::CANCELLED)
+        for (const auto& warning : result.warnings) std::cerr << "edi fit: warning: " << warning.message << '\n';
     return unfitted;
 }
 

@@ -6505,9 +6505,9 @@ std::string series_files_taken(const std::vector<std::string>& experiments, cons
         }
         if (owners.size() != 1 || owners.contains(experiment)) continue;
         const std::string& owner = *owners.begin();
-        return "every file that the pattern '" + pattern + "' of experiment '" + experiment +
-               "' selects belongs to experiment '" + owner + "', whose longer pattern '" + patterns[owner] +
-               "' selects it too";
+        return std::format("every file that the pattern '{}' of experiment '{}' selects belongs to "
+                           "experiment '{}', whose longer pattern '{}' selects it too",
+                           pattern, experiment, owner, patterns[owner]);
     }
     return {};
 }
@@ -8094,6 +8094,19 @@ std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::s
     return name.find('/') == std::string::npos ? name : std::string();
 }
 
+namespace {
+// Adds the Rp and Rwp a results row records, when both are numbers.
+void add_recorded_agreement(std::vector<ScanFileRecord::Factors>& agreement, const std::string& experiment,
+                            const std::string* rp, const std::string* rwp) {
+    ScanFileRecord::Factors factors;
+    factors.experiment = experiment;
+    if (rp && rwp && parse_scan_number(*rp, factors.rp) && parse_scan_number(*rwp, factors.rwp) &&
+        std::isfinite(factors.rp) && std::isfinite(factors.rwp)) {
+        agreement.push_back(factors);
+    }
+}
+}  // namespace
+
 std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& /*project*/, const ScanPlaces& places,
                                                            const ScanResultIndex& index,
                                                            const std::vector<std::string>& cells) {
@@ -8187,6 +8200,11 @@ std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& /*pro
             refuse("has no finite, non-negative value for '" + factor.name + "'");
         }
     }
+    const auto recorded = [&](std::string_view name) -> const std::string* {
+        const auto at = std::ranges::find(index.factors, name, &ScanFactorColumn::name);
+        return at == index.factors.end() ? nullptr : &cells[at->value];
+    };
+    add_recorded_agreement(row.agreement, {}, recorded("fit_result.r_p"), recorded("fit_result.r_wp"));
     return {found->second, std::move(row)};
 }
 
@@ -8423,7 +8441,7 @@ std::string recorded_bank_refusal(const std::vector<std::string>& names,
 // written is admitted only while a fit writes. Anything else refuses, so no consumer ever mixes a fitted point's values
 // with the template's.
 void check_series_bank_rows(const Project& project, const ScanDatasets& datasets, const ScanPlaces& places,
-                            const ScanResultIndex& index, bool writing) {
+                            ScanResultIndex& index, bool writing) {
     if (!project.sequential_fit.joint()) {
         return;
     }
@@ -8455,6 +8473,8 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
     const auto recorded_header = recorded_banks(project, header);
     const std::string directory = scan_rows_directory(project);
     std::map<std::string, std::set<std::string>> rows_of;
+    const auto rp_column = static_cast<std::size_t>(std::ranges::find(header, "fit_result.r_p") - header.begin());
+    const auto rwp_column = static_cast<std::size_t>(std::ranges::find(header, "fit_result.r_wp") - header.begin());
     std::size_t number = 1;
     while (std::getline(input, line)) {
         ++number;
@@ -8499,6 +8519,10 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
                 std::string message = where;
                 message.append(" ").append(why);
                 refuse(message);
+            }
+            if (experiments.size() > 1 && rp_column < cells.size() && rwp_column < cells.size()) {
+                add_recorded_agreement(index.rows[place->second].agreement, cells[1], &cells[rp_column],
+                                       &cells[rwp_column]);
             }
         }
     }
@@ -13620,6 +13644,33 @@ void free_pawley_intensities(crysta::Project& project) {
         }
     }
 }
+
+// The structures of each experiment whose extracted intensities are all held: they are given, and
+// the scale is fitted.
+using HeldIntensities = std::vector<std::set<std::string>>;
+HeldIntensities held_intensities(const crysta::Project& project) {
+    HeldIntensities held;
+    for (const crysta::BraggPdExperiment& experiment : project.experiments) {
+        std::set<std::string> fitted;
+        std::set<std::string>& own = held.emplace_back();
+        for (const crysta::ExtractedIntensity& row : experiment.extracted_intensities)
+            (row.f_squared.free() ? fitted : own).insert(row.structure_id.get());
+        std::erase_if(own, [&](const std::string& id) { return fitted.contains(id); });
+    }
+    return held;
+}
+
+// crysta's write of a fit's values. A reflection that wider peaks or a moved cell bring into the
+// range gets a row, a free one in a Pawley structure; among intensities that were all held before
+// the fit (`held`) it is held too.
+void write_fitted_values(crysta::Project& project, const crysta::FitResultBase& result,
+                         const HeldIntensities& held) {
+    crysta::write_fit_result_into(project, result);
+    for (std::size_t index = 0; index < held.size(); ++index)
+        for (crysta::ExtractedIntensity& row : project.experiments[index].extracted_intensities)
+            if (row.f_squared.free() && held[index].contains(row.structure_id.get()))
+                row.f_squared.set_free(false);
+}
 }  // namespace
 
 bool fits_intensities(Project& project) {
@@ -16882,10 +16933,11 @@ void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
 // What the fit varied, as crysta listed it when the solver ended, and those its rank could not tell apart.
 void take_members(FitResultRecord& record, crysta::Project& fitted, const FitResultBase& outcome) {
     const std::vector<std::string>& undetermined = outcome.engine_undetermined_columns;
-    record.members.clear();
+    std::vector<FittedParameter> members;
     for (const crysta::FittedParameter& row : fitted.fit_result.members) {
-        record.members.push_back(fitted_parameter(row.id.value(), row.value.get(), row.uncertainty.get()));
+        members.push_back(fitted_parameter(row.id.value(), row.value.get(), row.uncertainty.get()));
     }
+    record.set_members(members);
     record.members_recorded = true;
     record.shown_fitted_names.clear();  // the fit's own result is shown now
     record.rank_undetermined.clear();
@@ -17383,6 +17435,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             return build_crysta_project(structure(), experiment());
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
+        const HeldIntensities held = held_intensities(project);
         fill_crysta_relations(*this, project);
         Admissions admitted;  // what the single-crystal residual admits, read once it is built
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
@@ -17573,7 +17626,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             // One transaction: proven on a copy, then published, then recorded.
             const auto publish = [&](Project& host, std::vector<detail::RefinedValue>& items, bool trial) {
                 detail::write_back(items);
-                crysta::write_fit_result_into(project, result);  // crysta completes the dependents
+                write_fitted_values(project, result, held);  // crysta completes the dependents
                 publish_fit_state(host, project, items, trial);
             };
             const auto restage = [&](Project& trial) {
@@ -18691,6 +18744,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             return crysta::Project(to_crysta_structure(structure()), experiment_list(built));
         }();
         free_pawley_intensities(project);  // edi ADR-0114 §5
+        const HeldIntensities held = held_intensities(project);
         fill_crysta_relations(*this, project);
         Admissions admitted;  // what the single-crystal residual admits, read once it is built
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
@@ -18883,7 +18937,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             }
             const auto publish = [&](Project& host, std::vector<detail::RefinedValue>& items, bool trial) {
                 detail::write_back(items);
-                crysta::write_fit_result_into(project, result);  // crysta completes the dependents
+                write_fitted_values(project, result, held);  // crysta completes the dependents
                 publish_fit_state(host, project, items, trial, &patterns);
             };
             const auto restage = [&](Project& trial) {

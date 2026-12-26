@@ -5,8 +5,7 @@ The standard sequence adopts its result through the prepared exchange, an indepe
 the fit policy's write-back; both carry the rows the fit replaced, so one Undo restores them with
 the parameters. The pattern is cut at 60 degrees, so the fit lists far fewer reflections than the
 saved project and runs in seconds. Two further cases start from a fit already made in memory: a
-sequence that keeps the row list but publishes the stages' result because its closing one fit is
-rejected, and a sequence that replaces the list after that prior fit.
+sequence that keeps the row list, and a sequence that replaces the list after that prior fit.
 """
 
 from __future__ import annotations
@@ -135,40 +134,49 @@ def _give_zero_rows_an_uncertainty(project_dir):
     )
 
 
-def test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence(tmp_path):
-    # Three iterations let the stages converge in their continuations but not the closing one
-    # fit, which is rejected as not converged, so the published result is the stages', whose
-    # last fit began from an earlier stage's rows. The saved list is first settled to the one the
-    # sequence produces, so the sequence keeps it. One Undo still returns to the rows before it,
-    # the rows whose uncertainty alone changed included.
+def _select_nothing(project):
+    for parameter in list(project.free_parameters):
+        parameter.free = False
+
+
+@pytest.mark.parametrize('ticked', [True, False], ids=['ticked', 'nothing-ticked'])
+def test_undo_after_a_kept_row_list_restores_the_rows_before_the_sequence(tmp_path, ticked):
+    # One fit of what is ticked changes the intensities. With nothing ticked the groups are
+    # fitted one after the other, and the intensities end at the project's values without an
+    # uncertainty. The saved list is first settled to the one the sequence produces, so the
+    # sequence keeps it. One Undo still returns to the rows before it, the rows whose uncertainty
+    # alone changed included.
     seed = _project(tmp_path / 'seed', None, 1)
     seed.fit()
     settling = tmp_path / 'settling'
-    _project(settling, None, 3)
+    _project(settling, None, None)
     _keep_rows(settling / 'project', set(_rows(seed.experiments[0])))
     settled = edi.Project.load(str(settling / 'project'))
+    if not ticked:
+        _select_nothing(settled)
     settled.fit_sequence()
     kept = set(_rows(settled.experiments[0]))
     target = tmp_path / 'kept'
-    _project(target, None, 3)
+    _project(target, None, None)
     _keep_rows(target / 'project', kept)
     _give_zero_rows_an_uncertainty(target / 'project')
     project = edi.Project.load(str(target / 'project'))
+    if not ticked:
+        _select_nothing(project)
     before, cell_before = _state(project)
     assert set(before) == kept
     report = project.fit_sequence()
     assert report['status'] == 'completed'
-    assert report['one_fit']['status'] == 'rejected', report['one_fit']
-    accepted = [stage for stage in report['stages'] if stage['status'] in {'accepted', 'reduced'}]
-    assert len(accepted) >= 2, [(stage['name'], stage['status']) for stage in report['stages']]
+    kept_fits = sum(row['status'] in {'accepted', 'reduced'} for row in report['stages'])
+    assert kept_fits >= (1 if ticked else 2), 'Without a tick several fits are kept'
     after, _ = _state(project)
-    assert set(after) == set(before)
-    assert sum(1 for key in before if abs(before[key][0] - after[key][0]) > 1e-9) > 10
+    assert set(after) == set(before), 'The run keeps the list of rows'
+    moved = sum(abs(before[key][0] - after[key][0]) > 1e-9 for key in before)
+    assert moved > 10 if ticked else moved == 0, 'Only the fit of ticked intensities changes them'
     assert any(
         before[key][0] == after[key][0] and before[key][1] != after[key][1] for key in before
     ), 'a row whose uncertainty alone changed is part of this case'
-    _, no_op = project._undo_fit()
-    assert not no_op
+    assert not project._undo_fit()[1], 'There is a fit to undo'
     back, cell_back = _state(project)
     assert _same(back, before)
     assert cell_back == cell_before

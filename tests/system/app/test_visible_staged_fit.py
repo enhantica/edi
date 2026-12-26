@@ -82,7 +82,7 @@ WATCH = """
     watch.objectName = 'fitSequenceObserver';
     watch.log = {clicks: [], results: {}, statusStages: []};
     function recordStageLabel() {
-        if (!progress.visible || !progress.text.startsWith('Stage '))
+        if (!progress.visible || !progress.text.startsWith('Step '))
             return;
         const label = progress.text.split(' · ', 1)[0];
         const labels = watch.log.statusStages;
@@ -568,7 +568,7 @@ def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
     report, trace, _, _, _ = two_stage_playback
     chat = trace['chat']
     assert chat is not None, 'Read the displayed assistant conversation after the fit'
-    stages = [shown_stage(caption) for caption in chat if caption.casefold().startswith('stage ')]
+    stages = [shown_stage(caption) for caption in chat if caption.casefold().startswith('step ')]
     assert sorted_stage_terms(stages) == TWO_STAGE_NAMES, (
         f'The chat must name the stage additions and both closing comparisons. Read {chat}'
     )
@@ -1082,10 +1082,10 @@ def closing_trace(actor, outcome):
 def collect_stage_labels(actor, folder, trace, fits):
     native.qml(actor, CHAT_STEPS + '(true)')
     trace['chat'] = native.qml(actor, CHAT_STEPS + '(false)')
-    captions = [text for text in trace['chat'] if text.casefold().startswith('stage ')]
+    captions = [text for text in trace['chat'] if text.casefold().startswith('step ')]
     numbers = fit_stage_numbers(fits)
     for number in dict.fromkeys(numbers):
-        prefix = f'Stage {number}:'
+        prefix = f'Step {number}:'
         count = numbers.count(number)
         matching = [i for i, caption in enumerate(captions) if caption.startswith(prefix)]
         if count > 1 and len(matching) == 1:
@@ -1295,9 +1295,15 @@ def check_mixed_site_playback(report, live, trace, clicks):
     )
     fits = report['fits']
     names = [fit['stage'] for fit in fits]
-    assert {'adp', 'plateau', 'one_fit'} <= set(names) and 'reintroduction' not in names, (
-        f'The optional width drops leave no reintroduction before plateau and one fit. Read {fits}'
-    )
+    assert 'adp' in names and names[names.index('plateau') :] == [
+        'plateau',
+        'reintroduction',
+        'one_fit',
+    ], f'The held width is tried once more between the plateau and the one fit. Read {fits}'
+    late = [row for row in report['terminal_trials'] if row['name'] == 'reintroduction']
+    assert [(row['tried'], row['status']) for row in late] == [([PROFILE[1]], 'rejected')] and (
+        late[0]['reason'].endswith(f'negative:{PROFILE[1]}')
+    ), f'The late trial frees only Lorentz-Y and rejects its negative value again. Read {late}'
     assert len(clicks) == len(fits), 'Every mixed-site fit has exactly one observed Fit click'
     assert any('Ba' in tie and 'La' in tie for tie in trace['final']['relations']['enabled']), (
         'The published mixed-site checkpoint must keep the active Ba and La tie'
@@ -1531,10 +1537,10 @@ def test_refits_the_rejected_profile_stage_with_lorentz_y_held(mixed_site_playba
     labels = check_stage_labels(trace, fits)
     title, note = labels[retry]
     assert labels[trial][0] == title and re.fullmatch(
-        r'Stage \d+: Peak broadening(?: Y)?', title
+        r'Step \d+: Peak broadening(?: Y)?', title
     ), 'The rejected Y trial and its retry must share the same Peak broadening heading'
     assert all(
-        re.fullmatch(r'Stage \d+: Peak broadening(?: [XY])?', label)
+        re.fullmatch(r'Step \d+: Peak broadening(?: [XY])?', label)
         for fit, (label, _) in zip(fits, labels, strict=True)
         if fit['stage'] == 'profile'
     ), 'Every profile click must name the Peak broadening group'

@@ -177,6 +177,9 @@ struct ScanResultIndex {
         bool skipped = false;
         std::string refusal;
         bool noted = false;  ///< the notes file has a row for it
+        /// Its recorded Rp and Rwp, in the order of ScanFileRecord::factors: every experiment together, then each
+        /// bank's in a series of several (from a whole read). Empty where the files record none.
+        std::vector<ScanFileRecord::Factors> agreement;
     };
     std::string error;
     /// The folder the rows on disk name when it is not the scan's: no row is kept then, and `error` is empty.

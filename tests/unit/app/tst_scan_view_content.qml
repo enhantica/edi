@@ -1584,7 +1584,7 @@ Rectangle {
             chart = analysisFactory.createObject(surface);
             verify(chart !== null && waitForPolish(chart), "The real Analysis page lays out its mode-dependent tabs");
             for (const name of ["stacked", "map"]) {
-                const tab = chart.mainTabs.find(item => item.objectName === "mainArea.analysis.tab." + name);
+                const tab = chart.mainTabs.find(item => item.objectName === "mainArea.tab." + name);
                 verify(tab !== undefined, "Analysis has the actual " + name + " tab");
                 compare(tab.enabled, data.enabled, "Stacked and Map are enabled exactly for scans and joint fits");
                 if (data.enabled) {
@@ -1592,7 +1592,7 @@ Rectangle {
                     verify(waitForRendering(chart), "Actual input opens each enabled scan or joint chart tab");
                 }
             }
-            const evolution = chart.mainTabs.find(item => item.objectName === "mainArea.analysis.tab.evolution");
+            const evolution = chart.mainTabs.find(item => item.objectName === "mainArea.tab.evolution");
             verify(evolution !== undefined, "The availability witness reaches the actual Evolution tab");
             compare(evolution.enabled, data.kind === "scan", "Evolution remains scan-only after joint Stacked and Map are added");
             applicationWindow = applicationFactory.createObject(null);
@@ -2202,7 +2202,7 @@ Rectangle {
             });
             verify(page !== null, "The any-joint gate reaches the actual Analysis tab declarations");
             for (const mode of ["stacked", "map"])
-                compare(page.mainTabs.find(item => item.objectName === "mainArea.analysis.tab." + mode).enabled, true, "Both scan-view tabs are enabled for TOF, constant-wavelength and mixed-axis joint fits");
+                compare(page.mainTabs.find(item => item.objectName === "mainArea.tab." + mode).enabled, true, "Both scan-view tabs are enabled for TOF, constant-wavelength and mixed-axis joint fits");
             chart = factory.createObject(surface, {
                 project: Session.project,
                 mode: data.mode

@@ -17,10 +17,15 @@
 - Save data as CSV writes the measured and calculated pattern of one dataset, or of all datasets of a scan. `desktop` `web` <!-- interfaces: desktop,web -->
 - Save structure as CIF writes the shown structure. `desktop` `web` <!-- interfaces: desktop,web -->
 - A scan can save each pattern as it is fitted. `desktop` `web` <!-- interfaces: desktop,web -->
-- With Show actions on, Auto fit shows each of its stages in the app as it runs. `desktop` <!-- interfaces: desktop -->
+- With Show actions on, Auto fit shows each of its steps in the app as it runs. `desktop` <!-- interfaces: desktop -->
 
 ## 🔄 Changed
 
+- Auto fit works in groups, as you would by hand: first the profile, then the structure, then everything together. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- With nothing ticked, Auto fit also tries extinction, surface roughness and time-of-flight absorption, and keeps only what passes its test. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- With parameters ticked, the assistant and Python run Auto fit on exactly those. It fits them twice, the second time with the scales first, and keeps the better result. `desktop` `py` <!-- interfaces: desktop,python -->
+- Auto fit names what it held, what it tried and what to check yourself. The new guide "Auto fit" explains the result. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+<!-- Add here: the measured times of Auto fit against 26.20. -->
 - The minimizer offers three descents: Fast descent (the default), Ladder and Combined. Combined replaces Auto and Fast descent and ladder. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Projects that name `auto` or `fast_descent_and_ladder` open as Combined and are saved as `combined`, which 26.20 and earlier cannot open. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In a sequential fit, Fast descent and ladder is now Combined: a point that starts from the one before runs fast descent alone and can end at other values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
@@ -114,6 +119,10 @@
 - A data file whose commas could be decimal commas or separators is refused with a message. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A measured FullProf pattern is read whole, as FullProf fits it. Until 26.20 it was cut at `Thmin` and `Thmax`. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Saving an instrument file, or the files of a tutorial, over an earlier one keeps the earlier one when the disk is full. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
+- A file that another program adds to or changes in the project folder while Save runs is no longer lost: Save stops and names it. `desktop` <!-- interfaces: desktop -->
+- After a fit of one dataset of a scan and a reopening, the Correlations tab says why it is empty: only those of the template dataset are kept. `desktop` `web` <!-- interfaces: desktop,web -->
+- A very small value in a narrow table cell is updated again when it changes. `desktop` `web` <!-- interfaces: desktop,web -->
+- When you change the online sources while a tutorial waits for its files, it takes them from the new source. `desktop` `web` <!-- interfaces: desktop,web -->
 - Save refuses a project whose folders are write-protected and names the folder; Save project as still works. `desktop` <!-- interfaces: desktop -->
 - In a project's own data, a point with a tiny uncertainty, such as 1e-9, no longer decides the whole fit: it counts as not measured, with a message. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Importing a FullProf project of a single crystal says for how many reflections an uncertainty of zero or below was replaced by 2, as FullProf does. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
@@ -172,8 +181,11 @@
 - A background point inside an excluded region keeps its value in a fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A propagation vector written with uncertainties, such as `0.268(3),0,0`, is read. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A fit that ended with no extinction starts the next fit from there. Until 26.20 the radius started again at 1. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- Auto fit, pressed again or after another fit, keeps a fitted peak width that it cannot improve and goes on past the peak profile. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit gives the project back unchanged when the fit ends more than 2 % worse than it began, and says why. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Auto fit no longer gives up the atomic displacements when a peak width in an excluded region cannot be calculated. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- For scripts that read the report of Auto fit: the column `Stage` of its text table is now `Step`, and the reason of a row whose place another fit took ends with `higher_end`, after its own reason where it had one. `py` <!-- interfaces: python -->
+- Auto fit works in Pawley mode with fixed intensities: reflections that come into the range during the fit stay fixed too. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Screen readers can now read the windows and menus of the web app. `web` <!-- interfaces: web -->
 - Duplicate copies the marked row. In some tables it copied another one. `desktop` `web` <!-- interfaces: desktop,web -->
 - In Python, data outside a project stay linked when the project is saved again after `save_as` or as an archive. `py` <!-- interfaces: python -->
 - An option with an empty value, such as `--output ""`, is refused. Until 26.20 `fit` then saved into the input project. `cli-py` `cli` <!-- interfaces: cli-python,cli-standalone -->

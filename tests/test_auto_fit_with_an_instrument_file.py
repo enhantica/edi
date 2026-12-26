@@ -35,13 +35,8 @@ def _fit(
 
 
 def _tried(report: dict) -> list[str]:
-    """What the stages freed, in order."""
-    stages = [
-        s
-        for s in report['stages']
-        if s['name'] not in {'plateau', 'one_fit', 'refit', 'reintroduction'}
-    ]
-    return [path for stage in stages for path in stage['tried']]
+    """What the groups freed, in order."""
+    return [path for stage in report['stages'] for path in stage['tried']]
 
 
 def _names(paths: list[str]) -> set[str]:
@@ -76,7 +71,9 @@ def test_a_size_the_user_holds_leaves_the_file_as_it_is(tmp_path):
 
     assert not [path for path in tried if '.instrument_profile.' in path]
     assert not SIZE & _names(tried)
-    assert 'hints' not in report
+    assert not [hint for hint in report.get('hints', ()) if 'lemans.irf' in hint], (
+        'The size is there, so the report does not ask for one'
+    )
 
 
 def test_without_a_size_model_the_file_is_held_and_a_hint_names_the_way(tmp_path):
@@ -84,7 +81,10 @@ def test_without_a_size_model_the_file_is_held_and_a_hint_names_the_way(tmp_path
     tried = _tried(report)
 
     assert not [path for path in tried if '.instrument_profile.' in path]
-    assert _names(tried) >= ROUGHNESS | {'calib_twotheta_offset'}
-    (hint,) = report['hints']
-    assert 'lemans.irf' in hint and 'size or strain model' in hint
+    # Without the size no B ends below zero, so the roughness is not tried.
+    assert 'calib_twotheta_offset' in _names(tried) and not ROUGHNESS & _names(tried), (
+        'What the file does not give is fitted'
+    )
+    (hint,) = [text for text in report['hints'] if 'lemans.irf' in text]
+    assert 'size or strain model' in hint, 'The hint names the way'
     assert hint in report['table']

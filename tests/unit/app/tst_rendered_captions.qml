@@ -88,8 +88,18 @@ TestCase {
             experimentIndices[kind] = index;
             if (kind === "tof")
                 verify(Session.project.setExperimentType(index, "beamMode", "time-of-flight"), "Shared caption setup prepares the actual time-of-flight model");
-            if (kind === "single")
+            if (kind === "single") {
+                // A single crystal is calculated from exactly one linked structure.
+                const links = Session.project.currentExperiment.linkedStructures;
+                while (links.count > 1) {
+                    const left = links.count;
+                    links.remove(left - 1);
+                    compare(links.count, left - 1, "The single-crystal model keeps one linked structure");
+                }
+                tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 15000,
+                          "The changed links are calculated before the sample form changes");
                 verify(Session.project.setExperimentType(index, "sampleForm", "single crystal"), "Shared caption setup prepares the actual single-crystal model");
+            }
         }
         Session.project.currentExperimentIndex = 0;
         app = application.createObject(null, {width: 1300, height: 1000, visible: true});

@@ -345,6 +345,12 @@ int ScanSession::place(const std::string& file) const {
     return found == places_.end() ? -1 : static_cast<int>(found->second);
 }
 
+void ScanSession::keepAgreement(int dataset, const std::vector<edi::ScanFileRecord::Factors>& sent) {
+    const auto place = static_cast<std::size_t>(dataset);
+    if (dataset < 0 || place >= index().rows.size() || sent.size() <= index().rows[place].agreement.size()) return;
+    writableIndex().rows[place].agreement = sent;
+}
+
 int ScanSession::addRow(const edi::Project& project, const std::vector<std::string>& cells,
                         const std::string& termination, QString& error) {
     if (!index().error.empty()) {

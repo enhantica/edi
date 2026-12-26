@@ -63,7 +63,10 @@ def test_stale_operation_cannot_write_or_report_after_source_replacement(
             0,
             0,
             True,
-        ), 'Cancellation alone forbids a late write or reply even without a successor request'
+        ), (
+            'Cancellation alone forbids a late write or reply even without a successor request: '
+            + str(row['oldFilesChanged'])
+        )
         return
     assert row['distinctRequests'], (
         'Separately admitted operations own distinct request identities'
@@ -74,7 +77,8 @@ def test_stale_operation_cannot_write_or_report_after_source_replacement(
         row['oldFilesUnchanged'],
         row['currentBytes'],
     ) == (0, 0, True, True), (
-        'A canceled operation reports nothing, writes no file and preserves current input bytes'
+        'A canceled operation reports nothing, writes no file and preserves current input bytes: '
+        + str(row['oldFilesChanged'])
     )
     assert row['currentReports'] == 1, (
         'The current operation publishes exactly its own successful outcome'
@@ -84,6 +88,9 @@ def test_stale_operation_cannot_write_or_report_after_source_replacement(
     )
     assert row['laterLoad'], (
         'The current operation keeps its actual staged files alive for a later real loader'
+    )
+    assert (row['outdatedWithoutRequest'], row['outdated']) == (0, 1), (
+        'A change of the online sources says once that open requests ended, and only if any was'
     )
 
 

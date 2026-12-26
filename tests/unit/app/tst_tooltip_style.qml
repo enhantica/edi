@@ -176,7 +176,8 @@ TestCase {
         const below = popup.y >= control.y + control.height, above = popup.y + popup.height <= control.y;
         if (intersects(popup, control))
             issues.push("covers its source");
-        if (app.height - control.y - control.height >= popup.height + tip.margins * 2) {
+        // Below takes the gap to the control and the margin to the window's edge.
+        if (app.height - control.y - control.height >= popup.height + tip.gap + tip.margins) {
             if (!below)
                 issues.push("not below despite available room");
         } else if (!above)

@@ -29,9 +29,12 @@ TestCase {
         verify(project.currentExperiment.calculationOnly,
                "Folder admission is the target's first measurement");
         project.currentExperiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
-        if (SAVED)
-            verify(Session.saveAs(Probe.referenceUrl("initial")),
-                   "Save the ordinary project first");
+        if (SAVED) {
+            // A save asked for while the last edit is still calculated goes on once that is done.
+            Session.saveAs(Probe.referenceUrl("initial"));
+            tryVerify(() => project.path !== "" && !project.modified, 5000,
+                      "Save the ordinary project first: " + Session.lastError);
+        }
         const beforePath = project.path;
         const beforeMetadata = project.metadataText.text;
         const folder = Probe.referenceUrl("upload");

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.tutorial_cases.notebook_fit import environment, local_collection
+from tests.fixtures.tutorial_cases.step_windows import field_measured_alone, tens_of_steps
 from tests.integration.app.native_actor import NativeActor
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -87,9 +88,9 @@ CASES = [
         for ending in ('stop', 'last')
     ],
     *[
-        f'status_strip_stays_fixed_and_drives_the_same_tutorial:{lesson}-{ending}'
+        f'status_strip_stays_fixed_and_drives_the_same_tutorial:{lesson}-{part}'
         for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
-        for ending in ('stop', 'last')
+        for part in tens_of_steps(SCRIPTS, lesson)
     ],
     *[
         f'all_lesson_pointers_keep_one_size_and_touch_the_target:{lesson}'
@@ -138,8 +139,7 @@ CASES = [
             r'^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|freeHeader$', step['target']
         )
         and (
-            case != 'field_pointer_aims_at_the_input_center'
-            or not re.search(r'\.(create|append|estimate|clearFilters|apply)$', step['target'])
+            case != 'field_pointer_aims_at_the_input_center' or field_measured_alone(lesson, index)
         )
     ],
     *[f'callout_{c}:{t}' for c in ('uses_amber', 'text_is_readable') for t in ('light', 'dark')],
@@ -169,7 +169,7 @@ CASES = [
         for page in ('project', 'structure', 'experiment', 'analysis', 'report')
         for kind in ('appbar', 'main', 'sidebar', 'groups')
     ],
-    *[f'tour_preserves_the_set_aside_project:{ending}' for ending in ('stop', 'finish')],
+    *[f'tour_preserves_the_set_aside_project:{e}' for e in ('stop', *range(1, 12))],
     'navigation_uses_icon_buttons_with_tooltips',
     'invisible_target_has_an_explained_panel_fallback',
     'tour_visits_every_workflow_page',

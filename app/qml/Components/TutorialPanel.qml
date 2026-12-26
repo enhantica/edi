@@ -82,6 +82,7 @@ Popup {
     property var savedInstruments: ({})
     // The request number of the newest Save files, whose reply alone says the files were saved.
     property int savingRequest: 0
+    property url savingFolder
     // The fits and background estimates made before the step showed: a step asking for one waits for one more.
     property int fitsAtStep: 0
     property int resultsAtStep: 0
@@ -1756,6 +1757,7 @@ Popup {
     }
     // Saves the tutorial's files where the user chose, or downloads them in the browser.
     function saveFiles(folder) {
+        panel.savingFolder = folder;
         panel.savingRequest = Session.saveTutorialFiles(folder, panel.inputFiles());
     }
     // The callout's outline, `w` by `h` with rounded corners, with the pointer on the side facing the control, as an
@@ -3729,13 +3731,26 @@ Popup {
             panel.perform(waiting.check);
         }
         function onTutorialFilesSaved(request) {
-            if (request === panel.savingRequest)
+            if (request === panel.savingRequest) {
+                panel.savingRequest = 0;
                 panel.filesSaved = true;
+            }
         }
         function onTutorialFilesFailed(request, message) {
             if (panel.afterStaging !== null && panel.afterStaging.request === request)
                 panel.afterStaging = null;
+            if (request === panel.savingRequest)
+                panel.savingRequest = 0;
             RunLog.note(`tutorial files not available: ${message}`);
+        }
+        // The online sources changed while files were on their way: what waited asks for them again.
+        function onTutorialFilesOutdated() {
+            const waiting = panel.afterStaging;
+            panel.afterStaging = null;
+            if (panel.savingRequest !== 0)
+                panel.saveFiles(panel.savingFolder);
+            if (waiting !== null && panel.opened && waiting.run === panel.run && waiting.step === panel.step && waiting.project === Session.project)
+                panel.perform(waiting.check);
         }
     }
 

@@ -13,6 +13,7 @@ running any download command. No system library is hidden or changed. Missing-li
 tests prove local downloads and help work, then require a clear libcurl installation
 message for HTTPS. This is Linux loader evidence, not Windows or macOS qualification.
 
-Build explicitly under the operator's shared build lock, passing a destination and
-`--curl-headers` containing `curl/curl.h`. Set `EDI_TRANSPORT_FIXTURE_DIR` to that build
-for the scoped gate. The source hash receipt must match; the gate never auto-builds.
+The test run builds the fixture once with the compiler of its environment and removes it at the end
+(`tests/fixtures/compiled_fixture.py`). To use a build of your own, run `build.py DESTINATION
+--curl-headers FOLDER` with the folder that holds `curl/curl.h`, and set `EDI_TRANSPORT_FIXTURE_DIR`
+to it. The source hash receipt must match.

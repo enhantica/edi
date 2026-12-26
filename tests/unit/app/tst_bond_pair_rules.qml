@@ -80,7 +80,10 @@ Item {
         function pairRow(first, second) {
             click(findChild(page, "sideBar.tab.extras"));
             const group = expand("geom");
-            const firsts = Render.descendants(group).filter(item => item.visible && /^geom\.bondRules\.element1\.\d+$/.test(item.objectName));
+            const shownRows = () => Render.descendants(group).filter(item => item.visible && /^geom\.bondRules\.element1\.\d+$/.test(item.objectName));
+            // The rows are made as the group unfolds.
+            tryVerify(() => shownRows().length >= 10, 3000, "The unfolded Bond settings finish showing their rows");
+            const firsts = shownRows();
             compare(firsts.length, 10, "Bond settings list one row per element pair of Ba, Ho, Ni and O, the same element twice included");
             const get = (name, index) => findChild(group, "geom.bondRules." + name + "." + index);
             const cell = firsts.find(item => {

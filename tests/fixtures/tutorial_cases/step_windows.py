@@ -1,0 +1,79 @@
+"""Which steps of a lesson a test can open alone, read from the lesson's own record."""
+
+import re
+
+# What a step's check says it opens, and what closes it again. The fit opens its results window.
+OPENS = (
+    'creating',
+    'menu:',
+    'free-menu',
+    'web-dialog:',
+    'load-options:',
+    'shown:',
+    'open:kSearch',
+    'open:preferences',
+    'fit-done',
+    'results-open',
+)
+CLOSES = (
+    'menu-closed:',
+    'free-choice:',
+    'web-row:',
+    'magnetic-group:',
+    'results-closed',
+    'hidden:',
+    'opened',
+    'project',
+    'rows:',
+    'page:',
+)
+
+
+def behind_an_opened_window(steps):
+    """The steps whose control lives in a menu, window or panel that an earlier step opened."""
+    behind, open_windows = set(), 0
+    for index, step in enumerate(steps):
+        if open_windows:
+            behind.add(index)
+        for check in (step.get('check') or '').split(';'):
+            if check.startswith(OPENS):
+                # A choice in an open menu opens its own window in the menu's place.
+                open_windows += not (
+                    open_windows and check.startswith(('web-dialog:', 'load-options:'))
+                )
+            elif check.startswith(CLOSES):
+                open_windows = 0 if check.startswith('page:') else max(0, open_windows - 1)
+    return behind
+
+
+# The windows a step's row opens for itself (discoverStepControl in tst_tutorial_navigation.qml).
+OPENED_ALONE = re.compile(r'^(dataLoad\.|fit\.results\.(ok|list)$|parameters\.freeHeader\.)')
+# Targets that are no input field: a page, tab, group, table or the status bar.
+NO_FIELD = re.compile(
+    r'^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|(\.list|freeHeader)$|^$'
+)
+# Text and choice fields of those windows, whose pointer must be measured at the input itself.
+FIELD = re.compile(r'(^onlineLoad\.field\..*|\.(name|source|address|radiationProbe))$')
+# Buttons, which have no input field to point at.
+BUTTONS = re.compile(r'\.(create|append|estimate|clearFilters|apply)$')
+
+
+def needs_the_walk(steps):
+    """The steps only the walk of the whole lesson can measure: earlier steps open their window."""
+    return {
+        index
+        for index in behind_an_opened_window(steps)
+        if not OPENED_ALONE.search(steps[index]['target'])
+    }
+
+
+def field_measured_alone(lesson, index):
+    """Whether the step's field is measured without the steps before it."""
+    steps = lesson['steps']
+    return not BUTTONS.search(steps[index]['target']) and index not in needs_the_walk(steps)
+
+
+def tens_of_steps(lessons, name):
+    """The parts, from 1, in which a test walks a lesson ten steps at a time."""
+    steps = next(lesson['steps'] for lesson in lessons if lesson['id'] == name)
+    return range(1, (len(steps) + 9) // 10 + 1)

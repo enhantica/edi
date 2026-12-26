@@ -370,10 +370,12 @@ def timing_evidence(workflow, root, *, slow=False, mutation=None):  # noqa: PLR0
     root.mkdir(parents=True, exist_ok=True)
     job = workflow['jobs']['system-time']
     matrix = []
-    for name in ('system', 'system-macos'):
-        system = workflow['jobs'].get(name)
-        if system is None:
-            continue
+    # Only the jobs the timing job waits for: the macOS parts have a run of their own.
+    awaited = dependencies(workflow['jobs'], 'system-time')
+    systems = [name for name in ('system', 'system-macos') if name in awaited]
+    assert systems, 'The timing job must wait for the system parts it compares'
+    for name in systems:
+        system = workflow['jobs'][name]
         legs = system['strategy']['matrix']
         if 'part' in legs:
             platform = system['env']['APP_PLATFORM']

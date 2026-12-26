@@ -357,7 +357,7 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
             timer->setInterval(25);
             QObject::connect(timer, &QTimer::timeout, window, [=] {
                 auto* project = session->project();
-                auto* pattern_tab = window->findChild<QObject*>("mainArea.analysis.tab.fitting");
+                auto* pattern_tab = window->findChild<QObject*>("mainArea.tab.pattern");
                 if (pattern_tab && pattern_tab->property("enabled").toBool() &&
                     !pattern_tab->property("checked").toBool()) {
                     press(pattern_tab);
@@ -386,7 +386,7 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
                 if (mode == "adaptive") {
                     const auto hide = [=] {
                         if (result->contains("heldMs")) return;
-                        press(window->findChild<QObject*>("mainArea.analysis.tab.evolution"));
+                        press(window->findChild<QObject*>("mainArea.tab.evolution"));
                         (*result)["heldMs"] = static_cast<double>(clock->elapsed());
                         (*result)["heldGeneration"] = static_cast<qint64>(project->currentExperiment()->patternGeneration());
                         {
@@ -402,7 +402,7 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
                             (*result)["finishedAtRelease"] = QJsonArray::fromStringList(completed);
                             (*result)["releasedGeneration"] = static_cast<qint64>(project->currentExperiment()->patternGeneration());
                             (*result)["releasedMs"] = static_cast<double>(clock->elapsed());
-                            press(window->findChild<QObject*>("mainArea.analysis.tab.fitting"));
+                            press(window->findChild<QObject*>("mainArea.tab.pattern"));
                         });
                     };
                     if (wanted("SCAN_SCREEN_FORCE_HIDE", "0") == "1") {

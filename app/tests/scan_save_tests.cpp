@@ -79,6 +79,7 @@
 #include "edi/data_source.hpp"
 #include "assistant_native_tools.hpp"
 #include "../../core/src/assistant_relation_edits.hpp"
+#include "../../tests/fixtures/assistant_sequence/by_stages.hpp"
 
 // Keeps what a retried check found, for the steps after it, without an assignment inside the check.
 template <class T, class U>
@@ -1371,7 +1372,10 @@ private slots:
         for (const auto& [aliases, constraints, start] : refused) {
             auto project = open();
             const auto message = refusal(project, aliases, constraints);
-            QVERIFY2(message.starts_with(start), (start + " <- " + message).c_str());
+            std::string shown = start;
+            shown += " <- ";
+            shown += message;
+            QVERIFY2(message.starts_with(start), shown.c_str());
         }
         auto empty = open();
         empty.structures.clear();
@@ -1491,31 +1495,26 @@ private slots:
         QVERIFY(files().isEmpty());
     }
 
-    void jointSequenceKeepsAliasesOutsideTheCellAnchor() {
+    void jointSequenceKeepsTheProjectsAliases() {
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project");
-        // The example starts from its tutorial values, far from the fit, and its short iteration limit stops the
-        // scale stage before it converges: the stage gets the default limit.
+        // The example starts from its tutorial values, far from the fit, with a short iteration limit.
         project.minimizer_max_iterations = edi::default_max_iterations();
         project.path = project_dir.path().toStdString();
         project.metadata.path = project.path;
-        bool scale_accepted = false;
+        bool kept = false;
         const auto before = project.aliases.size();
         const auto banks = project.experiments.size();
         edi::FitSequenceCallbacks callbacks;
-        callbacks.should_cancel = [&] { return scale_accepted; };
+        callbacks.should_cancel = [&] { return kept; };
         callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) {
-            if (stage.name != "scale") return;
-            scale_accepted = stage.status == "accepted" || stage.status == "reduced";
+            if (kept || (stage.status != "accepted" && stage.status != "reduced")) return;
+            kept = true;
             QCOMPARE(stage.residual_windows.size(), banks);
-            // The one-bank seed cannot see the relations' targets, so no anchored seed runs: each anchor is
-            // reported skipped and the joint fit starts from the project's values.
-            QVERIFY(!stage.cell_anchors.empty());
-            for (const auto& anchor : stage.cell_anchors) QCOMPARE(anchor.skipped, std::string("relation_outside_bank"));
         };
-        const auto report = edi::run_fit_sequence(project, {}, callbacks);
-        QVERIFY2(scale_accepted, report.reason.c_str());
+        const auto report = edi::run_fit_sequence(project, byStages(project), callbacks);
+        QVERIFY2(kept, report.reason.c_str());
         QCOMPARE(project.aliases.size(), before);
     }
 
@@ -1525,7 +1524,9 @@ private slots:
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
         const auto fitted = std::make_shared<const edi::Project>(project);
         const std::string scale = edi::named_parameters(project).front().unique_name;
-        const edi::PdDataBase data = *project.experiment().data;
+        const auto& measured = project.experiment().data;
+        if (!measured) QFAIL("the example has its data");
+        const edi::PdDataBase data = *measured;
         edi::detail::ScanViewValues values;
         values.push_back({scale, 1.0, edi::Uncertainty(0.1), std::nullopt, true});
         edi::Edit::scan_view(project, project.experiment(), values, data)();
@@ -1534,19 +1535,22 @@ private slots:
         QVERIFY(!edi::shown_fitted(project.fit_result, scale));
     }
 
-    // A caller of the sequence itself that stops it during the closing fits gets a cancelled report and its project
-    // as it was, not the last accepted stage.
-    void stopDuringTheClosingFitsKeepsTheProject() {
+    // A caller of the sequence itself that stops it during the fit of everything gets a cancelled report and its project
+    // as it was, not what the last group left.
+    void stopDuringTheLastFitKeepsTheProject() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
         std::map<std::string, double> before;
         for (const auto& entry : edi::parameter_entries(project))
             if (entry.parameter) before[entry.path] = entry.parameter->value.get();
-        bool stop = false;
+        edi::FitSequenceRun run(project, byStages(project));
+        run.begin();
+        while (!run.finished() && run.next_name() != "everything") run.run_fit(project);
+        QVERIFY2(!run.finished(), "the run reached no fit of everything");
         edi::FitSequenceCallbacks callbacks;
-        callbacks.should_cancel = [&] { return stop; };
-        callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) { stop = stop || stage.name == "plateau"; };
-        const auto report = edi::run_fit_sequence(project, {}, callbacks);
-        QVERIFY2(stop, "the run reached no plateau fit");
+        callbacks.should_cancel = [] { return true; };
+        run.run_fit(project, callbacks);
+        QVERIFY(run.finished());
+        const auto& report = run.report();
         QCOMPARE(QString::fromStdString(report.status), QStringLiteral("cancelled"));
         QVERIFY(report.project_restored);
         for (const auto& entry : edi::parameter_entries(project))
@@ -1569,9 +1573,9 @@ private slots:
         return project;
     }
 
-    // Co2SiO4 from its starting values, nothing free and no tie: Co1's Biso is poorly fixed, so a stage holds it, for
-    // less than two s.u. or a value below zero. The stage is fitted again without it, so the sequence goes on.
-    void sequenceHoldsAnAdpThatGoesNegative() {
+    // Co2SiO4 from its starting values, nothing free and no tie: Co1's Biso is poorly fixed. The run goes on past it, and
+    // whatever a group holds or finds below zero is named.
+    void sequenceGoesOnPastAPoorlyFixedAdp() {
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         auto project = intake(project_dir.path(), edi::load_structure_file(EDI_SOURCE_DIR
@@ -1591,58 +1595,42 @@ private slots:
         qInfo("sequence %s %s chi2 %.3f", report.status.c_str(), report.reason.c_str(), report.reduced_chi_square);
         QVERIFY2(report.reason.find("adp_iso") == std::string::npos, report.reason.c_str());
         const auto coordinates = std::find_if(report.stages.begin(), report.stages.end(),
-                                              [](const auto& stage) { return stage.name == "coordinates"; });
+                                              [](const auto& stage) { return stage.name == "structure.coordinates"; });
         QVERIFY(coordinates != report.stages.end());
         QVERIFY2(coordinates->status == "accepted" || coordinates->status == "reduced", coordinates->reason.c_str());
-        const auto holds = std::find_if(report.stages.begin(), report.stages.end(), [](const auto& stage) {
-            return std::any_of(stage.retry_removed.begin(), stage.retry_removed.end(), [](const auto& path) { return path.find("[Co1].adp_iso") != std::string::npos; });
-        });
-        QVERIFY(holds != report.stages.end());
-        // A stage cut back by a check says so and names what it held, as a correlation retry names its pair.
-        QCOMPARE(holds->status, std::string("reduced"));
-        QVERIFY2(holds->reason.starts_with("physical_check:") || holds->reason.starts_with("undetermined:"), holds->reason.c_str());
-        for (const auto& path : holds->retry_removed)
-            QVERIFY2(holds->reason.find(path) != std::string::npos, path.c_str());
-        // What it held is its own or an earlier stage's, not accepted there, and the report lists it as held unless the
-        // reintroduction fit freed it again.
-        std::vector<std::string> known = holds->tried;
-        for (auto stage = report.stages.begin(); stage != holds; ++stage)
-            known.insert(known.end(), stage->accepted.begin(), stage->accepted.end());
-        std::vector<std::string> listed;
-        listed.reserve(report.held.size());
-        for (const auto& row : report.held) listed.push_back(row.path);
+        std::set<std::string> fitted, listed;
+        for (const auto& row : report.parameters) fitted.insert(row.path);
+        for (const auto& row : report.held) listed.insert(row.path);
         for (const auto& stage : report.stages)
-            if (stage.name == "reintroduction") listed.insert(listed.end(), stage.accepted.begin(), stage.accepted.end());
-        const auto lists = [](const std::vector<std::string>& paths, const std::string& path) {
-            return std::find(paths.begin(), paths.end(), path) != paths.end();
-        };
-        for (const auto& path : holds->retry_removed) {
-            QVERIFY2(!lists(holds->accepted, path), path.c_str());
-            QVERIFY2(lists(known, path), path.c_str());
-            QVERIFY2(lists(listed, path), path.c_str());
-        }
-        for (const auto& slot : edi::named_slots(project))
-            if (slot.unique_name.ends_with(".adp_iso")) QVERIFY2(slot.parameter->value.get() >= 0, slot.unique_name.c_str());
+            for (const auto& path : stage.retry_removed) {
+                QVERIFY2(std::ranges::find(stage.accepted, path) == stage.accepted.end(), path.c_str());
+                QVERIFY2(listed.contains(path) != fitted.contains(path), path.c_str());  // held at the end, or freed again
+            }
+        std::set<std::string> below;
+        for (const auto& row : report.parameters)
+            if (row.path.ends_with(".adp_iso") && row.value < 0) below.insert(row.path);
+        std::set<std::string> warned;
+        for (const auto& warning : report.warnings) warned.insert(warning.path);
+        QCOMPARE(warned, below);
     }
 
-    // The rollback line of the report table names its cause from the row's record alone. The reintroduction fit of
+    // The rollback line of the report table names its cause from the row's record alone. The last fit of the weak terms of
     // YAlO3/Al2O3 on SPODI held Al1's ADP again for its check and succeeded without it: the line names the check, not
     // the unrelated a0/b0 pair recorded under it. A correlation retry names the pair it removed a member of; a stage
     // that held for a check and then dropped a pair member names both.
-    void undoneTrialNamesItsCauseFromTheRecord() {
+    void heldTermsAreToldWithTheirCause() {
         edi::FitSequenceStageOutcome physical;
-        physical.name = "reintroduction";
+        physical.name = "weak_terms";
         physical.status = "accepted";
         physical.undone = true;
         physical.reason = "physical_check:adp_iso:structures[Al2O3].atom_sites[Al1].adp_iso";
         physical.pair_first = "experiment.instrument_profile.asym_bb_a0";
         physical.pair_second = "experiment.instrument_profile.asym_bb_b0";
         physical.pair_correlation = 0.912332;
-        physical.first_stopping_rule = "chi_square_change";
         physical.chi_square_trial = 9.731473;
         physical.retry_removed = {"structures[Al2O3].atom_sites[Al1].adp_iso"};
         auto correlation = physical;
-        correlation.name = "asymmetry";
+        correlation.name = "profile.shape";
         correlation.status = "reduced";
         correlation.reason.clear();
         correlation.pair_first = "experiments[wish_2_9].instrument_profile.asym_alpha0";
@@ -1651,28 +1639,36 @@ private slots:
         correlation.retry_removed = {correlation.pair_second};
         correlation.chi_square_trial = 14.81;
         auto mixed = physical;
-        mixed.name = "adp";
+        mixed.name = "structure.displacements";
         mixed.status = "reduced";
         mixed.retry_removed = {"structures[Al2O3].atom_sites[Al1].adp_iso", physical.pair_second};
         edi::FitSequenceReport report;
         report.status = "completed";
         report.stages = {correlation, mixed, physical};
-        const auto lines = QString::fromStdString(edi::fit_sequence_report_text(report))
-                               .split(QLatin1Char('\n'))
-                               .filter(QStringLiteral("Undid trial"));
-        QCOMPARE(lines.size(), 3);
-        QVERIFY2(lines[0].contains(QStringLiteral(
-                     "Undid trial 14.810000 for the strongest pair above (trial stopped by chi_square_change), retry held "
-                     "experiments[wish_2_9].instrument_profile.asym_alpha1")),
-                 qPrintable(lines[0]));
-        QVERIFY2(!lines[0].contains(QStringLiteral("check")), qPrintable(lines[0]));
-        QVERIFY2(lines[1].contains(QStringLiteral("for the check its reason names and the strongest pair above (trial stopped by")),
-                 qPrintable(lines[1]));
-        QVERIFY2(lines[2].contains(QStringLiteral(
-                     "Undid trial 9.731473 for the check its reason names (trial stopped by chi_square_change), retry held "
-                     "structures[Al2O3].atom_sites[Al1].adp_iso")),
-                 qPrintable(lines[2]));
-        QVERIFY2(!lines[2].contains(QStringLiteral("pair above")), qPrintable(lines[2]));
+        // The row gives the cause, the pair is told by itself, and what is held for them follows.
+        const auto text = QString::fromStdString(edi::fit_sequence_report_text(report));
+        QVERIFY2(!text.contains("Undid trial"), qPrintable(text));
+        const auto rows = text.section("\nprofile.shape", 1).split('\n', Qt::SkipEmptyParts);
+        const auto after = [&](const QString& start) {
+            const auto at = std::find_if(rows.begin(), rows.end(), [&](const auto& line) { return line.startsWith(start); });
+            return QStringList(at, rows.end());
+        };
+        const auto held = [](const edi::FitSequenceStageOutcome& row) {
+            QStringList names;
+            for (const auto& path : row.retry_removed) names << QString::fromStdString(path);
+            return "  Held " + names.join(", ");
+        };
+        const auto reason = QString::fromStdString(physical.reason);
+        QVERIFY2(!rows.first().contains("physical_check"), qPrintable(text));
+        QCOMPARE(rows.value(1), QStringLiteral("  Strongest pair experiments[wish_2_9].instrument_profile.asym_alpha0 / "
+                                               "experiments[wish_2_9].instrument_profile.asym_alpha1 (-0.991059)"));
+        QCOMPARE(rows.value(2), held(correlation));
+        for (const auto* row : {&mixed, &physical}) {
+            const auto lines = after(QString::fromStdString(row->name));
+            QVERIFY2(!lines.isEmpty() && lines.first().endsWith(reason), qPrintable(text));
+            QCOMPARE(lines.value(1), QStringLiteral("  Strongest pair experiment.instrument_profile.asym_bb_a0 / experiment.instrument_profile.asym_bb_b0 (0.912332)"));
+            QCOMPARE(lines.value(2), held(*row));
+        }
     }
 
     // Magnetic mode amplitudes, every one at 0: the staged fit's magnetic stage fits them, and a plain Fit with them
@@ -1712,25 +1708,23 @@ private slots:
         if (staged) {
             const auto report = edi::run_fit_sequence(project, {});
             const auto magnetic = std::find_if(report.stages.begin(), report.stages.end(),
-                                               [](const auto& stage) { return stage.name == "magnetic"; });
+                                               [](const auto& stage) { return stage.name == "structure.moments"; });
             QVERIFY2(magnetic != report.stages.end(), report.reason.c_str());
             qInfo("magnetic stage %s chi2 %.3f -> %.3f, %zu tried", magnetic->status.c_str(),
                   magnetic->chi_square_before, magnetic->chi_square_after, magnetic->tried.size());
             QCOMPARE(magnetic->tried.size(), modes.size());
             QVERIFY2(magnetic->status == "accepted" || magnetic->status == "reduced", magnetic->reason.c_str());
             if (cosio) {
-                // The Lorentzian terms are released one a stage. One the data leave at 0 is held there by whichever
-                // stage finds it, and that stage names it.
-                std::size_t alone = 0;
+                // Both Lorentzian terms are tried, and what a group holds is named by its reason or its pair.
+                std::set<std::string> lorentzian;
                 for (const auto& stage : report.stages) {
                     qInfo("stage %s %s reason %s", stage.name.c_str(), stage.status.c_str(), stage.reason.c_str());
-                    const auto terms = std::count_if(stage.tried.begin(), stage.tried.end(), [](const auto& path) { return path.find(".broad_lorentz_") != std::string::npos; });
-                    if (stage.name == "profile") QVERIFY(terms == 0 || (terms == 1 && stage.tried.size() == 1));
-                    alone += std::size_t(stage.name == "profile" && terms == 1);
+                    for (const auto& path : stage.tried)
+                        if (path.find(".broad_lorentz_") != std::string::npos) lorentzian.insert(path);
                     for (const auto& path : stage.retry_removed)
                         QVERIFY2(stage.reason.find(path) != std::string::npos || stage.pair_first == path || stage.pair_second == path, path.c_str());
                 }
-                QCOMPARE(alone, std::size_t(2));
+                QCOMPARE(lorentzian.size(), std::size_t(2));
             }
         } else {
             // The plain Fit fits exactly what is free, here the modes alone on the intake's nuclear model: they must
@@ -1797,12 +1791,13 @@ private slots:
         auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
         live.path = project_dir.path().toStdString();
         live.metadata.path = live.path;
+        const auto options = byStages(live);
         QObject owner;
         edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
             QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
         });
         edi::FitJob job(live, worker, {});
-        QVERIFY(job.begin_sequence({}));
+        QVERIFY(job.begin_sequence(options));
         bool ended = false;
         QVERIFY(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>&) { ended = true; }));
         QTRY_VERIFY_WITH_TIMEOUT(ended && job.sequence_accepted(), 120000);
@@ -1857,8 +1852,8 @@ private slots:
         }
     }
 
-    // The FCJ apertures of one profile are refined tied (ADR-0124): the asymmetry stage holds both, the release stage
-    // after it frees S/L alone, and two apertures the user set apart leave D/L held.
+    // The FCJ apertures of one profile are fitted tied: the group of the peak shape has both, its fit frees S/L alone,
+    // and two apertures the user set apart leave D/L held.
     void fcjAperturesArePlannedTied() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project");
         edi::Parameter* dl = nullptr;
@@ -1868,51 +1863,49 @@ private slots:
             if (entry.name == "asym_fcj_dl") dl = entry.parameter;
         }
         QVERIFY(dl);
-        const auto stage = [](const edi::FitSequencePlan& plan, const char* name) {
-            const auto found = std::find_if(plan.stages.begin(), plan.stages.end(), [&](const auto& s) { return s.name == name; });
-            if (found == plan.stages.end()) throw std::runtime_error(std::string("no stage ") + name);
-            return *found;
+        const auto apertures = [](const edi::FitSequencePlan& plan) {
+            std::vector<std::string> found;
+            for (const auto& stage : plan.stages)
+                for (const auto& path : stage.paths) {
+                    if (path.find("asym_fcj_") == std::string::npos) continue;
+                    if (stage.name != "profile.shape") throw std::runtime_error("an aperture in the group " + stage.name);
+                    found.push_back(path);
+                }
+            return found;
         };
         {
-            const auto plan = edi::plan_fit_sequence(project, {});
-            const auto asymmetry = stage(plan, "asymmetry"), release = stage(plan, "asymmetry_release");
-            QCOMPARE(asymmetry.paths.size(), std::size_t{2});
-            QVERIFY2(release.skipped.empty(), release.skipped.c_str());
-            QCOMPARE(release.paths.size(), std::size_t{1});
-            QVERIFY2(release.paths.front().ends_with("asym_fcj_sl"), release.paths.front().c_str());
-            // What the stage's fit starts from is the plan's: D/L follows S/L and only S/L is refined.
-            edi::FitSequenceOptions both;
-            both.subset = asymmetry.paths;
-            edi::FitSequenceRun run(project, both);
-            while (run.plan().stages[run.next_stage()].name != "asymmetry") run.run_stage(project, run.next_stage());
+            const auto both = apertures(edi::plan_fit_sequence(project, {}));
+            QCOMPARE(both.size(), std::size_t{2});
+            // What the fit starts from is the plan's: D/L follows S/L and only S/L is fitted.
+            edi::FitSequenceOptions options;
+            options.subset = both;
+            edi::FitSequenceRun run(project, options);
             run.begin();
             const auto next = run.next_inputs();
             QVERIFY(next.has_value());
             const auto& inputs = present(next);
-            QCOMPARE(inputs.name, std::string("asymmetry"));
+            QCOMPARE(inputs.name, std::string("first_fit"));
             QCOMPARE(inputs.kind, std::string("first"));
-            QCOMPARE(inputs.free, std::set<std::string>(release.paths.begin(), release.paths.end()));
+            QCOMPARE(inputs.free.size(), std::size_t{1});
+            QVERIFY2(inputs.free.begin()->ends_with("asym_fcj_sl"), inputs.free.begin()->c_str());
             QCOMPARE(inputs.project->constraints.size(), std::size_t{1});
-            // S/L named by an alias of the user's, the source of a relation of theirs: no tie, in the plan or the fit.
+            // S/L named by an alias of the user's, the source of a relation of theirs: no tie in the fit.
             auto related = project;
             auto alias = std::make_shared<edi::ParameterAlias>();
             alias->id = std::string("mine");
             for (const auto& slot : edi::named_slots(related))
                 if (slot.unique_name.ends_with("asym_fcj_sl")) alias->parameter_unique_name = slot.unique_name;
             related.aliases.push_back(alias);
-            QCOMPARE(stage(edi::plan_fit_sequence(related, {}), "asymmetry_release").skipped, std::string("no_tie"));
-            edi::FitSequenceRun untied(related, both);
-            while (untied.plan().stages[untied.next_stage()].name != "asymmetry") untied.run_stage(related, untied.next_stage());
+            edi::FitSequenceRun untied(related, options);
             untied.begin();
             QVERIFY(present(untied.next_inputs()).project->constraints.empty());
         }
-        // Run again on what an adopted release leaves, the tie there but disabled and both apertures free: they are tied
-        // once more, by the same row, and released after; D/L apart from S/L is held instead.
+        // Run again on a project that has the tie, but disabled, and both apertures free: they are tied once more, by
+        // the same row. D/L apart from S/L is held instead.
         {
             edi::FitSequenceOptions both;
-            both.subset = stage(edi::plan_fit_sequence(project, {}), "asymmetry").paths;
+            both.subset = apertures(edi::plan_fit_sequence(project, {}));
             edi::FitSequenceRun first(project, both);
-            while (first.plan().stages[first.next_stage()].name != "asymmetry") first.run_stage(project, first.next_stage());
             first.begin();
             auto adopted = *present(first.next_inputs()).project;
             QCOMPARE(adopted.constraints.size(), std::size_t{1});
@@ -1928,11 +1921,8 @@ private slots:
                     entry.parameter->value = 0.04;
                     if (entry.name == "asym_fcj_dl") apart = entry.parameter;
                 }
-            const auto plan = edi::plan_fit_sequence(released, both);
-            QCOMPARE(stage(plan, "asymmetry").paths.size(), std::size_t{2});
-            QVERIFY2(stage(plan, "asymmetry_release").skipped.empty(), stage(plan, "asymmetry_release").skipped.c_str());
+            QCOMPARE(apertures(edi::plan_fit_sequence(released, both)).size(), std::size_t{2});
             edi::FitSequenceRun again(released, both);
-            while (again.plan().stages[again.next_stage()].name != "asymmetry") again.run_stage(released, again.next_stage());
             again.begin();
             const auto next = again.next_inputs();
             const auto& inputs = present(next);
@@ -1942,30 +1932,27 @@ private slots:
             QVERIFY(apart);
             apart->value = 0.05;
             const auto split = edi::plan_fit_sequence(released, both);
-            QCOMPARE(stage(split, "asymmetry").paths.size(), std::size_t{1});
-            QCOMPARE(stage(split, "asymmetry_release").skipped, std::string("no_tie"));
+            QCOMPARE(apertures(split).size(), std::size_t{1});
             QVERIFY(std::any_of(split.held.begin(), split.held.end(), [](const auto& row) {
-                return row.rule == "asymmetry:user_apertures" && row.path.ends_with("asym_fcj_dl") && row.value == 0.05;
+                return row.rule == "profile.shape:user_apertures" && row.path.ends_with("asym_fcj_dl") && row.value == 0.05;
             }));
         }
-        // D/L set apart from S/L: the user's, held; the stage refines S/L alone and there is nothing to release.
+        // D/L set apart from S/L: the user's, held; the group fits S/L alone.
         dl->value = 0.05;
         {
             const auto plan = edi::plan_fit_sequence(project, {});
-            const auto asymmetry = stage(plan, "asymmetry"), release = stage(plan, "asymmetry_release");
-            QCOMPARE(asymmetry.paths.size(), std::size_t{1});
-            QVERIFY2(asymmetry.paths.front().ends_with("asym_fcj_sl"), asymmetry.paths.front().c_str());
-            QCOMPARE(release.skipped, std::string("no_tie"));
+            const auto left = apertures(plan);
+            QCOMPARE(left.size(), std::size_t{1});
+            QVERIFY2(left.front().ends_with("asym_fcj_sl"), left.front().c_str());
             const auto held = std::find_if(plan.held.begin(), plan.held.end(),
-                                           [](const auto& row) { return row.rule == "asymmetry:user_apertures"; });
+                                           [](const auto& row) { return row.rule == "profile.shape:user_apertures"; });
             QVERIFY(held != plan.held.end());
             QVERIFY2(held->path.ends_with("asym_fcj_dl"), held->path.c_str());
             QCOMPARE(held->value, 0.05);
         }
     }
 
-    // Two datasets with the same asymmetric profile: each one's S/L and D/L are refined tied, in its own stage and in
-    // the one fit the stages are compared with.
+    // Two datasets with the same asymmetric profile: each one's S/L and D/L are fitted tied.
     void fcjAperturesAreTiedInEveryDataset() {
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
@@ -1986,19 +1973,17 @@ private slots:
             options.subset.push_back(entry.path);
         }
         QCOMPARE(options.subset.size(), std::size_t{4});
-        const auto report = edi::run_fit_sequence(project, options);
+        const auto report = edi::run_fit_sequence(project, byStages(project, options));
         QVERIFY2(report.status == "completed", (report.status + ": " + report.reason).c_str());
         const auto separate = [](const std::vector<std::string>& paths) {
             return std::any_of(paths.begin(), paths.end(), [](const auto& path) { return path.ends_with("asym_fcj_dl"); });
         };
-        int stages = 0;
+        std::set<std::string> fitted;
         for (const auto& stage : report.stages) {
-            if (stage.name == "asymmetry") ++stages;
+            fitted.insert(stage.tried.begin(), stage.tried.end());
             QVERIFY2(!separate(stage.tried), stage.name.c_str());
         }
-        QCOMPARE(stages, 2);
-        QVERIFY(report.one_fit.has_value());
-        QVERIFY2(!separate(present(report.one_fit).tried), "The one fit refined a D/L of its own");
+        QCOMPARE(fitted.size(), std::size_t{2});  // the S/L of each dataset
     }
 
     // The scale of a magnetic-only phase (ADR-0124): held as a difference pattern's when no nuclear phase shares its
@@ -2025,7 +2010,7 @@ private slots:
             const auto held = std::find_if(plan.held.begin(), plan.held.end(),
                                            [&](const auto& row) { return row.path == magnetic; });
             QVERIFY(held != plan.held.end());
-            QCOMPARE(held->rule, std::string("scale:difference_pattern"));
+            QCOMPARE(held->rule, std::string("structure.scale:difference_pattern"));
             for (const auto& stage : plan.stages) QVERIFY(std::find(stage.paths.begin(), stage.paths.end(), magnetic) == stage.paths.end());
         }
         // The nuclear phase on the same pattern: the magnetic scale follows it.
@@ -2033,14 +2018,15 @@ private slots:
         options.subset = {magnetic, nuclear};
         const auto plan = edi::plan_fit_sequence(project, options);
         QVERIFY(std::none_of(plan.held.begin(), plan.held.end(), [&](const auto& row) { return row.path == magnetic; }));
-        QVERIFY(!plan.stages.empty() && plan.stages.front().name == "scale");
-        QCOMPARE(plan.stages.front().paths.size(), std::size_t{2});
+        QVERIFY(std::ranges::any_of(plan.stages, [&](const auto& stage) {
+            return std::ranges::find(stage.paths, magnetic) != stage.paths.end() && std::ranges::find(stage.paths, nuclear) != stage.paths.end();
+        }));
         const edi::Structure* phases[2] = {nullptr, nullptr};
         for (const auto& structure : project.structures) phases[structure->name.value() == "ceb6" ? 0 : 1] = structure.get();
         QVERIFY(phases[0] && phases[1]);
         const double ratio = edi::detail::cell_volume(present(phases[0])) / edi::detail::cell_volume(present(phases[1]));
         // The weighted sum of squares of the project as entered, its two scales apart, summed here from its own pattern:
-        // the relation the first stage adds moves the magnetic scale and must not move the reported start.
+        // the relation the first fit adds moves the magnetic scale and must not move the reported start.
         for (const auto& entry : edi::parameter_entries(project))
             if (entry.parameter && entry.path == magnetic) entry.parameter->value = 3.0 * entry.parameter->value.get();
         project.calculate();
@@ -2056,9 +2042,9 @@ private slots:
             start_sum += residual * residual;
             ++points;
         }
-        edi::FitSequenceRun run(project, options);
+        edi::FitSequenceRun run(project, byStages(project, options));
         const auto outcome = run.run_stage(project, 0);
-        QCOMPARE(outcome.name, std::string("scale"));
+        QCOMPARE(outcome.name, std::string("first_fit"));
         QVERIFY2(outcome.status == "accepted" || outcome.status == "reduced", (outcome.status + ": " + outcome.reason).c_str());
         const auto& rules = run.accepted().constraints;
         const auto tie = std::find_if(rules.begin(), rules.end(), [](const auto& rule) { return rule->id.value() == "scale_d20_ceb6_55_360"; });
@@ -2115,26 +2101,24 @@ private slots:
         magnetic->value = 3.0 * follows;
         for (const auto& entry : edi::parameter_entries(project))
             if (entry.parameter && entry.path == options.subset.front()) entry.parameter->value = entry.parameter->value.get() + 0.5;
-        const auto report = edi::run_fit_sequence(project, options);
+        const auto report = edi::run_fit_sequence(project, byStages(project, options));
         QVERIFY2(report.status == "completed", (report.status + ": " + report.reason).c_str());
         const auto scaled = [&](const std::vector<std::string>& paths) {
             return std::any_of(paths.begin(), paths.end(), [&](const auto& path) { return scales.contains(path); });
         };
         for (const auto& stage : report.stages) QVERIFY2(!scaled(stage.tried) && !scaled(stage.accepted), stage.name.c_str());
-        QVERIFY(report.one_fit.has_value());
-        QVERIFY2(!scaled(present(report.one_fit).tried), "The one fit refined a scale");
         QCOMPARE(nuclear->value.get(), held);
         QVERIFY2(std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows), qPrintable(QString::number(magnetic->value.get())));
         QVERIFY(magnetic->dependence == edi::Dependence::Constrained && !magnetic->free.get());
     }
 
-    // A fit undone for a parameter a physical check names runs again with it held, the one fit of everything included,
-    // and the one fit does not free what the stages already held for that. Every report has its R factors.
+    // A fit undone for a parameter a physical check names runs again with it held, and the report keeps it held. Every
+    // report has its R factors.
     void rejectedWidthTermIsHeldAndFittedAgain_data() {
         QTest::addColumn<QString>("project_name");
         QTest::addColumn<bool>("automatic");
         for (const char* name : {"", "_start-1", "_start-4", "_2k"}) QTest::newRow(name) << QStringLiteral("pd-neut-cwl_cosio-d20") + name << false;
-        // Nothing freed by the project, so the sequence adds both Lorentzian terms, which correlate strongly here.
+        // Nothing named either, so the sequence adds both Lorentzian terms, which correlate strongly here.
         QTest::newRow("_2k automatic") << QStringLiteral("pd-neut-cwl_cosio-d20_2k") << true;
     }
     void rejectedWidthTermIsHeldAndFittedAgain() {
@@ -2145,10 +2129,8 @@ private slots:
         auto project = edi::load_project((QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + project_name + "/project").toStdString());
         project.path = project_dir.path().toStdString();
         project.metadata.path = project.path;
-        if (automatic)
-            for (const auto& entry : edi::parameter_entries(project))
-                if (entry.parameter) entry.parameter->free = false;
-        edi::FitSequenceOptions options;
+        auto options = byStages(project);
+        if (automatic) options.fixed.clear();
         options.shown = true;
         project.minimizer_max_iterations = 1;  // a stage's budget is never less than its own
         const auto report = edi::run_fit_sequence(project, options, {});
@@ -2157,23 +2139,26 @@ private slots:
         QVERIFY2(report.status == "completed", (report.status + ": " + report.reason).c_str());
         QVERIFY(report.rp && report.rwp && report.rexp);
         for (const auto& bank : report.banks) QVERIFY(bank.rp && bank.rexp);
-        QVERIFY(report.one_fit.has_value());
         std::set<std::string> held;
         for (const auto& row : report.held) {
             if (row.rule != "correlated") held.insert(row.path);
-            // A width term the fit could not keep is at zero, not at its start.
-            if (row.path.find(".broad_") != std::string::npos) QCOMPARE(row.value, 0.0);
+            // A width term below zero is held at zero, not at its start.
+            if (row.rule == "negative" && row.path.find(".broad_") != std::string::npos) QCOMPARE(row.value, 0.0);
         }
-        const auto& one_fit = present(report.one_fit);
-        // With the same boxes left after the rejected one fit there is no refit: the kept result is the plateau's.
-        const bool same_boxes = edi::fit_sequence_nothing_else(report);
-        if (same_boxes) QVERIFY(report.stages.size() > 1 && one_fit.status == "rejected");
-        const auto& last = one_fit.status == "accepted" ? one_fit
-                           : same_boxes                 ? *std::prev(report.stages.end(), 2)
-                                                        : report.stages.back();
-        QCOMPARE(last.status, std::string("accepted"));
+        // A parameter kept though the data hardly tell it is kept for what holding it costs: more than four times the
+        // reduced chi-square.
+        std::set<std::string> told;
+        for (const auto& stage : report.stages)
+            if (stage.gain && stage.status == "accepted") {
+                QVERIFY2(*stage.gain > 4, qPrintable(QString::number(*stage.gain)));
+                if (stage.tried.size() == 1) told.insert(stage.tried.front());
+            }
+        std::set<std::string> fitted;
         for (const auto& row : report.parameters) {
-            QVERIFY2(row.su && std::abs(row.value) >= 2 * *row.su, row.path.c_str());
+            const double su = row.su.value_or(0);
+            fitted.insert(row.path);
+            QVERIFY2(su > 0, row.path.c_str());
+            QVERIFY2(std::abs(row.value) >= 2 * su || told.contains(row.path), row.path.c_str());
             if (row.path.find(".broad_lorentz_") != std::string::npos) QVERIFY2(row.value > 0, row.path.c_str());
         }
         std::set<std::string> lorentzian;
@@ -2183,18 +2168,10 @@ private slots:
                 QCOMPARE(stage.many_iterations, stage.iterations > 20);
             }
             for (const auto& path : stage.tried)
-                if (stage.name == "profile" && path.find(".broad_lorentz_") != std::string::npos) {
-                    QCOMPARE(stage.tried.size(), std::size_t{1});
-                    lorentzian.insert(path);
-                }
+                if (path.find(".broad_lorentz_") != std::string::npos) lorentzian.insert(path);
         }
         QCOMPARE(lorentzian.size(), automatic ? std::size_t{2} : std::size_t{1});
-        for (const auto& path : held) {
-            const auto& tried = one_fit.tried;
-            QVERIFY2(std::find(tried.begin(), tried.end(), path) == tried.end() ||
-                         std::find(one_fit.retry_removed.begin(), one_fit.retry_removed.end(), path) != one_fit.retry_removed.end(),
-                     path.c_str());
-        }
+        for (const auto& path : held) QVERIFY2(!fitted.contains(path), path.c_str());
     }
 
     // With the nuclear scale held and only the magnetic one asked for, the relation is the whole of it: it stays on the
@@ -2227,7 +2204,7 @@ private slots:
         const auto report = edi::run_fit_sequence(project, options, callbacks);
         QVERIFY2(report.status == "completed", (report.status + ": " + report.reason).c_str());
         QCOMPARE(report.reason, std::string("relation_only"));
-        QVERIFY(!report.project_restored && !report.result && !report.one_fit);
+        QVERIFY(!report.project_restored && !report.result);
         QCOMPARE(report.relations_added.size(), std::size_t{1});
         QCOMPARE(fits, 0);
         QCOMPARE(project.constraints.size(), constraints + 1);
@@ -2353,7 +2330,7 @@ private slots:
             }
         }
         QCOMPARE(options.subset.size(), std::size_t{1});
-        edi::FitSequenceRun run(project, options);
+        edi::FitSequenceRun run(project, byStages(project, options));
         run.begin();
         int fits = 0;
         while (const auto inputs = run.next_inputs()) {
@@ -2362,12 +2339,10 @@ private slots:
             QCOMPARE(inputs->experiments, std::vector<std::string>{"west"});
             run.run_fit(project);
         }
-        QVERIFY(fits >= 3);  // the stage, the plateau and the one fit of everything
+        QVERIFY(fits >= 1);
         QVERIFY2(run.report().status == "completed", (run.report().status + ": " + run.report().reason).c_str());
         // The other dataset changed in none of them, so no fit is refused for want of its numbers.
         for (const auto* row : run.report().in_order()) QVERIFY2(row->reason.find("check_unavailable") == std::string::npos, row->reason.c_str());
-        QVERIFY(run.report().one_fit);
-        QCOMPARE(present(run.report().one_fit).reason, std::string("not_lower"));
     }
 
     // An automatic background term first stands in for a width entered too wide, then neither can be told from nothing.
@@ -2416,7 +2391,7 @@ private slots:
         width->value = 0.05;
         edi::set_background_estimate_mode(east, "auto");
         edi::retain_background_estimate(east);  // the terms as entered are its estimate
-        edi::FitSequenceRun run(project, options);
+        edi::FitSequenceRun run(project, byStages(project, options));
         run.begin();
         while (!run.finished()) run.run_fit(project);
         const auto& report = run.report();
@@ -2462,7 +2437,7 @@ private slots:
             if (std::isfinite(calculated[i])) measured[i] = calculated[i] + (i % 2 ? su[i] : -su[i]);
         data.intensity_meas = measured;
         width->value = 0.05;
-        edi::FitSequenceRun run(project, options);
+        edi::FitSequenceRun run(project, byStages(project, options));
         run.begin();
         while (!run.finished()) run.run_fit(project);
         const auto& report = run.report();
@@ -2476,9 +2451,9 @@ private slots:
         }
         QCOMPARE(width->value.get(), 0.0);
         // The held refit of the other dataset is kept with it.
-        const auto profile = std::ranges::find_if(report.stages, [](const auto& row) { return row.name == "profile" && row.scope == "east"; });
-        QVERIFY(profile != report.stages.end());
-        QCOMPARE(profile->status, std::string("reduced"));
+        QVERIFY(std::ranges::any_of(report.stages, [&](const auto& row) {
+            return row.status == "reduced" && std::ranges::find(row.retry_removed, width_path) != row.retry_removed.end();
+        }));
     }
 
     // A dataset the model already matches exactly starts at 0, which is a start like any other.
@@ -2549,12 +2524,21 @@ private slots:
     }
 
     // The first shown stage reports the sequence's start, as the one-call sequence does: the status bar's before.
+    void shownStageReportsTheSequenceStart_data() {
+        QTest::addColumn<QString>("example");
+        QTest::addColumn<bool>("marked");
+        QTest::newRow("first group") << "sc-neut-cwl_tb2ti2o7-heidi" << false;
+        QTest::newRow("one fit of everything marked") << "pd-neut-cwl_lbco-hrpt" << true;
+    }
     void shownStageReportsTheSequenceStart() {
+        QFETCH(QString, example);
+        QFETCH(bool, marked);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
-        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
+        auto live = edi::load_project((QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + example + "/project").toStdString());
         live.path = project_dir.path().toStdString();
         live.metadata.path = live.path;
+        const auto options = marked ? edi::FitSequenceOptions{} : byStages(live);
         QObject owner;
         edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
             QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
@@ -2563,17 +2547,19 @@ private slots:
         edi::FitJob::Hooks hooks;
         hooks.started = [&starts](const edi::FitPreamble& preamble) { starts.push_back(preamble.pre_fit.reduced_chi_square); };
         edi::FitJob job(live, worker, std::move(hooks));
-        QVERIFY(job.begin_sequence({}));
+        QVERIFY(job.begin_sequence(options));
         std::optional<edi::FitSequenceStageOutcome> first;
         QVERIFY(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>& outcomes) { if (!outcomes.empty()) first = outcomes.front(); }));
         QTRY_VERIFY_WITH_TIMEOUT(first.has_value(), 120000);
+        // A single crystal has no profile, so its groups begin with the scale.
+        QCOMPARE(present(first).name, marked ? std::string("first_fit") : std::string("structure.scale"));
         QCOMPARE(starts.size(), std::size_t{1});
         QVERIFY(starts.front() > 0);
         QCOMPARE(starts.front(), present(first).chi_square_before);
         QVERIFY(job.abandon_sequence());
     }
 
-    // Shown one fit at a time, the sequence waits before each of its fits, retries and closing fits included, and ends
+    // Shown one fit at a time, the sequence waits before each of its fits, retries and the last fits included, and ends
     // as one call of it does. A fit it does not keep is shown, and the Undo step offered then brings back the kept values.
     void sequenceWaitsBeforeEveryFit() {
         const std::string source = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project";
@@ -2634,13 +2620,6 @@ private slots:
                 const auto owned = job.sequence_owned();
                 edi::Edit::restore_relations(live, present(back))();
                 job.sequence_wrote(owned);
-                // The one fit of everything starts over with a step of its own.
-                if (const auto start = job.sequence_back()) {
-                    QCOMPARE(job.sequence_inputs()->name, std::string("one_fit"));
-                    const auto before_start = job.sequence_owned();
-                    edi::Edit::restore_relations(live, *start)();
-                    job.sequence_wrote(before_start);
-                }
                 QVERIFY(!job.sequence_back());
             }
         }
@@ -2651,12 +2630,11 @@ private slots:
         QCOMPARE(report->reduced_chi_square, expected.reduced_chi_square);
         QCOMPARE(report->stages.size(), expected.stages.size());
         bool retried = false;
-        // Everything that ended was told in the order the report keeps, the one fit before the refit that answers it.
+        // Everything that ended was told in the order the report keeps.
         auto rows = report->in_order();
-        // A refit left out for want of other boxes had no fit to end: only the report has its row.
+        // A last fit left out because it would free the same had no fit to end: only the report has its row.
         QCOMPARE(edi::fit_sequence_nothing_else(*report), edi::fit_sequence_nothing_else(expected));
         if (edi::fit_sequence_nothing_else(*report)) {
-            QCOMPARE(rows.back()->name, std::string("refit"));
             QVERIFY(rows.back()->fits.empty());
             rows.pop_back();
         }
@@ -2679,12 +2657,11 @@ private slots:
         // Each click on Fit is one fit of the report, and the other way round.
         QCOMPARE(listed, fits);
         QVERIFY2(retried, "A stage is expected to be tried twice");
-        QVERIFY(undone > 0 && undone >= rejected && rejected > 0);
-        QVERIFY(fits["plateau"] > 0);
-        QVERIFY(fits["one_fit"] > 0);
+        QVERIFY(undone >= rejected);
+        QVERIFY(fits["everything"] > 0);
     }
 
-    // The fits of a stage share 100 iterations. With stop rules that let the magnetic tail run on, a stage uses them up:
+    // The fits of a group share 100 iterations. With stop rules that let the magnetic tail run on, a stage uses them up:
     // the sequence ends at the last accepted stage, with no fit after it, and says which rule ended it.
     void sequenceStopsWhenAStageUsesItsIterations_data() {
         QTest::addColumn<int>("limit");
@@ -2725,23 +2702,26 @@ private slots:
     }
 
     // A Stop may come after a fit ran and before its result was shown. The report then gives none of that fit's numbers,
-    // whether its stage had ended with it, waits for another fit, or was the final comparison.
+    // whether its stage had ended with it, or waits for another fit.
     void stoppedReportLeavesTheUnshownFitOut_data() {
         QTest::addColumn<bool>("alone");
-        QTest::newRow("one dataset") << false;
-        QTest::newRow("datasets fitted alone") << true;
+        QTest::addColumn<bool>("marked");
+        QTest::newRow("one dataset") << false << false;
+        QTest::newRow("datasets fitted alone") << true << false;
+        QTest::newRow("one fit of everything marked") << false << true;
     }
     void stoppedReportLeavesTheUnshownFitOut() {
         QFETCH(bool, alone);
+        QFETCH(bool, marked);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         auto project = alone ? twoDatasetsFittedAlone(project_dir.path())
                              : edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project");
         project.path = project_dir.path().toStdString();
         project.metadata.path = project.path;
-        edi::FitSequenceRun run(project, {});
+        edi::FitSequenceRun run(project, marked ? edi::FitSequenceOptions{} : byStages(project));
         run.begin();
-        int ended = 0, waiting = 0, compared = 0;
+        int ended = 0, waiting = 0;
         while (!run.finished()) {
             const auto shown = run.report();
             run.run_fit(project);
@@ -2758,9 +2738,9 @@ private slots:
             QVERIFY(!std::isfinite(row.chi_square_after) && !row.rwp && row.accepted.empty());
             // Nothing measured on the fit nobody saw, nor held because of it.
             QVERIFY(row.residual_windows.empty() && row.pair_first.empty() && row.pair_second.empty());
-            QVERIFY(!std::isfinite(row.pair_correlation) && !row.retry_n_free && !row.retry_max_abs_correlation);
+            QVERIFY(!std::isfinite(row.pair_correlation));
             QCOMPARE(row.retry_removed, last.held);
-            if (row.name == "one_fit" || row.fits.size() == 1) QVERIFY(!std::isfinite(row.chi_square_trial));
+            if (row.fits.size() == 1) QVERIFY(!std::isfinite(row.chi_square_trial));
             QVERIFY(last.bank_iterations.empty());
             for (const auto& [bank, count] : row.bank_iterations) {
                 int spent = 0;
@@ -2774,11 +2754,10 @@ private slots:
             // The kept result is the one shown last.
             QCOMPARE(stopped.weighted_sum_of_squares, shown.weighted_sum_of_squares);
             QCOMPARE(stopped.n_free, shown.n_free);
-            if (row.name == "one_fit") ++compared;
-            else if (now.stages.size() > shown.stages.size()) ++ended;
+            if (now.stages.size() > shown.stages.size()) ++ended;
             else ++waiting;
         }
-        QVERIFY2(ended > 0 && compared > 0, qPrintable(QStringLiteral("%1 ended, %2 compared").arg(ended).arg(compared)));
+        QVERIFY2(ended > 0, "No fit ended its group");
         if (!alone) QVERIFY2(waiting > 0, "A stage is expected to wait for its second fit");
     }
 
@@ -2852,7 +2831,7 @@ private slots:
         hooks.record_written = [&recorded] { recorded = true; };
         edi::FitJob job(live, worker, std::move(hooks));
         if (sequence) {
-            QVERIFY(job.begin_sequence({}));
+            QVERIFY(job.begin_sequence(byStages(live)));
             bool ended = false;
             QVERIFY(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>&) { ended = true; }));
             QTRY_VERIFY_WITH_TIMEOUT(ended, 120000);
@@ -2924,8 +2903,12 @@ private slots:
             return out;
         };
         const auto before = values();
-        edi::FitSequenceOptions options;
-        if (last) options.subset = edi::plan_fit_sequence(live, {}).stages.front().paths;
+        edi::FitSequenceOptions options = byStages(live);
+        if (last) {
+            options = {};
+            options.subset = edi::plan_fit_sequence(live, {}).stages.front().paths;
+            options = byStages(live, options);
+        }
         const auto* plan = job.begin_sequence(options);
         QVERIFY(plan);
         if (last)
@@ -2968,6 +2951,7 @@ private slots:
         auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
         live.path = project_dir.path().toStdString();
         live.metadata.path = live.path;
+        const auto options = byStages(live);
         QObject owner;
         edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
             QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
@@ -2983,7 +2967,7 @@ private slots:
             return out;
         };
         auto before = values();
-        const auto* plan = job.begin_sequence({});
+        const auto* plan = job.begin_sequence(options);
         QVERIFY(plan);
         const std::string path = plan->stages.front().paths.front();
         const auto play = [&] {
@@ -3096,6 +3080,7 @@ private slots:
         auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
         live.path = project_dir.path().toStdString();
         live.metadata.path = live.path;
+        const auto options = byStages(live);
         QObject owner;
         // With `hold` set, the job's own delivery, the one posted after its work ended, waits in `last`.
         std::atomic<bool> hold = false, finished = false, held = false;
@@ -3132,7 +3117,7 @@ private slots:
             QVERIFY(file.open(QIODevice::WriteOnly));
             file.write("earlier\n");
         }
-        QVERIFY(job.begin_sequence({}));
+        QVERIFY(job.begin_sequence(options));
         bool staged = false;
         QVERIFY(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>&) { staged = true; }));
         QTRY_VERIFY_WITH_TIMEOUT(staged && job.sequence_accepted(), 120000);

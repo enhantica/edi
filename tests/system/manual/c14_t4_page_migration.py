@@ -76,8 +76,9 @@ for overrides in all_maps:
             ' migrated natural-element page must not retain a scattering override map'
         )
 with tempfile.TemporaryDirectory() as directory:
-    project.save_as(directory)
-    emitted = '\n'.join(p.read_text() for p in (Path(directory) / 'experiments').glob('*.edi'))
+    saved = Path(directory) / 'saved'
+    project.save_as(saved)
+    emitted = '\n'.join(p.read_text() for p in (saved / 'experiments').glob('*.edi'))
     assert '_scattering_source.neutron_scattering_length' in emitted, (
         ' page must carry its neutron source on the actual experiment'
     )

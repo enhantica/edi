@@ -147,11 +147,11 @@ def test_idle_phase_geometry_does_not_create_solver_dilation_direction(
     source_slope = 3.3 if anchoring.idle_source_is_solved(source) else 0.0
     if source == 'active-fixed-bank':
         source_slope = 0.0
-    wavelength = 0.5 * 3.3
+    wavelength = 1.6732 if source == 'unlinked-unread' else 0.5 * 3.3
     response = (0.5 * source_slope - wavelength) / (2.2 * math.sqrt(1 - (wavelength / 4.4) ** 2))
     admitted = anchoring.idle_source_admits(source)
     assert (response != 0) == admitted, (
-        'Only enabled phase-plan cell columns may co-dilate the relation-defined second line'
+        'Only the free cells the calculation reads may co-dilate the relation-defined second line'
     )
     assert_boundary(project, mode, entry, admitted)
 

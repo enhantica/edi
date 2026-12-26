@@ -1193,9 +1193,26 @@ def test_single_fit_in_scan_shows_saves_and_undoes_its_own_matrix(
     case = SCAN_REFERENCE['cases'][1]
     for step in ('fitted', 'selectedAgain'):
         require_dataset_matrix(record[step], case)
-    require_dataset_matrix(record['reopened'], case, saved=True)
-    require_core_file_pairs(record['reopened']['pairs'], case, saved=True)
-    require_saved_text(tmp_path / 'work/saved', case)
+    kept_only = 'Correlations are kept only for the template dataset'
+    assert record['before']['emptyText'] != kept_only, (
+        'A dataset not fitted yet has no correlations that a save could have left out'
+    )
+    if start == 'fresh':
+        # Without a chosen template it is the first file; a save keeps its rows only (ADR-0034).
+        reopened = record['reopened']
+        assert (reopened['available'], reopened['labels'], reopened['pairs']) == (0, [], []), (
+            'A save keeps no correlations of a dataset that is not the template'
+        )
+        assert reopened['emptyText'] == kept_only, (
+            'The reopened project says why the fitted dataset shows no correlations'
+        )
+    else:
+        require_dataset_matrix(record['reopened'], case, saved=True)
+        require_core_file_pairs(record['reopened']['pairs'], case, saved=True)
+        require_saved_text(tmp_path / 'work/saved', case)
+        assert record['reopened']['emptyText'] != kept_only, (
+            'The template dataset shows its saved correlations and not the reason for none'
+        )
     assert {key: record['otherAfter'][key] for key in ('labels', 'values', 'available')} == {
         key: record['otherBefore'][key] for key in ('labels', 'values', 'available')
     }, "A Single fit must leave the other scan dataset's matrix and associations unchanged"

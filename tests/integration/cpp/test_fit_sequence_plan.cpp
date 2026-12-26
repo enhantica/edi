@@ -98,77 +98,62 @@ TEST_CASE("A fit sequence plan refuses a given that names nothing in the fit") {
     }
 }
 
-TEST_CASE("A fit sequence plan frees the time-of-flight calibration only on an anchored axis") {
+TEST_CASE("A fit sequence plan fits a ticked calibration term only when something fixes the axis") {
     auto project = example("pd-neut-tof_si-sepd");
     set_free(project, linear, true);
     set_free(project, quadratic, true);
+    const auto planned = [](const edi::FitSequencePlan& plan) {
+        std::set<std::string> paths;
+        for (const auto& stage : plan.stages) paths.insert(stage.paths.begin(), stage.paths.end());
+        return paths;
+    };
 
-    // Nothing anchors the axis: the cell is free as well.
+    // Nothing fixes the axis: the cell is free as well.
     const auto unanchored = edi::plan_fit_sequence(project, {});
-    const auto skipped = stages_named(unanchored, "calibration");
-    REQUIRE_MESSAGE(skipped.size() == 1, "The skipped calibration must stay one stage");
-    CHECK_MESSAGE((skipped[0].paths.empty() && skipped[0].skipped == "no_anchor"),
-                  "The calibration must name the missing anchor");
     const std::map<std::string, std::pair<std::string, double>> both{
-        {linear, {"calibration:no_anchor", 7476.91}}, {quadratic, {"calibration:no_anchor", -1.54}}};
+        {linear, {"profile.cell:no_anchor", 7476.91}}, {quadratic, {"profile.cell:no_anchor", -1.54}}};
     CHECK_MESSAGE(held_of(unanchored) == both, "Both terms must be listed at the values of the example's file");
+    CHECK_MESSAGE((!planned(unanchored).contains(linear) && !planned(unanchored).contains(quadratic)),
+                  "No group may free a term that is held");
 
-    // The user's anchor, or a cell the user fixes: one stage a term, the lower order first.
-    edi::FitSequenceOptions given, standard;
-    given.anchors = {"calibration"};
-    standard.fixed = {cell};
-    for (const auto& options : {given, standard}) {
-        const auto plan = edi::plan_fit_sequence(project, options);
-        const auto terms = stages_named(plan, "calibration");
-        REQUIRE_MESSAGE(terms.size() == 2, "Each calibration term must have a stage of its own");
-        CHECK_MESSAGE(terms[0].paths == Paths{linear}, "The linear term must come first");
-        CHECK_MESSAGE(terms[1].paths == Paths{quadratic}, "The quadratic term must follow the linear one");
-        CHECK_MESSAGE(plan.held.empty(), "An anchored calibration must leave no term held");
+    edi::FitSequenceOptions fixed_cell;
+    fixed_cell.fixed = {cell};
+    const auto anchored = edi::plan_fit_sequence(project, fixed_cell);
+    CHECK_MESSAGE((planned(anchored).contains(linear) && planned(anchored).contains(quadratic)),
+                  "With the cell fixed the ticked terms must be fitted");
+    CHECK_MESSAGE(anchored.held.empty(), "A fixed cell must leave no term held");
+
+    // With nothing ticked the instrument's calibration is never the fit's to change, whatever is fixed.
+    fix_all(project);
+    for (const auto& options : {edi::FitSequenceOptions{}, fixed_cell}) {
+        const auto paths = planned(edi::plan_fit_sequence(project, options));
+        CHECK_MESSAGE((!paths.empty() && !paths.contains(linear) && !paths.contains(quadratic)),
+                      "Auto fit must not choose a calibration term by itself");
     }
-
-    // A linear term the project holds fixes the axis for the quadratic one.
-    set_free(project, linear, false);
-    const auto plan = edi::plan_fit_sequence(project, {});
-    const auto terms = stages_named(plan, "calibration");
-    REQUIRE_MESSAGE(terms.size() == 1, "Only the free term must have a stage");
-    CHECK_MESSAGE(terms[0].paths == Paths{quadratic}, "The held linear term must anchor the quadratic one");
 }
 
-TEST_CASE("A fit sequence plan frees the wavelength last and only beside a fixed cell") {
+TEST_CASE("A fit sequence plan fits a ticked wavelength only beside a fixed cell") {
     auto project = example("pd-neut-cwl_lbco-hrpt");
     set_free(project, wavelength, true);
+    const auto fits_wavelength = [](const edi::FitSequencePlan& plan) {
+        return std::any_of(plan.stages.begin(), plan.stages.end(), [](const auto& stage) {
+            return std::find(stage.paths.begin(), stage.paths.end(), wavelength) != stage.paths.end();
+        });
+    };
 
     const auto unanchored = edi::plan_fit_sequence(project, {});
-    const std::map<std::string, std::pair<std::string, double>> held{{wavelength, {"wavelength:no_anchor", 1.494}}};
-    CHECK_MESSAGE(held_of(unanchored) == held, "A wavelength beside a free cell must be held at the file's value");
-    CHECK_MESSAGE(stages_named(unanchored, "closing").empty(), "Nothing is left for a closing stage");
+    const auto held = held_of(unanchored);
+    REQUIRE_MESSAGE(held.contains(wavelength), "A wavelength beside a free cell must be held");
+    CHECK_MESSAGE((held.at(wavelength).first.ends_with(":no_anchor") && held.at(wavelength).second == 1.494),
+                  "It must be held at the file's value for want of an anchor");
+    CHECK_MESSAGE(!fits_wavelength(unanchored), "No group may free it");
 
     set_free(project, cell, false);
     const auto anchored = edi::plan_fit_sequence(project, {});
-    CHECK_MESSAGE(anchored.held.empty(), "The fixed cell must anchor the wavelength");
-    REQUIRE_MESSAGE(!anchored.stages.empty(), "The plan must have stages");
-    CHECK_MESSAGE((anchored.stages.back().name == "closing" && anchored.stages.back().paths == Paths{wavelength}),
-                  "The wavelength must be freed in the closing stage, after all others");
-}
+    CHECK_MESSAGE((anchored.held.empty() && fits_wavelength(anchored)), "The fixed cell must anchor the wavelength");
 
-TEST_CASE("A joint fit sequence plan fits a shared cell on one anchored dataset first") {
-    auto project = example("pd-neut-tof_ferrite-austenite-beer_joint");
-    const std::string ferrite = "structures[ferrite].cell.length_a";
-    set_free(project, ferrite, true);
-
-    const auto plan = edi::plan_fit_sequence(project, {});
-    REQUIRE_MESSAGE(!plan.stages.empty(), "The plan must have stages");
-    const auto& scale = plan.stages.front();
-    CHECK_MESSAGE((scale.name == "scale" && scale.scope.empty()), "The shared scale stage must open the plan");
-    REQUIRE_MESSAGE(scale.cell_anchors.size() == 1, "Only the ferrite cell is free");
-    // Both datasets hold their linear term at a positive value, so the first of them in the file serves.
-    CHECK_MESSAGE((scale.cell_anchors[0].bank == "expt_n2" && scale.cell_anchors[0].paths == Paths{ferrite}),
-                  "The free cell must be fitted on the first anchored dataset");
-    CHECK_MESSAGE((!scale.paths.empty() && scale.paths.back() == ferrite), "The cell must follow the scales");
-    Paths scopes;
-    for (const auto& stage : stages_named(plan, "background")) scopes.push_back(stage.scope);
-    CHECK_MESSAGE((scopes == Paths{"expt_n2", "expt_s2"}),
-                  "Each dataset must have its background, in the file's order");
+    fix_all(project);
+    CHECK_MESSAGE(!fits_wavelength(edi::plan_fit_sequence(project, {})), "Auto fit must not choose it by itself");
 }
 
 // The owner, 2026-12-25: with a loaded instrument file the standard fit frees no instrument parameter, whether or not a

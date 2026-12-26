@@ -230,7 +230,7 @@ TestCase {
         const input = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/scan-" + data.mode));
         verify(Session.openProject(input), "The scan fits a disposable copy without changing its committed independent fixture");
         click("appBar.tab.analysis");
-        click("mainArea.analysis.tab.correlations");
+        click("mainArea.tab.correlations");
         tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 3000, "The scan witness must finish its initial experiment projection before fitting");
         Session.project.fit.start();
         tryCompare(Session.project.fit, "running", false, 5000, "The two independent polynomial experiment fits must complete");
@@ -242,7 +242,7 @@ TestCase {
         Session.closeProject();
         verify(Session.openProject(saved), "The app must reopen persisted per-experiment correlations");
         click("appBar.tab.analysis");
-        click("mainArea.analysis.tab.correlations");
+        click("mainArea.tab.correlations");
         // Before: all reloaded datasets had matrices. After: only the effective first template does.
         for (const index of [1, 0, 1, 0]) {
             if (index === 0) {
@@ -313,9 +313,9 @@ TestCase {
     function test_correlation_scale_empty_state_and_fit_values() {
         open("tests/fixtures/correlations/polynomial-3");
         click("appBar.tab.analysis");
-        click("mainArea.analysis.tab.correlations");
+        click("mainArea.tab.correlations");
         const chart = findChild(appWindow.contentItem, "correlations");
-        verify(chart !== null, "The selected mainArea.analysis.tab.correlations exposes its actual correlations chart; actual tab=" + control("mainArea.analysis.tab.correlations").checked);
+        verify(chart !== null, "The selected mainArea.tab.correlations exposes its actual correlations chart; actual tab=" + control("mainArea.tab.correlations").checked);
         compare(chart.count, 0, "A project before fitting must show an empty correlation view");
         compare(String(chart.cellColor(-1)), "#d73027", "Negative unit correlation must use the external red endpoint");
         compare(String(chart.cellColor(0)), "#ffffff", "Zero correlation on the light chart must be white");

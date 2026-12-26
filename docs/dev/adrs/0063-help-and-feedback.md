@@ -16,8 +16,8 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
 ## Decision
 
 - One form, Help and feedback, opened from Home and from the
-  crash popup (ADR-0062). About 560 pt wide, so the note on what is sent takes two lines (narrower in a narrower app
-  window), it opens scrolled to the top with the cursor in the message. In order: a one-line invitation, then the kind,
+  crash popup (ADR-0062). About 560 pt wide, so the note on what is sent and who reads it takes three lines (narrower in a
+  narrower app window), it opens scrolled to the top with the cursor in the message. In order: a one-line invitation, then the kind,
   a box of Share feedback (praise, complaint or both; the first entry and the default), Ask a question, Report a problem
   and Suggest an idea (values `feedback`, `question`, `problem`, `idea`), the crash popup opening on Report a problem;
   three optional fields on one row, Name, E-mail and Affiliation, kept in the settings for the next message; an optional

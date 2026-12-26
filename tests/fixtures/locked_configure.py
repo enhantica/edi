@@ -133,6 +133,12 @@ def cache_paths(cache):
     return paths
 
 
+# Programs of the machine that dependencies' own CMake files look up: HDF5's look for perl and
+# pkg-config, whisper's for git. They are no packages; every library, header and directory that a
+# lookup through them finds is still checked.
+HOST_TOOLS = {'PERL_EXECUTABLE', 'PKG_CONFIG_EXECUTABLE', 'GIT_EXECUTABLE'}
+
+
 def escapes(observed):
     """Only project inputs and the explicitly selected engine SDK are exempt.
 
@@ -145,6 +151,8 @@ def escapes(observed):
         allowed.append(observed['sdk'])
     bad = []
     for name, path in observed['paths']:
+        if name in HOST_TOOLS:
+            continue
         resolved = path.resolve()
         if platform_opengl(observed, name, resolved):
             continue

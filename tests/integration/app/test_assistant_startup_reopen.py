@@ -184,41 +184,30 @@ def hold_account_reply(folder, name, account):
     }
 
 
-def process_field(pid, name):
-    # macOS has no /proc; ps gives the same facts there.
-    return subprocess.run(
-        ['ps', '-ww', '-o', f'{name}=', '-p', str(pid)],
+def process_parent_and_command(pid):
+    # From ps, as macOS has no /proc.
+    row = subprocess.run(
+        ['ps', '-ww', '-o', 'ppid=', '-o', 'command=', '-p', str(pid)],
         capture_output=True,
         text=True,
         check=True,
         timeout=5,
-    ).stdout.strip()
-
-
-def process_parent(pid):
-    if not Path('/proc').is_dir():
-        return int(process_field(pid, 'ppid'))
-    status = Path(f'/proc/{pid}/status').read_text(encoding='utf-8')
-    return int(next(row.split()[1] for row in status.splitlines() if row.startswith('PPid:')))
-
-
-def process_command(pid):
-    if not Path('/proc').is_dir():
-        return process_field(pid, 'args').split()
-    command = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0')
-    return [os.fsdecode(part) for part in command]
+    ).stdout
+    parent, *command = row.split()
+    return int(parent), command
 
 
 def owned_startup_peer(actor, reply, request):
     proof = json.loads(Path(reply['ready']).read_text(encoding='utf-8'))
     guard = actor.command('startup_account_transport', request_id=request['id'])['reply']
     guard_pid, peer_pid = int(guard['guard_pid']), proof['pid']
-    command = process_command(peer_pid)
+    peer_parent, command = process_parent_and_command(peer_pid)
+    guard_parent, _ = process_parent_and_command(guard_pid)
     assert (
         proof['request_id'] == request['id']
         and proof['method'] == request['method'] == 'account/read'
-        and proof['parent_pid'] == process_parent(peer_pid) == guard_pid
-        and process_parent(guard_pid) == actor.process.pid
+        and proof['parent_pid'] == peer_parent == guard_pid
+        and guard_parent == actor.process.pid
         and len(command) > 1
         and Path(command[1]).resolve() == (actor.folder / 'codex').resolve()
         and Path(reply['release_fifo']).parent == actor.folder

@@ -3047,7 +3047,7 @@ jobs:
   test-webassembly:
     name: test · WebAssembly · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-webassembly.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 23
+    timeout-minutes: 40  # no green run yet with every browser check; at 23 it was cut
     environment: crysta-source
     needs: [changes, build-webassembly]
     strategy:
@@ -3063,7 +3063,7 @@ jobs:
       EDI_WERROR: 'ON'
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
       EDI_OUTCOME_PLATFORM: WebAssembly
-      JOB_MINUTES: 23
+      JOB_MINUTES: 40
     steps:
       - *machine
       - *native-checkout

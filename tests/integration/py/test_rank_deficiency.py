@@ -69,8 +69,10 @@ def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, ca
         if case == 'zero'
         else [(4.0, None, True), (1.0, None, True)]
     )
+    # Of two coefficients alike no single one is to blame, so none is left to fit.
+    rule = 'undetermined' if case == 'zero' else 'no_remaining_subset'
     held = [
-        {'path': f'experiment.background[{i}].coef', 'rule': 'undetermined', 'value': value}
+        {'path': f'experiment.background[{i}].coef', 'rule': rule, 'value': value}
         for i, (value, _, free) in enumerate(starts, 1)
         if free
     ]
@@ -79,20 +81,25 @@ def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, ca
         'The project starts at the authored coefficient cells'
     )
     report = loaded.fit_sequence(givens={'subset': paths})
-    stage = next(stage for stage in report['stages'] if stage['name'] == 'background')
-    assert stage['tried'] == paths, (
-        'The background trial tries exactly the authored free directions'
+    first, *groups = report['stages']
+    assert first['name'] == 'first_fit' and all(
+        stage['tried'] == paths for stage in report['stages']
+    ), 'The first fit and every group try exactly the authored free directions'
+    check = f'check_failed:undetermined:{paths[0]}' if case == 'zero' else 'missing_covariance'
+    assert (first['status'], first['reason']) == ('undone', check), (
+        'The first fit is undone because an uncertainty is undetermined'
     )
-    assert report['held'] == held and stage['retry_removed'] == paths, (
-        'Each undetermined direction is held at its exact start'
-    )
+    assert groups and {(stage['status'], stage['reason']) for stage in groups} == {
+        ('undone', 'no_remaining_subset')
+    }, 'No group has a direction left that it could fit'
+    assert report['held'] == held, 'Each undetermined direction is held at its exact start'
     assert (
         report['status'] == 'handed_back'
-        and report['reason'] == 'no_remaining_subset'
+        and report['reason'] == check.removesuffix(f':{paths[0]}')
         and report['project_restored']
         and report['trial']['scope'] == ['experiment']
         and not report['parameters']
-        and not stage['accepted']
+        and not any(stage['accepted'] for stage in report['stages'])
     ), 'Holding every direction hands back the project with a trial and no adopted fit'
     assert background_state(loaded) == starts, (
         'The hand-back preserves the original coefficient values, uncertainties and Free flags'
@@ -102,7 +109,11 @@ def test_staged_fit_holds_a_direction_with_undetermined_uncertainty(tmp_path, ca
 @pytest.mark.parametrize(
     ('case', 'count', 'dropped'),
     [
-        ('partial', 1, {'experiment.background[1].coef', 'experiment.background[3].coef'}),
+        (
+            'partial',
+            1,
+            {'experiment.background[1].coef', 'experiment.background[3].coef'},
+        ),
         (
             'two_directions',
             2,

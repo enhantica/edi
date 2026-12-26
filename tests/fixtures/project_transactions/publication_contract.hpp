@@ -278,7 +278,10 @@ void sealAfterCopy(const QString& target) {
             QJsonObject{{"boundary", "actual copy into user destination"}, {"entry", key}});
 }
 Image sealArchivePayload(const QByteArray&, const QString&);
+// What another program does just before a save moves a folder or a file; called with the moved path.
+std::function<void(const QString&)> beforeSaveMove;
 void sealBeforeRename(const QString& from, const QString& to) {
+    if (beforeSaveMove) beforeSaveMove(from);
     if (!lateSaveDestination.isEmpty() && to == lateSaveDestination && !lateSaveArrived) {
         if (lateSaveArrival == "rename")
             makeLateSaveDirectory();
@@ -545,6 +548,10 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
         probe.recordBefore = sealRecordText(file.fileName());
         need(probe.recordBefore.contains("independent content A"),
              "The planned retained record contains its original independently authored content");
+        // Read with these items, or the save would first ask about a file another program changed.
+        need(session.openProject(QUrl::fromLocalFile(probe.source)),
+             "The project is opened again with its authored carried items");
+        settle(session);
         session.project()->setDescription("Independently authored live save description");
     } else {
         need(QDir().mkpath(probe.source),

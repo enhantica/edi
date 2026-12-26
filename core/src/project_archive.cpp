@@ -50,6 +50,11 @@
 namespace fs = std::filesystem;
 
 namespace edi {
+
+bool system_file(const std::string& name) {
+    return name == ".DS_Store" || name.starts_with("._") || name == "Thumbs.db" || name == "desktop.ini";
+}
+
 namespace {
 
 bool excluded(const fs::path& relative) {
@@ -1115,11 +1120,6 @@ auto recorded_root(std::vector<fs::path>& paths,const fs::path& given) {
 Made& made() {
     static Made directories;
     return directories;
-}
-
-// What a system adds to a folder by itself: nobody misses it.
-bool system_file(const std::string& name) {
-    return name == ".DS_Store" || name.starts_with("._") || name == "Thumbs.db" || name == "desktop.ini";
 }
 
 // Names for a message: the first three, and how many more there are.

@@ -304,7 +304,6 @@ Session::Session(QObject* parent, AssistantWorkReportOptions options)
     online_search_ = new OnlineSearch(online_sources_, this);
     // The example projects come from the collections (ADR-0068); the bundled catalogue alone lists them.
     collection_examples_ = new CollectionExamples(online_sources_, this);
-    connect(collection_examples_, &CollectionExamples::noticeChanged, this, &Session::examplesNoticeChanged);
 #if EDI_APP_ASSISTANT
     assistant_ = new AssistantViewModel(this, options);
 #endif
@@ -318,12 +317,18 @@ Session::Session(edi::assistant::native::NativeDependencies dependencies,QObject
     online_search_ = new OnlineSearch(online_sources_, this);
     // The example projects come from the collections (ADR-0068); the bundled catalogue alone lists them.
     collection_examples_ = new CollectionExamples(online_sources_, this);
-    connect(collection_examples_, &CollectionExamples::noticeChanged, this, &Session::examplesNoticeChanged);
     assistant_=new AssistantViewModel(std::move(dependencies),this,options);
     initializeSession();
 }
 #endif
 void Session::initializeSession() {
+    connect(collection_examples_, &CollectionExamples::noticeChanged, this, &Session::examplesNoticeChanged);
+    // After the collections, which read the changed sources first. Files of a source no longer chosen are not used.
+    connect(online_sources_, &OnlineSourcesModel::sourcesChanged, this, [this] {
+        if (!tutorial_staging_ && !tutorial_saving_) return;
+        cancelTutorialFiles();
+        emit tutorialFilesOutdated();
+    });
 #if EDI_APP_ASSISTANT
     connect(assistant_, &AssistantViewModel::conversationRetired, this, &Session::retireAssistantIntent);
     connect(this, &Session::projectDirectoryUsed, assistant_, &AssistantViewModel::projectSaved);
@@ -1526,7 +1531,7 @@ bool Session::saveOwnFolder(const SaveOperation& operation, const QUrl& director
     Staged staged;
     if (!stageCopy(operation, "saved", {}, staged, QFileInfo(folder).absolutePath())) return false;
     const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
-    if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true, {})) return false;
+    if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true, {}, nullptr, operation.inputs)) return false;
     edi::remember_project_files(project_->project(), folder.toStdString());
     edi::Project published = *staged.project;
     edi::adopt_save_location(published, folder.toStdString());
@@ -1998,10 +2003,10 @@ std::string Session::accessSource(bool archive) const {
 }
 
 bool Session::publishStaged(const QString& stage, const QString& destination, bool replace, const std::string& source,
-                            const UntitledOperation::Destination* approved) {
+                            const UntitledOperation::Destination* approved, const QString& receipt) {
     // Two of the callers have no try of their own, so a filesystem error is reported here as the save's refusal.
     try {
-        return publishStagedOrThrow(stage, destination, replace, source, approved);
+        return publishStagedOrThrow(stage, destination, replace, source, approved, receipt);
     } catch (const edi::detail::NameTakenError&) {
         setLastError(name_taken(destination));
         return false;
@@ -2012,7 +2017,8 @@ bool Session::publishStaged(const QString& stage, const QString& destination, bo
 }
 
 bool Session::publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
-                                   const std::string& source, const UntitledOperation::Destination* approved) {
+                                   const std::string& source, const UntitledOperation::Destination* approved,
+                                   const QString& receipt) {
     namespace fs = std::filesystem;
     std::error_code error;
     const fs::path to(destination.toStdString());
@@ -2062,13 +2068,19 @@ bool Session::publishStagedOrThrow(const QString& stage, const QString& destinat
     // (ADR-0137): a stop at any point leaves the old folder where the next open or save puts it back. What was moved
     // aside must be the folder the user confirmed replacing, not one put there since.
     const QString changed = tr("%1 changed after you chose to replace it; nothing was replaced.").arg(destination);
+    QString added;
     try {
-        edi::publish_folder(stage.toStdString(), to.string(), [&isApproved, &changed](const std::string& previous) {
+        edi::publish_folder(stage.toStdString(), to.string(), [&](const std::string& previous) {
             if (!isApproved(QString::fromStdString(previous))) throw edi::IoError(changed.toStdString());
+            // The last look at the project's own folder, which goes with the swap: a file put or changed there while the
+            // copy was made would be lost with it.
+            if (!receipt.isEmpty()) added = ProjectViewModel::changedSincePlanned(receipt, QString::fromStdString(previous));
+            if (!added.isEmpty()) throw edi::IoError(added.toStdString());
         });
     } catch (const std::exception& refusal) {
         const QString why = QString::fromUtf8(refusal.what());
-        setLastError(why == changed ? changed : tr("%1 could not be replaced: %2").arg(destination, why));
+        if (!added.isEmpty()) setLastError(added);
+        else setLastError(why == changed ? changed : tr("%1 could not be replaced: %2").arg(destination, why));
         return false;
     }
     return true;

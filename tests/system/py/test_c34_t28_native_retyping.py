@@ -28,10 +28,10 @@ MEMBERS = [
         'Parameter',
         'uncertainty',
         'std::optional<double>',
-        'edi::detail::Written<std::optional<double>>',
+        'edi::detail::Written<crysta::Uncertainty>',
         (
             'o.M = 0.031; if (o.M) { (void)o.M.value(); } (void)o.M.has_value(); '
-            '(void)o.M.value_or(2.5); o.M.reset(); o.M.emplace(4.125);'
+            '(void)o.M.value_or(2.5); o.M.reset(); o.M = crysta::Uncertainty::unknown();'
         ),
     ),
     (
@@ -48,10 +48,10 @@ MEMBERS = [
         'Parameter',
         'start_uncertainty',
         'std::optional<double>',
-        'edi::detail::Written<std::optional<double>>',
+        'edi::detail::Written<crysta::Uncertainty>',
         (
             'o.M = 0.031; if (o.M) { (void)o.M.value(); } (void)o.M.has_value(); '
-            '(void)o.M.value_or(2.5); o.M.reset(); o.M.emplace(4.125);'
+            '(void)o.M.value_or(2.5); o.M.reset(); o.M = crysta::Uncertainty::unknown();'
         ),
     ),
     (

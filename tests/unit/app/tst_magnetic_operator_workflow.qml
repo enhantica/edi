@@ -127,17 +127,33 @@ TestCase {
         tryVerify(() => !!confirmation(), 2000, "Choosing Magnetic opens the conversion confirmation");
         press(confirmation().standardButton(Dialog.Ok));
     }
+    // The pointer travels to a control as a real one does, so a card it hovered before lets go of it first.
+    property point pointerAt: Qt.point(5, 5)
+    function approach(item) {
+        const root = app.contentItem;
+        const point = Ui.clickPoint(item);
+        verify(point !== null, "The pointer has an exposed place to move to");
+        const goal = item.mapToItem(root, point.x, point.y), start = pointerAt;
+        for (let step = 1; step <= 25; ++step) {
+            mouseMove(root, start.x + (goal.x - start.x) * step / 25, start.y + (goal.y - start.y) * step / 25);
+            wait(8);
+        }
+        pointerAt = Qt.point(goal.x, goal.y);
+    }
     function choose(combo, label) {
         const index = Array.from({
             length: combo.count
         }, (_, i) => combo.textAt(i)).indexOf(label);
         verify(index >= 0, "The real selector contains the requested choice " + label);
+        Ui.scrollIntoView(combo);
+        approach(combo);
         press(combo);
         tryCompare(combo.popup, "opened", true, 2000, "Pointer input opens the selector for " + combo.objectName);
         const list = combo.popup.contentItem;
         list.positionViewAtIndex(index, ListView.Contain);
         list.forceLayout();
         tryVerify(() => list.itemAtIndex(index) && Ui.exposed(list.itemAtIndex(index)), 2000, "The requested choice is visibly instantiated");
+        approach(list.itemAtIndex(index));
         press(list.itemAtIndex(index));
         tryCompare(combo.popup, "opened", false, 2000, "The selector closes after pointer selection");
         tryCompare(combo.popup, "visible", false, 2000, "The closed selector releases its popup pointer surface");
@@ -1592,7 +1608,8 @@ O1 O a ${oxygen} 1 .2 Biso
         }, 2000, "The open Sites dropdown exposes its Atom sites table and header");
         verify(waitForPolish(table), "The open Sites table finishes its layout");
         compare(headerUids(table), sourceHeaders, "The dropdown renders the Atom sites headers in their original order");
-        compare(table.columnKinds, atomTable.columnKinds, "The site table keeps the Atom sites column layout, including the trailing control slot");
+        // The type is chosen in the sidebar's table only, whose column holds the widest type it can take.
+        compare(table.columnKinds, atomTable.columnKinds.map((kind, i) => i === 2 ? "short" : kind), "The site table keeps the Atom sites column layout, including the trailing control slot");
         let cobalt;
         tryVerify(() => {
             table.forceLayout();
@@ -1969,7 +1986,7 @@ O1 O a ${oxygen} 1 .2 Biso
         const before = snapshot();
         selectTwo();
         press(pcontrol("magnetic.add"));
-        verify(!!popup(), "A linked single-crystal experiment refuses the whole candidate Add");
+        tryVerify(() => !!popup() && popup().refusal !== "", 5000, "A linked single-crystal experiment refuses the whole candidate Add");
         verify(/single.crystal/i.test(Ui.text(popup().contentItem)), "The refusal names the parent-indexed single-crystal reflections");
         compare(snapshot(), before, "A mixed-project refusal preserves structures, links, texture and Undo history");
     }

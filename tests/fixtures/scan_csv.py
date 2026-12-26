@@ -142,6 +142,13 @@ def assert_migrated_prefix(
         assert retained == historical, 'A reader-only resume retains every original row'
         assert path.read_bytes() == original_bytes, 'A reader-only resume retains every byte'
         return
+    # The archived scan has the old names of the instrument widths; continuing writes today's.
+    names = current_cosio_header(original_header)
+    historical = [
+        {new: row[old] for new, old in zip(names, original_header, strict=True)}
+        for row in historical
+    ]
+    original_header = names
     seeds = scan_seed_columns(original_header)
     assert header == [*original_header, *CONDITION_COLUMNS, *COSIO_AGREEMENT_COLUMNS, *seeds], (
         'The migrated Co2SiO4 scan keeps historical columns before conditions, factors and seeds'
