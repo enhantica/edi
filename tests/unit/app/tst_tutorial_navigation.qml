@@ -193,6 +193,15 @@ TestCase {
         OnboardingProbe.advanceClock(1000);
         verify(waitForPolish(polishTarget || app), "The injected transition settles its clicked control during a fit and the whole window for ordinary inputs");
     }
+    // The list makes the rows below its visible part while the app is idle.
+    function tutorialRow(id) {
+        const name = "tutorials.row." + id;
+        tryVerify(() => {
+            OnboardingProbe.incubate(app);
+            return Array.from(Probe.objectsNamed(chooser, name)).length > 0;
+        }, 5000, "The Tutorials list makes the row of " + id);
+        return one(chooser, name);
+    }
     function showTutorialRow(row) {
         const table = one(chooser, "tutorials.list");
         fuzzyCompare(table.height, Math.min(6.5 * table.tableRowHeight, chooser.listRoom), 0.1, "The Tutorials viewport shows up to six and a half rows within the available dialog room");
@@ -257,7 +266,7 @@ TestCase {
         tryCompare(chooser, "opened", true, 2000, "Home opens the real Tutorials chooser");
         popupButton = chooser.standardButton(Dialog.Close);
         verify(popupButton !== null && popupButton.flat, "The popup supplies the independent light-button component reference");
-        clickTutorialRow(one(chooser, "tutorials.row." + id), 0.5);
+        clickTutorialRow(tutorialRow(id), 0.5);
         OnboardingProbe.advanceClock(1000);
         settleTour();
         tryCompare(chooser, "visible", false, 2000, "The chooser closes before tutorial navigation");
@@ -2886,7 +2895,7 @@ TestCase {
             }, 2000, "The row-style test waits for the actual Home Tutorials link to enter the viewport");
             press(links[0], "Home Tutorials");
             tryCompare(chooser, "opened", true, 2000, "The Tutorials table is shown before its row is inspected");
-            const row = one(chooser, "tutorials.row." + data.tutorial);
+            const row = tutorialRow(data.tutorial);
             compare(Geometry.buttonComponent(row), rowType, "Every tutorial uses the same row component as the real Examples table");
             // A transparent full-row input handler is the row action, not a
             // separate play button. Judge the painted affordance and rectangle.
