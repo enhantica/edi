@@ -2166,6 +2166,10 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
         assert any(row.get('steps_completed', 0) > 0 for row in receipts), (
             'A shown set-up says how many of its steps were applied before the refusal'
         )
+    else:
+        assert [(row['message'], row['saved'], 'steps_completed' in row) for row in receipts] == [
+            ('Setup was applied; the default native Estimate did not complete', False, False)
+        ], 'A set-up done at once answers once: it was applied, not saved, and Estimate failed'
 
 
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
@@ -3871,10 +3875,10 @@ def test_same_project_reconnect_resumes_original_durable_thread_files_and_cached
     starts = [row['params'] for row in wire if row.get('method') == 'thread/start']
     resumes = [row['params'] for row in wire if row.get('method') == 'thread/resume']
     turns = [row['params'] for row in wire if row.get('method') == 'turn/start']
-    assert starts and all(start['ephemeral'] is False for start in starts), (
+    # One from connecting, one more when the file was attached to the still empty conversation.
+    assert [start['ephemeral'] for start in starts] == [False, False], (
         'A resumable actual provider thread is durable from its original thread/start request'
     )
-    # The file attached before the first message may open the empty conversation anew.
     first_turn = next(at for at, row in enumerate(wire) if row.get('method') == 'turn/start')
     assert all(row.get('method') != 'thread/start' for row in wire[first_turn:]), (
         'After the first message no new conversation takes the place of the original one'
@@ -19830,6 +19834,7 @@ def test_original_refused_save_keeps_the_folder_and_the_project_as_they_were_wit
                 for key in ('uid', 'block_kind', 'block_name', 'category', 'row_label', 'name')
             )
             and registry[path]['free'] is False
+            # What no fit varied has no uncertainty; it was given as 0 before (ADR-0152, point 4).
             and registry[path]['has_uncertainty'] is False
             and registry[path]['uncertainty'] == 0
             and registry[path]['refinable'] is False
