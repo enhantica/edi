@@ -11641,22 +11641,23 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
         }
         ++summary.fitted;
         ++(rows[index].converged ? summary.ok : summary.failed);
-        // Its profile factors, when this session's run sent them: each bank's for a series of several, else pooled.
+        // Its profile factors as its results files record them, so an Undo or a reopen brings the right ones back; the
+        // run's own where the live row has fewer (a series' banks). Each bank's for a series of several, else pooled.
         const auto& files = scan_session_->datasets().files;
-        if (index < files.size()) {
-            if (const auto found = run_factors_.find(files[index]); found != run_factors_.end()) {
-                const bool banks = found->second.size() > 2;
-                for (const edi::ScanFileRecord::Factors& factors : found->second) {
-                    if (banks == factors.experiment.empty()) continue;
-                    if (!std::isfinite(factors.rp) || !std::isfinite(factors.rwp)) continue;
-                    const bool start = !summary.factors;
-                    summary.rp_min = start ? factors.rp : std::min(summary.rp_min, factors.rp);
-                    summary.rp_max = start ? factors.rp : std::max(summary.rp_max, factors.rp);
-                    summary.rwp_min = start ? factors.rwp : std::min(summary.rwp_min, factors.rwp);
-                    summary.rwp_max = start ? factors.rwp : std::max(summary.rwp_max, factors.rwp);
-                    summary.factors = true;
-                }
-            }
+        const auto sent = index < files.size() ? run_factors_.find(files[index]) : run_factors_.end();
+        const auto& agreement = sent != run_factors_.end() && sent->second.size() > rows[index].agreement.size()
+                                    ? sent->second
+                                    : rows[index].agreement;
+        const bool banks = agreement.size() > 2;
+        for (const edi::ScanFileRecord::Factors& factors : agreement) {
+            if (banks == factors.experiment.empty()) continue;
+            if (!std::isfinite(factors.rp) || !std::isfinite(factors.rwp)) continue;
+            const bool start = !summary.factors;
+            summary.rp_min = start ? factors.rp : std::min(summary.rp_min, factors.rp);
+            summary.rp_max = start ? factors.rp : std::max(summary.rp_max, factors.rp);
+            summary.rwp_min = start ? factors.rwp : std::min(summary.rwp_min, factors.rwp);
+            summary.rwp_max = start ? factors.rwp : std::max(summary.rwp_max, factors.rwp);
+            summary.factors = true;
         }
         const double chi2 = rows[index].reduced_chi_square;
         if (!std::isnan(chi2)) {  // a refused file has none

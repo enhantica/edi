@@ -8083,6 +8083,19 @@ std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::s
     return name.find('/') == std::string::npos ? name : std::string();
 }
 
+namespace {
+// Adds the Rp and Rwp a results row records, when both are numbers.
+void add_recorded_agreement(std::vector<ScanFileRecord::Factors>& agreement, const std::string& experiment,
+                            const std::string* rp, const std::string* rwp) {
+    ScanFileRecord::Factors factors;
+    factors.experiment = experiment;
+    if (rp && rwp && parse_scan_number(*rp, factors.rp) && parse_scan_number(*rwp, factors.rwp) &&
+        std::isfinite(factors.rp) && std::isfinite(factors.rwp)) {
+        agreement.push_back(factors);
+    }
+}
+}  // namespace
+
 std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& /*project*/, const ScanPlaces& places,
                                                            const ScanResultIndex& index,
                                                            const std::vector<std::string>& cells) {
@@ -8176,6 +8189,11 @@ std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& /*pro
             refuse("has no finite, non-negative value for '" + factor.name + "'");
         }
     }
+    const auto recorded = [&](std::string_view name) -> const std::string* {
+        const auto at = std::ranges::find(index.factors, name, &ScanFactorColumn::name);
+        return at == index.factors.end() ? nullptr : &cells[at->value];
+    };
+    add_recorded_agreement(row.agreement, {}, recorded("fit_result.r_p"), recorded("fit_result.r_wp"));
     return {found->second, std::move(row)};
 }
 
@@ -8412,7 +8430,7 @@ std::string recorded_bank_refusal(const std::vector<std::string>& names,
 // written is admitted only while a fit writes. Anything else refuses, so no consumer ever mixes a fitted point's values
 // with the template's.
 void check_series_bank_rows(const Project& project, const ScanDatasets& datasets, const ScanPlaces& places,
-                            const ScanResultIndex& index, bool writing) {
+                            ScanResultIndex& index, bool writing) {
     if (!project.sequential_fit.joint()) {
         return;
     }
@@ -8444,6 +8462,8 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
     const auto recorded_header = recorded_banks(project, header);
     const std::string directory = scan_rows_directory(project);
     std::map<std::string, std::set<std::string>> rows_of;
+    const auto rp_column = static_cast<std::size_t>(std::ranges::find(header, "fit_result.r_p") - header.begin());
+    const auto rwp_column = static_cast<std::size_t>(std::ranges::find(header, "fit_result.r_wp") - header.begin());
     std::size_t number = 1;
     while (std::getline(input, line)) {
         ++number;
@@ -8488,6 +8508,10 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
                 std::string message = where;
                 message.append(" ").append(why);
                 refuse(message);
+            }
+            if (experiments.size() > 1 && rp_column < cells.size() && rwp_column < cells.size()) {
+                add_recorded_agreement(index.rows[place->second].agreement, cells[1], &cells[rp_column],
+                                       &cells[rwp_column]);
             }
         }
     }
