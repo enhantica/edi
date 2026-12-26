@@ -12,6 +12,7 @@
 #include <QMetaObject>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QScopedValueRollback>
 
 #include <algorithm>
 #include <cmath>
@@ -507,7 +508,14 @@ bool ProjectViewModel::createNewExperiment(const QList<DataLoadAnswer>& values, 
     const QPointer<ProjectViewModel> self(this);
     setAdjusting(false);  // while a slider is held no calculation decides a change
     if (!self || retired_ || !new_) return false;
-    QString refusal = userEditsShownFit() ? shownFitEditRefusal() : editReadinessRefusal(false);
+    QString refusal;
+    {
+        // The assistant's own press of Create is no other edit still under way: it is the one this makes.
+        const bool pressed = widget_creation_input_ && !widget_creation_input_->consumed &&
+                             widget_creation_input_->expected.kind == CreationAction::Kind::ExperimentAppend;
+        const QScopedValueRollback executing(widget_input_executing_, widget_input_executing_ || pressed);
+        refusal = userEditsShownFit() ? shownFitEditRefusal() : editReadinessRefusal(false);
+    }
     if (refusal.isEmpty() && fitHoldsProject()) refusal = tr("The project cannot be edited while a fit is running");
     if (refusal.isEmpty() && pending_load_) refusal = tr("Other data is still being loaded: try again once it is done");
     if (refusal.isEmpty() && editUndecided()) refusal = tr("The last change is still being calculated: try again once it is done");

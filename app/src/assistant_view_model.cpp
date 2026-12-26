@@ -15334,6 +15334,15 @@ struct AssistantViewModel::State {
                 {"nonpositive",static_cast<double>(input->nonpositive)},{"duplicates",static_cast<double>(input->duplicates)},
                 {"reordered",static_cast<double>(input->reordered)},{"derived_sigma",static_cast<double>(input->derived)}};
     }
+    // Closes the Create experiment window these steps opened and did not get past.
+    static void close_new_experiment(const std::shared_ptr<NativeCreateWidget>& run) {
+        const auto passed=[&run](QLatin1StringView control) {
+            const auto end=run->inputs.cbegin()+std::min<qsizetype>(run->step,run->inputs.size());
+            return std::any_of(run->inputs.cbegin(),end,[&](const auto& step){return step.target==control;});
+        };
+        if(run->project && !run->manual_takeover && passed(QLatin1StringView("experiments.create")) &&
+            !passed(QLatin1StringView("experiments.createDialog.create")))run->project->cancelNewExperiment();
+    }
     // Hands the prepared edits of an ordinary creation back to the project, and closes its form.
     template <typename Current>
     void create_widget_end_ordinary(const std::shared_ptr<NativeCreateWidget>& run, const Current& original_cleanup) noexcept {
@@ -15345,6 +15354,7 @@ struct AssistantViewModel::State {
             (void)QMetaObject::invokeMethod(run->create_group, "retireAssistantCreate", Qt::DirectConnection,
                 Q_ARG(QVariant, QVariant(run->id)), Q_ARG(QVariant, QVariant(run->manual_takeover)));
         } catch (...) {}
+        if (original_cleanup()) try { close_new_experiment(run); } catch (...) {}
     }
     void create_widget_end(const std::shared_ptr<NativeCreateWidget>& run) noexcept {
         if (!run || !run->receiver || run->receiver->state_.get() != this || native_create_widget != run) return;
@@ -15466,6 +15476,7 @@ struct AssistantViewModel::State {
                 for(const auto* menu:{"structures.load.menu","experiments.load.dataMenu"})
                     if(auto* open=action_window?objectsBelow(*action_window,QString(QLatin1StringView(menu))).value(0):nullptr;open && open->property("visible").toBool())
                         QMetaObject::invokeMethod(open,"close",Qt::DirectConnection);
+                close_new_experiment(run);
                 if(!receiver || receiver->state_.get()!=this || !create_widget_current(run))return widget_outcome_error;
                 try {individual_normal(run);}
                 catch(const ActionRefusal& refusal) {
@@ -16471,7 +16482,14 @@ struct AssistantViewModel::State {
                     }
                 }
             }
-            add(Kind::Navigate,"experiments.create");add(Kind::Navigate,"experiments.createDialog.create");
+            add(Kind::Navigate,"experiments.create");
+            // Its window opens with the type last chosen there and the app's starting wavelength: it shows the request's.
+            for(const auto* axis:{"sampleForm","beamMode","radiationProbe"})
+                add(Kind::Choose,QStringLiteral("experiments.createDialog.type.")+QLatin1StringView(axis));
+            if(const auto& wavelength=experiment.instrument.setup_wavelength)
+                add(Kind::FormText,"experiments.createDialog.value.instrument.setup_wavelength",
+                    QString::number(wavelength->value.get(),'g',QLocale::FloatingPointShortest));
+            add(Kind::Navigate,"experiments.createDialog.create");
             add(Kind::Navigate,"experiments.type.0");
             add(Kind::Choose,"experiments.typeDialog.type.beamMode");add(Kind::Choose,"experiments.typeDialog.type.radiationProbe");
             add(Kind::Navigate,"experiments.typeDialog.ok");
