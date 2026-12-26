@@ -11,7 +11,7 @@ template: gui.html
 
 ## Name parameters with aliases
 
-On **Analysis → Extra**, expand **Aliases** and choose **Append new alias**. Enter a short name and select its parameter. Use the searchable selector to find a parameter in a large project.
+On **Analysis → Extra**, expand **Aliases** and choose **Add alias**. Enter a short name and select its parameter. Use the searchable selector to find a parameter in a large project.
 
 Aliases give parameters names for use in constraint expressions. Duplicate or remove rows with the corresponding controls.
 

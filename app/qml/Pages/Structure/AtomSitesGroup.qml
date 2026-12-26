@@ -299,7 +299,8 @@ Column {
             id: appendButton
             objectName: "atomSites.append"
             fontIcon: "ed:add-an-item"
-            text: buttons.wholeLabels ? qsTr("Append new atom site") : qsTr("Append")
+            text: buttons.wholeLabels ? qsTr("Add atom site") : qsTr("Add")
+            ToolTip.text: buttons.wholeLabels ? "" : qsTr("Add an atom site")
             onClicked: Session.reportRefusal(group.sites.append())
         }
         EaElements.SideBarButton {

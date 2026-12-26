@@ -25,7 +25,7 @@
       "pattern": "0d07284de7a49e963bb3078689adab6feb99295b10773753c5be9d492ae67351"
     }
   },
-  "commit": "05e0a8df68105ae5f1aa99fe63696991002dd0bf",
+  "commit": "bb803af84e8a085eadf107524433957a0d6e839f",
   "glyphs": {
     "absorption": 57956,
     "absorption-parameter": 58078,
@@ -277,6 +277,6 @@
     "ed-tech.ttf": "ae5a0e4daaca7c85c28e83bca7cfc3dcc885f3ba8a5a31ba141797254760a7f3",
     "ed-tech.woff2": "5c934cb094d14a65ec59ccca1964e52c7a21bdca75d65db9842c94abd47ffa9c",
     "icons.json": "41268633d959695df9c0007ffb462059861fe6674ea485001b158ac4e77e8593",
-    "report-icons.js": "25fff8906baac8977d8a3dda0c2f817c3d34f037296911de2e964660ff7a82cc"
+    "report-icons.js": "dc2306c8cc046211483f5144a9e1a1cd2d2134e7b8899e53865d2bebf6bd985f"
   }
 }

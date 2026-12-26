@@ -110,8 +110,8 @@
           "check": "field:atomSite.occupancy.0=0.5"
         },
         {
-          "title": "Append site 2",
-          "text": "Click **Append new atom site** to add site 2. A new site starts as a random element on the general position, **48n**, so the structure view fills with its 48 copies. They go when the next cards make it Ba on position a.",
+          "title": "Add site 2",
+          "text": "Click **Add atom site** to add site 2. A new site starts as a random element on the general position, **48n**, so the structure view fills with its 48 copies. They go when the next cards make it Ba on position a.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",
@@ -150,8 +150,8 @@
           "check": "field:atomSite.occupancy.1=0.5"
         },
         {
-          "title": "Append site 3",
-          "text": "Click **Append new atom site** to add site 3. Like site 2, it starts on the general position and fills the view until its Wyckoff position is set; the next cards make it Co.",
+          "title": "Add site 3",
+          "text": "Click **Add atom site** to add site 3. Like site 2, it starts on the general position and fills the view until its Wyckoff position is set; the next cards make it Co.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",
@@ -182,8 +182,8 @@
           "check": "pick:atomSite.wyckoffLetter.2=b:"
         },
         {
-          "title": "Append site 4",
-          "text": "Click **Append new atom site** to add site 4. Like site 2, it starts on the general position and fills the view until its Wyckoff position is set; the next cards make it O.",
+          "title": "Add site 4",
+          "text": "Click **Add atom site** to add site 4. Like site 2, it starts on the general position and fills the view until its Wyckoff position is set; the next cards make it O.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",

@@ -214,10 +214,10 @@ class ProjectEditor {
         QString expression{};
     };
     struct RelationOutcome { bool applied = false, published = false; QString message; const edi::ParameterConstraint* constraint = nullptr; };
-    // The row a click on Append was prepared with; null for a user's own click.
+    // The row a click on Add was prepared with; null for a user's own click.
     virtual const RelationAction* prepared_append() const { return nullptr; }
     virtual RelationOutcome append_constraint(edi::Project&, edi::ParameterConstraint&&, const RelationAction&) {
-        return {false, false, QStringLiteral("Constraint append is unavailable for this editor")};
+        return {false, false, QStringLiteral("A constraint cannot be added in this editor")};
     }
     virtual QString apply_relation_edit(const edi::Edit& change) = 0;
     virtual QString apply_relation_control(const edi::Edit& change, const RelationAction&) {

@@ -73,6 +73,31 @@ def test_get_started_declares_exactly_the_three_project_actions():
     )
 
 
+@pytest.mark.parametrize(
+    ('page', 'full', 'tooltip'),
+    [
+        ('Analysis/AliasesGroup', 'Add alias', 'Add an alias for an offered parameter'),
+        ('Analysis/ConstraintsGroup', 'Add constraint', 'Add a constraint'),
+        ('Analysis/SequentialExtractGroup', 'Add rule', 'Add an extraction rule'),
+        ('Structure/AtomSitesGroup', 'Add atom site', 'Add an atom site'),
+    ],
+)
+def test_a_narrow_add_button_names_its_object_in_the_tooltip(page, full, tooltip):
+    source = (ROOT / f'app/qml/Pages/{page}.qml').read_text(encoding='utf-8')
+    caption = f'text: buttons.wholeLabels ? qsTr("{full}") : qsTr("Add")'
+    buttons = [
+        body
+        for kind, body in objects(source)
+        if kind.endswith('SideBarButton') and contains(body, caption)
+    ]
+    assert len(buttons) == 1, 'One button adds a row and shortens its caption to Add'
+    [button] = buttons
+    assert any(
+        contains(button, f'ToolTip.text: {condition} qsTr("{tooltip}")')
+        for condition in ('buttons.wholeLabels ? "" :', 'enabled ?')
+    ), 'The narrow button says in its tooltip what it adds'
+
+
 def contains(tokens, source):
     expected = TOKEN.findall(source)
     return any(tokens[index : index + len(expected)] == expected for index in range(len(tokens)))
