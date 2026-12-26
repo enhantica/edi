@@ -78,11 +78,27 @@
           "check": "share:experiments.senju_1.extinction.coefficient_11"
         },
         {
+          "title": "Open Aliases",
+          "text": "On the **Extra** tab, open **Aliases**.",
+          "page": "analysis",
+          "target": "group.alias",
+          "tab": "extras",
+          "check": "open:group.alias"
+        },
+        {
           "title": "Check the aliases",
           "text": "**Aliases** stays empty: sharing needs no aliases. Without sharing, you would name each bank's coefficient here, such as **x11_2** for bank 2.",
           "page": "analysis",
           "target": "aliases.list",
           "tab": "extras"
+        },
+        {
+          "title": "Open Constraints",
+          "text": "On the **Extra** tab, open **Constraints**.",
+          "page": "analysis",
+          "target": "group.constraint",
+          "tab": "extras",
+          "check": "open:group.constraint"
         },
         {
           "title": "Check the constraints",
@@ -133,6 +149,14 @@
           "page": "analysis",
           "tab": "basic",
           "target": "parameters.name@experiments.senju_2.extinction.coefficient_12"
+        },
+        {
+          "title": "Open Constraints again",
+          "text": "On the **Extra** tab, open **Constraints** again.",
+          "page": "analysis",
+          "target": "group.constraint",
+          "tab": "extras",
+          "check": "open:group.constraint"
         },
         {
           "title": "Compare with the hand-written ties",
