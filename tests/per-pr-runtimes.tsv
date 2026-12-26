@@ -1334,6 +1334,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_single_crystal_views.py
 0.000	tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_report_chart_html_and_pdf[light]
 0.000	tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_report_reflections[dark]
 0.000	tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_report_reflections[light]
+UNMEASURED:awaiting-ci	tests/integration/app/test_single_crystal_views.py::test_single_crystal_chart_moves_while_a_fit_runs
 0.000	tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[off]
 0.002	tests/integration/app/test_structure_toolbar.py::test_structure_toolbar_saved_state[on]
 0.935	tests/integration/app/test_supported_selector_help.py::test_supported_only_selectors_are_disabled_and_explain_the_reason

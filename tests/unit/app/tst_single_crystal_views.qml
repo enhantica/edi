@@ -37,8 +37,7 @@ TestCase {
         function onRevisionChanged() {
             if (Session.hasProject && Session.project.fit.running) {
                 test.liveFrames += 1;
-                const notices = Probe.rows(Session.loadWarnings).map(row => row.message);
-                test.transientWarnings += notices.filter(text => /adp_not_positive_definite|constraint_range|outside.*range/i.test(text) && !test.initialFitWarnings.includes(text)).length;
+                test.transientWarnings += test.newFitWarnings().length;
             }
         }
     }
@@ -801,6 +800,9 @@ TestCase {
         return Probe.rows(Session.examples).filter(row => row.exampleId.toLowerCase().includes(compound)
                     && Session.examples.propertyValues(row.exampleId, "purpose").includes("refinement"));
     }
+    function newFitWarnings() {
+        return Probe.rows(Session.loadWarnings).map(row => row.message).filter(text => /adp_not_positive_definite|constraint_range|outside.*range/i.test(text) && !initialFitWarnings.includes(text));
+    }
     function openCompoundExample(compound) {
         Ui.click(test, Probe, appWindow, "appBar.tab.home");
         Ui.click(test, Probe, appWindow, "home.start");
@@ -825,6 +827,43 @@ TestCase {
         tryVerify(() => Session.hasProject && Session.openedExample === rows[0].exampleId, 3000, "Clicking the compound's real example row must open that fitting exercise");
         tryVerify(() => !Session.project.calculating && Session.project.currentExperiment.singleCrystalReflections.calculatedShown, 10000, "The compound fitting exercise must calculate automatically after it opens");
         return Session.project;
+    }
+    function test_chart_follows_a_running_fit() {
+        Style.Colors.theme = Style.Colors.LightTheme;
+        Ui.click(test, Probe, appWindow, "appBar.tab.home");
+        Ui.click(test, Probe, appWindow, "home.start");
+        Session.openExample("sc-neut-tof_taurine-senju");
+        tryVerify(() => Session.hasProject && Session.openedExample === "sc-neut-tof_taurine-senju", 10000, "The taurine example must open");
+        const project = Session.project;
+        tryVerify(() => !project.calculating && project.currentExperiment.singleCrystalReflections.calculatedShown, 20000, "The taurine example must calculate after it opens");
+        // A start well away from the solution: a fit of a few steps can end before its first picture is drawn.
+        const moved = Probe.rows(project.currentStructure.atomSites).filter(atom => atom.fractX.free);
+        verify(moved.length > 0, "The taurine example must have free coordinates");
+        moved.forEach((atom, i) => {
+            for (const coordinate of [atom.fractX, atom.fractY, atom.fractZ])
+                if (coordinate.free)
+                    coordinate.value += i % 2 ? 0.05 : -0.05;
+        });
+        tryVerify(() => !project.calculating, 20000, "The changed start must be calculated before the fit");
+        Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
+        Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
+        liveChart = Review.find(Ui.page(appWindow), "singleCrystal.chart");
+        verify(liveChart !== null, "The Analysis page must show the single-crystal chart");
+        const calculated = () => SettingsProof.points(Review.find(liveChart, "singleCrystal.points")).map(point => point.x);
+        const before = calculated();
+        let during = null;
+        liveFrames = 0;
+        transientWarnings = 0;
+        initialFitWarnings = Probe.rows(Session.loadWarnings).map(row => row.message);
+        project.fit.patternUpdates = 1;
+        Ui.click(test, Probe, appWindow, "statusBar.fit.button");
+        tryVerify(() => {
+            if (during === null && project.fit.running && liveFrames > 0)
+                during = calculated();
+            return liveFrames > 0 && !project.fit.running;
+        }, 40000, "The chart must get new values while the fit runs, and the fit must end");
+        verify(during !== null && during.length === before.length && during.some((value, i) => value !== before[i]), "The points in the chart must move while the fit still runs");
+        compare(transientWarnings, 0, "Intermediate fit trials must post no new tensor or range warnings to Messages");
     }
     function test_two_compound_fitting_examples_data() {
         let cases = [];
@@ -889,8 +928,9 @@ TestCase {
         mouseClick(start, point.x, point.y);
         const dialog = findChild(appWindow, "fit.results");
         tryVerify(() => dialog !== null && dialog.opened && !project.fit.running, 30000, "The compound's normal app fit must finish and display results");
-        verify(liveFrames > 0, "The actual single-crystal chart must update before the running fit completes");
+        // This fit can end before its first picture is drawn, so test_chart_follows_a_running_fit asks for the pictures.
         compare(transientWarnings, 0, "Intermediate fit trials must post no new tensor or range warnings to Messages");
+        compare(newFitWarnings().length, 0, "The fit must leave no new tensor or range warnings in Messages");
         const fittedAtoms = Probe.rows(project.currentStructure.atomSites);
         const fittedTensors = Probe.rows(project.currentStructure.atomSiteAdps);
         for (const target of oracle.parameters) {
