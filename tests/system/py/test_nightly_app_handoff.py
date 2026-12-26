@@ -79,7 +79,9 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
     monkeypatch, tmp_path, actor
 ):
     marker = b'PASS   : completed-case'
-    run = subprocess.run
+    # The project walk starts its programs side by side, so it opens them without `run`.
+    entry = 'Popen' if actor == 'project-inventory' else 'run'
+    launch = getattr(subprocess, entry)
     launches = []
 
     def launch_fixture(command, **kwargs):
@@ -88,7 +90,7 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
             launches.append(selector)
             if selector.endswith(':timed-out'):
                 raise subprocess.TimeoutExpired(command, kwargs['timeout'])
-        return run(
+        return launch(
             [
                 sys.executable,
                 '-c',
@@ -98,7 +100,7 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
             **kwargs,
         )
 
-    monkeypatch.setattr(subprocess, 'run', launch_fixture)
+    monkeypatch.setattr(subprocess, entry, launch_fixture)
     if actor == 'project-inventory':
         monkeypatch.setattr(project_actor, 'project_cases_for_session', lambda _: ('fixture',))
         result = project_actor.run_projects(object(), sys.executable, str(tmp_path))
