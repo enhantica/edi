@@ -874,7 +874,11 @@ bool MagneticReflectionListModel::setMode(int row, const QString& mode) {
     // with nothing derived it starts from the smallest measured d, where nothing is left out yet.
     if (mode == QLatin1String("manual") && !link->magnetic_d_min.get()) {
         const std::optional<double> start = edi::manual_start_d(*link);
-        if (!start) return false;  // no pattern measured: there is no range to start in
+        if (!start) {  // no usable pattern: there is no range to start in
+            editor_.setLastError(tr("Manual needs a smallest measured d to start from, and this experiment gives none. "
+                                    "Load measured data, or correct the experiment's settings, then choose Manual"));
+            return false;
+        }
         change = edi::Edit::then(edi::Edit::assign(link->magnetic_d_min, start).in_place(), std::move(change));
     }
     return editor_.apply_undoable(change).isEmpty();

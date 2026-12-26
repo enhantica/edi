@@ -1700,7 +1700,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // refusal, or empty. The second wavelength's 0 stays allowed.
     QString wavelengthRefusal(const edi::Parameter& parameter, double value) const;
     void publishCalculating();
-    void setLastError(const QString& error);
+    void setLastError(const QString& error) override;
     /// The project's structure of this name, or null.
     const edi::Structure* heldStructure(const std::string& name) const;
     /// Whether the project holds the structure `file` describes, under its name and with the same content.
