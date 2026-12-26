@@ -6,8 +6,14 @@ import ReportAcceptance 1.0
 import ReportBoundaryAcceptance 1.0
 
 Rectangle {
-    width: 200
-    height: 200
+    width: 800
+    height: 600
+    ExportGroup {
+        id: exportGroup
+        width: parent.width
+        collapsed: false
+        report: Session.project ? Session.project.report : null
+    }
     Rectangle {
         id: swatch
         width: 8
@@ -29,7 +35,27 @@ Rectangle {
         function cleanup() {
             failed.target = null;
             saved.target = null;
+            // A message left open would answer for the next case.
+            const dialog = findChild(exportGroup, "report.saveError");
+            if (dialog && dialog.visible) {
+                dialog.close();
+                tryCompare(dialog, "visible", false, 2000, "The message closes with its case");
+            }
             Session.closeProject();
+        }
+        // The message that `save` puts on the screen, read and closed as the user does.
+        function shownMessage(save) {
+            const dialog = findChild(exportGroup, "report.saveError");
+            verify(dialog !== null, "Export has a message for a report that was not saved");
+            verify(!dialog.visible, "No message is on the screen before the save");
+            save();
+            tryCompare(dialog, "opened", true, 2000, "The message opens when the save fails");
+            const label = dialog.contentItem.children.find(item => item.text !== undefined);
+            verify(label && label.visible, "The message has a text");
+            const text = label.text;
+            dialog.close();
+            tryCompare(dialog, "visible", false, 2000, "The message closes");
+            return text;
         }
         // The fixture project is named "relations", so its reports are relations.html and relations.pdf.
         function open(pdf, metadata) {
@@ -87,15 +113,32 @@ Rectangle {
             const report = Session.project.report;
             // A folder that holds a file stands where the report belongs, so no file can take its place.
             verify(SettingsProof.write(location, "reports/relations." + data.tag + "/kept", "kept"), "The place of the report is taken");
-            report.saveReport("PT Sans");
+            const shown = shownMessage(() => report.saveReport("PT Sans"));
             compare(failed.count, 1, "The failure is announced once");
             const message = String(failed.signalArguments[0][0]);
             verify(message.includes("could not be written") && message.includes("relations." + data.tag), "The message names the file: " + message);
+            compare(shown, message, "The message on the screen gives the reason");
             compare(saved.count, 0, "A failed save is not announced as saved");
             compare(report.savedReports.map(row => row.name).join(","), data.rows, "Only the files written before the failure have rows");
             compare(SettingsProof.text(location, "reports/relations." + data.tag + "/kept"), "kept", "What stood there is left alone");
             if (data.tag === "html")
                 compare(SettingsProof.fileFacts(location, "reports/relations.pdf").exists, false, "The format after the failure is not written");
+        }
+        function test_reports_that_do_not_reach_the_archive_are_shown() {
+            open(false, "");
+            const folder = SettingsProof.emptyDirectory(), name = "archived.zip";
+            verify(Session.saveProjectAs(SettingsProof.childUrl(folder, name), true, false), "The project is kept in a .zip: " + Session.lastError);
+            tryCompare(Session.project, "calculating", false, 15000, "The project settles after its save");
+            failed.target = Session.project.report;
+            failed.clear();
+            // A folder that holds a file stands where the .zip was, so no new .zip can take its place.
+            verify(SettingsProof.remove(folder, name) && SettingsProof.write(folder, name + "/kept", "kept"), "The place of the .zip is taken");
+            const message = shownMessage(() => {
+                exportGroup.saveReport();
+                tryVerify(() => Session.project.report.savedReports.length === 1, 15000, "The report itself is written");
+            });
+            compare(failed.count, 0, "Writing the report succeeds");
+            verify(message.includes("could not be rewritten") && message.includes(name), "The message names the .zip that was not rewritten: " + message);
         }
         function test_figure_names_belong_to_one_save() {
             open(false, "");

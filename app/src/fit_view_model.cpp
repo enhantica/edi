@@ -368,6 +368,7 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
     };
     // The datasets of the fit, as the experiment selector reads them (ExperimentListModel).
     std::vector<edi::FitReading> fits;
+    fits.reserve(project.experiments.size());
     for (std::size_t i = 0; i < project.experiments.size(); ++i) {
         fits.push_back(edi::recorded_share(project, i));
     }

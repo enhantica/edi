@@ -87,7 +87,9 @@ def test_pooled_gain_can_publish_bank_degradation_within_two_percent(tmp_path):
 
 
 def test_pooled_gain_cannot_publish_bank_degradation_above_two_percent(tmp_path):
-    displacement = 15
+    # Large enough that the best scale and background together raise the second bank by more than
+    # its two percent. At 15 the true minimum raises it by 0.6 percent only.
+    displacement = 45
     before, after, _, _ = background_trial(tmp_path, displacement)
     rise = after['second'] - before['second']
     assert sum(after.values()) < sum(before.values()) and 0.02 * before[
@@ -135,13 +137,17 @@ def test_pooled_gain_cannot_publish_bank_degradation_above_two_percent(tmp_path)
 
 
 def test_joint_stage_accepts_a_summed_gain_despite_a_reduced_chi_square_rise(tmp_path):
-    displacement = -17
+    # The minimum is that of a linear least-squares problem in one scale and the tied background,
+    # solved with numpy for -17 as well: 304476.298 with the background at 162.918. From -17 the
+    # gain is still large enough to lower reduced chi-square too; at -18 it is not.
+    displacement = -18
     before, after, prior_chi, trial_chi = background_trial(tmp_path, displacement)
     assert sum(after.values()) < sum(before.values()) and trial_chi > prior_chi, (
         'The control must lower the summed objective while reduced chi-square rises'
     )
-    assert all(after[bank] <= old for bank, old in before.items()), (
-        'Both banks must improve so the bank allowance admits this trial'
+    # At the minimum of the sum the first bank pays a little for the second: 19 of 84151.
+    assert all(after[bank] <= 1.02 * old for bank, old in before.items()), (
+        'No bank may rise above its two percent, so the bank allowance admits this trial'
     )
 
     project = mismatched_backgrounds(tmp_path / 'project', displacement)

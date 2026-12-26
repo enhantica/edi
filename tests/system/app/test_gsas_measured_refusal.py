@@ -1,7 +1,9 @@
 """Exercise copied GSAS observations and the refusal of in-place GSAS reads."""
 
+import csv
 import importlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -12,6 +14,7 @@ import pytest
 
 from tests.fixtures.gsas_measured.patterns import manual_pattern
 from tests.fixtures.gsas_measured.refusal_projects import PLAIN, bank_file, columns, stage
+from tests.fixtures.online_links.project import NAMES
 from tests.fixtures.powder_reader_weights import FORMATS, source_for
 from tests.integration.app.online_load_host import run_online_host
 from tests.integration.app.test_gsas_measured_app import fit_inputs, inputs
@@ -53,6 +56,22 @@ def check_link_refusal(message, leaf):
     ), 'A saved GSAS reference warns about linking and names the Copy data into the project action'
 
 
+def check_scan_skip(project, leaf):
+    """A scan reads a .dat file when its fit gets there and skips a GSAS one, with the reason."""
+    with (project / 'analysis/scan-notes.csv').open(newline='') as handle:
+        (note,) = csv.DictReader(handle)
+    assert Path(note['file_path']).name == leaf and note['skipped_dataset'] == 'True', (
+        'The scan notes name the skipped file, and only that one'
+    )
+    check_link_refusal(note['refusal'], leaf)
+    with (project / 'analysis/results.csv').open(newline='') as handle:
+        rows = list(csv.DictReader(handle))
+    other = NAMES[0]
+    assert [Path(row['file_path']).name for row in rows] == [Path(other).name], (
+        'The results have a row for the plain file and none for the GSAS file'
+    )
+
+
 def measured(experiment):
     data = experiment.data
     return tuple(zip(data.axis(), data.intensity_meas, data.intensity_meas_su, strict=True))
@@ -78,6 +97,10 @@ def test_python_copies_gsas_and_refuses_a_saved_scan_reference(
     )
 
     scan, leaf = stage(tmp_path, 'scan', banks, extension)
+    if extension == 'dat':
+        library.Project.load(scan).analysis.fit(verbosity='off')
+        check_scan_skip(scan, leaf)
+        return
     before = snapshot(scan)
     with pytest.raises((ValueError, RuntimeError)) as error:
         library.Project.load(scan).analysis.fit(verbosity='off')
@@ -110,20 +133,58 @@ def test_both_commands_refuse_in_place_gsas_file_and_scan_references(
         operation = 'fit' if command == 'native' or multiple else 'calc'
         project, leaf = stage(tmp_path, 'scan' if multiple else 'single', banks, extension)
         before = snapshot(project)
+        skipped = multiple and extension == 'dat'
         options = ['--cores', '1', '--dry'] if operation == 'fit' else []
+        if skipped:
+            options = ['--cores', '1']
         run = subprocess.run(
-            [*prefix, operation, str(project), '--verbosity', 'off', *options],
+            [*prefix, operation, str(project), *options]
+            if skipped
+            else [*prefix, operation, str(project), '--verbosity', 'off', *options],
             capture_output=True,
             text=True,
             timeout=30,
             check=False,
         )
         output = run.stdout + run.stderr
+        if skipped:
+            assert run.returncode == 0, f'{command} fits the plain file of the scan: {output}'
+            check_scan_skip(project, leaf)
+            if command == 'python':
+                check_link_refusal(output, leaf)
+            continue
         assert run.returncode != 0, f'{command} {operation} must refuse the GSAS input: {output}'
         check_link_refusal(output, leaf)
         assert snapshot(project) == before, (
             'Refusing a saved GSAS source preserves its project files'
         )
+
+
+def test_both_commands_name_the_file_a_scan_skipped_and_the_reason(tmp_path):
+    told = {}
+    for command in ('python', 'native'):
+        root = tmp_path / command
+        root.mkdir()
+        project, leaf = stage(root, 'scan', 1, 'dat')
+        run = subprocess.run(
+            [*cli_prefix(command), 'fit', str(project), '--cores', '1'],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert run.returncode == 0, f'{command} fits the plain file: {run.stdout}{run.stderr}'
+        lines = [line.rstrip() for line in run.stdout.splitlines()]
+        start = next((n for n, line in enumerate(lines) if line.startswith('Skipped: ')), None)
+        assert start is not None, f'{command} tells of the skipped file: {run.stdout}'
+        told[command] = lines[start : start + 4]
+        skipped, refused, reason, notes = told[command]
+        assert skipped.startswith('Skipped: 1 file(s) '), 'One file of the scan was skipped'
+        assert refused.startswith('Refused: 1 file(s)'), 'The reason follows for one file'
+        assert reason.startswith(f'  {leaf}: '), 'The line of the reason begins with the file'
+        check_link_refusal(reason, leaf)
+        assert notes == '(analysis/scan-notes.csv)', 'The place of the scan notes ends the lines'
+    assert told['native'] == told['python'], 'Both commands tell it in the same words'
 
 
 def test_bank_in_a_plain_column_comment_changes_no_values(tmp_path, library):
@@ -226,6 +287,8 @@ def series_inputs(tmp_path):
         'test_copies_gsas',
         'test_refuses_unsupported_gsas',
         'test_refuses_non_template_members',
+        'test_refuses_banks_without_a_calibration',
+        'test_scan_keeps_a_small_uncertainty',
         'test_copies_folder_scan_and_joint_series',
         'test_refuses_separate_nexus_scan_members',
         'test_preserves_plain_columns',
@@ -264,8 +327,9 @@ def test_app_gsas_copies_refusals_and_plain_headers(tmp_path, test):
     crystal.write_text(alt_bank())
     disguised = tmp_path / 'crystal.h5'
     disguised.write_text(alt_bank())
+    # Alike but for the run number: the digit of an .h5 name would keep them from forming a series.
     nexus_files = []
-    for name in ('run01.bank1.nxs', 'run01.bank2.h5', 'run02.bank1.nxs', 'run02.bank2.h5'):
+    for name in ('run01.bank1.nxs', 'run01.bank2.nxs', 'run02.bank1.nxs', 'run02.bank2.nxs'):
         path = tmp_path / name
         path.write_bytes((ROOT / 'tests/fixtures/online_links/tof_bank.h5').read_bytes())
         nexus_files.append(path.as_uri())
@@ -301,7 +365,7 @@ def stage_gsas_zero_count(mailbox, project, case):
     fit_inputs(mailbox, project)
     banked = case.startswith('banked')
     reread = case == 'scan-reread'
-    control = case.endswith('measured') or reread
+    control = case.endswith(('measured', 'counting')) or reread
     if banked:
         experiment = next((project / 'experiments').glob('*.edi'))
         first = experiment.read_text(encoding='ascii')
@@ -310,9 +374,14 @@ def stage_gsas_zero_count(mailbox, project, case):
             '_instrument.setup_twotheta_bank 90', '_instrument.setup_twotheta_bank 120'
         )
         (project / 'experiments/south.edi').write_text(second, encoding='ascii')
-    bad = [(12000, 80, 0), (12001, 0, 1), (12002, 80, 0)]
+    # No count at all, whatever its uncertainty: nothing was measured.
+    bad = [(12000, 0, 0), (12001, 0, 1), (12002, 0, 0)]
     healthy = [(12000, 10, 2), (12001, 20, 2), (12002, 30, 2)]
     first = [(12000, 80, 0), (12001, 25, 2), (12002, 80, 0)]
+    if case.endswith('counting'):
+        # The counts have no usable uncertainty, so the column counts as missing (ADR-0126) and
+        # they are measured points with their square root. The zero count is still not measured.
+        first = [(12000, 80, 0), (12001, 0, 1), (12002, 80, 0)]
     later = [(12000, 80, 0), (12001, 35, 2), (12002, 80, 0)]
     if reread:
         # Two more measured bins give the constant fit positive residual degrees of freedom.
@@ -346,7 +415,9 @@ def stage_gsas_zero_count(mailbox, project, case):
             'control': control,
             'reread': reread,
             'badPoint': bad_point - 1,
-            'positiveRows': first,
+            'positiveRows': [(x, y, math.sqrt(y)) for x, y, _ in first if y]
+            if case.endswith('counting')
+            else first,
             'laterRows': later,
             'laterMean': expected_mean,
         }),
@@ -360,6 +431,8 @@ def stage_gsas_zero_count(mailbox, project, case):
         'banked-refused',
         'scan-first-refused',
         'scan-later-refused',
+        'banked-counting',
+        'scan-counting',
         'banked-measured',
         'scan-measured',
         'scan-reread',

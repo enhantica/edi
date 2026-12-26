@@ -19,6 +19,16 @@ from tools.checks import cli_projects
 HISTORICAL = {'descent': 'ladder', 'stop_rules': 'chi_square_change'}
 HISTORICAL_TOLERANCE = 1e-6
 _LBCO = 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+# The five-bank fit is compared at a tight stop. Its own stop leaves it 0.045 s.u. short of the
+# minimum, so the place it ended at depended on the route the engine took.
+TIGHT_STOPS = {
+    'ncaf': {
+        'ncaf-tight-stop.json': '4824f6833b498b077106b5a63aa808587fd7f4e39b030862f17f994906cf804c',
+        'ncaf-tight-stop-report.txt': (
+            'e48e2732d8569dd54d25c8edfcd74457eb7105f118e3be006b032f681e6defef'
+        ),
+    },
+}
 
 
 # Existing accepted CLI references; hashes bind their complete quantities and provenance.
@@ -92,6 +102,61 @@ def current_references(fixture, source):
         if hashlib.sha256(original).hexdigest() != binding[name]:
             raise ValueError('Current reference or provenance differs from its declared hash')
     return observed
+
+
+def tight_stop(root, case, fixture, raw):
+    """Put the reference made at a tight stop in place of a capture that ended on the way."""
+    files = TIGHT_STOPS.get(case)
+    if files is None:
+        return fixture, raw
+    directory = root / 'tests/fixtures/e04_t11_wasm/catalogue_scientific'
+    for name, digest in files.items():
+        if hashlib.sha256((directory / name).read_bytes()).hexdigest() != digest:
+            raise ValueError('The tight-stop reference differs from its declared hash')
+    record = json.loads((directory / f'{case}-tight-stop.json').read_text())
+    fit = record['fit']
+    if any(record[key] != fixture[key] for key in ('project', 'project_sha256')) or any(
+        fit[key] != raw[key] for key in ('labels', 'n_data')
+    ):
+        raise ValueError('The tight-stop reference must belong to the same input and columns')
+    start_and_finish = {
+        **fixture['native_start_and_finish'],
+        'final_reduced_chi_square': fit['reduced_chi_square'],
+        'iterations': fit['iterations'],
+        'rwp': fit['rwp'],
+    }
+    return (
+        {**fixture, 'native_start_and_finish': start_and_finish},
+        {**fit, 'chi_square_tolerance': record['chi_square_tolerance']},
+    )
+
+
+def historical_tolerance(old, declared=None):
+    """The stop of the historical run: the reference's, else the project's, else the old one."""
+    return old.get('chi_square_tolerance') or declared or HISTORICAL_TOLERANCE
+
+
+def compares_iterations(old):
+    """At a tight stop the count only says which route the engine took to the same minimum.
+
+    The engines before and after the route change need 22 and 14 iterations there and end
+    1.2e-6 s.u. apart. At a loose stop the count does say where the fit ended.
+    """
+    return 'chi_square_tolerance' not in old
+
+
+def stop_reach(old):
+    """How far apart, in s.u., two fits may end that both stopped at the tight stop.
+
+    A step of z s.u. from the minimum raises the total chi-square by z squared times the
+    reduced chi-square, a relative change of z squared over the degrees of freedom. The last
+    step of a fit that stops at a relative change t is therefore at most sqrt(t * dof), and a
+    fit whose steps at least halve has no more than that left to go. Two fits: twice that.
+    """
+    if 'chi_square_tolerance' not in old:
+        return 0.0
+    freedom = old['n_data'] - len(old['labels'])
+    return 2 * math.sqrt(old['chi_square_tolerance'] * freedom)
 
 
 def historical(fixture, raw, report):
@@ -193,22 +258,24 @@ def qualify_historical_report(fixture, old, report):
         'multistart_survivor': 'none',
         'n_free': str(n),
         'n_points_fitted': str(old['n_data']),
-        'iterations': str(old['iterations']),
     }
-    if (
-        any(record.get(key) != value for key, value in wanted.items())
-        or len(rows) != old['iterations']
-    ):
+    if compares_iterations(old):
+        wanted['iterations'] = str(old['iterations'])
+    if any(record.get(key) != value for key, value in wanted.items()) or record[
+        'iterations'
+    ] != str(len(rows)):
         raise ValueError('Historical WASM report changed its original condition or population')
     if len(old['values']) != n or len(old['covariance']) != n * n:
         raise ValueError('Historical WASM comparison requires every original covariance column')
-    parameters = {}
+    parameters, reach = {}, {}
     for column, label in enumerate(old['labels']):
         diagonal = old['covariance'][column * n + column]
         if diagonal < 0:
             raise ValueError('Historical WASM covariance diagonal must be nonnegative')
         parameters[f'param.{label}.value'] = old['values'][column]
         parameters[f'param.{label}.uncertainty'] = math.sqrt(diagonal)
+        for part in ('value', 'uncertainty'):
+            reach[f'param.{label}.{part}'] = stop_reach(old) * math.sqrt(diagonal)
     if {key for key in record if key.startswith('param.')} != parameters.keys():
         raise ValueError('Historical WASM report lost an original value or SU column')
     parameters['reduced_chi_square'] = fixture['native_start_and_finish'][
@@ -218,19 +285,17 @@ def qualify_historical_report(fixture, old, report):
     for key, expected in parameters.items():
         actual = iteration_domains.number(record[key])
         su = key.endswith('.uncertainty')
-        if not math.isclose(
-            actual,
-            expected,
-            rel_tol=numeric._UNCERTAINTY_RELATIVE if su else fixture['relative_tolerance'],
-            abs_tol=numeric._UNCERTAINTY_ABSOLUTE if su else fixture['absolute_tolerance'],
-        ):
+        relative = numeric._UNCERTAINTY_RELATIVE if su else fixture['relative_tolerance']
+        absolute = numeric._UNCERTAINTY_ABSOLUTE if su else fixture['absolute_tolerance']
+        allowed = max(relative * abs(expected), absolute) + reach.get(key, 0.0)
+        if abs(actual - expected) > allowed:
             raise ValueError(
                 'Historical WASM value or SU differs from its original anchor: ' + key
             )
 
 
-def vehicle(source, destination):
-    """Copy exact catalogue bytes, adding only the historically backed solver declarations."""
+def vehicle(source, destination, tolerance=None):
+    """Copy exact catalogue bytes, changing only the historically backed solver declarations."""
     source, destination = Path(source), Path(destination)
     original = {
         path.relative_to(source).as_posix(): path.read_bytes()
@@ -257,14 +322,23 @@ def vehicle(source, destination):
     suffix = b'\n_minimizer.descent ladder\n_minimizer.stop_rules chi_square_change\n'
     if not block.find_value('_minimizer.max_iterations'):
         suffix += b'_minimizer.max_iterations 1000\n'
-    if not float(block.find_value('_minimizer.chi_square_tolerance') or '0'):
-        suffix += b'_minimizer.chi_square_tolerance 1e-6\n'
+    declared = block.find_value('_minimizer.chi_square_tolerance')
+    text = original[analysis]
+    if tolerance is not None and declared:
+        line = b'_minimizer.chi_square_tolerance ' + declared.encode()
+        if text.count(line) != 1:
+            raise ValueError('Historical vehicle needs one declared chi-square stop to replace')
+        text = text.replace(line, f'_minimizer.chi_square_tolerance {tolerance:g}'.encode())
+    elif not float(declared or '0'):
+        suffix += (
+            f'_minimizer.chi_square_tolerance {tolerance or HISTORICAL_TOLERANCE:g}\n'.encode()
+        )
     shutil.copytree(source, destination)
-    (destination / analysis).write_bytes(original[analysis] + suffix)
+    (destination / analysis).write_bytes(text + suffix)
     actual = {
         path.relative_to(destination).as_posix(): path.read_bytes()
         for path in destination.rglob('*')
         if path.is_file()
     }
-    if actual != {**original, analysis: original[analysis] + suffix}:
+    if actual != {**original, analysis: text + suffix}:
         raise ValueError('Historical vehicle changed an input outside its solver declarations')

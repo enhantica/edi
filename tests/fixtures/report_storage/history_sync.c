@@ -26,6 +26,16 @@ static _Thread_local int inside;
 static _Thread_local int checking_read_control;
 static _Atomic unsigned read_seen_epoch;
 static _Atomic unsigned serial;
+/* A descriptor names its file by the real folder, on macOS /private/var for /var. Name a path the same way. */
+static void resolve_parent(char *path) {
+ char folder[PATH_MAX],real[PATH_MAX];const char *slash=strrchr(path,'/');
+ if(!slash || slash==path)return;
+ size_t parent=(size_t)(slash-path),name=strlen(slash)+1;
+ memcpy(folder,path,parent);folder[parent]=0;
+ if(!realpath(folder,real) || strlen(real)+name>PATH_MAX)return;
+ char last[PATH_MAX];memcpy(last,slash,name);
+ memcpy(path,real,strlen(real));memcpy(path+strlen(real),last,name);
+}
 static int read_control(struct control *out) {
  const char *name=getenv("EDI_TEST_HISTORY_CONTROL");
  if(!name || inside)return 0;
@@ -36,6 +46,7 @@ static int read_control(struct control *out) {
  char *save=0,*mode=strtok_r(buffer,"\n",&save),*target=strtok_r(0,"\n",&save),*release=strtok_r(0,"\n",&save),*epoch=strtok_r(0,"\n",&save);
  if(!mode || !target || !release || !epoch || strlen(mode)>=sizeof(out->mode) || strlen(target)>=sizeof(out->target) || strlen(release)>=sizeof(out->release) || target[0]!='/' || release[0]!='/')return 0;
  strcpy(out->mode,mode);strcpy(out->target,target);strcpy(out->release,release);out->epoch=(unsigned)strtoul(epoch,0,10);
+ resolve_parent(out->target);
  return !strcmp(mode,"hold") || !strcmp(mode,"fail") || !strcmp(mode,"hold_read");
 }
 static void receipt(const char *phase,const char *operation,const struct control *c,unsigned number) {
@@ -130,8 +141,8 @@ int FAULT(fdatasync)(int fd) {int (*original)(int)=REAL(fdatasync);struct contro
 INTERPOSE(fdatasync)
 #endif
 int FAULT(rename)(const char *from,const char *to) {
- int (*original)(const char*,const char*)=REAL(rename);struct control c;
- if(read_control(&c) && !strcmp(c.mode,"fail") && !strcmp(c.target,to)) {
+ int (*original)(const char*,const char*)=REAL(rename);struct control c;char named[PATH_MAX];
+ if(read_control(&c) && !strcmp(c.mode,"fail") && strlen(to)<sizeof(named) && (strcpy(named,to),resolve_parent(named),!strcmp(c.target,named))) {
   inside=1;receipt("failed","rename",&c,atomic_fetch_add(&serial,1)+1);inside=0;errno=EACCES;return -1;
  }
  return original(from,to);

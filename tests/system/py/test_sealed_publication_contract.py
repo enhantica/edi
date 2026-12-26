@@ -84,3 +84,27 @@ def test_unchanged_input_still_reaches_its_real_publication(tutorial_observer, t
     assert row['committed'] and row['observedPublications'] > 0 and not row['wrongPublications'], (
         'Each unchanged-input control actually publishes its complete authored payload'
     )
+
+
+# A zip member's name must be one every system can store, so a zip save refuses a pipe or a line
+# break in a file's name. A folder keeps both.
+@pytest.mark.parametrize('route', [route for route in ROUTES if 'zip' in route] + ['save-archive'])
+@pytest.mark.parametrize(
+    ('spelling', 'shown'),
+    [('pipe', 'payload|part'), ('newline', r'payload\x0Apart')],
+    ids=['pipe', 'newline'],
+)
+def test_a_zip_save_names_the_file_it_cannot_store(
+    tutorial_observer, tmp_path, route, spelling, shown
+):
+    row = policy.observe(
+        tutorial_observer, tmp_path, f'sealed-publication/{route}/pre-core/unchanged/{spelling}'
+    )
+    assert row['refused'] and not row['committed'], (
+        'A zip save refuses a project with a file whose name a zip cannot hold'
+    )
+    said = row['error'] + row['browserDetails']
+    assert 'user-inputs/' + shown in said, 'The message names the refused file'
+    assert row['destinationUnchanged'] and row['sourceConserved'], (
+        'The refused save leaves the earlier archive and the project as they were'
+    )

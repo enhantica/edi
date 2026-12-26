@@ -9,6 +9,7 @@ import OnboardingAcceptance 1.0
 import EdiOnlineHttpFixture 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
+import "MeasuredLoad.js" as MeasuredLoad
 
 PopupContractSession {
     function workflowFile(name) { return Qt.resolvedUrl("../../fixtures/experiment_workflow/" + name); }
@@ -120,8 +121,8 @@ PopupContractSession {
         const create = Ui.experimentDialog(this, app, "experiments.createDialog");
         compare(["sampleForm", "beamMode", "radiationProbe", "scatteringType"].map(axis => Ui.experimentTypeField(this, create, axis).token),
                 ["powder", "constant wavelength", "neutron", "bragg"], "The first Create dialog shows the owner-declared default type");
-        click(create.standardButton(Dialog.Ok));
-        tryCompare(create, "visible", false, 2000, "Accepting the Create dialog releases the experiment page");
+        click(Ui.dialogButton(create, "experiments.createDialog.create"));
+        tryVerify(() => { settle(); return !create.visible; }, 5000, "Accepting the Create dialog releases the experiment page");
         const experiment = project.currentExperiment;
         verify(experiment !== null, "The actual Create experiment action selects its new experiment");
         compare(typeOf(experiment).slice(0, 4), ["powder", "constant wavelength", "neutron", "bragg"],
@@ -133,7 +134,7 @@ PopupContractSession {
         for (const name of ["sampleForm", "beamMode", "radiationProbe"])
             verify(Ui.experimentTypeField(this, type, name).enabled, "The Type popup remains editable while the experiment has no data");
         type.close();
-        tryCompare(type, "visible", false, 2000, "The Type popup closes before loading measurements");
+        tryVerify(() => { settle(); return !type.visible; }, 2000, "The Type popup closes before loading measurements");
         experiment.instrument.parameterNamed("setup_wavelength").value = 1.54;
         MeasuredLoad.run(this, app, project, () =>
             verify(project.loadDataInto(experiment, workflowFile("replacement.xye")), "The new experiment accepts its first measured dataset"), {uncheck: ["excludedRegions", "background", "scale"]});
@@ -145,7 +146,7 @@ PopupContractSession {
         for (const name of ["sampleForm", "beamMode", "radiationProbe"])
             verify(!Ui.experimentTypeField(this, type, name).enabled, "Measured data fixes the selected experiment's type selectors");
         type.close();
-        tryCompare(type, "visible", false, 2000, "The measured type check leaves the shared window ready for the next case");
+        tryVerify(() => { settle(); return !type.visible; }, 2000, "The measured type check leaves the shared window ready for the next case");
     }
     function check_no_new_type_group_data() { return ["none", "selected"].map(tag => ({tag:tag})); }
     function check_no_new_type_group(data) {

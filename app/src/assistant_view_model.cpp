@@ -5258,6 +5258,7 @@ struct AssistantViewModel::State {
         QList<QQuickItem*> items;
         const auto collect=[&items](const auto& self,const QObject* parent)->void {
             for(QObject* child:parent->children()) {
+                if(!child)continue; // Being deleted, as in objectsBelow.
                 if(auto* item=qobject_cast<QQuickItem*>(child))items.append(item);
                 self(self,child);
             }
@@ -7644,12 +7645,12 @@ struct AssistantViewModel::State {
         const auto* entry=widget_parameter_entry(run);
         if(!widget_input || !entry || !widget_entry_current(run,entry) || !widget_page_selected(run)) {widget_refuse(run,widget_outcome_error);return;}
         const QPointer<QQuickItem> header(opened?originalHeader.data():widget_named("parameters.freeHeader"));
-        const QPointer<QObject> menu(opened?originalMenu.data():header?header->findChild<QObject*>(QStringLiteral("parameters.freeHeader.menu")):nullptr);
+        const QPointer<QObject> menu(opened?originalMenu.data():header?objectsBelow(*header,QStringLiteral("parameters.freeHeader.menu")).value(0):nullptr);
         const QPointer<ParameterFilterModel> filter(opened?originalFilter.data():menu?qobject_cast<ParameterFilterModel*>(menu->property("filter").value<QObject*>()):nullptr);
         const char* ownership_failure=!header?"The original Free-column header is unavailable in the current window":
             header->window()!=run->window?"The original Free-column header belongs to another window":
             !menu?"The original Free-column menu is unavailable":
-            header->findChild<QObject*>(QStringLiteral("parameters.freeHeader.menu"))!=menu?"The original Free-column menu no longer belongs to its header":
+            objectsBelow(*header,QStringLiteral("parameters.freeHeader.menu")).value(0)!=menu?"The original Free-column menu no longer belongs to its header":
             !filter || menu->property("project").value<QObject*>()!=run->project || menu->property("filter").value<QObject*>()!=filter?
                 "The original Free-column menu project or filter changed":
             !widget_free_group_matches(run,filter)?"The original Free-column eligible members changed":nullptr;
@@ -7677,7 +7678,7 @@ struct AssistantViewModel::State {
         request.kind=opened?AssistantWidgetInput::Kind::Free:AssistantWidgetInput::Kind::Navigate;request.target=target;
         auto captured_current=[this,run,entry,header,target,content,menu,filter,opened] {
             if(!header || !target || !menu || !filter || !widget_entry_current(run,entry) || !widget_page_selected(run) ||
-                header->window()!=run->window || header->findChild<QObject*>(QStringLiteral("parameters.freeHeader.menu"))!=menu ||
+                header->window()!=run->window || objectsBelow(*header,QStringLiteral("parameters.freeHeader.menu")).value(0)!=menu ||
                 menu->property("project").value<QObject*>()!=run->project || menu->property("filter").value<QObject*>()!=filter)return false;
             // The same original receipt may close its popup during the actual
             // release. Settlement still checks every prepared member/value.
@@ -8251,7 +8252,7 @@ struct AssistantViewModel::State {
             for(const char* id:{"fit.results","statusBar.fitResults"}) {
                 Object fact{{"name",QLatin1StringView(id)},{"exists",false},{"visible",missing},{"opened",missing},
                     {"modal",missing},{"content_scene_bounds",missing},{"contains_focus",missing}};
-                const auto objects=window->findChildren<QObject*>(QString::fromLatin1(id));
+                const auto objects=objectsBelow(*window,QString::fromLatin1(id));
                 QPointer<QObject> popup;
                 bool ambiguous=false;
                 for(auto* object:objects)if(object->inherits("QQuickPopup")) {if(popup){ambiguous=true;popup.clear();break;}popup=object;}
@@ -11225,7 +11226,7 @@ struct AssistantViewModel::State {
             facts+=QString::number(create->completed_steps)+u';'+shown(create->form);
             if(create->form)for(const char* field:{"projectName","projectTitle","projectDescription"})facts+=create->form->property(field).toString()+u';';
             if(create->project)facts+=QStringLiteral("%1/%2;").arg(create->project->currentExperimentIndex()).arg(create->project->currentStructureIndex());
-            if(action_window)for(const char* menu:{"structures.load.menu","experiments.load.dataMenu"})facts+=shown(action_window->findChild<QObject*>(QLatin1StringView(menu)));
+            if(action_window)for(const char* menu:{"structures.load.menu","experiments.load.dataMenu"})facts+=shown(objectsBelow(*action_window,QString(QLatin1StringView(menu))).value(0));
         }
         if(native_save)facts+=shown(native_save->format_form);
         const auto* route=create?create_widget_route(create):run?widget_route(run):nullptr;
@@ -11263,7 +11264,7 @@ struct AssistantViewModel::State {
     // A dialog of the window's is open.
     bool dialog_open(const char* name) const {
         if(!action_window)return false;
-        const auto dialogs=action_window->findChildren<QObject*>(QLatin1StringView(name));
+        const auto dialogs=objectsBelow(*action_window,QString(QLatin1StringView(name)));
         return std::any_of(dialogs.begin(),dialogs.end(),[](const auto* dialog){return dialog->property("visible").toBool();});
     }
     void gui_wait_check() noexcept {
@@ -13492,7 +13493,7 @@ struct AssistantViewModel::State {
     QObject* native_save_form(const QString& intent,bool opened=true) const {
         if(!action_window || action_window->property("assistantSaveIntent").toString()!=intent)return nullptr;
         QObject* found=nullptr;
-        for(auto* form:action_window->findChildren<QObject*>(QStringLiteral("saveAs.choice"))) {
+        for(auto* form:objectsBelow(*action_window,QStringLiteral("saveAs.choice"))) {
             if(!form->inherits("QQuickPopup") || !form->property("visible").toBool() ||
                 (opened && !form->property("opened").toBool()))continue;
             if(found)return nullptr;
@@ -15333,6 +15334,15 @@ struct AssistantViewModel::State {
                 {"nonpositive",static_cast<double>(input->nonpositive)},{"duplicates",static_cast<double>(input->duplicates)},
                 {"reordered",static_cast<double>(input->reordered)},{"derived_sigma",static_cast<double>(input->derived)}};
     }
+    // Closes the Create experiment window these steps opened and did not get past.
+    static void close_new_experiment(const std::shared_ptr<NativeCreateWidget>& run) {
+        const auto passed=[&run](QLatin1StringView control) {
+            const auto end=run->inputs.cbegin()+std::min<qsizetype>(run->step,run->inputs.size());
+            return std::any_of(run->inputs.cbegin(),end,[&](const auto& step){return step.target==control;});
+        };
+        if(run->project && !run->manual_takeover && passed(QLatin1StringView("experiments.create")) &&
+            !passed(QLatin1StringView("experiments.createDialog.create")))run->project->cancelNewExperiment();
+    }
     // Hands the prepared edits of an ordinary creation back to the project, and closes its form.
     template <typename Current>
     void create_widget_end_ordinary(const std::shared_ptr<NativeCreateWidget>& run, const Current& original_cleanup) noexcept {
@@ -15344,6 +15354,7 @@ struct AssistantViewModel::State {
             (void)QMetaObject::invokeMethod(run->create_group, "retireAssistantCreate", Qt::DirectConnection,
                 Q_ARG(QVariant, QVariant(run->id)), Q_ARG(QVariant, QVariant(run->manual_takeover)));
         } catch (...) {}
+        if (original_cleanup()) try { close_new_experiment(run); } catch (...) {}
     }
     void create_widget_end(const std::shared_ptr<NativeCreateWidget>& run) noexcept {
         if (!run || !run->receiver || run->receiver->state_.get() != this || native_create_widget != run) return;
@@ -15463,8 +15474,9 @@ struct AssistantViewModel::State {
                 if(run->project && run->file_input)run->project->finishWidgetFile(run->file_input);
                 run->control_input.reset();run->file_input.reset();run->selection_entered=false;
                 for(const auto* menu:{"structures.load.menu","experiments.load.dataMenu"})
-                    if(auto* open=action_window?action_window->findChild<QObject*>(QLatin1StringView(menu)):nullptr;open && open->property("visible").toBool())
+                    if(auto* open=action_window?objectsBelow(*action_window,QString(QLatin1StringView(menu))).value(0):nullptr;open && open->property("visible").toBool())
                         QMetaObject::invokeMethod(open,"close",Qt::DirectConnection);
+                close_new_experiment(run);
                 if(!receiver || receiver->state_.get()!=this || !create_widget_current(run))return widget_outcome_error;
                 try {individual_normal(run);}
                 catch(const ActionRefusal& refusal) {
@@ -15725,7 +15737,7 @@ struct AssistantViewModel::State {
         if(!receiver || receiver->state_.get()!=this)return;
         const QPointer<ExperimentViewModel> targetExperiment=measured && row?qobject_cast<ExperimentViewModel*>(row->property("experiment").value<QObject*>()):nullptr;
         if(!receiver || receiver->state_.get()!=this)return;
-        const QPointer<QObject> menu(group->findChild<QObject*>(measured?QStringLiteral("experiments.load.dataMenu"):QStringLiteral("structures.load.menu")));
+        const QPointer<QObject> menu(objectsBelow(*group,measured?QStringLiteral("experiments.load.dataMenu"):QStringLiteral("structures.load.menu")).value(0));
         const auto targetCurrent=[this,run,load,row,targetExperiment,target_name,measured,menu] {
             return create_widget_load_target_current(run,load,row,targetExperiment,target_name,measured,menu);
         };
@@ -15792,7 +15804,7 @@ struct AssistantViewModel::State {
             bool original=false;
             for(auto* parent=button;parent;parent=parent->parentItem())if(parent->objectName()==sidebar)original=true;
             if(!original)continue;
-            const auto menu=button->findChild<QObject*>(dataMenu?QStringLiteral("experiments.load.dataMenu"):loadButton+".menu");
+            const auto* menu=objectsBelow(*button,dataMenu?QStringLiteral("experiments.load.dataMenu"):loadButton+".menu").value(0);
             if(menu && menu->property("visible").toBool())menuContent=menu->property("contentItem").value<QQuickItem*>();
         }
         for (auto* item : widget_items()) {
@@ -16470,7 +16482,14 @@ struct AssistantViewModel::State {
                     }
                 }
             }
-            add(Kind::Navigate,"experiments.create");add(Kind::Navigate,"experiments.createDialog.create");
+            add(Kind::Navigate,"experiments.create");
+            // Its window opens with the type last chosen there and the app's starting wavelength: it shows the request's.
+            for(const auto* axis:{"sampleForm","beamMode","radiationProbe"})
+                add(Kind::Choose,QStringLiteral("experiments.createDialog.type.")+QLatin1StringView(axis));
+            if(const auto& wavelength=experiment.instrument.setup_wavelength)
+                add(Kind::FormText,"experiments.createDialog.value.instrument.setup_wavelength",
+                    QString::fromStdString(edi::edit_text(wavelength->value.get())));
+            add(Kind::Navigate,"experiments.createDialog.create");
             add(Kind::Navigate,"experiments.type.0");
             add(Kind::Choose,"experiments.typeDialog.type.beamMode");add(Kind::Choose,"experiments.typeDialog.type.radiationProbe");
             add(Kind::Navigate,"experiments.typeDialog.ok");

@@ -948,7 +948,7 @@ void finish_atoms(StructureScene& scene, const SceneSource& source, const SceneO
             const auto adp = adp_of_site.find(part.site_id);
             if (adp != adp_of_site.end() && adp->second->u_cartn.has_value()) {
                 // The site's tensor turned onto this copy by its operation's Cartesian rotation A R A^-1.
-                Matrix3 u = *adp->second->u_cartn;
+                Matrix3 u = *adp->second->u_cartn;  // NOLINT(bugprone-unchecked-optional-access): tested above
                 const std::size_t id = operation_id(column_value(source.site_symmetry, part.row, std::string()));
                 if (id >= 1 && id <= source.operation_rotations.size()) {
                     const std::array<int, 9>& r = source.operation_rotations[id - 1];

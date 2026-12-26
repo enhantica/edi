@@ -103,11 +103,13 @@ def inputs(root, case):
         digest.update(pre_catalogue_bytes(path))
     if digest.hexdigest() != fixture['project_sha256']:
         raise ValueError('written reference requires the exact authenticated catalogue input')
-    fixture['_iteration_domain'] = iteration_domains.historical(root, case, fixture, raw)
+    domain = iteration_domains.historical(root, case, fixture, raw)
     names = blocks(source, fixture['scientific'])
     identity.conditioning_semantics(fixture['scientific'], condition, names)
     if raw['labels'] != condition['labels'] or raw['n_data'] != condition['n_data']:
         raise ValueError('raw labels and point count must authenticate to conditioning')
+    fixture, raw = solver_vehicles.tight_stop(root, case, fixture, raw)
+    fixture['_iteration_domain'] = domain
     banks = {
         name: (
             block,
@@ -337,8 +339,8 @@ def validate_loaded(loaded, source, old, names, conditions):
         expected['max_iterations'] = int(
             analysis.find_value('_minimizer.max_iterations') or '1000'
         )
-        expected['chi_square_tolerance'] = (
-            expected['chi_square_tolerance'] or solver_vehicles.HISTORICAL_TOLERANCE
+        expected['chi_square_tolerance'] = solver_vehicles.historical_tolerance(
+            old, expected['chi_square_tolerance']
         )
     if json.dumps(loaded, sort_keys=True, allow_nan=False) != json.dumps(expected, sort_keys=True):
         raise ValueError('Loaded solver vehicle changed an original input or declared condition')
@@ -372,6 +374,7 @@ def qualify_current(  # noqa: PLR0913 - independent raw/reference operands and p
 def qualify_raw_numbers(fixture, old, raw, selected):
     values, uncertainty = raw['values'], raw['uncertainty']
     n = len(old['labels'])
+    reach = solver_vehicles.stop_reach(old)
     if len(old['values']) != n or len(old['covariance']) != n * n:
         raise ValueError('independent raw vectors must retain their original dimensions')
     for column, path in selected.items():
@@ -384,17 +387,20 @@ def qualify_raw_numbers(fixture, old, raw, selected):
         ):
             raise ValueError('raw fitted operands must be finite with nonnegative SU')
         sigma = math.sqrt(diagonal)
-        if not math.isclose(
-            av,
-            old['values'][column],
-            rel_tol=fixture['relative_tolerance'],
-            abs_tol=fixture['absolute_tolerance'],
-        ) or abs(au - sigma) > max(
-            numeric._UNCERTAINTY_RELATIVE * abs(sigma), numeric._UNCERTAINTY_ABSOLUTE
+        value_bound = max(
+            fixture['relative_tolerance'] * abs(old['values'][column]),
+            fixture['absolute_tolerance'],
+        )
+        su_bound = max(numeric._UNCERTAINTY_RELATIVE * sigma, numeric._UNCERTAINTY_ABSOLUTE)
+        if (
+            abs(av - old['values'][column]) > value_bound + reach * sigma
+            or abs(au - sigma) > su_bound + reach * sigma
         ):
             raise ValueError('raw value or SU differs from the independent original anchor')
     for name, expected in fixture['native_start_and_finish'].items():
-        if name == 'iterations' and '_iteration_domain' in fixture:
+        if name == 'iterations' and (
+            '_iteration_domain' in fixture or not solver_vehicles.compares_iterations(old)
+        ):
             # The authenticated historical count is checked by historical(); current()
             # checks actual callbacks/history/count in the declared continuation domain.
             continue
@@ -648,8 +654,8 @@ def admit(root, case, reference):
         **loaded,
         **solver_vehicles.HISTORICAL,
         'max_iterations': 1000,
-        'chi_square_tolerance': (
-            loaded['chi_square_tolerance'] or solver_vehicles.HISTORICAL_TOLERANCE
+        'chi_square_tolerance': solver_vehicles.historical_tolerance(
+            old, loaded['chi_square_tolerance']
         ),
     }:
         raise ValueError('Historical loaded state changed the original non-solver declarations')
@@ -750,7 +756,7 @@ def capture_loaded(project, source, case, old, output, conditions):
     expected_tolerance = float(analysis.find_value('_minimizer.chi_square_tolerance') or '0')
     if conditions == solver_vehicles.HISTORICAL:
         expected_max = int(analysis.find_value('_minimizer.max_iterations') or '1000')
-        expected_tolerance = expected_tolerance or solver_vehicles.HISTORICAL_TOLERANCE
+        expected_tolerance = solver_vehicles.historical_tolerance(old, expected_tolerance)
     loaded = {
         'fitting_mode': project.analysis.fitting_mode,
         'su_rule': project.su_rule,
@@ -812,8 +818,8 @@ def capture_historical(case, fixture, old, source, names, banks, output):
         project._minimizer_max_iterations = int(
             analysis.find_value('_minimizer.max_iterations') or '1000'
         )
-        project._minimizer_chi_square_tolerance = (
-            project._minimizer_chi_square_tolerance or solver_vehicles.HISTORICAL_TOLERANCE
+        project._minimizer_chi_square_tolerance = solver_vehicles.historical_tolerance(
+            old, project._minimizer_chi_square_tolerance
         )
         project.analysis.descent = solver_vehicles.HISTORICAL['descent']
         project.analysis.stop_rules = solver_vehicles.HISTORICAL['stop_rules']

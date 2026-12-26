@@ -389,6 +389,7 @@ std::vector<bool> excluded_points(const std::vector<double>& x, const BraggPdExp
 }
 
 std::vector<double> written_sigma(const std::vector<double>& x, const BraggPdExperiment& experiment) {
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): x is its axis
     std::vector<double> sigma = experiment.data->intensity_meas_su.get();
     if (sigma.size() != x.size()) return sigma;
     const std::vector<bool> out = excluded_points(x, experiment);
@@ -672,8 +673,7 @@ void require_site_count(const Structure& structure, const AtomSite& site, int co
     if (own.atoms == 0 || own.atoms == counted) return;
     throw IoError(detail::joined({program, " export: ", structure.name.value(), ": atom ", site.id.value(),
                                   " is on Wyckoff position ", own.position, ", but ", program, " counts ",
-                                  std::to_string(counted), " atoms at its coordinates; the letter and the coordinates "
-                                  "must agree"}));
+                                  std::to_string(counted), " atoms at its coordinates; the letter and the coordinates must agree"}));
 }
 
 void require_counted_sites(const Structure& structure, const std::string& program,

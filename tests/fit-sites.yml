@@ -646,6 +646,9 @@ sites:
     # audit: 2026-11-26; expected values are the generator inputs, fixed before a parametric solve.
   - file: tests/system/py/test_assistant_fit_sequence.py
     tutorial_stages: true
+    catalogue: true
+    executing_projects:
+      - pd-xray-cwl_pbso4-lab
     why: The published fit cases retain their measured data when a named model variant is staged.
     assertion_feed: The FullProf archives supply the independent population, values and residuals.
   - file: tests/system/py/test_assistant_fit_fullprof.py
@@ -676,6 +679,8 @@ sites:
     assertion_feed: FullProf's independent mixed PbSO4 parameter table and replayed profiles.
   - file: tests/system/py/test_assistant_sequence_pbso4_lab.py
     catalogue: true
+    executing_projects:
+      - pd-xray-cwl_pbso4-lab
     why: The parameter and objective checks share one fit of the unchanged PbSO4 lab project.
     assertion_feed: The published FullProf parameter mapping and profile residuals.
   - file: tests/system/py/test_assistant_sequence_transactions.py
@@ -698,6 +703,13 @@ sites:
     generated_projects: assistant_sequence/determined_terms.py
     why: Authored width and rate values, sampled by standalone crysta, are fitted once and then once more in stages.
     assertion_feed: The authored values, the zero of a term never fitted, and the agreement factor of the first fit.
+  - file: tests/system/py/test_fit_sequence_end_above_start.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_cosio-d20_2k
+    generated_projects: assistant_sequence/determined_terms.py
+    why: The Co2SiO4 example and an authored width, sampled by standalone crysta, are fitted once and then in stages.
+    assertion_feed: The weighted sum of squares of the first fit and the zero of the terms the data do not determine.
   - file: tests/system/py/test_fit_sequence_stage_rwp.py
     generated_projects: assistant_sequence/finish_rule_projects.py
     why: A generated single-bank background has one adopted fit stage whose agreement factor can be recomputed.
@@ -719,6 +731,7 @@ sites:
       - pd-neut-tof_diamond-dream_basic
       - pd-xray-cwl_ceo2-round-robin
       - pd-neut-tof_ferrite-austenite-beer_joint
+      - pd-neut-xray-cwl_pbso4-d1a-lab
     generated_projects: assistant_sequence/sequence_rule_projects.py
     why: Auto fit of whole example copies, compared with one fit of the same parameters, with an earlier end or with the plain fit before it.
     assertion_feed: The weighted sums of squares and the stage statuses of the two ways to fit one project, and the chi-square reached before fits followed the limits.

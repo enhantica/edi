@@ -2173,7 +2173,8 @@ int main(int argc, char** argv) {
     probeMainThread = true;
     qputenv("QT_QPA_PLATFORM", "offscreen");
     const QTemporaryDir examplesFolder;
-    if (!qEnvironmentVariableIsSet("EDI_ONLINE_SOURCES")) {
+    const bool ownExamples = !qEnvironmentVariableIsSet("EDI_ONLINE_SOURCES");
+    if (ownExamples) {
         const auto absent =
             QUrl::fromLocalFile(QDir::tempPath() + "/edi-no-remote-source").toString().toUtf8();
         const auto examples = QUrl::fromLocalFile(examplesFolder.path() + "/").toString().toUtf8();
@@ -2198,7 +2199,9 @@ int main(int argc, char** argv) {
     try {
         need(argc == 3, "Requires the independent project folder and the named observation group");
         QString source = argv[1], group = argv[2];
-        if (group.contains("example") || group == "read-edits" || group == "desktop-save")
+        // A caller that names its own sources never reads this folder.
+        if (ownExamples &&
+            (group.contains("example") || group == "read-edits" || group == "desktop-save"))
             publishExample(examplesFolder.path(), source);
         QJsonArray rows;
         if (group == "untitled-recovery")

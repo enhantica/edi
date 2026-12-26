@@ -1589,12 +1589,10 @@ void add_phase_tables(Project& project, bool neutrons, Ids& ids, Relations& rela
         for (std::size_t i = 0; i < structure->atom_sites.size(); ++i) tables.back().atom_ids.push_back(ids.take());
         magnetics.push_back(magnetic_tables(*structure, tables.back(), ids, relations));
         // GSAS-II pairs a magnetic site with the nuclear site of the same name and type, so both carry the ion.
-        if (magnetics.back()) {
-            for (const auto& [i, symbol] : magnetics.back()->sites) tables.back().symbols[i] = symbol;
-        }
-        if (magnetics.back()) {
+        if (const auto& magnetic = magnetics.back()) {
+            for (const auto& [i, symbol] : magnetic->sites) tables.back().symbols[i] = symbol;
             for (const auto& other : project.structures) {
-                if (other->name.value() == magnetics.back()->name) {
+                if (other->name.value() == magnetic->name) {
                     unsupported(other->name.value() + ": the name GSAS-II gives another structure's magnetic phase");
                 }
             }

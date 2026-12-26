@@ -376,9 +376,14 @@ TestCase {
         openWindow();
         AppState.open(AppState.Page.Project);
         Ui.expandGroup(test, Probe, app, "group.recentProjects");
-        const absent = Ui.control(Probe, app, "recentProjects.status.0");
-        const present = Ui.control(Probe, app, "recentProjects.status.1");
-        verify(absent && present, "Both Unicode paths appear in Recent Projects when the window starts");
+        // The page is loaded in the background, so its rows may be drawn a moment after the group opens.
+        let absent = null;
+        let present = null;
+        tryVerify(() => {
+            absent = Ui.control(Probe, app, "recentProjects.status.0");
+            present = Ui.control(Probe, app, "recentProjects.status.1");
+            return absent && present;
+        }, 5000, "Both Unicode paths appear in Recent Projects when the window starts");
         compare(absent.toolTip, "Missing", "A missing Unicode folder is reported without closing the app");
         compare(present.toolTip, "Found", "The saved Unicode folder is available under its original name");
         Ui.click(test, Probe, app, "recentProjects.path.1");

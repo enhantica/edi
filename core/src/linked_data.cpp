@@ -516,7 +516,6 @@ CollectionFile read_collection_file(SharedCollection& shared, const Transport& t
     }
     const auto bases = bases_of(shared);
     CollectionFile out;
-    bool listed = false;
     // Each location in turn, read at the path its own index gives; the next only when one cannot be reached or
     // does not list the file. A wrong answer (size or content) stops here: the caller checks the digest.
     for (std::size_t at = 0; at < bases->size(); ++at) {
@@ -528,7 +527,6 @@ CollectionFile read_collection_file(SharedCollection& shared, const Transport& t
             continue;
         }
         if (!found) continue;
-        listed = true;
         File file = *found;
         file.sha256.clear();  // the link's digest decides, checked by the caller
         out.name = file_name(file);
@@ -542,7 +540,8 @@ CollectionFile read_collection_file(SharedCollection& shared, const Transport& t
             out.reply.outage = true;
         }
     }
-    if (!listed && !out.reply.outage) throw std::invalid_argument("which does not list its file '" + own + "'");
+    // A location that lists the file has answered with it above, or could not be reached.
+    if (!out.reply.outage) throw std::invalid_argument("which does not list its file '" + own + "'");
     return out;
 }
 

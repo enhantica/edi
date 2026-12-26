@@ -1513,7 +1513,7 @@ jobs:
   test-macos:
     name: test · macOS · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 30  # no green run yet since the tests were split into 30-minute parts
+    timeout-minutes: 90  # no green run yet; at 30 every part was cut inside the project tests' shared set-up
     environment: crysta-source
     needs: [changes, build-macos]
     env:
@@ -1528,7 +1528,7 @@ jobs:
       # Only the macOS platform files in the nightly and the candidate (tests/test-groups.json, ADR-0147).
       EDI_CORE_GROUP: ${{ needs.changes.outputs.macos_cadence == 'platform' && 'macos-platform' || '' }}
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 30
+      JOB_MINUTES: 90
     strategy:
       fail-fast: false
       matrix:
@@ -1628,7 +1628,7 @@ jobs:
   # keeps its durations as an artifact, and the `system durations` job merges them for the
   # next run's split.
   system:
-    timeout-minutes: 30
+    timeout-minutes: 90  # for now: 30 is the rule, once a full run whose parts all end has given their times (ADR-0147)
     name: system · Linux · ${{ matrix.part }}/24
     # System shards run at night and for releases (ADR-0121).
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
@@ -1643,7 +1643,7 @@ jobs:
       SYSTEM_PARTS: 24
       SYSTEM_TIER: system
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 30
+      JOB_MINUTES: 90
     strategy:
       fail-fast: false
       matrix:
@@ -1728,8 +1728,21 @@ jobs:
             echo "EDI_TUTORIAL_WHEELHOUSE=$GITHUB_WORKSPACE/build/tutorial-wheel/wheelhouse" >>"$GITHUB_ENV"
           fi
           if [ -d website/_build ]; then echo "EDI_DOCS_SITE=$GITHUB_WORKSPACE/website/_build" >>"$GITHUB_ENV"; fi
+      # One file of the browser app fills the runner's 16 GB on its own, so its builds get swap as `build-webassembly` does.
+      - &browser-swap
+        name: Add 16 GB of swap for the browser app
+        timeout-minutes: 5
+        if: ${{ env.SYSTEM_TIER == 'builders' || github.job == 'selector-receipt' }}
+        run: |
+          dir=/mnt
+          if [ "$(df --output=avail -k /mnt 2>/dev/null | tail -1)" -lt 18000000 ] 2>/dev/null; then dir=/; fi
+          sudo fallocate -l 16G "$dir/edi-swap"
+          sudo chmod 600 "$dir/edi-swap"
+          sudo mkswap "$dir/edi-swap"
+          sudo swapon "$dir/edi-swap"
+          free -m
       - name: Tests (declared group, system part)
-        timeout-minutes: ${{ env.SYSTEM_TIER == 'system' && 25 || 85 }}
+        timeout-minutes: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'macOS' && 25 || env.SYSTEM_TIER == 'builders' && 115 || 85 }}
         run: pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS" "$SYSTEM_TIER"
         env:
           # Name every test over a second, so a slow one shows in the log.
@@ -1767,7 +1780,7 @@ jobs:
   # The thread selector's checks run an instrumented copy of the app: each backend's copy is built once here, and the
   # selector job runs every file that needs one (ci-shards.json `selector`), so no test part builds an app of its own.
   selector-receipt:
-    timeout-minutes: 90  # both builds reached 30 minutes; no green run yet
+    timeout-minutes: 150  # for now: 30 is the rule, once a full run has ended and given its times (ADR-0147)
     name: selector receipt · Linux · ${{ matrix.backend }}
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -1806,6 +1819,7 @@ jobs:
       - *crysta-source
       - name: Build the native code
         run: pixi run core-build
+      - *browser-swap
       - name: Build the instrumented app and its receipt
         run: >-
           pixi run -e app python -m tests.fixtures.thread_selector.build --root "$GITHUB_WORKSPACE"
@@ -2000,9 +2014,9 @@ jobs:
   # The two CIF matrices: about 215,000 short cases that read files and need no screen. The candidate runs them on
   # Linux; the weekly macOS full run runs them on macOS too (ADR-0147).
   # The files that compile an app of their own (ci-shards.json `builders`), a part for each app: the build alone can
-  # take a system part's 30 minutes. A fixture that builds counts as setup, so setup has an hour here.
+  # take most of a part's time. A fixture that builds counts as setup, so setup has 105 minutes here.
   builders:
-    timeout-minutes: 90  # new; no green run yet
+    timeout-minutes: 120  # for now: 30 is the rule, once a full run has ended and given its times (ADR-0147)
     name: app builders · Linux · ${{ matrix.part }}/5
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && needs.changes.outputs.test_cadence == 'night' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -2013,9 +2027,9 @@ jobs:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
       SYSTEM_PARTS: 5
       SYSTEM_TIER: builders
-      EDI_SETUP_MINUTES: 60
+      EDI_SETUP_MINUTES: 105
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 90
+      JOB_MINUTES: 120
     strategy:
       fail-fast: false
       matrix:

@@ -126,4 +126,20 @@ QRectF ItemLocator::sceneRect(QQuickItem* item) const { return itemSceneRect(ite
 
 QRectF ItemLocator::visibleRect(QQuickItem* item) const { return visibleSceneRect(item); }
 
+namespace {
+void appendObjects(const QObject& parent, const QString& name, QList<QObject*>& found) {
+    for (QObject* child : parent.children()) {
+        if (child == nullptr) continue;
+        if (name.isNull() || child->objectName() == name) found.append(child);
+        appendObjects(*child, name, found);
+    }
+}
+}  // namespace
+
+QList<QObject*> objectsBelow(const QObject& root, const QString& name) {
+    QList<QObject*> found;
+    appendObjects(root, name, found);
+    return found;
+}
+
 }  // namespace edi_app

@@ -70,8 +70,12 @@ QJsonObject scan_pass_undo(const std::string& path) {
     const auto continued = run(*view, "continue-pass", 0);
     const QJsonObject prior = result_files(path);
     const auto refit = run(*view, "new-pass", 0);
+    const QJsonObject replaced = result_files(path);
     if (view->canUndo()) view->undo();
-    return {{"continued", continued}, {"refit", refit}, {"restored", result_files(path) == prior}};
+    return {{"continued", continued},
+            {"refit", refit},
+            {"replaced", replaced != prior},
+            {"kept", result_files(path) == replaced}};
 }
 
 class BatchStarts {

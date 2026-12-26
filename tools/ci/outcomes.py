@@ -51,10 +51,12 @@ SHORT_SETUP: set[str] = set()
 # Minutes for a shared set-up that runs a whole file's programs once, four at a time, and is known
 # to take longer than the limits above. The limit of each test stays.
 LONG_SETUP = {
-    # Every project of the app and the test folders, about ten minutes on four cores.
-    'tests/integration/app/test_e04_t1_runtime_escapes.py': 15,
-    # Every tutorial walked to its end; a system part's tests have 25 minutes.
-    'tests/system/py/test_required_tutorial_replays.py': 18,
+    # Every project of the app and the test folders, about ten minutes on four Linux cores. 45 is
+    # not measured: on macOS the set-up was cut after 9.5 to 11 minutes and has not finished yet.
+    'tests/integration/app/test_e04_t1_projects.py': 45,
+    'tests/integration/app/test_e04_t1_runtime_escapes.py': 45,
+    # Every tutorial walked to its end: not done in 18 minutes, and never measured to the end.
+    'tests/system/py/test_required_tutorial_replays.py': 60,
     # 28 programs, about two minutes.
     'tests/integration/app/test_shared_pattern_chart.py': 6,
 }

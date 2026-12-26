@@ -76,6 +76,17 @@ def test_every_item_alias_variant_and_absence_has_a_saved_outcome(
 
 
 @pytest.mark.parametrize('route', ROUTES)
+def test_magnetic_coefficients_without_an_atom_type_name_the_missing_key(tmp_path, route):
+    text = case.STRUCTURE + 'loop_\n_atom_type_scat.neutron_magnetic_j0_A1\n0.27\n0.31\n'
+    result = case.observe('structure', text, tmp_path, route)
+    assert 'refused' in result, 'Coefficients that name no atom type cannot be given to one'
+    assert case.notices(result['refused'], '_atom_type_scat.symbol'), (
+        'The refusal names the item the file has to add'
+    )
+    assert 'needs an atom-type key' in result['refused'], 'The refusal says the key is missing'
+
+
+@pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('kind', ['structure', 'experiment'])
 def test_unknown_and_mixed_columns_are_reported_once_per_block(tmp_path, capfd, route, kind):
     text = case.STRUCTURE if kind == 'structure' else case.EXPERIMENT
@@ -95,6 +106,28 @@ def test_unknown_and_mixed_columns_are_reported_once_per_block(tmp_path, capfd, 
         ('_cell.unlisted', 'right'),
     ]:
         case.accounted(result, name, value, name)
+
+
+def test_empty_mode_selection_is_kept_where_the_structure_has_modes(tmp_path):
+    name = '_edi_structure.mode_families'
+    selected = case.observe(
+        'structure', case.STRUCTURE + name + ' displ\n', tmp_path / 'on', 'collection-edi-path'
+    )
+    line = re.compile('^' + re.escape(name) + '.*$', re.MULTILINE)
+    assert len(line.findall(selected['text'])) == 1, 'The control saves its selected modes'
+    saved = {}
+    for label, value in [('dot', '.'), ('empty', "''")]:
+        text = line.sub(name + ' ' + value, selected['text'])
+        result = case.observe('structure', text, tmp_path / label, 'collection-edi-path')
+        assert 'refused' not in result, 'Both spellings of an empty selection are read'
+        saved[label] = result['text']
+        assert result['cells'][case.key(name)] == ['.'], (
+            'Modes that are switched off stay off after saving'
+        )
+        assert case.key('_iso_displacivemode_value') in result['cells'], (
+            'The amplitudes stay in the file while their modes are off'
+        )
+    assert saved['empty'] == saved['dot'], 'An empty text and a bare dot mean the same selection'
 
 
 @pytest.mark.parametrize('route', ROUTES)
@@ -223,6 +256,58 @@ def test_named_accounting_controls_observe_the_finished_model(tmp_path, capfd, r
         )
 
 
+def in_file_frame(written):
+    """The saved tensor in the frame of the file, by the closed form of the ITA operation.
+
+    The operation (x, x-y, -z) carries the file's (x, 2x, 0) onto the saved (x, -x, 0). It is
+    its own inverse but not its own transpose. a = b, so the same form holds for U, B and beta.
+    """
+    xx, yy, zz, xy, xz, yz = written
+    return [xx, xx + yy - 2 * xy, zz, xx - xy, -xz, yz - xz]
+
+
+def with_transposed_operation(written):
+    """What a reader that confuses the inverse with the transpose would use."""
+    xx, yy, zz, xy, xz, yz = written
+    return [xx + yy + 2 * xy, yy, zz, -yy - xy, -xz - yz, yz]
+
+
+def assert_only_rounding_is_reported(notes, text, form, used):
+    """A save keeps six digits; each component this changes, and no other, is reported."""
+    cells = case.columns(text)
+    expected = {}
+    for part, value in zip(case.COMPONENTS, used, strict=True):
+        tag = '_atom_site_aniso.' + form + '_' + part
+        published = cells[case.key(tag)][0]
+        if not case.same(str(value), published):
+            expected[tag] = (published, value)
+    if not expected:
+        assert notes == [], 'A tensor saved without rounding needs no report'
+        return
+    assert len(notes) == 1, 'All the rounded components stand in one report'
+    assert notes[0].startswith("crysta.schema.cif_items_not_read: CIF block 'witness': "), (
+        'The report names the block it is about'
+    )
+    assert notes[0].endswith(
+        ' not read: the written model differs at the published precision, and its value is used'
+    ), 'The report says that only the precision differs'
+    reported = {
+        tag: (published, float(value))
+        for tag, published, value in re.findall(
+            r"(_atom_site_aniso\.\w+) of site 'Ba1' (\S+) \(the written model uses (\S+)\)",
+            notes[0],
+        )
+    }
+    assert notes[0].count('the written model uses') == len(reported) == len(expected), (
+        'Every rounded component is reported once and no other one'
+    )
+    for tag, (published, value) in expected.items():
+        assert reported[tag][0] == published, 'The report quotes the number in the file'
+        assert reported[tag][1] == pytest.approx(value, rel=1e-8, abs=1e-10), (
+            'The value used is the saved tensor in the frame of the file'
+        )
+
+
 @pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('form', ['U', 'B', 'beta'])
 @pytest.mark.parametrize('group', ['P m -3 m', 'P 3 1 2'], ids=['cubic', 'hexagonal'])
@@ -231,7 +316,7 @@ def test_source_frame_tensor_is_settled_by_the_inverse_lattice_operation(
     tmp_path, capfd, route, form, group, sparse
 ):
     # Sparse hexagonal tensors omit U12 and therefore do not claim isotropy.
-    text = case.tensor(group, form, moved=True, sparse=sparse)
+    text = case.tensor(group, form, moved=True, sparse=sparse, occupancy='1')
     capfd.readouterr()
     result = case.observe('structure', text, tmp_path, route)
     result['notes'] += capfd.readouterr().err.splitlines()
@@ -275,10 +360,11 @@ def test_source_frame_tensor_is_settled_by_the_inverse_lattice_operation(
             'isotropic closed form in its saved units'
         )
     if group == 'P 3 1 2' and not sparse:
-        assert not any('not used' in n or 'not read' in n for n in result['notes']), (
-            'An isotropic hexagonal tensor and moved coordinates agree '
-            'in their source frame; a transpose gives false reports'
-        )
+        assert_only_rounding_is_reported(result['notes'], text, form, in_file_frame(components))
+        with pytest.raises(AssertionError):
+            assert_only_rounding_is_reported(
+                result['notes'], text, form, with_transposed_operation(components)
+            )
         assert case.same(result['cells'][case.key('_atom_site.fract_x')][0], '0.3000'), (
             'The hexagonal representative retains its independent free coordinate'
         )

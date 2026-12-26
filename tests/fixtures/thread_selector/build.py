@@ -16,8 +16,14 @@ from tests.fixtures.app_environment.closure import (
     validate_bundle,
     validate_dependencies,
 )
-from tests.fixtures.scan_app.build_probe import fingerprint, sdk_inputs, validate_current_inputs
-from tests.fixtures.scan_screen.build import browser_configuration, run
+from tests.fixtures.scan_app.build_probe import (
+    engine_files,
+    fingerprint,
+    listing_digest,
+    sdk_inputs,
+    validate_current_inputs,
+)
+from tests.fixtures.scan_screen.build import browser_configuration, compile_jobs, run
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -204,7 +210,7 @@ def observed_sources(root, output, sdk, engine_source, escape=None):
     }
     selected_sources = {
         name: digest
-        for name, digest in compiled_sdk['sources'].items()
+        for name, digest in engine_files(engine_source).items()
         if name.startswith(('src/', 'include/'))
     }
     if before_engine != selected_sources:
@@ -218,7 +224,7 @@ def observed_sources(root, output, sdk, engine_source, escape=None):
         'compiled_inputs': {'production': production, 'sdk': compiled_sdk},
         'source_sha': app_sha,
         'engine_sha': engine_sha,
-        'engine_sources': before_engine,
+        'engine_sources': listing_digest(before_engine),
         'sdk_manifest': manifest,
         'fixture': fixture_hashes,
     }
@@ -301,7 +307,10 @@ def build(root, output, sdk, engine_source, backend, escape=None, *, receipt_onl
         ])
         command = ['cmake', *args]
     run(command, env=env)
-    run(['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', '4'], env=env)
+    run(
+        ['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', compile_jobs(backend)],
+        env=env,
+    )
     executable = output / 'cmake/app' / ('edi_app.wasm' if backend == 'browser' else 'edi_app')
     receipt.update(backend=backend, executable=str(executable))
     write_receipt(root, output, sdk, engine_source, receipt)

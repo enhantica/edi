@@ -155,6 +155,13 @@ struct FitSequenceTrialAgreement {
     std::vector<FitSequenceBank> banks;  ///< each dataset's own, when the fit covered more than one
 };
 
+/// The kept result's weighted sum of squares where it ended above the one the sequence started from.
+struct FitSequenceRise {
+    std::string scope;  ///< the dataset, empty for all of them together
+    double start = std::numeric_limits<double>::quiet_NaN();
+    double end = std::numeric_limits<double>::quiet_NaN();
+    std::vector<FitSequenceHeld> held;  ///< the terms a rule held at another value than the project's, with that value
+};
 struct FitSequenceReport {
     std::string status = "refused";  ///< completed, handed_back, cancelled, refused
     std::string reason;              ///< the stop or hand-back reason
@@ -184,8 +191,11 @@ struct FitSequenceReport {
     std::vector<const FitSequenceStageOutcome*> in_order() const;
     std::vector<std::string> relations_added;
     std::optional<FitResultBase> result;  ///< the last accepted fit's own result, when one was accepted
-    /// A hand-back that kept nothing: the last fit's agreement, as a trial. The project stays as it was.
+    /// A hand-back that kept nothing: the last fit's agreement, or that of the result given up, as a trial. The project
+    /// stays as it was.
     std::optional<FitSequenceTrialAgreement> trial;
+    /// Set when the end is higher than the start: with the project given back, why; else a note on the kept result.
+    std::optional<FitSequenceRise> rise;
 };
 
 /// The parameters of one stage fit, counted on the copy it runs on, so with the rows and relations the sequence added:

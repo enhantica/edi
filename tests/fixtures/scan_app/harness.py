@@ -151,10 +151,10 @@ class Harness:
                 'Scan execution: observer fixture bytes differ from the tested fixture'
             )
         self.executable = Path(self.receipt['executable'])
-        self.reference_package = Path(self.receipt['reference_package'])
+        linked = Path(self.receipt['reference_package'])
         reference_binary = {
             path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in self.reference_package.glob('crysta/_crysta.*')
+            for path in linked.glob('crysta/_crysta.*')
             if path.is_file()
         }
         if not reference_binary or reference_binary != self.receipt['reference_binary']:
@@ -186,6 +186,16 @@ class Harness:
             raise RuntimeError(
                 'Scan execution: observed engine source differs from the linked SDK identity'
             )
+        self.reference_package = self.usable_reference(linked, reference_binary)
+
+    def usable_reference(self, linked, binaries):
+        """The linked binding with the engine source's Python files, which no run stores."""
+        package = self.scratch / 'reference-package'
+        python = crysta_reference_source() / 'lib/crysta'
+        shutil.copytree(python, package / 'crysta', dirs_exist_ok=True)
+        for name in binaries:
+            shutil.copy2(linked / 'crysta' / name, package / 'crysta' / name)
+        return package
 
     def native_cli(self):
         cli = self.receipt['cli']
@@ -261,12 +271,20 @@ class Harness:
             )
         if result.returncode:
             raise RuntimeError(
-                'Scan execution: actual host failed: ' + stem.with_suffix('.stderr').read_text()
+                f'Scan execution: actual host failed with return code {result.returncode}: '
+                + stem.with_suffix('.stderr').read_text()
             )
         answer = json.loads(result.stdout.strip().splitlines()[-1])
         answer['work'] = work_rows(log)
         answer['trace'] = trace.read_text().splitlines() if trace.exists() else []
         return answer
+
+
+def parameter_columns(columns):
+    """The Evolution list's parameters, without the measures of fit quality in it."""
+    quality = [column for column in columns if column['name'].startswith('fit_result.')]
+    assert quality, 'Evolution tab: the list offers how well each dataset was fitted'
+    return [column for column in columns if column not in quality]
 
 
 def scale_project(harness, destination, count):

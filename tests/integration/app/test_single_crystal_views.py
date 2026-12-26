@@ -166,6 +166,15 @@ def test_real_compound_examples_are_independent_fitting_exercises(app_result, co
     ), 'Each compound must open through its row and fit to independent FullProf values: ' + output
 
 
+def test_single_crystal_chart_moves_while_a_fit_runs(app_result):
+    result = app_result('test_chart_follows_a_running_fit')
+    output = result.stdout + result.stderr
+    assert result.returncode >= 0, 'The host of the long fit must not crash: ' + output
+    assert 'PASS   : edi_app::SingleCrystalViews::test_chart_follows_a_running_fit()' in output, (
+        'The chart must show new calculated values before the fit has ended: ' + output
+    )
+
+
 @pytest.mark.parametrize('extension', ['int', 'dat'])
 @pytest.mark.parametrize('theme', ['light', 'dark'])
 def test_real_created_experiment_selects_type_before_loading(app_result, extension, theme):

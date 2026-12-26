@@ -18,6 +18,7 @@ from tests.fixtures.scan_app.harness import (
     csv_text,
     files,
     measured_hash,
+    parameter_columns,
     projection_csv,
     read_csv,
     scale_project,
@@ -53,10 +54,9 @@ def test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state
         assert observed['nativeInputs'] and all(
             value == measured_hash(files(target)[1]) for value in observed['nativeInputs']
         ), 'Pending Fit: every actual optimizer snapshot must contain the selected dataset bytes'
-        if observed['after']['held']:
-            assert Path(observed['after']['template']).name == files(target)[1].name, (
-                'Pending Fit: a retained result designates the dataset that was actually fitted'
-            )
+        assert not observed['after']['template'], (
+            'Pending Fit: fitting a dataset on its own leaves the scan start where it was'
+        )
     elif action in {'value', 'free', 'setting'}:
         assert not observed['admitted'] and observed['refusal'], (
             'Pending edit: value, free flag and minimizer settings refuse visibly until '
@@ -89,11 +89,11 @@ def test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state
         ), 'Pending Reset: older captured rows cannot reinstate cleared dataset fit facts'
     elif action == 'undo':
         assert observed['admitted'], (
-            'Pending Undo: restores scan results while a view read is pending'
+            'Pending Undo: takes back the last edit while a view read is pending'
         )
-        assert all(row['fitOutcome'] for row in observed['after']['rows']), (
-            'Pending Undo: older unfitted projections cannot erase the restored fitted rows'
-        )
+        assert all(value is None for value in observed['files'].values()) and all(
+            not row['fitOutcome'] for row in observed['after']['rows']
+        ), 'Pending Undo: the results that Reset fits cleared do not come back (ADR-0149)'
     else:
         assert observed['admitted'] and (target.parent / (target.name + '-saved')).is_dir(), (
             'Pending Save As: admitted destination receives the project during a view read'
@@ -127,23 +127,19 @@ def test_reset_after_a_single_fit_clears_every_visible_and_held_result(accidents
     )
 
 
-def test_one_reset_undo_restores_the_whole_prior_fit_state(accidents):
+def test_undo_after_reset_leaves_the_cleared_results_cleared(accidents):
     observed = reset_observation(accidents)
-    assert observed['filesRestored'], 'Reset Undo: every prior output byte is restored as one step'
-    before, after = observed['beforeReset'], observed['undoReset']
-    for field in (
-        'parameterFacts',
-        'parameters',
-        'rows',
-        'summary',
-        'held',
-        'template',
-        'stale',
-        'evolutionStale',
-    ):
-        assert after[field] == before[field], (
-            'Reset Undo: parameter state, dataset outcomes, summary kind/time, template and stale '
-            'markers return together to their complete prior state; '
+    assert observed['beforeReset']['held'], 'Reset witness: fitted results precede the reset'
+    assert observed['undoFiles'] == observed['resetFiles'], (
+        'Reset fits has no Undo: the step before it writes no cleared result file (ADR-0149)'
+    )
+    reset, after = observed['reset'], observed['undoReset']
+    assert len(after['rows']) == 3 and not any(
+        row['fitted'] or row['fitOutcome'] for row in after['rows']
+    ), 'Reset fits has no Undo: every dataset stays without a fit'
+    for field in ('summary', 'held', 'template', 'stale', 'evolutionStale'):
+        assert after[field] == reset[field], (
+            'Reset fits has no Undo: summary, start and stale marks stay as the reset left them; '
             f'changed observable: {field}'
         )
 
@@ -158,13 +154,23 @@ def test_single_fit_undo_restores_the_scan_summary_live_and_after_reopening(acci
     )
 
 
-@pytest.mark.parametrize('action', ['reset', 'undo'])
-@pytest.mark.parametrize('output', [0, 1, 2], ids=['csv', 'provenance', 'run-summary'])
+# A new fit writes no provenance file, but a project fitted by an older version still has one, and
+# Reset clears it with the other results (ADR-0026). Undo writes only the run record, back to what
+# it was before one dataset's own fit.
+@pytest.mark.parametrize(
+    ('action', 'output'),
+    [('reset', 0), ('reset', 1), ('reset', 2), ('undo', 2)],
+    ids=['csv-reset', 'provenance-reset', 'run-summary-reset', 'run-summary-undo'],
+)
 def test_storage_failure_and_failed_rollback_cannot_lose_a_prior_output(accidents, action, output):
     root, harness = accidents
-    observed = harness.invoke(
-        'io-rollback', project(root / f'io-{action}-{output}'), action, output
-    )
+    older = output == 1
+    target = project(root / f'io-{action}-{output}', fitted=older)
+    if older:
+        (target / 'analysis/results-provenance.csv').write_text(
+            'file_path,template\n' + files(target)[0].name + ',an older version of the template\n'
+        )
+    observed = harness.invoke('io-rollback', target, action, output)
     assert observed['hit'] > 0, (
         'Output transaction: the storage failure must reach a real mutation of its selected output'
     )
@@ -193,31 +199,32 @@ def test_storage_failure_and_failed_rollback_cannot_lose_a_prior_output(accident
 
 
 @pytest.mark.parametrize('edit', ['value', 'free', 'setting'])
-def test_continue_keeps_old_generation_marks_through_save_reopen_and_reset_undo(accidents, edit):
+def test_an_edited_scan_is_fitted_again_through_save_reopen_and_reset(accidents, edit):
     root, harness = accidents
     observed = harness.invoke('mixed', project(root / ('mixed-' + edit)), edit, observe=True)
     assert observed['first']['completed'] == 1 and not observed['editError'], (
         'Mixed-generation witness: a stopped prefix precedes a real admitted template edit'
     )
-    assert observed['edited']['stale'] and observed['edited']['available'], (
-        'Refit: a template value, free flag or setting edit enables '
-        'replacement of the old generation'
+    assert observed['edited']['available'], 'Refit: Fit stays available after an edit'
+    assert observed['edited']['stale'] == (edit != 'value'), (
+        'Refit: a free flag or setting edit makes the results out of date; a typed value is only '
+        'the next start of the shown dataset (ADR-0116, point 13)'
     )
     assert observed['continued']['completed'] == 3 and observed['refitted']['completed'] == 3, (
-        'Refit: every edited template refits all files, including a previously fitted prefix'
+        'Refit: a changed template, or a start typed at the fitted dataset, fits that dataset '
+        'and all after it again (ADR-0145, point 6), and a complete scan is fitted again '
+        'as a whole'
     )
-    assert observed['refitUndoRestored'], (
-        'Refit Undo: the previous prefix and provenance bytes are restored exactly'
+    assert observed['refitUndoKept'], (
+        'Refit has no Undo: the older step leaves the bytes of the new results (ADR-0149)'
     )
-    for field in ('rows', 'summary', 'template', 'stale', 'evolutionStale'):
-        assert observed['undoRefit'][field] == observed['edited'][field], (
-            'Refit Undo: the previous result rows, summary, template designation '
-            'and stale state restore'
-        )
+    assert observed['undoRefit']['stale'] == (edit != 'value'), (
+        'Refit: taking the edit back makes the results of the edited template out of date'
+    )
     assert not observed['saveError'], 'Refit: Save As of the new results must succeed'
     for name in ('mixed', 'reopened', 'undoReset'):
         assert not observed[name]['stale'] and not observed[name]['evolutionStale'], (
-            'Refit: the new generation stays current through Save As, reopen and Reset Undo'
+            'Refit: the new generation stays current through Save As, reopen and Reset fits'
         )
     assert observed['fresh']['completed'] == 3 and not observed['freshState']['stale'], (
         'Reset: clearing results still permits a full fresh fit'
@@ -434,8 +441,9 @@ def test_evolution_rebuild_keeps_whole_range_extrema_and_original_dataset_values
     target = scale_project(harness, root / f'column-{count}', count)
     projection_csv(target, count)
     observed = harness.invoke('evolution', target)
-    columns = {column['name']: column for column in observed['columns']}
-    assert len(observed['columns']) == len(columns) == 2 and set(columns) == {
+    listed = parameter_columns(observed['columns'])
+    columns = {column['name']: column for column in listed}
+    assert len(listed) == len(columns) == 2 and set(columns) == {
         'cosio.cell.length_a',
         'd20.background.1.intensity',
     }, 'Evolution rebuild: list all free model parameters once and exclude CSV metadata'
@@ -443,10 +451,10 @@ def test_evolution_rebuild_keeps_whole_range_extrema_and_original_dataset_values
         not axis['points'] and axis['count'] == 0
         for axis in columns['d20.background.1.intensity']['axes']
     ), 'Evolution rebuild: an unrecorded free parameter must have no fabricated points'
-    assert [column['name'] for column in observed['columns']] == [
-        'd20.background.1.intensity',
+    assert [column['name'] for column in listed] == [
         'cosio.cell.length_a',
-    ], 'Evolution rebuild: free model names precede additional CSV parameter columns'
+        'd20.background.1.intensity',
+    ], 'Evolution rebuild: parameters follow the order of the Analysis table (ADR-0017)'
     points = next(
         axis['points'] for axis in columns['cosio.cell.length_a']['axes'] if axis['mode'] == 1
     )
@@ -495,9 +503,9 @@ def observe(accidents, route, change, access):
         'before final rows are judged'
     )
     assert not observed.get('error') or (
-        route == 'reset-undo' and change == 'empty' and names[0] in observed['error']
+        route == 'rule-undo' and change == 'empty' and names[0] in observed['error']
     ), (
-        'Scan row lifetime: only Undo of results naming a now-empty scan may report '
+        'Scan row lifetime: only Undo in a now-empty scan may report '
         'a missing authored-file diagnostic; notification reads must still be safe'
     )
     assert [row['file'] for row in observed['before']] == names, (
@@ -528,7 +536,7 @@ def check_notifications(observed, names, expected):
             )
 
 
-@pytest.mark.parametrize('route', ['save', 'save-as', 'reset-undo', 'reopen'])
+@pytest.mark.parametrize('route', ['save', 'save-as', 'rule-undo', 'reopen'])
 @pytest.mark.parametrize('change', ['shrink', 'empty', 'grow', 'same'])
 @pytest.mark.parametrize('access', ['get', 'data'])
 def test_relisted_scan_rows_remain_readable_during_notifications(accidents, route, change, access):

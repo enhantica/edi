@@ -7,6 +7,7 @@ import EdiChartReference 1.0
 import PatternPolishAcceptance 1.0
 import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
+import "MeasuredLoad.js" as MeasuredLoad
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "RenderedTable.js" as Render
@@ -36,8 +37,7 @@ TestCase {
         function onRevisionChanged() {
             if (Session.hasProject && Session.project.fit.running) {
                 test.liveFrames += 1;
-                const notices = Probe.rows(Session.loadWarnings).map(row => row.message);
-                test.transientWarnings += notices.filter(text => /adp_not_positive_definite|constraint_range|outside.*range/i.test(text) && !test.initialFitWarnings.includes(text)).length;
+                test.transientWarnings += test.newFitWarnings().length;
             }
         }
     }
@@ -413,6 +413,7 @@ TestCase {
     }
     function checkErrorBar(chart, layer, rows, amplitude, viewport = null) {
         // A large, isolated uncertainty in the frozen Tb data makes its bar observable in pixels.
+        tryVerify(() => layer.width > 0 && layer.height > 0, 5000, "The chart must have its size before its bars are measured");
         const index = rows.findIndex(row => row[0] === 17 && row[1] === 3 && row[2] === 3);
         verify(index >= 0, "The independent Tb input must retain the wide uncertainty reflection");
         const point = SettingsProof.points(layer)[index];
@@ -546,7 +547,7 @@ TestCase {
         const crystal = Review.find(group, "extinction.crystal_radius");
         verify(radius !== null && mosaic !== null && crystal !== null, "Mixed extinction must display separate path, domain and spread fields");
         verify(/domain radius/i.test(radius.label) && /mosaic spread/i.test(mosaic.label) && /crystal radius/i.test(crystal.label), "Extinction fields must use the owner-selected descriptive names");
-        verify(/µm|μm/.test(radius.parameter.units) && /rad/.test(mosaic.parameter.units) && crystal.parameter.units === "mm", "Extinction units must distinguish domain micrometres, plain inverse radians and crystal millimetres");
+        compare([radius, mosaic, crystal].map(field => field.units), ["μm", "rad⁻¹", "mm"], "Extinction units must distinguish domain micrometres, plain inverse radians and crystal millimetres");
         verify(!crystal.parameter.fittable && !crystal.parameter.free && Probe.rows(Session.project.parameters).some(row => row.category === "extinction" && row.name === "crystal_radius" && row.fitReason === "a descriptor, never fitted"), "Crystal radius must remain a fixed descriptor visible in the Analysis inputs");
         const experiment = Session.project.currentExperiment;
         const choices = [
@@ -799,6 +800,9 @@ TestCase {
         return Probe.rows(Session.examples).filter(row => row.exampleId.toLowerCase().includes(compound)
                     && Session.examples.propertyValues(row.exampleId, "purpose").includes("refinement"));
     }
+    function newFitWarnings() {
+        return Probe.rows(Session.loadWarnings).map(row => row.message).filter(text => /adp_not_positive_definite|constraint_range|outside.*range/i.test(text) && !initialFitWarnings.includes(text));
+    }
     function openCompoundExample(compound) {
         Ui.click(test, Probe, appWindow, "appBar.tab.home");
         Ui.click(test, Probe, appWindow, "home.start");
@@ -823,6 +827,43 @@ TestCase {
         tryVerify(() => Session.hasProject && Session.openedExample === rows[0].exampleId, 3000, "Clicking the compound's real example row must open that fitting exercise");
         tryVerify(() => !Session.project.calculating && Session.project.currentExperiment.singleCrystalReflections.calculatedShown, 10000, "The compound fitting exercise must calculate automatically after it opens");
         return Session.project;
+    }
+    function test_chart_follows_a_running_fit() {
+        Style.Colors.theme = Style.Colors.LightTheme;
+        Ui.click(test, Probe, appWindow, "appBar.tab.home");
+        Ui.click(test, Probe, appWindow, "home.start");
+        Session.openExample("sc-neut-tof_taurine-senju");
+        tryVerify(() => Session.hasProject && Session.openedExample === "sc-neut-tof_taurine-senju", 10000, "The taurine example must open");
+        const project = Session.project;
+        tryVerify(() => !project.calculating && project.currentExperiment.singleCrystalReflections.calculatedShown, 20000, "The taurine example must calculate after it opens");
+        // A start well away from the solution: a fit of a few steps can end before its first picture is drawn.
+        const moved = Probe.rows(project.currentStructure.atomSites).filter(atom => atom.fractX.free);
+        verify(moved.length > 0, "The taurine example must have free coordinates");
+        moved.forEach((atom, i) => {
+            for (const coordinate of [atom.fractX, atom.fractY, atom.fractZ])
+                if (coordinate.free)
+                    coordinate.value += i % 2 ? 0.05 : -0.05;
+        });
+        tryVerify(() => !project.calculating, 20000, "The changed start must be calculated before the fit");
+        Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
+        Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
+        liveChart = Review.find(Ui.page(appWindow), "singleCrystal.chart");
+        verify(liveChart !== null, "The Analysis page must show the single-crystal chart");
+        const calculated = () => SettingsProof.points(Review.find(liveChart, "singleCrystal.points")).map(point => point.x);
+        const before = calculated();
+        let during = null;
+        liveFrames = 0;
+        transientWarnings = 0;
+        initialFitWarnings = Probe.rows(Session.loadWarnings).map(row => row.message);
+        project.fit.patternUpdates = 1;
+        Ui.click(test, Probe, appWindow, "statusBar.fit.button");
+        tryVerify(() => {
+            if (during === null && project.fit.running && liveFrames > 0)
+                during = calculated();
+            return liveFrames > 0 && !project.fit.running;
+        }, 40000, "The chart must get new values while the fit runs, and the fit must end");
+        verify(during !== null && during.length === before.length && during.some((value, i) => value !== before[i]), "The points in the chart must move while the fit still runs");
+        compare(transientWarnings, 0, "Intermediate fit trials must post no new tensor or range warnings to Messages");
     }
     function test_two_compound_fitting_examples_data() {
         let cases = [];
@@ -887,8 +928,9 @@ TestCase {
         mouseClick(start, point.x, point.y);
         const dialog = findChild(appWindow, "fit.results");
         tryVerify(() => dialog !== null && dialog.opened && !project.fit.running, 30000, "The compound's normal app fit must finish and display results");
-        verify(liveFrames > 0, "The actual single-crystal chart must update before the running fit completes");
+        // This fit can end before its first picture is drawn, so test_chart_follows_a_running_fit asks for the pictures.
         compare(transientWarnings, 0, "Intermediate fit trials must post no new tensor or range warnings to Messages");
+        compare(newFitWarnings().length, 0, "The fit must leave no new tensor or range warnings in Messages");
         const fittedAtoms = Probe.rows(project.currentStructure.atomSites);
         const fittedTensors = Probe.rows(project.currentStructure.atomSiteAdps);
         for (const target of oracle.parameters) {
@@ -985,6 +1027,13 @@ TestCase {
             Preferences.askDataLoadOptions = askOptions;
         }
     }
+    // The experiment holds measured reflections: the load waits for the answer to one question (ADR-0149).
+    function replaceReflections(experiment, file) {
+        verify(!Session.project.loadDataInto(experiment, singleCrystalFixture(file)), "Loading over measured reflections must ask first");
+        const asked = () => Probe.objectsNamed(appWindow, "datasets.replaceData").find(question => question.opened);
+        tryVerify(() => asked() !== undefined, 3000, "The question about the replaced reflections must be shown");
+        MeasuredLoad.answerOneWay(test, asked(), true);
+    }
     function test_create_single_crystal_then_load_reflections_data() {
         let cases = [];
         for (const extension of ["int", "dat"])
@@ -1023,7 +1072,7 @@ TestCase {
         Ui.scrollIntoView(create);
         Ui.click(test, Probe, appWindow, "experiments.create");
         const createDialog = Ui.experimentDialog(test, appWindow, "experiments.createDialog");
-        const createButton = createDialog.standardButton(Dialog.Ok);
+        const createButton = Ui.dialogButton(createDialog, "experiments.createDialog.create");
         verify(createButton && createButton.enabled, "The real Create dialog has an enabled acceptance button");
         mouseClick(createButton, createButton.width / 2, createButton.height / 2);
         tryCompare(createDialog, "visible", false, 2000, "Accepting Create closes the dialog");
@@ -1141,7 +1190,7 @@ TestCase {
         verify(band !== null && band.readOnly && !band.editable && !band.parameter.fittable, "The TOF wavelength band must be a disabled informational field");
         const experiment = Session.project.currentExperiment;
         verify(!Probe.rows(Session.project.parameters).some(row => row.category === "instrument"), "A TOF single crystal must contribute no unused instrument fit parameters");
-        loadReflections(() => verify(Session.project.loadDataInto(experiment, singleCrystalFixture("multidataset.int")), "Loading a FullProf multi-dataset file must use the production load action"), []);
+        loadReflections(() => replaceReflections(experiment, "multidataset.int"), []);
         tryVerify(() => !Session.project.calculating, 10000, "Every imported dataset must finish calculation");
         const experiments = Probe.rows(Session.project.experiments).map(row => row.experiment);
         compare(experiments.length, 3, "FullProf dataset flags must create one experiment per distinct dataset");
@@ -1187,12 +1236,21 @@ TestCase {
             page: "experiment"
         });
         Session.loadWarnings.dismissAll();
-        loadReflections(() => verify(Session.project.loadDataInto(Session.project.currentExperiment, singleCrystalFixture("mixed.hkl")), "The plain .hkl file must load through the real project action"), []);
+        loadReflections(() => replaceReflections(Session.project.currentExperiment, "mixed.hkl"), []);
         tryVerify(() => !Session.project.calculating, 10000, "The valid plain reflections must calculate normally");
+        // A row of h k l = 0 0 0 would end the list, so the row without an uncertainty is 0 0 2.
         compare(Probe.rows(Session.project.currentExperiment.singleCrystalReflections).length, 2, "Plain reflection import must retain valid signed rows and skip unparsed lines");
         const messages = Probe.rows(Session.loadWarnings).filter(r => /skipped/.test(r.message));
         compare(messages.length, 1, "A plain reflection load must post exactly one skip warning");
         verify(/4/.test(messages[0].message) && /1, 2, 4, 6/.test(messages[0].message), "The plain-file summary must name the skipped count and physical lines");
+    }
+    // The report makes a table or a chart once it comes within a screen of the view (the owner, 2026-12-18): until `item`
+    // is there, the page is scrolled down by a screen.
+    function madeNearView(preview, item) {
+        if (item)
+            return true;
+        preview.contentY = Math.min(preview.contentY + preview.height, preview.contentHeight - preview.height);
+        return false;
     }
     function fittedReport(data) {
         const location = SettingsProof.copyProject(singleCrystalFixture("projects/sc-neut-cwl_tbti_isotropic-extinction"));
@@ -1299,8 +1357,8 @@ TestCase {
         let actual;
         tryVerify(() => {
             actual = Render.descendants(witness.preview).find(item => item.columns && item.columns.length === 7 && item.columns[0] === "h" && item.rowCount === expected.length);
-            return actual !== undefined;
-        }, 3000, "The live Report page must render the reflection model with its production report table");
+            return madeNearView(witness.preview, actual);
+        }, 10000, "The live Report page must render the reflection model with its production report table");
         Ui.scrollIntoView(actual);
         verify(waitForPolish(actual) && waitForRendering(actual), "The reflection report table must settle in the live viewport");
         const list = Render.descendants(actual).find(item => typeof item.positionViewAtIndex === "function" && item.count === expected.length);
@@ -1384,8 +1442,11 @@ TestCase {
         const r = 100 * expected.reduce((sum, row) => sum + Math.abs(row.intensityMeas - row.intensityCalc), 0) / expected.reduce((sum, row) => sum + Math.abs(row.intensityMeas), 0);
         const wr = 100 * Math.sqrt(expected.reduce((sum, row) => sum + Math.pow((row.intensityMeas - row.intensityCalc) / row.intensityMeasSu, 2), 0) / expected.reduce((sum, row) => sum + Math.pow(row.intensityMeas / row.intensityMeasSu, 2), 0));
         verify(matchesDisplayed(rRow.text, r) && matchesDisplayed(wrRow.text, wr), "The report's agreement percentages must match independent residual formulas");
-        const chart = Review.find(witness.preview, "report.singleCrystal");
-        verify(chart !== null, "The live Report page must draw its single-crystal chart");
+        let chart = null;
+        tryVerify(() => {
+            chart = Review.find(witness.preview, "report.singleCrystal");
+            return madeNearView(witness.preview, chart);
+        }, 10000, "The live Report page must draw its single-crystal chart");
         Ui.scrollIntoView(chart);
         verify(waitForPolish(chart) && waitForRendering(chart), "The report's single-crystal chart must reach a visible rendered frame");
         const layer = Review.find(chart, "singleCrystal.points");
@@ -1654,7 +1715,7 @@ TestCase {
         Ui.click(test, Probe, appWindow, "experiments.create");
         const dialog = Ui.experimentDialog(test, appWindow, "experiments.createDialog");
         chooseTypeToken(dialog, "sampleForm", "single crystal");
-        const create = dialog.standardButton(Dialog.Ok);
+        const create = Ui.dialogButton(dialog, "experiments.createDialog.create");
         verify(create && create.enabled, "The selected single-crystal type can be created");
         mouseClick(create, create.width / 2, create.height / 2);
         tryCompare(Session.project.currentExperiment,"sampleFormToken","single crystal",2000,"The actual Create experiment workflow produces a single crystal");

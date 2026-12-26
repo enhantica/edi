@@ -33,7 +33,8 @@ Options parse(std::string_view command, int argc, char** argv) {
         const std::string_view argument = argv[i];
         const auto value = [&]() -> std::string {
             // An empty value, such as an unset shell variable, is a missing one.
-            if (++i == argc || std::string_view(argv[i]).empty())
+            ++i;
+            if (i == argc || std::string_view(argv[i]).empty())
                 throw std::invalid_argument("missing value for " + std::string(argument));
             return argv[i];
         };

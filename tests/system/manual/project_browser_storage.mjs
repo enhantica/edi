@@ -173,6 +173,18 @@ try {
       throw Error('The real browser UI must expose '+regex);
     };
     let selectedExample='sc-neut-cwl_tb2ti2o7-heidi';
+    // Opening Examples closes the Project group, and a button inside a closed group still has a place.
+    const openProjectGroup=async()=>{
+      await settle();
+      const shown=async()=>{
+        const group=await geometry('group.getStarted'),button=await geometry('project.saveAs');
+        return button.y>=group.y&&button.y+button.height<=group.y+group.height;
+      };
+      if(await shown())return;
+      const header=await geometry('group.getStarted');
+      await page.mouse.move(header.x+50,header.y+15);await page.mouse.down();await frame();await page.mouse.up();await settle();
+      assert(await shown(),'A click on the header of the Project group must open it and show Save project as');
+    };
     const click=async(regex,role)=>{
       await restoreCanvasViewport(expression=>evaluate(expression));
       if(role==='checkbox') {
@@ -193,6 +205,7 @@ try {
       const recentLabels=[...new Set((await ax()).filter(n=>n.role?.value==='StaticText'&&/^(Continue where you left off:)| · (in this browser|on this computer)$/.test(n.name?.value||'')).map(n=>n.name.value))];
       const recentIndex=recentLabels.indexOf(item.node.name?.value);
       const nativeName=(recentIndex>=0?'recentProjects.path.'+recentIndex:null)||names[item.node.name?.value]||(item.node.name?.value?.startsWith(selectedExample+':')?'examples.open.'+selectedExample:null);
+      if(nativeName==='project.saveAs')await openProjectGroup();
       if(nativeName){const rect=await geometry(nativeName);point={x:rect.x+rect.width/2,y:rect.y+rect.height/2};}
       if(item.node.role?.value==='tab'&&/^(Home|Project|Structure|Experiment|Analysis|Report)$/.test(item.node.name?.value||'')){
         const rect=await geometry('appBar.tab.'+item.node.name.value.toLowerCase());point={x:rect.x+rect.width/2,y:rect.y+rect.height/2};
@@ -219,7 +232,8 @@ try {
       await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await frame();await page.mouse.up();await frame();
       await page.keyboard.press('ControlOrMeta+A');await page.keyboard.type(value);await page.keyboard.press('Tab');await frame();
       const deadline=Date.now()+45000;let observed=false;
-      while(Date.now()<deadline){observed=(await ax()).some(n=>n.value?.value===value||n.name?.value===value);if(observed)break;await frame();}
+      // The page's accessibility tree holds nothing of a dialog, so the field itself is asked.
+      while(Date.now()<deadline){observed=await evaluate(item=>window.ediControlGeometry(item)?.text,name)===value;if(observed)break;await frame();}
       assert(observed,'The real editor must display the requested input before persistence is tested');
     };
     const activate=async()=>{
@@ -431,17 +445,10 @@ try {
       } else {
         const checkStored=async prefix=>{
           const record=prefix+'/'+projectName+'/project.edi';
-          await page.waitForFunction(async ({prefix,projectName})=>{
-            try {
-              const parent=await (prefix==='selected-folder'?window.__storageHandles:window.__storageExportHandles);
-              const folder=await parent.getDirectoryHandle(projectName);
-              return (await (await folder.getFileHandle('project.edi')).getFile()).size>0;
-            } catch(error) {
-              if(error.name==='NotFoundError')return false;
-              throw error;
-            }
-          },{prefix,projectName});
-          const files=await readFiles(true);
+          // The save writes the folder file by file, so its record comes a moment after the click.
+          const deadline=Date.now()+45000;let files=await readFiles(true);
+          while(!files[record]&&Date.now()<deadline){await frame();files=await readFiles(true);}
+          assert(files[record],'The browser-picked parent receives the new project folder: '+record);
           assert(Buffer.from(files[record],'base64').toString('utf8').includes(projectName),
             'The project record is saved inside its own folder under the browser-picked parent');
         };

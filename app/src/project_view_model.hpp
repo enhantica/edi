@@ -3074,7 +3074,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins, bool joining, bool firstPattern = false);
     struct DatasetsLoad;  // what loadDatasetsNow shares with its routes
-    bool linkSeriesFileAsScan(const DatasetsLoad& run);
+    bool linkSeriesFileAsScan(const DatasetsLoad& run, const edi::nexus::Layout& series);
     bool replaceScanByOneFile(const DatasetsLoad& run);
     bool loadFilesAsExperiments(const DatasetsLoad& run);
     bool linkEntryAsScan(const DatasetsLoad& run);

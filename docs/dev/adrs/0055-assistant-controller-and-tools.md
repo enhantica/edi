@@ -1096,6 +1096,8 @@ There is no unused preview project: the original structure and measurement
 loaders supply validation and actual reader statistics when their real controls
 accept. The first original experiment is created and its type is chosen before
 data loading; the same validated model editors receive all subsequent values.
+The Create experiment window gets the request's type and wavelength before its
+Create is pressed. A step that fails in that window closes it.
 Existing scientific defaults are not described as supplied observations. A later
 refusal leaves only genuine completed controls, with ordinary per-control Undo.
 `complete`, `atomic:false`, `steps_completed`, actual reader counts and the current

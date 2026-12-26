@@ -262,9 +262,33 @@ edi::FitResultBase run_fit(edi::Project& project, const std::string& kind, const
     return project.fit(on_iteration, on_start);
 }
 
-// Prints what follows a scan's progress rows: its last row where one is due, and what became of the patterns.
+// The scan's skipped and refused files with their reasons, in the words of `python -m edi fit`; empty without any.
+std::string skipped_lines(const edi::Project& project) {
+    edi::ScanNotesReport report;
+    try {
+        report = edi::scan_notes_report(project);
+    } catch (const std::exception& error) {
+        return std::string("Scan notes: ") + error.what() + '\n';
+    }
+    std::string out;
+    if (report.skipped > 0 || report.negative_points > 0)
+        out += "Skipped: " + std::to_string(report.skipped) +
+               " file(s) with no intensity above zero or whose fit could not start, " +
+               std::to_string(report.negative_points) + " point(s) with a negative intensity\n";
+    const std::size_t refused = report.refused.size(), named = std::min<std::size_t>(refused, 10);
+    if (refused > 0)
+        out += "Refused: " + std::to_string(refused) + " file(s), skipped or recorded as failed\n";
+    for (std::size_t at = 0; at < named; ++at)
+        out += "  " + report.refused[at].first + ": " + report.refused[at].second + '\n';
+    if (refused > named) out += "  ... and " + std::to_string(refused - named) + " more\n";
+    return out.empty() ? out : out + "(analysis/scan-notes.csv)\n";
+}
+
+// Prints what follows a scan's progress rows: its last row where one is due, the files it left out (`skipped`), and
+// what became of the patterns.
 void print_scan_end(const edi::FitResultBase& result, const ScanTally& tally, const std::optional<int>& total,
-                    double elapsed, double last_chi2, const std::string& last_file, bool in_place) {
+                    double elapsed, double last_chi2, const std::string& last_file, bool in_place,
+                    const std::string& skipped) {
     // The last row is the scan's summary at the count it reached, every column filled and no time left: a
     // run that fitted no new file prints it once from what the earlier runs left; on a terminal it replaces
     // the in-place row whatever the throttle kept back (a partial or cancelled scan included). Its time is the
@@ -277,7 +301,7 @@ void print_scan_end(const edi::FitResultBase& result, const ScanTally& tally, co
                                                     in_place ? terminal_columns() : 0, true)
                   << '\n';
     }
-    std::cout << edi::scan_outcome_line(result);
+    std::cout << edi::scan_outcome_line(result) << skipped;
     if (result.patterns_saved > 0)
         std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
     if (!result.patterns_problem.empty())
@@ -419,14 +443,16 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
             throw;
         }
     }();
-    const std::string unfitted = edi::scan_unfitted_reason(project);  // read while the folder the run wrote is there
+    // Both are read while the folder the run wrote is there.
+    const std::string unfitted = edi::scan_unfitted_reason(project);
+    const std::string skipped = human && scan ? skipped_lines(project) : std::string{};
     // The result is reported once it is where the command says it is.
     if (!stage.empty()) publish(stage, target, output, own_folder);
 
     if (machine) {
         std::cout << edi::machine_report(project, result, verbosity);
     } else if (human && scan) {
-        print_scan_end(result, tally, total, elapsed, last_chi2, last_file, in_place);
+        print_scan_end(result, tally, total, elapsed, last_chi2, last_file, in_place, skipped);
     } else if (human) {
         std::cout << edi::summary_line(result, variant) << edi::sample_broadening_summary(project);
         if (verbosity == edi::VerbosityEnum::FULL) {

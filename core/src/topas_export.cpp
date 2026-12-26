@@ -564,6 +564,7 @@ std::string profile_lines(const BraggPdExperiment& experiment, const std::string
 std::string pattern_job(const Project& project, const BraggPdExperiment& experiment, const std::string& file,
                         const std::string& prefix, Values& values) {
     const auto name = experiment.name.value() + ": ";
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access): pattern_points tested the data
     const auto& x = experiment.data->axis();
     std::string body;
     const bool xray = experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;

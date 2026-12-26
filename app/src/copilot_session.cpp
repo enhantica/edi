@@ -659,7 +659,7 @@ static bool processUsesAccount(const QStringList& accounts, const QString& expec
                 false);
         return false;
     }
-    const auto own = accounts.constFirst();
+    const auto& own = accounts.constFirst();
     const auto slash = own.indexOf(QLatin1Char('/'));
     const auto ownHost = normalizedHost(own.left(slash));
     const auto ownLogin = own.mid(slash + 1);
@@ -683,7 +683,7 @@ static QString provenLogin(const QJsonObject& status, const QString& expected, c
         refused(QStringLiteral("This GitHub account is signed out."), true);
         return {};
     }
-    const auto login = status.value(QStringLiteral("login")).toString().trimmed();
+    auto login = status.value(QStringLiteral("login")).toString().trimmed();
     auto rawHost = status.value(QStringLiteral("host")).toString().trimmed().toLower();
     if (rawHost.startsWith(QStringLiteral("https://"))) rawHost = rawHost.mid(8);
     while (rawHost.endsWith(QLatin1Char('/'))) rawHost.chop(1);

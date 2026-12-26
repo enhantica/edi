@@ -91,7 +91,9 @@ def inputs(mailbox, project, *, fitting=False):
     source = mailbox / 'inputs'
     source.mkdir(parents=True)
     metadata = '# Temp = 287.375\n' + GEOMETRY
-    single = write_pattern(source, 'centre.gss', centred_pattern(metadata=metadata))
+    # Alone in its folder: a scan cannot link a folder that holds other files of the same kind.
+    (source / 'single').mkdir()
+    single = write_pattern(source / 'single', 'centre.gss', centred_pattern(metadata=metadata))
     banked = write_pattern(
         source,
         'two-banks.gsa',
@@ -185,10 +187,11 @@ def inputs(mailbox, project, *, fitting=False):
 def test_desktop_gsas_load(tmp_path, case):
     mailbox, project = tmp_path / 'host', tmp_path / 'project'
     original = inputs(mailbox, project)
-    # The status bar of the full window asks before measured data are replaced (ADR-0149).
+    # The status bar of the full window asks before measured data are replaced (ADR-0149), and
+    # only the full window has the group of a scan's datasets.
     with run_online_host(
         mailbox,
-        load_groups_only=case != 'banked_replacement',
+        load_groups_only=case not in {'banked_replacement', 'temperature_scan'},
         session_type='GsasMeasuredSession',
         failure_entries=False,
     ) as host:

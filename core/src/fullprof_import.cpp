@@ -3983,7 +3983,9 @@ void phase_symmetry(const PCR& pcr, const std::shared_ptr<Structure>& structure,
         // The phase's space-group symbol only generates its reflections.
         structure->magnetic = classic_magnetic_operators(
             pcr, pcr.require("nsym cen laue magmat", phase + 1, atom_header), atom_header);
-        assign_space_group_setting(structure->space_group, space_group_setting_for_name("P 1").value(), true);
+        const auto p1 = space_group_setting_for_name("P 1");
+        if (!p1) throw std::logic_error("the space group table has no P 1");
+        assign_space_group_setting(structure->space_group, *p1, true);
     } else if (legacy_magnetic) {
         classic_combined_magnetic_symmetry(pcr, *structure, phase, atom_header);
     } else if (mode_phase) {

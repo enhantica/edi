@@ -441,7 +441,7 @@ bool relink_block(std::vector<std::string>& lines, std::size_t block, std::size_
         const std::string_view key = file ? "path" : "data_dir";
         const auto [link, digest, remote] = link_lines(lines, block, end, category, key);
         if (!link || remote) continue;
-        const std::string written = *item_value(lines[*link], category, key);
+        const std::string written = item_value(lines[*link], category, key).value_or(std::string());
         // A link already marked as not found keeps that mark until Locate puts it right.
         if (written.starts_with(kNotFound)) continue;
         const std::optional<std::string> recorded =

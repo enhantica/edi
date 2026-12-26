@@ -1637,6 +1637,10 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
 
 // ADR-0124 limits how much a joint stage may raise an individual dataset's weighted sum of squares.
 constexpr double kBankAllowance = 0.02;
+// A pattern the model matches exactly starts at zero, where rounding alone is more than any share of it: per point.
+constexpr double kSumRounding = 1e-9;
+// Two fits that end at the same minimum differ by less than this share, which no shown digit of the chi-square has.
+constexpr double kSameMinimum = 1e-5;
 
 std::string component_check(const std::vector<std::string>& names, const std::vector<BankMetric>& baseline,
                             const std::vector<BankMetric>& trial) {
@@ -1653,8 +1657,7 @@ std::string component_check(const std::vector<std::string>& names, const std::ve
         const auto* before = find(baseline);
         const auto* after = find(trial);
         if (!before || !after || before->n_points != after->n_points) return "check_unavailable:component_metric:" + name;
-        // A dataset the model matches exactly starts at zero, where rounding alone is more than any share of it.
-        const double rounding = 1e-9 * static_cast<double>(before->n_points);
+        const double rounding = kSumRounding * static_cast<double>(before->n_points);
         if (after->chi_square > before->chi_square * (1.0 + kBankAllowance) + rounding)
             return "check_failed:component_degraded:" + name;
     }
@@ -2481,6 +2484,9 @@ struct FitSequenceRun::State {
     std::vector<BankMetric> admitted_banks;  // and every dataset it changes
     // The start's, over the datasets of `fitted`.
     double start_wss_of(const FitResultBase& fitted) const;
+    // Where the kept result ended above the start by more than `share` of it: the sum, or with `each` the dataset that
+    // rose most.
+    std::optional<FitSequenceRise> rise_above_start(double share, bool each) const;
     // Where a fit that covers other datasets than the accepted one began, on its own parameter count.
     void note_before(const StageFit& fitted, FitSequenceStageOutcome& outcome) const;
     std::map<std::string, std::string> released_in;
@@ -2521,11 +2527,9 @@ struct FitSequenceRun::State {
     bool zero_start(Project& project, const std::string& path) const { return starts_at_zero(path) && zero_valid(project, path); }
     // The value a check holds a parameter at: zero where that is neutral, else what it was before its stage, or, in a
     // second try, what the kept result has. One that did not lower the objective stays at the project's own value, also
-    // when its stage started it at zero: the kept result has that value, and zero could take away what it gives. Only a
-    // higher-order rise or decay is held at zero (ADR-0124).
+    // when its stage started it at zero: the kept result has that value, and zero could take away what it gives.
     double held_value(const std::string& path, std::string_view rule) const {
-        const bool to_zero = rule != "not_lower" || higher_order_rise_or_decay(term_of(path));
-        if (neutral_at_zero(path) && to_zero && zero_valid(*accepted, path)) return 0.0;
+        if (neutral_at_zero(path) && rule != "not_lower" && zero_valid(*accepted, path)) return 0.0;
         if (!at_kept_value.contains(path))
             if (const auto found = before_stage.find(path); found != before_stage.end()) return found->second;
         const auto now = values_of(*accepted);
@@ -2629,6 +2633,30 @@ double FitSequenceRun::State::start_wss_of(const FitResultBase& fitted) const {
         sum += at->chi_square;
     }
     return sum;
+}
+
+std::optional<FitSequenceRise> FitSequenceRun::State::rise_above_start(double share, bool each) const {
+    if (!start_record || !accepted_result) return std::nullopt;
+    std::optional<FitSequenceRise> worst;
+    double most = 0;
+    const auto compare = [&](const std::string& scope, double start, double end, std::size_t n_start, std::size_t n_end) {
+        if (n_start != n_end) return;  // other points: the two sums are not of one kind
+        const double limit = start * (1.0 + share) + kSumRounding * static_cast<double>(n_start);
+        if (!(end > limit) || end / limit <= most) return;
+        most = end / limit;
+        worst = FitSequenceRise{scope, start, end, {}};
+    };
+    if (!each) compare({}, start_wss, accepted_wss, start_record->n_points_fitted, accepted_result->n_points_fitted);
+    else
+        for (const auto& begun : start_record->pre_fit_banks)
+            if (const auto kept = bank_state.find(begun.name); kept != bank_state.end())
+                compare(begun.name, begun.chi_square, kept->second.chi_square, begun.n_points, kept->second.n_points);
+    if (!worst) return worst;
+    // The rows the plan left out have `<stage>:<reason>`; they stayed at the project's values.
+    for (const auto& row : report.held)
+        if (const auto start = starts.find(row.path); start != starts.end() && std::isfinite(row.value) && row.value != start->second)
+            worst->held.push_back(row);
+    return worst;
 }
 
 double FitSequenceRun::State::baseline_wss(const FitResultBase& fitted) const {
@@ -2884,6 +2912,28 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         const std::string reason = lower ? "one_fit_lower" : given_reason;
         if (!any_accepted && status != "completed") co_return restore(status, reason);
         if (status == "completed" || status == "handed_back") list_held();
+        // Terms the rules hold may cost a little and the result stands, with a note. A larger loss gives the project back.
+        // Datasets fitted together are judged by their sum, and one that paid for the others is noted.
+        if (any_accepted) {
+            const bool each = mode == "independent";
+            report.rise = rise_above_start(kBankAllowance, each);
+            if (report.rise) {
+                std::string stage;
+                for (const auto* outcome : report.in_order())
+                    if (outcome->status == "accepted" || outcome->status == "reduced") stage = outcome->name;
+                StageFit given_up;
+                given_up.result = *accepted_result;
+                given_up.wss = accepted_wss;
+                last_trial.reset();
+                note_trial(stage, given_up, *accepted);
+                report.trial = last_trial;
+                for (auto& row : report.held)
+                    if (const auto start = starts.find(row.path); start != starts.end()) row.value = start->second;
+                co_return restore("handed_back", status == "handed_back" ? reason : "objective_rose");
+            }
+            report.rise = rise_above_start(kSameMinimum, each);
+            if (!report.rise && !each) report.rise = rise_above_start(kBankAllowance, true);
+        }
         // The record is the last accepted fit's; its iterations are the whole run's, and so is its time, set at the end.
         if (accepted_result) {
             accepted_result->iterations = iterations;
@@ -4245,6 +4295,8 @@ std::pair<const char*, const char*> suggested_action(const FitSequenceReport& re
     const auto& reason = report.reason;
     if (reason.find("correlat") != std::string::npos || reason.find("covariance") != std::string::npos)
         return {"reduce_free_parameters", "Hold one of the coupled parameters or supply an independent anchor."};
+    if (report.project_restored && report.rise)
+        return {"inspect_model", "The result fits worse than the project did at the start; the project is unchanged."};
     if (reason.starts_with("check_failed:") || reason.starts_with("check_unavailable:") ||
         reason.starts_with("mixed_site_"))
         return {"inspect_model", "Check the reported model property or dataset before trying another fit."};
@@ -4336,6 +4388,7 @@ std::vector<const FitSequenceStageOutcome*> FitSequenceReport::in_order() const 
 void cancel_fit_sequence_report(FitSequenceReport& report) {
     clear_result(report);
     report.trial.reset();
+    report.rise.reset();
     // What the plan left out stays listed, as `<stage>:<reason>`; what a fit held went with that fit.
     std::erase_if(report.held, [](const FitSequenceHeld& row) {
         return row.rule.find(':') == std::string::npos || row.rule.starts_with("physical_check:");
@@ -4345,7 +4398,7 @@ void cancel_fit_sequence_report(FitSequenceReport& report) {
 }
 
 bool fit_sequence_nothing_else(const FitSequenceReport& report) {
-    return std::ranges::any_of(report.stages, [](const FitSequenceStageOutcome& stage) {
+    return !report.project_restored && std::ranges::any_of(report.stages, [](const FitSequenceStageOutcome& stage) {
         return stage.name == "refit" && stage.status == "skipped" && stage.reason == "same_selection";
     });
 }
@@ -4479,6 +4532,15 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         result.emplace_back("wrf_squared", optional_number(report.rwp));
     }
     if (!report.hints.empty()) result.emplace_back("hints", strings(report.hints));
+    if (const auto& rise = report.rise) {
+        json::Array terms;
+        for (const auto& row : rise->held)
+            terms.emplace_back(json::Object{{"path", row.path}, {"rule", row.rule}, {"value", number_or_null(row.value)}});
+        result.emplace_back("rise", json::Object{{"dataset", rise->scope.empty() ? json::Value(nullptr) : json::Value(rise->scope)},
+                                                 {"weighted_sum_of_squares_start", number_or_null(rise->start)},
+                                                 {"weighted_sum_of_squares", number_or_null(rise->end)},
+                                                 {"held", std::move(terms)}});
+    }
     if (report.status == "handed_back") {
         const auto [kind, message] = suggested_action(report);
         result.emplace_back("suggested_action", json::Object{{"kind", kind}, {"message", message}});
@@ -4549,6 +4611,19 @@ void write_report_banks(std::ostream& out, const FitSequenceReport& report) {
             out << "Rp " << report_percent(bank.rp) << "  Rwp " << report_percent(bank.rwp) << "  Rexp " << report_percent(bank.rexp);
         out << "  WSS " << report_number(bank.chi_square) << "  N " << bank.n_points << "\n";
     }
+}
+
+// Where the result ended above the start, with the terms the rules held at another value than the project had.
+void write_rise(std::ostream& out, const FitSequenceReport& report) {
+    if (!report.rise) return;
+    const auto& rise = *report.rise;
+    out << (rise.scope.empty() ? "" : "Dataset " + rise.scope + ": ") << "The weighted sum of squares ended above the start: "
+        << report_number(rise.start) << " → " << report_number(rise.end) << "\n";
+    if (rise.held.empty()) return;
+    out << "Held at another value than the project had: ";
+    for (std::size_t i = 0; i < rise.held.size(); ++i)
+        out << (i == 0 ? "" : ", ") << rise.held[i].path << " at " << report_number(rise.held[i].value);
+    out << "\n";
 }
 
 // The last trial the run did not keep.
@@ -4658,6 +4733,7 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     write_report_figures(out, report);
     write_report_banks(out, report);
     write_last_trial(out, report);
+    write_rise(out, report);
     if (report.status == "handed_back") out << suggested_action(report).second << "\n";
     for (const auto& hint : report.hints) out << hint << "\n";
     if (!report.relations.empty()) {
