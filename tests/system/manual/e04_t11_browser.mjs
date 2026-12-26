@@ -267,8 +267,10 @@ try {
     await waitControlGeometry(evaluate,frame,objectName);
     return controlPointer(evaluate,objectName);
   };
-  // The browser's accessibility tree holds no window of the app, so a window's button is pressed
-  // where the app draws it, once it is enabled and the opening window has come to rest.
+  const windowButtons = async label => (await send('Accessibility.getFullAXTree')).nodes.filter(n =>
+    !n.ignored && n.role?.value === 'button' && n.name?.value === label);
+  // The browser's accessibility list must hold the button by its name, role and enabled state. The press goes
+  // where the app draws it, as for every named control, once the opening window has come to rest.
   const pressInWindow = async (objectName, label) => {
     activeAction = `press ${objectName}`;
     await restoreCanvasViewport(evaluate);
@@ -285,10 +287,28 @@ try {
     }
     const button = await waitControlGeometry(evaluate, frame, objectName);
     assert.equal(button.text, label, `The button ${objectName} must show its label before it is pressed`);
+    const off = node => (node.properties || []).some(p => p.name === 'disabled' && p.value.value);
+    const toldBy = Date.now() + 15000;
+    let told = await windowButtons(label);
+    while ((told.length !== 1 || off(told[0])) && Date.now() < toldBy) {
+      await frame();
+      told = await windowButtons(label);
+    }
+    assert.equal(told.length, 1, `The browser's accessibility list must hold one button ${label} while its window is open`);
+    assert(!off(told[0]), `The browser's accessibility list must hold the button ${label} as enabled`);
     console.log(`browser ${mode}: press ${objectName} ${at.x},${at.y}`);
     await send('Input.dispatchMouseEvent', {type:'mouseMoved',...at});
     for (const type of ['mousePressed','mouseReleased']) {
       await send('Input.dispatchMouseEvent', {type,...at,button:'left',clickCount:1});
+      await frame();
+    }
+  };
+  const closeWindowWith = async (objectName, label) => {
+    await pressInWindow(objectName, label);
+    const deadline = Date.now() + 15000;
+    while ((await windowButtons(label)).length) {
+      if (Date.now() >= deadline)
+        throw Error(`The browser's accessibility list must not hold the button ${label} once its window is closed`);
       await frame();
     }
   };
@@ -1119,7 +1139,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
       }
       const editor = await waitControlGeometry(evaluate, frame, 'createProject.name');
       assert.equal(editor.text, name, 'The real Create project editor receives the requested short name');
-      await pressInWindow('createProject.accept', 'OK');
+      await closeWindowWith('createProject.accept', 'OK');
       await waitBrowser(`(() => {
         const find = objectName => {
           try { return window.ediControlGeometry(objectName); }
@@ -1201,7 +1221,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
       await createWithStructure('routing_dataset_folder');
       await click(/^Experiment$/); await waitAX(/Experiments \(0\)/);
       await click(/^Create experiment$/,'button','experiments.create');
-      await pressInWindow('experiments.createDialog.create', 'Create');
+      await closeWindowWith('experiments.createDialog.create', 'Create');
       await waitAX(/Experiments \(1\)/);
       await beginExperimentDataPicker(/^From a folder on this computer…$/, 'experiments.load.dataFolder');
       const picker=await evaluate(`(() => {const input=window.__e04FileInput;
@@ -1317,7 +1337,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
     await createWithStructure('routing_empty_data');
     await click(/^Experiment$/); await waitAX(/Experiments \(0\)/);
     await click(/^Create experiment$/, 'button', 'experiments.create');
-    await pressInWindow('experiments.createDialog.create', 'Create');
+    await closeWindowWith('experiments.createDialog.create', 'Create');
     await waitAX(/Experiments \(1\)/);
     // The local-files source replaces the Text columns action for the same upload picker.
     await beginExperimentDataPicker(/^From files on this computer…$/, 'experiments.load.dataFiles');
@@ -1331,7 +1351,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
       await click(/^Experiment$/);
       await waitAX(/Experiments \(0\)/);
       await click(/^Create experiment$/, 'button', 'experiments.create');
-      await pressInWindow('experiments.createDialog.create', 'Create');
+      await closeWindowWith('experiments.createDialog.create', 'Create');
       await waitAX(/Experiments \(1\)/);
       const bound = 50_000_000;
       const bytes = bound + 1;

@@ -39,7 +39,7 @@ TestCase {
         compare(entries(menu).filter(entry => entry.Accessible.ignored).map(entry => entry.text), []);
         tryCompare(menu, "opened", true);
         const tops = entries(menu).map(entry => entry.y);
-        compare(tops, tops.slice().sort((one, other) => one - other), "The entries stand in their order");
+        verify(tops.every((top, index) => index === 0 || tops[index - 1] < top), `Each entry stands below the one before it: ${tops}`);
         menu.close();
         tryCompare(menu, "visible", false);
         menu.destroy();
