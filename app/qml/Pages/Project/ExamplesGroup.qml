@@ -87,8 +87,14 @@ SideBarGroup {
                 // As tall as its own lines, at least the table's row: a row whose tags wrap to a second line overlapped
                 // the next one when every row took the first row's height (the owner, 2026-11-22).
                 height: Math.max(table.tableRowHeight, Math.ceil(exampleCell.implicitHeight + EaStyle.Sizes.fontPixelSize))
-                onHeightChanged: table.noteRowHeight(index, height)
-                onIndexChanged: table.noteRowHeight(index, height)
+                onHeightChanged: noteHeight()
+                onIndexChanged: noteHeight()
+                // Only a row of the list: the table also makes rows outside the window to measure its columns, and
+                // their lines are never laid out, so the height they have is not the row's.
+                function noteHeight(): void {
+                    if (ListView.view === table)
+                        table.noteRowHeight(index, height);
+                }
                 // Screen readers and browser checks find a row by its id and title, which the three lines show
                 // only in part. The row itself carries them, as the list moves the row.
                 Accessible.role: Accessible.Button
