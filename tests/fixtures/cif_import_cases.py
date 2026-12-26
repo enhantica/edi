@@ -298,6 +298,11 @@ def accounted(result, name, value, canonical, block='witness', count=1):
         return
     if value in {'?', '.'}:
         return
+    if value == "''" and key(canonical) == key('_edi_structure.mode_families'):
+        assert key(canonical) not in result['cells'], (
+            'An empty selection is the default of a structure without modes and is not written'
+        )
+        return
     found = result['cells'].get(key(canonical), [])
     assert len(found) == count, 'A supplied declaration must reach its complete saved column'
     assert all(same(v, value) for v in found), (

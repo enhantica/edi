@@ -108,6 +108,28 @@ def test_unknown_and_mixed_columns_are_reported_once_per_block(tmp_path, capfd, 
         case.accounted(result, name, value, name)
 
 
+def test_empty_mode_selection_is_kept_where_the_structure_has_modes(tmp_path):
+    name = '_edi_structure.mode_families'
+    selected = case.observe(
+        'structure', case.STRUCTURE + name + ' displ\n', tmp_path / 'on', 'collection-edi-path'
+    )
+    line = re.compile('^' + re.escape(name) + '.*$', re.MULTILINE)
+    assert len(line.findall(selected['text'])) == 1, 'The control saves its selected modes'
+    saved = {}
+    for label, value in [('dot', '.'), ('empty', "''")]:
+        text = line.sub(name + ' ' + value, selected['text'])
+        result = case.observe('structure', text, tmp_path / label, 'collection-edi-path')
+        assert 'refused' not in result, 'Both spellings of an empty selection are read'
+        saved[label] = result['text']
+        assert result['cells'][case.key(name)] == ['.'], (
+            'Modes that are switched off stay off after saving'
+        )
+        assert case.key('_iso_displacivemode_value') in result['cells'], (
+            'The amplitudes stay in the file while their modes are off'
+        )
+    assert saved['empty'] == saved['dot'], 'An empty text and a bare dot mean the same selection'
+
+
 @pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('kind', ['structure', 'experiment'])
 @pytest.mark.parametrize('layout', ['next-line', 'split-row', 'comment', 'semicolon'])

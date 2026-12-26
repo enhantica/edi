@@ -4717,6 +4717,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::
 0.010	tests/integration/py/test_cif_import_contract.py::test_collection_refusal_keeps_the_original_saved_model[str-experiment]
 0.020	tests/integration/py/test_cif_import_contract.py::test_collection_refusal_keeps_the_original_saved_model[str-structure]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_cif_import_contract.py::test_each_dictionary_category_has_an_explicit_import_role
+UNMEASURED:awaiting-ci	tests/integration/py/test_cif_import_contract.py::test_empty_mode_selection_is_kept_where_the_structure_has_modes
 0.020	tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[_absorption.*:_absorption.*:s0:v0-column-experiment-collection-edi-path]
 0.010	tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[_absorption.*:_absorption.*:s0:v0-column-experiment-collection-path]
 0.010	tests/integration/py/test_cif_import_contract.py::test_every_item_alias_variant_and_absence_has_a_saved_outcome[_absorption.*:_absorption.*:s0:v0-column-experiment-collection-str]
