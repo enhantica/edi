@@ -560,18 +560,20 @@ def test_real_fixed_save_has_no_uncertainty_from_each_optional_input(tmp_path, p
     assert declared_rule(destination) == rule, (
         'Both selected rules retain their project declaration'
     )
-    for parameter in [
-        project.experiment.background[0].intensity,
-        reopened.experiment.background[0].intensity,
-    ]:
-        assert (parameter.value, parameter.uncertainty, parameter.free) == (
-            1.23457,
-            None,
-            False,
-        ), (
-            'Actual adopting Save AND native readback expose no uncertainty '
-            'for every fixed prior state'
-        )
+    # ADR-0152, points 4 and 5: a save changes no uncertainty of the open project, and a fixed
+    # value is written without one, so only the reopened project has none.
+    parameter = project.experiment.background[0].intensity
+    assert (parameter.value, parameter.uncertainty, parameter.free) == (
+        1.23457,
+        prior_su,
+        False,
+    ), 'The open project takes the saved value and keeps the uncertainty its fixed value had'
+    parameter = reopened.experiment.background[0].intensity
+    assert (parameter.value, parameter.uncertainty, parameter.free) == (
+        1.23457,
+        None,
+        False,
+    ), 'The reopened project has no uncertainty for a fixed value, whatever it had before'
 
 
 @pytest.mark.parametrize(
