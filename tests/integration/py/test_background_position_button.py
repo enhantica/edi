@@ -33,7 +33,7 @@ def test_line_segment_background_exposes_the_position_naming_action():
     for label, tooltip in (
         ('Add point', 'Add a background point'),
         ('Id from position', 'Name points by position'),
-        ('Add term', 'Add a polynomial term'),
+        ('Add term', 'Add a background term'),
     ):
         hit = re.search(r'text:\s*qsTr\("' + re.escape(label) + r'"\)', qml)
         assert hit is not None, 'Background actions must show the committed shorter owner label'
