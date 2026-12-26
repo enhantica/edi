@@ -1088,13 +1088,14 @@ static ParameterList parameter_handles(const Node& node, nb::handle parent, cons
     nb::list out;
     for (edi::Parameter* parameter : parameters) {
         const bool known = nb::find(*parameter).is_valid();  // an object that exists keeps its row already
-        const nb::object handle = nb::cast(parameter, nb::rv_policy::reference_internal, parent);
+        nb::object kept = nb::borrow(parent);
         if (const auto owner = owners.find(parameter); !known && owner != owners.end()) {
-            nb::detail::keep_alive(handle.ptr(), new std::shared_ptr<const void>(owner->second), [](void* held) noexcept {
+            const nb::capsule row(new std::shared_ptr<const void>(owner->second), [](void* held) noexcept {
                 delete static_cast<std::shared_ptr<const void>*>(held);
             });
+            kept = nb::make_tuple(parent, row);
         }
-        out.append(handle);
+        out.append(nb::cast(parameter, nb::rv_policy::reference_internal, kept));
     }
     return nb::borrow<ParameterList>(out);
 }
