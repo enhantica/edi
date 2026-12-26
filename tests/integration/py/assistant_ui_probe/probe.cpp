@@ -860,7 +860,7 @@ int main(int argc,char** argv) {
     auto* singleton=engine->singletonInstance<edi_app::Session*>("edi.app","Session");
     QPointer<QProcess> previous_startup_peer;
     const auto resume_previous_guard=[&] {
-#if defined(Q_OS_LINUX)
+#if defined(Q_OS_UNIX)
         if (previous_startup_peer && previous_startup_peer->state()==QProcess::Running) {
             const auto pid=static_cast<pid_t>(previous_startup_peer->processId());
             return pid>0 && ::kill(pid,SIGCONT)==0;
@@ -879,7 +879,7 @@ int main(int argc,char** argv) {
         while(!QFileInfo::exists(previous_executable+".ready") && timer.elapsed()<3000)drain(1);
         const auto children=agents.front()->findChildren<QProcess*>(QString(),Qt::FindDirectChildrenOnly);
         if(!QFileInfo::exists(previous_executable+".ready") || children.size()!=1)return 62;
-#if defined(Q_OS_LINUX)
+#if defined(Q_OS_UNIX)
         // Retirement signals the guard, which can stop a runtime that ignores SIGTERM.
         const auto pid=static_cast<pid_t>(children.front()->processId());
         if(pid<=0 || ::kill(pid,SIGSTOP)!=0)return 61;
