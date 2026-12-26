@@ -452,24 +452,30 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
     TutorialStep introduction = step(intro, {});
     if (assistantBuilt() && !text(intro, "assistant").isEmpty())
         introduction.text += QLatin1Char(' ') + text(intro, "assistant");
-    // A step without its own tab is on the tab the last sidebar-tab step on its page opened, so it sets up the same
-    // context on Next, Back or a jump.
+    // A step without its own tabs is on those the earlier steps left on its page, so it sets up the same context on Next,
+    // Back or a jump. A page keeps its sidebar tab, Main at first, and opens on its own main-view tab each time.
     const auto placeOnTabs = [](QList<TutorialStep>& steps) {
         const QString prefix = QStringLiteral("sideBar.tab.");
         QString page;
-        QString tab;
+        QString main_tab;
+        QHash<QString, QString> tabs;
         for (TutorialStep& item : steps) {
             if (item.page != page) {
                 page = item.page;
-                tab.clear();
+                main_tab.clear();
             }
-            if (item.target.startsWith(prefix)) {
-                tab = item.target.mid(prefix.size());
-                continue;
-            }
-            if (item.tab.isEmpty()) {
-                item.tab = tab;
-            }
+            if (item.target.startsWith(QLatin1String("mainArea.tab.")))
+                main_tab = item.target;
+            else if (item.mainTab.isEmpty())
+                item.mainTab = main_tab;
+            else
+                main_tab = item.mainTab;
+            if (item.target.startsWith(prefix))
+                tabs[page] = item.target.mid(prefix.size());
+            else if (item.tab.isEmpty())
+                item.tab = tabs.value(page, QStringLiteral("basic"));
+            else
+                tabs[page] = item.tab;
         }
     };
     QList<Tutorial> tutorials;

@@ -45,7 +45,8 @@ the app's emulated actions; the step scripts written now are what that player wi
   done once it is open. Every step also sets up its whole context itself, the same on Next, Back or a jump, never
   relying on an earlier step: its page; the copy of its control on that page that has content (pages and tabs share
   names: a category has a group on Main and one on Extra) on the step's sidebar tab, which is the step's `tab` or else
-  the tab the last sidebar-tab step on its page opened; that copy's sidebar or main-view tab made current; every folded
+  the tab the last step on its page left open, Main at first; that sidebar tab and the main view's tab (the one the last
+  main-tab step since the page opened chose, else the page's own) made current; every folded
   group around it unfolded, and the group itself when the step is on a group; and its list scrolled only as far as
   needed, from the nearest edge. Only lists that scroll up and down are scrolled: setting a tab view's sideways list
   while it slid stopped it half way, leaving an emptied tab on screen under the new tab's name.
