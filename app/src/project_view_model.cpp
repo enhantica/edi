@@ -9482,6 +9482,7 @@ void ProjectViewModel::followScanDeclaration() {
         return;
     }
     scan_declaration_ = declared;
+    unwritten_outcome_.reset();
     std::string file = seriesFile(*project_);
     const bool otherFile = file != scan_series_file_;
     scan_series_file_ = std::move(file);
@@ -11609,6 +11610,11 @@ void ProjectViewModel::showScanResults() {
     wantWatchedRows();
     scan_views_->setScan(scan_session_, project_.get(), extractedTitle());
     ScanSession::Run provenance = scan_session_->run();
+    if (!scan_session_->index().other_folder.empty()) {
+        // The last run was of the other folder's files.
+        provenance.outcome.clear();
+        provenance.seconds = -1.0;
+    }
     if (unwritten_outcome_) provenance.outcome = *unwritten_outcome_;
     if (!scan_session_->index().error.empty()) {
         // A refused read has no rows to summarise: no summary is built from it, the refusal is shown instead.

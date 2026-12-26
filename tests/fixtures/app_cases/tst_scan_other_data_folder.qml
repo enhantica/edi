@@ -71,6 +71,40 @@ Item {
             Session.closeProject();
         }
 
+        function test_the_end_of_the_last_run_is_the_old_folders_data() {
+            return [{tag: "stopped"}, {tag: "failed"}];
+        }
+        function test_the_end_of_the_last_run_is_the_old_folders(row) {
+            const folder = copyOf("scan-3f/project");
+            open(folder);
+            fit();
+            save();
+            Session.closeProject();
+            const file = folder + "/analysis/scan-run.json";
+            const run = JSON.parse(TestFiles.readText(file));
+            run.outcome = row.tag;
+            verify(TestFiles.writeText(file, JSON.stringify(run)));
+            open(folder);
+            compare(Session.project.fit.outcome, row.tag);
+            refusals.clear();
+
+            verify(Session.project.locateDataFolder(TestFiles.url(copyOf("scan-3f/project/experiments/d20_scan"))),
+                   Session.project.lastError);
+            settled();
+            notFitted(3);
+            compare(Session.project.fit.elapsed, "");
+            Session.project.undo();
+            settled();
+            compare(Session.project.fit.scanFitted, 3);
+            Session.project.redo();
+            settled();
+            save();
+            Session.closeProject();
+            open(folder);
+            notFitted(3);
+            compare(Session.project.fit.elapsed, "");
+        }
+
         function test_another_folder_is_not_fitted_data() {
             return [
                 {
