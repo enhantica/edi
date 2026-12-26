@@ -14,7 +14,7 @@ CASES = [
     ],
     'message_box_shows_five_lines',
     *[f'opening_starts_at_top_with_message_focus:{size}' for size in ('normal', 'small')],
-    'privacy_note_wraps_to_two_lines_at_default_font',
+    'privacy_note_takes_three_whole_lines_at_default_font',
     *[f'small_window_keeps_title_and_actions_visible:{size}' for size in ('minimum', 'short')],
     *[f'only_the_correct_viewport_scrolls:{size}' for size in ('normal', 'small')],
     'fitting_content_has_no_indicator_on_any_opening_frame',

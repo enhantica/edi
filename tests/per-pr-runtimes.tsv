@@ -339569,7 +339569,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_feedback_viewport.py::test_fe
 UNMEASURED:failed-in-this-run	tests/system/py/test_feedback_viewport.py::test_feedback_viewport_in_the_real_application[preview_uses_six_readable_monospaced_lines:light-height-and-scroll]
 1.360	tests/system/py/test_feedback_viewport.py::test_feedback_viewport_in_the_real_application[preview_uses_six_readable_monospaced_lines:light-monospace]
 1.290	tests/system/py/test_feedback_viewport.py::test_feedback_viewport_in_the_real_application[preview_uses_six_readable_monospaced_lines:light-normal-colour]
-1.470	tests/system/py/test_feedback_viewport.py::test_feedback_viewport_in_the_real_application[privacy_note_wraps_to_two_lines_at_default_font]
+UNMEASURED:awaiting-ci	tests/system/py/test_feedback_viewport.py::test_feedback_viewport_in_the_real_application[privacy_note_takes_three_whole_lines_at_default_font]
 UNMEASURED:failed-in-this-run	tests/system/py/test_feedback_viewport.py::test_feedback_viewport_in_the_real_application[small_window_keeps_title_and_actions_visible:minimum]
 UNMEASURED:failed-in-this-run	tests/system/py/test_feedback_viewport.py::test_feedback_viewport_in_the_real_application[small_window_keeps_title_and_actions_visible:short]
 UNMEASURED:failed-in-this-run	tests/system/py/test_fetch_operation_ownership.py::test_complete_fetch_publication_stack_retains_and_rechecks_its_owner[one-dependency-download-close-error]
