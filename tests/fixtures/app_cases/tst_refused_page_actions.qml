@@ -7,7 +7,7 @@ import QtTest
 import edi.app
 
 // A refused action of the Experiment page says why, once, in the error popup, and a refused title or check box shows the
-// project's value again. While a fit runs every edit is refused, so each one is asked for then.
+// project's value again; a refused description stays in its field until it can be written. While a fit runs every edit is refused, so each one is asked for then.
 Item {
     id: root
 
@@ -82,6 +82,9 @@ Item {
             tryVerify(() => !root.project.calculating, 60000);
             tryVerify(() => root.project.fit.available, 30000);
             const title = part(description, "project.title");
+            const summary = part(description, "project.description");
+            const typed = "A long description,\ntyped while the fit runs.";
+            const written = root.project.description;
             const actions = {
                 "constraint append": () => part(constraints, "constraints.append").clicked(),
                 "background append": () => part(background, "background.append").clicked(),
@@ -96,6 +99,11 @@ Item {
                 "title": () => {
                     title.text = "Another title";
                     title.editingFinished();
+                },
+                "description": () => {
+                    summary.forceActiveFocus();
+                    summary.text = typed;
+                    title.forceActiveFocus();
                 }
             };
             root.project.fit.start();
@@ -113,10 +121,17 @@ Item {
             compare(root.structure.atomSites.count, sites);
             compare(title.text, root.project.title, "a refused title shows the project's again");
             compare(part(exports, "report.writesPdf").checked, root.project.report.writesPdf);
+            compare(root.project.description, written);
+            compare(summary.text, typed, "a refused description stays in its field");
             tryVerify(() => !root.project.fit.running, 120000);
             // An action that is taken says nothing.
             pageRefusals.clear();
             projectRefusals.clear();
+            compare(summary.text, typed, "the end of the fit keeps it too");
+            summary.forceActiveFocus();
+            title.forceActiveFocus();
+            compare(root.project.description, typed, "written when the field is left again");
+            compare(summary.text, typed);
             tryVerify(() => part(atomSites, "atomSites.append").enabled, 10000);
             part(atomSites, "atomSites.append").clicked();
             compare(root.structure.atomSites.count, sites + 1);
@@ -127,6 +142,33 @@ Item {
             tryCompare(root.structure.atomSites, "count", sites);
             wait(100);
             compare(pageRefusals.count + projectRefusals.count, 0);
+        }
+
+        // The cell of a background point's name shows the reason itself.
+        function test_the_name_of_a_background_point_says_why() {
+            verify(Session.openProject(root.lbco), Session.lastError);
+            tryVerify(() => !root.project.calculating, 60000);
+            tryVerify(() => root.project.fit.available, 30000);
+            const name = part(background, "background.id.0");
+            const held = root.experiment.background.text(0, "id");
+            name.forceActiveFocus();
+            name.selectAll();
+            keyClick("x");
+            compare(name.text, "x");
+            // Before the event loop runs again, while the fit is running.
+            root.project.fit.start();
+            verify(root.project.fit.running);
+            name.commit();
+            verify(name.refusal.indexOf("fit is running") >= 0, `the reason: "${name.refusal}"`);
+            compare(root.experiment.background.text(0, "id"), held);
+            tryVerify(() => !root.project.fit.running, 120000);
+            // A name that is taken shows no reason.
+            name.forceActiveFocus();
+            name.selectAll();
+            keyClick("x");
+            keyClick(Qt.Key_Return);
+            compare(root.experiment.background.text(0, "id"), "x");
+            compare(name.refusal, "");
         }
     }
 }
