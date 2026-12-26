@@ -79,7 +79,6 @@
 #include <QQmlContext>
 #include <QQmlComponent>
 #include <set>
-#include <unordered_set>
 #include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -450,14 +449,14 @@ void drain(int milliseconds=30) {
 }
 std::vector<QObject*> objects(QObject* root) {
     std::vector<QObject*> result;
-    std::unordered_set<QObject*> visited;
-    const auto visit=[&](const auto& self,QObject* object)->void {
+    std::set<QObject*> visited;
+    std::function<void(QObject*)> visit=[&](QObject* object) {
         if(!object || !visited.insert(object).second) return;
         result.push_back(object);
-        for(auto* child:object->children()) self(self,child);
-        if(auto* item=qobject_cast<QQuickItem*>(object)) for(auto* child:item->childItems()) self(self,child);
+        for(auto* child:object->children()) visit(child);
+        if(auto* item=qobject_cast<QQuickItem*>(object)) for(auto* child:item->childItems()) visit(child);
     };
-    visit(visit,root);return result;
+    visit(root);return result;
 }
 // Tests-only readonly view of the FIRST native QObject/visual traversal above.
 // No app registry, state setter, retention cache or JavaScript equality set.
@@ -1050,12 +1049,12 @@ int main(int argc,char** argv) {
         }
         return match;
     };
-    auto find_among=[&](const std::vector<QObject*>& all,const QString& name)->QObject* {
+    auto find_among=[&](const auto& candidates,const QString& name)->QObject* {
         // Readonly observers include nonvisual/zero-size objects and deliberate
         // hidden-state checks. They are NOT physical-input readiness proofs.
         QObject* sole=nullptr;QObject* current=nullptr;int count=0,current_count=0;
-        for(auto* object:all) {
-            if(object->objectName()!=name)continue;
+        for(QObject* object:candidates) {
+            if(!object || object->objectName()!=name)continue;
             sole=object;++count;
             auto* item=qobject_cast<QQuickItem*>(object);
             if(item && item->window()==window && item->isVisible() && item->isEnabled()) {
@@ -1130,12 +1129,21 @@ int main(int argc,char** argv) {
     QPointer<edi_app::CodexAgent> usage_observed_agent;
     Array ui_sequence;
     UiInputObserver ui_inputs;
+    // The app types a whole text at once, so its keys share one walk over the window's objects.
+    QList<QPointer<QObject>> watched;
+    QPointer<QObject> typed_into;
     auto ui_record=[&](const QString& kind,QEvent* event=nullptr) {
         if(!window || !observed)return;
-        // Each key press is recorded, so the window's thousands of objects are walked once for all four.
-        const auto all=objects(window);
-        auto* panel=find_among(all,"assistant.popup");auto* toggle=find_among(all,"assistant.toggle");
-        auto* dialog=find_among(all,"createProject.dialog");auto* create=qobject_cast<QQuickItem*>(find_among(all,"project.create"));
+        const QStringList names{"assistant.popup","assistant.toggle","createProject.dialog","project.create"};
+        auto* focus=QGuiApplication::focusObject();
+        const bool typing=event && event->type()==QEvent::KeyPress;
+        if(!typing || !focus || typed_into!=focus) {
+            watched.clear();
+            for(auto* object:objects(window))if(names.contains(object->objectName()))watched.push_back(object);
+        }
+        typed_into=typing?focus:nullptr;
+        auto* panel=find_among(watched,names[0]);auto* toggle=find_among(watched,names[1]);
+        auto* dialog=find_among(watched,names[2]);auto* create=qobject_cast<QQuickItem*>(find_among(watched,names[3]));
         Object row{{"kind",kind},{"project_present",observed->project()!=nullptr},
             {"assistant_preference",preferences->property("assistantShown").toBool()},
             {"assistant_selected",toggle&&toggle->property("assistantSelected").toBool()},

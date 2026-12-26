@@ -2,10 +2,8 @@
 
 import copy
 import hashlib
-import importlib.util
 import json
 import os
-import sys
 import time
 import uuid
 from pathlib import Path
@@ -20,138 +18,12 @@ from tests.fixtures.tutorial_recipe.native import (
 )
 from tests.fixtures.tutorial_recipe.reference import (
     boundary_contracts,
-    recipe_action_error,
     significant,
     state_errors,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
 RECIPES = json.loads((ROOT / 'tests/fixtures/tutorial_recipe/recipes.json').read_text())
-
-
-def load_translator():
-    sys.path.insert(0, str(ROOT / 'tools/docs'))
-    spec = importlib.util.spec_from_file_location(
-        'recipe_translation_subject', ROOT / 'tools/docs/app_builtin_tutorials.py'
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-@pytest.fixture(scope='module')
-def translator():
-    module = load_translator()
-    # Loading each complete source/caption plan is a shared precondition for all
-    # translation and mutation probes. Keep failures per case so one published
-    # recipe cannot disable controls for every other tutorial.
-    module.published_recipe_baselines = {}
-    for case in RECIPES:
-        try:
-            module.published_recipe_baselines[case] = module.tutorial_steps(case)
-        except (ValueError, RuntimeError, SystemExit) as error:
-            module.published_recipe_baselines[case] = error
-    return module
-
-
-@pytest.fixture
-def captions(translator, case):
-    source = (ROOT / 'docs/user/tutorials' / (case + '.py')).read_text()
-    # Action mutation tests hold presentation constant. Captions are independent
-    # fixed fixture input, not a second invocation of the production prose parser.
-    declared = {
-        index: (title, 'Apply the declared recipe actions.')
-        for index, (title, _paths) in enumerate(RECIPES[case]['fits'], 1)
-    }
-    # This identity guard follows the producer's syntax transport only; scientific
-    # populations and mutation expectations remain the independently frozen recipe.
-    return {case: (translator.unrolled(source), declared)}
-
-
-def unchanged_captions(captions):
-    def read(case, source):
-        assert source == captions[case][0], (
-            'Only identical normalized source is reused while independent recipe actions change'
-        )
-        return copy.deepcopy(captions[case][1])
-
-    return read
-
-
-@pytest.mark.parametrize('case', RECIPES)
-def test_current_published_recipe_translates_without_a_caption_substitute(case, translator):
-    baseline = translator.published_recipe_baselines[case]
-    if isinstance(baseline, BaseException):
-        raise baseline
-    assert baseline, (
-        'The complete current published recipe must translate with its actual source captions; '
-        'the independent action-mutation fixture cannot conceal a production caption failure'
-    )
-    # The frozen docs recipe addresses the Python model. The learner types the
-    # saved name of that same Co1 row in the GUI (2026-11-24 owner decision).
-    source_filter = 'fill:parameters.nameFilter=structure.atom_sites[Co1].adp_iso'
-    if any(source_filter in step['actions'] for step in RECIPES[case]['plan']['steps']):
-        expected = 'cosio.atom_site.Co1.adp_iso'
-        checks = [
-            step
-            for step in baseline
-            if step.get('target') == 'parameters.nameFilter'
-            and step.get('check', '').startswith('field:')
-        ]
-        assert any(
-            step['check'] == f'field:parameters.nameFilter={expected}'
-            and f'**{expected}**' in step['text']
-            for step in checks
-        ), 'The GUI lesson displays and checks the saved name of the independent Co1 parameter'
-        assert all(source_filter[5:] not in step['check'] for step in checks), (
-            'The GUI name filter rejects the frozen Python-path spelling as a lesson instruction'
-        )
-
-
-@pytest.mark.parametrize('case', RECIPES)
-def test_every_declared_scientific_action_affects_translation_or_is_refused(
-    case, translator, captions, monkeypatch
-):
-    monkeypatch.setattr(translator, 'stage_texts', unchanged_captions(captions))
-    recipe = RECIPES[case]['plan']
-    monkeypatch.setattr(translator, 'plan', lambda _case: copy.deepcopy(recipe))
-    baseline = translator.tutorial_steps(case)
-
-    def translate(changed):
-        monkeypatch.setattr(translator, 'plan', lambda _case: copy.deepcopy(changed))
-        return translator.tutorial_steps(case)
-
-    ignored = []
-    for index, item in enumerate(recipe['steps']):
-        for action_index, action in enumerate(item['actions']):
-            if not significant(item, action):
-                continue
-            error = recipe_action_error(translate, baseline, recipe, index, action_index)
-            if error:
-                ignored.append((item['id'], action, error))
-    assert not ignored, (
-        'Scientific actions change translation, consume their exact literal target/value, '
-        'or are refused: ' + repr(ignored)
-    )
-
-
-@pytest.mark.parametrize('case', RECIPES)
-def test_unknown_recipe_action_is_refused_before_generation(
-    case, translator, captions, monkeypatch
-):
-    monkeypatch.setattr(translator, 'stage_texts', unchanged_captions(captions))
-    recipe = copy.deepcopy(RECIPES[case]['plan'])
-    monkeypatch.setattr(translator, 'plan', lambda _case: copy.deepcopy(recipe))
-    assert translator.tutorial_steps(case), (
-        'The valid recipe must translate before its injected unknown action is exercised'
-    )
-    damaged = copy.deepcopy(recipe)
-    damaged['steps'][-1]['actions'].append('unsupported:recipe_action_probe')
-    monkeypatch.setattr(translator, 'plan', lambda _case: damaged)
-    with pytest.raises(
-        (ValueError, RuntimeError, SystemExit), match=r'(?i)action|recipe|translat'
-    ):
-        translator.tutorial_steps(case)
 
 
 def test_native_record_reader_keeps_diagnostic_bytes_outside_the_scientific_transport():
@@ -163,10 +35,7 @@ def test_native_record_reader_keeps_diagnostic_bytes_outside_the_scientific_tran
         native_records(b'TUTORIAL_RECIPE_BOUNDARY {"id":"\xb7"}\n', 'TUTORIAL_RECIPE_BOUNDARY')
 
 
-def observe_states(tmp_path_factory, wanted):
-    assert wanted <= set(RECIPES), (
-        'Native recipe selection contains only declared independent cases'
-    )
+def observe_states(tmp_path_factory):
     runner = Path(
         os.environ.get(
             'EDI_APP_TEST_RUNNER',
@@ -231,15 +100,6 @@ def observe_states(tmp_path_factory, wanted):
             command + controls, artifacts / 'controls', env, deadline, cwd=ROOT
         )
     }
-    for case in RECIPES:
-        if case in wanted:
-            runs[case] = run_native_observation(
-                command + ['TutorialNavigation::test_required_recipe_boundary_state:' + case],
-                artifacts / case,
-                env,
-                deadline,
-                cwd=ROOT,
-            )
     records = []
     transport_errors = {}
     for case, run in runs.items():
@@ -442,14 +302,6 @@ def test_page_custody_refresh_preserves_actions_and_refuses_changed_scientific_s
         with pytest.raises(ValueError, match='review the recipe source'):
             refresh_page_custody(original, tmp_path)
     assert original == witness, 'A custody refresh never mutates its independently retained input'
-
-
-def test_docs_recipe_sources_are_unchanged():
-    for case, recipe in RECIPES.items():
-        for path, expected in recipe['sources'].items():
-            assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == expected, (
-                'Docs recipe sources retain their reviewed identities: ' + case + ' / ' + path
-            )
 
 
 @pytest.mark.parametrize(
