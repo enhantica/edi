@@ -7,7 +7,7 @@ import QtTest
 import edi.app
 import edi.app.test
 
-// A value or a choice that is not taken says why: a bond distance, a ruled-out option, Manual without a d to start from,
+// A value or a choice that is not taken says why: a bond distance, a moment scale, an opacity, a ruled-out option, Manual without a d to start from,
 // and marking peaks when the pattern's own axis cannot be shown.
 Item {
     id: root
@@ -17,6 +17,7 @@ Item {
 
     readonly property string examples: "../../../docs/user/cli/"
     readonly property ProjectViewModel project: Session.project
+    readonly property StructureViewOptions options: project ? project.structureViewOptions : null
     readonly property ExperimentViewModel experiment: project ? project.currentExperiment : null
 
     GeomGroup {
@@ -32,6 +33,18 @@ Item {
         id: reflections
         x: 700
         experiment: root.experiment
+    }
+
+    AppearanceGroup {
+        id: appearance
+        y: 200
+        options: root.options
+        structure: root.project ? root.project.currentStructure : null
+    }
+    PolyhedraGroup {
+        id: polyhedra
+        y: 350
+        options: root.options
     }
 
     SignalSpy {
@@ -90,6 +103,48 @@ Item {
             field.text = "0.5";
             keyClick(Qt.Key_Return);
             compare(Number(field.text), 0.5);
+            compare(refusals.count, 1);
+        }
+
+        function test_a_display_setting_data() {
+            const rows = [];
+            for (const typed of ["0", "-1", "abc", ""])
+                rows.push({
+                    tag: `moment scale "${typed}"`,
+                    group: appearance,
+                    field: "structure.appearance.momentScale",
+                    typed: typed,
+                    reason: "A moment scale must be a number above zero",
+                    taken: "2"
+                });
+            for (const typed of ["abc", "", " "])
+                rows.push({
+                    tag: `opacity "${typed}"`,
+                    group: polyhedra,
+                    field: "structure.polyhedra.opacity",
+                    typed: typed,
+                    reason: "An opacity must be a number from 0 to 1",
+                    taken: "0"
+                });
+            return rows;
+        }
+        function test_a_display_setting(data) {
+            open("pd-neut-cwl_nio-d20_synthetic");
+            root.options.polyhedra = true;
+            root.options.polyhedraOpacity = 0.5;
+            const field = part(data.group, data.field);
+            const held = Number(field.text);
+            verify(held > 0);
+            field.forceActiveFocus();
+            field.text = data.typed;
+            keyClick(Qt.Key_Return);
+            compare(refusals.count, 1, "said once");
+            compare(refusals.signalArguments[0][0], data.reason);
+            compare(Number(field.text), held);
+            field.forceActiveFocus();
+            field.text = data.taken;
+            keyClick(Qt.Key_Return);
+            compare(Number(field.text), Number(data.taken));
             compare(refusals.count, 1);
         }
 
