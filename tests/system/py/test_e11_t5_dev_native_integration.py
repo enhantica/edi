@@ -1148,8 +1148,8 @@ def test_report_refusal_preserves_unrelated_bytes_and_cannot_veto_science(
         assert destination.is_symlink(), 'The unrelated link itself must be preserved'
     # The app keeps its own first copy; only the copy in the project met the foreign file.
     receipt = _own_report_copy(actor, project)
-    assert receipt['project_mirror']['disposition'] not in {'saved', 'saved_incomplete'}, (
-        'The receipt never says that the copy in the project was saved over a foreign file'
+    assert receipt['project_mirror']['disposition'] == 'failed_precommit', (
+        'The receipt says that the copy in the project failed before the foreign file was touched'
     )
 
 
@@ -1574,9 +1574,12 @@ def test_unsaved_work_retains_accessible_diagnostics_without_implicit_science_sa
         'Optional reporting cannot implicitly save a project'
     )
     receipt = _own_report_copy(actor, None)
-    assert receipt['project_mirror']['disposition'] not in {'saved', 'saved_incomplete'}, (
-        'An unsaved project has no folder, so the receipt claims no copy there'
-    )
+    # A pin of today's behaviour: no decision names this reason.
+    missing = {'state': 'missing', 'reason': 'not_present'}
+    assert (
+        receipt['project_mirror']['disposition'] == 'not_present'
+        and receipt['project_mirror']['artifact'] == missing
+    ), 'An unsaved project has no folder, and the receipt gives that as the reason for no copy'
     # Owner2c9 explicitly elects a current/last diagnostic cache before a project
     # has a working root. This updates only the former no-appdata policy, while
     # retaining the original no-autosave and truthful missing-project-copy checks.
@@ -6081,6 +6084,30 @@ def _saved_tool_rows(actor, tool, *, settled=True):
     return list(found)
 
 
+def _free_offset(call_id):
+    # The answer to this step names nothing private, so it is sent whole.
+    path = 'experiment.instrument.calib_twotheta_offset'
+    return tool_call('set_free', call_id, flags=[{'path': path, 'free': True}])
+
+
+def _assert_saved_outcome(disk, sent, receipt):
+    # `sent` is what the app answered to the runtime, `receipt` the one of its work report.
+    [row] = [row for row in disk if (row.get('payload') or {}).get('tool') == 'set_free']
+    result = native_result(sent)
+    assert result.pop('schema') == 'edi.assistant.outgoing/1', (
+        'The answer to the runtime names its format, which is not part of the result'
+    )
+    assert row['payload']['nativeOutcome'] == result, (
+        'The saved step holds the whole result that the app sent to the runtime'
+    )
+    assert (
+        set(row['workScope']) == {'scope_id', 'attempt_id'} and row['workScope']['attempt_id']
+    ), 'The saved step names its work and the attempt it belongs to'
+    assert row['workScope']['scope_id'] == receipt['scope_id']['value'], (
+        'The saved step belongs to the work that the receipt of the report names'
+    )
+
+
 def assert_canonical_disk_row(disk, expected):
     rows = canonical_row_map(disk)
     assert expected['id'] in rows, (
@@ -6224,6 +6251,7 @@ def test_history_sync_keeps_main_heartbeat_stop_native_once_and_complete_disk_ro
         disk = gate.disk()
         for row in expected.values():
             assert_canonical_disk_row(disk, row)
+        _assert_saved_outcome(disk, actor.responses()[0], actor.last['ui']['work_report'])
         actual = canonical_row_map(disk)[native['id']]
         # No file was attached to this conversation, so its row names no input.
         assert (
@@ -6253,7 +6281,10 @@ def test_failed_clear_preserves_original_disk_cause_then_new_conversation_is_dur
 ):
     gate = history_sync_gate
     actor = seeded_history_actor(
-        main_actor, gate, calls=[], project=copied_estimate_project(tmp_path)
+        main_actor,
+        gate,
+        calls=[_free_offset('step-after-failed-clear')],
+        project=copied_estimate_project(tmp_path),
     )
     before = gate.disk()
     old_ids = set(canonical_row_map(before))
@@ -6294,6 +6325,11 @@ def test_failed_clear_preserves_original_disk_cause_then_new_conversation_is_dur
         )
         for row in expected.values():
             assert_canonical_disk_row(gate.disk(), row)
+        _assert_saved_outcome(
+            gate.disk(),
+            actor.responses()[0],
+            actor.last['ui']['work_report'],
+        )
         assert not old_ids & set(canonical_row_map(gate.disk())), (
             'A later accepted full snapshot cannot resurrect pre-Clear canonical rows'
         )
@@ -6321,7 +6357,7 @@ def test_held_old_history_clear_new_conversation_and_vm_destruction_flush_latest
         assert not actor.last['ui']['messages'], (
             'Clear retires memory/authority before durable I/O can complete'
         )
-        actor.append_turn([tool_call('inspect_project', 'new-history-step')])
+        actor.append_turn([_free_offset('new-history-step')])
         actor.gate.touch()
         actor.connect()
         actor.request(
@@ -6333,11 +6369,7 @@ def test_held_old_history_clear_new_conversation_and_vm_destruction_flush_latest
         assert expected and not old_ids & set(expected), (
             'Required: held old history clear new conversation and vm destruction flush latest.'
         )
-        _native = next(
-            row
-            for row in expected.values()
-            if (row.get('payload') or {}).get('tool') == 'inspect_project'
-        )
+        sent, receipt = actor.responses()[1], actor.last['ui']['work_report']
         actor.command('destroy')
         assert actor.process.poll() is None, (
             'Real VM/engine destruction returns while an accepted archive sync is still held'
@@ -6354,6 +6386,7 @@ def test_held_old_history_clear_new_conversation_and_vm_destruction_flush_latest
         )
         for row in expected.values():
             assert_canonical_disk_row(gate.disk(), row)
+        _assert_saved_outcome(gate.disk(), sent, receipt)
         assert not any(row['phase'] == 'auto_release' for row in gate.rows()), (
             'Required: held old history clear new conversation and vm destruction flush latest.'
         )
@@ -7410,11 +7443,12 @@ def test_nonmessage_rows_keep_their_original_public_roles_and_values(
             source = ROOT / 'data/assistant/skills' / indexed[row['id']]['path']
             content = source.read_bytes()
             # A connected session lists the captured files, which carry no digest of their own.
+            # A pin of today's behaviour: no decision names the missing digest.
             digest = hashlib.sha256(content).hexdigest()
             assert (
                 row['content'] == content.decode()
                 and indexed[row['id']]['sha256'] == digest
-                and row['sha256'] in {None, digest}
+                and row['sha256'] is None
             ), 'Original skill content/hash matches independently committed resource bytes'
 
 
