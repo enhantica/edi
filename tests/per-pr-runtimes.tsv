@@ -345552,6 +345552,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_report_index_width.py::test_r
 UNMEASURED:failed-in-this-run	tests/system/py/test_report_index_width.py::test_report_index_refuses_before_a_32_bit_destination_cast[9007199254740992]
 0.014	tests/system/py/test_report_index_width.py::test_report_index_refuses_before_a_32_bit_destination_cast[null]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_report_native_codec.py::test_native_offline_html_renders_with_collision_shaped_style_metadata
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_report_native_codec.py::test_page_reader_refuses_a_page_that_is_not_whole[cut-middle]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_report_native_codec.py::test_page_reader_refuses_a_page_that_is_not_whole[lost-end]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_report_native_codec.py::test_page_reader_refuses_a_page_that_is_not_whole[lost-middle]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_report_native_codec.py::test_page_reader_refuses_a_page_that_is_not_whole[sent-twice]
 UNMEASURED:failed-in-this-run	tests/system/py/test_report_physical_cli.py::test_cli_snapshot_restore_cannot_publish_unreadable_cell[endpoint-angle_alpha-iucr_19]
 UNMEASURED:failed-in-this-run	tests/system/py/test_report_physical_cli.py::test_cli_snapshot_restore_cannot_publish_unreadable_cell[endpoint-angle_alpha-iucr_99]
 UNMEASURED:failed-in-this-run	tests/system/py/test_report_physical_cli.py::test_cli_snapshot_restore_cannot_publish_unreadable_cell[endpoint-angle_beta-iucr_19]
