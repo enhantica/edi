@@ -1729,7 +1729,7 @@ jobs:
           fi
           if [ -d website/_build ]; then echo "EDI_DOCS_SITE=$GITHUB_WORKSPACE/website/_build" >>"$GITHUB_ENV"; fi
       - name: Tests (declared group, system part)
-        timeout-minutes: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'macOS' && 25 || 85 }}
+        timeout-minutes: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'macOS' && 25 || env.SYSTEM_TIER == 'builders' && 115 || 85 }}
         run: pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS" "$SYSTEM_TIER"
         env:
           # Name every test over a second, so a slow one shows in the log.
@@ -1767,7 +1767,7 @@ jobs:
   # The thread selector's checks run an instrumented copy of the app: each backend's copy is built once here, and the
   # selector job runs every file that needs one (ci-shards.json `selector`), so no test part builds an app of its own.
   selector-receipt:
-    timeout-minutes: 90  # both builds reached 30 minutes; no green run yet
+    timeout-minutes: 150  # for now: 30 is the rule, once a full run has ended and given its times (ADR-0147)
     name: selector receipt · Linux · ${{ matrix.backend }}
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -2000,9 +2000,9 @@ jobs:
   # The two CIF matrices: about 215,000 short cases that read files and need no screen. The candidate runs them on
   # Linux; the weekly macOS full run runs them on macOS too (ADR-0147).
   # The files that compile an app of their own (ci-shards.json `builders`), a part for each app: the build alone can
-  # take most of a part's time. A fixture that builds counts as setup, so setup has an hour here.
+  # take most of a part's time. A fixture that builds counts as setup, so setup has 105 minutes here.
   builders:
-    timeout-minutes: 90  # new; no green run yet
+    timeout-minutes: 120  # for now: 30 is the rule, once a full run has ended and given its times (ADR-0147)
     name: app builders · Linux · ${{ matrix.part }}/5
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && needs.changes.outputs.test_cadence == 'night' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -2013,9 +2013,9 @@ jobs:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
       SYSTEM_PARTS: 5
       SYSTEM_TIER: builders
-      EDI_SETUP_MINUTES: 60
+      EDI_SETUP_MINUTES: 105
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 90
+      JOB_MINUTES: 120
     strategy:
       fail-fast: false
       matrix:

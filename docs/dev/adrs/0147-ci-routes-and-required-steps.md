@@ -63,8 +63,8 @@ and two nightlies a day waited for each other.
   passes ten minutes. The onboarding capture and the GUI watchdog's traces, which the app's Python tests read, are made
   once a run by `app inputs · Linux` and handed to every part.
 - A system part takes whole files, split by recorded times, also from red runs. The files that compile an app of their
-  own (`builders` in `ci-shards.json`) run at night in `app builders · Linux`, 90 minutes a part, since a build alone
-  can take most of that; those that share an app run in one part. The app is not handed on from the build
+  own (`builders` in `ci-shards.json`) run at night in `app builders · Linux`, since a build alone can take
+  longer than a system part; those that share an app run in one part. The app is not handed on from the build
   job: its receipt and package hold some of the calculation library's source, which no stored file may (ADR-0083).
 - The thread selector's checks (`selector` in `ci-shards.json`) run an instrumented copy of the app for each of the
   desktop and the browser. A full run makes each copy once: the Linux build job links the desktop one from its own
@@ -113,6 +113,8 @@ run them. `Report` compares that list with what the parts recorded.
 - The Linux system parts have 90 minutes for a time. At 30, twelve of the 24 were cut (2026-12-26), so there were no
   times to split them by. The first full run whose parts all end gives those times; then the parts are split by them
   and the limit goes back to 30. More parts now was rejected: without times they would be split by count again.
+- The app builders have 120 minutes and the selector's browser app 150, on the same terms. Both build an app for the
+  browser with two compilers; with four, three machines were shut down in one run (2026-12-26).
 - The one lasting exception to the 30 minutes is the
   nightly's and the release run's `static · Linux · apart`, the analyzer on a file too large to analyse in 30 minutes (ADR-0093, decision 10).
 - The Linux system parts get what the lesson and site gates read from the full runs' own jobs: `wheel · Linux` builds

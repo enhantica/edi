@@ -75,7 +75,7 @@
     "installers.yml/wait-for-test-feed": {"limit": 23, "why": "waits for the published feed, up to 21 minutes"}
   },
   "unmeasured": {
-    "ci.yml/builders": {"limit": 90, "why": "new; no green run yet"},
+    "ci.yml/builders": {"limit": 120, "why": "for now; 30 is the rule. A browser app takes over an hour with two compilers, and with four the machine was shut down. The first full run whose parts all end gives the times, and the limit goes back to 30"},
     "ci.yml/cif": {"limit": 90, "why": "runs in a release candidate only; none has passed with these parts yet"},
     "ci.yml/cif-macos": {"limit": 90, "why": "runs in the macOS full run only, which has not passed yet"},
     "ci.yml/native-linux": {"limit": 85, "why": "with a new crysta version the build reached its limit of 55 minutes, 164 of 165 files done; 39.4 minutes for the whole job before that"},
@@ -87,7 +87,7 @@
     "ci.yml/report-linux": {"limit": 3, "why": "only runs with a red report have finished; the longest took 2.5 minutes"},
     "ci.yml/report-macos": {"limit": 3, "why": "only runs with a red report have finished; the longest took 2.4 minutes"},
     "ci.yml/selector": {"limit": 30, "why": "no green run yet"},
-    "ci.yml/selector-receipt": {"limit": 90, "why": "no green run yet; both builds reached 30 minutes on 25 December"},
+    "ci.yml/selector-receipt": {"limit": 150, "why": "for now; 30 is the rule. It waits for the native build, then builds a browser app for over an hour with two compilers. The first full run in which it ends gives the time, and the limit goes back to 30"},
     "ci.yml/selector-receipt-desktop": {"limit": 30, "why": "new; no green run yet"},
     "ci.yml/static-macos": {"limit": 359, "why": "no green run yet; the longest finished one took 80.8 minutes"},
     "ci.yml/system": {"limit": 90, "why": "for now; 30 is the rule. At 30 twelve parts were cut on 26 December. The first full run whose parts all end gives the times to split them by, and the limit goes back to 30"},
