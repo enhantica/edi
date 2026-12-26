@@ -13093,7 +13093,7 @@ def test_latest_selected_model_and_effort_continue_after_exact_unchanged_identit
         _review66_release_original_identity(actor, release)
 
 
-def test_declining_unapproved_other_project_session_preserves_original_before_open(
+def test_declining_unapproved_other_project_session_preserves_original_before_open(  # noqa: PLR0915
     main_actor, tmp_path
 ):
     actor = main_actor([[], [], []])
@@ -13144,29 +13144,22 @@ def test_declining_unapproved_other_project_session_preserves_original_before_op
             'The unapproved other-project intent is initiated by genuine input on its original '
             'realized session row'
         )
+        # The question whether to close the open project comes first (ADR-0057).
         actor.until(
-            lambda value: any(
-                c['name'] == 'AssistantConnectionDialog' and c['fully_exposed'] and c['enabled']
-                for c in value['ui']['controls']
-            )
-        )
-        assert actor.last['ui']['context_consent_required'], (
-            'The discriminator genuinely reaches required current disclosure rather than '
-            'assuming a saved boolean is approval'
+            lambda row: _unique_input_control(row, 'unsavedChanges.close', fully=True) is not None
         )
         assert (
             Path(actor.last['ui']['project']['path']).resolve() == current.resolve()
             and qml(actor, '(' + _scene_control_expression(marker) + ').changes') == 0
-        ), (
-            'Required other-project consent is offered before any original project replacement '
-            'can retire the viable current conversation'
-        )
+        ), 'The user is asked before the open project is closed and its conversation retired'
         actor.command('manual_key', key='escape')
         actor.until(lambda _value: not qml(actor, 'Session.assistant.sessionSelection'))
         assert (
             len(_session_wire(actor, 'thread/resume')) == before
             and qml(actor, 'Session.assistant.connected')
             and qml(actor, 'Session.assistant.account') == account
+            and Path(actor.last['ui']['project']['path']).resolve() == current.resolve()
+            and qml(actor, '(' + _scene_control_expression(marker) + ').changes') == 0
         ), (
             'Genuine original-dialog cancellation adopts no unapproved target and preserves '
             'the actual original account/connection'
@@ -13179,6 +13172,34 @@ def test_declining_unapproved_other_project_session_preserves_original_before_op
         assert followup['threadId'] == current_id and followup['actual_prior_input_count'] == 1, (
             'Cancellation preserves real original model continuity instead of injecting old '
             'display text into another or a fresh thread'
+        )
+        # Agreed to, the conversation comes back with its own project. Showing it discloses
+        # nothing; the next message needs the user's consent first.
+        actor.command('click', name='assistant.sessions')
+        _session_wait(actor)
+        actor.command('session_row_click', thread_id=target_id)
+        actor.until(
+            lambda row: _unique_input_control(row, 'unsavedChanges.close', fully=True) is not None
+        )
+        actor.command('click', name='unsavedChanges.close')
+        actor.until(
+            lambda value: (
+                value['ui']['connected']
+                and Path(value['ui']['project'].get('path', '')).resolve() == target.resolve()
+                and len(_session_wire(actor, 'thread/resume')) > before
+                and value['ui']['context_consent_required']
+            )
+        )
+        assert _session_wire(actor, 'thread/resume')[-1]['params']['threadId'] == target_id, (
+            'The conversation that was chosen comes back with the project it was held with'
+        )
+        turns = len(_session_wire(actor, 'turn/start'))
+        actor.command('click', name='assistant.composer')
+        actor.command('manual_text', text='Go on with the first project.')
+        actor.command('click', name='assistant.send')
+        actor.until(_original_context_disclosure_present)
+        assert len(_session_wire(actor, 'turn/start')) == turns, (
+            'Nothing is sent for the conversation with the changed file before the user consents'
         )
         (actor.folder / 'declined-other-project-preserved-original.json').write_text(
             json.dumps(
