@@ -344,7 +344,7 @@ class FitViewModel : public QObject {
     // Analysis table names them.
     // "Stage 1: Scale, cell, 2θ offset": a stage's number in its fit and what it adds, wherever it is shown.
     static QString stagedName(int number, const std::string& stage, const std::vector<std::string>& added, const QList<ParameterItem*>& items);
-    static QString stagedClick(const QString& name, const std::string& kind, const std::string& bank, const std::vector<std::string>& held,
+    static QString stagedClick(const QString& name, const std::string& kind, const std::vector<std::string>& held,
                                const std::vector<std::string>& subset, const QList<ParameterItem*>& items);
     struct StagedClick {
         QString name, change, ended;

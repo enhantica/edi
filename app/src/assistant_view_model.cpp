@@ -11958,7 +11958,7 @@ struct AssistantViewModel::State {
                 visible_sequence_fit_ended(held, outcomes);
             });
         if (!run->plan) {
-            native_finish(false, {{"status", "refused"}, {"message", "The fit is busy; the standard fit did not start."}});
+            native_finish(false, {{"status", "refused"}, {"message", "The fit is busy; Auto fit did not start."}});
             return;
         }
         // Refused as planned (no measured data, an unknown scope): said at once, with no fit started.
@@ -12298,7 +12298,7 @@ struct AssistantViewModel::State {
                 if (!native_call || native_call->record != record) return;
                 try {
                     native_finish(false, {{"status", "refused"}, {"stages", run->stages}, {"restored", restored},
-                        {"message", bounded_error(reason.isEmpty() ? QStringLiteral("A visible step of the standard fit did not complete") : reason)}});
+                        {"message", bounded_error(reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason)}});
                 } catch (...) {}
             });
         } catch (...) {}
@@ -12307,7 +12307,7 @@ struct AssistantViewModel::State {
     // then clicks Fit. With no fit left, shows what the sequence kept and adopts it.
     void visible_sequence_next(const std::shared_ptr<VisibleSequence>& run) {
         auto* fit = run->fit.data();
-        if (!fit || !native_call || !project) throw std::runtime_error("The fit of the standard sequence is no longer current");
+        if (!fit || !native_call || !project) throw std::runtime_error("Auto fit is no longer current");
         if (run->edited) return;  // it ends with that edit
         // Nothing starts before the user has answered a dialog or left the text being typed. A stopped fit goes on to
         // its end, which adopts nothing.
@@ -12323,9 +12323,9 @@ struct AssistantViewModel::State {
         }
         if (fit->offerStagedUndo()) {
             if (!project->stagedUndoReady())
-                throw std::runtime_error("The project changed while the standard fit was shown; its result was not adopted");
+                throw std::runtime_error("The project changed while Auto fit was shown; its result was not adopted");
             if (!project->fitUndoAvailable()) {
-                if (run->waits++ >= 100) throw std::runtime_error("The standard fit's rejected trial could not be undone");
+                if (run->waits++ >= 100) throw std::runtime_error("A rejected trial of Auto fit could not be undone");
                 visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
                 return;
             }
@@ -12342,7 +12342,7 @@ struct AssistantViewModel::State {
                 run->target_free = kept ? *kept : std::set<std::string>{};
             } else {
                 auto inputs = fit->stagedInputs();
-                if (!inputs) throw std::runtime_error("The standard fit's next step is not available");
+                if (!inputs) throw std::runtime_error("The next step of Auto fit is not available");
                 qCInfo(lcApp, "fit sequence: next fit: %s (%s)", inputs->name.c_str(), inputs->kind.c_str());
                 fit->announceStagedFit(*inputs);
                 visible_sequence_show_fitted(inputs->experiments);
@@ -12358,7 +12358,7 @@ struct AssistantViewModel::State {
             native_fit = fit;
             // Nothing adopted (stopped, refused, a changed project): the playback's writes go back before the result
             // is told, so the result describes the project as it is left.
-            if (!native_call) throw std::runtime_error("The fit of the standard sequence is no longer current");
+            if (!native_call) throw std::runtime_error("Auto fit is no longer current");
             const NativeCall& call = *native_call;
             auto told = native_fit_callback(run->fit, call);
             const QPointer<AssistantViewModel> receiver(&owner);
@@ -12409,7 +12409,7 @@ struct AssistantViewModel::State {
     bool visible_sequence_sync(const std::shared_ptr<VisibleSequence>& run) {
         if (!project || !run->target) return false;
         // A step that left the project as it was would play again for ever.
-        if (++run->sync_steps > 60) throw std::runtime_error("The standard fit's relations could not be shown");
+        if (++run->sync_steps > 60) throw std::runtime_error("The relations of Auto fit could not be shown");
         auto& live = *project->assistantProject();
         if (show_actions) {
             if (const auto rows = visible_sequence_flags(*run->target, run->target_free, true); !rows.isEmpty()) {
@@ -12418,7 +12418,7 @@ struct AssistantViewModel::State {
             }
             const auto own = visible_created(project->staged_writes_);
             const auto remove = [&](const std::string& id, const char* operation) {
-                native_start_relation_edit({{"purpose", QObject::tr("Remove the relation the standard fit did not keep")},
+                native_start_relation_edit({{"purpose", QObject::tr("Remove the relation Auto fit did not keep")},
                     {"id", QString::fromStdString(id)}, {"operation", QString::fromLatin1(operation)}});
             };
             for (const auto& row : live.constraints)
@@ -12526,7 +12526,7 @@ struct AssistantViewModel::State {
             return QStringLiteral("This action requires an available single, joint or sequential fit.");
         if (sequence && (!sequence->experiments.empty() || !sequence->fixed.empty() || !sequence->subset.empty() ||
                          !sequence->anchors.empty() || sequence->keep_distinct_adp))
-            return QStringLiteral("The sequential fit uses the scan template. Sequence scope and givens apply to single and joint fits.");
+            return QStringLiteral("The sequential fit uses the scan template. The scope and givens of Auto fit apply to single and joint fits.");
         return {};
     }
     // Asks the user before a fit starts over a scan's results, whoever starts it and however. True when it may start now;

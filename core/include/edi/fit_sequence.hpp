@@ -2,10 +2,9 @@
 #ifndef EDI_FIT_SEQUENCE_HPP
 #define EDI_FIT_SEQUENCE_HPP
 
-// The standard fitting sequence (edi ADR-0124): fixed stages per experiment family, each adding one group of
-// parameters to the accepted free set; a strong correlation undoes the stage and refits a smaller set once; physical
-// and per-dataset checks; a hand-back when the sequence cannot go on; a plateau stop. The assistant's run_fit_sequence
-// tool and Python's Project.fit_sequence() both call run_fit_sequence.
+// Auto fit (edi ADR-0124): the parameters are fitted in groups, first those of the profile, then those of the structure,
+// then all of them at once. A group that fails is undone and fitted in two halves. A term stays held only while the fit is
+// as good without it. The assistant's run_fit_sequence tool and Python's Project.fit_sequence() both call run_fit_sequence.
 
 #include <cstddef>
 #include <functional>
@@ -38,19 +37,16 @@ FitSequenceOptions fit_sequence_options(const std::string& scope, const std::str
 enum class FitSequenceFamily { PowderCw, PowderTof, PowderJoint, SingleCrystalCw, SingleCrystalTof };
 const char* family_token(FitSequenceFamily family);
 
-struct FitSequenceCellAnchor {
-    std::string bank;
-    std::vector<std::string> paths;
-    std::string skipped{};  ///< why the seed did not run (relation_outside_bank): the joint fit started from the project
-};
-
-/// One planned stage: its name, the experiment it belongs to (empty: shared), and the parameters it frees.
+/// One group of the workflow: its name, and the parameters it frees, all datasets together.
 struct FitSequenceStage {
     std::string name;
     std::string scope;
     std::vector<std::string> paths;
     std::string skipped;  ///< why the stage frees nothing, empty otherwise
-    std::vector<FitSequenceCellAnchor> cell_anchors{};
+    /// The two halves it is fitted in when it fails as a whole; empty when it has only one.
+    std::vector<std::vector<std::string>> parts{};
+    std::vector<std::string> with{};       ///< what is fitted beside it from the other part of the workflow
+    std::vector<std::string> meanwhile{};  ///< what stays as it is while it is fitted
 };
 
 /// A parameter the project frees that the sequence leaves at its value, and the rule that holds it.
@@ -76,14 +72,13 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& op
 
 /// One fit of a stage, in the order they ran.
 struct FitSequenceFit {
-    std::string kind;  ///< `first`, `retry` or `cell` (one dataset)
-    std::string reason{};  ///< why it was not kept; empty for the one that was, and for a cell fit the next one went on from
+    std::string kind;  ///< `first` or `retry`
+    std::string reason{};  ///< why it was not kept; empty for the one that was
     double chi_square = std::numeric_limits<double>::quiet_NaN();  ///< reduced chi-square
     std::optional<double> rwp{};
     int iterations = 0;
     std::string stopping_rule{};
     std::vector<std::string> held{};  ///< what the stage had held by then
-    std::string bank{};  ///< the one dataset a cell fit fits; empty for a fit of the stage's whole scope
     std::map<std::string, int> bank_iterations{};  ///< each dataset's own, when they are fitted one by one
 };
 
@@ -105,23 +100,25 @@ struct FitSequenceStageOutcome {
     std::optional<double> rwp;  ///< the weighted profile R factor of the fit `chi_square_after` is of, a fraction
     std::string pair_first, pair_second;  ///< the strongest assessed pair, when available
     double pair_correlation = std::numeric_limits<double>::quiet_NaN();
-    bool undone = false;  ///< the stage's first fit was undone for a correlation
+    bool undone = false;  ///< in an older report: the stage's first fit was undone
     std::string reason;   ///< a skip or hand-back reason
     std::string stopping_rule;
-    std::string first_stopping_rule;
-    double chi_square_trial = std::numeric_limits<double>::quiet_NaN();
-    std::vector<std::string> retry_removed;
-    std::vector<std::string> pending;  ///< what of retry_removed the closing fits try again, set when they begin
-    std::optional<std::size_t> retry_n_free;
-    std::optional<double> retry_max_abs_correlation;  ///< absent when fewer than two parameters were fitted
+    double chi_square_trial = std::numeric_limits<double>::quiet_NaN();  ///< in an older report: of that fit
+    std::vector<std::string> retry_removed;  ///< what it holds
     std::vector<std::string> residual_windows;  ///< one structured powder residual summary per bank
-    std::vector<FitSequenceCellAnchor> cell_anchors;
     /// Only for a fit at the end that frees held parameters again: how far it lowered the sum of
     /// squares, in units of its reduced chi-square (F for one parameter); not a number when it has none.
     /// Also for a parameter the first fit kept fitted because holding it raised the sum this much: a row without fits.
     std::optional<double> gain{};
+    int part = 0;               ///< 1 or 2 for a half of a group that failed whole
+    std::string intensities{};  ///< of a fit of the profile: `free`, or those of the `structure`
+    /// Where a term or an effect is judged: the number compared with the limit, the observations it is counted with, and
+    /// its largest correlation with a scale or a displacement.
+    std::optional<double> f_value{};
+    std::optional<int> f_count{};
+    std::optional<double> correlation{};
     /// For showing the stage; the reports do not write them. `added`: the group it adds without what a relation sets, as
-    /// at its first fit. `subsets`: for each fit of a closing one, what it frees when that is not everything its name
+    /// at its first fit. `subsets`: for each fit of everything, what it frees when that is not everything its name
     /// says; empty otherwise.
     std::vector<std::string> added{};
     std::vector<std::vector<std::string>> subsets{};
@@ -155,7 +152,7 @@ struct FitSequenceBank {
 
 /// The agreement of a fit the sequence did not keep: what a hand-back with nothing kept can still report.
 struct FitSequenceTrialAgreement {
-    std::string stage;  ///< the stage, or closing fit, whose fit it was
+    std::string stage;  ///< whose fit it was
     std::vector<std::string> scope;  ///< the datasets that fit covered
     double reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
     std::optional<double> rp, rwp, rexp;  ///< fractions, as the fit record keeps them
@@ -190,12 +187,11 @@ struct FitSequenceReport {
     /// The moment components the fitted magnetic modes set: not fitted themselves, so not in `parameters`.
     std::vector<FitSequenceParameter> moments;
     std::vector<FitSequenceHeld> held;  ///< the project's free parameters a rule kept out of every stage
+    std::vector<std::string> undetermined;  ///< the fitted moments and modes the data do not tell, by path
     std::vector<std::string> hints;     ///< what the user can choose to describe the data better
     /// With a selection of the user's the first row is `first_fit`: all of it at once, before any stage.
     std::vector<FitSequenceStageOutcome> stages;
-    /// One fit of everything the stages set out to fit, from the same start: kept when it ends lower.
-    std::optional<FitSequenceStageOutcome> one_fit;
-    /// Every stage, terminal trial and the one fit in the order they ran.
+    /// The groups in the order they ran.
     std::vector<const FitSequenceStageOutcome*> in_order() const;
     std::vector<std::string> relations_added;
     std::optional<FitResultBase> result;  ///< the last accepted fit's own result, when one was accepted
@@ -234,8 +230,8 @@ std::string fit_sequence_missing_data(const Project& project, const FitSequenceO
 
 /// What one fit of the sequence starts from: the values, the relations and the parameters it varies.
 struct FitSequenceInputs {
-    std::string name;                  ///< its stage, or `first_fit`, `reintroduction`, `plateau` or `one_fit`
-    std::string kind;                  ///< `first`, `retry` or `cell` (one dataset)
+    std::string name;                  ///< its group, or `first_fit`, `everything` or `weak_terms`
+    std::string kind;                  ///< `first` or `retry`
     std::string mode;                  ///< `single`, `joint` or `independent`
     std::vector<std::string> experiments;  ///< those it fits
     std::set<std::string> free;        ///< paths, those earlier stages keep free included, a tied one left out
@@ -264,7 +260,7 @@ public:
     /// finishes the run and writes `project` the way run_fit_sequence would. Throws std::logic_error when the run has
     /// finished or `index` is not next.
     FitSequenceStageOutcome run_stage(Project& project, std::size_t index, const FitSequenceCallbacks& callbacks = {});
-    /// Runs what is left (the closing reintroduction and plateau fits, after every planned stage) and returns the
+    /// Runs what is left (the fit of everything and the questions at the end, after every planned stage) and returns the
     /// final report; once finished, returns it again without fitting.
     const FitSequenceReport& finish(Project& project, const FitSequenceCallbacks& callbacks = {});
     /// The report so far: the stages run up to now, and the final figures once finished.
@@ -279,8 +275,8 @@ public:
     void begin();
     /// What the fit the run waits before starts from; none before begin() and once the run has finished.
     std::optional<FitSequenceInputs> next_inputs() const;
-    /// Runs that one fit and goes on to the next, across the stages and into the closing fits. Returns the outcomes of
-    /// what ended with it, the one fit's included; none when the same stage has another fit to run.
+    /// Runs that one fit and goes on to the next, across the groups to the end. Returns the outcomes of
+    /// what ended with it; none when the same stage has another fit to run.
     std::vector<FitSequenceStageOutcome> run_fit(Project& project, const FitSequenceCallbacks& callbacks = {});
     /// Whose fit the run waits before; empty when none.
     std::string next_name() const;
@@ -288,7 +284,7 @@ public:
     std::shared_ptr<const Project> trial() const;
     /// Whether the last fit was not kept, so the accepted state is still the one before it.
     bool rejected() const;
-    /// Whether the next fit goes on from that result: a dataset's own cell fit, or one stopped at the iteration limit.
+    /// Whether the next fit goes on from that result, with something held.
     bool intermediate() const;
 
 private:
@@ -314,7 +310,7 @@ void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns = 
 void cancel_fit_sequence_report(FitSequenceReport& report);
 
 /// The report as canonical JSON, and as the plain-text table the panel and Python show.
-/// Whether a one fit that was not kept left nothing else to try: the run ended on its Undo with the kept result.
+/// Whether the last trial was not kept: the run ended on its Undo with the result before it.
 bool fit_sequence_nothing_else(const FitSequenceReport& report);
 /// The widths of a finished plain fit, judged on its result over each fitted range as the sequence judges a stage
 /// (the owner, 2026-12-18): empty when every Gaussian width squared and Lorentzian width is positive wherever the
@@ -366,28 +362,13 @@ struct Pair {
     double correlation = 0.0;
     /// One limit of the model the fit ended at depends on both: holding it correlates them, whatever the data say.
     bool one_limit = false;
-    /// The fit started at that limit too: no parameter the limit depends on moved by more than a tenth of its s.u.
-    bool from_limit = false;
 };
-
-/// The members of `added` to drop so that no pair above `limit` remains, by ADR-0124's priority. Empty when no pair
-/// crosses the limit. Throws std::domain_error when a crossing pair holds no member of `added` (a hand-back),
-/// unless one limit depends on both. Two new members one limit depends on stay together in a fit that started there.
-std::vector<std::string> correlation_drops(const std::vector<std::string>& accepted,
-                                           const std::vector<std::string>& added, std::vector<Pair> pairs,
-                                           const std::vector<std::string>& anchors, double limit = 0.99);
-
-/// The order of a term within its family: lower terms are kept first (X before Y, W before V before U).
-int term_order(const std::string& path);
 
 /// The directions a stage tried, in the order of `initial`: those any of its attempts freed as a parameter of its
 /// own (`independents`, accumulated over the attempts). A mixed-site peer that follows its owner is left out until
 /// a retry makes it the independent one; a direction a retry dropped stays, since an attempt tried it.
 std::vector<std::string> tried_directions(const std::vector<std::string>& initial,
                                           const std::vector<std::string>& independents);
-
-/// Whether a refit of the same free set has reached the plateau.
-bool plateau(double previous, double current, double relative = 1e-3);
 
 /// Sylvester's criterion on a symmetric 3x3 tensor.
 bool positive_definite(double t11, double t22, double t33, double t12, double t13, double t23);

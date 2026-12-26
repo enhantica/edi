@@ -13647,13 +13647,13 @@ void ProjectViewModel::rebaseStep(edi::History::Id id, const StepRebase& rebase)
 }
 
 QString ProjectViewModel::shownFitRefusal() const {
-    return staged_fit_hold_ ? tr("The standard fit is still running: press Stop, or wait until it has finished, before you "
+    return staged_fit_hold_ ? tr("Auto fit is still running: press Stop, or wait until it has finished, before you "
                                  "undo or redo")
                             : QString();
 }
 
 QString ProjectViewModel::shownFitEditRefusal() {
-    return tr("The standard fit is still running, and until it ends only values, Free flags and settings can be changed: "
+    return tr("Auto fit is still running, and until it ends only values, Free flags and settings can be changed: "
               "press Stop, or wait until it has finished, before you make this change");
 }
 
@@ -13682,7 +13682,7 @@ QString ProjectViewModel::holdForShownFit(const edi::Edit& change) {
 }
 
 QString ProjectViewModel::shownStageRefusal() {
-    return tr("The standard fit is calculating: press Stop, or wait until it has finished, before you make this change");
+    return tr("Auto fit is calculating: press Stop, or wait until it has finished, before you make this change");
 }
 
 QString ProjectViewModel::runningFitRefusal() {
@@ -15448,7 +15448,7 @@ bool ProjectViewModel::fitHoldsProject() const {
 }
 
 QString ProjectViewModel::setAsideRefusal() const {
-    if (staged_fit_hold_) return tr("The standard fit is still running: start the tutorial once it has finished");
+    if (staged_fit_hold_) return tr("Auto fit is still running: start the tutorial once it has finished");
     if (fit_ != nullptr && fit_->trialOpen())
         return tr("The assistant is trying a change: start the tutorial once it has finished");
     return {};
@@ -15457,7 +15457,7 @@ QString ProjectViewModel::setAsideRefusal() const {
 QString ProjectViewModel::saveRefusal(bool admitted) const {
     if ((editing_ && !admitted) || edit_notification_ || (fit_ && fit_->presenting_))
         return tr("The current project change is still being published");
-    if (staged_fit_hold_) return tr("The standard fit is still running: save once it has finished");
+    if (staged_fit_hold_) return tr("Auto fit is still running: save once it has finished");
     if (!results_missing_.isEmpty()) return results_missing_;
     if (!record_unsettled_.isEmpty()) return record_unsettled_;
     if (assistant_edit_ == 0)

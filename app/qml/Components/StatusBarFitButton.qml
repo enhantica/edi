@@ -48,6 +48,6 @@ StatusBarButton {
     tintsOnHover: !clickable
     // Shown only while tool tips are on, as every tool tip is.
     // Why it cannot fit, when it cannot (no free parameter, no measured data).
-    ToolTip.text: fit !== null && !clickable && fit.userFitLocked ? qsTr("The assistant is working: wait for it to finish, or stop it, before you fit") : fit !== null && !clickable && fit.unavailableReason !== "" ? fit.unavailableReason : loading ? qsTr("Stop loading the data") : running ? qsTr("Stop the fit") : fit !== null && !fit.available ? (fit.autoFitOffered ? qsTr("Nothing is selected: select the parameters to fit, or run the fit in auto mode") : qsTr("Nothing is selected: select the parameters to fit")) : qsTr("Fit the free parameters")
+    ToolTip.text: fit !== null && !clickable && fit.userFitLocked ? qsTr("The assistant is working: wait for it to finish, or stop it, before you fit") : fit !== null && !clickable && fit.unavailableReason !== "" ? fit.unavailableReason : loading ? qsTr("Stop loading the data") : running ? qsTr("Stop the fit") : fit !== null && !fit.available ? (fit.autoFitOffered ? qsTr("Nothing is selected: select the parameters to fit, or let Auto fit choose them") : qsTr("Nothing is selected: select the parameters to fit")) : qsTr("Fit the free parameters")
     onClicked: loading ? stopLoad() : running ? fit.cancel() : !fit.available && fit.nothingSelected ? autoFitAsked() : fit.start()
 }

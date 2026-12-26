@@ -509,7 +509,7 @@ struct FitJob::State {
             report.status = sequence.status == "cancelled" ? FitStatus::CANCELLED : FitStatus::ERROR;
             // An unexpected error is not the user's to read: the dialog says what happened, the report keeps it.
             report.refusal = sequence.reason.starts_with("internal_error:")
-                                 ? "the standard fit could not finish; the project is unchanged"
+                                 ? "Auto fit could not finish; the project is unchanged"
                                  : sequence.reason.empty() ? sequence.status : sequence.reason;
         } else if (adopt(self, outcome)) {
             report.result = sequence.result;
@@ -1324,12 +1324,11 @@ std::optional<RelationsUndo> FitJob::sequence_back() {
         sequence_cancelled())
         return std::nullopt;
     const auto& run = *state_->steps->run;
-    // A fit that was not kept goes back to what was; then the one fit of everything starts over from the project's own
-    // start, a step of its own. When the one fit is next, a trial that was not kept goes back to that start at once:
-    // one Undo, never a second one to the kept values on the way.
-    const bool one_fit_next = run.next_name() == "one_fit" || run.next_name() == "first_fit";
+    // A fit that was not kept goes back to what was. The first fit of everything selected starts from the project's own
+    // start: a trial of it that was not kept goes back there at once, one Undo.
+    const bool from_start = run.next_name() == "first_fit";
     const bool rejected = std::exchange(state_->steps->rejected, false);
-    if (!rejected && !one_fit_next) return std::nullopt;
+    if (!rejected && !from_start) return std::nullopt;
     // The Undo takes back values and relations only: the boxes stay as the trial had them, so changing them is
     // always the visible re-selection before the next Fit.
     const auto owned = [&own = state_->steps->own](const ParameterEntry& entry) {
@@ -1337,7 +1336,7 @@ std::optional<RelationsUndo> FitJob::sequence_back() {
         return held == own.end() ? SequenceFields{} : still_owned(*entry.parameter, held->second);
     };
     Project kept(run.accepted());
-    if (!one_fit_next) return sequence_undo(state_->live, kept, state_->steps->rules, rejected, owned);
+    if (!from_start) return sequence_undo(state_->live, kept, state_->steps->rules, rejected, owned);
     const auto inputs = run.next_inputs();
     if (!inputs) return std::nullopt;  // never so: a fit that has a name has its inputs
     return sequence_undo(state_->live, *inputs->project, {}, rejected, owned);

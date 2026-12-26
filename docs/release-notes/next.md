@@ -17,7 +17,7 @@
 - Save data as CSV writes the measured and calculated pattern of one dataset, or of all datasets of a scan. `desktop` `web` <!-- interfaces: desktop,web -->
 - Save structure as CIF writes the shown structure. `desktop` `web` <!-- interfaces: desktop,web -->
 - A scan can save each pattern as it is fitted. `desktop` `web` <!-- interfaces: desktop,web -->
-- With Show actions on, Auto fit shows each of its stages in the app as it runs. `desktop` <!-- interfaces: desktop -->
+- With Show actions on, Auto fit shows each of its steps in the app as it runs. `desktop` <!-- interfaces: desktop -->
 
 ## 🔄 Changed
 
@@ -179,8 +179,10 @@
 - Auto fit, pressed again or after another fit, keeps a fitted peak width that it cannot improve and goes on past the peak profile. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit gives the project back unchanged when the fit ends more than 2 % worse than it began, and says why. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit leaves a parameter fitted when the data show that the fit is clearly worse without it. It tries such parameters once more at the end, so it can take longer, and its report says how much each one improved the fit. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
-- When one stage of Auto fit makes the fit worse, that stage is undone and the next ones run; before, Auto fit stopped there. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- When one step of Auto fit makes the fit worse, that step is undone and the next ones run; before, Auto fit stopped there. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit no longer gives up the atomic displacements when a peak width in an excluded region cannot be calculated. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Auto fit fits the parameters you selected all at once. With nothing selected it chooses them and fits them in groups, then all together, and once more from your own values when a parameter could not be fitted. The lower end that passes the checks is kept. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- For scripts that read the report of Auto fit: the column `Stage` of its text table is now `Step`, and the reason of a row whose place another fit took ends with `higher_end`, after its own reason where it had one. `py` <!-- interfaces: python -->
 - Auto fit works in Pawley mode with fixed intensities: reflections that come into the range during the fit stay fixed too. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Screen readers can now read the windows and menus of the web app. `web` <!-- interfaces: web -->
 - Duplicate copies the marked row. In some tables it copied another one. `desktop` `web` <!-- interfaces: desktop,web -->
