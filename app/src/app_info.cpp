@@ -23,6 +23,7 @@
 #include "web_files.hpp"
 #include "engine_setup.hpp"
 #include "pattern_chart_controller.hpp"
+#include "item_locator.hpp"
 #include "measured_layer.hpp"
 #include "project_view_model.hpp"
 #include "edi/display.hpp"
@@ -10729,8 +10730,9 @@ bool ApplicationInfo::plottedUnder(QQuickItem* chart, const QRectF& rect) const 
     if (chart == nullptr || rect.isEmpty()) return false;
     // A line is a pixel or two wide: the callout keeps that much more room.
     const QRectF reach = rect.adjusted(-3, -3, 3, 3);
-    QList<QQuickItem*> items = chart->findChildren<QQuickItem*>();
-    items.prepend(chart);
+    QList<QQuickItem*> items{chart};
+    for (QObject* object : edi_app::objectsBelow(*chart))
+        if (auto* item = qobject_cast<QQuickItem*>(object)) items.append(item);
     for (QQuickItem* item : items) {
         bool shown = true;
         for (const QQuickItem* at = item; at != nullptr && shown; at = at->parentItem()) shown = at->isVisible() && at->opacity() > 0.01;

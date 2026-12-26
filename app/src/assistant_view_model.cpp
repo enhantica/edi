@@ -7645,12 +7645,12 @@ struct AssistantViewModel::State {
         const auto* entry=widget_parameter_entry(run);
         if(!widget_input || !entry || !widget_entry_current(run,entry) || !widget_page_selected(run)) {widget_refuse(run,widget_outcome_error);return;}
         const QPointer<QQuickItem> header(opened?originalHeader.data():widget_named("parameters.freeHeader"));
-        const QPointer<QObject> menu(opened?originalMenu.data():header?header->findChild<QObject*>(QStringLiteral("parameters.freeHeader.menu")):nullptr);
+        const QPointer<QObject> menu(opened?originalMenu.data():header?objectsBelow(*header,QStringLiteral("parameters.freeHeader.menu")).value(0):nullptr);
         const QPointer<ParameterFilterModel> filter(opened?originalFilter.data():menu?qobject_cast<ParameterFilterModel*>(menu->property("filter").value<QObject*>()):nullptr);
         const char* ownership_failure=!header?"The original Free-column header is unavailable in the current window":
             header->window()!=run->window?"The original Free-column header belongs to another window":
             !menu?"The original Free-column menu is unavailable":
-            header->findChild<QObject*>(QStringLiteral("parameters.freeHeader.menu"))!=menu?"The original Free-column menu no longer belongs to its header":
+            objectsBelow(*header,QStringLiteral("parameters.freeHeader.menu")).value(0)!=menu?"The original Free-column menu no longer belongs to its header":
             !filter || menu->property("project").value<QObject*>()!=run->project || menu->property("filter").value<QObject*>()!=filter?
                 "The original Free-column menu project or filter changed":
             !widget_free_group_matches(run,filter)?"The original Free-column eligible members changed":nullptr;
@@ -7678,7 +7678,7 @@ struct AssistantViewModel::State {
         request.kind=opened?AssistantWidgetInput::Kind::Free:AssistantWidgetInput::Kind::Navigate;request.target=target;
         auto captured_current=[this,run,entry,header,target,content,menu,filter,opened] {
             if(!header || !target || !menu || !filter || !widget_entry_current(run,entry) || !widget_page_selected(run) ||
-                header->window()!=run->window || header->findChild<QObject*>(QStringLiteral("parameters.freeHeader.menu"))!=menu ||
+                header->window()!=run->window || objectsBelow(*header,QStringLiteral("parameters.freeHeader.menu")).value(0)!=menu ||
                 menu->property("project").value<QObject*>()!=run->project || menu->property("filter").value<QObject*>()!=filter)return false;
             // The same original receipt may close its popup during the actual
             // release. Settlement still checks every prepared member/value.
@@ -15726,7 +15726,7 @@ struct AssistantViewModel::State {
         if(!receiver || receiver->state_.get()!=this)return;
         const QPointer<ExperimentViewModel> targetExperiment=measured && row?qobject_cast<ExperimentViewModel*>(row->property("experiment").value<QObject*>()):nullptr;
         if(!receiver || receiver->state_.get()!=this)return;
-        const QPointer<QObject> menu(group->findChild<QObject*>(measured?QStringLiteral("experiments.load.dataMenu"):QStringLiteral("structures.load.menu")));
+        const QPointer<QObject> menu(objectsBelow(*group,measured?QStringLiteral("experiments.load.dataMenu"):QStringLiteral("structures.load.menu")).value(0));
         const auto targetCurrent=[this,run,load,row,targetExperiment,target_name,measured,menu] {
             return create_widget_load_target_current(run,load,row,targetExperiment,target_name,measured,menu);
         };
@@ -15793,7 +15793,7 @@ struct AssistantViewModel::State {
             bool original=false;
             for(auto* parent=button;parent;parent=parent->parentItem())if(parent->objectName()==sidebar)original=true;
             if(!original)continue;
-            const auto menu=button->findChild<QObject*>(dataMenu?QStringLiteral("experiments.load.dataMenu"):loadButton+".menu");
+            const auto* menu=objectsBelow(*button,dataMenu?QStringLiteral("experiments.load.dataMenu"):loadButton+".menu").value(0);
             if(menu && menu->property("visible").toBool())menuContent=menu->property("contentItem").value<QQuickItem*>();
         }
         for (auto* item : widget_items()) {
