@@ -670,7 +670,7 @@ ExperimentWorkflowSession {
             const used = Probe.rows(pattern).filter(row => row.calcStatus === "incl" &&
                          Number.isFinite(row.intensityCalc)).map(row => row.x);
             compare(used, expected.included, "The real fit uses exactly the points outside this detector's own exclusion");
-            // Constant sigma within a bank makes the optimum its arithmetic mean.
+            // Constant sigma over the included bins of a bank makes the optimum its arithmetic mean.
             const mean = (40 * 100 + 12 * 110) / 52 * (index + 1);
             const fitted = Probe.rows(project.currentExperiment.backgroundTerms)[0].coef.value;
             verify(Math.abs(fitted - mean) < 1e-5, "The fitted background agrees with the hand-calculated mean of the included bins");

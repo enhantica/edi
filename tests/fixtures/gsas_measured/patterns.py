@@ -27,10 +27,14 @@ def write_pattern(directory, name, contents):
 
 
 def noisy_tof_rows():
-    """Two overlapping grids with 12 noisy bins at opposite ends."""
+    """Two overlapping grids with 12 noisy bins at opposite ends.
+
+    The outermost noisy bin has its own uncertainty: a column of one value counts as not measured
+    (ADR-0126). The other bins of a grid weigh alike.
+    """
     intensity = [60, 140] * 6 + [100] * 40 + [110] * 12
     x = range(3010, 4271, 20)
     return (
-        list(zip(x, intensity, [2] * 64, strict=True)),
-        list(zip(x, [2 * y for y in reversed(intensity)], [4] * 64, strict=True)),
+        list(zip(x, intensity, [3] + [2] * 63, strict=True)),
+        list(zip(x, [2 * y for y in reversed(intensity)], [4] * 63 + [6], strict=True)),
     )
