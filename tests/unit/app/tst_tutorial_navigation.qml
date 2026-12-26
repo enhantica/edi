@@ -474,6 +474,12 @@ TestCase {
                 pixel: (x, y) => image.pixel(left + x, top + y)
             };
         }
+        // The tip is the middle of the outermost painted row: a pixel of the card's edge can widen the box.
+        const outer = horizontal ? (positive ? right : left) : (positive ? bottom : top), along = [];
+        for (let at = horizontal ? top : left; at <= (horizontal ? bottom : right); ++at)
+            if (horizontal ? painted.pixel(outer, at) !== baseline.pixel(outer, at) : painted.pixel(at, outer) !== baseline.pixel(at, outer))
+                along.push(at);
+        const middle = (along[0] + along[along.length - 1] + 1) / 2;
         verify(Geometry.pointerTapers(crop(painted), crop(baseline), horizontal, positive), "The single outline's painted pointer tapers toward the control");
         return {
             box: box,
@@ -488,8 +494,8 @@ TestCase {
                 return false;
             },
             tip: {
-                x: horizontal ? (positive ? box.x + box.width : box.x) : a.x,
-                y: horizontal ? a.y : (positive ? box.y + box.height : box.y)
+                x: horizontal ? (positive ? box.x + box.width : box.x) : bounds.x + middle / sx,
+                y: horizontal ? bounds.y + middle / sy : (positive ? box.y + box.height : box.y)
             }
         };
     }
