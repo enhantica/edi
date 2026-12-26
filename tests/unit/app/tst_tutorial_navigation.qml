@@ -1517,31 +1517,41 @@ TestCase {
             verify(Number(counts[1]) > 0, "The measured example displays a nonempty parameter census");
         }
     }
-    function filterControls(root) {
-        const fields = Probe.objectsWithProperty(root, "placeholderText").filter(item => Ui.rendered(item) && typeof item.selectAll === "function");
-        const combos = Probe.objectsWithProperty(root, "popup").filter(item => Ui.rendered(item) && typeof item.textAt === "function").sort((a, b) => a.mapToItem(app.contentItem, 0, 0).x - b.mapToItem(app.contentItem, 0, 0).x);
-        compare(fields.length, 1, "The shared filter bar exposes one visible search field");
-        compare(combos.length, 2, "The shared filter bar exposes category and value comboboxes");
-        let component = fields[0].parent;
+    // The shared filters (ADR-0031, ADR-0064): a selector for each property of a tutorial or example, then the search.
+    readonly property var filterProperties: ["purpose", "fittingMode", "sampleForm", "probe", "beamMode"]
+    function filterControls(root, prefix) {
+        const selectors = {};
+        for (const key of filterProperties)
+            selectors[key] = one(root, prefix + ".filter." + key);
+        const search = one(root, prefix + ".search"), combos = Object.values(selectors);
+        let component = search.parent;
         while (component && !combos.every(combo => Render.descendants(component).includes(combo)))
             component = component.parent;
-        verify(component !== null, "Search and both facet controls belong to one filter-bar component");
+        verify(component !== null, "Search and every selector belong to one filter-bar component");
         return {
-            search: fields[0],
-            category: combos[0],
-            value: combos[1],
+            search: search,
+            selectors: selectors,
             component: component
         };
     }
     function openTutorialFilters() {
-        const home = Probe.objectsWithProperty(app, "text").find(item => item.text === "Tutorials" && Ui.rendered(item) && typeof item.clicked === "function");
-        verify(home !== undefined, "Filters are reached through the actual Home Tutorials link");
+        AppState.open(AppState.Page.Home);
+        finishPages();
+        OnboardingProbe.startClock();
+        let home;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            home = Probe.objectsWithProperty(app, "text").find(item => item.text === "Tutorials" && Ui.rendered(item) && typeof item.clicked === "function");
+            return home !== undefined;
+        }, 2000, "Filters are reached through the actual Home Tutorials link");
         press(home, "Tutorials filters");
         tryCompare(chooser, "opened", true, 2000, "The Tutorials chooser opens before filter input");
-        return filterControls(chooser);
+        settleTour();
+        return filterControls(chooser, "tutorials");
     }
     function chooseFilter(combo, index) {
-        press(combo, "Open the real filter choice");
+        mouseClick(combo, combo.width / 2, combo.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
+        settleTour();
         tryCompare(combo.popup, "opened", true, 2000, "The actual filter options are visible before selection");
         const label = combo.textAt(index);
         const items = Render.descendants(combo.popup.contentItem).filter(item => item.text === label && typeof item.clicked === "function" && Ui.rendered(item));
@@ -1576,10 +1586,18 @@ TestCase {
         }
         return ids.sort();
     }
+    // The labels a row shows for its tags, from the tags' register.
+    function shownTags(entry) {
+        const register = JSON.parse(OnboardingProbe.sourceText("app/examples/tags.json")).tags;
+        return entry.tags.map(tag => {
+            const family = register[tag.slice(0, tag.indexOf(":"))] || {}, value = tag.slice(tag.indexOf(":") + 1);
+            return (family[value] || family[value.replace(/[-_]/g, " ")])?.label ?? value;
+        });
+    }
     function wantedTutorials(entries, query, category = "", value = "") {
         const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
         return entries.filter(entry => {
-            const text = [entry.title, entry.description].concat(entry.tags.map(tag => tag.slice(tag.indexOf(":") + 1))).join(" ").toLowerCase();
+            const text = [entry.title, entry.description].concat(entry.tags.map(tag => tag.slice(tag.indexOf(":") + 1)), query ? shownTags(entry) : []).join(" ").toLowerCase();
             const values = entry.tags.filter(tag => tag.startsWith(category + ":")).map(tag => tag.slice(category.length + 1));
             return terms.every(term => text.includes(term)) && (!value || (value === "__unknown__" ? !values.length : values.includes(value)));
         }).map(entry => entry.id).sort();
@@ -2764,46 +2782,51 @@ TestCase {
         AppState.open(AppState.Page.Project);
         finishPages();
         Ui.expandGroup(test, Probe, app, "group.examples");
-        const reference = filterControls(Ui.control(Probe, app, "group.examples"));
+        const reference = filterControls(Ui.control(Probe, app, "group.examples"), "examples");
         const type = Geometry.buttonComponent(reference.component);
         verify(!["Row", "GroupRow", "RowLayout", "Item"].includes(type), "The filters share a dedicated component rather than coincidentally sharing a generic layout");
-        AppState.open(AppState.Page.Home);
-        finishPages();
         const actual = openTutorialFilters();
         compare(Geometry.buttonComponent(actual.component), type, "Examples and Tutorials instantiate the same unchanged filter-bar component");
     }
     function test_tutorial_search_filters_text_tags_and_counts() {
         const controls = openTutorialFilters(), entries = tutorialInput();
-        const queries = entries.map(entry => entry.title).concat([].concat(...entries.map(entry => entry.tags.map(tag => tag.slice(tag.indexOf(":") + 1)))), ["no-such-tutorial-unique-query", ""]);
+        const queries = Array.from(new Set(entries.map(entry => entry.title).concat([].concat(...entries.map(entry => entry.tags.map(tag => tag.slice(tag.indexOf(":") + 1)))), ["no-such-tutorial-unique-query", ""])));
+        mouseClick(controls.search, controls.search.width / 2, controls.search.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
         for (const query of queries) {
-            verify(SettingsProof.type(controls.search, query), "Search is entered through the real filter text field");
+            // An empty key press changes nothing: the user clears the field with Backspace.
+            if (query === "") {
+                controls.search.selectAll();
+                SettingsProof.key(controls.search, Qt.Key_Backspace);
+                compare(controls.search.text, "", "Backspace clears the real filter text field");
+            } else
+                verify(SettingsProof.type(controls.search, query), "Search is entered through the real filter text field");
             const expected = wantedTutorials(entries, query);
             tryCompare(one(chooser, "tutorials.list"), "count", expected.length, 2000, "Search updates the visible row count from tutorial text and tags");
             compare(JSON.stringify(filteredIds()), JSON.stringify(expected), "Search shows precisely the independent text/tag matches");
-            const all = controls.value.textAt(0).match(/(\d+)\D*$/);
-            verify(all !== null && Number(all[1]) === expected.length, "The all-values choice displays the current search count");
+            for (const key of filterProperties) {
+                const all = controls.selectors[key].textAt(0).match(/(\d+)\D*$/);
+                verify(all !== null && Number(all[1]) === expected.length, "The all-values choice displays the current search count: " + key);
+            }
         }
     }
     function test_tutorial_every_category_value_filters_rows_and_counts() {
         const controls = openTutorialFilters(), entries = tutorialInput();
         const categories = Array.from(new Set([].concat(...entries.map(entry => entry.tags.map(tag => tag.slice(0, tag.indexOf(":")))))));
         verify(categories.length > 0, "The tutorial corpus exercises at least one real tag category");
-        const covered = [];
-        for (let category = 0; category < controls.category.count; ++category) {
-            chooseFilter(controls.category, category);
-            const key = controls.category.model.text(category, "value");
-            covered.push(key);
-            for (let option = 0; option < controls.value.count; ++option) {
-                const value = controls.value.model.text(option, "value"), expected = wantedTutorials(entries, "", key, value);
-                const label = controls.value.textAt(option), count = label.match(/(\d+)\D*$/);
-                verify(count !== null && Number(count[1]) === expected.length, "Every category/value count equals independent tag membership: " + key + ":" + value);
-                chooseFilter(controls.value, option);
-                tryCompare(one(chooser, "tutorials.list"), "count", expected.length, 2000, "A selected facet narrows the actual tutorial table to the matching count");
-                compare(JSON.stringify(filteredIds()), JSON.stringify(expected), "Every facet shows exactly the tutorials with its tag, without losing their row identities");
+        for (const key of filterProperties) {
+            const selector = controls.selectors[key], values = selector.model.map(option => option.value);
+            verify(values.length > 1, "Every selector offers its values: " + key);
+            for (let option = 0; option < values.length; ++option) {
+                const value = values[option], expected = wantedTutorials(entries, "", key, value);
+                const count = selector.textAt(option).match(/(\d+)\D*$/);
+                verify(count !== null && Number(count[1]) === expected.length, "Every value's count equals independent tag membership: " + key + ":" + value);
+                chooseFilter(selector, option);
+                tryCompare(one(chooser, "tutorials.list"), "count", expected.length, 2000, "A selected value narrows the actual tutorial table to the matching count");
+                compare(JSON.stringify(filteredIds()), JSON.stringify(expected), "Every value shows exactly the tutorials with its tag, without losing their row identities");
             }
-            chooseFilter(controls.value, 0);
+            chooseFilter(selector, 0);
         }
-        verify(categories.every(category => covered.includes(category)), "Every category used by a tutorial tag is offered in the filter bar");
+        verify(filterProperties.every(key => categories.includes(key)), "Every property with a selector is used by a tutorial's tags");
     }
     function test_tutorial_rows_reuse_examples_and_table_actions_data() {
         const rows = [];
@@ -3457,8 +3480,13 @@ TestCase {
             Ui.expandGroup(test, Probe, app, "group.examples");
             root = Ui.control(Probe, app, "group.examples");
         } else {
-            const home = Probe.objectsWithProperty(app, "text").find(item => item.text === "Tutorials" && Ui.rendered(item) && typeof item.clicked === "function");
-            verify(home !== undefined, "The tutorial filters are reached through Home");
+            AppState.open(AppState.Page.Home);
+            finishPages();
+            let home;
+            tryVerify(() => {
+                home = Probe.objectsWithProperty(app, "text").find(item => item.text === "Tutorials" && Ui.rendered(item) && typeof item.clicked === "function");
+                return home !== undefined;
+            }, 2000, "The tutorial filters are reached through Home");
             press(home, "Tutorial filters");
             tryCompare(chooser, "opened", true, 2000, "The chooser is open before its layout is measured");
             root = chooser;
