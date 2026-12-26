@@ -388,10 +388,7 @@ def agent_message(identity, text):
 
 
 def remember_actual_item(method, params):
-    if not config.get('observe_context_continuity') or method not in {
-        'item/started',
-        'item/completed',
-    }:
+    if method not in {'item/started', 'item/completed'}:
         return
     identity = params.get('threadId')
     assert (
@@ -1006,7 +1003,8 @@ for line in sys.stdin:
             'model': 'gpt-6.1-sol',
             'reasoningEffort': 'medium',
             'path': None,
-            'originator': None,
+            # The runtime records the client that made the conversation; edi reopens only its own.
+            'originator': client_originator,
             'threadSource': None,
             'agentNickname': None,
             'agentRole': None,
@@ -1023,7 +1021,6 @@ for line in sys.stdin:
                 else 'vscode'
             )
             state['threads'][thread_id]['source'] = source
-            state['threads'][thread_id]['originator'] = client_originator
         persist()
         effective_configs[thread_id] = {
             'cwd': cwd,
@@ -1181,7 +1178,7 @@ for line in sys.stdin:
         reply(request, {'status': status})
     elif method == 'thread/items/list':
         identity = params['threadId']
-        assert identity in state['threads'] and config.get('observe_context_continuity')
+        assert identity in state['threads']
         assert not params.get('history') and not params.get('path')
         entries = list(state.get('item_history', {}).get(identity, []))
         if params.get('turnId'):
@@ -1316,20 +1313,19 @@ for line in sys.stdin:
             )
             record['actual_request_model'] = params.get('model')
             record['effective_model'] = effective_configs.get(thread_id, {}).get('model')
-        if config.get('observe_context_continuity'):
-            # Pinned ThreadItem.userMessage retains the actual acknowledged
-            # turn/start UserInput array. This is not app history injection.
-            actual_user_entry = {
-                'turnId': turn_id,
-                'item': {
-                    'type': 'userMessage',
-                    'id': turn_id + '-actual-user',
-                    'clientId': params.get('clientId'),
-                    'content': json.loads(json.dumps(params.get('input', []))),
-                },
-                'startedAtMs': None,
-                'completedAtMs': None,
-            }
+        # Pinned ThreadItem.userMessage retains the actual acknowledged
+        # turn/start UserInput array. This is not app history injection.
+        actual_user_entry = {
+            'turnId': turn_id,
+            'item': {
+                'type': 'userMessage',
+                'id': turn_id + '-actual-user',
+                'clientId': params.get('clientId'),
+                'content': json.loads(json.dumps(params.get('input', []))),
+            },
+            'startedAtMs': None,
+            'completedAtMs': None,
+        }
         state['inputs'].append(record)
         persist()
         calls = current['turns'][turn_number - 1]
@@ -1382,11 +1378,8 @@ for line in sys.stdin:
             notify('thread/archived', {'threadId': thread_id})
             continue
         reply(request, {'turn': turn('inProgress')})
-        if config.get('observe_context_continuity'):
-            state.setdefault('item_history', {}).setdefault(thread_id, []).append(
-                actual_user_entry
-            )
-            persist()
+        state.setdefault('item_history', {}).setdefault(thread_id, []).append(actual_user_entry)
+        persist()
         notify('turn/started', {'threadId': thread_id, 'turn': turn('inProgress')})
         advance()
     elif method == 'turn/steer' and config.get('acknowledge_queue_steers'):
