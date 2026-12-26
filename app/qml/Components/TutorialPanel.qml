@@ -1956,9 +1956,7 @@ Popup {
         if (/(^|;)\s*(page|open):/.test(panel.current.check))
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
         const item = panel.locate(panel.current.target, false);
-        const activeTab = panel.sidebarTabs.indexOf(`sideBar.tab.${panel.current.tab}`);
-        if (panel.current.tab && (!item || !panel.onCurrentTabs(item) || ![-1, activeTab].includes(panel.sidebarTabOf(item))))
-            (ItemLocator.find(window, `sideBar.tab.${panel.current.tab}`) as T.AbstractButton)?.click();
+        panel.openTabs(window);
         if (item && panel.current.open && ItemLocator.shown(item))
             (item as T.AbstractButton)?.click();
         panel.revealing = false;
@@ -1967,6 +1965,20 @@ Popup {
         settled.last = "";
         settled.start();
         panel.place();
+    }
+
+    // The step's sidebar and main-view tabs made current, however the step was reached. A step about a tab leaves that
+    // tab as it is: the user opens it, or `open` does.
+    function openTabs(window) {
+        const view = AppState.mainView as MainView;
+        const ownTab = view && view.shown && view.pageKey === panel.current.page ? view.bar?.itemAt(view.ownTab)?.objectName ?? "" : "";
+        const mainTab = panel.current.target.startsWith("mainArea.tab.") ? "" : panel.current.mainTab || ownTab;
+        const sidebarTab = panel.current.tab ? `sideBar.tab.${panel.current.tab}` : "";
+        for (const name of [sidebarTab, mainTab].filter(name => name !== "")) {
+            const button = ItemLocator.find(window, name) as T.AbstractButton;
+            if (button && button.enabled && !panel.holds(`open:${name}`))
+                button.click();
+        }
     }
 
     // The chart toolbar whose More chart options the step opened, closed when the step ends.

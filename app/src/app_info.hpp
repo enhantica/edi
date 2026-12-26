@@ -113,8 +113,8 @@ struct TutorialStep {
     Q_PROPERTY(bool open MEMBER open CONSTANT)
     // The step offers the tutorial's files (app/tutorials/files) to save.
     Q_PROPERTY(bool files MEMBER files CONSTANT)
-    // The sidebar tab the step's control is on ("basic", "extras", "text" or "settings"), empty when the step does not
-    // depend on one: its own `tab`, else the tab the last sidebar-tab step on the same page opened.
+    // The sidebar tab the step shows ("basic", "extras", "text" or "settings"): its own `tab`, else the one the last
+    // step on the same page left open, Main at first. Empty for a step about a sidebar tab itself.
     Q_PROPERTY(QString tab MEMBER tab CONSTANT)
     // A step about a whole area that names nothing in it (the files step): its callout may sit over the area.
     Q_PROPERTY(bool coversTarget MEMBER coversTarget CONSTANT)
@@ -129,8 +129,8 @@ struct TutorialStep {
     // "introduction" for the step every tutorial opens with (app/tutorials/introduction.json), empty for the others.
     // The panel and the replay tell it by this, never by its text.
     Q_PROPERTY(QString kind MEMBER kind CONSTANT)
-    // The main view's tab the step's control is on ("mainArea.tab.correlations"): opened first, as `tab` opens a
-    // sidebar tab, so a step can point at a chart rather than at its tab.
+    // The main view's tab the step shows ("mainArea.tab.correlations"), opened first, as `tab` opens a sidebar tab: its
+    // own `mainTab`, else the one the last main-tab step since the page opened chose. Empty for the page's own tab.
     Q_PROPERTY(QString mainTab MEMBER mainTab CONSTANT)
     // Other controls or charts the step asks the learner to read or use (their object names): the callout leaves them
     // clear, as it does the control it points at.
