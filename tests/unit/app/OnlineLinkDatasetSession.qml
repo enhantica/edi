@@ -72,10 +72,17 @@ DatasetLoadSession {
             }
             SettingsProof.withBackgroundWorkHeld(() => {
                 const startRead = () => {
-                    verify(project.loadDatasets(project.currentExperiment, [path], false, false, []),
-                           "A local measured-data read starts alongside the held collection download: " + project.lastError);
+                    // The file replaces the scan, so the project asks first (ADR-0149). It is agreed to without the
+                    // pointer, which holds the fit's action.
+                    project.loadDatasets(project.currentExperiment, [path], false, false, []);
+                    const questions = () => Probe.objectsNamed(app, "datasets.replaceScan").filter(item => item.visible);
+                    tryVerify(() => questions().length === 1, 3000, "Reading a file into a scan asks once before it replaces the scan");
+                    questions()[0].exit = null;  // no fade-out over the action the next click presses
+                    questions()[0].accept();
+                    tryVerify(() => questions().length === 0, 3000, "The answered question closes");
                     const id = project.startedDataLoad();
-                    verify(id > 0 && project.loadingData, "The local read has its own pending request ID");
+                    verify(id > 0 && project.loadingData,
+                           "A local measured-data read starts alongside the held collection download: " + project.lastError);
                     tryVerify(() => project.readingData.includes("three_points.xye"), 3000,
                               "The local read has passed its display delay as all operations overlap");
                     return id;

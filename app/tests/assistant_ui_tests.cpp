@@ -279,7 +279,11 @@ static int assistantToolPeer() {
             turnId = turnCount > 1 ? QStringLiteral("load-turn-t%1").arg(turnCount) : QStringLiteral("load-turn");
             policy["turnId"] = turnId;
             result = {{"turn", Object{{"id", turnId}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
-        } else if (method == "thread/list") result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
+        } else if (method == "thread/list") {
+            // While the test keeps this marker, the list of conversations is no valid one.
+            if (QFileInfo::exists(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".list-fails")) result = {{"data", QJsonValue::Null}};
+            else result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
+        }
         // A reopened conversation's history: this peer keeps none, so one empty page.
         else if (method == "thread/items/list") {
             result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
@@ -4314,19 +4318,22 @@ private slots:
     // chosen there. The project ends as with Show actions off, and the window is closed.
     void aShownExperimentIsMadeAsAnOrdinaryOne_data() {
         QTest::addColumn<bool>("setUp");
+        QTest::addColumn<bool>("open");  // whether a project is open before
         QTest::addColumn<QString>("beam");
         QTest::addColumn<QString>("probe");
-        QTest::newRow("set-up") << true << "constant wavelength" << "neutron";
-        QTest::newRow("set-up after time-of-flight") << true << "time-of-flight" << "neutron";
-        QTest::newRow("set-up after X-rays") << true << "constant wavelength" << "xray";
-        QTest::newRow("experiment") << false << "constant wavelength" << "neutron";
-        QTest::newRow("time-of-flight experiment") << false << "time-of-flight" << "neutron";
-        QTest::newRow("X-ray experiment") << false << "constant wavelength" << "xray";
-        QTest::newRow("set-up after a single crystal") << true << "single crystal" << "neutron";
-        QTest::newRow("single crystal experiment") << false << "single crystal" << "neutron";
+        QTest::newRow("set-up") << true << true << "constant wavelength" << "neutron";
+        QTest::newRow("set-up after time-of-flight") << true << true << "time-of-flight" << "neutron";
+        QTest::newRow("set-up after X-rays") << true << true << "constant wavelength" << "xray";
+        QTest::newRow("experiment") << false << true << "constant wavelength" << "neutron";
+        QTest::newRow("time-of-flight experiment") << false << true << "time-of-flight" << "neutron";
+        QTest::newRow("X-ray experiment") << false << true << "constant wavelength" << "xray";
+        QTest::newRow("set-up after a single crystal") << true << true << "single crystal" << "neutron";
+        QTest::newRow("set-up with no project open") << true << false << "constant wavelength" << "neutron";
+        QTest::newRow("single crystal experiment") << false << true << "single crystal" << "neutron";
     }
     void aShownExperimentIsMadeAsAnOrdinaryOne() {
         QFETCH(bool, setUp);
+        QFETCH(bool, open);
         QFETCH(QString, beam);
         QFETCH(QString, probe);
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -4356,12 +4363,21 @@ private slots:
             QVERIFY(session);
             const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
             if (session->hasProject()) session->closeProject();
-            QVERIFY(session->startUntitledProject());
+            if (open) QVERIFY(session->startUntitledProject());
+            else {
+                // The Project page as Start opens it, with its Create form and no project.
+                auto* start = namedItem(window->contentItem(), "home.start");
+                QVERIFY(start);
+                QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
+                QTRY_VERIFY(namedItem(window->contentItem(), "group.getStarted"));
+                QVERIFY(!session->project());
+            }
             auto* project = session->project();
-            const auto& model = *project->assistantProject();
             const bool crystal = beam == "single crystal";  // of a constant wavelength
-            QVERIFY(project->setNewExperimentType(crystal ? "sampleForm" : "beamMode", beam));
-            QVERIFY(project->setNewExperimentType("radiationProbe", probe));
+            if (open) {
+                QVERIFY(project->setNewExperimentType(crystal ? "sampleForm" : "beamMode", beam));
+                QVERIFY(project->setNewExperimentType("radiationProbe", probe));
+            }
             const auto structure = fixtures + "assistant_save_replay/lbco.cif";
             if (!setUp) QVERIFY(project->loadStructure(QUrl::fromLocalFile(structure)));
             auto* assistant = session->assistant();
@@ -4397,17 +4413,24 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
             QString entered;  // the wavelength the window shows when its Create is pressed
             QObject observer;
-            connect(project, &edi_app::ProjectViewModel::newExperimentClosed, &observer, [&](bool) {
-                for (auto* field : root->findChildren<QQuickItem*>("experiments.createDialog.value.instrument.setup_wavelength"))
-                    entered = field->property("text").toString();
-                if (entered.isEmpty())
-                    if (auto* field = namedItem(window->contentItem(), "experiments.createDialog.value.instrument.setup_wavelength"))
+            const auto observe = [&] {
+                if (session->project()) connect(session->project(), &edi_app::ProjectViewModel::newExperimentClosed, &observer, [&](bool) {
+                    for (auto* field : root->findChildren<QQuickItem*>("experiments.createDialog.value.instrument.setup_wavelength"))
                         entered = field->property("text").toString();
-            });
+                    if (entered.isEmpty())
+                        if (auto* field = namedItem(window->contentItem(), "experiments.createDialog.value.instrument.setup_wavelength"))
+                            entered = field->property("text").toString();
+                });
+            };
+            observe();
+            connect(session, &edi_app::Session::projectChanged, &observer, observe);
             assistant->send("Set up an experiment.");
             QTRY_VERIFY_WITH_TIMEOUT(!fileText(receipt + ".results").isEmpty(), 80000);
             const auto answer = fileText(receipt + ".results");
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            project = session->project();
+            QVERIFY2(project, qPrintable((shown ? "shown: " : "not shown: ") + answer));
+            const auto& model = *project->assistantProject();
             QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
             QVERIFY2(model.structures.size() == 1 && model.experiments.size() == 1, qPrintable(answer));
             QVERIFY2(!answer.contains("\"refused\"") && !answer.contains("unconfirmed"), qPrintable(answer));
@@ -4592,14 +4615,18 @@ private slots:
     void createProjectSavesTheOpenProject_data() {
         QTest::addColumn<bool>("show");
         QTest::addColumn<bool>("failing");
-        QTest::newRow("shown") << true << false;
-        QTest::newRow("ordinary") << false << false;
-        QTest::newRow("shown-save-fails") << true << true;
-        QTest::newRow("ordinary-save-fails") << false << true;
+        QTest::addColumn<bool>("changed");
+        QTest::newRow("shown") << true << false << true;
+        QTest::newRow("ordinary") << false << false << true;
+        QTest::newRow("shown-unchanged") << true << false << false;
+        QTest::newRow("ordinary-unchanged") << false << false << false;
+        QTest::newRow("shown-save-fails") << true << true << true;
+        QTest::newRow("ordinary-save-fails") << false << true << true;
     }
     void createProjectSavesTheOpenProject() {
         QFETCH(bool, show);
         QFETCH(bool, failing);
+        QFETCH(bool, changed);
         const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
         const auto previousTool = qgetenv("EDI_UI_TOOL");
         const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
@@ -4650,8 +4677,8 @@ private slots:
         auto* first = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(first->readyForEdit(), 15000);
         const QString firstName = first->name();
-        first->setTitle("Changed before the new project");
-        QTRY_VERIFY(first->modified());
+        if (changed) first->setTitle("Changed before the new project");
+        QTRY_COMPARE(first->modified(), changed);
         // A folder that takes no writes: the save of the open project fails, as on a drive gone offline.
         const auto writable = QFile::permissions(saved);
         const auto unlock = qScopeGuard([&] {
@@ -4685,10 +4712,11 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
         QFile file(saved + "/project.edi");
         QVERIFY(file.open(QIODevice::ReadOnly));
-        QVERIFY2(file.readAll().contains("Changed before the new project"), "the open project was saved in its folder");
+        QCOMPARE(file.readAll().contains("Changed before the new project"), changed);  // saved in its folder
         QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), 10000);
-        QVERIFY2(result().contains("The open project " + firstName + " was saved in its own folder and closed"),
-                 qPrintable(result()));
+        // The answer names the project that the new one replaced.
+        const QString end = changed ? " was saved and closed" : " had no unsaved changes and was closed";
+        QVERIFY2(result().contains("The open project " + firstName + end), qPrintable(result()));
         // The conversation takes the title the call gave the new project.
         const auto names = [&] { return fileText(receipt + ".names").split('\n', Qt::SkipEmptyParts); };
         QTRY_VERIFY2_WITH_TIMEOUT(names().contains("Second project"), qPrintable(names().join(", ")), 10000);
@@ -4843,6 +4871,147 @@ private slots:
         }
         assistant->clearHistory();
     }
+    // A conversation keeps the project it was held with, whatever is opened after it: chosen again, it offers that
+    // project. One held with none, or shown beside another project, never takes the name of that one.
+    void conversationKeepsItsProject_data() {
+        QTest::addColumn<QString>("then");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("open") << "open" << "first";
+        QTest::newRow("reset-untitled") << "reset untitled" << "first";
+        QTest::newRow("new") << "new" << "first";
+        QTest::newRow("reset") << "reset" << "first";
+        QTest::newRow("reset-message-open") << "reset message open" << "first";
+        QTest::newRow("saved-as-open") << "saveas open" << "copy";
+        QTest::newRow("assistant-open") << "assistant open" << "created";
+        QTest::newRow("without-project") << "none open" << "";
+        QTest::newRow("start-again") << "start" << "first";
+        QTest::newRow("reset-start-again") << "reset start" << "first";
+    }
+    void conversationKeepsItsProject() {
+        QFETCH(QString, then);
+        QFETCH(QString, expected);
+        const auto steps = then.split(' ');
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        for (const char* name : {"first", "other"}) {
+            std::error_code copied;
+            std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", folder.filePath(name).toStdString(),
+                                  std::filesystem::copy_options::recursive, copied);
+            QVERIFY2(!copied, copied.message().c_str());
+        }
+        const QString second = QStringLiteral("assistant-create-%1").arg(QUuid::createUuid().toString(QUuid::Id128).left(8));
+        const QString created = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + '/' + second;
+        const auto removeCreated = qScopeGuard([&] { QDir(created).removeRecursively(); });
+        const QStringList environment{"EDI_UI_RECORD_RESULTS", "EDI_UI_OWNED_THREADS", "EDI_UI_RESUMABLE"};
+        for (const auto& name : environment) qputenv(name.toLatin1(), "1");
+        const auto unset = qScopeGuard([&] { for (const auto& name : environment) qunsetenv(name.toLatin1()); });
+        const QString receipt = folder.filePath("peer");
+        const auto tool = steps.contains("assistant")
+            ? QJsonObject{{"tool", "create_project"}, {"arguments", QJsonObject{{"purpose", "Start the new project the user chose"},
+                  {"name", second}, {"title", "Second project"}, {"description", "The user's new project"}}}}
+            : QJsonObject{{"tool", "inspect_project"}, {"arguments", QJsonObject{}}};
+        const auto restore = offlinePeer({tool}, receipt);
+        std::unique_ptr<QQmlApplicationEngine> engine;
+        std::unique_ptr<QObject> root;
+        edi_app::Session* session = nullptr;
+        edi_app::AssistantViewModel* assistant = nullptr;
+        const auto start = [&] {
+            root.reset();
+            engine = std::make_unique<QQmlApplicationEngine>();
+            edi_app::configure_engine(*engine);
+            if (!session) edi_app::test::assistant_defaults();  // the second start keeps what the first saved
+            QQmlComponent component(engine.get());
+            component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+            root.reset(component.create());
+            auto* window = qobject_cast<QQuickWindow*>(root.get());
+            QVERIFY2(window, qPrintable(component.errorString()));
+            window->requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(window));
+            session = engine->singletonInstance<edi_app::Session*>("edi.app", "Session");
+            QVERIFY(session);
+            assistant = session->assistant();
+            assistant->setActionWindow(window);
+            assistant->setShowActions(false);
+        };
+        start();
+        if (QTest::currentTestFailed()) return;
+        const auto lines = [&](const QString& suffix) { return fileText(receipt + suffix).split('\n', Qt::SkipEmptyParts); };
+        const auto send = [&](const QString& text, int turns) {
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+            (void)assistant->submitDraft(text);
+            QTRY_VERIFY2_WITH_TIMEOUT(lines(".results").size() == turns, qPrintable(text + ": " + assistant->lastError()), 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        };
+        const auto open = [&](const QString& name) {
+            return session->openProject(QUrl::fromLocalFile(folder.filePath(name))) &&
+                   QTest::qWaitFor([&] { return session->project() && session->project()->readyForEdit(); }, 30000);
+        };
+        // The project in the saved record of the conversation.
+        const auto recorded = [&] {
+            const auto index = QSettings(edi_app::settings_file_path(), QSettings::IniFormat).value("Assistant/Providers/chatgpt/sessions").toByteArray();
+            return QJsonDocument::fromJson(index).object().value("threads").toObject().value("load-thread").toObject()
+                .value("project").toObject().value("location").toString();
+        };
+        if (!steps.contains("none")) QVERIFY2(open("first"), qPrintable(session->lastError()));
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        send("Read this project.", 1);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(lines(".threads").size(), 1);
+        for (const auto& step : steps) {
+            if (step == "open") QVERIFY2(open("other"), qPrintable(session->lastError()));
+            if (step == "untitled") QVERIFY2(session->startUntitledProject({}, false), qPrintable(session->lastError()));
+            if (step == "new") QVERIFY2(session->createProject("b", {}, folder.filePath("b")), qPrintable(session->lastError()));
+            if (step == "reset") session->closeProject();
+            if (step == "message") send("continue", 2);
+            if (step == "saveas") QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(folder.filePath("copy")), false, false), qPrintable(session->lastError()));
+            if (step == "saveas") QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(session->projectLocation()).fileName(), QString("copy"), 30000);
+            if (QTest::currentTestFailed()) return;
+        }
+        const QString location = expected.isEmpty() ? QString() : expected == "created" ? created : folder.filePath(expected);
+        const auto same = [&](const QString& path) { return QFileInfo(path).canonicalFilePath() == QFileInfo(location).canonicalFilePath(); };
+        QVERIFY2(same(recorded()), qPrintable("recorded: " + recorded()));
+        if (steps.contains("start")) {
+            // The conversation comes back by itself; its project comes with it unless a Reset had closed it.
+            QVERIFY(!QFileInfo::exists(receipt + ".history"));
+            start();
+            if (QTest::currentTestFailed()) return;
+            QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(receipt + ".history"), qPrintable("not back: " + assistant->lastError()), 20000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QCOMPARE(session->project() != nullptr, !steps.contains("reset"));
+            if (session->project()) QVERIFY(same(session->projectLocation()));
+            QVERIFY2(same(recorded()), qPrintable("recorded: " + recorded()));
+            assistant->clearHistory();
+            return;
+        }
+        QSignalSpy asked(assistant, &edi_app::AssistantViewModel::sessionProjectRequested);
+        const auto choose = [&] {
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            assistant->selectSession("load-thread");
+        };
+        choose();
+        if (location.isEmpty()) {
+            // Shown beside one project and then chosen beside another, it asks for neither.
+            QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(receipt + ".history"), qPrintable("not back: " + assistant->lastError()), 20000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            assistant->selectSession("load-thread");  // the choice saves its record once more
+            QCOMPARE(recorded(), QString());
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            QVERIFY2(open("first"), qPrintable(session->lastError()));
+            QCOMPARE(recorded(), QString());
+            QCOMPARE(asked.count(), 0);
+        } else if (then == "reset") {
+            // It is still the current conversation and goes on without a project.
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            QCOMPARE(asked.count(), 0);
+        } else {
+            QTRY_VERIFY2_WITH_TIMEOUT(asked.count() == 1, qPrintable("not asked: " + assistant->lastError()), 10000);
+            QVERIFY(same(asked.at(0).at(1).toUrl().toLocalFile()));
+        }
+        assistant->clearHistory();
+    }
+
     // Reset project resets the project only (the owner, 2026-12-14): the conversation keeps its history, the next
     // message continues the same thread and tells the model the project was reset, and New session starts over. A
     // project started after the Reset, at once or after more messages, does not take that conversation.
@@ -4853,6 +5022,9 @@ private slots:
         QTest::newRow("create-after-message") << "create-after-message";
         QTest::newRow("untitled-at-once") << "untitled-at-once";
         QTest::newRow("archived-then-fresh") << "archived-then-fresh";
+        QTest::newRow("send-after-archive") << "send-after-archive";
+        QTest::newRow("send-after-archive-list-fails") << "send-after-archive-list-fails";
+        QTest::newRow("archived-held-back") << "archived-held-back";
         QTest::newRow("reset-with-files") << "reset-with-files";
         QTest::newRow("archived-with-files") << "archived-with-files";
         QTest::newRow("archived-after-remove") << "archived-after-remove";
@@ -4963,6 +5135,58 @@ private slots:
         if (QTest::currentTestFailed()) return;
         QCOMPARE(lines(".threads").size(), 1);
         QVERIFY(!told(0));
+
+        if (flow == "archived-held-back") {
+            // The file chooser was open when the archive ended, so no conversation was started. Another project, or
+            // signing out, ends that wait: a list read later starts none by itself.
+            assistant->archiveSession("load-thread");
+            const auto token = assistant->beginFileSelection();
+            QVERIFY(!token.isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            assistant->cancelFileSelection(token);
+            const auto listed = [&] {
+                assistant->refreshSessions();
+                if (!QTest::qWaitFor([&] { return !assistant->sessionsLoading() && assistant->state() != "connecting"; }, 10000)) return false;
+                QTest::qWait(500);
+                return lines(".threads").size() == 1;
+            };
+            session->closeProject();
+            QTRY_VERIFY(!session->project());
+            QVERIFY(listed());
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(saved)), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session->project() && session->project()->readyForEdit(), 30000);
+            QVERIFY(listed());
+            assistant->signOut();
+            // Connecting starts the one conversation; it is refused until the signed-out runtime has ended.
+            const auto connected = [&] {
+                if (!assistant->connected() && !assistant->canCancel()) assistant->signIn();
+                return assistant->connected() && assistant->draftAdmissionReady();
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
+            assistant->refreshSessions();
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            QTest::qWait(500);
+            QCOMPARE(lines(".threads").size(), 2);
+            assistant->clearHistory();
+            return;
+        }
+        if (flow.startsWith("send-after-archive")) {
+            // Without a Reset: after the open conversation was archived, the next message is sent at the first Send.
+            QFile fails(receipt + ".list-fails");
+            if (flow == "send-after-archive-list-fails") QVERIFY(fails.open(QIODevice::WriteOnly));
+            assistant->archiveSession("load-thread");
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+            QVERIFY(!assistant->contextConsentRequired());
+            (void)assistant->submitDraft("Start here.");
+            QTRY_VERIFY2_WITH_TIMEOUT(lines(".turns").size() == 2, qPrintable("not sent: " + assistant->lastError()), 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QCOMPARE(lines(".threads").size(), 2);  // one new conversation
+            assistant->clearHistory();
+            return;
+        }
 
         if (flow == "unsent-file-moved") {  // attached after the message, never sent
             QVERIFY(QFile::copy(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye", path));
@@ -5104,7 +5328,8 @@ private slots:
             // no project is not told of it and goes on into the project the user then starts.
             assistant->archiveSession("load-thread");  // the peer's first conversation
             QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
-            assistant->signIn();  // a conversation archived, the next one starts on approval
+            assistant->signIn();  // the next one is already being started: nothing more to do, and nothing to say
+            QVERIFY2(assistant->lastError().isEmpty(), qPrintable(assistant->lastError()));
             QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);  // a fresh conversation
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);  // and ready: a message sent while it connects is not sent
             send("Start here.", 2);
@@ -10591,6 +10816,90 @@ private slots:
         QVERIFY2(first == before, qPrintable(stagedDifference(before, first)));
         QVERIFY2(second == initial, qPrintable(stagedDifference(initial, second)));
         QVERIFY(!more);
+    }
+    // A description typed while a stage calculates waits in its field through the pauses between the stages. It ends no
+    // shown fit, and is written once the fit has its result, or has been stopped and taken back.
+    void visibleFitSequenceKeepsAWaitingDescription_data() {
+        QTest::addColumn<bool>("stop");
+        QTest::newRow("result") << false;
+        QTest::newRow("stopped and taken back") << true;
+    }
+    void visibleFitSequenceKeepsAWaitingDescription() {
+        QFETCH(bool, stop);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        const QString typed("Typed while the standard fit runs.");
+        QStringList before, after;
+        QString early, written;
+        bool waiting = false, stopped = false;
+        int pauses = 0, told = 0;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* tab = namedItem(window.contentItem(), "appBar.tab.project");
+            QVERIFY(tab);
+            QTest::mouseClick(&window, Qt::LeftButton, {}, sceneBox(*tab).center().toPoint());
+            QQuickItem* field = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT((field = namedItem(window.contentItem(), "project.description")) && field->isVisible() &&
+                                         !field->property("text").toString().isEmpty(), 20000);
+            auto* model = session.project();
+            auto* fit = model->fit();
+            before = stagedState(*model->assistantProject());
+            // The user reads each refusal and closes it: a shown fit waits while a window is open (ADR-0057).
+            auto* reader = new QTimer(&observer);
+            connect(reader, &QTimer::timeout, &observer, [&, view = QPointer(&window)] {
+                auto* refusal = view ? view->findChild<QObject*>("refusal.dialog") : nullptr;
+                if (!refusal || !refusal->property("opened").toBool()) return;
+                ++told;
+                QMetaObject::invokeMethod(refusal, "close");
+            });
+            reader->start(200);
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, model, fit, field] {
+                if (!fit->running()) {
+                    if (waiting && fit->stagedSequenceOpen()) ++pauses;
+                    return;
+                }
+                QTimer::singleShot(0, &observer, [&, model, fit, field] {
+                    if (!fit->running()) return;
+                    if (waiting) {
+                        // Stopped at a stage after the one it was typed in.
+                        if (stop && !stopped && pauses > 0) {
+                            stopped = true;
+                            fit->cancel();
+                        }
+                        return;
+                    }
+                    field->setProperty("text", typed);
+                    QMetaObject::invokeMethod(field, "editingFinished");
+                    waiting = model->description() != typed && field->property("text").toString() == typed;
+                });
+            });
+            connect(model, &edi_app::ProjectViewModel::descriptionChanged, &observer, [&, model, fit] {
+                if (fit->stagedSequenceOpen()) early = model->description();
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating(), 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(model->description(), typed, 10000);
+            written = model->description();
+            after = stagedState(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(untied_lbco(), storage.filePath("waiting"), tools, true, out, watch, settled, 300000, {"idle", "interrupted"});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(waiting, "The description was refused during a stage and stayed in its field");
+        QVERIFY(pauses > 0);
+        QCOMPARE(told, 1);  // when the field was left, and not again at each stage
+        QVERIFY2(early.isEmpty(), "written between the stages");
+        QCOMPARE(out.size(), 1);
+        const auto answer = QJsonDocument(out.at(0)).toJson(QJsonDocument::Compact).left(600);
+        QCOMPARE(stopped, stop);
+        if (stop) QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+        else QVERIFY2(out.at(0).value("status").toString() == "done" && after != before, answer.constData());
     }
     // While a shown sequence is open its ticks are on the project: Save waits until it has adopted or taken them back.
     void visibleFitSequenceHoldsSaveUntilItEnds() {

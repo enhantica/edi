@@ -869,6 +869,7 @@ EaComponents.ApplicationWindow {
     // project would refuse the text.
     property Item typedField: null  // a property, as it turns null if the commit rebuilds the field's row
     function finishTyping(): void {
+        AppState.finishDescription();
         if (!window.textFocused || Session.project === null || Session.project.saving)
             return;
         window.typedField = window.activeFocusItem;

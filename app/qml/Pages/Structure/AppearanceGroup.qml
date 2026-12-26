@@ -62,7 +62,7 @@ SideBarGroup {
                     "units": ""
                 } : ({})
 
-                // Above 0 and at most 1 (diffraction-lib's range); anything else leaves the scale as it was.
+                // Above 0 and at most 1 (diffraction-lib's range); anything else leaves the scale as it was and says why.
                 function commit() {
                     ApplicationInfo.appearanceCommit(false, () => {
                         text = Qt.binding(() => scale.value);
@@ -93,7 +93,7 @@ SideBarGroup {
                     "units": ""
                 } : ({})
 
-                // Above 0 and below 1 (diffraction-lib's range); anything else leaves the probability as it was.
+                // Above 0 and below 1 (diffraction-lib's range); anything else leaves the probability as it was and says why.
                 function commit() {
                     ApplicationInfo.appearanceCommit(true, () => {
                         text = Qt.binding(() => probability.value);

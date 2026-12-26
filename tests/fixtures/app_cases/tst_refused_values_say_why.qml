@@ -117,6 +117,24 @@ Item {
                     reason: "A moment scale must be a number above zero",
                     taken: "2"
                 });
+            for (const typed of ["0", "1.5", "abc", ""])
+                rows.push({
+                    tag: `atom scale "${typed}"`,
+                    group: appearance,
+                    field: "structure.appearance.atomScale",
+                    typed: typed,
+                    reason: "An atom scale must be a number above 0, at most 1",
+                    taken: "0.5"
+                });
+            for (const typed of ["0", "1", "abc", ""])
+                rows.push({
+                    tag: `probability "${typed}"`,
+                    group: appearance,
+                    field: "structure.appearance.adpProbability",
+                    typed: typed,
+                    reason: "A probability must be a number between 0 and 1",
+                    taken: "0.5"
+                });
             for (const typed of ["abc", "", " "])
                 rows.push({
                     tag: `opacity "${typed}"`,
@@ -132,6 +150,8 @@ Item {
             open("pd-neut-cwl_nio-d20_synthetic");
             root.options.polyhedra = true;
             root.options.polyhedraOpacity = 0.5;
+            // The probability takes the atom scale's place in the ADP view.
+            root.options.atomView = data.field.endsWith("adpProbability") ? "adp" : "covalent";
             const field = part(data.group, data.field);
             const held = Number(field.text);
             verify(held > 0);
