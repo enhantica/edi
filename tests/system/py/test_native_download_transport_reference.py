@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.compiled_fixture import recorded_transport
+
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / 'tests/fixtures'
 pytestmark = pytest.mark.skipif(
@@ -29,12 +31,7 @@ def reference(directory, name):
 
 @pytest.fixture
 def recorded(tmp_path):
-    compiled = Path(os.environ.get('EDI_TRANSPORT_FIXTURE_DIR', ROOT / 'build/recorded-transport'))
-    receipt = compiled / 'sources.json'
-    assert receipt.is_file(), 'The recorded native transport must be explicitly built before use'
-    assert json.loads(receipt.read_text()) == reference('native_transport', 'build').sources(), (
-        'The native transport fixture binaries must match their authored source receipt'
-    )
+    compiled = recorded_transport()
     root = tmp_path / 'collection'
     data = reference('download_reference', 'build')
     index = data.build(root)
@@ -233,7 +230,7 @@ def test_native_tutorial_formats_return_only_requested_files(recorded, tmp_path,
     flags = [] if formats == ('ipynb',) else ['--' + name for name in formats]
     complete(invoke(recorded, 'download-tutorial', '1', '-d', destination, *flags))
     expected = {
-        f'zulu-first.{fmt}': (recorded[0] / 'tutorials' / f'zulu-first.{fmt}').read_bytes()
+        f'zulu-first.{fmt}': (recorded[0] / 'tutorials/lessons' / f'zulu-first.{fmt}').read_bytes()
         for fmt in formats
     }
     assert {p.name: p.read_bytes() for p in destination.iterdir()} == expected, (
@@ -244,7 +241,9 @@ def test_native_tutorial_formats_return_only_requested_files(recorded, tmp_path,
 def test_native_tutorial_batch_returns_every_authored_notebook(recorded, tmp_path):
     destination = tmp_path / 'tutorials'
     complete(invoke(recorded, 'download-all-tutorials', '-d', destination))
-    expected = {p.name: p.read_bytes() for p in (recorded[0] / 'tutorials').glob('*.ipynb')}
+    expected = {
+        p.name: p.read_bytes() for p in (recorded[0] / 'tutorials/lessons').glob('*.ipynb')
+    }
     assert {p.name: p.read_bytes() for p in destination.iterdir()} == expected, (
         'Native tutorial batch must include every authored notebook and no unrequested script'
     )
@@ -267,7 +266,7 @@ def test_native_tutorial_overwrite_requires_the_explicit_flag(recorded, tmp_path
         )
     )
     expected = (
-        (recorded[0] / 'tutorials/zulu-first.ipynb').read_bytes()
+        (recorded[0] / 'tutorials/lessons/zulu-first.ipynb').read_bytes()
         if overwrite
         else b'independent edited tutorial\n'
     )
