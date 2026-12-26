@@ -16913,10 +16913,11 @@ void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
 // What the fit varied, as crysta listed it when the solver ended, and those its rank could not tell apart.
 void take_members(FitResultRecord& record, crysta::Project& fitted, const FitResultBase& outcome) {
     const std::vector<std::string>& undetermined = outcome.engine_undetermined_columns;
-    record.members.clear();
+    std::vector<FittedParameter> members;
     for (const crysta::FittedParameter& row : fitted.fit_result.members) {
-        record.members.push_back(fitted_parameter(row.id.value(), row.value.get(), row.uncertainty.get()));
+        members.push_back(fitted_parameter(row.id.value(), row.value.get(), row.uncertainty.get()));
     }
+    record.set_members(members);
     record.members_recorded = true;
     record.shown_fitted_names.clear();  // the fit's own result is shown now
     record.rank_undetermined.clear();

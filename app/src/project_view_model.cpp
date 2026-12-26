@@ -11223,15 +11223,16 @@ edi::Project ProjectViewModel::promotedTemplate() {
     };
     // An edit that ended the fit's result, as another data folder does, ended its list too.
     const bool ended = edi::recorded_fit(kept_template).held() && !edi::recorded_fit(promoted).held();
-    promoted.fit_result.members.clear();
+    std::vector<edi::FittedParameter> members;
     if (!ended) promoted.fit_result.members_recorded = kept_template.fit_result.members_recorded;
     for (edi::FittedParameter& row : ended ? std::vector<edi::FittedParameter>() : kept_template.fit_result.fitted().members) {
         const auto found = renamed.find(row.unique_name.value());
         if (found == renamed.end()) continue;  // the edit removed the parameter
         if (shown_had(row.unique_name.value()) && project_->fit_result.member(found->second) == nullptr) continue;
         row.unique_name = found->second;
-        promoted.fit_result.members.push_back(row);
+        members.push_back(row);
     }
+    promoted.fit_result.set_members(members);
     const bool points = scanProcessed();
     for (const edi::NamedSlot& slot : edi::named_slots(promoted)) {
         const auto found = now.find(slot.unique_name);
@@ -14016,8 +14017,12 @@ void ProjectViewModel::recordOpenedFit() {
         // The scan's own results are not that fit's.
         earlier.fit_result.scan_results = held.fit_result.scan_results;
         const std::string fitted = edi::single_fit_dataset(held);
+        std::vector<edi::ItemVec<edi::FitParameterCorrelation>::Ptr> rows(earlier.fit_result.correlations.begin(),
+                                                                          earlier.fit_result.correlations.end());
         for (const auto& row : held.fit_result.correlations)
-            if (!row->file_path.empty() && row->file_path.value() != fitted) earlier.fit_result.correlations.push_back(*row);
+            if (!row->file_path.empty() && row->file_path.value() != fitted)
+                rows.push_back(std::make_shared<edi::FitParameterCorrelation>(*row));
+        earlier.fit_result.correlations.assign(std::move(rows));
     }
     edi::History::Step step;
     step.changes = edi::changed_slots(edi::capture(earlier, edi::Footprint::document()),

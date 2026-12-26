@@ -981,6 +981,9 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
     std::optional<FitOutcome> ending;
     std::vector<std::pair<std::string, std::string>> exit_reasons;  // each fitted experiment and how its fit ended
     std::string message;
+    // Every experiment's rows, stored at the end: each append to a list of the record copies its whole table.
+    std::vector<ItemVec<FittedParameter>::Ptr> members;
+    std::vector<ItemVec<FitParameterCorrelation>::Ptr> correlations;
     for (One& one : fits) {
         if (one.held) {
             const FitFigures own = held_figures(*one.held);
@@ -1124,16 +1127,16 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.fitting_time += own.fitting_time;
         record.covariance_available = (first || record.covariance_available) && own.covariance_available;
         first = false;
-        for (const auto& row : own.members) record.members.push_back(*row);
+        for (const auto& row : own.members) members.push_back(std::make_shared<FittedParameter>(*row));
         record.rank_deficiency = combined.rank_deficiency;
         for (const std::string& name : own.rank_undetermined) {
             if (std::ranges::find(record.rank_undetermined, name) == record.rank_undetermined.end())
                 record.rank_undetermined.push_back(name);
         }
         for (const auto& row : own.correlations) {
-            FitParameterCorrelation copy = *row;
-            copy.id = std::to_string(record.correlations.size() + 1);
-            record.correlations.push_back(copy);
+            const auto copy = std::make_shared<FitParameterCorrelation>(*row);
+            copy->id = std::to_string(correlations.size() + 1);
+            correlations.push_back(copy);
         }
         // The result carries them too, as a single fit's does: a caller reading the covariance sees every pair
         // within one experiment, and none across two, which the independent fits never correlate.
@@ -1144,6 +1147,8 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
                    (own.reduced_chi_square ? four_digits(*own.reduced_chi_square) : std::string("undefined"));
         record.descent = own.descent;
     }
+    record.members.assign(std::move(members));
+    record.correlations.assign(std::move(correlations));
     if (ending) static_cast<FitOutcome&>(combined) = *ending;
     combined.mode = "independent";
     combined.pre_fit = pooled_record({}, started);
