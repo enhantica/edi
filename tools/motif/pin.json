@@ -1,5 +1,5 @@
 {
-  "commit": "05e0a8df68105ae5f1aa99fe63696991002dd0bf",
+  "commit": "bb803af84e8a085eadf107524433957a0d6e839f",
   "files": {
     "dist/IconGlyphs.js": "23746feb76fa8310ea6b22fd0b014e256c559e49f7b5090d0320bfe523f87cfa",
     "dist/ed-light.ttf": "00c81e0575f11869460de9c896b0a20349e156d2d657c13aef3c478c936648a2",
@@ -9,6 +9,6 @@
     "dist/ed-tech.ttf": "ae5a0e4daaca7c85c28e83bca7cfc3dcc885f3ba8a5a31ba141797254760a7f3",
     "dist/ed-tech.woff2": "5c934cb094d14a65ec59ccca1964e52c7a21bdca75d65db9842c94abd47ffa9c",
     "dist/icons.json": "41268633d959695df9c0007ffb462059861fe6674ea485001b158ac4e77e8593",
-    "dist/report-icons.js": "25fff8906baac8977d8a3dda0c2f817c3d34f037296911de2e964660ff7a82cc"
+    "dist/report-icons.js": "dc2306c8cc046211483f5144a9e1a1cd2d2134e7b8899e53865d2bebf6bd985f"
   }
 }
