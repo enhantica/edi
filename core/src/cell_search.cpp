@@ -379,19 +379,31 @@ public:
                 const double x = pattern.position(metric.spacing(part.reflections[i].hkl)) + part.reflections[i].correction;
                 if (!std::isfinite(x) || (pattern.tof && !(x > 0.0))) continue;
                 const double k = pattern.place(x);
-                if (k > -kLargestShift / pattern.step && k < size + kLargestShift / pattern.step) places_.emplace_back(k, part.weights[i]);
+                if (k > -kLargestShift / pattern.step && k < size + kLargestShift / pattern.step) places_.push_back({k, part.weights[i], 0.0});
             }
-            std::sort(places_.begin(), places_.end());
-            const double stride = std::max(0.5, stride_ * level.width);
-            const int reach = still || !pattern.shifts ? 0 : static_cast<int>(kLargestShift / pattern.step / stride);
-            double best = 0.0;
-            for (int s = -reach; s <= reach; ++s) {
-                const double value = agreement(level, pattern, s * stride);
+            std::sort(places_.begin(), places_.end(), [](const Place& a, const Place& b) { return a.at < b.at; });
+            overlap(level);
+            const double finest = std::max(0.5, stride_ * level.width);
+            const double limit = still || !pattern.shifts ? 0.0 : kLargestShift / pattern.step;
+            // The curve is smooth over half a width: step by that first, then halve around the best.
+            double stride = std::max(finest, 0.4 * level.width), best = 0.0, at = 0.0;
+            const auto look = [&](double shift) {
+                if (std::abs(shift) > limit) return;
+                const double value = agreement(level, pattern, shift);
                 if (value > best) {
                     best = value;
-                    shifts[p] = s * stride * pattern.step;
+                    at = shift;
                 }
+            };
+            const int reach = static_cast<int>(limit / stride);
+            for (int s = -reach; s <= reach; ++s) look(s * stride);
+            while (limit > 0.0 && stride > finest) {
+                stride *= 0.5;
+                const double middle = at;
+                look(middle - stride);
+                look(middle + stride);
             }
+            shifts[p] = at * pattern.step;
             total += best;
             weight += 1.0;
         }
@@ -404,22 +416,36 @@ private:
         double width = 1.0, norm = 0.0;
     };
 
+    // One calculated peak: its place on the grid, its height, and its share of the pattern's own square sum.
+    struct Place {
+        double at = 0.0, height = 0.0, share = 0.0;
+    };
+
+    // The shares of the places, overlaps with their neighbours included. A shift of all leaves them as they are.
+    void overlap(const Level& level) {
+        const double sigma = level.width / 2.3548, near = 4.0 * sigma;
+        for (auto& place : places_) place.share = place.height * place.height;
+        for (std::size_t i = 0; i < places_.size(); ++i)
+            for (std::size_t j = i + 1; j < places_.size() && places_[j].at - places_[i].at < near; ++j) {
+                const double apart = (places_[j].at - places_[i].at) / sigma;
+                const double both = places_[i].height * places_[j].height * std::exp(-0.25 * apart * apart);
+                places_[i].share += both;
+                places_[j].share += both;
+            }
+    }
+
     double agreement(const Level& level, const Pattern& pattern, double shift) const {
         const double limit = static_cast<double>(level.curve.size()) - 1.0;
-        const double sigma = level.width / 2.3548, near = 4.0 * sigma;
+        const double sigma = level.width / 2.3548;
         double sum = 0.0, own = 0.0;
-        for (std::size_t i = 0; i < places_.size(); ++i) {
-            const double x = places_[i].first + shift;
+        for (const auto& place : places_) {
+            const double x = place.at + shift;
             if (x < 0.0 || x >= limit) continue;
             const auto k = static_cast<std::size_t>(x);
             if (pattern.measured[k] == 0) continue;
-            const double part = x - static_cast<double>(k), w = places_[i].second;
-            sum += w * ((1.0 - part) * level.curve[k] + part * level.curve[k + 1]);
-            own += w * w;
-            for (std::size_t j = i + 1; j < places_.size() && places_[j].first - places_[i].first < near; ++j) {
-                const double apart = (places_[j].first - places_[i].first) / sigma;
-                own += 2.0 * w * places_[j].second * std::exp(-0.25 * apart * apart);
-            }
+            const double part = x - static_cast<double>(k);
+            sum += place.height * ((1.0 - part) * level.curve[k] + part * level.curve[k + 1]);
+            own += place.share;
         }
         // The sums over the grid of a peak times the pattern, smoothed by it, and of the product of two peaks.
         const double scale = std::sqrt(2.0 * std::numbers::pi) * sigma / std::sqrt(std::sqrt(std::numbers::pi) * sigma);
@@ -431,7 +457,7 @@ private:
     std::size_t most_;
     double stride_;
     std::vector<Level> levels_;
-    std::vector<std::pair<double, double>> places_;
+    std::vector<Place> places_;
 };
 
 struct Candidate {
