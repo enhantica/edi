@@ -12,7 +12,12 @@ import tempfile
 from functools import cache
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[2]
+# Named in full, so that the check for app builds in pull request tests follows these two alone.
+BUILDERS = {
+    'native_transport': 'tests/fixtures/native_transport/build.py',
+    'extraction_reference': 'tests/fixtures/extraction_reference/build.py',
+}
 
 
 @cache
@@ -22,7 +27,7 @@ def built(name, *options):
     atexit.register(shutil.rmtree, folder, ignore_errors=True)
     tools = str(Path(sys.prefix) / 'bin')
     made = subprocess.run(
-        [sys.executable, str(HERE / name / 'build.py'), str(folder), *options],
+        [sys.executable, str(ROOT / BUILDERS[name]), str(folder), *options],
         capture_output=True,
         text=True,
         timeout=60,
@@ -42,7 +47,7 @@ def compiled_fixture(name, variable, *options):
     given = os.environ.get(variable)
     folder = Path(given) if given else built(name, *options)
     receipt = json.loads((folder / 'sources.json').read_text(encoding='utf-8'))
-    assert receipt == runpy.run_path(str(HERE / name / 'build.py'))['sources'](), (
+    assert receipt == runpy.run_path(str(ROOT / BUILDERS[name]))['sources'](), (
         f'The compiled {name} fixture was made from the committed sources'
     )
     return folder
