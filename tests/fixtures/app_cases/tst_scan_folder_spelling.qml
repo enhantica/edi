@@ -269,6 +269,24 @@ Item {
             compare(Session.project.fit.scanFitted, 1);
         }
 
+        // A run stopped before its first dataset leaves no results, only how it ended.
+        function test_the_end_of_a_run_without_results_stays_after_the_copy() {
+            const folder = copyOf("");
+            linkedOutside(folder);
+            open(folder);
+            tryVerify(() => Session.project.fit.available, 30000);
+            Session.project.fit.start();
+            Session.project.fit.cancel();
+            settled();
+            const outcome = Session.project.fit.outcome;
+            verify(outcome !== "" && outcome !== "success", outcome);
+            compare(Session.project.fit.scanFitted, 0);
+            Session.project.includeDataOnSave = "all";
+            save();
+            verify(TestFiles.fileCount(folder + "/scans/d20") === 3);
+            compare(Session.project.fit.outcome, outcome);
+        }
+
         function test_a_report_after_a_save_that_copied() {
             const folder = copyOf("");
             linkedOutside(folder);

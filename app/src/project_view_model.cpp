@@ -3333,7 +3333,7 @@ void ProjectViewModel::adoptIncludedData(edi::Project& linkedState, const QStrin
     const bool seriesMoved = seriesFile(*project_) != seriesFile(linkedState);
     // The scan's files are the same, but a read in flight was of the linked folder or file: the listing and the shown
     // dataset are read again from the copies.
-    if (!linkedScan.isEmpty() || seriesMoved) followScanDeclaration();
+    if (!linkedScan.isEmpty() || seriesMoved) followScanDeclaration(true);
     if (retired_) return;
     emit missingDataFolderChanged();
     qCInfo(lcApp, "linked data included in the save");
@@ -9513,7 +9513,7 @@ void ProjectViewModel::ensureScanFolder() {
     }
 }
 
-void ProjectViewModel::followScanDeclaration() {
+void ProjectViewModel::followScanDeclaration(bool copied) {
     // The scan as the project declares it now, whichever door the edit came through (a page, an applied text, an
     // undo): a changed declaration lists its datasets, reads its results and extraction and is admitted again, as
     // opening the edited project does. A read the previous listing asked for delivers nothing (ScanSession::load).
@@ -9521,10 +9521,17 @@ void ProjectViewModel::followScanDeclaration() {
     if (declared == scan_declaration_) {
         return;
     }
-    scan_declaration_ = declared;
-    unwritten_outcome_.reset();
+    // What says which data are the scan's (scanDeclaration): the folder and the pattern, which come first, and what each
+    // experiment reads, after them. A download changes only the places between.
+    const auto data = [](const std::string& text) {
+        const std::size_t rest = text.find('\x1e');
+        return text.substr(0, text.find('\x1f', text.find('\x1f') + 1)) + (rest == std::string::npos ? "" : text.substr(rest));
+    };
     std::string file = seriesFile(*project_);
     const bool otherFile = file != scan_series_file_;
+    const bool downloaded = otherFile && !project_->linked_series_file.empty();
+    if (!copied && ((otherFile && !downloaded) || data(declared) != data(scan_declaration_))) unwritten_outcome_.reset();
+    scan_declaration_ = declared;
     scan_series_file_ = std::move(file);
     if (QStringList columns = scanColumns(*project_); columns != scan_columns_) {
         scan_columns_ = std::move(columns);
@@ -15614,7 +15621,11 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     if (changed || scan.shown) {
         syncFitMarks(FitMarks::Adopted);
         if (retired_) return;
+        // The save may have named the scan's folder anew, but its data are the same: how the last run ended still holds.
+        const auto outcome = unwritten_outcome_;
         publish(false);
+        if (retired_) return;
+        unwritten_outcome_ = outcome;
         // The save's own calculation reaches the charts as a preview's does.
         published(edi::PreviewResult{0, refusal});
     }
