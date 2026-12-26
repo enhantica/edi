@@ -3197,6 +3197,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "warnings": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "where": {
      "need": {
       "by": "deviation",
@@ -3681,6 +3690,15 @@
      "verdict": "public"
     },
     "values_of": {
+     "need": {
+      "by": "deviation",
+      "ref": "D47",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "warnings": {
      "need": {
       "by": "deviation",
       "ref": "D47",
@@ -10103,6 +10121,7 @@
     "uncertainty",
     "values",
     "values_of",
+    "warnings",
     "where"
    ]
   },
@@ -10197,6 +10216,7 @@
     "uncertainty",
     "values",
     "values_of",
+    "warnings",
     "where"
    ]
   },
