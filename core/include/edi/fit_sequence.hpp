@@ -65,6 +65,9 @@ struct FitSequencePlan {
     std::vector<FitSequenceStage> stages;
     std::vector<FitSequenceHeld> held;
     std::vector<std::string> hints;  ///< what the user can choose to describe the data better, one sentence or two each
+    /// The stages follow a selection: a free parameter that can be fitted, or a given subset. False when the plan chose
+    /// everything itself.
+    bool from_selection = false;
 };
 
 /// Plans the stages for the project and options; throws std::invalid_argument for a scope or given that does not
@@ -115,6 +118,7 @@ struct FitSequenceStageOutcome {
     std::vector<FitSequenceCellAnchor> cell_anchors;
     /// Only for a fit at the end that frees held parameters again: how far it lowered the sum of
     /// squares, in units of its reduced chi-square (F for one parameter); not a number when it has none.
+    /// Also for a parameter the first fit kept fitted because holding it raised the sum this much: a row without fits.
     std::optional<double> gain{};
     /// For showing the stage; the reports do not write them. `added`: the group it adds without what a relation sets, as
     /// at its first fit. `subsets`: for each fit of a closing one, what it frees when that is not everything its name
@@ -187,6 +191,7 @@ struct FitSequenceReport {
     std::vector<FitSequenceParameter> moments;
     std::vector<FitSequenceHeld> held;  ///< the project's free parameters a rule kept out of every stage
     std::vector<std::string> hints;     ///< what the user can choose to describe the data better
+    /// With a selection of the user's the first row is `first_fit`: all of it at once, before any stage.
     std::vector<FitSequenceStageOutcome> stages;
     /// One fit of everything the stages set out to fit, from the same start: kept when it ends lower.
     std::optional<FitSequenceStageOutcome> one_fit;
@@ -226,7 +231,7 @@ std::string fit_sequence_missing_data(const Project& project, const FitSequenceO
 
 /// What one fit of the sequence starts from: the values, the relations and the parameters it varies.
 struct FitSequenceInputs {
-    std::string name;                  ///< its stage, or `reintroduction`, `plateau` or `one_fit`
+    std::string name;                  ///< its stage, or `first_fit`, `reintroduction`, `plateau` or `one_fit`
     std::string kind;                  ///< `first`, `retry` or `cell` (one dataset)
     std::string mode;                  ///< `single`, `joint` or `independent`
     std::vector<std::string> experiments;  ///< those it fits

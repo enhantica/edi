@@ -980,6 +980,7 @@ QString staged_id_words(QString id) {
     static const std::map<QString, const char*> known{
         {"plateau", QT_TRANSLATE_NOOP("FitViewModel", "All kept parameters")},
         {"one_fit", QT_TRANSLATE_NOOP("FitViewModel", "All parameters at once")},
+        {"first_fit", QT_TRANSLATE_NOOP("FitViewModel", "All selected parameters at once")},
         {"refit", QT_TRANSLATE_NOOP("FitViewModel", "All kept parameters, again")},
         {"profile", QT_TRANSLATE_NOOP("FitViewModel", "Peak shape")},
         {"asymmetry", QT_TRANSLATE_NOOP("FitViewModel", "Peak asymmetry")},
@@ -1003,7 +1004,7 @@ QString staged_id_words(QString id) {
 QString FitViewModel::stagedName(int number, const std::string& stage, const std::vector<std::string>& added,
                                  const QList<ParameterItem*>& items) {
     QString text;
-    if (stage != "plateau" && stage != "one_fit" && stage != "refit") text = staged_words(added, items, true);
+    if (stage != "plateau" && stage != "one_fit" && stage != "first_fit" && stage != "refit") text = staged_words(added, items, true);
     return tr("Stage %1: %2").arg(number).arg(text.isEmpty() ? staged_id_words(QString::fromStdString(stage)) : text);
 }
 
@@ -1063,6 +1064,7 @@ QString staged_reason(QString rule) {
         {"unsupported_fit_kind", QT_TRANSLATE_NOOP("FitViewModel", "this kind of fit is not supported")},
         {"plateau", QT_TRANSLATE_NOOP("FitViewModel", "χ² no longer changes")},
         {"one_fit_lower", QT_TRANSLATE_NOOP("FitViewModel", "one fit of everything ended lower")},
+        {"first_fit", QT_TRANSLATE_NOOP("FitViewModel", "one fit of everything selected was enough")},
     };
     // What went before the reason itself, and a held parameter's stage.
     for (const auto* lead : {"reduced_set_failed:", "check_failed:", "check_unavailable:", "physical_check:"})

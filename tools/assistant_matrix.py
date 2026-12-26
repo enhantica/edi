@@ -330,11 +330,53 @@ def split_terminal(terminal: list[dict]) -> tuple[list[dict], list[dict]]:
     return terminal[:first], terminal[first:]
 
 
+def first_fit(report: dict) -> dict:
+    """The fit of everything the user selected, which comes before any stage, or an empty row."""
+    first = (report.get('stages') or [{}])[0]
+    return first if first.get('name') == 'first_fit' else {}
+
+
+def kept_by_first_fit(report: dict) -> tuple[list[dict], list[dict]]:
+    """The rows of the terms the first fit kept fitted by the F-test, and the other closing rows.
+
+    They come first and made no fit of their own, so they have no stopping rule.
+    """
+    terminal = report.get('terminal_trials', [])
+    count = 0
+    if first_fit(report):
+        while count < len(terminal) and (
+            'gain' in terminal[count]
+            and terminal[count].get('status') == 'accepted'
+            and not terminal[count].get('stopping_rule')
+        ):
+            count += 1
+    return terminal[:count], terminal[count:]
+
+
+def kept_by_first_fit_problem(report: dict) -> str | None:
+    """The problem with those rows: each names one term of the first fit with what a hold costs."""
+    tried = set(first_fit(report).get('tried', []))
+    for row in kept_by_first_fit(report)[0]:
+        path = row.get('tried', [])
+        gain = row.get('gain')
+        if (
+            len(path) != 1
+            or path != row.get('accepted')
+            or not set(path) <= tried
+            or not (finite(gain) and gain > 4)
+        ):
+            return 'the first fit kept a parameter without its reason'
+    return None
+
+
 def one_fit_problem(report: dict) -> str | None:
-    """The one fit that replaced the stages' result must be a valid accepted fit (ADR-0124)."""
+    """The one fit whose result stands without the stages must be accepted and valid (ADR-0124)."""
     one_fit = report.get('one_fit') if isinstance(report.get('one_fit'), dict) else {}
+    if report.get('reason') == 'first_fit':
+        first = first_fit(report)
+        one_fit = {**first, 'chi_square': first.get('chi_square_after')}
     # A held parameter freed again after it can lower its result once more.
-    end = split_terminal(report.get('terminal_trials', []))[1]
+    end = split_terminal(kept_by_first_fit(report)[1])[1]
     kept = [row.get('chi_square_after') for row in end if row.get('status') == 'accepted']
     result = kept[-1] if kept else one_fit.get('chi_square')
     accepted = set(one_fit.get('accepted') or [])
@@ -349,7 +391,7 @@ def one_fit_problem(report: dict) -> str | None:
         and result == report.get('reduced_chi_square')
     )
     if not valid:
-        return 'the one fit that replaced the stages is not a valid accepted fit'
+        return 'the one fit that stands without the stages is not a valid accepted fit'
     if coefficient is not None and (not finite(coefficient) or abs(coefficient) > 1):
         return 'the one fit has an invalid correlation'
     return None
@@ -785,7 +827,10 @@ def final_dispositions(
         if stage.get('name') == 'reintroduction':
             freed.update(stage.get('accepted', []))
     if lower:
-        freed.update((report.get('one_fit') or {}).get('accepted', []))
+        one_fit = report.get('one_fit') or {}
+        if report.get('reason') == 'first_fit':
+            one_fit = first_fit(report)
+        freed.update(one_fit.get('accepted', []))
     names = {copy_name(path) for path in freed} & (shared or set())
     copies = {
         path
@@ -1014,7 +1059,7 @@ def exhausted_terminal(report: dict) -> bool:
     reason = str(report.get('reason', ''))
     if report.get('status') != 'handed_back' or not reason.startswith('not_converged:'):
         return False
-    terminal = report.get('terminal_trials', [])
+    terminal = kept_by_first_fit(report)[1]
     last = terminal[-1] if terminal else {}
     # The refit answers the one fit, so it is the later of the two when it ran.
     refit_ran = last.get('name') == 'refit' and last.get('status') != 'skipped'
@@ -1170,7 +1215,9 @@ def indexed_fits_problem(rows: list[dict], fits: list[dict]) -> str | None:
         before_any = row.get('status') == 'skipped' or (
             not row.get('iterations') and reason.startswith(BEFORE_ANY_FIT)
         )
-        if not own and not before_any:
+        # A term the first fit kept by the F-test has a row and no fit.
+        told = 'gain' in row and row.get('status') == 'accepted' and not row.get('stopping_rule')
+        if not own and not before_any and not told:
             return 'a stage that ran has no fit listed'
     return None
 
@@ -1179,11 +1226,13 @@ def fits_problem(report: dict) -> str | None:
     """The problem with the list of every fit in the order it ran, or None."""
     if 'fits' not in report:
         return None
-    terminal = report.get('terminal_trials', [])
+    told, terminal = kept_by_first_fit(report)
     one_fit = report.get('one_fit')
     # The one fit comes after the closing fits, before its refit and the fits of the end.
     closing, end = split_terminal(terminal)
-    rows = report.get('stages', []) + [row for row in closing if row.get('name') != 'refit']
+    # What the first fit kept by the F-test follows it, before the stages.
+    stages = report.get('stages', [])
+    rows = stages[:1] + told + stages[1:] + [row for row in closing if row.get('name') != 'refit']
     rows += [{**one_fit, 'name': 'one_fit', 'scope': ''}] if one_fit else []
     rows += [row for row in closing if row.get('name') == 'refit'] + end
     fits = report['fits']
@@ -1240,11 +1289,53 @@ def planned_hand_back(planned: list[dict]) -> bool:
     return isinstance(reason, str) and reason.split(':', 1)[0] in HAND_BACK_REASONS
 
 
-def sequence_problems(case: str, report: dict) -> list[str]:
+def first_fit_problems(case: str, report: dict) -> list[str]:
+    """The problems of a run whose first fit of the whole selection was kept: no stage follows."""
     problems = []
+    first, terminal = first_fit(report), kept_by_first_fit(report)[1]
+    closing, end = split_terminal(terminal)
+    if report.get('project_restored') is not False:
+        problems.append('no completed fit or validated hand-back')
+    if problem := one_fit_problem(report):
+        problems.append(problem)
+    if report.get('stages', [])[1:] or closing or report.get('one_fit'):
+        problems.append('stages follow a first fit that was kept')
+    if problem := kept_by_first_fit_problem(report):
+        problems.append(problem)
+    held = {path for row in [first, *terminal] for path in row.get('retry_removed', [])}
+    if not end_trials_match(end, held):
+        problems.append('the standard fit did not report its final trials')
+    if problem := fits_problem(report):
+        problems.append(problem)
+    where = final_dispositions(report, terminal, lower=True, shared=shared_names(case))
+    earlier = set(first.get('accepted', []))
+    for row in end:
+        if row.get('status') == 'accepted' and (
+            problem := accepted_stage_problem(row, earlier, where)
+        ):
+            problems.append(problem)
+        earlier |= set(row.get('accepted', []))
+    return problems
+
+
+def stages_after_first(report: dict) -> tuple[list[dict], list[str]]:
+    """The stages of the plan; they follow the first fit only when it was not kept."""
+    stages, first = report.get('stages', []), first_fit(report)
+    if not first:
+        return stages, []
+    kept = first.get('status') == 'accepted' and len(stages) > 1
+    return stages[1:], ['stages follow a first fit that was kept'] if kept else []
+
+
+def sequence_problems(case: str, report: dict) -> list[str]:
+    if report.get('status') == 'completed' and report.get('reason') == 'first_fit':
+        return first_fit_problems(case, report)
     status = report.get('status')
     reason = report.get('reason')
-    planned, terminal = report.get('stages', []), report.get('terminal_trials', [])
+    planned, problems = stages_after_first(report)
+    terminal = kept_by_first_fit(report)[1]
+    if problem := kept_by_first_fit_problem(report):
+        problems.append(problem)
     states = [stage.get('status') for stage in planned]
     # The one fit of everything the stages set out to free replaces their result when it is lower
     # (ADR-0124): the stages before it read as the completed sequence or the hand-back they were.
@@ -1466,7 +1557,7 @@ def judge(
         'the fit; the parameters accepted before it stay free in it without being listed '
         'again, except one that stage held for a failed physical check (its reason names the '
         'check and retry_removed names the parameter), and the one fit (the last row, one_fit) '
-        'lists every freed parameter at once, '
+        'lists every freed parameter at once, as a first row named first_fit does, '
         'so a short stage beside a long one fit is the expected shape, not a contradiction. '
         'The stage named closing is the last staged group; what the assistant calls the '
         'closing, final or simultaneous fit is the one_fit row. '

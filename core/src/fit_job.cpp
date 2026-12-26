@@ -1327,7 +1327,7 @@ std::optional<RelationsUndo> FitJob::sequence_back() {
     // A fit that was not kept goes back to what was; then the one fit of everything starts over from the project's own
     // start, a step of its own. When the one fit is next, a trial that was not kept goes back to that start at once:
     // one Undo, never a second one to the kept values on the way.
-    const bool one_fit_next = run.next_name() == "one_fit";
+    const bool one_fit_next = run.next_name() == "one_fit" || run.next_name() == "first_fit";
     const bool rejected = std::exchange(state_->steps->rejected, false);
     if (!rejected && !one_fit_next) return std::nullopt;
     // The Undo takes back values and relations only: the boxes stay as the trial had them, so changing them is

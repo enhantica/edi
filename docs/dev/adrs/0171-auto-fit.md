@@ -58,7 +58,8 @@ then what was dropped, what is open and the results of every shipped example. χ
 14. An undetermined term is held only where the fit stays as good (the owner, 2026-12-26). Measure: of two fits, one
     with the terms held and one with them free, F = (χ²_held / χ²_free − 1) (N − P) / n is at most 4, with N − P of the
     free fit and n the number of terms. The last round of rule 25 asks this of each held term. Above 4 the term stays
-    fitted, and no later fit of the run asks rule 13 of it.
+    fitted, and no later fit of the run asks rule 13 of it. One held away from zero that is determined there (rule 13)
+    stays too, when χ² fell.
 15. A term held as undetermined goes to zero where zero means that it is absent: a width, mixing or asymmetry term, a
     moment component, a mode amplitude, a strain coefficient. Any other goes to its value before its step. (The owner,
     2026-12-20, for CW.)
@@ -108,17 +109,18 @@ then what was dropped, what is open and the results of every shipped example. χ
     plain fit of the shipped boxes. The tables in the annex get a column.
 31. **For the code.** A new kind of data or parameter gets its place in rule 5 and its zero in rule 15 here first, then
     in the one table in the code. No other place chooses an order, a limit or a held value.
+32. **The first fit.** What the user ticked or the caller gave is first fitted at once, from the project's values,
+    optional terms too. What a check names is held, for at most 4 χ²ᵣ each, and the fit goes on. If it passes rule 22 it
+    is the result; otherwise the steps run from the project as it was.
 
 ## Why
 
-A person who fits a pattern frees terms in an order, drops what the data do not show, and stops when nothing improves.
 Written as code, the same project gives the same fit every time. A pooled χ² always falls when a term is freed, so a fall
 alone does not show that a term is needed; a value within 2 s.u. of zero alone does not show that it can go. Rules 13 and
-14 ask both. Sources: McCusker et al. (1999), Toby (2024), and those in the annex.
+14 ask both. The sources are in the annex.
 
 | Rejected | Because |
 |---|---|
-| Free everything at once | Far from the solution widths turn negative and pairs correlate; it stays as the last comparison of rule 25 |
+| Free everything at once | Far from the solution widths turn negative and pairs correlate; it stays in rules 25 and 32 |
 | Judge by χ²ᵣ | It changes with the number of free terms; only χ² compares two fits of the same points |
 | Zero for every term that did not help | A fitted value was lost: silicon went from χ²ᵣ 1.0025 to 66.96 |
-| Only the net of rule 27 | The user gets no result, and 2 % is far more than rule 14 allows |
