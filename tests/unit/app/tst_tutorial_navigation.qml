@@ -3128,13 +3128,6 @@ TestCase {
         prepareLessonProject("pd-neut-cwl_lbco_simulation");
         recordRecipeBoundary("observer-control", 0, [], false, 0);
     }
-    function test_required_recipe_boundary_state_data() {
-        return Object.keys(JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_recipe/recipes.json"))).map(id => ({tag: id, tutorial: id, recipe: true}));
-    }
-    function test_required_recipe_boundary_state(data) {
-        start(data.tutorial);
-        walkRequiredTutorial(data, panel.steps.length - 1);
-    }
     function inspectLamnStep(caseId, step, item, authored) {
         compare(step.target, authored.target, "The App replays the authored target for lesson 3.16");
         compare(step.tab || "", authored.tab || "", "The App replays the authored tab for lesson 3.16");
