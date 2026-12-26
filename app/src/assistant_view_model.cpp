@@ -23793,6 +23793,9 @@ bool AssistantViewModel::ordinaryProjectCreationPending() const {
 }
 bool AssistantViewModel::nativeProjectCreateCurrent(const QString& intent) const {
 #ifndef __EMSCRIPTEN__
+    // A shown set-up with no project open answers the same dialog, under its own id.
+    const auto setup=state_->native_create_widget;
+    if(setup && setup->complete_setup && !setup->project && setup->id==intent)return state_->create_widget_current(setup);
     const auto creation=state_->native_creation;
     return creation && creation->ordinary_intent==intent && state_->normal_project_create_current(creation);
 #else

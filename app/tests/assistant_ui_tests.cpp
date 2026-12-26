@@ -4290,19 +4290,22 @@ private slots:
     // chosen there. The project ends as with Show actions off, and the window is closed.
     void aShownExperimentIsMadeAsAnOrdinaryOne_data() {
         QTest::addColumn<bool>("setUp");
+        QTest::addColumn<bool>("open");  // whether a project is open before
         QTest::addColumn<QString>("beam");
         QTest::addColumn<QString>("probe");
-        QTest::newRow("set-up") << true << "constant wavelength" << "neutron";
-        QTest::newRow("set-up after time-of-flight") << true << "time-of-flight" << "neutron";
-        QTest::newRow("set-up after X-rays") << true << "constant wavelength" << "xray";
-        QTest::newRow("experiment") << false << "constant wavelength" << "neutron";
-        QTest::newRow("time-of-flight experiment") << false << "time-of-flight" << "neutron";
-        QTest::newRow("X-ray experiment") << false << "constant wavelength" << "xray";
-        QTest::newRow("set-up after a single crystal") << true << "single crystal" << "neutron";
-        QTest::newRow("single crystal experiment") << false << "single crystal" << "neutron";
+        QTest::newRow("set-up") << true << true << "constant wavelength" << "neutron";
+        QTest::newRow("set-up after time-of-flight") << true << true << "time-of-flight" << "neutron";
+        QTest::newRow("set-up after X-rays") << true << true << "constant wavelength" << "xray";
+        QTest::newRow("experiment") << false << true << "constant wavelength" << "neutron";
+        QTest::newRow("time-of-flight experiment") << false << true << "time-of-flight" << "neutron";
+        QTest::newRow("X-ray experiment") << false << true << "constant wavelength" << "xray";
+        QTest::newRow("set-up after a single crystal") << true << true << "single crystal" << "neutron";
+        QTest::newRow("set-up with no project open") << true << false << "constant wavelength" << "neutron";
+        QTest::newRow("single crystal experiment") << false << true << "single crystal" << "neutron";
     }
     void aShownExperimentIsMadeAsAnOrdinaryOne() {
         QFETCH(bool, setUp);
+        QFETCH(bool, open);
         QFETCH(QString, beam);
         QFETCH(QString, probe);
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -4332,12 +4335,21 @@ private slots:
             QVERIFY(session);
             const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
             if (session->hasProject()) session->closeProject();
-            QVERIFY(session->startUntitledProject());
+            if (open) QVERIFY(session->startUntitledProject());
+            else {
+                // The Project page as Start opens it, with its Create form and no project.
+                auto* start = namedItem(window->contentItem(), "home.start");
+                QVERIFY(start);
+                QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
+                QTRY_VERIFY(namedItem(window->contentItem(), "group.getStarted"));
+                QVERIFY(!session->project());
+            }
             auto* project = session->project();
-            const auto& model = *project->assistantProject();
             const bool crystal = beam == "single crystal";  // of a constant wavelength
-            QVERIFY(project->setNewExperimentType(crystal ? "sampleForm" : "beamMode", beam));
-            QVERIFY(project->setNewExperimentType("radiationProbe", probe));
+            if (open) {
+                QVERIFY(project->setNewExperimentType(crystal ? "sampleForm" : "beamMode", beam));
+                QVERIFY(project->setNewExperimentType("radiationProbe", probe));
+            }
             const auto structure = fixtures + "assistant_save_replay/lbco.cif";
             if (!setUp) QVERIFY(project->loadStructure(QUrl::fromLocalFile(structure)));
             auto* assistant = session->assistant();
@@ -4373,17 +4385,24 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
             QString entered;  // the wavelength the window shows when its Create is pressed
             QObject observer;
-            connect(project, &edi_app::ProjectViewModel::newExperimentClosed, &observer, [&](bool) {
-                for (auto* field : root->findChildren<QQuickItem*>("experiments.createDialog.value.instrument.setup_wavelength"))
-                    entered = field->property("text").toString();
-                if (entered.isEmpty())
-                    if (auto* field = namedItem(window->contentItem(), "experiments.createDialog.value.instrument.setup_wavelength"))
+            const auto observe = [&] {
+                if (session->project()) connect(session->project(), &edi_app::ProjectViewModel::newExperimentClosed, &observer, [&](bool) {
+                    for (auto* field : root->findChildren<QQuickItem*>("experiments.createDialog.value.instrument.setup_wavelength"))
                         entered = field->property("text").toString();
-            });
+                    if (entered.isEmpty())
+                        if (auto* field = namedItem(window->contentItem(), "experiments.createDialog.value.instrument.setup_wavelength"))
+                            entered = field->property("text").toString();
+                });
+            };
+            observe();
+            connect(session, &edi_app::Session::projectChanged, &observer, observe);
             assistant->send("Set up an experiment.");
             QTRY_VERIFY_WITH_TIMEOUT(!fileText(receipt + ".results").isEmpty(), 80000);
             const auto answer = fileText(receipt + ".results");
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            project = session->project();
+            QVERIFY2(project, qPrintable((shown ? "shown: " : "not shown: ") + answer));
+            const auto& model = *project->assistantProject();
             QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
             QVERIFY2(model.structures.size() == 1 && model.experiments.size() == 1, qPrintable(answer));
             QVERIFY2(!answer.contains("\"refused\"") && !answer.contains("unconfirmed"), qPrintable(answer));
