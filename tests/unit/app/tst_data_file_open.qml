@@ -145,7 +145,12 @@ TestCase {
         settlements.target = project;
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         SettingsProof.withBackgroundWorkHeld(() => {
-            verify(project.loadData(0, Probe.repoUrl(path)), "The local file starts reading off the GUI thread");
+            const before = project.startedDataLoad();
+            verify(!project.loadData(0, Probe.repoUrl(path)), "A file over measured data waits for the user's answer");
+            compare(project.startedDataLoad(), before, "No read starts before the question is answered");
+            MeasuredLoad.answerOneWay(this, Ui.experimentDialog(this, app, "datasets.replaceData"), true);
+            tryVerify(() => project.startedDataLoad() > 0 && project.startedDataLoad() !== before, 3000,
+                      "The agreed local file starts reading off the GUI thread");
             const id = project.startedDataLoad();
             tryVerify(() => loadProgress("three_points.xye"), 3000,
                       "The held read first shows its accessible progress on Experiment");
