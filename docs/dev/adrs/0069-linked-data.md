@@ -123,7 +123,8 @@ load several files at once and to keep large data where it is. crysta now lets a
    Every save is staged whole beside its destination, the project's own folder included, and checked in full. The
    check runs again right before the last writer. A folder is published by renaming the checked stage into place;
    no rename replaces anything, so a fresh destination that appeared meanwhile is refused, and the project's own folder is
-   moved aside first and put back if the stage cannot take its name. A .zip, a browser place or a download stores
+   moved aside first and put back if the stage cannot take its name, or if another program added or changed a file in
+   it since the plan: the save is then refused, as that file would go with the folder. A .zip, a browser place or a download stores
    what a link to a file reaches: the stage's links are replaced by those bytes, checked against the receipt as
    they are written, before that writer reads it, and a link to a folder or to nothing is refused. Those three
    store the same members, by the stored-copy rule of ADR-0052, and the size question and the link check follow

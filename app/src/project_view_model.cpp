@@ -2757,6 +2757,31 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     return {};
 }
 
+QString ProjectViewModel::changedSincePlanned(const QString& receipt, const QString& folder) {
+    const QJsonDocument parsed = QJsonDocument::fromJson(receipt.toUtf8());
+    if (!parsed.isObject()) return tr("The save's record of its inputs could not be read: nothing was written");
+    const QJsonObject tree = parsed.object().value(QStringLiteral("tree")).toObject();
+    QString found;
+    walk_carried(folder, [&](const QString& file, const QString& relative) {
+        if (!found.isEmpty()) return;
+        const auto entry = tree.constFind(relative);
+        if (entry == tree.constEnd()) {
+            found = tr("%1 was added to the project folder while the project was being saved: save again").arg(relative);
+            return;
+        }
+        const QJsonObject planned = entry->toObject();
+        const QFileInfo info(file);
+        const bool link = planned.contains(QStringLiteral("link")) || planned.contains(QStringLiteral("record_link"));
+        // A link is compared by being one: its text is written anew for the folder it is in.
+        const bool same = link || info.isSymLink() ? link == info.isSymLink()
+                          : planned.contains(QStringLiteral("scan_file"))
+                              ? info.size() == static_cast<qint64>(planned.value(QStringLiteral("size")).toDouble())
+                              : file_sha256(file) == planned.value(QStringLiteral("sha256")).toString();
+        if (!same) found = tr("%1 changed while the project was being saved: save again").arg(relative);
+    });
+    return found;
+}
+
 QString ProjectViewModel::copyFolderAs(const QString& source, const QString& stage) const {
     // A plain copy of the folder whose links read as the receipt describes them: as the save's writer carries them,
     // a relative link leaving the folder as the absolute place it reaches from where it was.

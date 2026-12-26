@@ -893,9 +893,12 @@ class Session : public QObject {
     // confirmed, or it is moved back and nothing is replaced; only that folder is removed after.
     // `source`: the folder whose permissions a new one takes (accessSource).
     bool publishStaged(const QString& stage, const QString& destination, bool replace, const std::string& source,
-                       const UntitledOperation::Destination* approved = nullptr);
+                       const UntitledOperation::Destination* approved = nullptr, const QString& receipt = {});
+    // `receipt`: the save's record of its inputs, when the folder replaced is the project's own: what another program
+    // put or changed there since is not removed with it, the save is refused.
     bool publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
-                              const std::string& source, const UntitledOperation::Destination* approved);
+                              const std::string& source, const UntitledOperation::Destination* approved,
+                              const QString& receipt);
     // The folder the project was opened from or last saved to, whose permissions a copy at a new name takes (ADR-0137);
     // for a new `archive` also the archive it was opened from or saved to. Empty for a project that has none of its own.
     std::string accessSource(bool archive) const;
