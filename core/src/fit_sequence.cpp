@@ -2493,8 +2493,15 @@ struct FitSequenceRun::State {
     // Independent mode: each dataset where its own fits left it. A fit covers only the datasets it has something to
     // vary in, so two fits are compared over the datasets of the later one.
     std::map<std::string, BankMetric> bank_state;
+    // The lowest sums the sequence has kept, its start included: of all datasets, and of each.
+    double lowest_wss = std::numeric_limits<double>::infinity();
+    std::map<std::string, double> lowest_bank;
     void take_banks(const std::vector<BankMetric>& banks) {
-        for (const auto& bank : banks) bank_state.insert_or_assign(bank.name, bank);
+        for (const auto& bank : banks) {
+            bank_state.insert_or_assign(bank.name, bank);
+            const auto lowest = lowest_bank.emplace(bank.name, bank.chi_square).first;
+            lowest->second = std::min(lowest->second, bank.chi_square);
+        }
     }
     // The weighted sum of squares `fitted` is compared with: the accepted one, or the start's before any.
     double baseline_wss(const FitResultBase& fitted) const;
@@ -2796,7 +2803,22 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
     }
     if (!std::isfinite(baseline) || !std::isfinite(wss))
         return unfinished.empty() ? "check_unavailable:objective" : "not_converged:" + unfinished;
-    const bool rose = !judged.may_rise && wss > baseline + 1e-12 * std::max(1.0, baseline);
+    // A fit of Pawley intensities can end a little above its start. It has risen only when it ends
+    // more than 2 % above the lowest sum kept so far, so that small rises do not add up.
+    const double rounding = 1e-12 * std::max(1.0, baseline);
+    double limit = baseline + rounding;
+    if (result.intensity_columns > 0) {
+        double lowest = lowest_wss;
+        if (mode == "independent") {
+            lowest = 0;
+            for (const auto& bank : change.before) {
+                const auto at = lowest_bank.find(bank.name);
+                lowest += at == lowest_bank.end() ? bank.chi_square : at->second;
+            }
+        }
+        limit = std::max(limit, lowest * (1.0 + kBankAllowance) + rounding);
+    }
+    const bool rose = !judged.may_rise && wss > limit;
     // The comparison's refits may still bring it down, so what the other checks name comes first there.
     // A stage fit that ended above where it began is worse whether or not it finished: it is undone, not handed back.
     if (rose && !judged.from_start) return "objective_rose";
@@ -2900,6 +2922,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         // The sequence never ends worse than one fit of everything it set out to fit, from the same start.
         // After a fit that used up its iterations there is no other: the last accepted stage stands.
         bool lower = false;
+        const bool stages_kept = any_accepted;
         const auto stop_at = [&](const std::string& reason) {
             if (const auto rule = unfinished_reason(reason); !rule.empty()) {
                 given_status = "handed_back";
@@ -2958,7 +2981,11 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         // A Stop during the one fit or the refit after it keeps the project as it was, as a Stop in any stage does.
         if (cancelled()) co_return restore("cancelled", "cancelled");
         const std::string status = lower ? "completed" : given_status;
-        const std::string reason = lower ? "one_fit_lower" : given_reason;
+        // With no stage kept, a fit of Pawley intensities may be kept a little above the start.
+        const bool higher = lower && !stages_kept && accepted_wss > start_wss_of(*accepted_result);
+        const std::string reason = higher  ? "one_fit_kept"
+                                   : lower ? "one_fit_lower"
+                                           : given_reason;
         if (!any_accepted && status != "completed") co_return restore(status, reason);
         // The widths a refused stage held, when no later fit was kept with them free: the result
         // has them held.
@@ -3121,6 +3148,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         accepted_free.insert(released.begin(), released.end());
         accepted_population = std::move(covariance.population);
         accepted_wss = fit.wss;
+        lowest_wss = std::min(lowest_wss, accepted_wss);
         take_banks(admitted_banks);
         accepted_result = std::move(fit.result);
         write_record = std::move(fit.write_record);
@@ -3172,6 +3200,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (start_record || accepted_result || !begun.pre_fit.objective_value) return;
         start_record = begun;
         start_wss = *begun.pre_fit.objective_value;
+        lowest_wss = std::min(lowest_wss, start_wss);
         take_banks(begun.pre_fit_banks);
     };
     // The untouched project's starting record: the fit's own mask and weighted sum of squares, without a step.
@@ -3628,6 +3657,11 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             record(outcome);
             return std::nullopt;
         };
+        // A rise of a fit of Pawley intensities says little about the stage: it is undone and the
+        // later stages run.
+        const auto intensities_rose = [&](const std::string& why) {
+            return why == "objective_rose" && fitted.result.intensity_columns > 0;
+        };
         // The other member of a tied FCJ pair a retry holds is held with it, under the same rule.
         const auto hold_partners = [&] {
             if (stage.name != "asymmetry" || outcome.retry_removed.empty()) return;
@@ -3735,7 +3769,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (optional && !failure.empty())
             for (const auto& path : group)
                 hold_rule.emplace(path, failure.starts_with("check_failed:") ? hold_rule_of(failure) : failure.substr(0, failure.find(':')));
-        if (failure.starts_with("engine_refusal") || (optional && !failure.empty())) co_return undo(failure);
+        if (failure.starts_with("engine_refusal") || intensities_rose(failure) ||
+            (optional && !failure.empty()))
+            co_return undo(failure);
         if (!failure.empty()) co_return std::optional<FitSequenceReport>(co_await hand_back(failure));
         std::string unresolved;
         try {
@@ -3803,7 +3839,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     if (failure.empty() && strong_pair(covariance)) outcome.fits.back().reason = failure = "correlation_after_retry";
                 }
                 if (failure == "cancelled") co_return stopped(failure);
-                if (!failure.empty() && (optional || !widths.empty())) co_return undo(failure);
+                if (!failure.empty() && (optional || !widths.empty() || intensities_rose(failure)))
+                    co_return undo(failure);
                 if (!failure.empty())
                     co_return std::optional<FitSequenceReport>(co_await hand_back(unfinished(failure) ? failure : "reduced_set_failed:" + failure));
             }

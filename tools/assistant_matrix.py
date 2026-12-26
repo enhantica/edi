@@ -1203,7 +1203,7 @@ def sequence_problems(case: str, report: dict) -> list[str]:
     states = [stage.get('status') for stage in planned]
     # The one fit of everything the stages set out to free replaces their result when it is lower
     # (ADR-0124): the stages before it read as the completed sequence or the hand-back they were.
-    lower = status == 'completed' and reason == 'one_fit_lower'
+    lower = status == 'completed' and reason in {'one_fit_lower', 'one_fit_kept'}
     stages_handed_back = bool(planned) and states[-1] == 'handed_back'
     stage_reason = planned[-1].get('reason') if lower and stages_handed_back else reason
     completed = status == 'completed' and (

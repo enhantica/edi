@@ -199,6 +199,12 @@ an estimate is due; it is never fitted to be measured.
     varied is determined, that no dataset's χ² rose by more than 2 %, and that the objective did not rise, or fell where
     the fit is an optional term, the release of a tie or the one fit. What a refusal names is held and the rest is
     fitted again.
+  - A fit that varies Pawley intensities can end a little above its start; the cause is open. An ordinary Fit does so
+    too: the fitted PbSO₄ laboratory X-ray project ends 0.2 % higher. Such a fit counts as risen only when it ends more
+    than 2 % above the lowest sum the sequence has kept so far, its start included, so that small rises do not add up.
+    Datasets fitted one by one each have a lowest sum of their own. When no stage was kept and the one fit ends above
+    the start within that limit, the reason is `one_fit_kept`. A stage refused only because such a fit rose is undone,
+    with `objective_rose` in its row, and the later stages run. (2026-12-26.)
   - Datasets fitted one by one are judged over the ones the new result changes. That includes one with no fit of its own
     this time, whose term was held at another value or which the one fit puts back at its start: its sum of squares is
     calculated without fitting. A dataset nothing changed is not asked for.
