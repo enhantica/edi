@@ -119,6 +119,11 @@ TestCase {
         metrics.text = text;
         return metrics.advanceWidth;
     }
+    function ownWidth(cell, text) {
+        metrics.font = cell.font;
+        metrics.text = text;
+        return metrics.advanceWidth;
+    }
     function chosen(ref, column) {
         if (column === "value" && ref.su === null && ref.value !== 0 &&
             (Math.abs(ref.value) < 0.001 || Math.abs(ref.value) >= 1000))
@@ -332,6 +337,15 @@ TestCase {
         tryCompare(cell, "width", width, 2000, "The LATP uncertainty reaches its narrower live layout");
         return binding;
     }
+    // The forms a narrow cell may show for a number written with a power of ten: its own digits, then fewer, never
+    // fewer than two, in the same font (ADR-0017).
+    function narrowForms(number, text) {
+        const digits = text.split("×")[0].replace(/[^0-9]/g, "").length;
+        const forms = [text];
+        for (let kept = digits - 1; kept >= 2; --kept)
+            forms.push(Ui.scientificText(number.toExponential(kept - 1)));
+        return forms;
+    }
     function test_latp_own_exponent_data() {
         const cases = [];
         for (const rule of ["iucr_19", "iucr_99"])
@@ -356,21 +370,26 @@ TestCase {
             const exceeds = ordinaryWidth(cell, wanted) > room(cell) + 0.5;
             if (exceeds)
                 overflow++;
-            if (cell.text !== wanted)
-                failures.push(ref.phase + ": " + cell.text + " expected " + wanted);
-            if (exceeds && cell.font.pixelSize >= Style.Sizes.fontPixelSize)
-                failures.push(ref.phase + ": the narrow uncertainty did not scale");
-            if (value.text !== chosen(ref, "value"))
-                failures.push(ref.phase + ": value lost its independently rounded token");
-            for (const number of [cell, value])
-                if (number.truncated === true || /…|\.\./.test(number.text) || number.contentWidth > room(number) + 0.5)
-                    failures.push(ref.phase + ": LATP numeric glyphs exceed their actual column");
+            for (const [name, number, forms] of [["uncertainty", cell, narrowForms(ref.su, wanted)],
+                                                 ["value", value, narrowForms(ref.value, chosen(ref, "value"))]]) {
+                // The longest form with room for it, or the shortest one, which the column clips.
+                const right = forms.find(text => ownWidth(number, text) <= room(number) + 0.01) ?? forms[forms.length - 1];
+                if (number.text !== right)
+                    failures.push(ref.phase + ": " + name + " " + number.text + " expected " + right);
+                // The s.u. column has the smaller hint size (ADR-0140); neither column shrinks it further.
+                if (number.font.pixelSize !== (name === "value" ? Style.Sizes.fontPixelSize : Style.Sizes.textMinorPixelSize))
+                    failures.push(ref.phase + ": the " + name + " left the table's font size");
+                if (number.truncated === true || /…|\.\./.test(number.text))
+                    failures.push(ref.phase + ": the " + name + " lost characters to an ellipsis");
+                if (ownWidth(number, right) <= room(number) && number.contentWidth > room(number) + 0.5)
+                    failures.push(ref.phase + ": the " + name + " exceeds its column although a form fits");
+            }
             if (binding !== null)
                 binding.when = false;
         });
         if (data.layout === "narrow")
             verify(overflow > 0, "The forced-narrow LATP column has less room than a full-size selected token needs");
-        compare(failures.length, 0, "Each LATP uncertainty keeps its independent shorter form and digits as the column narrows: " + failures.join("; "));
+        compare(failures.length, 0, "Each LATP uncertainty keeps its font and the longest form its column has room for: " + failures.join("; "));
     }
     function test_latp_full_hover_data() {
         return ["iucr_19", "iucr_99"].map(rule => ({
