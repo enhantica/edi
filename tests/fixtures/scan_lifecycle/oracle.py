@@ -102,8 +102,13 @@ def assert_settled(observation, names, project, quiet_ms):
     )
     assert end['scanProgress'] == 1, 'A fully processed scan must stop its progress at one'
     after = events[ends[0] + 1 :]
-    assert len(after) >= 2 and all(event['kind'] == 'sample' for event in after), (
-        'No fit-model signal may arrive after the terminal scan signal'
+    # The one request to show the results comes once the scan has ended; the fit says no more.
+    late = [event['signal'] for event in after if event['kind'] == 'signal']
+    assert late in ([], ['automaticResultsRequested']), (
+        'No fit-model signal but one request for the results may follow the terminal scan signal'
+    )
+    assert len(after) - len(late) >= 2, (
+        'The stopped state must be sampled after the scan has ended'
     )
     assert after[-1]['ms'] - end['ms'] >= quiet_ms, (
         'The app must keep its event loop alive beyond the progress timer period after ending'
