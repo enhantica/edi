@@ -549,6 +549,8 @@ CreateEveryTypeSession {
         try {
             let project = begin(true);
             saveNow(project);
+            // Messages other cases left in the shared window are not of this project.
+            Session.loadWarnings.dismissAll();
             const before = behind(project);
             const saved = "file://" + project.path;
             const other = SettingsProof.copyProject(saved);
