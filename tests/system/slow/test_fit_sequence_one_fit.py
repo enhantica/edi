@@ -311,3 +311,25 @@ def test_a_dataset_that_pays_for_the_others_is_named_and_the_result_stands(tmp_p
     assert rise['weighted_sum_of_squares'] == pytest.approx(ended['d1a'], rel=1e-9), (
         'Its end is the sum of this pattern in the kept result'
     )
+
+
+def test_a_first_stage_that_ends_higher_is_undone_and_the_later_ones_run(tmp_path):
+    # With nothing selected, the fit of the scale and the cell ends a little above its start. That
+    # stage always runs; it is not one that is only tried.
+    case = 'pd-neut-cwl_ceb6-d20'
+    copied = tmp_path / case
+    shutil.copytree(EXAMPLES / case / 'project', copied)
+    project = edi.Project.load(str(copied))
+    for parameter in project.free_parameters:
+        parameter.free = False
+    report = project.fit_sequence()
+
+    first = report['stages'][0]
+    assert (first['name'], first['status']) == ('scale', 'undone'), 'The first stage is undone'
+    assert first['reason'].startswith('objective_rose'), 'Its row says that the sum rose'
+    later = {row['name'] for row in report['stages'][1:] if row['status'] == 'accepted'}
+    assert 'profile' in later, 'A later stage is fitted and kept'
+    assert report['status'] == 'completed', 'The run gives a result'
+    assert not report['project_restored'], 'The project has that result'
+    # Release 26.20 ended at 3.97.
+    assert report['reduced_chi_square'] < 3.97, 'The fit ends no higher than in an earlier release'

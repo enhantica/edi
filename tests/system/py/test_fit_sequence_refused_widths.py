@@ -73,10 +73,29 @@ def test_a_stage_that_leaves_one_bank_worse_is_undone_and_the_run_goes_on(tmp_pa
         'Its row also says that the second fit, with the widths held, made one bank worse'
     )
     assert report['status'] == 'completed', 'The run is not ended by that stage'
-    assert report['stages'][-1]['name'] == 'coordinates', 'The next stage has its turn'
+    after = [row for row in report['terminal_trials'] if row['name'] == 'plateau']
+    assert [row['status'] for row in after] == ['accepted'], (
+        'The run goes on: its closing fit follows and is kept'
+    )
     assert not [item for item in report['parameters'] if 'adp_iso' in item['path']], (
         'The displacement is not among the fitted parameters'
     )
+
+
+def test_a_small_rise_undoes_a_stage_without_free_intensities(tmp_path):
+    """Only a fit of free Pawley intensities may end up to 2 percent higher."""
+    project, _folder = _load(tmp_path, 'two-displacements')
+    report = project.fit_sequence()
+
+    rose = [row for row in report['stages'] if 'objective_rose' in row['reason']]
+    assert {row['name'] for row in rose} == {'profile'}, (
+        'A stage of the peak widths ends above the sum it started from'
+    )
+    for row in rose:
+        assert row['status'] == 'undone', 'That stage is undone'
+        assert row['chi_square_after'] < 1.02 * row['chi_square_before'], (
+            'Its rise is a small one, below 2 percent'
+        )
 
 
 def test_stop_during_the_second_fit_leaves_the_project_as_it_was(tmp_path):

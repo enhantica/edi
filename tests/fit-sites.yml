@@ -722,6 +722,10 @@ sites:
     generated_projects: assistant_sequence/held_intensities.py
     why: A short range of the PbSO4 Pawley example is fitted with given intensities and peaks that start narrow.
     assertion_feed: The given intensities, and which parameters the project had free before the fit.
+  - file: tests/system/py/test_fit_sequence_free_intensities.py
+    generated_projects: assistant_sequence/free_intensities.py
+    why: Auto fit of short ranges of the PbSO4 Pawley example with every intensity free, before and after ordinary fits.
+    assertion_feed: The chi-squares of the start and of the kept stages of the same run, and the limit of 2 percent.
   - file: tests/system/py/test_fit_sequence_limit_correlation.py
     generated_projects: assistant_sequence/correlated_pairs.py
     why: Standalone crysta calculates LaB6 patterns whose fit correlates chosen parameters, with and without a held limit.
@@ -741,6 +745,7 @@ sites:
       - pd-neut-tof_ferrite-austenite-beer_joint
       - pd-xray-cwl_sucrose-11bm
       - pd-neut-xray-cwl_pbso4-d1a-lab
+      - pd-neut-cwl_ceb6-d20
     generated_projects: assistant_sequence/sequence_rule_projects.py
     why: Auto fit of whole example copies, compared with one fit of the same parameters, with an earlier end or with the plain fit before it.
     assertion_feed: The weighted sums of squares and the stage statuses of the two ways to fit one project, and the chi-square reached before fits followed the limits.
