@@ -25,7 +25,7 @@ def stage(destination, root=ROOT):
             'node_modules',
         ),
     )
-    for relative in ('app', 'data', 'docs/user/lessons', 'docs/user/verification', 'tools'):
+    for relative in ('app', 'cli', 'data', 'docs/user/lessons', 'docs/user/verification', 'tools'):
         shutil.copytree(
             root / relative,
             destination / relative,
