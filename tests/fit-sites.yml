@@ -695,10 +695,26 @@ sites:
     generated_projects: assistant_sequence/sequence_rule_projects.py
     why: The standalone SDK creates the low-angle LaB6 aperture and full CeB6 powder witnesses.
     assertion_feed: The known aperture inputs and the archived CeB6 magnetic-cell multiplier.
+  - file: tests/system/py/test_auto_fit_groups.py
+    catalogue: true
+    executing_projects:
+      - pd-xray-cwl_ceo2-round-robin_sample
+      - sc-neut-cwl_pr2nio4-5c2
+      - sc-neut-cwl_tb2ti2o7-heidi
+    generated_projects: auto_fit_groups/projects.py
+    why: Powder patterns from textbook formulas, one X-ray example with an instrument file and two crystals, one with extinction and one without, are fitted by Auto fit from near and from poor starts.
+    assertion_feed: The truth and the best fit of any set of terms, computed by least squares on the formulas alone, and for the crystals what the published fits say of extinction.
   - file: tests/system/py/test_auto_fit_rule.py
     generated_projects: auto_fit_rule/projects.py
     why: Patterns of iron from textbook formulas, each with a weak, a needed or a negative term, are fitted by Auto fit.
     assertion_feed: The best fit and the F ratio, computed by least squares on the formulas alone.
+  - file: tests/system/py/test_auto_fit_terms_without_data.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_nio-d20_synthetic
+    generated_projects: auto_fit_groups/magnetic.py
+    why: Auto fit is run with a background point that no measured point tells beside a clear absorption, and on NiO with its magnetic peaks as a phase of their own, from three starts of the moment.
+    assertion_feed: The absorption and the moment the two patterns were calculated from.
   - file: tests/system/py/test_auto_fit_negative_b.py
     generated_projects: auto_fit_negative/projects.py
     why: Patterns of iron from textbook formulas, whose B fits below zero for a known reason, are fitted staged and at once.
