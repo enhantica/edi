@@ -14712,8 +14712,7 @@ def test_original_reset_preserves_only_genuine_pending_draft_inputs_and_rejects_
     actor.until(lambda value: not value['ui']['project']['calculating'])
     files = _attachment_fixtures(tmp_path, 3)
     consumed = None
-    if draft_kind != 'disconnected_file_only':
-        actor.connect()
+    actor.connect()
     if draft_kind == 'connected_mixed':
         _session_configure(
             actor,
@@ -14734,17 +14733,12 @@ def test_original_reset_preserves_only_genuine_pending_draft_inputs_and_rejects_
         ), 'The original file was genuinely consumed before the new pending draft is composed'
     token = qml(
         actor,
-        'Session.assistant.beginFileSelection('
-        + ('false' if draft_kind == 'disconnected_file_only' else 'true')
-        + ')',
+        'Session.assistant.beginFileSelection(true)',
     )
     assert (
         token
         and actor.command('selected_add', token=token, paths=[str(files[1])])['reply']['added']
-    ), (
-        'The pending file is admitted by the actual original selected-input owner, even for '
-        'disconnected composition'
-    )
+    ), 'The pending file is admitted by the actual original selected-input owner'
     pending = [row for row in _attachment_rows(actor) if row['pending']]
     assert len(pending) == 1 and pending[0]['name'] == files[1].name, (
         'Exactly the newly chosen unsent file belongs to this actual pending draft'
@@ -14759,11 +14753,19 @@ def test_original_reset_preserves_only_genuine_pending_draft_inputs_and_rejects_
     )
     late = qml(
         actor,
-        'Session.assistant.beginFileSelection('
-        + ('false' if draft_kind == 'disconnected_file_only' else 'true')
-        + ')',
+        'Session.assistant.beginFileSelection(true)',
     )
     assert late, 'A real outstanding picker token exists before the original project reset intent'
+    if draft_kind == 'disconnected_file_only':
+        # Files are added only while signed in; a draft that has one outlives the connection.
+        actor.command('click', name='assistant.connection')
+        actor.until(
+            lambda value: _unique_input_control(value, 'assistant.connectAccount') is not None
+        )
+        actor.command('click', name='assistant.connectAccount')
+        actor.until(lambda value: not value['ui']['connected'])
+        # Disconnect closes the account list.
+        actor.until(lambda value: _unique_input_control(value, 'assistant.connectAccount') is None)
     hashes = {
         str(path): {
             'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
@@ -14823,7 +14825,7 @@ def test_original_reset_preserves_only_genuine_pending_draft_inputs_and_rejects_
         assert not any(row['id'] == consumed and row['pending'] for row in after), (
             'An accepted history attachment is never revived as a fresh pending input by Reset'
         )
-    if outcome != 'cancel':
+    if outcome != 'cancel' or draft_kind == 'disconnected_file_only':
         before_late = json.loads(json.dumps(after))
         assert (
             actor.command('selected_add', token=late, paths=[str(files[2])])['reply']['added']
@@ -16713,7 +16715,6 @@ def test_original_share_wait_cannot_approve_changed_or_cancelled_input(
     assert actor.command('selected_add', token=token, paths=[str(files[0])])['reply']['added'], (
         'The original Share wait owns a genuinely admitted pending file'
     )
-    late = actor.begin_current_file_selection() if boundary == 'files' else None
     text = 'Use this exact original pending input only after the original Share.'
     actor.send(text)
     actor.until(
@@ -16763,6 +16764,8 @@ def test_original_share_wait_cannot_approve_changed_or_cancelled_input(
                 'physical editor'
             )
         elif boundary == 'files':
+            # Send is off while a file choice is open, so the choice begins after Share.
+            late = qml(actor, 'Session.assistant.beginFileSelection(true)')
             assert (
                 late
                 and actor.command('selected_add', token=late, paths=[str(files[1])])['reply'][
