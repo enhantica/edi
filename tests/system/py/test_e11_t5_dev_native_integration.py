@@ -17054,10 +17054,20 @@ def test_manual_original_assistant_toolbar_does_not_stop_active_background_fit(
         [[tool_call('run_fit', 'toolbar-during-original-background-fit')]], show_actions=True
     )
     project = tmp_path / 'ordinary-original-fit'
-    shutil.copytree(ROOT / 'tests/fixtures/fit_quality/fullprof-model', project)
+    # Five long patterns: their fit runs long enough for a press of the toolbar.
+    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-tof_ncaf-wish/project', project)
     assert actor.command('open', path=str(project))['reply']['opened'], (
         'The background-Fit toolbar witness opens the unchanged existing native fit fixture'
     )
+    actor.until(lambda value: not value['ui']['project']['calculating'])
+    freed = qml(
+        actor,
+        '(function(){const t=Session.project.parameters;let freed=0;for(let i=0;i<t.count;i++){'
+        "const item=t.item(i,'parameter'),wanted=item.path.endsWith('.scale')||"
+        "item.path.endsWith('.cell.length_a');if(item.free!==wanted)item.free=wanted;"
+        'freed+=item.free?1:0;}return freed;})()',
+    )
+    assert freed >= 6, 'The scale of each pattern and the cell are free to fit'
     actor.until(lambda value: not value['ui']['project']['calculating'])
     wait_positive_tab(actor, 'appBar.tab.structure')
     actor.command('click', name='appBar.tab.structure')
@@ -17116,7 +17126,7 @@ def test_manual_original_assistant_toolbar_does_not_stop_active_background_fit(
         )
     )
     pane = _original_toolbar_pane_state(actor)
-    assert pane['selected'] and pane['icon'] == 'columns', (
+    assert pane['selected'] and pane['icon'] == 'ed:sidebar-right', (
         'Manual Assistant visibility and its real toolbar icon agree while a native Fit runs'
     )
     actor.until(
