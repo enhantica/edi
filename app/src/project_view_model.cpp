@@ -11642,14 +11642,10 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
         }
         ++summary.fitted;
         ++(rows[index].converged ? summary.ok : summary.failed);
-        // Its profile factors as its results files record them, so an Undo or a reopen brings the right ones back; the
-        // run's own where the live row has fewer (a series' banks). Each bank's for a series of several, else pooled.
-        const auto& files = scan_session_->datasets().files;
-        const auto sent = index < files.size() ? run_factors_.find(files[index]) : run_factors_.end();
-        const auto& agreement = sent != run_factors_.end() && sent->second.size() > rows[index].agreement.size()
-                                    ? sent->second
-                                    : rows[index].agreement;
-        const bool banks = agreement.size() > 2;
+        // The profile factors its row holds: each bank's for a series of several, else pooled.
+        const auto& agreement = rows[index].agreement;
+        const bool banks =
+            std::ranges::count_if(agreement, [](const auto& each) { return !each.experiment.empty(); }) > 1;
         for (const edi::ScanFileRecord::Factors& factors : agreement) {
             if (banks == factors.experiment.empty()) continue;
             if (!std::isfinite(factors.rp) || !std::isfinite(factors.rwp)) continue;
@@ -11709,9 +11705,6 @@ int ProjectViewModel::scanFileFitted(const edi::ScanFileRecord& record) {
     if (scan_session_ == nullptr) {
         return -1;
     }
-    if (!record.factors.empty()) {
-        run_factors_[record.file_name] = record.factors;
-    }
     // The event's own row: checked and indexed where the driver appended it, never read from the moving tail.
     QString error;
     const int index = scan_session_->addRow(*project_, record.cells, record.termination, error);
@@ -11719,6 +11712,7 @@ int ProjectViewModel::scanFileFitted(const edi::ScanFileRecord& record) {
         setLastError(error);
         return -1;
     }
+    scan_session_->keepAgreement(index, record.factors);
     syncDataset(index);
     evolution_->addRow(index, record.cells);
     adoptScanFileResult(scan_session_->datasets().files[static_cast<std::size_t>(index)], record.result);
