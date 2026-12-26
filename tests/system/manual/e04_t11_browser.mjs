@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
+import { isDeepStrictEqual } from 'node:util';
 import { inspectDevelopDiagnostics } from './web_develop_diagnostics.mjs';
 import { nativePickerOptionChecks } from './browser_picker_options.mjs';
 import { multithreadStartupRefusals } from './browser_multithread_refusal.mjs';
@@ -433,21 +434,8 @@ try {
     assert(row && row.visible && row.enabled, `Example precondition: requested bundled row exists and is actionable: ${exampleId}`);
     await click(exampleName, 'button', `examples.open.${exampleId}`, 'examples.list');
   };
-  const modalIsDrawn = async () => {
-    // The summary table belongs to the results popup. Use its native rectangle
-    // to sample the surrounding dialog padding; agreement tables may grow below it.
-    const table = await evaluate(`(() => {
-      try { return window.ediControlGeometry('fit.results.list'); }
-      catch (error) {
-        if (String(error).includes('no visible item')) return null;
-        throw error;
-      }
-    })()`);
-    if (table === null) return false;
-    assert(table.visible && table.width > 0 && table.height > 0,
-      'results modal samples require the actually visible summary table');
-    const points = [.25,.75].flatMap(y => [table.x-12,table.x+table.width+12].map(x =>
-      [Math.round(x),Math.round(table.y+table.height*y)]));
+  // The colours of the page's pixels at the given points, by row from the top.
+  const samplePixels = async points => {
     const data = Buffer.from((await send('Page.captureScreenshot', {format:'png'})).data, 'base64');
     const width = data.readUInt32BE(16), height = data.readUInt32BE(20);
     const channels = data[25] === 2 ? 3 : data[25] === 6 ? 4 : 0;
@@ -462,7 +450,7 @@ try {
     const raw = inflateSync(Buffer.concat(compressed)), stride = width * channels;
     assert.equal(raw.length, (stride+1)*height, 'screenshot rows must be complete');
     assert(points.every(([x,y]) => x >= 0 && x < width && y >= 0 && y < height),
-      'results dialog padding must lie inside the actual screenshot');
+      'the sampled points must lie inside the actual screenshot');
     let previous = Buffer.alloc(stride);
     const samples = [];
     for (let y = 0; y <= Math.max(...points.map(point => point[1])); ++y) {
@@ -479,10 +467,29 @@ try {
       }
       previous = row;
     }
+    return samples;
+  };
+  const isDialogBackground = rgb => rgb.every(value => Math.abs(value-244) <= 2);
+  const modalIsDrawn = async () => {
+    // The summary table belongs to the results popup. Use its native rectangle
+    // to sample the surrounding dialog padding; agreement tables may grow below it.
+    const table = await evaluate(`(() => {
+      try { return window.ediControlGeometry('fit.results.list'); }
+      catch (error) {
+        if (String(error).includes('no visible item')) return null;
+        throw error;
+      }
+    })()`);
+    if (table === null) return false;
+    assert(table.visible && table.width > 0 && table.height > 0,
+      'results modal samples require the actually visible summary table');
+    const points = [.25,.75].flatMap(y => [table.x-12,table.x+table.width+12].map(x =>
+      [Math.round(x),Math.round(table.y+table.height*y)]));
     // gui-components v0.9.1 Colors.qml: dialogBackground = contentBackground = #f4f4f4 in the light theme.
     // Sample outside both summary-table edges, independent of table height and column layout.
     // A visible native summary alone is insufficient: these opaque dialog pixels must also exist.
-    return samples.length === 4 && samples.every(rgb => rgb.every(value => Math.abs(value-244) <= 2));
+    const samples = await samplePixels(points);
+    return samples.length === 4 && samples.every(isDialogBackground);
   };
   const waitModal = async shown => {
     const deadline = Date.now()+45000;
@@ -695,18 +702,48 @@ try {
   await click(/^Structure$/); await waitAX(/Cell|Space group/i); await shot('structure');
   await click(/^Experiment$/); await waitAX(/HRPT|Measured/i); await shot('pattern');
   let saveSequence=0;
+  // Writing a large project can outlast the time a browser lets a click count. The app then opens its Ready window in
+  // the middle of the page and starts the download on OK, which Enter presses. The window is not in the accessibility
+  // tree, so it is seen by the line between the page's two panes (x = 640): the window covers its upper part and leaves
+  // the lower one as it was before the save. After Enter the whole line must be back.
+  // Returns whether the window came.
+  const paneLine = () => samplePixels([[640,360],[640,400],[640,600]]);
+  const answerReadyWindow = async (download,lineBefore) => {
+    let ended=false;
+    download.then(()=>{ended=true;},()=>{ended=true;});
+    const lineSeen=!lineBefore.some(isDialogBackground);
+    while (!ended) {
+      const [upper,lower,line]=await paneLine();
+      if (lineSeen && isDialogBackground(upper) && isDialogBackground(lower) && isDeepStrictEqual(line,lineBefore[2])) {
+        await settleRenderedPage();
+        await shot('save-ready');
+        for (const type of ['keyDown','keyUp'])
+          await send('Input.dispatchKeyEvent', {type,key:'Enter',code:'Enter',windowsVirtualKeyCode:13,...(type==='keyDown'?{text:'\r'}:{})});
+        const deadline=Date.now()+45000;
+        while (!isDeepStrictEqual(await paneLine(),lineBefore)) {
+          assert(Date.now()<deadline, 'The window over the page must close on Enter and show the line between the panes again');
+          await frame();
+        }
+        return true;
+      }
+      await frame();
+    }
+    return false;
+  };
   const saveArchive = async () => {
     const before=(await evaluate(projectDialogExpression)).controls['appBar.button.save'].item;
     // A completed event from the first save cannot satisfy the second save.
     lastEvents.delete('Browser.downloadProgress');
     const download = event('Browser.downloadProgress', item => item.state === 'completed');
     download.catch(()=>{});
+    const lineBefore=await paneLine();
     await click(/^Save project as/);
     await click(/^As project zip(?:…|\.\.\.)?$/, 'menuitem', 'project.saveAs.zip');
+    const clickNeeded=await answerReadyWindow(download,lineBefore);
     const completed=await download;
     const state=await waitForSaveSettled(evaluate,frame,before);
     await settleRenderedPage();
-    await writeFile(join(output,`${mode}-save-${++saveSequence}-settled.json`),JSON.stringify({download:completed,before,state},null,2));
+    await writeFile(join(output,`${mode}-save-${++saveSequence}-settled.json`),JSON.stringify({download:completed,clickNeeded,lineBefore,before,state},null,2));
     return join(output,completed.guid);
   };
   const inspectArchive = archive => {

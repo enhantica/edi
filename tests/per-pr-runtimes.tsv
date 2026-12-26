@@ -248381,6 +248381,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_bond_pair_rules_app.py
 1.710	tests/system/py/test_browser_dataset_copy.py::test_copied_folder_survives_save_upload_removal_and_reload[saved]
 1.860	tests/system/py/test_browser_dataset_copy.py::test_copied_folder_survives_save_upload_removal_and_reload[unsaved]
 0.490	tests/system/py/test_browser_dataset_copy.py::test_load_menu_hints_share_a_column_and_remain_bounded
+UNMEASURED:awaiting-ci	tests/system/py/test_browser_saved_project.py::test_every_dataset_of_a_reopened_file_is_compared
 0.000	tests/system/py/test_browser_saved_project.py::test_reopened_project_preserves_inputs_and_checks_the_written_model_calculation
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_browser_saved_project.py::test_saved_archive_ambiguous_or_unsafe_members_refuse[members0]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_browser_saved_project.py::test_saved_archive_ambiguous_or_unsafe_members_refuse[members10]

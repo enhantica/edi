@@ -11,6 +11,8 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import edi
 
 TOKEN = re.compile(rb'"[^"\n]*"|\'[^\'\n]*\'|[^ \t\r\n]+')
+# Each dataset of a file has a data block of its own, which ends the loop before it.
+DATA_BLOCK = re.compile(rb'data_\S+\s*')
 DEPENDENTS = {'_atom_site.fract_' + axis for axis in 'xyz'}
 DEPENDENTS.update('_cell.length_' + axis for axis in 'abc')
 DEPENDENTS.update('_cell.angle_' + angle for angle in ('alpha', 'beta', 'gamma'))
@@ -52,11 +54,9 @@ def projection(data, predicted=None):
             lines.append(line)
             continue
         words = [token[0].decode() for token in tokens]
-        if words == ['loop_']:
-            names = []
-        elif words[0].startswith('_') and len(words) == 1:
+        if words[0].startswith('_') and len(words) == 1:
             names.append(words[0])
-        elif words[0].startswith('_'):
+        elif words[0].startswith('_') or words == ['loop_'] or DATA_BLOCK.fullmatch(line):
             names = []
         tags = words[:1] if words[0].startswith('_') and len(words) > 1 else names
         cells = tokens[1:] if tags == words[:1] else tokens
@@ -64,7 +64,7 @@ def projection(data, predicted=None):
             lines.append(line)
             continue
         assert len(tags) == len(cells), (
-            'Saved derived records must retain their declared row shape'
+            f'A saved row has {len(cells)} values for {len(tags)} columns: {line[:80]!r}'
         )
         edits = []
         for tag, token in zip(tags, cells, strict=True):
@@ -93,7 +93,11 @@ def projection(data, predicted=None):
             line = line[:start] + b'<CALCULATED>' + line[end:]
         lines.append(line)
     if predicted_values is not None:
-        assert next(predicted_values, None) is None, 'Recalculation must retain every derived row'
+        predicted_values = list(predicted_values)
+        assert not predicted_values, (
+            f'Recalculation must retain every derived row: {len(values)} calculated values are '
+            f'saved and {len(predicted_values)} more are expected'
+        )
     return b''.join(lines), values
 
 
@@ -118,7 +122,9 @@ def assert_documents(before, after, expected):
                 + name
             )
             assert len(source_values) == len(expected_values) == len(actual_values), (
-                'Reopening must retain every calculated field and row'
+                f'Reopening must retain every calculated field and row of {name}: '
+                f'{len(source_values)} values before, {len(actual_values)} after, '
+                f'{len(expected_values)} expected'
             )
             for (tag, old), (expected_tag, wanted), (_, actual) in zip(
                 source_values, expected_values, actual_values, strict=True
