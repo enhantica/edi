@@ -310,7 +310,11 @@
             if (root) {
               observer.disconnect();
               const clipped = document.createElement("style");
-              clipped.textContent = ".qt-window { overflow: clip; }";
+              // Qt makes each dialog a <dialog> that it never opens, and the browser leaves a closed one, with all in it, out
+              // of what a screen reader is told. Shown without the browser's own frame, its parts stay in their places.
+              clipped.textContent =
+                ".qt-window { overflow: clip; } " +
+                'dialog:not([aria-hidden="true"]) { display: block; margin: 0; border: 0; padding: 0; max-width: none; max-height: none; overflow: visible; }';
               root.append(clipped);
             }
           }).observe(screen, { childList: true });
