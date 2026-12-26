@@ -21,20 +21,12 @@ from tests.fixtures.tutorial_cases.assistant_hub import local_page
 from tests.fixtures.tutorial_cases.assistant_versions import USER_BASE
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.install_cell import python_syntax
-from tests.fixtures.tutorial_cases.pipeline import executed_inputs, stage
+from tests.fixtures.tutorial_cases.pipeline import executed_inputs, python_lessons, stage
 
 UNRUN = '3.3'
 RUN = '2.3'
 UNRUN_CONTROL = 'pd-neut-cwl_lbco-hrpt'
 RUN_CONTROL = 'pd-neut-cwl_cosio-d20'
-
-
-def python_lessons():
-    folder = ROOT / 'docs/user/lessons/records'
-    records = (yaml.safe_load(path.read_text()) for path in sorted(folder.glob('*.yml')))
-    return {
-        record['id']: record['steps'] for record in records if 'python' in record['interfaces']
-    }
 
 
 @pytest.fixture(scope='module')

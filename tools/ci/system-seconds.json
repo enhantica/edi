@@ -643,7 +643,6 @@
 "tests/system/py/test_tutorial_project_ownership.py": 0.13,
 "tests/system/py/test_tutorial_public_pattern_panels.py": 0.65,
 "tests/system/py/test_tutorial_recipe_native_states.py": 0.0,
-"tests/system/py/test_tutorial_recipe_native_states.py::test_builtin_pre_fit_state_equals_the_declared_docs_recipe[pd-neut-cwl_lbco-hrpt]": 26.0,
 "tests/system/py/test_tutorial_recipe_preservation.py": 0.0,
 "tests/system/py/test_tutorial_screenshot_pages.py": 0.01,
 "tests/system/py/test_tutorial_structure_toolbars.py": 0.17,
