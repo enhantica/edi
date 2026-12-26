@@ -194,6 +194,7 @@ Item {
         function test_h_switching_to_sequential_after_a_single_fit() {
             open(root.cosio);
             const project = Session.project;
+            compare(project.templateIndex, 0);
             project.currentExperimentIndex = 1;
             tryVerify(() => project.readyForEdit(), 10000);
             project.analysis.fittingMode = "single";
@@ -202,7 +203,8 @@ Item {
             tryCompare(project.fit, "running", true);
             tryCompare(project.fit, "running", false, 30000);
             tryVerify(() => project.readyForEdit(), 10000);
-            compare(project.templateIndex, 1);
+            compare(project.currentExperimentIndex, 1);
+            compare(project.templateIndex, 0, "fitting another dataset leaves the start in place");
 
             projectRefusals.clear();
             project.analysis.fittingMode = "sequential";
