@@ -978,6 +978,7 @@ void clear_result(FitSequenceReport& report) {
     report.result.reset();
     report.parameters.clear();
     report.moments.clear();
+    report.warnings.clear();
     report.n_points = report.n_free = 0;
     report.rp.reset();
     report.rwp.reset();
@@ -1271,6 +1272,10 @@ bool follows_fitted(Project& project, Parameter& parameter) {
     });
 }
 
+bool isotropic_displacement(const ParameterEntry& entry) {
+    return entry.category == "atom_site" && entry.name == "adp_iso";
+}
+
 // The parameters of `asked` whose value is less than two of its s.u. (ADR-0124), the least determined first; one without an
 // s.u. is not determined at all. Of two
 // that only their correlation leaves undetermined the better one stays: with the other held its s.u. shrinks by
@@ -1291,6 +1296,9 @@ std::string undetermined(Project& fitted, const std::vector<fit_sequence_rules::
             judged.insert(entry.parameter);
         }
         const double ratio = su && std::isfinite(*su) && *su > 0 ? std::abs(entry.parameter->value.get()) / *su : 0.0;
+        // One below zero is judged at the end of the run.
+        if (ratio > 0 && isotropic_displacement(entry) && entry.parameter->value.get() < 0)
+            continue;
         if (ratio < kDetermined) weak.emplace_back(ratio, entry.path);
     }
     std::sort(weak.begin(), weak.end());
@@ -1499,7 +1507,10 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
         if (entry.category == "extinction" && entry.name.starts_with("coefficient_") &&
             larson_anisotropic(experiments, entry.block_name))
             changed_extinction.insert(entry.block_name);
-        if (const std::string failure = scalar_failure(entry, value, experiments); !failure.empty()) return {failure};
+        // A displacement below zero is judged once, at the end of the run (ADR-0171).
+        if (const std::string failure = scalar_failure(entry, value, experiments);
+            !failure.empty() && !failure.starts_with("adp_iso:"))
+            return {failure};
     }
     for (const auto* bank : experiments) {
         for (const auto& link : bank->linked_structures) {
@@ -2672,6 +2683,8 @@ struct FitSequenceRun::State {
     // Everything the project selects is fitted at once before any stage, each term from the
     // project's own value. `first_kept`: that fit is the result, so no stage runs.
     bool first_fit = false, first_asked = false, first_kept = false;
+    // The displacement the refit at the end holds at zero.
+    std::string at_zero;
     double drop = std::numeric_limits<double>::quiet_NaN();
     bool may_rise = false;  // the fit only puts held terms back, so its objective may end above the accepted one
     std::set<std::string> accepted_free;
@@ -2874,6 +2887,7 @@ struct FitSequenceRun::State {
     std::function<bool(const Covariance&)> strong_pair;
     std::function<Part<FitSequenceStageOutcome>(std::string, std::vector<std::string>)> final_attempt;
     std::function<Part<bool>()> tell_held;
+    std::function<Part<bool>()> judge_displacements;
     // What a stage has held as undetermined so far and had a value in the kept result.
     std::function<std::vector<std::string>(const FitSequenceStageOutcome&)> let_go;
     bool keeping_tie = false;  // the held refit after a refused FCJ release: the tie stays
@@ -3100,6 +3114,9 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
         for (const auto& path : judged.let_go) worth += kTold * reduced_for(judged, change, path);
         limit = std::max(limit, lowest + worth + rounding);
     }
+    // Whether a displacement may be zero is asked against the result that has it below zero.
+    if (!at_zero.empty())
+        limit = baseline + kTold * reduced_for(judged, change, at_zero) + rounding;
     const bool rose = !judged.may_rise && wss > limit;
     // The comparison's refits may still bring it down, so what the other checks name comes first there.
     // A stage fit that ended above where it began is worse whether or not it finished: it is undone, not handed back.
@@ -3133,7 +3150,10 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
         varied.erase(judged.first.front());
     if (telling || last_refit || first_fit)
         for (const auto& path : told) varied.erase(path);
-    if (const auto weak = undetermined(judged.candidate, covariance.pairs, varied); !weak.empty()) return "check_failed:" + weak;
+    // What was determined before a displacement went to zero is not held for that.
+    if (const auto weak = undetermined(judged.candidate, covariance.pairs, varied);
+        !weak.empty() && at_zero.empty())
+        return "check_failed:" + weak;
     // The comparison has no drop of its own for a strong pair, as a stage has.
     if (judged.from_start && strong_pair(covariance)) return "correlation";
     if (joint)
@@ -3297,8 +3317,10 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             }
             stop_at(refit.reason);
         }
-        if (any_accepted && (lower || given_status == "completed") && !cancelled())
+        if (any_accepted && (lower || given_status == "completed") && !cancelled()) {
             co_await tell_held();
+            co_await judge_displacements();
+        }
         // A Stop during the one fit or the refit after it keeps the project as it was, as a Stop in any stage does.
         if (cancelled()) co_return restore("cancelled", "cancelled");
         const std::string status = lower ? "completed" : given_status;
@@ -3424,6 +3446,17 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             row.label = entry.row_label + "." + entry.name;
             report.moments.push_back(std::move(row));
         }
+        // One that was held where the project had it is as much the result's as a fitted one; what
+        // the user holds is not.
+        auto judged = accepted_free;
+        for (const auto& row : report.held)
+            if (!contains(options.fixed, row.path)) judged.insert(row.path);
+        report.warnings = negative_displacements(*accepted, judged, false);
+        if (!report.warnings.empty() && report.status == "completed") {
+            report.status = "not_physical";
+            report.reason = "negative_adp_iso";
+        }
+        if (report.result) report.result->warnings = report.warnings;
         std::string refused;
         try {
             adopt_fit_sequence(*live, *accepted);
@@ -4368,6 +4401,47 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         }
         co_return true;
     };
+    // A displacement may end below zero in the stages. The last fit judges it: within two of its
+    // s.u. of zero it is fitted once more at zero, and stays there while the F-test allows it. Any
+    // other keeps its value, and the report warns of it.
+    judge_displacements = [this]() -> Part<bool> {
+        std::set<std::string> asked;
+        while (!cancelled()) {
+            std::string weakest;
+            double least = 2.0;
+            for (const auto& entry : parameter_entries(*accepted)) {
+                if (!entry.parameter || !isotropic_displacement(entry) ||
+                    !accepted_free.contains(entry.path) || asked.contains(entry.path))
+                    continue;
+                const double value = entry.parameter->value.get();
+                const double su = entry.parameter->uncertainty.get().number().value_or(0.0);
+                if (value < 0 && su > 0 && -value / su < least) {
+                    least = -value / su;
+                    weakest = entry.path;
+                }
+            }
+            if (weakest.empty()) break;
+            asked.insert(weakest);
+            const auto rules = hold_rule;
+            const auto places = held_at;
+            accepted_free.erase(weakest);
+            hold_rule[weakest] = "undetermined";
+            held_at[weakest] = 0.0;
+            at_zero = weakest;
+            refit_left.clear();
+            last_refit = true;
+            const auto refit = co_await final_attempt("refit", std::vector<std::string>());
+            last_refit = false;
+            at_zero.clear();
+            if (refit.status != "accepted") {
+                accepted_free.insert(weakest);
+                hold_rule = rules;
+                held_at = places;
+            }
+            if (!unfinished_reason(refit.reason).empty()) break;
+        }
+        co_return true;
+    };
     one_fit = [this]() -> Part<bool> {
         FitSequenceStageOutcome outcome;
         const FinalAction waiting_on([this, before = std::exchange(under_way, &outcome)] { under_way = before; });
@@ -4417,8 +4491,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         bool goes_back = false;  // the next fit starts from the one before the last
         bool taken = false;      // that one is the result: judged again and not repeated
         bool earlier_kept = false;
-        // What the holds of the first fit have cost so far, and how many of them count. One value
-        // held at the limit it went past does not: its best fit is there, whatever the way. Which
+        // What the holds of the first fit have cost so far, and how many of them count. A value
+        // that failed its physical check does not: a stage would hold it at the same place. Which
         // terms of a tensor or an extinction fail depends on the way.
         double last_sum = std::numeric_limits<double>::quiet_NaN(), cost = 0;
         std::size_t counted = 0;
@@ -5131,6 +5205,127 @@ std::vector<std::string> fit_value_failures(Project& fitted) {
     return failures;
 }
 
+namespace {
+// The parameters whose value moves when those `moves` accepts do: what follows them by a relation.
+// None when a relation has no value at the moved ones.
+std::optional<std::set<std::string>> followers(Project& fitted,
+                                const std::function<bool(const ParameterEntry&)>& moves) {
+    Project still(fitted), moved(fitted);
+    int count = 0;
+    for (auto& entry : parameter_entries(moved)) {
+        if (!entry.parameter || entry.parameter->dependence == Dependence::Constrained ||
+            !moves(entry))
+            continue;
+        // Unequal steps, so that two of them do not cancel in a relation.
+        const double value = entry.parameter->value.get();
+        const double step = 1.0 + std::fmod(0.618 * count++, 1.0);
+        entry.parameter->value = value + step * std::max(std::abs(value), 1.0) * 1e-4;
+    }
+    try {
+        complete_relations(still);
+        complete_relations(moved);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    const auto before = values_of(still);
+    std::set<std::string> paths;
+    for (const auto& entry : parameter_entries(moved)) {
+        if (!entry.parameter || moves(entry)) continue;
+        const auto was = before.find(entry.path);
+        if (was != before.end() && was->second != entry.parameter->value.get())
+            paths.insert(entry.path);
+    }
+    return paths;
+}
+
+bool given_as_u(const Project& fitted, const Parameter* parameter) {
+    for (const auto& structure : fitted.structures)
+        for (const auto& atom : structure->atom_sites)
+            if (&atom->adp_iso == parameter) return std::string(atom->adp_type).starts_with("U");
+    return false;
+}
+}  // namespace
+
+std::vector<FitValueWarning> negative_displacements(Project& fitted,
+                                                    const std::set<std::string>& varied,
+                                                    bool clearly) {
+    std::vector<FitValueWarning> warnings;
+    std::set<std::string> named;
+    const auto fitted_one = [&](const ParameterEntry& entry) {
+        return varied.contains(entry.path) || varied.contains(edi_name_of(entry));
+    };
+    const auto entries = parameter_entries(fitted);
+    const auto uncertainty = [](const ParameterEntry& entry) {
+        auto su = entry.parameter->uncertainty.get().number();
+        if (su && !(std::isfinite(*su) && *su > 0)) su.reset();
+        return su;
+    };
+    const auto name = [&](const ParameterEntry& entry, const std::set<std::string>& follow) {
+        const double value = entry.parameter->value.get();
+        const auto su = uncertainty(entry);
+        FitValueWarning row{.kind = "negative_adp_iso",
+                            .path = entry.path,
+                            .structure = entry.block_name,
+                            .atoms = {entry.row_label},
+                            .paths = {entry.path},
+                            .value = value,
+                            .su = su,
+                            .message = {},
+                            .look_at = {"absorption or surface roughness", "background",
+                                        "occupancy or atom type", "preferred orientation"}};
+        for (const auto& other : entries) {
+            if (!other.parameter || !isotropic_displacement(other) || !follow.contains(other.path))
+                continue;
+            row.atoms.push_back(other.block_name == entry.block_name
+                                    ? other.row_label
+                                    : other.block_name + "." + other.row_label);
+            row.paths.push_back(other.path);
+        }
+        named.insert(row.paths.begin(), row.paths.end());
+        const std::string type = given_as_u(fitted, entry.parameter) ? "U" : "B";
+        std::string atoms;
+        for (const auto& atom : row.atoms) atoms += (atoms.empty() ? "" : ", ") + atom;
+        row.message =
+            atoms + " in " + row.structure + ": " + type + " = " +
+            (su ? value_su_text(value, *su, fitted.su_rule) : std::format("{:.4g}", value)) +
+            ". A negative " + type +
+            " has no physical meaning and usually shows that something else is missing. "
+            "Look at absorption or surface roughness, the background, the occupancy or atom type, "
+            "and preferred orientation.";
+        warnings.push_back(std::move(row));
+    };
+    bool related = false;
+    for (const auto& entry : entries) {
+        if (!entry.parameter || !isotropic_displacement(entry) ||
+            !(entry.parameter->value.get() < 0))
+            continue;
+        if (entry.parameter->dependence == Dependence::Constrained) {
+            related = true;
+            continue;
+        }
+        const auto su = uncertainty(entry);
+        if (!fitted_one(entry) || named.contains(entry.path) ||
+            (clearly && !(su && -entry.parameter->value.get() >= 2.0 * *su)))
+            continue;
+        name(entry, followers(fitted, [&](const auto& other) { return other.path == entry.path; })
+                        .value_or(std::set<std::string>{}));
+    }
+    if (!related) return warnings;
+    // One a relation sets is judged by its own value and uncertainty when a varied parameter
+    // moves it. Nothing can hold it, so within two uncertainties it is left alone.
+    const auto follow = followers(fitted, fitted_one);
+    for (const auto& entry : entries) {
+        if (!entry.parameter || !isotropic_displacement(entry) ||
+            (follow && !follow->contains(entry.path)) ||
+            entry.parameter->dependence != Dependence::Constrained || named.contains(entry.path))
+            continue;
+        const double value = entry.parameter->value.get();
+        const auto su = uncertainty(entry);
+        if (value < 0 && !(su && -value < 2.0 * *su)) name(entry, {});
+    }
+    return warnings;
+}
+
 std::vector<const FitSequenceStageOutcome*> FitSequenceReport::in_order() const {
     std::vector<const FitSequenceStageOutcome*> rows;
     // The stages are in the order they ran. The refit and the last trials of the held parameters
@@ -5193,6 +5388,16 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
     json::Array held;
     for (const auto& row : report.held)
         held.emplace_back(json::Object{{"path", row.path}, {"rule", row.rule}, {"value", number_or_null(row.value)}});
+    json::Array warnings;
+    for (const auto& row : report.warnings)
+        warnings.emplace_back(json::Object{{"kind", row.kind},
+                                           {"path", row.path},
+                                           {"structure", row.structure},
+                                           {"atoms", strings(row.atoms)},
+                                           {"value", number_or_null(row.value)},
+                                           {"su", optional_number(row.su)},
+                                           {"message", row.message},
+                                           {"look_at", strings(row.look_at)}});
     json::Array moments;
     json::Value one_fit_row = nullptr;
     if (const auto& one = report.one_fit)
@@ -5276,16 +5481,19 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         {"parameters", std::move(parameters)},
         {"moments", std::move(moments)},
         {"held", std::move(held)},
+        {"warnings", std::move(warnings)},
         {"stages", std::move(stages)},
         {"terminal_trials", std::move(terminal)},
         {"one_fit", std::move(one_fit_row)},
-        {"trial", report.trial ? json::Value(json::Object{{"stage", report.trial->stage},
-                                                          {"scope", strings(report.trial->scope)},
-                                                          {"reduced_chi_square", number_or_null(report.trial->reduced_chi_square)},
-                                                          {"rp", optional_number(report.trial->rp)},
-                                                          {"rwp", optional_number(report.trial->rwp)},
-                                                          {"rexp", optional_number(report.trial->rexp)},
-                                                          {"banks", std::move(trial_banks)}})
+        {"trial", report.trial ? json::Value(json::Object{
+                                     {"stage", report.trial->stage},
+                                     {"scope", strings(report.trial->scope)},
+                                     {"reduced_chi_square",
+                                      number_or_null(report.trial->reduced_chi_square)},
+                                     {"rp", optional_number(report.trial->rp)},
+                                     {"rwp", optional_number(report.trial->rwp)},
+                                     {"rexp", optional_number(report.trial->rexp)},
+                                     {"banks", std::move(trial_banks)}})
                                : json::Value(nullptr)},
         {"fits", std::move(fits)}};
     if (single_crystal(report)) {
@@ -5503,6 +5711,7 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     write_report_banks(out, report);
     write_last_trial(out, report);
     write_rise(out, report);
+    for (const auto& warning : report.warnings) out << "Warning: " << warning.message << "\n";
     if (report.status == "handed_back") out << suggested_action(report).second << "\n";
     for (const auto& hint : report.hints) out << hint << "\n";
     if (!report.relations.empty()) {

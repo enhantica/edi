@@ -11158,7 +11158,8 @@ struct AssistantViewModel::State {
                         result["result_key"] = FitViewModel::resultKeyOf(project->assistantProject()->fit_result);
                     result["report_shown"] = generic_present(public_row(QStringLiteral("activity"), caption,
                         {{"type", "fitSequenceReport"}, {"caption", caption}, {"report_tables", result.value("report_tables")}, {"result_key", result.value("result_key")}},
-                        QStringLiteral("completed")), false);
+                        // A run that kept a value without a physical meaning did not complete.
+                        QString::fromLatin1(report.sequence->status == "not_physical" ? "failed" : "completed")), false);
                     if (!original_call()) return;
                 }
             }

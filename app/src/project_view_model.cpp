@@ -15897,16 +15897,39 @@ ProjectViewModel::FitJudgement ProjectViewModel::judgeFit(const std::set<std::st
         return nullptr;
     };
     // Said even when no shown parameter stands for the path (nothing to paint red then): a finding is never dropped.
-    const auto warn = [&](const std::string& path, const QString& message) {
+    const auto mark = [&](const std::string& path, const QString& message) {
         const ParameterItem* item = item_of(path);
         if (item != nullptr && item->parameter() != nullptr) warnings[item->path()] = {item->parameter()->value.get(), message};
+        return item;
+    };
+    const auto warn = [&](const std::string& path, const QString& message) {
+        const ParameterItem* item = mark(path, message);
         messages.append(tr("After the fit, %1: %2.").arg(item != nullptr ? item->fullName() : QString::fromStdString(path), message));
     };
     try {
+        // What the fit warned of is said once, with its atoms, value and uncertainty.
+        std::set<std::string> told;
+        if (!refused) {
+            std::vector<edi::FitValueWarning> rows;
+            if (fit_ != nullptr)
+                for (const edi::FitValueWarning& row : fit_->valueWarnings()) {
+                    const ParameterItem* item = item_of(row.path);
+                    if (item != nullptr && item->parameter() != nullptr && item->parameter()->value.get() == row.value) rows.push_back(row);
+                }
+            // A reopened project keeps the values and not the warnings.
+            for (edi::FitValueWarning& row : edi::negative_displacements(*project_, varied, true))
+                if (std::ranges::none_of(rows, [&](const auto& other) { return std::ranges::find(other.paths, row.path) != other.paths.end(); }))
+                    rows.push_back(std::move(row));
+            for (const edi::FitValueWarning& row : rows) {
+                messages.append(tr("After the fit, %1").arg(QString::fromStdString(row.message)));
+                told.insert(row.paths.begin(), row.paths.end());
+            }
+        }
         for (const std::string& failure : edi::fit_value_failures(*project_)) {
             const auto colon = failure.find(':');
             const std::string kind = failure.substr(0, colon), path = failure.substr(colon + 1);
             if (kind == "scale") warn(path, tr("the scale is not positive"));
+            else if (kind == "adp_iso" && told.contains(path)) mark(path, tr("the displacement is negative"));
             else if (kind == "adp_iso") warn(path, tr("the displacement is negative"));
             else if (kind == "occupancy") warn(path, tr("the occupancy is outside 0 to 1"));
             else if (kind == "extinction") warn(path, tr("the extinction is negative"));

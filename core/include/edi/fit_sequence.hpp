@@ -170,7 +170,7 @@ struct FitSequenceRise {
     std::vector<FitSequenceHeld> held;  ///< the terms a rule held at another value than the project's, with that value
 };
 struct FitSequenceReport {
-    std::string status = "refused";  ///< completed, handed_back, cancelled, refused
+    std::string status = "refused";  ///< completed, not_physical, handed_back, cancelled, refused
     std::string reason;              ///< the stop or hand-back reason
     bool project_restored = false;   ///< the project is as it was before the sequence
     FitSequenceFamily family = FitSequenceFamily::PowderCw;
@@ -204,6 +204,9 @@ struct FitSequenceReport {
     std::optional<FitSequenceTrialAgreement> trial;
     /// Set when the end is higher than the start: with the project given back, why; else a note on the kept result.
     std::optional<FitSequenceRise> rise;
+    /// The displacements the kept result has below zero. A run that would be `completed` is
+    /// `not_physical` with one.
+    std::vector<FitValueWarning> warnings;
 };
 
 /// The parameters of one stage fit, counted on the copy it runs on, so with the rows and relations the sequence added:
@@ -347,6 +350,12 @@ std::set<std::string> free_parameters(Project& project);
 /// negative, `occupancy` outside 0 to 1, an isotropic `extinction` negative, or `non_finite`; every one in scope,
 /// in the parameters' order, so the app marks each value red and says why (the owner, 2026-12-18).
 std::vector<std::string> fit_value_failures(Project& fitted);
+/// The isotropic displacements among `varied` (paths or unique names) that are below zero, one entry per parameter.
+/// `clearly`: only those further from zero than two of their uncertainties. One that a relation sets from a varied
+/// parameter is judged by its own value and uncertainty: named unless it is within two of its uncertainties, and not
+/// again when the parameter it follows is named.
+std::vector<FitValueWarning> negative_displacements(Project& fitted, const std::set<std::string>& varied,
+                                                    bool clearly);
 std::string fit_sequence_report_json(const FitSequenceReport& report);
 std::string fit_sequence_report_text(const FitSequenceReport& report);
 

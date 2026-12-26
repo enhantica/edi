@@ -1164,11 +1164,13 @@ QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const ed
 }
 
 QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const QList<ParameterItem*>& items) {
-    const auto row = [](QStringList cells) {
+    const auto escaped = [](QString cell) {
         static const QRegularExpression special(QStringLiteral(R"(([\\`*_{}<>#|~$]))"));
         // A bracket as an entity: the chat reads \[ as the start of a formula.
-        for (auto& cell : cells)
-            cell.replace(special, QStringLiteral("\\\\1")).replace(QLatin1Char('['), QStringLiteral("&#91;")).replace(QLatin1Char(']'), QStringLiteral("&#93;"));
+        return cell.replace(special, QStringLiteral("\\\\1")).replace(QLatin1Char('['), QStringLiteral("&#91;")).replace(QLatin1Char(']'), QStringLiteral("&#93;"));
+    };
+    const auto row = [&](QStringList cells) {
+        for (auto& cell : cells) cell = escaped(cell);
         return QStringLiteral("| %1 |\n").arg(cells.join(QLatin1String(" | ")));
     };
     const auto words = [](const std::string& token) { return QString::fromStdString(token).replace(QLatin1Char('_'), QLatin1Char(' ')); };
@@ -1257,6 +1259,8 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
             text += row({staged_item_name(path, items), value, staged_reason(QString::fromStdString(held.rule))});
         }
     }
+    for (const auto& warning : report.warnings)
+        text += QLatin1Char('\n') + escaped(QString::fromStdString(warning.message)) + QLatin1Char('\n');
     return text;
 }
 
@@ -1313,7 +1317,11 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
                 report.status = match.captured(1).toStdString();
                 report.reason = match.captured(2).toStdString();
             } else if (line.startsWith(QLatin1String("Datasets "))) report.experiments = paths(line.mid(9));
-            else if (const auto value = chi_line.match(line); value.hasMatch()) report.reduced_chi_square = number(value.captured(1));
+            else if (line.startsWith(QLatin1String("Warning: "))) {
+                edi::FitValueWarning warning;
+                warning.message = line.mid(9).toStdString();
+                report.warnings.push_back(std::move(warning));
+            } else if (const auto value = chi_line.match(line); value.hasMatch()) report.reduced_chi_square = number(value.captured(1));
             else if (const auto trial = trial_line.match(line); trial.hasMatch()) {
                 report.trial.emplace();
                 report.trial->stage = trial.captured(1).toStdString();
@@ -3253,19 +3261,24 @@ void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResul
                               : QString::number(result.iterations);
     // A staged fit handed back keeps its last accepted stage, which the status bar must not call a success.
     const bool handed_back = report.sequence && report.sequence->status == "handed_back";
+    // One with a displacement below zero keeps its values and is not called a success either.
+    const bool not_physical = report.sequence && report.sequence->status == "not_physical";
+    const QString outcome = handed_back ? QStringLiteral("handedBack")
+                            : not_physical ? QStringLiteral("notPhysical")
+                                           : outcome_key(shown_status(report.status, result.stopping_rule));
+    const QString outcome_text = handed_back    ? handed_back_text(*report.sequence, owner_.registry_->items())
+                                 : not_physical ? outcome_word(outcome)
+                                                : status_text(shown_status(report.status, result.stopping_rule));
     // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
     const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
     setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
-                handed_back ? handed_back_text(*report.sequence, owner_.registry_->items())
-                            : status_text(shown_status(report.status, result.stopping_rule)),
-                handed_back ? QStringLiteral("handedBack")
-                            : outcome_key(shown_status(report.status, result.stopping_rule)));
+                outcome_text, outcome);
     if (owner_.retired_) return;
     // This session saw the whole wait, so it shows it; a reopened project shows its stored fitting time.
     setElapsed(duration(waited));
     if (owner_.retired_) return;
-    if (handed_back) {
-        results_->setRecord(project_, QStringLiteral("handedBack"), handed_back_text(*report.sequence, owner_.registry_->items()));
+    if (handed_back || not_physical) {
+        results_->setRecord(project_, outcome, outcome_text);
     } else {
         results_->setRecord(project_);
     }
@@ -3274,6 +3287,7 @@ void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResul
 void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt,
                                   double waited) {
     // The table, the χ², the chart and the texts all come from this one result, in this one step.
+    value_warnings_ = report.result ? report.result->warnings : std::vector<edi::FitValueWarning>{};
     owner_.publishFit(submitted_single_joint_ && attempt != 0);
     if (owner_.retired_) return;
     if (report.shown_start_restored) showSequenceStart();

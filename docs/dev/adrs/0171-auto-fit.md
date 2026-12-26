@@ -13,8 +13,8 @@
 - **Replaces:** the fitting rules of 0124 section 1
 
 Auto fit is for a project whose model is roughly right and whose parameters are not fitted yet. Each rule stands here
-once. [The annex](annex/0171.md) gives, under the same numbers, the reason, the source and an example with numbers, and
-then what was dropped, what is open and the results of every shipped example. χ² is the weighted sum of squares, χ²ᵣ is
+once. [The annex](annex/0171.md) gives, under the same numbers, reasons, sources and examples, then what was dropped,
+what is open and the results of the shipped examples. χ² is the weighted sum of squares, χ²ᵣ is
 χ² / (N − P). CW is constant wavelength, TOF time of flight; a rule that names neither holds for both.
 
 ## Rule
@@ -58,7 +58,7 @@ then what was dropped, what is open and the results of every shipped example. χ
 14. An undetermined term is held only where the fit stays as good (the owner, 2026-12-26). Measure: of two fits, one
     with the terms held and one with them free, F = (χ²_held / χ²_free − 1) (N − P) / n is at most 4, with N − P of the
     free fit and n the number of terms. The last round of rule 25 asks this of each held term. Above 4 the term stays
-    fitted, and no later fit of the run asks rule 13 of it. One held away from zero that is determined there (rule 13)
+    fitted, and no later fit asks rule 13 of it. One held away from zero that is determined there (rule 13)
     stays too, when χ² fell.
 15. A term held as undetermined goes to zero where zero means that it is absent: a width, mixing or asymmetry term, a
     moment component, a mode amplitude, a strain coefficient. Any other goes to its value before its step. (The owner,
@@ -67,7 +67,7 @@ then what was dropped, what is open and the results of every shipped example. χ
 17. A Lorentzian term below zero is held at zero, even where the whole width stays positive. (The owner, 2026-12-20.)
     It is tried once more at the end (rule 25) and stays fitted only when it is positive there.
 18. Any other value that cannot be is held at its last kept value and the rest is fitted again: a scale or cell not
-    above zero, a displacement or scalar extinction below zero, an occupancy outside 0 to 1, a tensor that is not
+    above zero, a scalar extinction below zero, an occupancy outside 0 to 1, a tensor that is not
     positive definite, a negative Larson form, a width not above zero at a reflection.
 19. Two terms with |r| above 0.99 are not fitted together (the owner, 2026-12-01). The undetermined one is held; if both
     are determined, the newer, then the higher order.
@@ -105,13 +105,14 @@ then what was dropped, what is open and the results of every shipped example. χ
     correlated, no anchor, or the value that cannot be.
 30. **Before a release.** Auto fit is run on every shipped single example with the last published version and the new
     one. No example may end above the published one by more than 4 χ²ᵣ for each additional held term, or take more than
-    twice as long. This is done twice, with the Free boxes as shipped and with none ticked, and both are set beside the
-    plain fit of the shipped boxes. The tables in the annex get a column.
+    twice as long. Run it with the boxes as shipped and with none ticked, beside the plain fit.
 31. **For the code.** A new kind of data or parameter gets its place in rule 5 and its zero in rule 15 here first, then
     in the one table in the code. No other place chooses an order, a limit or a held value.
 32. **The first fit.** What the user ticked or the caller gave is first fitted at once, from the project's values,
     optional terms too. What a check names is held, for at most 4 χ²ᵣ each, and the fit goes on. If it passes rule 22 it
     is the result; otherwise the steps run from the project as it was.
+33. **A displacement below zero** is judged at the end: held at zero where rules 13 and 14 allow it, else kept
+    with a warning, the run called not physical. (The owner, 2026-12-26.)
 
 ## Why
 

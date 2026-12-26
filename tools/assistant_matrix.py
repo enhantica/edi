@@ -1127,6 +1127,35 @@ def end_trials_match(end: list[dict], held: set[str]) -> bool:
     )
 
 
+def without_zero_fits(report: dict, terminal: list[dict]) -> list[dict]:
+    """The closing rows without the last fits, each with one displacement below zero held at zero.
+
+    They follow everything else as ``refit`` rows, at most one for each isotropic displacement the
+    report holds at zero or warns of. A refit the trials before them ask for stays.
+    """
+    count = len(terminal)
+    while count and terminal[count - 1].get('name') == 'refit':
+        count -= 1
+    last = terminal[count - 1] if count else {}
+    asked_for = (
+        last.get('status') == 'rejected' and 'not_converged:' not in str(last.get('reason', ''))
+        if 'gain' in last
+        else one_fit_refused(report)
+    )
+    count = min(count + bool(asked_for), len(terminal))
+    held = [
+        row
+        for row in report.get('held', [])
+        if str(row.get('path', '')).endswith('.adp_iso') and row.get('value') == 0
+    ]
+    zero = terminal[count:]
+    if len(zero) > len(held) + len(report.get('warnings') or []) or any(
+        row.get('tried') or row.get('status') not in {'accepted', 'rejected'} for row in zero
+    ):
+        return terminal
+    return terminal[:count]
+
+
 def terminal_trials_match(
     stages: list[dict], terminal: list[dict], *, completed: bool, report: dict | None = None
 ) -> bool:
@@ -1292,7 +1321,8 @@ def planned_hand_back(planned: list[dict]) -> bool:
 def first_fit_problems(case: str, report: dict) -> list[str]:
     """The problems of a run whose first fit of the whole selection was kept: no stage follows."""
     problems = []
-    first, terminal = first_fit(report), kept_by_first_fit(report)[1]
+    first = first_fit(report)
+    terminal = without_zero_fits(report, kept_by_first_fit(report)[1])
     closing, end = split_terminal(terminal)
     if report.get('project_restored') is not False:
         problems.append('no completed fit or validated hand-back')
@@ -1327,13 +1357,50 @@ def stages_after_first(report: dict) -> tuple[list[dict], list[str]]:
     return stages[1:], ['stages follow a first fit that was kept'] if kept else []
 
 
+def as_completed(report: dict) -> tuple[dict, list[str]]:
+    """A run that is not physical, read as the completed run it otherwise is.
+
+    A displacement it left below zero gives it that status in place of ``completed``, with its own
+    reason; every such value is in the report's warnings. How the fits ended is in its rows.
+    """
+    if report.get('status') != 'not_physical':
+        return report, []
+    problems = []
+    warnings = report.get('warnings') or []
+    if (
+        report.get('reason') != 'negative_adp_iso'
+        or not warnings
+        or not all(
+            row.get('kind') == 'negative_adp_iso'
+            and row.get('atoms')
+            and row.get('message')
+            and finite(row.get('value'))
+            and row['value'] < 0
+            for row in warnings
+        )
+    ):
+        problems.append('a run that is not physical does not say which value')
+    if first_fit(report).get('status') == 'accepted':
+        reason = 'first_fit'
+    elif (report.get('one_fit') or {}).get('status') == 'accepted':
+        reason = 'one_fit_lower'
+    else:
+        reason = 'plateau' if plateau_reached(kept_by_first_fit(report)[1]) else 'pass_limit'
+    return {**report, 'status': 'completed', 'reason': reason}, problems
+
+
 def sequence_problems(case: str, report: dict) -> list[str]:
+    report, unsaid = as_completed(report)
+    return unsaid + completed_problems(case, report)
+
+
+def completed_problems(case: str, report: dict) -> list[str]:
     if report.get('status') == 'completed' and report.get('reason') == 'first_fit':
         return first_fit_problems(case, report)
     status = report.get('status')
     reason = report.get('reason')
     planned, problems = stages_after_first(report)
-    terminal = kept_by_first_fit(report)[1]
+    terminal = without_zero_fits(report, kept_by_first_fit(report)[1])
     if problem := kept_by_first_fit_problem(report):
         problems.append(problem)
     states = [stage.get('status') for stage in planned]
