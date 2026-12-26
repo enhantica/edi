@@ -240,8 +240,9 @@ an estimate is due; it is never fitted to be measured.
     the Berar-Baldinozzi terms) starts at zero when a stage first releases it. An FCJ aperture, tied or alone, starts from the
     project's value (see *FCJ apertures*): near zero the profile depends on its square, so a fit from there cannot move
     it. A base rise or decay does too, as there is no peak with it at zero; a higher-order rise or decay coefficient
-    (`_1` and up) is extra asymmetry, starts at zero and is held at zero (the owner, 2026-12-20 18:40), except that one
-    that does not lower the objective is held at the project's value as any term is, zero included, and except where the
+    (`_1` and up) is extra asymmetry, starts at zero and is held at zero (the owner, 2026-12-20 18:40). A hold at zero
+    stands while the fit stays as good without the term (the owner, 2026-12-26). So one that does not lower the
+    objective is held at the project's value, as any term is. Neither the start nor the hold is at zero where the
     model with it at zero is not valid: where its base term alone is not positive there is no peak, and where the engine
     refuses the zero start, or the fit from zero ends above the kept objective, the coefficient is tried again from the
     project's value, as a base rise or decay starts; such a term is also held at the project's value, never at zero
