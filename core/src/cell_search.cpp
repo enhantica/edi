@@ -19,7 +19,8 @@ namespace edi {
 namespace {
 
 constexpr double kDegree = std::numbers::pi / 180.0;
-constexpr double kLargestShift = 1.0;      // degrees 2theta
+constexpr double kLargestShift = 1.0;      // degrees 2theta, and
+constexpr double kShiftWidths = 30.0;      // at most so many widths of the measured peaks: narrow ones have a good zero
 constexpr double kSkewRange = 0.03;        // how far one length may go from the common change in the wide scan
 constexpr double kLongestStep = 0.004;     // the relative step of the wide scan; the shortest for 1, 2 and 3 free lengths:
 constexpr std::array kShortestSteps{0.0005, 0.001, 0.002};
@@ -384,7 +385,8 @@ public:
             std::sort(places_.begin(), places_.end(), [](const Place& a, const Place& b) { return a.at < b.at; });
             overlap(level);
             const double finest = std::max(0.5, stride_ * level.width);
-            const double limit = still || !pattern.shifts ? 0.0 : kLargestShift / pattern.step;
+            const double limit =
+                still || !pattern.shifts ? 0.0 : std::min(kLargestShift / pattern.step, kShiftWidths * pattern.width);
             // The curve is smooth over half a width: step by that first, then halve around the best.
             double stride = std::max(finest, 0.4 * level.width), best = 0.0, at = 0.0;
             const auto look = [&](double shift) {
