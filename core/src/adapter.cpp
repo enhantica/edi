@@ -6483,6 +6483,34 @@ struct SameSeriesFile : std::invalid_argument {
                                 "the point's file. Rename one of them or take it out of the folder.") {}
 };
 
+// Why a series has no complete point, when that is certain: a file two patterns select belongs to the experiment with
+// the longer one, and all the files one experiment's pattern selects belong to one other experiment. Empty otherwise.
+std::string series_files_taken(const std::vector<std::string>& experiments, const crysta::SequentialFitConfig& config,
+                               const std::vector<std::string>& names) {
+    std::map<std::string, std::string> patterns;
+    for (const crysta::SequentialFitExperiment& row : config.experiments)
+        patterns[row.experiment_id.value()] = row.file_pattern.get();
+    for (const std::string& experiment : experiments) {
+        const std::string& pattern = patterns[experiment];
+        std::set<std::string> owners;
+        for (const std::string& name : names) {
+            if (!crysta::sequential_point_key(pattern, name)) continue;
+            std::string owner = experiment;
+            for (const std::string& other : experiments)
+                if (patterns[other].size() > patterns[owner].size() &&
+                    crysta::sequential_point_key(patterns[other], name))
+                    owner = other;
+            owners.insert(owner);
+        }
+        if (owners.size() != 1 || owners.contains(experiment)) continue;
+        const std::string& owner = *owners.begin();
+        return "every file that the pattern '" + pattern + "' of experiment '" + experiment +
+               "' selects belongs to experiment '" + owner + "', whose longer pattern '" + patterns[owner] +
+               "' selects it too";
+    }
+    return {};
+}
+
 // The points of a series of joint fits, with the same rule: crysta gets the names spelled as the patterns are, and each
 // point then names its files as they are on disk. A name a pattern selects as it is stays with that pattern, and two names
 // that become one are refused.
@@ -6514,8 +6542,18 @@ crysta::SequentialScanPoints listed_scan_points(const crysta::SequentialFitConfi
         }
         spelled.push_back(std::move(as));
     }
-    crysta::SequentialScanPoints points = crysta::sequential_scan_named_points(config, experiments, directory, spelled,
-                                                                              root, data_root);
+    crysta::SequentialScanPoints points;
+    try {
+        points = crysta::sequential_scan_named_points(config, experiments, directory, spelled, root, data_root);
+    } catch (const std::invalid_argument& refusal) {
+        // crysta names the experiments in its other refusals of the patterns, not in this one.
+        const std::string reason = refusal.what();
+        const std::string taken = reason.ends_with("has one file for every experiment")
+                                      ? series_files_taken(experiments, config, spelled)
+                                      : std::string();
+        if (taken.empty()) throw;
+        throw std::invalid_argument(reason + ": " + taken);
+    }
     const auto restore = [&on_disk](std::vector<std::string>& files) {
         for (std::string& file : files)
             if (const auto found = on_disk.find(file); found != on_disk.end()) file = found->second;
