@@ -4795,6 +4795,12 @@ def test_open_current_archive_backing_root_preserves_real_files_and_current_data
         str(path.relative_to(target if target.is_dir() else target.parent)): path.read_bytes()
         for path in (target if target.is_dir() else target.parent).rglob('*.edi')
     }
+    if target_kind == 'archive_inside':
+        # What the archive holds; its folder also has the project it was saved from.
+        with zipfile.ZipFile(target) as packed:
+            files = {
+                name: packed.read(name) for name in packed.namelist() if name.endswith('.edi')
+            }
     assert files, 'The real target owns persisted scientific files before the same-backing Open'
     assert actor.command('open', path=str(target))['reply']['opened'], (
         'The actual ordinary same-backing Open reports its real adopted current project'
@@ -4847,9 +4853,14 @@ def test_open_current_archive_backing_root_preserves_real_files_and_current_data
             'Ordinary subsequent Save preserves both the retained archive origin ancestor and '
             'the current working closure'
         )
+
+        # Save writes its own time into the project's record and nothing else.
+        def untimed(content):
+            return re.sub(rb'(?m)^(_metadata\.last_modified ).*$', rb'\1', content)
+
         with zipfile.ZipFile(target) as saved_archive:
             for relative, content in files.items():
-                assert saved_archive.read(relative) == content, (
+                assert untimed(saved_archive.read(relative)) == untimed(content), (
                     'The original future archive target actually receives the unchanged '
                     'scientific files on ordinary Save'
                 )
