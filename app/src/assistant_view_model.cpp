@@ -12477,7 +12477,9 @@ struct AssistantViewModel::State {
         }
         run->touched = false;
         if (run->phase == VisibleSequence::Phase::Prepare || run->phase == VisibleSequence::Phase::Undo) {
-            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+            try {
+                visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+            } catch (...) { visible_sequence_fail(run, {}); }
         } else visible_sequence_fail(run, outcome.value("message").toString());
     }
     void visible_sequence_fit_ended(const std::shared_ptr<VisibleSequence>& run, const std::vector<edi::FitSequenceStageOutcome>& outcomes) {
