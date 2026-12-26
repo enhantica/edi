@@ -6265,7 +6265,7 @@ def test_name_only_native_create_keeps_original_optional_metadata_defaults(
     assert not actor.last['ui']['project'], (
         'Required: name only native create keeps original optional metadata defaults.'
     )
-    documents = Path(actor.last['ui']['environment']['documents_root'])
+    documents = Path(actor.last['ui']['environment']['documents_root']).resolve()
     expected = documents / name
     assert not expected.exists(), (
         'Only the actual normal current Session owner may create its absent destination'
@@ -6294,7 +6294,7 @@ def test_name_only_native_create_keeps_original_optional_metadata_defaults(
         and result['saved'] is True
         and result['presentation_complete']
     ), 'Required: name only native create keeps original optional metadata defaults.'
-    assert result['name'] == name and Path(result['path']) == expected, (
+    assert result['name'] == name and Path(result['path']).resolve() == expected, (
         'Required: name only native create keeps original optional metadata defaults.'
     )
     assert result['title'] == 'Untitled Project' and result['description'] == '', (  # noqa: PLC1901 - Require an empty string exactly.
@@ -6432,7 +6432,7 @@ def test_unsaved_native_setup_autonomous_save_uses_original_suggested_folder(
     assert not actor.last['ui']['project'], (
         'Required: unsaved native setup autonomous save uses original suggested folder.'
     )
-    documents = Path(actor.last['ui']['environment']['documents_root'])
+    documents = Path(actor.last['ui']['environment']['documents_root']).resolve()
     data = ROOT / 'tests/fixtures/background_estimate/meas-lbco-hrpt.xye'
     cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
     token = actor.begin_current_file_selection()
@@ -6490,7 +6490,7 @@ def test_unsaved_native_setup_autonomous_save_uses_original_suggested_folder(
     # Main.saveAsChoice defaults Folder and copy=false. No chooser is supplied.
 
     original = qml(actor, 'String(Session.suggestedSaveTarget(false))')
-    assert Path(unquote(urlparse(original).path)) == expected, (
+    assert Path(unquote(urlparse(original).path)).resolve() == expected, (
         'Required: unsaved native setup autonomous save uses original suggested folder.'
     )
     actor.append_turn([
@@ -6513,7 +6513,7 @@ def test_unsaved_native_setup_autonomous_save_uses_original_suggested_folder(
         and not saved.get('uncertain', False)
     ), 'Required: unsaved native setup autonomous save uses original suggested folder.'
     assert (
-        Path(actor.last['ui']['project']['path']) == expected
+        Path(actor.last['ui']['project']['path']).resolve() == expected
         and (expected / 'project.edi').is_file()
     ), 'Required: unsaved native setup autonomous save uses original suggested folder.'
     assert not any(
@@ -13551,7 +13551,7 @@ def _ordinary_create_destination(actor, name):
     assert defaults.get('name') == name and defaults.get('location'), (
         'The Create form supplies the actual remembered destination for the requested name'
     )
-    return Path(defaults['location'])
+    return Path(defaults['location']).resolve()
 
 
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
@@ -13632,7 +13632,7 @@ def test_native_new_enters_original_unsaved_guard_before_any_preservation_save(
     assert (
         created['adopted']
         and created['complete']
-        and Path(actor.last['ui']['project']['path']) == destination
+        and Path(actor.last['ui']['project']['path']).resolve() == destination
     ), (
         'After the original Save decision succeeds, the same captured creation action adopts '
         'the genuinely new requested ordinary project'
