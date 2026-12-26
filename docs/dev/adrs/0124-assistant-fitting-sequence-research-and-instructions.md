@@ -291,6 +291,16 @@ an estimate is due; it is never fitted to be measured.
   It leaves out what a stage held for a physical check and the reintroduction could not free, which would fail the same
   check, and when it fails a check that names parameters itself it runs again from the same start without them. (Amended
   2026-12-20, owner: the Co₂SiO₄ D20 fit ended at χ²ᵣ 6.40 because its closing fits freed the Lorentzian Y each time.)
+- **End against start.** (2026-12-26.) The rules above may hold a term that the project had at another value, so the kept result can
+  end above the start. A small rise is their price and the result stands (Co₂SiO₄ on D20 at 2 K, fitted before, ends 0.04 %
+  higher with Y and one moment component held at zero). When the weighted sum of squares ends more than 2 % above the start,
+  the project is given back unchanged, as `handed_back` with `objective_rose`, or with the reason the run was handed back for
+  already. Datasets fitted together are judged by their sum: over several stages one of them may pay more than 2 % for the
+  others. Datasets fitted one by one are judged each, and one above the limit gives the whole project back. With another
+  number of points the two are not compared. The report's `rise` gives both sums, the dataset when it is about one, and the
+  terms held at another value than the project had; `trial` has the agreement of the result given up, and `held` the
+  project's own values. Without a hand-back, `rise` notes a sum that ended from 0.001 % to 2 % higher, or the dataset of a
+  joint fit that ended more than 2 % higher while the sum did not.
 - **Mixed sites.** Before the ADP stage, atoms sharing a site in one phase get one shared isotropic displacement
   relation, reusing a matching one. Only the selected independent direction is freed. The peer follows as a dependent
   parameter unless explicitly fixed. A stage's `tried` list names the directions its attempts freed as parameters of
