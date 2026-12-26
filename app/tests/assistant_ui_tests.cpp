@@ -5249,7 +5249,8 @@ private slots:
     }
     // A page goes while its dialog is open in a window that is not active: closed under the user's text field, or
     // behind another window. The dialog's destructor tells its last changes while Qt empties the page's list of
-    // children, and the input that watches the window's dialogs looks through the window at that moment.
+    // children, and the input that watches the window's dialogs looks through the window at that moment. The offscreen
+    // platform is what the rows are made for: another one may keep the window active, and the rows then fail by name.
     void aPageGoesWithItsDialogOpen_data() {
         QTest::addColumn<bool>("closed");
         QTest::newRow("window-closed") << true;
@@ -5266,6 +5267,7 @@ private slots:
             ApplicationWindow {
                 width: 400; height: 300; visible: true
                 property alias pageShown: page.active
+                readonly property var pageItem: page.item
                 readonly property var dialog: page.item ? page.item.dialog : null
                 readonly property var field: page.item ? page.item.field : null
                 Loader {
@@ -5315,8 +5317,19 @@ private slots:
         QTRY_VERIFY2(!window->isActive(), "The page goes in a window that is not active");
         QVERIFY2(dialog->property("visible").toBool(), "The dialog is still open when the page goes");
         if (closed) QVERIFY2(field->hasActiveFocus(), "The closed window's field still holds the focus");
+        // The page says it goes right before its children do; what is told until the next event is told meanwhile.
+        bool going = false;
+        int looks = 0;
+        auto* pageItem = root->property("pageItem").value<QObject*>();
+        QVERIFY(pageItem);
+        QObject::connect(pageItem, &QObject::destroyed, window, [&] {
+            going = true;
+            QMetaObject::invokeMethod(window, [&going] { going = false; }, Qt::QueuedConnection);
+        });
+        QObject::connect(&input, &edi_app::AssistantWidgetInput::holdChanged, window, [&] { looks += going ? 1 : 0; });
         QVERIFY(root->setProperty("pageShown", false));
         QTRY_VERIFY2(!dialog && !field, "The page takes its dialog with it");
+        QVERIFY2(looks > 0, "The input looked through the window while the page went");
         QCoreApplication::processEvents();
         QVERIFY2(!input.dialogToClose(), "No dialog is left to close");
     }
