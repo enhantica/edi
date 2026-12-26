@@ -14279,34 +14279,36 @@ ProjectEditor::BackgroundOutcome ProjectViewModel::edit_background_point(edi::Ex
     return {result.applied, result.published, result.message};
 }
 QString ProjectViewModel::rename_background_point(edi::ExperimentBase& experiment, edi::LineSegment& point, const std::string& id) {
-    if(const auto refusal=estimated_background_refusal(experiment);!refusal.isEmpty())return refusal;
+    // The cell shows the last error as its reason; a rename that is taken leaves none.
+    const auto refuse = [this](const QString& reason) { setLastError(reason); return reason; };
+    if (const QString refusal = estimated_background_refusal(experiment); !refusal.isEmpty()) return refuse(refusal);
     const PublicationScope publication(*this);
     const auto input = widget_background_input_;
     const QPointer<ProjectViewModel> original(this);
     const bool previous = widget_input_executing_;
     if (input) {
         if (!input->rename || input->consumed || input->experiment != &experiment || input->row != &point || input->expected.id != id)
-            return tr("A different background ID cannot enter the original control");
+            return refuse(tr("A different background ID cannot enter the original control"));
         input->consumed = true; widget_input_executing_ = true;
     }
     const auto release = qScopeGuard([original, previous] { if (original) original->widget_input_executing_ = previous; });
     const edi::Edit edit = edi::Edit::background_id(point, id);
-    if (const QString refusal = userEditRefusal(edit); !refusal.isEmpty()) return refusal;
+    if (const QString refusal = userEditRefusal(edit); !refusal.isEmpty()) return refuse(refusal);
     if (!currentExperiment() || currentExperiment()->experiment() != &experiment ||
         std::none_of(project_->experiments.begin(), project_->experiments.end(), [&](const auto& bank) { return bank.get() == &experiment; }))
-        return tr("The background experiment was replaced or is not selected");
+        return refuse(tr("The background experiment was replaced or is not selected"));
     bool found = false;
     for (const auto& row : experiment.background) {
         found = found || row.get() == &point;
     }
-    if (!found) return tr("The exact background row was replaced");
+    if (!found) return refuse(tr("The exact background row was replaced"));
     const QPointer<ProjectViewModel> self(this);
     const StepRecorder step(*this, edit.footprint());
     EditOutcome result = applyEdit(edit, true);
     if (input) input->outcome = result;
     if (!self || retired_) return result.applied ? QString{} : result.message;
     try { syncUndo(); } catch (...) { if (!result.applied) throw; holdPublicationFailure(tr("The background rename and Undo are retained")); }
-    return result.applied ? QString{} : result.message;
+    return refuse(result.applied ? QString{} : result.message);
 }
 
 ProjectEditor::RelationOutcome ProjectViewModel::append_constraint(edi::Project& project, edi::ParameterConstraint&& complete, const ProjectEditor::RelationAction& action) {
