@@ -334,7 +334,7 @@ public:
             const auto root = smoothed(pattern.root, std::sqrt(level.width * level.width - own * own));
             // Less its own mean over a wide stretch, so a dense part of the pattern agrees with no cell in particular.
             const auto mean = smoothed(root, 8.0 * level.width);
-            level.curve.resize(root.size());
+            level.curve = std::vector<double>(root.size());
             double sum = 0.0;
             for (std::size_t k = 0; k < root.size(); ++k) {
                 level.curve[k] = root[k] - mean[k];
