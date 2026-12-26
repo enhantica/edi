@@ -167,6 +167,10 @@ bool lorentzian(std::string_view path) {
     const auto term = term_of(path);
     return term.starts_with("broad_lorentz_") || term == "size_lorentz" || term == "strain_lorentz";
 }
+bool width_term(std::string_view path) {
+    const auto term = term_of(path);
+    return term.starts_with("broad_") || sample_width(term);
+}
 // A rise or decay coefficient above the base one (`_1` and up): extra asymmetry, which zero leaves out (the owner,
 // 2026-12-20 18:40). The base term is the peak's own rise or decay.
 bool higher_order_rise_or_decay(std::string_view term) {
@@ -1144,6 +1148,45 @@ std::vector<std::string> parameters_checked(const std::string& failure, const Pa
             if (std::find(free.begin(), free.end(), path) != free.end()) held.push_back(path);
     }
     return held;
+}
+
+// The width terms among `free` of the experiment whose calculation was refused for a width that is
+// no number, of the kinds that make that width. Empty for any other refusal.
+std::vector<std::string> refused_widths(const std::string& failure, const Project& project,
+                                        const std::set<std::string>& free) {
+    // How the engine says it: a time-of-flight width, then the constant wavelength ones.
+    struct Refusal {
+        std::string_view text;
+        bool gauss, lorentz, sample;
+    };
+    static constexpr std::array kRefusals{
+        Refusal{"which is not a finite positive width", true, true, true},
+        Refusal{"so the reflection has no Gaussian width", true, false, false},
+        Refusal{"the instrument's Lorentzian width from X and Y is", false, true, false},
+        Refusal{"Lorentzian width from X, Y and the sample terms is", false, true, true},
+        Refusal{"the width from _instrument_profile_table and the sample terms at", false, false,
+                true}};
+    const auto said = std::ranges::find_if(kRefusals, [&](const auto& refusal) {
+        return failure.find(refusal.text) != std::string::npos;
+    });
+    std::vector<std::string> widths;
+    if (said == kRefusals.end()) return widths;
+    for (const auto& bank : project.experiments) {
+        const std::string name(bank->name.value());
+        if (failure.find("experiment '" + name + "': ") == std::string::npos) continue;
+        for (const auto& path : free) {
+            // A project's only block has no name in its paths.
+            if (!path.starts_with("experiments[" + name + "].") &&
+                !(project.experiments.size() == 1 && path.starts_with("experiment.")))
+                continue;
+            const auto term = term_of(path);
+            if (term.starts_with("broad_gauss_") ? said->gauss
+                : term.starts_with("broad_")     ? said->lorentz
+                                                 : sample_width(term) && said->sample)
+                widths.push_back(path);
+        }
+    }
+    return widths;
 }
 
 // Whether the bank `name` models extinction with Larson's anisotropic form, whose coefficients are judged together.
@@ -2493,6 +2536,11 @@ struct FitSequenceRun::State {
     std::set<std::string> zero_start_refused;  // a higher-order rise or decay not valid at zero: it keeps the project's value
     bool any_accepted = false;
     std::map<std::size_t, std::vector<std::string>> dropped_in;  // stage index -> members undone for a correlation or held out of range
+    // Those of `at_kept_value` a second try after a refusal holds, at the kept value where zero is
+    // neutral too.
+    std::set<std::string> never_zeroed;
+    // Widths held for the last kept fit alone, after a refusal, and free in the next.
+    std::vector<std::string> widths_waiting;
     std::map<std::string, std::string> path_of;
     std::map<std::string, std::string> owner_of;  // independent mode: path -> the experiment whose fit varies it
 
@@ -2529,7 +2577,8 @@ struct FitSequenceRun::State {
     // second try, what the kept result has. One that did not lower the objective stays at the project's own value, also
     // when its stage started it at zero: the kept result has that value, and zero could take away what it gives.
     double held_value(const std::string& path, std::string_view rule) const {
-        if (neutral_at_zero(path) && rule != "not_lower" && zero_valid(*accepted, path)) return 0.0;
+        const bool to_zero = rule != "not_lower" && !never_zeroed.contains(path);
+        if (neutral_at_zero(path) && to_zero && zero_valid(*accepted, path)) return 0.0;
         if (!at_kept_value.contains(path))
             if (const auto found = before_stage.find(path); found != before_stage.end()) return found->second;
         const auto now = values_of(*accepted);
@@ -2911,6 +2960,10 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         const std::string status = lower ? "completed" : given_status;
         const std::string reason = lower ? "one_fit_lower" : given_reason;
         if (!any_accepted && status != "completed") co_return restore(status, reason);
+        // The widths a refused stage held, when no later fit was kept with them free: the result
+        // has them held.
+        for (const auto& path : widths_waiting)
+            if (accepted_free.erase(path)) hold_rule.emplace(path, "engine_refusal");
         if (status == "completed" || status == "handed_back") list_held();
         // Terms the rules hold may cost a little and the result stands, with a note. A larger loss gives the project back.
         // Datasets fitted together are judged by their sum, and one that paid for the others is noted.
@@ -3059,6 +3112,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                            const std::vector<std::string>& released, const std::string& stage) {
         if (candidate.get() != std::exchange(admitted, nullptr)) throw std::logic_error("A fit that was not admitted cannot be kept");
         const auto before = values_of(*accepted);
+        widths_waiting.clear();
         for (const auto& path : released) {
             released_in.emplace(path, stage);
             if (const auto found = before.find(path); found != before.end()) before_stage.emplace(path, found->second);
@@ -3419,6 +3473,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         auto group = stage.paths;
         std::vector<std::string> ties;
         std::vector<std::string> held_from_accepted;
+        // Kept width terms held for this stage alone, after the engine refused its fit.
+        std::vector<std::string> widths;
         // A fit that fails gets one more try with the other value of each term whose value was a choice (ADR-0124): a
         // higher-order rise or decay the engine refuses at zero, or whose fit from zero ends worse, starts from the
         // project's value; an earlier-kept term this stage holds, when the fit with it put back before its stage ends
@@ -3435,13 +3491,20 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     const auto own = values.find(path);
                     if (own != values.end() && own->second != 0.0 && zero_start_refused.insert(path).second) again = true;
                 }
-            if (why == "objective_rose")
+            // After a refusal, one experiment that ends worse counts as well.
+            if (why == "objective_rose" ||
+                (!widths.empty() && why.starts_with("check_failed:component_degraded:")))
                 for (const auto& path : held_from_accepted) {
                     const auto place = held_at.find(path);
                     if (place == held_at.end() || at_kept_value.contains(path) || !before_stage.contains(path)) continue;
                     at_kept_value.insert(path);
+                    if (!widths.empty()) never_zeroed.insert(path);
                     const double kept = held_value(path, hold_rule[path]);
-                    if (kept == place->second) { at_kept_value.erase(path); continue; }
+                    if (kept == place->second) {
+                        at_kept_value.erase(path);
+                        never_zeroed.erase(path);
+                        continue;
+                    }
                     place->second = kept;
                     again = true;
                 }
@@ -3544,6 +3607,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 hold_rule.erase(path);
                 held_at.erase(path);
                 at_kept_value.erase(path);
+                never_zeroed.erase(path);
                 std::erase(outcome.retry_removed, path);
                 if (const auto dropped = dropped_in.find(report.stages.size()); dropped != dropped_in.end()) std::erase(dropped->second, path);
             }
@@ -3575,6 +3639,30 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 dropped_in[report.stages.size()].push_back(path);
             }
         };
+        // The calculation after a fit covers the excluded regions too, which the fit itself never
+        // sees, so a width that an earlier stage freed can have run to no number there. The fit is
+        // refused then, naming the experiment: its kept width terms are held at the accepted
+        // values and the stage is fitted once more. The next fit has them free again. A stage of
+        // optional terms is undone instead. Whatever that retry fails for undoes the stage, with
+        // both reasons: the refusal alone would have.
+        if (failure.starts_with("engine_refusal") && !optional && !last) {
+            if (std::ranges::none_of(group, width_term))
+                widths = refused_widths(failure, *accepted, accepted_free);
+            if (!widths.empty()) {
+                outcome.undone = true;
+                outcome.reason = failure;
+                outcome.retry_removed.insert(outcome.retry_removed.end(), widths.begin(),
+                                             widths.end());
+                for (const auto& path : widths) {
+                    accepted_free.erase(path);
+                    held_from_accepted.push_back(path);
+                }
+                failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome,
+                                           ties, "retry");
+                if (failure == "cancelled") co_return stopped(failure);
+                if (!failure.empty() && out_of_range(failure).empty()) co_return undo(failure);
+            }
+        }
         for (auto held = out_of_range(failure); !held.empty(); held = out_of_range(failure)) {
             // With its own term alone held, a last trial is the kept result again: there is no refit to make.
             if (last && held_from_accepted.empty() && std::ranges::all_of(group, [&](const auto& path) { return contains(held, path); }) &&
@@ -3618,16 +3706,19 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "retry");
                 may_rise = false;
                 if (failure == "cancelled") co_return stopped(failure);
+                if (unfinished(failure) && !widths.empty()) co_return undo(failure);
                 if (unfinished(failure)) co_return std::optional<FitSequenceReport>(co_await hand_back(failure));
                 // A refit that names another direction holds it and refits again, as any retry does.
                 if (!failure.empty() && !out_of_range(failure).empty()) continue;
                 if (!failure.empty()) co_return undone("reduced_set_failed:" + failure);
                 break;
             }
+            if (group.empty() && !widths.empty()) co_return undo("no_remaining_subset");
             if (group.empty()) co_return std::optional<FitSequenceReport>(co_await hand_back("no_remaining_subset"));
             failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "retry");
             if (second_try(failure)) failure = co_await attempt(stage, group, fitted, covariance, candidate, outcome, ties, "retry");
             if (failure == "cancelled") co_return stopped(failure);
+            if (unfinished(failure) && !widths.empty()) co_return undo(failure);
             if (unfinished(failure)) co_return std::optional<FitSequenceReport>(co_await hand_back(failure));
             if (!failure.empty() && out_of_range(failure).empty()) co_return undo("reduced_set_failed:" + failure);
         }
@@ -3672,6 +3763,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     record(outcome);
                     co_return std::optional<FitSequenceReport>();
                 }
+                if (group.empty() && !widths.empty()) co_return undo("no_remaining_subset");
                 if (group.empty()) co_return std::optional<FitSequenceReport>(co_await hand_back("no_remaining_subset"));
                 // The pair that caused the drop stays the stage's pair; the retry's own is weaker by construction.
                 const auto dropped_pair = std::tuple{outcome.pair_first, outcome.pair_second, outcome.pair_correlation};
@@ -3711,20 +3803,23 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     if (failure.empty() && strong_pair(covariance)) outcome.fits.back().reason = failure = "correlation_after_retry";
                 }
                 if (failure == "cancelled") co_return stopped(failure);
-                if (!failure.empty() && optional) co_return undo(failure);
+                if (!failure.empty() && (optional || !widths.empty())) co_return undo(failure);
                 if (!failure.empty())
                     co_return std::optional<FitSequenceReport>(co_await hand_back(unfinished(failure) ? failure : "reduced_set_failed:" + failure));
             }
         } catch (const std::domain_error& error) {
             unresolved = error.what();
         }
-        if (!unresolved.empty() && optional) co_return undo(unresolved);
+        if (!unresolved.empty() && (optional || !widths.empty())) co_return undo(unresolved);
         if (!unresolved.empty()) co_return std::optional<FitSequenceReport>(co_await hand_back(unresolved));
         outcome.status = outcome.undone && !last ? "reduced" : "accepted";
         std::erase_if(group, [&](const std::string& path) { return !covariance.population.contains(path); });
         outcome.accepted = group;
         report.relations_added.insert(report.relations_added.end(), ties.begin(), ties.end());
         adopt(std::move(candidate), std::move(fitted), std::move(covariance), group, stage.name);
+        accepted_free.insert(widths.begin(), widths.end());
+        accepted_population.insert(widths.begin(), widths.end());
+        widths_waiting = widths;
         record(outcome);
         co_return std::optional<FitSequenceReport>();
     };

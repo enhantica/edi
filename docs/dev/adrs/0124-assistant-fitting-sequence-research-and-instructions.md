@@ -270,6 +270,16 @@ an estimate is due; it is never fitted to be measured.
   row's record, the check its reason names or the strongest pair when the retry removed one of its members, ahead
   of the trial's stopping rule. (Amended 2026-12-14: a WISH bank's width run to NaN ended the Auto fit before
   the ADP and coordinate stages.)
+  A stage that the engine refuses because an experiment's peak width is no number is first fitted once more with the
+  width terms earlier stages kept for that experiment held at their accepted values: all of them, a sample's size and
+  strain too, or for a constant wavelength only the Gaussian or the Lorentzian ones where the refusal says which. The
+  calculation after a fit covers the excluded regions, which the fit does not, so a width can fail there after a fit
+  that ended well. Left out are a stage of optional terms, a stage that frees a width term itself, and the closing
+  fits. The next fit has the widths free again; those that no later kept fit frees end held, with the rule
+  `engine_refusal`. The stage's row says what was held and why. Where a further retry of that stage puts a term of an
+  earlier stage back and an experiment, or the whole, ends worse, the second try holds such a term at its accepted
+  value, also where zero is neutral. Any failure of the retry that names nothing more to hold, a second refusal and a
+  fit that did not converge included, undoes the stage with both reasons, and the later stages run. (Amended 2026-12-26.)
   A failed check that names its parameters (a scale, a cell, a width's terms, a displacement or its tensor, an occupancy,
   an extinction, a value that is no number) never hands back once a stage was kept: they are held and the rest of the
   stage is fitted again, and a stage with nothing left is undone and the next one runs. (Amended 2026-12-20, owner.)
