@@ -278,7 +278,11 @@ static int assistantToolPeer() {
             turnId = turnCount > 1 ? QStringLiteral("load-turn-t%1").arg(turnCount) : QStringLiteral("load-turn");
             policy["turnId"] = turnId;
             result = {{"turn", Object{{"id", turnId}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
-        } else if (method == "thread/list") result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
+        } else if (method == "thread/list") {
+            // While the test keeps this marker, the list of conversations is no valid one.
+            if (QFileInfo::exists(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".list-fails")) result = {{"data", QJsonValue::Null}};
+            else result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
+        }
         // A reopened conversation's history: this peer keeps none, so one empty page.
         else if (method == "thread/items/list") {
             result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
@@ -4854,6 +4858,8 @@ private slots:
         QTest::newRow("archived-after-remove") << "archived-after-remove";
         QTest::newRow("archived-after-add") << "archived-after-add";
         QTest::newRow("add-then-send") << "add-then-send";
+        QTest::newRow("send-after-archive-list-fails") << "send-after-archive-list-fails";
+        QTest::newRow("archived-held-back") << "archived-held-back";
         QTest::newRow("add-send-handoff-reset") << "add-send-handoff-reset";
         QTest::newRow("reset-file-moved") << "reset-file-moved";
         QTest::newRow("unsent-file-moved") << "unsent-file-moved";
@@ -4960,13 +4966,50 @@ private slots:
         QCOMPARE(lines(".threads").size(), 1);
         QVERIFY(!told(0));
 
-        if (flow == "send-after-archive") {
+        if (flow == "archived-held-back") {
+            // The file chooser was open when the archive ended, so no conversation was started. Another project, or
+            // signing out, ends that wait: a list read later starts none by itself.
+            assistant->archiveSession("load-thread");
+            const auto token = assistant->beginFileSelection();
+            QVERIFY(!token.isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            assistant->cancelFileSelection(token);
+            const auto listed = [&] {
+                assistant->refreshSessions();
+                if (!QTest::qWaitFor([&] { return !assistant->sessionsLoading() && assistant->state() != "connecting"; }, 10000)) return false;
+                QTest::qWait(500);
+                return lines(".threads").size() == 1;
+            };
+            session->closeProject();
+            QTRY_VERIFY(!session->project());
+            QVERIFY(listed());
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(saved)), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session->project() && session->project()->readyForEdit(), 30000);
+            QVERIFY(listed());
+            assistant->signOut();
+            // Connecting starts the one conversation; it is refused until the signed-out runtime has ended.
+            const auto connected = [&] {
+                if (!assistant->connected() && !assistant->canCancel()) assistant->signIn();
+                return assistant->connected() && assistant->draftAdmissionReady();
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
+            assistant->refreshSessions();
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            QTest::qWait(500);
+            QCOMPARE(lines(".threads").size(), 2);
+            assistant->clearHistory();
+            return;
+        }
+        if (flow.startsWith("send-after-archive")) {
             // Without a Reset: after the open conversation was archived, the next message is sent at the first Send.
             assistant->archiveSession("load-thread");
             QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
             QVERIFY(!assistant->contextConsentRequired());
+            QFile fails(receipt + ".list-fails");
+            if (flow == "send-after-archive-list-fails") QVERIFY(fails.open(QIODevice::WriteOnly));
             (void)assistant->submitDraft("Start here.");
             QTRY_VERIFY2_WITH_TIMEOUT(lines(".turns").size() == 2, qPrintable("not sent: " + assistant->lastError()), 10000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
@@ -5115,7 +5158,8 @@ private slots:
             // no project is not told of it and goes on into the project the user then starts.
             assistant->archiveSession("load-thread");  // the peer's first conversation
             QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
-            assistant->signIn();  // a conversation archived, the next one starts on approval
+            assistant->signIn();  // the next one is already being started: nothing more to do, and nothing to say
+            QVERIFY2(assistant->lastError().isEmpty(), qPrintable(assistant->lastError()));
             QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);  // a fresh conversation
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);  // and ready: a message sent while it connects is not sent
             send("Start here.", 2);
