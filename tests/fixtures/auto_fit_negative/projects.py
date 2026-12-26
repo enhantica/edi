@@ -41,6 +41,12 @@ def _cylinder(sine_squared, radius):
     return math.exp(-first * radius + second * radius**2)
 
 
+def cylinder_by_time(d, loss):
+    """Return the transmission at one d for the absorption at a wavelength of 1 angstrom."""
+    sine = math.sin(math.radians(patterns.BANK / 2))
+    return _cylinder(sine**2, loss * 2 * d * sine)
+
+
 def _rough(sine, depth):
     """Return the part of the intensity a rough flat surface leaves."""
     return (ROUGH + (1 - ROUGH) * math.exp(-depth / sine)) / (
@@ -80,8 +86,7 @@ def _tetragonal(kind, adp_iso, z):
 def _correction(kind, d, loss):
     """Return what multiplies multiplicity times F squared of iron's nuclei at one d."""
     if kind == 'time':
-        sine = math.sin(math.radians(patterns.BANK / 2))
-        return _cylinder(sine**2, loss * 2 * d * sine)
+        return cylinder_by_time(d, loss)
     sine = patterns.WAVELENGTH / (2 * d)
     if kind == 'angle':
         return _cylinder(sine**2, loss)

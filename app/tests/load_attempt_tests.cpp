@@ -1574,7 +1574,7 @@ private slots:
         QScopedPointer<QObject> table(words.create());
         QVERIFY2(table, qPrintable(words.errorString()));
         QCOMPARE(table->property("handed").toString(), QStringLiteral("Handed back"));
-        QVERIFY(table->property("handedMeaning").toString().contains(QStringLiteral("stages before it are kept")));
+        QVERIFY(table->property("handedMeaning").toString().contains(QStringLiteral("steps before it are kept")));
         QCOMPARE(table->property("single").toString(), QStringLiteral("Not converged"));
         QCOMPARE(table->property("handedIcon").toString(), table->property("singleIcon").toString());
         QCOMPARE(table->property("handedColor").toString(), table->property("singleColor").toString());
@@ -1607,13 +1607,13 @@ private slots:
         model.fit()->startAuto();
         QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 600000));
         QCOMPARE(model.fit()->outcome(), QStringLiteral("handedBack"));
-        QCOMPARE(model.fit()->status(), QStringLiteral("Handed back at Stage 9: Magnetic moments Mx, My, Mz"));
+        QCOMPARE(model.fit()->status(), QStringLiteral("Handed back at Step 9: Magnetic moments Mx, My, Mz"));
         // The results window's Overall status row is the sequence's, not the kept stage's own ending.
         FitResultListModel* shown = model.fit()->results();
         QVERIFY(shown->count() > 0);
         QCOMPARE(shown->text(0, QStringLiteral("metric")), QStringLiteral("Overall status"));
         QCOMPARE(shown->text(0, QStringLiteral("outcome")), QStringLiteral("handedBack"));
-        QCOMPARE(shown->text(0, QStringLiteral("value")), QStringLiteral("Handed back at Stage 9: Magnetic moments Mx, My, Mz"));
+        QCOMPARE(shown->text(0, QStringLiteral("value")), QStringLiteral("Handed back at Step 9: Magnetic moments Mx, My, Mz"));
 
         // A plain fit of the same project that stops short is not a hand-back, in the status bar or the window.
         auto single = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/fit_quality/uncertainty");
@@ -2235,14 +2235,12 @@ private slots:
             QVERIFY(stages_took > 0.0);
             QVERIFY2(traced.fit_result.fitting_time >= stages_took && traced.fit_result.fitting_time <= call_took,
                      qPrintable(QStringLiteral("%1 s recorded, %2 to %3 s taken").arg(traced.fit_result.fitting_time).arg(stages_took).arg(call_took)));
-            // The closing fit of everything, which the report keeps apart from the stages, is not traced but counts too.
+            // Every fit has its row, and every iteration of each is told.
             int staged = 0;
             for (const auto& stage : told.stages) staged += stage.iterations;
-            if (!told.one_fit) QFAIL("the report has the closing fit");
-            const int closing = told.one_fit->iterations;
-            QVERIFY(closing > 0);
+            QVERIFY(staged > 0);
             QCOMPARE(reported, staged);
-            QCOMPARE(traced.fit_result.iterations, staged + closing);
+            QCOMPARE(traced.fit_result.iterations, staged);
             QVERIFY(first_stage.has_value());
             QVERIFY(std::abs(first_stage.value_or(0.0) - pooled_start) <= 1e-6 * pooled_start);
             QVERIFY(std::abs(last_shown - last_stage) <= 1e-3 * last_stage);
@@ -12989,12 +12987,12 @@ private slots:
         for (std::size_t i = 0; i < actions.size(); ++i) {
             QVERIFY(!actions[i]());
             QCOMPARE(shown.size(), static_cast<qsizetype>(i + 1));  // once each
-            QVERIFY(shown.back().front().toString().startsWith(QStringLiteral("The standard fit is still running")));
+            QVERIFY(shown.back().front().toString().startsWith(QStringLiteral("Auto fit is still running")));
         }
         QCOMPARE(asked.size(), 0);
         QCOMPARE(ended, 0);
         // An instrument file's plan says it itself, and the file is not read.
-        QVERIFY(project->planInstrumentLoad(QStringLiteral("/no/such/file"), {0}).error.startsWith(QStringLiteral("The standard fit is still running")));
+        QVERIFY(project->planInstrumentLoad(QStringLiteral("/no/such/file"), {0}).error.startsWith(QStringLiteral("Auto fit is still running")));
         project->endShownFit(true, 0);
 
         // Asked before the fit was shown and answered during it, the question leads nowhere; asked again, it does.

@@ -1,6 +1,8 @@
 """Owner 17:45 and 18:00. Check that the sequence keeps only determined terms."""
 
 import re
+import shutil
+from pathlib import Path
 
 import edi
 import pytest
@@ -10,7 +12,6 @@ from tests.fixtures.assistant_sequence.determined_terms import (
     BACKGROUND_B,
     FIRST_ORDER_RATES,
     GAUSS_W,
-    KEPT_CONSTANT_START,
     LORENTZ_Y,
     MOMENT_Y,
     MOMENT_Y_TRUTH,
@@ -21,8 +22,9 @@ from tests.fixtures.assistant_sequence.determined_terms import (
     X,
     Y,
     determined_pattern,
-    kept_constant_files,
 )
+
+EXAMPLES = Path(__file__).resolve().parents[3] / 'docs/user/cli'
 
 
 def held_report_reason(report, path):
@@ -37,45 +39,48 @@ def test_weak_or_negative_lorentz_x_is_held_exactly_at_zero(tmp_path, variant):
     assert report['status'] == 'completed' and profile.broad_lorentz_x.value == 0, (
         f'The {variant} Lorentzian X term must return to the neutral zero value'
     )
-    assert not profile.broad_lorentz_x.free and X not in report['one_fit']['tried'], (
-        'The rejected Lorentzian width must remain fixed through the one-fit comparison'
-    )
+    assert not profile.broad_lorentz_x.free and X not in {
+        row['path'] for row in report['parameters']
+    }, 'The rejected Lorentzian width must be fixed at the end'
 
 
-def test_undetermined_magnetic_component_returns_to_neutral_not_its_nonzero_start(tmp_path):
+def test_a_moment_component_the_data_do_not_tell_stays_free_and_is_named(tmp_path):
     project = edi.Project.load(determined_pattern(tmp_path / 'project', 'moment'))
     report = project.fit_sequence(givens={'subset': [MOMENT_Y, MOMENT_Z]})
-    magnetism = next(row for row in report['stages'] if row['name'] == 'magnetic')
-    assert MOMENT_Y in magnetism['accepted'] and MOMENT_Z not in magnetism['accepted'], (
-        'The magnetic stage keeps the determined Y component and rejects zero-truth Z'
-    )
+    assert report['status'] == 'completed', 'The run ends with a result'
     kept = {row['path']: row['value'] for row in report['parameters']}
     assert kept[MOMENT_Y] == pytest.approx(MOMENT_Y_TRUTH, rel=0.1), (
-        'The independent nonzero Y direction remains a scientifically useful fitted component'
+        'The component along y is that of the pattern'
     )
+    assert not held_report_reason(report, MOMENT_Z), 'A moment is not held for being small'
+    assert MOMENT_Z in kept, 'It stays among the fitted parameters'
+    size = (kept[MOMENT_Y] ** 2 + kept[MOMENT_Z] ** 2) ** 0.5
+    assert size == pytest.approx(MOMENT_Y_TRUTH, rel=0.02), 'The moment has the size it has'
     moment = next(row for row in project.structures['cosio'].atom_site_moment if row.id == 'Co1')
-    assert moment.crystalaxis_z.value == 0 and not moment.crystalaxis_z.free, (
-        'The hold must set Co1 Z exactly to zero, including when its authored start is 2.0'
-    )
+    assert moment.crystalaxis_z.free, 'The component is still marked free'
+    assert any(
+        re.search(r'co1.*(?:crystalaxis_z|m[ _-]*z)', line, re.IGNORECASE)
+        and 'not determined' in line.casefold()
+        for line in report['table'].splitlines()
+    ), 'The text of the report names the component as not determined'
+    assert report['undetermined'] == [MOMENT_Z], 'The report lists it, and no other'
 
 
-def test_correlated_pair_holds_the_insignificant_member_instead_of_the_definite_slope(tmp_path):
+def test_a_correlated_background_pair_stays_fitted_and_is_named(tmp_path):
+    # A background needs each of its terms, so neither is held for the correlation.
     model = edi.Project.load(determined_pattern(tmp_path, 'background-pair'))
     result = model.fit_sequence(givens={'subset': [BACKGROUND_A, BACKGROUND_B]})
-    stage = next(row for row in result['stages'] if row['name'] == 'background')
-    assert stage['accepted'] == [BACKGROUND_B] and held_report_reason(result, BACKGROUND_A), (
-        'Of the strongly correlated polynomial pair, only the independently determined slope '
-        'can remain free'
-    )
-    assert BACKGROUND_A not in result['one_fit']['tried'], (
-        'One-fit must preserve the significance decision for the correlated constant direction'
-    )
+    pair = {BACKGROUND_A, BACKGROUND_B}
+    stage = result['stages'][0]
+    assert set(stage['accepted']) == pair and not result['held'], 'Both terms stay fitted'
+    assert {stage['pair']['first'], stage['pair']['second']} == pair, 'The report names the pair'
+    assert abs(stage['pair']['r']) > 0.99, 'It says how strongly the two are correlated'
 
 
 def test_determined_grouped_background_can_keep_an_equal_objective(tmp_path):
     model = edi.Project.load(determined_pattern(tmp_path, 'background-optimal'))
     result = model.fit_sequence(givens={'subset': [BACKGROUND_A]})
-    stage = next(row for row in result['stages'] if row['name'] == 'background')
+    stage = result['stages'][0]
     # The fixture's unit-weight residuals sum to zero, so its authored constant
     # of 80 is already the least-squares solution with nonzero residual variance.
     assert stage['accepted'] == [BACKGROUND_A] and stage['chi_square_after'] == pytest.approx(
@@ -87,33 +92,17 @@ def test_determined_grouped_background_can_keep_an_equal_objective(tmp_path):
     )
 
 
-def test_undetermined_scale_without_a_neutral_setting_keeps_its_pre_stage_value(tmp_path):
+def test_a_scale_that_the_pattern_hardly_tells_stays_fitted(tmp_path):
+    # No model does without a scale, so a small one is not held for being uncertain.
     project = edi.Project.load(determined_pattern(tmp_path, 'weak-scale'))
     scale = project.experiments[0].linked_structures['lbco'].scale
     result = project.fit_sequence(givens={'subset': [SCALE]})
-    stage = next(row for row in result['stages'] if row['name'] == 'scale')
-    assert SCALE in stage['tried'] and SCALE not in stage['accepted'], (
-        'The small authored phase contribution must fail the significance check'
+    assert result['status'] == 'completed' and not result['held'], 'The scale is not held'
+    (row,) = [row for row in result['parameters'] if row['path'] == SCALE]
+    assert 0 < row['value'] < 2 * row['su'], 'It is above zero, within two uncertainties of it'
+    assert scale.value == row['value'] != WEAK_SCALE_START and scale.free, (
+        'The project has the fitted scale'
     )
-    assert scale.value == WEAK_SCALE_START and not scale.free, (
-        'An undetermined phase scale is held at its own pre-stage value'
-    )
-    trial = result.get('trial')
-    assert trial and trial.get('scope') == ['hrpt'] and not result['parameters'], (
-        'The unadopted trial must name the HRPT dataset separately from adopted values'
-    )
-    assert trial['stage'] == result['fits'][-1]['stage'], (
-        'The kept start must be reported alongside the scope of the last attempted fit'
-    )
-
-
-def fit_with_the_constant_at(accepted_constant, folder):
-    """A plain fit of the width with the constant fixed."""
-    plain = edi.Project.load(determined_pattern(folder, 'kept-constant'))
-    constant = plain.experiments[0].background_terms[0].coef
-    constant.value, constant.free = accepted_constant, False
-    plain.experiments[0].instrument_profile.broad_lorentz_y.free = True
-    return plain.analysis.fit()
 
 
 def assert_authored_values(result):
@@ -126,45 +115,12 @@ def assert_authored_values(result):
         )
 
 
-def test_term_kept_by_an_earlier_stage_is_held_at_its_accepted_value(tmp_path):
-    _, accepted_constant = kept_constant_files()
+def test_a_constant_that_could_stand_for_the_tails_leaves_them_to_the_width(tmp_path):
+    # Without the width a high constant takes over the missing tails of the peaks.
     project = edi.Project.load(determined_pattern(tmp_path, 'kept-constant'))
     experiment = project.experiments[0]
     result = project.fit_sequence(givens={'subset': [BACKGROUND_A, Y]})
-    stages = {row['name']: row for row in result['stages']}
-    profile = [row for row in result['fits'] if row['stage'] == 'profile']
-    assert stages['background']['accepted'] == [BACKGROUND_A], (
-        'The constant takes over the missing tails, so its own stage must keep it'
-    )
-    assert [row['held'] for row in profile] == [[], [BACKGROUND_A], [BACKGROUND_A]], (
-        'The width leaves the constant undetermined, so it is held: first put back to its value '
-        'before the background stage, then once more at the value that stage kept'
-    )
-    kept = stages['background']['chi_square_after']
-    _, put_back, at_kept_value = [row['chi_square'] for row in profile]
-    assert put_back > kept, (
-        'The constant is held at its kept value only where the fit with it put back ends above '
-        f'the kept {kept:.6g}. That fit gave {put_back:.6g}'
-    )
-    assert at_kept_value < kept, (
-        'Holding the constant at its kept value starts the last try at the kept objective '
-        f'{kept:.6g}, so it must end below it. It gave {at_kept_value:.6g}'
-    )
-    assert stages['profile']['accepted'] == [Y], (
-        'The strong Lorentzian width must be kept once the constant is held'
-    )
-    plain = fit_with_the_constant_at(accepted_constant, tmp_path / 'plain')
-    assert at_kept_value == pytest.approx(plain.reduced_chi_square, rel=1e-4), (
-        f'The last try must hold the constant at its least-squares value {accepted_constant:.6g}, '
-        f'not at its start {KEPT_CONSTANT_START}'
-    )
-    # The data were made without a background. With the width there, the constant freed once more
-    # at the end lowers the sum of squares and leaves the tails to the peaks.
-    end = [row for row in result['terminal_trials'] if 'gain' in row]
-    assert [(row['tried'], row['status']) for row in end] == [([BACKGROUND_A], 'accepted')] and (
-        end[0]['gain'] > 4
-    ), f'The end must free the held constant again and keep it. Read {end}'
-    assert not result['held'], 'Nothing stays held once the constant is fitted'
+    assert result['status'] == 'completed' and not result['held'], 'Both terms are fitted'
     assert_authored_values(result)
     width = experiment.instrument_profile.broad_lorentz_y
     assert width.free and experiment.background_terms[0].coef.free, (
@@ -175,48 +131,31 @@ def test_term_kept_by_an_earlier_stage_is_held_at_its_accepted_value(tmp_path):
     )
 
 
-def test_width_whose_fit_from_zero_ends_worse_is_fitted_once(tmp_path):
-    project = edi.Project.load(determined_pattern(tmp_path, 'trapped-width'))
-    result = project.fit_sequence(givens={'subset': [SCALE, Y]})
-    kept = next(row for row in result['stages'] if row['name'] == 'scale')
-    assert kept['accepted'] == [SCALE], 'The strong phase needs its scale'
-    fits = [row for row in result['fits'] if row['stage'] == 'profile']
-    assert fits[0]['reason'] == 'objective_rose' and (
-        fits[0]['chi_square'] > kept['chi_square_after']
-    ), (
-        'The fit from zero width settles on the narrow peaks, so it ends above the kept '
-        f'{kept["chi_square_after"]:.6g}. It gave {fits[0]["chi_square"]:.6g}'
-    )
-    assert len(fits) == 1, (
-        'A width always starts at zero and no kept term is held, so another try would be the '
-        f'same fit. The stage gave {[(row["kind"], row["chi_square"]) for row in fits]}'
-    )
-    assert held_report_reason(result, Y) == 'objective_rose', (
-        'The stage is undone after its one fit, so the width is reported as held for the rise'
-    )
-
-
-def test_refit_from_zero_width_that_ends_worse_is_not_repeated(tmp_path):
-    project = edi.Project.load(determined_pattern(tmp_path, 'trapped-refit'))
-    result = project.fit_sequence(givens={'subset': [SCALE, GAUSS_W, Y]})
-    kept = next(row for row in result['stages'] if row['accepted'] == [GAUSS_W])
-    # The first fit of the profile stages is the Gaussian width's own.
-    fits = [row for row in result['fits'] if row['stage'] == 'profile'][1:]
-    assert fits[0]['reason'] == f'check_failed:undetermined:{GAUSS_W}', (
-        'With the Lorentzian width free the Gaussian one must be undetermined, so that it is held'
-    )
-    refits = [(row['held'], row['reason']) for row in fits[1:]]
-    assert refits == [([GAUSS_W], 'objective_rose')], (
-        'The Gaussian width is held at zero and the Lorentzian one starts at zero, so the refit '
-        f'has no other start to try. It must rise once and not be repeated: {refits}'
-    )
-    assert fits[1]['chi_square'] > kept['chi_square_after'], (
-        f'The refit must end above the kept {kept["chi_square_after"]:.6g}. '
-        f'It gave {fits[1]["chi_square"]:.6g}'
-    )
-    width = project.experiments[0].instrument_profile.broad_gauss_w
-    assert width.free and held_report_reason(result, Y), (
-        'The stage is undone after that refit: the Gaussian width is kept, the Lorentzian held'
+@pytest.mark.parametrize(
+    ('variant', 'subset'),
+    [('trapped-width', [SCALE, Y]), ('trapped-refit', [SCALE, GAUSS_W, Y])],
+    ids=['width', 'two-widths'],
+)
+def test_a_wide_peak_is_fitted_from_the_width_the_project_has(tmp_path, variant, subset):
+    # A fit from zero width would settle on the narrow noise.
+    plain = edi.Project.load(determined_pattern(tmp_path / 'plain', variant))
+    for parameter in plain.parameters:
+        parameter.free = False
+    bank = plain.experiments[0]
+    bank.linked_structures['lbco'].scale.free = True
+    bank.instrument_profile.broad_lorentz_y.free = True
+    bank.instrument_profile.broad_gauss_w.free = GAUSS_W in subset
+    fitted = plain.analysis.fit()
+    project = edi.Project.load(determined_pattern(tmp_path / 'auto', variant))
+    result = project.fit_sequence(givens={'subset': subset})
+    assert result['status'] == 'completed', 'The run ends with a result'
+    free = result['n_points'] - len(subset)
+    allowed = 4 * len(result['held']) * fitted.reduced_chi_square
+    assert result['weighted_sum_of_squares'] <= (
+        fitted.reduced_chi_square * free * (1 + 1e-6) + allowed
+    ), 'The end is as good as a plain fit of the same terms, but for 4 per term held'
+    assert {SCALE, Y} <= {row['path'] for row in result['parameters']}, (
+        'The scale and the Lorentzian width stay fitted'
     )
 
 
@@ -242,12 +181,19 @@ def test_first_order_rate_the_peak_needs_is_fitted_from_the_projects_value(tmp_p
     )
 
 
-def test_first_order_rate_beside_a_positive_base_still_starts_at_zero(tmp_path):
-    rate, known, held = fitted_first_order_rate(tmp_path, 'rise-positive-base')
-    assert rate.free and not held and rate.value == pytest.approx(known, rel=0.02), (
-        f'Only a fit from zero reaches the known {known}: from the project value the pattern does '
-        f'not change with the term. It ended at {rate.value} with the hold {held!r}'
+def test_a_first_order_rate_the_pattern_does_not_feel_stays_where_it_was(tmp_path):
+    # From this start the pattern does not change with the term, so a fit cannot move it.
+    path = f'experiment.instrument_profile.{FIRST_ORDER_RATES["rise-positive-base"][0]}'
+    project = edi.Project.load(determined_pattern(tmp_path, 'rise-positive-base'))
+    rate = getattr(project.experiments[0].instrument_profile, path.rpartition('.')[2])
+    before = rate.value
+    result = project.fit_sequence(givens={'subset': [path]})
+    assert (result['status'], result['project_restored']) == ('handed_back', True), (
+        'The run says that it could fit nothing'
     )
+    assert rate.value == before, 'The term keeps the value the project had'
+    (row,) = result['held']
+    assert row['path'] == path and row['rule'] != 'check_failed', 'The report says which check'
 
 
 @pytest.mark.parametrize(
@@ -260,21 +206,14 @@ def test_first_order_rate_beside_a_positive_base_still_starts_at_zero(tmp_path):
             r'determin|significan|uncertainty|2 s',
         ),
         ('negative', X, r'lorentz(?:ian)?[ _-]+x|broad_lorentz_x', r'negative|sign|below.zero'),
-        (
-            'moment',
-            MOMENT_Z,
-            r'co1.*(?:crystalaxis_z|m[ _-]*z)',
-            r'determin|significan|uncertainty|2 s',
-        ),
     ],
-    ids=['undetermined-width', 'negative-width', 'undetermined-moment'],
+    ids=['undetermined-width', 'negative-width'],
 )
 def test_closing_report_names_the_held_parameter_and_reason(
     tmp_path, variant, term, labels, cause
 ):
     model = edi.Project.load(determined_pattern(tmp_path / 'project', variant))
-    subset = [MOMENT_Y, MOMENT_Z] if variant == 'moment' else [SCALE, X]
-    result = model.fit_sequence(givens={'subset': subset})
+    result = model.fit_sequence(givens={'subset': [SCALE, X]})
     reason = held_report_reason(result, term)
     assert re.search(cause, reason, re.IGNORECASE), (
         f'The closing report must name a cause for holding {term}. Read {reason!r}'
@@ -286,19 +225,13 @@ def test_closing_report_names_the_held_parameter_and_reason(
 
 
 def test_a_copy_of_a_fitted_shared_width_is_not_listed_as_held(tmp_path):
-    # ADR-0124: a copy of a shared value is not listed when the shared parameter is fitted, also
-    # when the stage of the copy's own dataset was undone.
+    # A copy of a shared value is not listed when the shared parameter is fitted.
     model = edi.Project.load(determined_pattern(tmp_path / 'project', 'shared-widths'))
     result = model.fit_sequence()
-    leader, copy = (
-        f'experiments[{bank}].instrument_profile.broad_lorentz_y' for bank in ('hrpt', 'second')
-    )
+    leader = 'experiments[hrpt].instrument_profile.broad_lorentz_y'
     assert leader in {row['path'] for row in result['parameters']}, (
         'The shared Lorentzian width is fitted once for both datasets'
     )
-    assert any(
-        stage['status'] == 'undone' and copy in stage['tried'] for stage in result['stages']
-    ), 'The second dataset tries its copy in a stage that is undone'
     held = [row['path'] for row in result['held']]
     assert len(held) == len(set(held)), 'The held list names no parameter twice'
     fitted = {row['path'].rsplit('.', 1)[-1] for row in result['parameters']}
@@ -320,7 +253,7 @@ def test_a_copy_left_by_a_refused_stage_is_not_listed_when_its_shared_value_is_f
     result = model.fit_sequence()
     leader, copy = (f'experiments[{bank}].instrument_profile.asym_fcj_sl' for bank in ('a', 'b'))
     assert any(
-        copy in stage['tried'] and 'fcj_relation_refused' in stage['reason']
+        copy in stage['retry_removed'] and 'fcj_relation_refused' in stage['reason']
         for stage in result['stages']
     ), 'The taken alias name refuses the asymmetry stage of the second dataset'
     assert leader in {row['path'] for row in result['parameters']}, (
@@ -328,4 +261,29 @@ def test_a_copy_left_by_a_refused_stage_is_not_listed_when_its_shared_value_is_f
     )
     assert copy not in {row['path'] for row in result['held']}, (
         'The copy of the fitted S/L does not stand in the held list'
+    )
+
+
+@pytest.mark.parametrize('ticked', [True, False], ids=['ticked', 'nothing-ticked'])
+def test_a_background_point_inside_an_excluded_region_is_held(tmp_path, ticked):
+    # The region covers the points on both sides too, so no measured point tells the middle one.
+    folder = tmp_path / 'project'
+    shutil.copytree(EXAMPLES / 'pd-neut-cwl_lbco-hrpt' / 'project', folder)
+    project = edi.Project.load(str(folder))
+    experiment = project.experiments[0]
+    _, left, middle, right, _ = experiment.background
+    experiment.excluded_regions.create(
+        id='gap', start=left.position - 0.5, end=right.position + 0.5
+    )
+    start = middle.intensity.value
+    for parameter in project.free_parameters:
+        parameter.free = ticked
+    report = project.fit_sequence()
+
+    path = f'experiment.background[{middle.id}].intensity'
+    assert report['status'] == 'completed', 'The rest is fitted'
+    held = {row['path']: row['rule'] for row in report['held']}
+    assert held.get(path) == 'undetermined', 'The report names the point and says why it is held'
+    assert (middle.intensity.value, middle.intensity.uncertainty) == (start, None), (
+        'It keeps its value, without an uncertainty'
     )

@@ -128,13 +128,6 @@ CASES = {
         ('scale', 'sigma_1', 'sigma_2'),
         ('sigma_2',),
     ),
-    'crystal-weak': Case(
-        'crystal',
-        {'scale': 100.0, 'adp_iso': 0.02},
-        {'scale': 95.0, 'adp_iso': 0.0},
-        ('scale', 'adp_iso'),
-        ('adp_iso',),
-    ),
     # Close to zero within its uncertainty, far from the value the project has.
     'angle-far': Case(
         'angle',
@@ -154,6 +147,14 @@ CASES = {
         'crystal',
         {'scale': 100.0, 'adp_iso': 0.02},
         {'scale': 95.0, 'adp_iso': 0.5},
+        ('scale', 'adp_iso'),
+        ('adp_iso',),
+    ),
+    # A displacement the pattern does not tell. No model does without it, so it stays fitted.
+    'crystal-small': Case(
+        'crystal',
+        {'scale': 100.0, 'adp_iso': 0.02},
+        {'scale': 95.0, 'adp_iso': 0.0},
         ('scale', 'adp_iso'),
         ('adp_iso',),
     ),
@@ -207,6 +208,7 @@ CASES = {
 }
 WEAK = [name for name in CASES if name.endswith('-weak')]
 NEEDED = [name for name in CASES if name.endswith(('-far', '-zero', '-none'))]
+SMALL = [name for name in CASES if 'adp_iso' in CASES[name].weak]
 PAIRS = [name for name in CASES if name.endswith('-pair')]
 
 

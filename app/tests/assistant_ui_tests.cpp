@@ -82,6 +82,7 @@
 #include "parameter_item.hpp"
 #if defined(Q_OS_UNIX)
 #include "assistant_file_primitives.hpp"
+#include "../../tests/fixtures/assistant_sequence/by_stages.hpp"
 #include <sys/stat.h>
 #include <sys/xattr.h>
 #endif
@@ -589,6 +590,20 @@ QString untied_lbco() {
         if (!to.open(QIODevice::WriteOnly) || to.write(text) != text.size()) return {};
     }
     return relation && displacement ? copy.path() : QString();
+}
+
+// The arguments that make the assistant's standard fit run its stages. With a parameter marked free or named it begins
+// with one fit of all of them, and no stage follows a good one. So `project` is saved at `copy` with nothing marked, and
+// everything is held but what it marked, or what `named` lists.
+QJsonObject staged_call(const QString& project, const QString& copy, const QJsonArray& named = {}) {
+    auto source = edi::load_project(project.toStdString());
+    edi::FitSequenceOptions options;
+    for (const auto& path : named) options.subset.push_back(path.toString().toStdString());
+    options = byStages(source, options);
+    edi::save_project_as(source, copy.toStdString());
+    QJsonArray held;
+    for (const auto& path : options.fixed) held << QString::fromStdString(path);
+    return {{"purpose", "Fit the model with Auto fit"}, {"givens", QJsonObject{{"fixed", held}}}};
 }
 
 void toolAnswers(const QString& project, const QString& receipt, const QJsonArray& tools, bool shown, QList<QJsonObject>& out,
@@ -2225,18 +2240,23 @@ private slots:
             {"report_tables", "| Stage | Kept |\n| --- | --- |\n| scale | 3 of 3 |\n| 2: Background | 1 of 1 |\n| one fit | 4 of 4 |\n\n| Agreement | Rwp |\n| --- | --- |\n"
                               "| Final fit | 4.2 % |\n\n| Parameter | Value |\n| --- | --- |\n| a | 3.89 |\n\n[Open Report page](edi:report)\n"}});
         QCOMPARE(card->property("tables").toString(),
-                 QString("| Stage | Kept |\n| --- | --- |\n| Stage 1: Scale | 3 of 3 |\n| Stage 2: Background | 1 of 1 |\n| Stage 3: All parameters at once | 4 of 4 |\n\n"
+                 QString("| Step | Kept |\n| --- | --- |\n| Step 1: Scale | 3 of 3 |\n| Step 2: Background | 1 of 1 |\n| Step 3: All parameters at once | 4 of 4 |\n\n"
                          "| Agreement | Rwp |\n| --- | --- |\n| Final fit | 4.2 % |\n"));
     }
     // Reports older conversations saved as plain text, each with every parameter's value.
     void savedFitReportIsShownAsTables_data() {
         QTest::addColumn<QString>("file");
+        QTest::addColumn<QString>("word");  // what the report calls its steps: earlier versions said Stage
         const QDir folder(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/assistant_sequence"));
         for (const auto& name : folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-            if (const auto file = folder.filePath(name + "/chatgpt.json"); QFile::exists(file)) QTest::newRow(qPrintable(name)) << file;
+            if (const auto file = folder.filePath(name + "/chatgpt.json"); QFile::exists(file)) {
+                QTest::newRow(qPrintable(name)) << file << QStringLiteral("Step");
+                QTest::newRow(qPrintable(name + ", with stages")) << file << QStringLiteral("Stage");
+            }
     }
     void savedFitReportIsShownAsTables() {
         QFETCH(QString, file);
+        QFETCH(QString, word);
         QFile recorded(file);
         QVERIFY(recorded.open(QIODevice::ReadOnly));
         QString table;
@@ -2251,7 +2271,9 @@ private slots:
             } else if (value.toString().contains("report_table")) values << QJsonDocument::fromJson(value.toString().toUtf8()).object();
         }
         if (table.isEmpty()) QSKIP("This recording keeps no report text");
-        QVERIFY(table.contains("Parameter | Start | Value | Unit | Stage"));
+        static const QRegularExpression parameters("(\nParameter \\| Start \\| Value \\| Unit \\| )(?:Stage|Step)\n"), steps("\n(?:Stage|Step)( \\| Status \\| )");
+        table.replace(parameters, "\\1" + word + "\n").replace(steps, "\n" + word + "\\1");
+        QVERIFY(table.contains("\nParameter | Start | Value | Unit | " + word + "\n") && table.contains("\n" + word + " | Status | "));
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         QQmlComponent component(&engine);
@@ -2262,15 +2284,16 @@ private slots:
                                                  {"nativeOutcome", QVariantMap{{"status", "done"}, {"report_table", table}}}});
         const auto tables = card->property("tables").toString();
         qInfo().noquote() << tables;
+        QVERIFY(tables.contains("| Step | ") && !tables.contains("| Stage"));  // today's word, whatever the report says
         QVERIFY(card->property("table").toString().isEmpty() && !card->property("linked").toBool());
         // Its stages in their order, numbered, with the final figures and what was held; no parameter's value or path.
         QStringList rows;
-        for (const auto& line : tables.split('\n')) if (line.startsWith("| Stage ") && !line.startsWith("| Stage |")) rows << line;
+        for (const auto& line : tables.split('\n')) if (line.startsWith("| Step ") && !line.startsWith("| Step |")) rows << line;
         qsizetype ran = 0;
-        for (const auto& line : table.split('\n')) ran += !line.startsWith(' ') && line.contains(QString::fromUtf8(" → ")) && !line.contains(" | skipped | ") && !line.startsWith("Stage | Status |");
+        for (const auto& line : table.split('\n')) ran += !line.startsWith(' ') && line.contains(QString::fromUtf8(" → ")) && !line.contains(" | skipped | ") && !line.startsWith(word + " | Status |");
         const auto undone = table.count("\n  Undid trial ");  // said in its stage's row, which is still one
         QCOMPARE(rows.size(), ran);
-        static const QRegularExpression numbered("^\\| Stage (\\d+): ");
+        static const QRegularExpression numbered("^\\| Step (\\d+): ");
         QCOMPARE(numbered.match(rows.first()).captured(1), QString("1"));
         QCOMPARE(numbered.match(rows.last()).captured(1).toInt(), ran);
         QVERIFY(rows.filter(QString::fromUtf8(" · retry")).isEmpty());
@@ -2284,9 +2307,9 @@ private slots:
         QCOMPARE(tables.contains("| Held | At | Why |"), table.contains("Held by a rule | Rule"));
     }
     void closingClickNamesItsOwnSubset() {
-        // The one fit begins with everything and is tried again without a width: only the second click has a subset.
+        // The last fit begins with everything and is tried again without a width: only the second click has a subset.
         edi::FitSequenceStageOutcome outcome;
-        outcome.name = "one_fit";
+        outcome.name = "everything";
         outcome.status = "accepted";
         const std::string scale = "experiment.linked_structures[lbco].scale", y = "experiment.instrument_profile.broad_lorentz_y";
         outcome.fits = {{.kind = "first", .reason = "check_failed:width:hrpt", .chi_square = 2.0}, {.kind = "retry", .chi_square = 1.5, .held = {y}}};
@@ -2294,9 +2317,9 @@ private slots:
         outcome.subsets = {{}, {scale}};
         const auto clicks = edi_app::FitViewModel::stagedClicks(9, outcome, {});
         QCOMPARE(clicks.size(), 2);
-        QCOMPARE(clicks.at(0).name, QString("Stage 9: All parameters at once"));
+        QCOMPARE(clicks.at(0).name, QString("Step 9: All parameters at once"));
         QCOMPARE(clicks.at(0).ended, QString("rejected: hrpt: peak width not above zero"));
-        QCOMPARE(clicks.at(1).name, QString::fromUtf8("Stage 9: All parameters at once · retry, Y held · scale"));
+        QCOMPARE(clicks.at(1).name, QString::fromUtf8("Step 9: All parameters at once · retry, Y held · scale"));
     }
     void researchToolReadsOnlyTheCatalogue() {
         // Every provider is offered the same research tool, and its bundled pages and citations need no network.
@@ -4010,7 +4033,7 @@ private slots:
             return !la.empty() && !ba.empty() && rule.enabled.get() && rule.expression.value() == ba + " = " + la;
         };
         const QJsonArray subset{"structure.atom_sites[La].adp_iso", "structure.atom_sites[Ba].adp_iso"};
-        const QJsonObject sequence{{"purpose", "Run the standard fit on the mixed site"},
+        const QJsonObject sequence{{"purpose", "Run Auto fit on the mixed site"},
                                   {"givens", QJsonObject{{"subset", subset}}}};
         const bool replayRelation = show && !handBack;
         QJsonObject batch;
@@ -4021,7 +4044,7 @@ private slots:
         edi::FitSequenceRun run(copy, options);
         while (!run.finished() && run.next_stage() < run.plan().stages.size()) run.run_stage(copy, run.next_stage());
         const auto& stages = run.report().stages;
-        const auto adp = std::ranges::find_if(stages, [](const auto& stage) { return stage.name == "adp"; });
+        const auto adp = std::ranges::find_if(stages, [](const auto& stage) { return stage.name == "structure.displacements" || stage.name == "first_fit"; });
         QVERIFY2(adp != stages.end() && !adp->tried.empty(), "The selected mixed-site displacement stage must try a fit");
         if (handBack) {
             QCOMPARE(adp->status, std::string("handed_back"));
@@ -4063,7 +4086,7 @@ private slots:
         connect(project->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&] {
             if (project->fit()->running() && hasMixedSiteTie(live)) fittedWithTie = true;
         });
-        assistant->send(replayRelation ? "Add the relation the standard fit tied." : "Run the standard fit on the mixed site.");
+        assistant->send(replayRelation ? "Add the relation Auto fit tied." : "Run Auto fit on the mixed site.");
         const auto answers = [&] { return fileText(receipt + ".results").split('\n', Qt::SkipEmptyParts); };
         QTRY_COMPARE_WITH_TIMEOUT(answers().size(), 1, 120000);
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
@@ -5897,8 +5920,8 @@ private slots:
         QJsonObject asymmetry, magnetic;
         for (const auto& value : report.value("stages").toArray()) {
             const auto stage = value.toObject();
-            if (stage.value("name").toString() == "asymmetry") asymmetry = stage;
-            if (stage.value("name").toString() == "magnetic") magnetic = stage;
+            if (stage.value("name").toString() == "profile.shape") asymmetry = stage;
+            if (stage.value("name").toString() == "structure.moments") magnetic = stage;
         }
         const auto said = QJsonDocument(report.value("stages").toArray()).toJson(QJsonDocument::Compact);
         if (shown) {
@@ -5908,14 +5931,12 @@ private slots:
             for (qsizetype i = 0; i < clicks.size(); ++i)
                 if (clicks.at(i) == "retry") QVERIFY2(i > 0 && clicks.at(i - 1) == "undo", qPrintable(clicks.join(", ")));
         }
-        // The asymmetry stage is taken back, saying why, not handed back: rejected when its own fit failed, undone when
-        // the fit without the term it held failed too.
-        const auto why = asymmetry.value("reason").toString();
-        const bool own = why == "missing_covariance" || why == "objective_rose";
-        QVERIFY2(own || why.startsWith("undetermined:"), qPrintable(why));
-        QCOMPARE(asymmetry.value("status").toString(), own ? QString("rejected") : QString("undone"));
-        qInfo().noquote() << "asymmetry stage:" << asymmetry.value("status").toString() << why;
-        // The magnetic stage runs and is accepted.
+        // Whatever the group of the peak shape does not keep has its reason.
+        QVERIFY2(!asymmetry.isEmpty(), said.constData());
+        const auto shape = asymmetry.value("status").toString();
+        QVERIFY2(QStringList({"accepted", "reduced", "undone"}).contains(shape), said.constData());
+        QVERIFY2(shape == "accepted" || !asymmetry.value("reason").toString().isEmpty(), said.constData());
+        // The group of the moments runs and is kept.
         QVERIFY2(!magnetic.isEmpty(), said.constData());
         const auto status = magnetic.value("status").toString();
         QVERIFY2(status == "accepted" || status == "reduced", said.constData());
@@ -6252,8 +6273,6 @@ private slots:
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
-        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
-                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
         struct Seen {
             int presses = 0;
             int steps = 0;
@@ -6270,8 +6289,9 @@ private slots:
             QList<int> relations;        // and the relations the project held
         };
         // A graded start of the HRPT LBCO tutorial: several stages each have something to fit.
-        const QString project = untied_lbco();
-        QVERIFY(!project.isEmpty());
+        QVERIFY(!untied_lbco().isEmpty());
+        const QString project = storage.filePath("project");
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", staged_call(untied_lbco(), project)}}};
         const auto run = [&](bool shown, Seen& seen) {
             QPointF pointer;
             QObject observer;
@@ -6442,9 +6462,9 @@ private slots:
         for (const auto* seen : {&ordinary, &shown}) {
             qInfo().noquote() << "tables:\n" + seen->tables.join('\n');
             const auto end = seen->tables.size();
-            QVERIFY2(seen->last && end > 0 && seen->tables.first() == QString::fromUtf8("| Stage | Kept | χ² before → after | Rwp | Iterations | Outcome |"),
+            QVERIFY2(seen->last && end > 0 && seen->tables.first() == QString::fromUtf8("| Step | Kept | χ² before → after | Rwp | Iterations | Outcome |"),
                      qPrintable(seen->tables.join('\n')));
-            QVERIFY(!seen->tables.contains("| Parameter | Value |") && !seen->tables.contains("| Stage | 0 of 0 |"));
+            QVERIFY(!seen->tables.contains("| Parameter | Value |") && !seen->tables.contains("| Step | 0 of 0 |"));
             // Before it, what was held and why, when something was.
             const auto held = seen->tables.indexOf("| Held | At | Why |");
             QCOMPARE(held > 0 ? end - held - 2 : 0, seen->result.value("held").toArray().size());
@@ -6453,31 +6473,28 @@ private slots:
             QVERIFY2(agreement < end && seen->tables.at(agreement).count('|') == 6, qPrintable(seen->tables.join('\n')));
             QCOMPARE(seen->tables.at(agreement + 2).count('%'), 3);
             const auto fitted = seen->tables.mid(2, agreement - 2);
-            // A closing fit that was skipped fitted nothing, so it has no row.
-            const auto trials = seen->result.value("terminal_trials").toArray();
-            const auto tried = std::count_if(trials.begin(), trials.end(), [](const auto& trial) { return trial.toObject().value("status") != "skipped"; });
-            QVERIFY(fitted.size() >= played.size() + tried + 1);
+            QVERIFY(fitted.size() >= played.size());
             QCOMPARE(fitted.size(), seen->result.value("fits").toArray().size());  // one for each click
             // Reasons name parameters as the other tables do, never by their paths.
             for (const auto& line : fitted)
                 QVERIFY2(!line.contains("experiment.") && !line.contains("structure.") && !line.contains("undetermined"), qPrintable(line));
             for (qsizetype i = 0; i < played.size(); ++i)
-                QVERIFY2(!fitted.filter("| Stage " + QString::number(i + 1) + ": ").isEmpty() &&
-                             fitted.filter("| Stage " + QString::number(i + 1) + ": ").last().remove(' ').contains(played.at(i)),
+                QVERIFY2(!fitted.filter("| Step " + QString::number(i + 1) + ": ").isEmpty() &&
+                             fitted.filter("| Step " + QString::number(i + 1) + ": ").last().remove(' ').contains(played.at(i)),
                          qPrintable(played.at(i) + " / " + fitted.join('\n')));
         }
 
-        // Show actions ON: every fit is a click on Fit, a retry and the closing fits included, with one chat step per
-        // stage and closing fit, each stage's chi2 shown before -> after.
+        // Show actions ON: every fit is a click on Fit, a retry and the last fits included, with one chat step per
+        // group and last fit, each stage's chi2 shown before -> after.
         const auto shownStages = shown.result.value("stages").toArray();
         QCOMPARE(shownStages.size(), stages.size());
         qInfo().noquote() << "Fit clicks:" << shown.fits.join(", ");
         QCOMPARE(shown.presses, shown.boxes.size());
-        QVERIFY2(shown.fits.contains("plateau first") && shown.fits.contains("one_fit first"), qPrintable(shown.fits.join(", ")));
+        QVERIFY2(shown.fits.contains("everything first"), qPrintable(shown.fits.join(", ")));
         // The pattern and the values on screen follow each stage (the owner, 2026-12-18): from the first accepted
         // stage on, the project between stages holds fitted values, not the start's. Read as each fit ends, before its
-        // own result is shown: the first fit and the closing fit of everything begin from the start's values.
-        QVERIFY2(shown.ends > 2 && shown.changed == shown.ends - 2,
+        // own result is shown: only the first fit begins from the start's values.
+        QVERIFY2(shown.ends > 2 && shown.changed == shown.ends - 1,
                  qPrintable(QStringLiteral("%1 of %2 stage ends showed changed values").arg(shown.changed).arg(shown.ends)));
         QCOMPARE(ordinary.changed, 0);
         QVERIFY2(shown.steps >= shown.titles.size() && shown.steps <= shown.titles.size() + 2,
@@ -6486,7 +6503,7 @@ private slots:
         // Each says its number and what it frees, the same in the chat and in the closing table (the owner, 2026-12-21).
         QStringList rowNames;
         for (const auto& line : shown.tables.mid(2)) {
-            if (!line.startsWith("| Stage ")) break;
+            if (!line.startsWith("| Step ")) break;
             rowNames << line.section('|', 1, 1).trimmed();
         }
         QCOMPARE(rowNames.size(), shown.titles.size());
@@ -6498,17 +6515,17 @@ private slots:
         QStringList stageNames;
         for (const auto& row : rowNames)
             if (const auto name = row.section(QString::fromUtf8(" · "), 0, 0); stageNames.isEmpty() || stageNames.last() != name) stageNames << name;
-        QCOMPARE(stageNames.size(), 9);
-        // Background and the displacements are named by the dictionary's titles.
-        const auto background = QString::fromStdString(edi::category_label("background"));
+        qsizetype fittedRows = 0;
+        for (const auto& value : shownStages) fittedRows += int(value.toObject().value("status").toString() != "skipped");
+        QCOMPARE(stageNames.size(), fittedRows);
+        for (qsizetype i = 0; i < stageNames.size(); ++i)
+            QVERIFY2(stageNames.at(i).startsWith(QStringLiteral("Step %1: ").arg(i + 1)), qPrintable(stageNames.join(" / ")));
+        // The displacements are named by the dictionary's title.
         const auto displacement = QString::fromStdString(edi::category_label("atom_site_aniso"));
-        for (const auto& [at, name] : {std::pair{0, QString::fromUtf8("Scale, cell, 2θ offset")}, {1, background}, {2, QStringLiteral("Peak broadening U, V, W")},
-                                       {3, QStringLiteral("Peak broadening Y")}, {4, displacement}, {5, QStringLiteral("Preferred orientations r")},
-                                       {6, QStringLiteral("Preferred orientations r")}, {7, QStringLiteral("All kept parameters")},
-                                       {8, QStringLiteral("All parameters at once")}})
-            QCOMPARE(stageNames.value(at), QStringLiteral("Stage %1: %2").arg(at + 1).arg(name));
+        for (const auto& name : {QStringLiteral("Preferred orientations r"), displacement, QStringLiteral("All parameters at once")})
+            QVERIFY2(!stageNames.filter(QRegularExpression("^Stage \\d+: " + QRegularExpression::escape(name))).isEmpty(), qPrintable(stageNames.join(" / ")));
         for (const auto& title : shown.titles)
-            QVERIFY2(title.startsWith("Stage ") && (title.contains(QChar(0x2192)) || title.contains("trial")), qPrintable("A stage's title: " + title));
+            QVERIFY2(title.startsWith("Step ") && (title.contains(QChar(0x2192)) || title.contains("trial")), qPrintable("A stage's title: " + title));
         // At each Fit the boxes are what that stage varies, the stages kept before it included, and a relation it adds
         // (La and Ba share one displacement) is on the project before the press, never after it.
         QSet<QString> retained;
@@ -6525,7 +6542,7 @@ private slots:
             if (shown.boxes.at(at) != expected)
                 frees << stage.value("name").toString() + ": " + QStringList((shown.boxes.at(at) - expected).values()).join(", ") + " / " +
                              QStringList((expected - shown.boxes.at(at)).values()).join(", ");
-            if (stage.value("name").toString() == "adp") added = shown.relations.at(at);
+            if (stage.value("name").toString() == "structure.displacements") added = shown.relations.at(at);
             for (const auto& path : stage.value("accepted").toArray()) retained.insert(path.toString());
         }
         QVERIFY2(frees.isEmpty(), qPrintable("Boxes beyond / missing at Fit: " + frees.join("; ")));
@@ -6554,6 +6571,45 @@ private slots:
         const double chiOn = shown.result.value("reduced_chi_square").toDouble();
         QVERIFY2(std::abs(chiOff - chiOn) <= 1e-6 * std::max(1.0, chiOff), qPrintable(QStringLiteral("%1 vs %2").arg(chiOff).arg(chiOn)));
     }
+
+    // Nothing ticked and a term held at the end: shown or not, Auto fit gives the reason, the rows and the held terms that
+    // the same run of the command line gives.
+    void aTermHeldAtTheEndGivesTheSameRowsAsTheCommandLine() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto project = storage.filePath("project");
+        auto source = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_hs-hrpt/project");
+        for (edi::NamedSlot& slot : edi::named_slots(source)) slot.parameter->free = false;
+        edi::save_project_as(source, project.toStdString());
+        auto plain = edi::load_project(project.toStdString());
+        const auto expected = edi::run_fit_sequence(plain, {});
+        QVERIFY2(!expected.held.empty(), "The command line holds a term at the end");
+        QStringList rows, held;
+        for (const auto* row : expected.in_order())
+            rows << QString::fromStdString(row->name + " " + row->status + " " + row->reason);
+        for (const auto& row : expected.held) held << QString::fromStdString(row.path + " " + row.rule);
+        QVERIFY2(rows.filter(QRegularExpression("^everything ")).size() == 2, qPrintable(rows.join('\n')));
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model"}, {"givens", QJsonObject{}}}}}};
+        for (const bool shown : {false, true}) {
+            QList<QJsonObject> out;
+            toolAnswers(project, storage.filePath(shown ? "shown" : "ordinary"), tools, shown, out, {}, {}, 300000);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(out.size(), 1);
+            const auto report = out.at(0).value("report").toObject();
+            QStringList seen, kept;
+            for (const auto& value : report.value("stages").toArray()) {
+                const auto row = value.toObject();
+                seen << row.value("name").toString() + ' ' + row.value("status").toString() + ' ' + row.value("reason").toString();
+            }
+            for (const auto& value : report.value("held").toArray())
+                kept << value.toObject().value("path").toString() + ' ' + value.toObject().value("rule").toString();
+            QCOMPARE(report.value("status").toString(), QString::fromStdString(expected.status));
+            QCOMPARE(report.value("reason").toString(), QString::fromStdString(expected.reason));
+            QCOMPARE(seen, rows);
+            QCOMPARE(kept, held);
+        }
+    }
     // With Show actions every fit the assistant runs is a click on Fit, of a series and of several datasets too, and a
     // trial the standard fit does not keep is taken back by a click on Undo: the values shown before it are back, then
     // the next fit's boxes are set and Fit is clicked again.
@@ -6568,6 +6624,10 @@ private slots:
         QTest::newRow("rejected trial") << cli + "pd-neut-cwl_lbco-hrpt/project" << "run_fit_sequence" << true;
         QTest::newRow("held width term") << cli + "pd-neut-cwl_cosio-d20_2k/project" << "run_fit_sequence" << true;
         QTest::newRow("out of iterations") << cli + "pd-neut-cwl_cosio-d20_2k/project" << "run_fit_sequence" << true;
+        // One fit of everything ticked comes first. It holds one moment component, or takes a hold back that the data
+        // do not allow.
+        QTest::newRow("ticked, a term held") << cli + "pd-neut-cwl_cosio-d20_2k/project" << "run_fit_sequence" << false;
+        QTest::newRow("ticked, a term kept") << cli + "sc-neut-cwl_tb2ti2o7-heidi/project" << "run_fit_sequence" << true;
     }
     void everyAssistantFitIsAClick() {
         QFETCH(QString, project);
@@ -6583,6 +6643,7 @@ private slots:
                 edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/project_archive/pd-neut-cwl_cosio-d20_scan-3f.zip").scan_data_root);
         const auto removeScan = qScopeGuard([&] { if (!scan.isEmpty()) QDir(scan).removeRecursively(); });
         // Stop rules that let a stage's fits run on until it has used up its iterations.
+        const bool ticked = QString::fromUtf8(QTest::currentDataTag()).startsWith("ticked");
         const bool exhausted = QString::fromUtf8(QTest::currentDataTag()) == "out of iterations";
         if (exhausted) {
             auto strict = edi::load_project(project.toStdString());
@@ -6621,6 +6682,7 @@ private slots:
         bool watched = false;                            // the table was on screen
         bool opened = false, chosen = false;             // the last press was on the category picker, or on its choice
         QMap<QString, double> before, kept;
+        QStringList jumped;  // values on screen at a click that its fit does not start from
         bool fitClicked = false;
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
@@ -6662,6 +6724,10 @@ private slots:
                     std::set<std::string> listed;
                     for (int row = 0; row < ticked.rowCount(); ++row)
                         if (const auto* item = ticked.parameterAt(row)) listed.insert(item->path().toStdString());
+                    const auto starts = values(*inputs->project);
+                    for (auto it = starts.cbegin(); it != starts.cend(); ++it)
+                        if (before.value(it.key()) != it.value())
+                            jumped << QStringLiteral("%1 %2: %3, not %4").arg(clicks.count("fit")).arg(it.key()).arg(before.value(it.key())).arg(it.value());
                     if (listed != inputs->free) hidden << QString::fromStdString(inputs->name) + QStringLiteral(" %1 of %2").arg(listed.size()).arg(inputs->free.size());
                     const auto& shown = model->assistantProject()->experiments[std::size_t(model->currentExperimentIndex())]->name.value();
                     const auto name = QString::fromStdString(inputs->name);
@@ -6670,12 +6736,10 @@ private slots:
                         unseen << name;
                     // By its number and what its stage adds, the same at each of its clicks; a retry says what it holds.
                     // The dictionary's own titles where the app takes them from it.
-                    static const auto background = QString::fromStdString(edi::category_label("background")),
-                                      displacement = QString::fromStdString(edi::category_label("atom_site_aniso"));
+                    static const auto displacement = QString::fromStdString(edi::category_label("atom_site_aniso"));
                     static const std::map<std::string, QString> words{
-                        {"scale", "Scale"}, {"background", background}, {"calibration", "TOF "}, {"profile", "Peak "}, {"asymmetry", "Peak asymmetry"},
-                        {"asymmetry_release", "Peak asymmetry"}, {"adp", displacement}, {"coordinates", "Atomic coordinates"},
-                        {"plateau", "All kept parameters"}, {"one_fit", "All parameters at once"}, {"refit", "All kept parameters, again"}};
+                        {"structure.displacements", displacement}, {"structure.coordinates", "Atomic coordinates"},
+                        {"first_fit", "All selected parameters at once"}, {"everything", "All parameters at once"}};
                     static const QRegularExpression numbered(QString::fromUtf8("^Stage (\\d+): ([^·]+?)(?: · |$)"));
                     const auto match = numbered.match(fit->stepText());
                     const int number = match.captured(1).toInt();
@@ -6684,8 +6748,7 @@ private slots:
                     bool said = match.hasMatch() && (expected == words.end() || stage.startsWith(expected->second)) &&
                                 (inputs->kind != "first" && number == lastNumber ? stage == lastStage : number == lastNumber + 1) &&
                                 fit->stepText().contains(QString::fromUtf8(" · retry")) == (inputs->kind == "retry") &&
-                                fit->stepText().contains(" held") == (inputs->kind == "retry" && !inputs->held.empty()) &&
-                                fit->stepText().contains(QString::fromUtf8(" · cell first")) == (inputs->kind == "cell");
+                                fit->stepText().contains(" held") == (inputs->kind == "retry" && !inputs->held.empty());
                     lastNumber = number;
                     lastStage = stage;
                     barTexts << fit->stepText();
@@ -6741,6 +6804,7 @@ private slots:
         // Two datasets have more boxes than a test has time to click: their scales and widths go through every kind of
         // fit, of both datasets and of one.
         QJsonObject arguments;
+        QJsonArray asked_for;
         if (QString::fromUtf8(QTest::currentDataTag()) == "two datasets") {
             QJsonArray subset;
             auto source = edi::load_project(project.toStdString());
@@ -6749,7 +6813,7 @@ private slots:
                     (entry.path.ends_with("].scale") || entry.path.find(".broad_gauss_") != std::string::npos))
                     subset << QString::fromStdString(entry.path);
             QVERIFY(subset.size() > 2);
-            arguments = {{"givens", QJsonObject{{"subset", subset}}}};
+            asked_for = subset;
         }
         // These take more iterations than one stage has, in a few fits.
         if (exhausted) {
@@ -6761,7 +6825,7 @@ private slots:
                      entry.path.ends_with(".asym_fcj_sl") || entry.path.ends_with(".calib_twotheta_offset") ||
                      entry.path.ends_with(".adp_iso")))
                     subset << QString::fromStdString(entry.path);
-            arguments = {{"givens", QJsonObject{{"subset", subset}}}};
+            asked_for = subset;
         }
         // The Lorentz widths, one of which its check holds, on the 2k-point copy: drawing the full pattern after each
         // fit is what took the time, so the row stays inside the nightly limit of 240 s per test with every Undo,
@@ -6773,7 +6837,12 @@ private slots:
                 if (entry.parameter && entry.parameter->dependence == edi::Dependence::Independent &&
                     entry.path.find(".broad_lorentz_") != std::string::npos)
                     subset << QString::fromStdString(entry.path);
-            arguments = {{"givens", QJsonObject{{"subset", subset}}}};
+            asked_for = subset;
+        }
+        if (scan.isEmpty() && !ticked) {
+            const QString copy = storage.filePath("staged");
+            arguments = staged_call(project, copy, asked_for);
+            project = copy;
         }
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
             auto* rows = session.assistant()->messages();
@@ -6787,7 +6856,7 @@ private slots:
                 if (payload.value("type") == "fitSequenceStage") steps << payload.value("caption").toString();
                 if (payload.value("type") == "fitSequenceReport")
                     for (const auto& line : payload.value("report_tables").toString().split('\n'))
-                        if (line.startsWith("| Stage ") && !line.startsWith("| Stage |")) tableRows << line.section(" | ", 0, 0).mid(2);
+                        if (line.startsWith("| Step ") && !line.startsWith("| Step |")) tableRows << line.section(" | ", 0, 0).mid(2);
             }
         };
         QList<QJsonObject> out;
@@ -6817,6 +6886,7 @@ private slots:
         QCOMPARE(undone, int(clicks.count("undo")));
         QVERIFY2(unseen.isEmpty(), qPrintable("Fits of patterns not shown: " + unseen.join(", ")));
         QVERIFY2(hidden.isEmpty(), qPrintable("Boxes ticked at the click: " + hidden.join(", ")));
+        QVERIFY2(jumped.isEmpty(), qPrintable("Values on screen that the fit does not start from: " + jumped.join(" | ")));
         QVERIFY2(unnamed.isEmpty(), qPrintable("Fits the status bar does not name: " + unnamed.join(", ")));
         if (scan.isEmpty()) {
             QVERIFY2(boxes > 0, "At least one single Free box was clicked");
@@ -6836,21 +6906,13 @@ private slots:
             QVERIFY(watched);
             QVERIFY2(refiltered.isEmpty(), qPrintable("Filters changed with no click: " + refiltered.join(" | ")));
             const auto report = out.at(0).value("report").toObject();
-            // An undone fit is the last thing done only when no fit can follow it with a visible change: the one that
-            // used up the iterations, or a one fit whose refit would have the same boxes, which the report lists as a
-            // skipped refit. A one fit that was not kept always has a refit row, so a refit left out fails here.
-            // A held parameter freed again after that refit is a click of its own: then the refit is not the last row.
-            QJsonObject refit;
-            const auto closingRows = report.value("terminal_trials").toArray();
-            for (const auto& row : closingRows)
-                if (row.toObject().value("name") == "refit") refit = row.toObject();
-            const bool oneFitUndone = report.value("one_fit").toObject().value("status") == "rejected";
-            if (oneFitUndone && !exhausted) QVERIFY2(!refit.isEmpty(), "A one fit that was not kept has no refit row");
-            const bool sameBoxes = refit.value("status") == "skipped" && refit.value("reason") == "same_selection" &&
-                                   closingRows.last().toObject() == refit;
+            // An undone fit is the last thing done only when no fit can follow it: the one that used up the iterations, or
+            // a fit of a weak term that was not kept.
+            const auto rows = report.value("stages").toArray();
+            const bool lastUndone = !rows.isEmpty() && rows.last().toObject().value("status") != "accepted" && rows.last().toObject().value("status") != "reduced";
             if (exhausted) QVERIFY2(tableRows.last().contains(QString::fromUtf8(" · retry, ")) && tableRows.last().endsWith(" Mz held"), qPrintable(tableRows.last()));
             if (exhausted) QCOMPARE(clicks.constLast(), QString("undo"));
-            else QCOMPARE(clicks.constLast(), QString(sameBoxes ? "undo" : "fit"));
+            else QCOMPARE(clicks.constLast(), QString(lastUndone ? "undo" : "fit"));
             QCOMPARE(report.value("status").toString() == "handed_back", exhausted);
             if (exhausted) QCOMPARE(report.value("reason").toString(), QString("not_converged:max_iterations"));
             // Each click on Fit is one fit of the report, in its order.
@@ -6858,9 +6920,8 @@ private slots:
             // The reply the model gets keeps the marker that its fits name their rows, which the matrix requires.
             QVERIFY(report.value("fits_indexed").toBool());
             for (const auto& fit : report.value("fits").toArray()) QVERIFY(fit.toObject().contains("stage_index"));
-            // The one fit of everything starts over with an Undo of its own.
             const int rejected = int(ends.filter("rejected").size());
-            QVERIFY2(undone == rejected || undone == rejected + 1, qPrintable(QStringLiteral("%1 Undo for %2 rejected").arg(undone).arg(rejected)));
+            QVERIFY2(undone == rejected, qPrintable(QStringLiteral("%1 Undo for %2 rejected").arg(undone).arg(rejected)));
         }
         if (clicks.count("undo") == 1) QVERIFY2(wrong.isEmpty(), qPrintable("Not taken back: " + wrong.join(", ")));
     }
@@ -7309,10 +7370,9 @@ private slots:
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
-        const QString project = untied_lbco();
-        QVERIFY(!project.isEmpty());
-        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
-                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QVERIFY(!untied_lbco().isEmpty());
+        const QString project = storage.filePath("project");
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", staged_call(untied_lbco(), project)}}};
         const auto flags = [](edi::Project& live) {
             QMap<QString, bool> rows;
             for (const auto& entry : edi::parameter_entries(live))
@@ -7450,10 +7510,9 @@ private slots:
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
-        const QString project = untied_lbco();
-        QVERIFY(!project.isEmpty());
-        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
-                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+        QVERIFY(!untied_lbco().isEmpty());
+        const QString project = storage.filePath("project");
+        const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", staged_call(untied_lbco(), project)}}};
         const auto values = [](edi::Project& live) {
             QMap<QString, double> rows;
             for (const auto& entry : edi::parameter_entries(live))
@@ -7543,7 +7602,7 @@ private slots:
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
-                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}};
         // Nothing listens on this port of the computer itself.
         const QString dir = storage.filePath("unreachable");
         {
@@ -7879,7 +7938,7 @@ private slots:
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
-                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}};
         QStringList loaded, before, after, redone, redo, undone;
         bool undoLeft = true;
         int started = 0, stopped = 0;
@@ -7955,7 +8014,7 @@ private slots:
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
-                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}};
         const QString project = untied_lbco();
         const QString receipt = storage.filePath("held");
         QStringList before, after, undone, again, relationRefusalFailures;
@@ -8097,7 +8156,7 @@ private slots:
             return;
         }
         QVERIFY(!aside);
-        QVERIFY2(refusal.contains("standard fit"), qPrintable(refusal));
+        QVERIFY2(refusal.contains("Auto fit"), qPrintable(refusal));
         if (change.isEmpty()) {
             QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
             return;
@@ -8138,7 +8197,7 @@ private slots:
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
-                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}};
         QObject observer;
         QStringList before;
         QString previousTitle;
@@ -10264,7 +10323,6 @@ private slots:
             }
             QCOMPARE(both.subset.size(), std::size_t{2});
             edi::FitSequenceRun first(project, both);
-            while (first.plan().stages[first.next_stage()].name != "asymmetry") first.run_stage(project, first.next_stage());
             first.begin();
             const auto inputs = first.next_inputs();
             if (!inputs) QFAIL("the begun stage has inputs");
@@ -10366,7 +10424,7 @@ private slots:
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
-                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}};
         QStringList before, ticked, after, undone;
         QString name;
         bool tickedFirst = false, freeAfter = false;
@@ -10392,7 +10450,7 @@ private slots:
             // Once the sequence holds the project, before its first click lands: the user ticks that box.
             poll.setInterval(5);
             connect(&poll, &QTimer::timeout, &observer, [&, model] {
-                if (tickedFirst || !model->saveRefusal().contains("standard fit")) return;
+                if (tickedFirst || !model->saveRefusal().contains("Auto fit")) return;
                 tickedFirst = true;
                 poll.stop();
                 auto* item = model->parameterNamed(name);
@@ -10431,7 +10489,7 @@ private slots:
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
-                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}};
         QStringList before, after, undone;
         QString name;
         double typed = 0.0;
@@ -10502,7 +10560,7 @@ private slots:
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
-                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}};
         QStringList initial, before, after, first, second;
         bool more = true;
         const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
@@ -10541,7 +10599,7 @@ private slots:
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
-                                           {"arguments", QJsonObject{{"purpose", "Fit the model in the standard stages"}}}}};
+                                           {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}};
         QString between, ended;
         bool seen = false;
         QObject observer;
@@ -10569,7 +10627,7 @@ private slots:
                     tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QVERIFY(seen);
-        QVERIFY2(between.contains("standard fit"), qPrintable("Save between stages: '" + between + "'"));
+        QVERIFY2(between.contains("Auto fit"), qPrintable("Save between stages: '" + between + "'"));
         QVERIFY2(ended.isEmpty(), qPrintable("Save after the sequence: '" + ended + "'"));
     }
     // Each reply that opens the connection, refused or of the wrong kind: Connecting ends with the reason. The texts

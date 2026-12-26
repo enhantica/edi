@@ -3,6 +3,7 @@
 import edi
 import pytest
 
+from tests.fixtures.assistant_sequence.after_first_fit import check_what_follows
 from tests.fixtures.assistant_sequence.sequence_rule_projects import (
     CELL_SCALE_DIVISOR,
     CERIA_STANDARD,
@@ -14,11 +15,7 @@ from tests.fixtures.assistant_sequence.sequence_rule_projects import (
 
 SL = 'experiment.instrument_profile.asym_fcj_sl'
 DL = 'experiment.instrument_profile.asym_fcj_dl'
-LORENTZ_Y = 'experiment.instrument_profile.broad_lorentz_y'
-GAUSS = {f'experiment.instrument_profile.broad_gauss_{term}' for term in 'uvw'}
 
-# The least fall of the weighted sum of squares for which the sequence keeps a term.
-SMALLEST_GAIN = 1e-9
 # Where the sequence ended when a fit did not yet follow the limits of the model.
 STANDARD_WITHOUT_LIMITS = 4.6967
 
@@ -36,9 +33,10 @@ def test_sequence_fits_fcj_as_one_independent_aperture(tmp_path):
     assert [row['path'] for row in report['parameters']] == [SL], (
         'Interchangeable FCJ apertures publish only the source aperture as a fit direction'
     )
-    (stage,) = [row for row in report['stages'] if row['name'] == 'asymmetry']
+    check_what_follows(report)
+    stage = report['stages'][0]
     assert stage['status'] in {'accepted', 'reduced'} and stage['accepted'] == [SL], (
-        'The asymmetry stage must accept the common aperture through its source direction'
+        'The first fit must accept the common aperture through its source direction'
     )
     assert stage['pair'] is None or {stage['pair']['first'], stage['pair']['second']} != {
         SL,
@@ -92,31 +90,6 @@ def test_full_pattern_ties_the_separate_magnetic_cell_to_the_nuclear_scale(tmp_p
     ), 'The magnetic scale follows the fitted nuclear scale at inverse multiplicity squared'
 
 
-def aperture_stage(report):
-    (stage,) = [
-        row for row in report['stages'] if row['name'] == 'asymmetry' and SL in row['tried']
-    ]
-    return stage
-
-
-def check_unhelpful_aperture(report, supplied_value):
-    stage = aperture_stage(report)
-    before = stage['chi_square_before']
-    assert before * report['n_points'] < SMALLEST_GAIN, (
-        'The first fit leaves less than the smallest gain for which the sequence keeps a term'
-    )
-    assert SL not in stage['accepted'] and stage['chi_square_trial'] == pytest.approx(
-        before, abs=SMALLEST_GAIN / report['n_points']
-    ), 'The sequence must actually try S/L and find that it does not improve the fit'
-    (held,) = [row for row in report['held'] if row['path'] == SL]
-    assert held['rule'] == 'not_lower' and held['value'] == supplied_value, (
-        'Holding a tried S/L that did not improve its own stage preserves the starting aperture'
-    )
-    assert SL not in {row['path'] for row in report['parameters']}, (
-        'The closing fit must not publish the rejected aperture as an accepted direction'
-    )
-
-
 def test_measured_standard_keeps_its_lorentzian_term_and_fits_its_aperture(tmp_path):
     # The measured standard as it was fitted before the sample joined the example. The step of the
     # Lorentzian term used to be undone, because a held limit correlates two Gaussian terms. When
@@ -128,17 +101,8 @@ def test_measured_standard_keeps_its_lorentzian_term_and_fits_its_aperture(tmp_p
         'The measured CeO₂ round-robin input supplies a positive Free S/L aperture'
     )
     report = project.fit_sequence()
-    (width,) = [row for row in report['stages'] if row['tried'] == [LORENTZ_Y]]
-    assert width['status'] == 'accepted' and profile.broad_lorentz_y.free, (
-        'A correlation that a held limit causes must not undo the step of the Lorentzian term'
-    )
-    pair = width['pair']
-    assert {pair['first'], pair['second']} < GAUSS and abs(pair['r']) > 0.99, (
-        'The step of the Lorentzian term must end with two Gaussian terms correlated by the limit'
-    )
-    stage = aperture_stage(report)
-    assert stage['accepted'] == [SL] and stage['chi_square_after'] < stage['chi_square_before'], (
-        'With the Lorentzian term kept, S/L is tried and lowers chi-square'
+    assert report['status'] == 'completed' and profile.broad_lorentz_y.free, (
+        'A correlation that a held limit causes must not cost the Lorentzian term'
     )
     # Fitted when this was written: 0.01975(7). The width is twice its distance from 0.02.
     assert aperture.free and aperture.value == pytest.approx(0.02, abs=0.0005), (
@@ -149,7 +113,7 @@ def test_measured_standard_keeps_its_lorentzian_term_and_fits_its_aperture(tmp_p
     )
 
 
-def test_an_aperture_at_its_best_value_is_tried_and_kept(tmp_path):
+def test_an_aperture_at_its_best_value_stays_there(tmp_path):
     first = edi.Project.load(stage_rule_project(tmp_path / 'first', 'fcj-weak'))
     first.fit_sequence()
     fitted = first.experiments[0]
@@ -170,7 +134,7 @@ def test_an_aperture_at_its_best_value_is_tried_and_kept(tmp_path):
     assert scale.value == pytest.approx(fitted_scale.value, rel=1e-5), (
         'The second sequence must be adopted with its fitted scale'
     )
-    check_unhelpful_aperture(report, supplied_value)
-    assert aperture.value == supplied_value and not aperture.free, (
-        'The adopted project must hold the original nonzero S/L value'
+    assert report['status'] == 'completed' and not report['held'], 'Nothing is held'
+    assert aperture.free and aperture.value == pytest.approx(supplied_value, rel=1e-5), (
+        'The well determined S/L stays fitted at the value that was the best already'
     )

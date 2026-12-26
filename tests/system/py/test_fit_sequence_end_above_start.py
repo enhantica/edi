@@ -31,13 +31,11 @@ def test_a_small_rise_stands_and_is_reported(tmp_path):
         'The sum ends higher, by less than 2 percent'
     )
     held = {row['path']: row['value'] for row in rise['held']}
-    values = {
-        WIDTH: project.experiments[0].instrument_profile.broad_lorentz_y.value,
-        MOMENT: project.structure.atom_site_moment['Co1'].crystalaxis_z.value,
-    }
-    assert held == values == {WIDTH: 0, MOMENT: 0}, (
-        'The report names the two terms the data do not determine, held at zero'
+    width = project.experiments[0].instrument_profile.broad_lorentz_y.value
+    assert held == {WIDTH: width} == {WIDTH: 0}, (
+        'The report names the width the data do not determine, held at zero'
     )
+    assert report['undetermined'] == [MOMENT], 'A moment stays fitted, and the report names it'
 
 
 def test_a_fit_that_does_not_end_higher_has_no_rise(tmp_path):

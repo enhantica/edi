@@ -190,7 +190,7 @@ def test_measured_only_rank_names_match_the_returned_uncertainties(tmp_path):
 
 
 @pytest.mark.parametrize(('case', 'value'), [('equal', 2.0), ('below', 1.875)])
-def test_stage_determination_commits_equality_or_restores_the_start(tmp_path, case, value):
+def test_a_constant_near_twice_its_uncertainty_is_published(tmp_path, case, value):
     root = materialize(tmp_path / case, case)
     control = materialize(tmp_path / 'trial' / case, case)
     trial = edi.Project.load(control).analysis.fit()
@@ -201,32 +201,17 @@ def test_stage_determination_commits_equality_or_restores_the_start(tmp_path, ca
     starts = [(4.0, None, True)]
     assert background_state(project) == starts, 'The coefficient begins at 4 with no s.u. and Free'
     report = project.fit_sequence(givens={'subset': [COEF]})
-    stage = next(stage for stage in report['stages'] if stage['name'] == 'background')
-    assert stage['tried'] == [COEF], 'The background trial tries exactly the authored constant'
-    if case == 'equal':
-        assert (
-            report['status'] == 'completed'
-            and not report['project_restored']
-            and not report['held']
-            and stage['accepted'] == [COEF]
-            and background_state(project) == [(2.0, 1.0, True)]
-        ), 'At exactly twice its s.u. the released constant is published and stays Free'
-    else:
-        assert report['held'] == [{'path': COEF, 'rule': 'undetermined', 'value': 4.0}], (
-            'Below twice its s.u. the trial reports the constant held at its exact start'
-        )
-        assert (
-            report['status'] == 'handed_back'
-            and report['reason'] == 'no_remaining_subset'
-            and report['project_restored']
-            and report['trial']['scope'] == ['experiment']
-            and not report['parameters']
-            and stage['retry_removed'] == [COEF]
-            and not stage['accepted']
-        ), 'With the only term held the staged fit hands back without publishing the trial'
-        assert background_state(project) == starts, (
-            'The hand-back preserves the constant value, absent uncertainty and original Free flag'
-        )
+    stage = report['stages'][0]
+    assert stage['tried'] == [COEF], 'The first fit tries exactly the authored constant'
+    # Held at its start of 4, 'below' costs (4 - 1.875)^2 = 4.5 times the reduced chi-square of 1,
+    # more than the 4 a held term may cost. At exactly twice its s.u. 'equal' needs no such trial.
+    assert (
+        report['status'] == 'completed'
+        and not report['project_restored']
+        and not report['held']
+        and stage['accepted'] == [COEF]
+        and background_state(project) == [(value, 1.0, True)]
+    ), 'The constant is published and stays free'
 
 
 @pytest.mark.parametrize(
@@ -238,9 +223,9 @@ def test_stage_determination_commits_equality_or_restores_the_start(tmp_path, ca
             [(4.0, None, False), (1.0, None, True)],
             [(4.0, None, False), (1.0, None, False)],
         ),
-        # Both terms together are not determined. At the end the constant is fitted alone with the
-        # other held at 1: the nine points have mean 7 and scatter 12, so it is 6 with variance
-        # (12 / 8) / 9, and the sum falls by 9 * (7 - 5)^2 = 36, that is 24 times 12 / 8.
+        # Both terms together are not determined, so one of them is held, no matter which. The
+        # nine points have mean 7 and scatter 12. With the second held at 1 the constant is 6, with
+        # the constant held at 4 the second is 3, each with variance (12 / 8) / 9.
         (
             'near',
             [(4.0, None, True), (1.0, None, True)],
@@ -264,6 +249,16 @@ def test_staged_fit_publishes_the_determined_bank_with_exact_holds(
         for i, (_, _, free) in enumerate(starts, 1)
         if free
     ]
+    assert background_state(project) == starts and background_state(project, 'anchor') == [
+        (4.0, None, True)
+    ], 'Both independent banks start at their authored coefficient cells'
+    report = project.fit_sequence(givens={'subset': [anchor, *paths]})
+    tried = {path for stage in report['stages'] for path in stage['tried']}
+    assert tried == {anchor, *paths}, (
+        'The staged fit tries exactly the declared directions across both banks'
+    )
+    if case == 'near' and [row['value'] for row in report['held']] == [4.0]:
+        published = [(4.0, None, False), (3.0, math.sqrt(1.5) / 3, True)]
     held = [
         {
             'path': f'experiments[experiment].background[{i}].coef',
@@ -275,14 +270,6 @@ def test_staged_fit_publishes_the_determined_bank_with_exact_holds(
         )
         if was_free and not is_free
     ]
-    assert background_state(project) == starts and background_state(project, 'anchor') == [
-        (4.0, None, True)
-    ], 'Both independent banks start at their authored coefficient cells'
-    report = project.fit_sequence(givens={'subset': [anchor, *paths]})
-    tried = {path for stage in report['stages'] for path in stage['tried']}
-    assert tried == {anchor, *paths}, (
-        'The staged fit tries exactly the declared directions across both banks'
-    )
     assert report['held'] == held, 'The publication report names each exact hold, reason and start'
     kept = [anchor] + [path for path in paths if path not in {row['path'] for row in held}]
     assert (

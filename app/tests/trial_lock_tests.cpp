@@ -708,7 +708,7 @@ private slots:
         QSignalSpy refused(fit, &FitViewModel::refused);
         fit->start();
         QCOMPARE(refused.count(), 1);
-        QVERIFY2(refused.at(0).at(0).toString().contains("standard fit"), qPrintable(refused.at(0).at(0).toString()));
+        QVERIFY2(refused.at(0).at(0).toString().contains("Auto fit"), qPrintable(refused.at(0).at(0).toString()));
         QVERIFY(!fit->running());
         QVERIFY(fit->stagedSequenceOpen());
         QCOMPARE(ended, 1);

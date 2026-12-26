@@ -17,6 +17,7 @@ from tests.fixtures.auto_fit_rule.projects import (
     NEEDED,
     PAIRS,
     PATHS,
+    SMALL,
     WEAK,
     project_files,
 )
@@ -124,7 +125,7 @@ def test_two_correlated_terms_are_not_both_given_up(tmp_path, name):
     assert cost(project, report, name) < AS_GOOD, 'The fit with one of them held is as good'
 
 
-def test_a_fit_that_would_end_far_above_its_start_gives_the_project_back(tmp_path):
+def test_a_term_whose_zero_would_cost_far_more_stays_where_it_was(tmp_path):
     # From the best fit, holding the negative term at zero costs more than 2 percent.
     name = 'angle-negative'
     case = CASES[name]
@@ -138,12 +139,13 @@ def test_a_fit_that_would_end_far_above_its_start_gives_the_project_back(tmp_pat
     assert after == before and end_of(project, name) <= best * (1 + 1e-6), (
         'The project keeps the better fit it had'
     )
-    assert report['status'] == 'handed_back' and report['reason'] == 'objective_rose', (
-        'The report says that the project was given back because the fit became worse'
+    held = {row['path'] for row in report['held']}
+    assert PATHS['x'] in held and 'x' not in fitted_terms(report), (
+        'The report names the negative term: it is held where it was'
     )
-    assert report['project_restored'] and report['rise']['weighted_sum_of_squares_start'] == (
-        pytest.approx(best, rel=1e-6)
-    ), 'It compares with the fit the project had'
+    assert report['weighted_sum_of_squares'] == pytest.approx(best, rel=1e-6), (
+        'Its sum of squares is that of the fit the project had'
+    )
 
 
 def test_a_fit_that_ends_one_percent_higher_says_so(tmp_path):
@@ -170,7 +172,7 @@ def test_a_fit_that_ends_one_percent_higher_says_so(tmp_path):
     )
 
 
-REPEATED = [*WEAK, *NEEDED, *PAIRS]
+REPEATED = [*WEAK, 'crystal-small', *NEEDED, *PAIRS]
 
 
 @pytest.mark.parametrize('name', REPEATED)
@@ -203,7 +205,7 @@ def test_auto_fit_after_a_fit_is_as_good_as_that_fit(tmp_path, first, name):
 
 def told_lines(report, term):
     """Return the lines of the report's text that give the term outside the stages."""
-    text = report['table'].partition('\nStage | Status')[0]
+    text = report['table'].partition('\nStep | Status')[0]
     return [line for line in text.splitlines() if PATHS[term] in line]
 
 
@@ -221,7 +223,30 @@ def test_a_held_term_is_named_with_its_reason(tmp_path, name):
     )
 
 
-@pytest.mark.parametrize('name', NEEDED)
+@pytest.mark.parametrize('name', SMALL)
+def test_a_displacement_the_pattern_does_not_tell_stays_fitted(tmp_path, name):
+    # No model does without a displacement, so it is not a term to hold for being small.
+    case = CASES[name]
+    values, uncertainties, best = case.best()
+    assert 0 < values['adp_iso'] < 2 * uncertainties['adp_iso'], (
+        'The displacement is above zero and within two uncertainties of it'
+    )
+    project = load(tmp_path, name)
+    report = project.fit_sequence()
+    assert report['status'] == 'completed' and not report['held'], 'Nothing is held'
+    assert end_of(project, name) == pytest.approx(best, rel=1e-6), 'It ends at the best fit'
+    found = parameter_of(project, 'adp_iso').value
+    assert abs(found - values['adp_iso']) < 0.01 * uncertainties['adp_iso'], (
+        'The displacement is that of the best fit'
+    )
+    (row,) = [row for row in report['parameters'] if row['path'] == PATHS['adp_iso']]
+    assert row['su'] == pytest.approx(uncertainties['adp_iso'], rel=0.01), (
+        'Its uncertainty is that of the best fit and says how little the pattern tells'
+    )
+    assert report['undetermined'] == [], 'Only moments and modes are named as not determined'
+
+
+@pytest.mark.parametrize('name', [name for name in NEEDED if name not in SMALL])
 def test_a_weak_term_left_fitted_is_named_with_its_reason(tmp_path, name):
     # The last trials free a held term alone, and their row says what that gained.
     term = CASES[name].weak[0]
@@ -230,8 +255,11 @@ def test_a_weak_term_left_fitted_is_named_with_its_reason(tmp_path, name):
     assert term in fitted_terms(report), 'The term the fit needs is fitted'
     gains = [
         row['gain']
-        for row in report['terminal_trials']
-        if row['status'] == 'accepted' and row['accepted'] == [PATHS[term]] and 'gain' in row
+        for row in report['stages']
+        if row['name'] == 'weak_terms'
+        and row['status'] == 'accepted'
+        and row['accepted'] == [PATHS[term]]
+        and 'gain' in row
     ]
     assert len(gains) == 1 and gains[0] > AS_GOOD, (
         'One accepted trial of this term alone names a gain above 4'
@@ -249,4 +277,75 @@ def test_a_weak_term_left_fitted_is_named_with_its_reason(tmp_path, name):
     )
     assert [float(number) for number in told] == pytest.approx(gains, rel=1e-6), (
         'The text the command line and the app print gives the same reason and number'
+    )
+
+
+def _two_datasets(tmp_path, name):
+    """Write the pattern twice, each with a structure of its own, fitted independently.
+
+    The first one has its best fit. The second one starts from a poor scale.
+    """
+    alone = load(tmp_path, name)
+    fit_once(alone, tmp_path, name)
+    best = {term: parameter_of(alone, term).value for term in CASES[name].free}
+    files = {path: raw.decode() for path, raw in project_files(name).items()}
+    (bank,) = [path for path in files if path.startswith('experiments/')]
+    (structure,) = [path for path in files if path.startswith('structures/')]
+    files['experiments/second.edi'] = (
+        files[bank].replace('data_bank', 'data_second', 1).replace('\nfe ', '\nother ', 1)
+    )
+    files['structures/other.edi'] = files[structure].replace('data_fe', 'data_other', 1)
+    settings = files['analysis/analysis.edi']
+    files['analysis/analysis.edi'] = settings.replace(
+        '_fitting_mode.type single', '_fitting_mode.type independent'
+    )
+    write_files(tmp_path / 'both', {path: text.encode() for path, text in files.items()})
+    project = edi.Project.load(str(tmp_path / 'both'))
+    for parameter in project.free_parameters:
+        parameter.free = False
+    for term, value in best.items():
+        parameter_of(project, term).value = value
+        parameter_of(project, term).free = True
+    second = project.experiments['second']
+    second.linked_structures['other'].scale.value = 20
+    second.linked_structures['other'].scale.free = True
+    second.instrument_profile.broad_lorentz_x.value = 0
+    return project, best
+
+
+def test_an_independent_dataset_that_would_end_too_high_gives_back_only_itself(tmp_path):
+    # As above, zero for the negative term of the first dataset costs more than 2 percent.
+    name = 'angle-negative'
+    project, best = _two_datasets(tmp_path, name)
+    report = project.fit_sequence()
+    assert report['status'] == 'completed' and not report['project_restored'], (
+        'The other dataset has a result, so the project is not given back'
+    )
+    assert {term: parameter_of(project, term).value for term in best} == best, (
+        'The first dataset keeps the better fit it had'
+    )
+    scale = project.experiments['second'].linked_structures['other'].scale
+    expected = CASES[name].best(x=0.0)[0]['scale']
+    assert scale.free and abs(scale.value - expected) < 3 * scale.uncertainty, (
+        'The second dataset ends at its own best fit'
+    )
+
+
+def test_an_independent_dataset_whose_first_fit_fails_gets_its_groups(tmp_path):
+    # The first dataset has its best fit but for a scale that is off by its uncertainty. Its fit
+    # of all ticked terms is given back, for zero costs the negative term more than 2 percent.
+    name = 'angle-negative'
+    project, best = _two_datasets(tmp_path, name)
+    scale = parameter_of(project, 'scale')
+    step = CASES[name].best()[1]['scale']
+    scale.value = best['scale'] + step
+    report = project.fit_sequence()
+    assert report['status'] == 'completed', 'The second dataset has a result'
+    assert abs(scale.value - best['scale']) < 0.1 * step, (
+        'The first dataset is fitted in groups, it does not stay at its start'
+    )
+    assert parameter_of(project, 'x').value == best['x'], 'Its negative term stays where it was'
+    second = project.experiments['second'].linked_structures['other'].scale
+    assert abs(second.value - CASES[name].best(x=0.0)[0]['scale']) < 3 * second.uncertainty, (
+        'The second dataset keeps its own best fit'
     )

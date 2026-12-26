@@ -1870,8 +1870,6 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_assistant_commands_
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_assistant_commands_and_events.cpp::Assistant tool call with a known call ID is answered from the first call
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_assistant_commands_and_events.cpp::Assistant turn that fails is closed with the provider's message
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_assistant_commands_and_events.cpp::Assistant workflow is selected only between turns
-0.668	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant native iterations retain free membership and the weighted stage objective
-0.432	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant reduced retry retains the previously accepted scale on the engine boundary
 0.156	tests/integration/cpp/test_background_estimate_bound.cpp::A calculated profile's background estimate places a bounded number of points
 0.043	tests/integration/cpp/test_background_estimate_bound.cpp::A number of points the experiment asks for is placed as asked
 0.073	tests/integration/cpp/test_background_estimate_bound.cpp::The standard fit of a calculated profile frees a bounded background
@@ -2079,12 +2077,11 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.c
 0.405	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories values/change_wavelength_by_pointer
 0.447	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories width_model/declare_separate_instrument_and_sample_widths
 0.395	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories wyckoff_letter/declare_second_cubic_site_letter
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan fits a ticked calibration term only when something fixes the axis
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan fits a ticked wavelength only beside a fixed cell
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan fits what the user freed of a loaded instrument file
-UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan frees the time-of-flight calibration only on an anchored axis
-UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan frees the wavelength last and only beside a fixed cell
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan leaves the parameters of a loaded instrument file as they are
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan refuses a given that names nothing in the fit
-UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A joint fit sequence plan fits a shared cell on one anchored dataset first
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_plan.cpp::In a joint fit the instrument file of one experiment holds that experiment's parameters alone
 0.017	tests/integration/cpp/test_fit_sequence_stepper.cpp::A fit sequence run refuses an unknown scope and steps only in order
 0.036	tests/integration/cpp/test_fit_sequence_stepper.cpp::Cancelling a stepped fit sequence restores the project the way the single call does
@@ -2545,6 +2542,12 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_output_besid
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_working_folder.py::test_the_working_folder_is_closed_after_a_later_save
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_working_folder.py::test_the_working_folder_is_closed_after_save_as[one.h5]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_working_folder.py::test_the_working_folder_is_closed_after_save_as[one.zip]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_a_free_term_of_the_result_was_kept_by_a_row[experiment.absorption.mu_r]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_a_free_term_of_the_result_was_kept_by_a_row[experiment.instrument_profile.broad_lorentz_x]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_a_group_may_hold_what_an_earlier_group_kept
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_a_hold_names_a_term_that_was_free_in_its_fit
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_a_run_that_kept_nothing_does_not_pass
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_a_run_through_the_groups_passes_and_their_order_counts
 0.185	tests/integration/py/test_assistant_matrix.py::test_beer_enforces_the_unweighted_fullprof_upper_bound
 0.840	tests/integration/py/test_assistant_matrix.py::test_beer_lower_objective_still_checks_every_parameter
 0.340	tests/integration/py/test_assistant_matrix.py::test_beer_rejects_a_lower_objective_on_different_inputs[different-mask-same-count]
@@ -2553,8 +2556,6 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_working_fold
 0.000	tests/integration/py/test_assistant_matrix.py::test_capture_checks_native_completion_of_the_current_projected_row
 0.000	tests/integration/py/test_assistant_matrix.py::test_capture_rejects_runtime_or_model_drift
 0.020	tests/integration/py/test_assistant_matrix.py::test_closing_message_must_give_the_result_and_tools_must_complete
-0.000	tests/integration/py/test_assistant_matrix.py::test_hand_back_requires_a_matching_terminal_reason
-0.000	tests/integration/py/test_assistant_matrix.py::test_joint_opening_requires_each_released_cell_to_have_one_seed_bank
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": "false"}-unavailable]
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": false}-fail]
 0.000	tests/integration/py/test_assistant_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": true}-pass]
@@ -2566,14 +2567,33 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_working_fold
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra2-pass-True-1]
 0.000	tests/integration/py/test_assistant_matrix.py::test_main_enforces_release_pair_and_judge[extra3-not run-False-0]
 0.000	tests/integration/py/test_assistant_matrix.py::test_objective_change_uses_the_reported_destination
-UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_matrix.py::test_one_fit_can_replace_a_validated_hand_back
 0.000	tests/integration/py/test_assistant_matrix.py::test_pair_requires_both_modes_and_canonical_parity
 0.000	tests/integration/py/test_assistant_matrix.py::test_process_exit_is_part_of_each_row_verdict
 0.000	tests/integration/py/test_assistant_matrix.py::test_recordings_require_the_approved_model
 0.000	tests/integration/py/test_assistant_matrix.py::test_release_cannot_request_only_one_mode
 UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_matrix.py::test_scan_pair_compares_the_published_file_counts
 0.000	tests/integration/py/test_assistant_matrix.py::test_stale_app_is_refused_before_capture
-0.010	tests/integration/py/test_assistant_matrix.py::test_standard_fit_requires_order_and_a_real_correlation_retry
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_halves_of_a_group_follow_its_undone_whole[both]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_halves_of_a_group_follow_its_undone_whole[no-whole]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_halves_of_a_group_follow_its_undone_whole[only-one]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_halves_of_a_group_follow_its_undone_whole[second-undone]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_halves_of_a_group_follow_its_undone_whole[whole-kept]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[everything-everything]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[everything-first_fit]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[everything-groups]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[everything-ticked_groups]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[first_fit-everything]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[first_fit-first_fit]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[first_fit-groups]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[first_fit-ticked_groups]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[groups-everything]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[groups-first_fit]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[groups-groups]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[groups-ticked_groups]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[ticked_groups-everything]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[ticked_groups-first_fit]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[ticked_groups-groups]
+UNMEASURED:awaiting-ci	tests/integration/py/test_assistant_matrix.py::test_the_reason_of_a_run_agrees_with_its_rows[ticked_groups-ticked_groups]
 UNMEASURED:awaiting-ci-replay	tests/integration/py/test_assistant_matrix_held_values.py::test_a_catalogue_hold_does_not_hide_the_reported_value_or_count[fixed-value]
 UNMEASURED:awaiting-ci-replay	tests/integration/py/test_assistant_matrix_held_values.py::test_a_catalogue_hold_does_not_hide_the_reported_value_or_count[physical-check]
 0.010	tests/integration/py/test_assistant_voice_installer.py::test_core_installer_prepares_without_a_voice_model[linux]
@@ -247701,6 +247721,11 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_app_collection_referen
 2.100	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_cosio-d20]
 1.470	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lab6-11b-echidna_tch-fcj]
 2.490	tests/system/py/test_assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-cwl_lmo-echidna]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_fit_sequence.py::test_a_term_that_cannot_be_fitted_is_never_tried[calibration]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_fit_sequence.py::test_a_term_that_cannot_be_fitted_is_never_tried[iron-special-site]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_fit_sequence.py::test_a_term_that_cannot_be_fitted_is_never_tried[silicon-special-site]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_fit_sequence.py::test_a_ticked_doublet_ratio_that_the_data_do_not_tell_is_held_and_named
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_fit_sequence.py::test_a_ticked_doublet_ratio_that_the_data_tell_is_fitted
 0.700	tests/system/py/test_assistant_fit_sequence.py::test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation
 0.270	tests/system/py/test_assistant_fit_sequence.py::test_invalid_scope_leaves_the_project_untouched
 4.610	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
@@ -247749,54 +247774,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_unusable_skill_steps_fail_the_same_running_app_replay[reordered]
 0.000	tests/system/py/test_assistant_sequence_asymmetry_off.py::test_joint_powder_asymmetry_off_matches_fullprof_objective
 0.003	tests/system/py/test_assistant_sequence_asymmetry_off.py::test_joint_powder_asymmetry_off_matches_mapped_fullprof_values
-2.500	tests/system/py/test_assistant_sequence_component.py::test_joint_stage_accepts_a_summed_gain_despite_a_reduced_chi_square_rise
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_sequence_component.py::test_no_dataset_pays_more_than_two_percent_for_the_sum[one-large-step]
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_sequence_component.py::test_no_dataset_pays_more_than_two_percent_for_the_sum[two-small-steps]
 2.980	tests/system/py/test_assistant_sequence_component.py::test_pooled_gain_can_publish_bank_degradation_within_two_percent
-1.600	tests/system/py/test_assistant_sequence_component.py::test_pooled_gain_cannot_publish_bank_degradation_above_two_percent
-0.130	tests/system/py/test_assistant_sequence_family_trials.py::test_absent_parameter_groups_have_a_model_specific_stage_skip[no-5c2-extinction]
-0.130	tests/system/py/test_assistant_sequence_family_trials.py::test_absent_parameter_groups_have_a_model_specific_stage_skip[no-absorption-model]
-0.150	tests/system/py/test_assistant_sequence_family_trials.py::test_absent_parameter_groups_have_a_model_specific_stage_skip[symmetric-beer-peak]
-0.260	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-adp-ferrite]
-0.280	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-background-expt_n2]
-0.300	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-background-expt_s2]
-0.270	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-calibration-expt_n2]
-0.350	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-calibration-expt_s2]
-0.250	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-profile-expt_n2]
-0.250	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-profile-expt_s2]
-0.260	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-scale-expt_n2]
-3.380	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_si-sepd-adp-si]
-3.560	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_si-sepd-asymmetry-sepd]
-4.030	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_si-sepd-background-sepd]
-3.710	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_si-sepd-calibration-sepd]
-3.570	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_si-sepd-profile-sepd]
-4.060	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_si-sepd-scale-sepd]
-1.700	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-adp-pbso4]
-1.070	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-asymmetry-d1a]
-1.180	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-asymmetry-lab]
-1.670	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-background-d1a]
-1.640	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-background-lab]
-1.460	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-coordinates-pbso4]
-1.200	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-profile-d1a]
-1.930	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-profile-lab]
-1.440	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-scale-d1a]
-1.680	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-wavelength_ratio-lab]
-1.590	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-xray-cwl_pbso4-lab-adp-pbso4]
-0.950	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-xray-cwl_pbso4-lab-asymmetry-lab]
-1.450	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-xray-cwl_pbso4-lab-background-lab]
-1.270	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-xray-cwl_pbso4-lab-coordinates-pbso4]
-1.450	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-xray-cwl_pbso4-lab-profile-lab]
-1.900	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-xray-cwl_pbso4-lab-scale-lab]
-0.920	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-xray-cwl_pbso4-lab-wavelength_ratio-lab]
-0.370	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[sc-neut-cwl_pr2nio4-5c2-adp-pr2nio4]
-0.380	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[sc-neut-cwl_pr2nio4-5c2-coordinates-pr2nio4]
-0.450	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[sc-neut-cwl_pr2nio4-5c2-scale-llb_5c2]
-0.410	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[sc-neut-tof_taurine-senju-adp-taurine]
-0.590	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[sc-neut-tof_taurine-senju-coordinates-taurine]
-0.610	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[sc-neut-tof_taurine-senju-extinction-senju_1]
-0.600	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[sc-neut-tof_taurine-senju-scale-senju_1]
-0.140	tests/system/py/test_assistant_sequence_family_trials.py::test_no_native_trial_for_unanchored_or_symmetry_fixed_terms[iron-special-site]
-0.130	tests/system/py/test_assistant_sequence_family_trials.py::test_no_native_trial_for_unanchored_or_symmetry_fixed_terms[silicon-special-site]
-0.140	tests/system/py/test_assistant_sequence_family_trials.py::test_no_native_trial_for_unanchored_or_symmetry_fixed_terms[unanchored-ka-doublet]
-0.140	tests/system/py/test_assistant_sequence_family_trials.py::test_no_native_trial_for_unanchored_or_symmetry_fixed_terms[unanchored-sepd]
 0.430	tests/system/py/test_assistant_sequence_joint_report.py::test_pooled_report_normalizes_joint_weights_over_fitted_points
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_joint_report.py::test_sequence_json_uses_final_degrees_of_freedom_for_start
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_joint_report.py::test_sequence_text_shows_the_reduced_start_objective
@@ -247858,16 +247838,11 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.p
 0.120	tests/system/py/test_assistant_sequence_references.py::test_replayed_asymmetry_off_profiles_retain_the_archived_fit
 0.003	tests/system/py/test_assistant_sequence_sepd.py::test_sepd_sequence_matches_the_independent_free_values
 0.000	tests/system/py/test_assistant_sequence_sepd.py::test_sepd_sequence_matches_the_independent_reduced_objective
-UNMEASURED:awaiting-ci	tests/system/py/test_assistant_sequence_transactions.py::test_a_relation_that_takes_a_displacement_below_zero_undoes_no_stage
+UNMEASURED:awaiting-ci	tests/system/py/test_assistant_sequence_transactions.py::test_a_negative_x_is_held_at_zero_and_y_fitted_without_it[strong-negative-pair]
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_sequence_transactions.py::test_a_term_that_took_a_displacement_below_zero_is_held_only_for_its_own_sign
 0.210	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[original]
 0.530	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[reduced-retry]
-0.430	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[whole-model-retry]
-1.170	tests/system/py/test_assistant_sequence_transactions.py::test_changed_off_diagonal_checks_the_whole_dependent_tensor
 0.430	tests/system/py/test_assistant_sequence_transactions.py::test_mixed_site_creates_the_missing_tie_before_displacement_fit
-0.480	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[below-new-limit]
-1.180	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[full-range-control]
-2.250	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[strong-negative-pair]
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[long-1280]
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[long-360]
 UNMEASURED:awaiting-ci	tests/system/py/test_assistant_shown_table_row.py::test_a_value_in_a_table_row_is_set_in_view[short-1280]
@@ -248061,17 +248036,16 @@ UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_negative_b.py::test_the_tex
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_negative_b.py::test_with_the_missing_term_the_b_is_positive_and_nothing_is_warned_of[angle-corrected]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_negative_b.py::test_with_the_missing_term_the_b_is_positive_and_nothing_is_warned_of[time-corrected]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_negative_b.py::test_with_the_missing_term_the_b_is_positive_and_nothing_is_warned_of[xray-corrected]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_displacement_the_pattern_does_not_tell_stays_fitted[angle-far]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_displacement_the_pattern_does_not_tell_stays_fitted[crystal-far]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_displacement_the_pattern_does_not_tell_stays_fitted[crystal-small]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_displacement_the_pattern_does_not_tell_stays_fitted[time-far]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_fit_that_ends_one_percent_higher_says_so
-UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_fit_that_would_end_far_above_its_start_gives_the_project_back
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_held_term_is_named_with_its_reason[angle-weak]
-UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_held_term_is_named_with_its_reason[crystal-weak]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_held_term_is_named_with_its_reason[time-weak]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_term_the_pattern_does_not_need_is_held[angle-weak]
-UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_term_the_pattern_does_not_need_is_held[crystal-weak]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_term_the_pattern_does_not_need_is_held[time-weak]
-UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_weak_term_left_fitted_is_named_with_its_reason[angle-far]
-UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_weak_term_left_fitted_is_named_with_its_reason[crystal-far]
-UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_weak_term_left_fitted_is_named_with_its_reason[time-far]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_term_whose_zero_would_cost_far_more_stays_where_it_was
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_weak_term_left_fitted_is_named_with_its_reason[time-none]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_weak_term_left_fitted_is_named_with_its_reason[time-zero]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_weak_term_stays_fitted_where_holding_it_makes_the_fit_worse[angle-far]
@@ -248079,11 +248053,13 @@ UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_weak_term_s
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_weak_term_stays_fitted_where_holding_it_makes_the_fit_worse[time-far]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_weak_term_stays_fitted_where_holding_it_makes_the_fit_worse[time-none]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_a_weak_term_stays_fitted_where_holding_it_makes_the_fit_worse[time-zero]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_an_independent_dataset_that_would_end_too_high_gives_back_only_itself
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_an_independent_dataset_whose_first_fit_fails_gets_its_groups
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[auto-angle-far]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[auto-angle-pair]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[auto-angle-weak]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[auto-crystal-far]
-UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[auto-crystal-weak]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[auto-crystal-small]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[auto-time-far]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[auto-time-none]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[auto-time-pair]
@@ -248093,7 +248069,7 @@ UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_afte
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[plain-angle-pair]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[plain-angle-weak]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[plain-crystal-far]
-UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[plain-crystal-weak]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[plain-crystal-small]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[plain-time-far]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[plain-time-none]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_rule.py::test_auto_fit_after_a_fit_is_as_good_as_that_fit[plain-time-pair]
@@ -340218,59 +340194,67 @@ UNMEASURED:awaiting-candidate-run	tests/system/py/test_fit_output_path_with_dots
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_after_a_fit.py::test_a_fitted_width_that_a_stage_cannot_improve_keeps_its_value
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_after_a_fit.py::test_a_higher_order_rate_that_a_stage_cannot_improve_keeps_its_value
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_after_a_fit.py::test_a_higher_order_rate_that_was_never_fitted_stays_at_zero
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_background_point_inside_an_excluded_region_is_held[nothing-ticked]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_background_point_inside_an_excluded_region_is_held[ticked]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_constant_that_could_stand_for_the_tails_leaves_them_to_the_width
 UNMEASURED:matching-build-not-ready	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_copy_left_by_a_refused_stage_is_not_listed_when_its_shared_value_is_fitted
 UNMEASURED:matching-build-not-ready	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_copy_of_a_fitted_shared_width_is_not_listed_as_held
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_correlated_background_pair_stays_fitted_and_is_named
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_first_order_rate_the_pattern_does_not_feel_stays_where_it_was
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_moment_component_the_data_do_not_tell_stays_free_and_is_named
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_scale_that_the_pattern_hardly_tells_stays_fitted
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_wide_peak_is_fitted_from_the_width_the_project_has[two-widths]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_determined_parameters.py::test_a_wide_peak_is_fitted_from_the_width_the_project_has[width]
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_closing_report_names_the_held_parameter_and_reason[negative-width]
-UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_closing_report_names_the_held_parameter_and_reason[undetermined-moment]
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_closing_report_names_the_held_parameter_and_reason[undetermined-width]
-UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_correlated_pair_holds_the_insignificant_member_instead_of_the_definite_slope
 0.430	tests/system/py/test_fit_sequence_determined_parameters.py::test_determined_grouped_background_can_keep_an_equal_objective
-0.850	tests/system/py/test_fit_sequence_determined_parameters.py::test_first_order_rate_beside_a_positive_base_still_starts_at_zero
 0.610	tests/system/py/test_fit_sequence_determined_parameters.py::test_first_order_rate_the_peak_needs_is_fitted_from_the_projects_value[decay-negative-base]
 0.630	tests/system/py/test_fit_sequence_determined_parameters.py::test_first_order_rate_the_peak_needs_is_fitted_from_the_projects_value[rise-negative-base]
 0.760	tests/system/py/test_fit_sequence_determined_parameters.py::test_first_order_rate_the_peak_needs_is_fitted_from_the_projects_value[rise-vanishing-base]
-1.330	tests/system/py/test_fit_sequence_determined_parameters.py::test_refit_from_zero_width_that_ends_worse_is_not_repeated
-1.120	tests/system/py/test_fit_sequence_determined_parameters.py::test_term_kept_by_an_earlier_stage_is_held_at_its_accepted_value
-UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_undetermined_magnetic_component_returns_to_neutral_not_its_nonzero_start
-0.830	tests/system/py/test_fit_sequence_determined_parameters.py::test_undetermined_scale_without_a_neutral_setting_keeps_its_pre_stage_value
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_weak_or_negative_lorentz_x_is_held_exactly_at_zero[negative]
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_determined_parameters.py::test_weak_or_negative_lorentz_x_is_held_exactly_at_zero[zero]
-1.170	tests/system/py/test_fit_sequence_determined_parameters.py::test_width_whose_fit_from_zero_ends_worse_is_fitted_once
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_end_above_start.py::test_a_fit_that_does_not_end_higher_has_no_rise
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_end_above_start.py::test_a_small_rise_stands_and_is_reported
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_end_above_start.py::test_a_stopped_fit_has_no_rise[last-question]
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_end_above_start.py::test_a_stopped_fit_has_no_rise[one-before]
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_free_intensities.py::test_a_stage_beyond_the_limit_is_undone_and_the_later_ones_run
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_free_intensities.py::test_free_intensities_do_not_hand_the_project_back
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_a_freed_term_takes_the_place_of_a_kept_one
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_a_freed_term_that_ends_in_a_strong_pair_is_held_again
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_a_small_rise_undoes_a_stage_when_no_undetermined_term_explains_it
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_a_width_held_for_its_sign_is_not_freed_at_the_end
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_each_of_three_held_terms_is_judged_when_all_together_are_refused
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_stop_during_the_last_trial_leaves_the_project_as_it_was
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_the_end_is_compared_with_the_project_before_a_term_is_put_to_zero
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_the_fit_goes_on_after_a_stage_that_rose
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_two_terms_that_are_each_told_by_the_data_both_stay_free
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_free_intensities.py::test_free_intensities_do_not_hand_the_project_back[26-34-1]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_free_intensities.py::test_free_intensities_do_not_hand_the_project_back[40-55-cell-widths-1]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_free_intensities.py::test_free_intensities_do_not_hand_the_project_back[40-55-cell-widths-3]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_free_intensities.py::test_free_intensities_do_not_hand_the_project_back[40-65-cell-widths-0]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_free_intensities.py::test_free_intensities_do_not_hand_the_project_back[42-48-cell-widths-3]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_a_small_rise_for_a_width_below_zero_stands_and_is_named
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_a_term_that_is_at_its_best_stays_there
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_a_width_below_zero_ends_at_zero
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_stop_in_the_second_fit_leaves_the_project_as_it_was
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_the_end_is_compared_with_the_project_before_a_term_is_put_to_zero[one-pattern]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_the_end_is_compared_with_the_project_before_a_term_is_put_to_zero[two-together]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_the_fit_goes_on_without_a_width_that_ends_worse[alone]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_the_fit_goes_on_without_a_width_that_ends_worse[followed]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_uncertain_background_points_stay_fitted[both]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_uncertain_background_points_stay_fitted[pair]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_uncertain_background_points_stay_fitted[swap]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_held_again.py::test_uncertain_background_points_stay_fitted[three]
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_iteration_budget.py::test_a_constant_below_its_uncertainty_stays_fitted
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget.py::test_missing_uncertainty_holds_an_unidentifiable_scale_without_inventing_a_solver_end
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget.py::test_small_project_limit_keeps_the_default_accepted_fit[1]
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget.py::test_small_project_limit_keeps_the_default_accepted_fit[2]
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget.py::test_stage_report_counts_the_iterations_observed_at_the_fit_boundary
 0.000	tests/system/py/test_fit_sequence_iteration_budget.py::test_stages_over_twenty_are_reported_and_do_not_stop_the_sequence
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_fit_that_starts_at_a_limit_keeps_the_terms_the_limit_names
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_limit_does_not_excuse_a_newly_freed_parameter
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_pair_the_data_correlates_undoes_the_step[data-at-limit]
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_pair_the_data_correlates_undoes_the_step[data]
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_large_uncertainties_do_not_make_a_start_one_at_the_limit
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_owner_rules.py::test_an_aperture_at_its_best_value_is_tried_and_kept
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_correlation_that_only_a_limit_makes_holds_nothing
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_fit_that_ends_at_a_limit_keeps_the_terms_it_needs[at-the-limit]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_fit_that_ends_at_a_limit_keeps_the_terms_it_needs[away]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_pair_the_data_correlates_costs_no_quality[data-at-limit]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_pair_the_data_correlates_costs_no_quality[data]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_uncertain_terms_at_a_limit_cost_no_quality
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_owner_rules.py::test_an_aperture_at_its_best_value_stays_there
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::test_full_pattern_ties_the_separate_magnetic_cell_to_the_nuclear_scale
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_owner_rules.py::test_measured_standard_keeps_its_lorentzian_term_and_fits_its_aperture
 4.750	tests/system/py/test_fit_sequence_owner_rules.py::test_sequence_fits_fcj_as_one_independent_aperture
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::test_sequence_leaves_a_distinct_detector_aperture_alone
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_refused_widths.py::test_a_stage_may_rise_by_what_its_undetermined_term_was_worth
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_refused_widths.py::test_a_stage_that_leaves_one_bank_worse_is_undone_and_the_run_goes_on
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_refused_widths.py::test_a_group_that_leaves_one_bank_worse_is_undone_and_the_run_goes_on
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_refused_widths.py::test_stop_during_the_second_fit_leaves_the_project_as_it_was
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_refused_widths.py::test_the_displacement_is_fitted_with_the_widths_held
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_refused_widths.py::test_widths_that_excluded_peaks_do_not_have_are_fitted_beside_the_displacement
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_stage_rwp.py::test_the_adopted_background_stage_displays_rwp_next_to_chi_square
 2.740	tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_context_change_keeps_a_clearable_free_flag]
 1.780	tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_exact_inventory_and_partition]
@@ -345749,6 +345733,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_rank_selected_report.py::test
 0.740	tests/system/py/test_rank_selected_report.py::test_rowless_report_does_not_assign_the_other_files_rank_warning
 1.390	tests/system/py/test_rank_selected_report.py::test_scale_freed_after_the_fit_is_not_undetermined
 1.270	tests/system/py/test_rank_selected_report.py::test_zero_su_without_recorded_starts_reads_undetermined
+UNMEASURED:awaiting-ci	tests/system/py/test_rank_uncertainty_lifecycle.py::test_a_constant_near_twice_its_uncertainty_is_published[below-1.875]
+UNMEASURED:awaiting-ci	tests/system/py/test_rank_uncertainty_lifecycle.py::test_a_constant_near_twice_its_uncertainty_is_published[equal-2.0]
 0.630	tests/system/py/test_rank_uncertainty_lifecycle.py::test_exact_full_rank_fit_labels_zero_uncertainty[model]
 0.620	tests/system/py/test_rank_uncertainty_lifecycle.py::test_exact_full_rank_fit_labels_zero_uncertainty[text]
 0.650	tests/system/py/test_rank_uncertainty_lifecycle.py::test_free_coefficient_outside_the_latest_fit_has_no_warning
@@ -345779,8 +345765,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_rank_uncertainty_lifec
 UNMEASURED:matching-build-not-ready	tests/system/py/test_rank_uncertainty_lifecycle.py::test_scan_text_table_calls_a_zero_uncertainty_undetermined
 0.510	tests/system/py/test_rank_uncertainty_lifecycle.py::test_selected_scan_row_retains_its_uncertainty_warning[scan-zero]
 0.550	tests/system/py/test_rank_uncertainty_lifecycle.py::test_selected_scan_row_retains_its_uncertainty_warning[scan]
-1.119	tests/system/py/test_rank_uncertainty_lifecycle.py::test_stage_determination_commits_equality_or_restores_the_start[below-1.875]
-1.040	tests/system/py/test_rank_uncertainty_lifecycle.py::test_stage_determination_commits_equality_or_restores_the_start[equal-2.0]
 0.586	tests/system/py/test_rank_uncertainty_lifecycle.py::test_staged_fit_publishes_the_determined_bank_with_exact_holds[below]
 0.752	tests/system/py/test_rank_uncertainty_lifecycle.py::test_staged_fit_publishes_the_determined_bank_with_exact_holds[equal]
 0.581	tests/system/py/test_rank_uncertainty_lifecycle.py::test_staged_fit_publishes_the_determined_bank_with_exact_holds[near]
@@ -352498,53 +352482,42 @@ UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::te
 0.000	tests/test_assistant_matrix_examples.py::test_fitted_and_scanned_examples_still_need_equal_results
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_no_fit_and_an_offer_to_calculate_passes
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_the_no_data_refusal_with_an_offer_passes
-0.000	tests/test_assistant_matrix_physical_retry.py::test_a_completed_sequence_lists_the_direction_as_held_or_freed_again
-0.010	tests/test_assistant_matrix_physical_retry.py::test_a_hand_back_after_a_physical_retry_lists_no_holds
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_a_failed_first_fit_is_followed_by_the_groups
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_a_held_parameter_is_listed_or_freed_again
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_a_negative_displacement_is_said
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_a_shared_copy_is_freed_again_with_the_parameter_it_shares
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes0-did not try]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes1-did not try]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes10-without its reason]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes11-None]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes12-None]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes2-kept a parameter it held]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes3-invalid correlation]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes4-None]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes5-no valid accepted fit]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes6-holds nothing]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes7-without a reason]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes8-invalid outcome]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_each_row_on_its_own[changes9-whose intensities]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_everything_undone_gives_the_groups_back_one_by_one
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_the_groups_then_everything_pass
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_the_listed_fits_are_those_of_the_rows
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_the_order_of_the_rows[names0-None]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_the_order_of_the_rows[names1-without a fit of everything]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_the_order_of_the_rows[names2-unknown group]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_the_order_of_the_rows[names3-not the first row]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_the_order_of_the_rows[names4-groups follow]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_the_order_of_the_rows[names5-before the last group]
+UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_the_order_of_the_rows[names6-order]
 0.000	tests/test_assistant_matrix_physical_retry.py::test_a_hold_in_a_case_without_an_independent_reference_is_noted_not_failed
 0.000	tests/test_assistant_matrix_physical_retry.py::test_a_hold_in_a_fitted_reference_case_without_a_count_needs_its_value
-0.000	tests/test_assistant_matrix_physical_retry.py::test_an_adopted_one_fit_accounts_for_the_direction_it_frees_again
-0.000	tests/test_assistant_matrix_physical_retry.py::test_the_retry_receipt_and_origin_are_checked_in_every_outcome
-0.010	tests/test_assistant_matrix_release_stage.py::test_a_release_out_of_order_is_refused
-0.020	tests/test_assistant_matrix_release_stage.py::test_a_release_row_is_optional_and_follows_each_dataset[None-pd-neut-xray-cwl_pbso4-d1a-lab]
-0.030	tests/test_assistant_matrix_release_stage.py::test_a_release_row_is_optional_and_follows_each_dataset[None-pd-xray-cwl_pbso4-lab]
-0.020	tests/test_assistant_matrix_release_stage.py::test_a_release_row_is_optional_and_follows_each_dataset[accepted-pd-neut-xray-cwl_pbso4-d1a-lab]
-0.010	tests/test_assistant_matrix_release_stage.py::test_a_release_row_is_optional_and_follows_each_dataset[accepted-pd-xray-cwl_pbso4-lab]
-0.020	tests/test_assistant_matrix_release_stage.py::test_a_release_row_is_optional_and_follows_each_dataset[rejected-pd-neut-xray-cwl_pbso4-d1a-lab]
-0.010	tests/test_assistant_matrix_release_stage.py::test_a_release_row_is_optional_and_follows_each_dataset[rejected-pd-xray-cwl_pbso4-lab]
-0.020	tests/test_assistant_matrix_release_stage.py::test_a_release_row_is_optional_and_follows_each_dataset[skipped-pd-neut-xray-cwl_pbso4-d1a-lab]
-0.010	tests/test_assistant_matrix_release_stage.py::test_a_release_row_is_optional_and_follows_each_dataset[skipped-pd-xray-cwl_pbso4-lab]
-0.010	tests/test_assistant_matrix_release_stage.py::test_a_release_without_an_accepted_asymmetry_stage_is_refused
-0.020	tests/test_assistant_matrix_release_stage.py::test_an_accepted_tie_needs_its_release[pd-neut-xray-cwl_pbso4-d1a-lab-d1a]
-0.010	tests/test_assistant_matrix_release_stage.py::test_an_accepted_tie_needs_its_release[pd-xray-cwl_pbso4-lab-lab]
 0.000	tests/test_assistant_matrix_stage_holds.py::test_a_count_difference_fails_once_and_a_held_value_is_still_compared
 0.000	tests/test_assistant_matrix_stage_holds.py::test_a_held_path_maps_to_the_record_label
-0.000	tests/test_assistant_matrix_stage_holds.py::test_a_shared_copy_is_freed_again_with_the_parameter_it_shares
 0.000	tests/test_assistant_matrix_stage_holds.py::test_a_staged_fit_hold_is_information_and_credits_no_count[engine_refusal]
 0.000	tests/test_assistant_matrix_stage_holds.py::test_a_staged_fit_hold_is_information_and_credits_no_count[not_lower]
 0.010	tests/test_assistant_matrix_stage_holds.py::test_a_staged_fit_hold_is_information_and_credits_no_count[objective_rose]
 0.020	tests/test_assistant_matrix_stage_holds.py::test_a_staged_fit_hold_is_information_and_credits_no_count[undetermined]
 0.010	tests/test_assistant_matrix_stage_holds.py::test_an_unfitted_beer_term_is_compared_whatever_rule_held_it
-0.000	tests/test_assistant_matrix_stage_holds.py::test_the_release_stage_without_a_tie_counts_as_nothing_to_fit
-0.000	tests/test_assistant_matrix_substages.py::test_a_closing_fit_out_of_iterations_hands_back_the_kept_state
-0.000	tests/test_assistant_matrix_substages.py::test_a_hand_back_then_a_recovery_out_of_iterations_is_valid
-0.000	tests/test_assistant_matrix_substages.py::test_a_refit_with_nothing_changed_is_listed_as_skipped
-0.000	tests/test_assistant_matrix_substages.py::test_each_fit_belongs_to_one_run_of_a_stage
-0.000	tests/test_assistant_matrix_substages.py::test_each_listed_fit_has_its_stage_kind_and_dataset
-0.000	tests/test_assistant_matrix_substages.py::test_only_a_kept_stages_planned_hold_is_reintroduced
-0.200	tests/test_assistant_matrix_substages.py::test_optional_terms_follow_the_width_one_a_row[shape0-True]
-0.000	tests/test_assistant_matrix_substages.py::test_optional_terms_follow_the_width_one_a_row[shape1-True]
-0.000	tests/test_assistant_matrix_substages.py::test_optional_terms_follow_the_width_one_a_row[shape2-True]
-0.000	tests/test_assistant_matrix_substages.py::test_optional_terms_follow_the_width_one_a_row[shape3-False]
-0.000	tests/test_assistant_matrix_substages.py::test_optional_terms_follow_the_width_one_a_row[shape4-False]
-0.000	tests/test_assistant_matrix_substages.py::test_optional_terms_follow_the_width_one_a_row[shape5-False]
-0.000	tests/test_assistant_matrix_substages.py::test_optional_terms_follow_the_width_one_a_row[shape6-False]
-0.000	tests/test_assistant_matrix_substages.py::test_optional_terms_follow_the_width_one_a_row[shape7-False]
-0.000	tests/test_assistant_matrix_substages.py::test_optional_terms_follow_the_width_one_a_row[shape8-False]
-0.010	tests/test_assistant_matrix_substages.py::test_size_and_strain_terms_close_one_a_row
-UNMEASURED:awaiting-ci	tests/test_assistant_matrix_substages.py::test_the_held_terms_freed_at_the_end_follow_the_one_fit_in_order
-0.000	tests/test_assistant_matrix_substages.py::test_the_listed_fits_are_those_of_the_rows_in_order
-0.000	tests/test_assistant_matrix_substages.py::test_the_refit_after_a_refused_one_fit_is_a_closing_fit
-0.000	tests/test_assistant_matrix_substages.py::test_the_rows_own_pending_lists_decide_the_closing_fits
 3.150	tests/test_auto_fit_with_an_instrument_file.py::test_a_size_the_user_holds_leaves_the_file_as_it_is
 2.240	tests/test_auto_fit_with_an_instrument_file.py::test_the_values_of_the_file_are_held_and_the_size_is_fitted
 UNMEASURED:not-completed-in-this-run	tests/test_auto_fit_with_an_instrument_file.py::test_without_a_size_model_the_file_is_held_and_a_hint_names_the_way
@@ -352587,9 +352560,9 @@ UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_comman
 0.151	tests/test_calc_and_fit_records.py::test_a_bank_with_nothing_free_counts_as_it_stands[_constrained_scale-True]
 0.127	tests/test_calc_and_fit_records.py::test_a_bank_with_nothing_free_counts_as_it_stands[_due_estimate-False]
 0.143	tests/test_calc_and_fit_records.py::test_a_bank_with_nothing_free_counts_as_it_stands[_due_estimate-True]
-1.524	tests/test_calc_and_fit_records.py::test_a_cell_fitted_first_on_one_pattern_starts_from_all_of_them
 0.540	tests/test_calc_and_fit_records.py::test_a_dry_fit_leaves_a_project_of_one_file_alone
 3.121	tests/test_calc_and_fit_records.py::test_a_finished_pattern_counts_as_it_ended
+UNMEASURED:awaiting-ci	tests/test_calc_and_fit_records.py::test_a_fit_of_one_cell_per_pattern_starts_from_all_of_them
 1.000	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks0]
 0.500	tests/test_calc_and_fit_records.py::test_a_fit_records_its_agreement_factors[banks1]
 0.590	tests/test_calc_and_fit_records.py::test_a_joint_fit_pools_a_bank_that_matches_exactly
@@ -352665,8 +352638,8 @@ UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_bonds_comman
 0.119	tests/test_calc_and_fit_records.py::test_fit_output_writes_only_into_a_new_folder
 0.340	tests/test_calc_and_fit_records.py::test_independent_fits_leave_no_record_of_one_of_them
 0.490	tests/test_calc_and_fit_records.py::test_the_checksum_skips_excluded_rows
-1.503	tests/test_calc_and_fit_records.py::test_the_probe_before_a_cell_seed_counts_a_held_pattern
 0.290	tests/test_calc_and_fit_records.py::test_the_report_names_the_file_that_holds_a_bank
+UNMEASURED:awaiting-ci	tests/test_calc_and_fit_records.py::test_the_start_of_a_fit_counts_a_held_pattern
 0.222	tests/test_calc_and_fit_records.py::test_two_calcs_into_one_output_leave_one_whole_project
 0.040	tests/test_calibration_writes.py::test_a_stored_group_is_dropped_when_its_activation_is_refused
 0.030	tests/test_calibration_writes.py::test_activation_admits_a_valid_pair_in_either_order[order0]
@@ -353281,7 +353254,8 @@ UNMEASURED:awaiting-candidate-run	tests/test_typed_value_uncertainty.py::test_th
 UNMEASURED:awaiting-candidate-run	tests/test_typed_value_uncertainty.py::test_the_same_number_again_keeps_the_uncertainty
 UNMEASURED:awaiting-candidate-run	tests/test_typed_value_uncertainty.py::test_undo_of_the_fit_after_a_typed_value
 4.580	tests/test_undo_fit_restores_intensities.py::test_undo_restores_the_fitted_intensities
-8.260	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence
+UNMEASURED:awaiting-ci	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_kept_row_list_restores_the_rows_before_the_sequence[nothing-ticked]
+UNMEASURED:awaiting-ci	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_kept_row_list_restores_the_rows_before_the_sequence[ticked]
 5.350	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_replacement_following_a_prior_fit_stops_at_that_fit
 0.530	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[independent]
 3.970	tests/test_undo_sequence_restores_replaced_rows.py::test_undo_restores_the_replaced_rows[sequence]
@@ -353297,10 +353271,7 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.c
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files are limited in size alone and together
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files cannot change while a message is answered
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_selected_files.cpp::Selected files that were sent no longer count as waiting
-UNMEASURED:awaiting-ci	tests/unit/cpp/test_assistant_sequence_rules.cpp::A correlation from one limit of the model spares two terms accepted before, and no other
-UNMEASURED:awaiting-ci	tests/unit/cpp/test_assistant_sequence_rules.cpp::A fit that started at a limit keeps two new terms the limit correlates, and no other
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
-0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_stream_events.cpp::A content part announced twice shows its first text once
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_stream_events.cpp::A response that ends before its parts are complete is interrupted
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_assistant_stream_events.cpp::Each terminal event gives the turn its status
@@ -353343,7 +353314,7 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_experiment_encoding.cpp::e
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_experiment_encoding.cpp::experiment encoding: sections that are not declared add nothing
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_experiment_encoding.cpp::experiment encoding: texture, size and strain rows keep their order
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_experiment_encoding.cpp::experiment encoding: the sections after the phases' names keep their order
-UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_fit_sequence_report_text.cpp::A fit sequence report text gives each stage its rows and closes with the one fit
+UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_fit_sequence_report_text.cpp::A fit sequence report text gives each group its rows and closes with the weak terms
 UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_fit_sequence_report_text.cpp::A fit sequence report text lists its figures, datasets and parameter tables in order
 UNMEASURED:awaiting-ci	tests/unit/cpp/test_fit_sequence_report_text.cpp::A fit sequence report text says how far the fit ended above its start
 UNMEASURED:awaiting-ci	tests/unit/cpp/test_fit_sequence_report_text.cpp::A fit sequence report that gave the project back does not call a result kept

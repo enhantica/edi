@@ -126,7 +126,7 @@ def test_a_b_that_is_negative_only_on_the_way_ends_at_its_true_value(tmp_path, n
     assert end_of(project, name) <= best * 1.0001, 'The run ends as good as the best fit'
     undone = [
         row['reason']
-        for row in report['stages'] + report['terminal_trials']
+        for row in report['stages']
         if 'physical_check:adp_iso' in (row['reason'] or '')
     ]
     assert undone == [], 'No stage is undone for a B below zero'
