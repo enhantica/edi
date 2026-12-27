@@ -989,6 +989,8 @@ int main(int argc, char** argv) {
             answer = range_accident(path, argv[3], argv[4], argc > 5 ? argv[5] : "core");
         else if (command == "result-boundary")
             answer = result_boundary(path);
+        else if (command == "result-path-boundary")
+            answer = result_path_boundary(path, argc > 3 && std::string_view(argv[3]) == "start");
         else if (command == "outcome-settings")
             answer = outcome_settings(path);
         else if (command == "indexed-edit")

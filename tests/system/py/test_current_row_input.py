@@ -12,9 +12,16 @@ import pytest
 
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_table_and_about_contract import table_census
+from tests.system.app.test_report_and_parameter_views import CASES as APP_CASES
 
 ROOT = Path(__file__).resolve().parents[3]
 CATALOGUE = json.loads((ROOT / 'tests/fixtures/current_row_input/catalogue.json').read_text())
+APP_INPUT_CASES = {
+    'Components/AtomTypeDialog.qml': (
+        'tst_atom_type_popup_filter.qml',
+        'AtomTypePopupFilter::test_atom_type_dialog_searches_isotopes',
+    ),
+}
 CASES = [
     row['table'] + '-' + mode + '-' + theme
     for row in CATALOGUE
@@ -36,9 +43,16 @@ CASES += [
 
 
 def test_every_production_table_has_a_real_input_case():
-    assert Counter(path for path, _ in table_census()) == Counter(
-        row['path'] for row in CATALOGUE
-    ), 'The real-input inventory covers every production table, including both background forms'
+    assert set(APP_INPUT_CASES.values()) <= set(APP_CASES), (
+        'Each separately driven dialog table has an exact collected native input case'
+    )
+    live = Counter(path for path, _ in table_census())
+    covered = Counter(row['path'] for row in CATALOGUE)
+    covered.update(APP_INPUT_CASES.keys())
+    assert live == covered, (
+        'The real-input inventory covers every production table, including both background forms. '
+        f'Missing input cases: {dict(live - covered)}. Stale input cases: {dict(covered - live)}.'
+    )
     assert len(CASES) == len(set(CASES)), (
         'Every production table, input path and theme has one distinct runtime witness'
     )

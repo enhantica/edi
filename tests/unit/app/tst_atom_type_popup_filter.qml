@@ -5,6 +5,7 @@ import QtQuick.Controls
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
 
@@ -100,6 +101,36 @@ TestCase {
             return row && Ui.rendered(row) && Ui.clickPoint(row);
         }, 2000, "The chosen element's table shows a row to click: " + key);
         return row;
+    }
+
+    function checkCurrentIsotope(key, position) {
+        const table = findChild(dialog.contentItem, "atomType.isotopes");
+        const row = isotopeRow(key);
+        const savedTheme = Style.Colors.theme;
+        try {
+            for (const theme of [Style.Colors.LightTheme, Style.Colors.DarkTheme]) {
+                Style.Colors.theme = theme;
+                tryCompare(table, "markerRow", position, 2000, "The chosen isotope owns the table's current row");
+                app.update();
+                verify(waitForRendering(app.contentItem), "The current isotope paints in the selected theme");
+                const bars = Render.descendants(table).filter(item => item.objectName === "currentRowBar" && item.visible);
+                compare(bars.length, 1, "Exactly one visible accent bar marks the isotope");
+                fuzzyCompare(bars[0].mapToItem(table, 0, 0).y, row.mapToItem(table, 0, 0).y, 0.5,
+                    "The visible bar aligns with the chosen isotope row");
+                tryCompare(bars[0], "color", Style.Colors.themeAccent, 2000,
+                    "The visible bar uses the current theme's accent");
+                for (const [index, isotope] of ["Li", "6Li", "7Li"].entries()) {
+                    const number = Render.cells(isotopeRow(isotope))[0];
+                    verify(number && number.marksCurrentRow, "Each lithium type has its actual row-number cell");
+                    compare(String(number.text), String(index + 1), "Each lithium type keeps its numbered position");
+                    tryVerify(() => number.font.bold === (index === position) &&
+                        (String(number.color) === String(Style.Colors.themeAccent)) === (index === position),
+                        2000, "Only the chosen isotope number is bold and accented");
+                }
+            }
+        } finally {
+            Style.Colors.theme = savedTheme;
+        }
     }
 
     function publishedLength(key, real, imaginary) {
@@ -208,6 +239,18 @@ TestCase {
         tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === "7Li",
                   2000, "Enter applies the exact isotope to the atom site");
         tryCompare(dialog, "visible", false, 2000, "Choosing an isotope closes the centered picker");
+        tryVerify(() => Session.project.readyForEdit(), 5000, "The keyboard selection settles before the picker reopens");
+        openDialog();
+        checkCurrentIsotope("7Li", 2);
+
+        const clicked = isotopeRow("6Li");
+        const click = Ui.clickPoint(clicked);
+        mouseClick(clicked, click.x, click.y);
+        tryCompare(dialog, "visible", false, 2000, "Clicking another isotope accepts it through the real picker");
+        compare(siteType(), "6Li", "The pointer selects lithium-6");
+        tryVerify(() => Session.project.readyForEdit(), 5000, "The pointer selection settles before the picker reopens");
+        openDialog();
+        checkCurrentIsotope("6Li", 1);
     }
 
     function test_keyboard_selects_isotope_of_another_element() {
