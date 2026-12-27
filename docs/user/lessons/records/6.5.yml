@@ -241,6 +241,17 @@ steps:
   - python
   - cli
   callouts:
+  - title: Open the Extra tab
+    text: Open the **Extra** tab of the sidebar. It holds the fitting mode.
+    page: analysis
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
+  - title: Open Fitting mode
+    text: On the **Extra** tab, open **Fitting mode**.
+    page: analysis
+    target: group.fitting_mode
+    tab: extras
+    check: open:group.fitting_mode
   - title: Choose the single-experiment mode
     text: 'In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**: the template alone is fitted.'
     page: analysis

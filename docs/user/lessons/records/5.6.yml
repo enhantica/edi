@@ -210,6 +210,12 @@ steps:
     page: analysis
     target: sideBar.tab.extras
     check: open:sideBar.tab.extras
+  - title: Open Fitting mode
+    text: On the **Extra** tab, open **Fitting mode**.
+    page: analysis
+    target: group.fitting_mode
+    tab: extras
+    check: open:group.fitting_mode
   - title: Read the fitting mode
     text: '**Mode** reads **Independent: each from the same start**. Each temperature starts from the values supplied for
       it. No fit takes values from another temperature.'

@@ -47,6 +47,21 @@
           "tab": "basic"
         },
         {
+          "title": "Open the Extra tab",
+          "text": "Open the **Extra** tab of the sidebar. It holds the fitting mode.",
+          "page": "analysis",
+          "target": "sideBar.tab.extras",
+          "check": "open:sideBar.tab.extras"
+        },
+        {
+          "title": "Open Fitting mode",
+          "text": "On the **Extra** tab, open **Fitting mode**.",
+          "page": "analysis",
+          "target": "group.fitting_mode",
+          "tab": "extras",
+          "check": "open:group.fitting_mode"
+        },
+        {
           "title": "Read the fitting mode",
           "text": "For this project, **Mode** in **Fitting mode** reads **Joint: all patterns as one fit**. The fit uses both experiments to fit the same structure.",
           "page": "analysis",
