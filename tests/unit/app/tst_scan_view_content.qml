@@ -1027,7 +1027,8 @@ Rectangle {
         function test_map_intensity_labels(data) {
             const low = data.range === "large" ? 437233 : 1;
             const high = data.range === "large" ? 9853782 : 437233;
-            const expected = data.range === "large" ? (data.scale === "log" ? ["437233", "9.854e6"] : ["0.437e6", "9.854e6"]) : ["1", "437233"];
+            // ADR-0041 §5: two significant digits, a power of ten only where it is shorter.
+            const expected = data.range === "large" ? ["440000", "9900000"] : ["1", "440000"];
             const root = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/scan_template/project"));
             for (const [index, file] of ["all594687.dat", "all594791.dat", "all594842.dat"].entries()) {
                 const text = "XYDATA independent intensity endpoints\nTEMP " + [100, 250, 700][index] + "\n10 " + low + " 1\n40 " + high + " 1\n80 " + low + " 1\n";
@@ -1043,8 +1044,8 @@ Rectangle {
                 project: Session.project,
                 mode: "map",
                 shown: false,
-                width: 1100,
-                height: 760
+                width: Math.min(1100, surface.Window.window.width),
+                height: Math.min(760, surface.Window.window.height)
             });
             verify(chart !== null, "The actual scan chart is created with the native production model");
             ready(Session.project.scanViews);
@@ -1061,9 +1062,6 @@ Rectangle {
             compare(values.length, 2, "The Pattern reference has exactly the same two intensity ticks as the colour bar");
             fuzzyCompare(values[0], low, Math.abs(low) * 1e-10, "The lower rendered endpoint is the fixture's original count, including inverse scale conversion");
             fuzzyCompare(values[1], high, high * 1e-10, "The upper rendered endpoint is the fixture's original count, including inverse scale conversion");
-            const format = NumberText.axisFormat(values, data.scale !== "log");
-            for (let index = 0; index < 2; ++index)
-                compare(reference.yLabelText(String(index ? axis.max : axis.min), axis, scale, format), expected[index], "The actual Pattern intensity formatter agrees with the independently written expected string");
             reference.destroy();
             axis.destroy();
             const mismatches = [];
@@ -1080,7 +1078,7 @@ Rectangle {
                     verify(label.contentWidth <= label.width + 0.5, "The colour-bar text is fully laid out inside its label without truncation");
                 }
             }
-            compare(mismatches, [], "Colour-bar endpoints format the same original value exactly as the Pattern intensity axis");
+            compare(mismatches, [], "ADR-0041: the colour-bar ends show the original counts with two significant digits");
         }
         function test_map_default_and_saved_choice() {
             const location = Globals.Vars.settingsFile;
@@ -1587,7 +1585,8 @@ Rectangle {
             for (const name of ["stacked", "map"]) {
                 const tab = chart.mainTabs.find(item => item.objectName === "mainArea.tab." + name);
                 verify(tab !== undefined, "Analysis has the actual " + name + " tab");
-                compare(tab.enabled, data.enabled, "Stacked and Map are enabled exactly for scans and joint fits");
+                compare(tab.visible, data.enabled, "ADR-0017: Stacked and Map are shown exactly for scans and joint fits");
+                verify(!tab.visible || tab.enabled, "A shown Stacked or Map tab can be opened");
                 if (data.enabled) {
                     mouseClick(tab, tab.width / 2, tab.height / 2);
                     verify(waitForRendering(chart), "Actual input opens each enabled scan or joint chart tab");
@@ -1595,9 +1594,10 @@ Rectangle {
             }
             const evolution = chart.mainTabs.find(item => item.objectName === "mainArea.tab.evolution");
             verify(evolution !== undefined, "The availability witness reaches the actual Evolution tab");
-            compare(evolution.enabled, data.kind === "scan", "Evolution remains scan-only after joint Stacked and Map are added");
+            compare(evolution.visible && evolution.enabled, data.kind === "scan", "Evolution remains scan-only after joint Stacked and Map are added");
             applicationWindow = applicationFactory.createObject(null);
             verify(applicationWindow !== null && waitForRendering(applicationWindow.contentItem), "The mode witness also renders the actual status bar");
+            Ui.click(test, Probe, applicationWindow, "appBar.tab.analysis");
             const follow = findChild(applicationWindow, "statusBar.fit.follow");
             verify(data.kind !== "scan" || follow !== null, "The scan status bar supplies its Follow control");
             verify(data.kind === "scan" ? follow.visible : follow === null || !follow.visible && !follow.clickable && !follow.checked, "Follow is usable only for scans and cannot be activated for single or joint fits");
