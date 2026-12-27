@@ -42,6 +42,7 @@ import contextvars
 import ctypes
 import errno
 import hashlib
+import io
 import json
 import math
 import os
@@ -1988,7 +1989,18 @@ def run_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _escape_what_stdout_cannot_write() -> None:
+    """Escape a sign that stdout cannot write, as stderr does, instead of failing.
+
+    Redirected output on Windows is in the system's code page. A command that has saved its work
+    must not end as failed because that page lacks a sign of a folder's name.
+    """
+    if isinstance(sys.stdout, io.TextIOWrapper) and sys.stdout.errors == 'strict':
+        sys.stdout.reconfigure(errors='backslashreplace')
+
+
 def main(argv: list[str] | None = None) -> int:
+    _escape_what_stdout_cannot_write()
     # Argument parsing is NOT a run: argparse exits on its own for a usage error, and no record is
     # emitted, because nothing was attempted. Everything below has reached the point of
     # attempting a fit, so a failure there yields the minimal error RECORD on stdout — a parser
