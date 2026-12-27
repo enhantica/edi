@@ -1698,25 +1698,51 @@ Rectangle {
                 .filter(line => line && !line.startsWith("#")) : [];
         }
         function fitCompleteScan(root, repeat = false) {
-            const project = Session.project;
-            const fit = project.fit;
-            if (repeat)
-                askedOneWay.clear();
-            fit.start();
-            if (repeat) {
-                tryCompare(askedOneWay, "count", 1, 5000,
-                    "Refitting every dataset asks before replacing its results (ADR-0149)");
-                const question = askedOneWay.signalArguments[0];
-                compare(question[1], "statusBar.fit.againDialog", "The question belongs to the repeated scan fit");
-                verify(!fit.running, "The repeated scan has not started before its answer");
-                project.answerOneWay(question[0], true);
+            const project = Session.project, fit = project.fit;
+            const result = "analysis/results.csv";
+            const files = [result, "analysis/results_experiments.csv", "analysis/results-provenance.csv", "analysis/scan-run.json"];
+            const observe = () => files.map(file => SettingsProof.fileFacts(root, file));
+            const before = observe(), phases = [], questions = [];
+            verify(!fit.running, "The witness starts with an idle fit");
+            compare(before[0].readable, repeat, "Only the repeated fit has a readable prior result generation");
+            const hearPhase = () => phases.push(fit.running);
+            const hearQuestion = (id, name) => questions.push({id, name});
+            fit.runningChanged.connect(hearPhase);
+            project.oneWayAsked.connect(hearQuestion);
+            try {
+                fit.start();
+                if (repeat) {
+                    tryVerify(() => {
+                        compare(phases, [], "The repeated scan has not started before its answer");
+                        compare(observe(), before, "Every earlier scan result keeps its bytes and timestamp until consent");
+                        return questions.length > 0;
+                    }, 5000, "Refitting every dataset asks before replacing its results (ADR-0149)");
+                    compare(questions.map(question => question.name), ["statusBar.fit.againDialog"],
+                        "The repeated scan gives exactly one consent question");
+                    project.answerOneWay(questions[0].id, true);
+                }
+                tryVerify(() => phases.includes(true), 5000, "Start launches a real scan");
+                tryVerify(() => phases.includes(false) && !fit.running && fit.outcome !== "", 15000,
+                    "The newly started scan reaches its terminal outcome");
+                compare(phases, [true, false], "The action starts and finishes exactly one fit");
+                verify(["success", "maxIterations"].includes(fit.outcome),
+                    "The scan completes its work, including the witness limited to one minimizer iteration: " + fit.outcome);
+                verify(fit.canReset, "The completed result generation is available to Reset");
+                const after = SettingsProof.fileFacts(root, result);
+                verify(after.readable && (!repeat || after.modified > before[0].modified),
+                    "This fit writes a new results.csv generation even if the fitted rows are identical");
+                const run = JSON.parse(SettingsProof.text(root, "analysis/scan-run.json"));
+                compare([run.last, run.outcome, run.mixed], ["scan", "", false],
+                    "The run record confirms the new scan completed without a run-level failure");
+                compare(scanRows(root).length, 6, "The new generation holds all five fitted points");
+                compare(questions.map(question => question.name), repeat ? ["statusBar.fit.againDialog"] : [],
+                    "Only the repeated scan asks for consent");
+                verify(!SettingsProof.fileObservation(root, "analysis/scan-starts-used.csv").exists,
+                    "A successful Fit writes no used-starts receipt");
+            } finally {
+                fit.runningChanged.disconnect(hearPhase);
+                project.oneWayAsked.disconnect(hearQuestion);
             }
-            tryCompare(fit, "running", true, 5000,
-                "Start launches a real scan after the last edit settles, even when all points have results");
-            tryVerify(() => !fit.running && fit.canReset && scanRows(root).length === 6, 15000,
-                "The real Start action publishes all five points");
-            verify(!SettingsProof.fileObservation(root, "analysis/scan-starts-used.csv").exists,
-                "A successful Fit writes no used-starts receipt");
         }
         function verifyNoPendingFileState(root) {
             verify(!SettingsProof.text(root, "analysis/analysis.edi").includes("_parametric_fit_start."),
