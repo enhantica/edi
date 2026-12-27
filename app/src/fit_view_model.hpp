@@ -166,7 +166,7 @@ class FitResultListModel : public RowTableModel {
     Q_PROPERTY(edi_app::FitAgreementModel* agreement READ agreement CONSTANT)
     // The notes below the tables, at most a few lines, and "and N more" for the rest (edi::fit_notes).
     Q_PROPERTY(QList<edi_app::FitNoteRow> notes READ notes NOTIFY notesChanged)
-    Q_PROPERTY(QString moreNotes READ moreNotes NOTIFY notesChanged)
+    Q_PROPERTY(QString moreNotes READ moreNotes NOTIFY moreNotesChanged)
     // What Auto fit did, step by step; empty after another fit.
     Q_PROPERTY(QList<edi_app::FitStepRow> steps READ steps NOTIFY stepsChanged)
 
@@ -191,6 +191,7 @@ class FitResultListModel : public RowTableModel {
 
    signals:
     void notesChanged();
+    void moreNotesChanged();
     void stepsChanged();
 
    private:

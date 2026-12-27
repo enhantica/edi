@@ -533,6 +533,7 @@ void FitResultListModel::setWords(QList<FitNoteRow> notes, QString more, QList<F
         notes_ = std::move(notes);
         more_notes_ = std::move(more);
         emit notesChanged();
+        emit moreNotesChanged();
     }
     if (steps != steps_) {
         steps_ = std::move(steps);
