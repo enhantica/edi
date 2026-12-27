@@ -20,6 +20,7 @@ fi
 cmake -S . -B build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$prefix" -Dcrysta_DIR="$prefix/lib/cmake/crysta" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-}"
+python tools/ci/compile_large.py build/cli easydiffraction  # the largest first, for the memory
 # A bare -j would override CMAKE_BUILD_PARALLEL_LEVEL, so its value, when set, is passed to -j.
 cmake --build build/cli --target easydiffraction -j ${CMAKE_BUILD_PARALLEL_LEVEL:-}
 cp "$prefix/.crysta-sha" build/cli/.crysta-linked-sha

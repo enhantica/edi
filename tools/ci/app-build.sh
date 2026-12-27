@@ -123,4 +123,5 @@ rm -f "$PENDING"
 # The host, the test runner, the image comparator and the command line the app tests run, by default; `app` builds
 # the host alone.
 read -r -a targets <<< "${EDI_APP_TARGETS:-edi_app edi_app_tests edi_app_ui_compare easydiffraction}"
+python tools/ci/compile_large.py build/app "${targets[@]}"  # the largest first, for the memory
 cmake --build build/app --target "${targets[@]}"

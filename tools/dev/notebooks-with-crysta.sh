@@ -27,6 +27,7 @@ build="$root/build/local-crysta"
 cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$prefix" -Dcrysta_DIR="$prefix/lib/cmake/crysta" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-}" >/dev/null
+python tools/ci/compile_large.py "$build" _edi  # the largest first, for the memory
 cmake --build "$build" --target _edi -j ${CMAKE_BUILD_PARALLEL_LEVEL:-}
 cp "$prefix/.crysta-sha" "$build/.crysta-linked-sha"
 

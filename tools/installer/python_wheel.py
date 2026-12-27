@@ -210,6 +210,7 @@ def build_wheel(
     newest_numpy: bool = False,
 ) -> None:
     """Build the extension with the release SDK and qualify the shipped bytes."""
+    run([sys.executable, ROOT / 'tools/ci/compile_large.py', cli, '_edi'])
     run(['cmake', '--build', cli, '--target', '_edi', '--parallel', '4'])
     (extension,) = (cli / 'python/edi').glob('_edi.pyd' if SYSTEM == 'windows' else '_edi.abi3.so')
     libraries = bundle_runtime(extension, prefix)
