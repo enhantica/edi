@@ -22,6 +22,7 @@ TestCase {
     property string gateTurnSelector: ""
     property int geometryIndex: -1
     property string placementTutorial: ""
+    property string placementExample: ""
     property bool placementHomeEntered: false
     property var panel
     property var chooser
@@ -941,7 +942,16 @@ TestCase {
         verify(!experiment.calculationOnly && Probe.rows(experiment.pattern).some(row => Number.isFinite(row.intensityMeas)),
             "The shipped project supplies measured intensities");
     }
-    function preparePlacementTutorial(id) {
+    // The example a step stands on when the lesson's usual placement project is not enough: a lesson that opens a
+    // second example, that shows one of several experiments, or whose step reads its background points or reflections.
+    function stepExample(steps, index) {
+        const checks = steps.slice(0, index + 1).map(step => step.check || "").join(";").split(";");
+        const opened = checks.filter(check => check.startsWith("example:"));
+        const shown = checks.some(check => check.startsWith("shown-experiment:"));
+        const measured = opened.length > 0 && /^(background\.intensity|singleCrystal)\./.test(steps[index].target);
+        return opened.length > 1 || shown || measured ? opened[opened.length - 1].slice("example:".length) : "";
+    }
+    function preparePlacementTutorial(id, example = "") {
         resetContext();
         OnboardingProbe.startClock();
         tryVerify(() => {
@@ -964,7 +974,7 @@ TestCase {
         const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
             : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
         const linkedData = id === "lesson-3.12" ? models[id] : "";
-        const caseId = measuredPlacement || linkedData || (scientific || id === "lesson-3.16" ? models[id] : "");
+        const caseId = measuredPlacement || example || linkedData || (scientific || id === "lesson-3.16" ? models[id] : "");
         if (id === "lesson-3.16")
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId) {
@@ -987,14 +997,24 @@ TestCase {
         OnboardingProbe.advanceClock(1000);
         tryCompare(panel, "opened", true, 2000, "The original tutorial callout reopens after loading the independent placement project");
         placementTutorial = id;
+        placementExample = example;
     }
     function isolateLessonStep(data, selectStep = true) {
         // Placement and predecessor checks isolate a script step in the real host.
         // Sequential user navigation has its own gate; this does not pretend to replay it.
-        if (!placementRow() || placementTutorial !== data.tutorial || Session.project === null)
-            preparePlacementTutorial(data.tutorial);
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
+        const example = stepExample(steps, data.index);
+        if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example || Session.project === null)
+            preparePlacementTutorial(data.tutorial, example);
+        const shown = steps.slice(0, data.index).filter(card => (card.check || "").startsWith("shown-experiment:")).pop();
+        if (shown && Session.project.currentExperiment.name !== shown.check.slice("shown-experiment:".length)) {
+            // The learner has clicked this experiment's row before, and the card on it has gone on.
+            Session.project.selectExperimentGroup(Number(shown.target.split(".").pop()));
+            tryCompare(Session.project.currentExperiment, "name", shown.check.slice("shown-experiment:".length), 2000,
+                "The isolated step shows the experiment the learner chose before it");
+            settleTour();
+        }
         if (data.tutorial === "lesson-3.16") {
             // Recreate the model state the learner reaches before this card.
             const experiment = Session.project.currentExperiment;
@@ -1049,6 +1069,18 @@ TestCase {
         Ui.scrollIntoView(Ui.target(group));
     }
     function discoverStepControl(step, findFolded = false) {
+        const steps = scripts().find(entry => entry.id === panel.tutorial.id).steps;
+        const opener = steps.find(card => (card.check || "").split(";").includes("menu:" + step.target));
+        if (opener) {
+            // The entry of a menu the step before opens.
+            press(discoverStepControl(opener).item, "The learner opens the menu of " + step.target);
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return requiredTargetItems(step.target).length === 1;
+            }, 2000, "The opened menu holds the step's entry: " + step.target);
+            return {item: requiredTargetItems(step.target)[0], tab: ""};
+        }
         if (step.target.startsWith("parameters.freeHeader.")) {
             openCensusGroup("group.parameters");
             const header = Ui.find(Ui.page(app), "parameters.freeHeader", true);
