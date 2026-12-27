@@ -16531,7 +16531,7 @@ struct AssistantViewModel::State {
             if(mapped) {
                 add(Kind::FileLoadCue,"structures.create",{},-1,Action::Kind::StructureAppend);
                 add(Kind::FileLoadCue,"structures.name.0",QString::fromStdString(structure.name.value()),-1,Action::Kind::StructureName);
-            } else add(Kind::Navigate,"structures.load");
+            } else {add(Kind::Navigate,"structures.load");add(Kind::Navigate,"structures.load.file");}
             for(const auto tier:{CategoryListModel::Basic,CategoryListModel::Extras})for(const auto* category:structure_order) {
                 if(category_presentation(QString::fromStdString(category->id)).tier!=tier)continue;
                 if(category->id=="space_group" && mapped) {
