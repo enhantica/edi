@@ -47,7 +47,9 @@ SHOWN_LABELS = {'fit_result_bank.chi_square': 'χ²'}
 SHOWN_OPTIONS = {
     'magnetic_form_factor.approximation=j0': 'Spin only: ⟨j₀⟩',
     'magnetic_form_factor.approximation=dipole': 'Dipole: ⟨j₀⟩ + C₂⟨j₂⟩',
-    'magnetic_form_factor.approximation=beyond_dipole': 'Extended: ⟨j₀⟩ + C₂⟨j₂⟩ + C₄⟨j₄⟩ + C₆⟨j₆⟩',
+    'magnetic_form_factor.approximation=beyond_dipole': (
+        'Extended: ⟨j₀⟩ + C₂⟨j₂⟩ + C₄⟨j₄⟩ + C₆⟨j₆⟩'
+    ),
 }
 QSTR = re.compile(r'^qsTr\("((?:[^"\\]|\\.)*)"\)$')
 STRING = re.compile(r'^"((?:[^"\\]|\\.)*)"$')
@@ -63,8 +65,10 @@ FROM_DICTIONARY = re.compile(
 
 
 def with_index(name: str) -> str:
-    """The order of a Bessel integral below the line, as core/src/display.cpp writes it: j0 is j₀."""
-    return re.sub(r'(?<![A-Za-z0-9])j(\d)(?![A-Za-z0-9])', lambda m: 'j' + chr(0x2080 + int(m[1])), name)
+    """The order of a Bessel integral below the line, as core/src/display.cpp has it: j₀."""
+    return re.sub(
+        r'(?<![A-Za-z0-9])j(\d)(?![A-Za-z0-9])', lambda m: 'j' + chr(0x2080 + int(m[1])), name
+    )
 
 
 def label_case(name: str) -> str:
@@ -125,7 +129,11 @@ def dictionary_rows(source: Path) -> dict[str, tuple[str, str, str]]:
                 rows[f'{uid}@{token}'] = (label_case(named), '', icon)
         for option in entry.get('options') or []:
             key = f'{uid}={option["token"]}'
-            rows[key] = (SHOWN_OPTIONS.get(key) or with_index(option.get('display_name') or ''), '', '')
+            rows[key] = (
+                SHOWN_OPTIONS.get(key) or with_index(option.get('display_name') or ''),
+                '',
+                '',
+            )
     return rows
 
 
