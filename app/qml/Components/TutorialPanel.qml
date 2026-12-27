@@ -2641,7 +2641,8 @@ Popup {
                     name: item.objectName || qsTr("a dialog control"),
                     rect: label && !occupied ? panel.labelInkRect(label) : ItemLocator.visibleRect(item),
                     popup,
-                    yieldsLast: !occupied
+                    yieldsLast: !occupied,
+                    yieldsToArrow: true
                 });
                 return;
             }
@@ -2903,7 +2904,7 @@ Popup {
                 name: context.objectName,
                 rect,
                 yields: tab,
-                yieldsLast: inTable || name === "correlations.grid"
+                yieldsLast: !tab
             });
             // A card may lie over other rows of the table, never over the target's own.
             if (inTable) {
@@ -2970,6 +2971,7 @@ Popup {
                     name,
                     // The next card moves off its own target.
                     yieldsLast: !(panel.current.reads ?? []).includes(name) && !(next?.reads ?? []).includes(name),
+                    yieldsToArrow: true,
                     rect: name === next?.target && next.check === `open:${name}` && !(panel.current.reads ?? []).includes(name) ? panel.groupHeaderRect(control) : ItemLocator.visibleRect(panel.visualTarget(control)),
                     popup: panel.popupOf(control)
                 });
@@ -3467,9 +3469,10 @@ Popup {
         let level = 0;
         if (item && !panel.introducing && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
             // Better over a toolbar, filter or label this step does not use than away from the target without an arrow.
-            // As a last resort the card also lies over other rows of the target's table, or its dialog's empty space.
+            // Next the card also lies over other rows of the target's table, or its dialog's empty space, and as a last
+            // resort over the other controls the step reads or its dialog holds: a card always points at its control.
             let nearest = null;
-            for (const next of [1, 2]) {
+            for (const next of [1, 2, 3]) {
                 const firm = keepClear.filter(entry => !panel.yieldsAt(entry, next));
                 const yielding = panel.yieldingRects(keepClear, controls, next);
                 for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
@@ -3532,12 +3535,12 @@ Popup {
     }
 
     function yieldsAt(entry, level) {
-        return level > 0 && entry.yields === true || level > 1 && entry.yieldsLast === true;
+        return level > 0 && entry.yields === true || level > 1 && entry.yieldsLast === true || level > 2 && entry.yieldsToArrow === true;
     }
 
     // The controls a card does better not to lie over, with those that gave way to it.
     function yieldingRects(keepClear, controls, level) {
-        return controls.concat(keepClear.filter(entry => level > 0 && entry.yields).map(entry => entry.rect));
+        return controls.concat(keepClear.filter(entry => level > 0 && entry.yields || level > 2 && entry.yieldsToArrow).map(entry => entry.rect));
     }
 
     // Where the card stands now, while it still points at the step's unmoved control and covers no more than it did;

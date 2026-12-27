@@ -114,10 +114,7 @@ steps:
   - title: Read the three datasets
     text: Find `heidi_2k5`, `heidi_300k` and `heidi_55k` in **Experiments**. The first row, at 2.5 K, is selected.
     page: experiment
-    target: experiments.name.0
-    reads:
-    - experiments.name.1
-    - experiments.name.2
+    target: experiments.list
     tab: basic
   - title: Read the structure link
     text: In **Linked structures**, the 2.5 K dataset links to `cosio_2k5`. Each temperature has its own structure and scale.
