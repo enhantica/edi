@@ -42,9 +42,10 @@ periodic table, and beside it the isotopes of the chosen element with their abun
    structure's own lengths included), so a type one of two linked sources lacks is not offered: the natural mixture
    first, the isotopes by mass number, then the ions. The numbers are those of the one neutron table the structure
    reads — its own declared lengths when a neutron experiment selects no source, else the first linked neutron
-   experiment's source, else the default table for an unlinked structure (crysta's `neutron_table_rows`) — and a
-   label at the right of the table's heading, level with the element's name, names it ("Values: rauch2003ext";
-   nothing is written under the table); a type that table has no number for (an ion, a length the
+   experiment's source, else the default table for an unlinked structure (crysta's `neutron_table_rows`) — and the
+   help of the b_c column's title says which one it is, with its publication in full, and where it is changed
+   (Experiment, Extra, Scattering source, or Structure, Extra, Scattering lengths for the structure's own); no line over
+   or under the table names it (the owner, 2026-12-27); a type that table has no number for (an ion, a length the
    structure does not declare) shows none. Every length is a published one: an absorber's b_c is complex where Sears
    (1992) publishes it so, and its published real part alone otherwise, never with an imaginary part worked out from
    σ_abs. It shows the decimals the table gives it, two at least; an imaginary part
