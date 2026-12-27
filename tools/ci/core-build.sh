@@ -94,6 +94,12 @@ fi
 cmake -S "$SRC" -B "$EDI_BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="$CRYSTA_PREFIX" -DEDI_WERROR="${EDI_WERROR:-OFF}" \
   -DCMAKE_OSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-}"
+# The four largest files of the core first, two at a time: each compile takes several GB of memory, and all four at once
+# are more than a hosted runner has. The objects keep their place in edi_core, so nothing is compiled twice.
+large=$(ninja -C "$EDI_BUILD_DIR" -t targets all | tr -d '\r' |
+  sed -nE 's#^(core/CMakeFiles/edi_core\.dir/src/(adapter|fit_job|fit_sequence|io)\.cpp\.(o|obj)): .*#\1#p')
+[ "$(wc -w <<<"$large")" = 4 ] || { echo "core-build: the four largest files of edi_core were not found" >&2; exit 1; }
+cmake --build "$EDI_BUILD_DIR" --target $large -j 2
 # A bare -j would override CMAKE_BUILD_PARALLEL_LEVEL, so its value, when set, is passed to -j.
 cmake --build "$EDI_BUILD_DIR" -j ${CMAKE_BUILD_PARALLEL_LEVEL:-}
 # Further targets in this same tree, under this lock (the C++ tier's edi_tests).
