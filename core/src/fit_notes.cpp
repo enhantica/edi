@@ -38,6 +38,10 @@ constexpr NoteKind kNotDetermined{"not_determined", "Not determined", false};
 
 // What may be missing when a displacement is below zero.
 constexpr const char* kDisplacementMissing = " Something may be missing: absorption, surface roughness, atom type.";
+std::string displacement_reason(double value, const std::optional<double>& su) {
+    const bool clearly = !su || !(std::isfinite(*su) && *su > 0) || value <= -2 * *su;
+    return clearly ? kDisplacementMissing : " Zero within its uncertainty.";
+}
 
 // What a value outside its limits is, by the name of the check that finds it (fit_value_failures).
 constexpr std::array<std::pair<std::string_view, const char*>, 5> kOutside{{
@@ -467,7 +471,7 @@ void add_not_physical(Notes& at) {
     for (const FitValueWarning& row : negative_displacements(at.read, judged, false)) {
         const auto* one = at.entry(row.path);
         if (!one || users_own(at, *one)) continue;
-        at.add(kNotPhysical, at.displacement(*one, row.atoms) + " is " + value_text(at.project, row.value, row.su) + "." + kDisplacementMissing, row.paths);
+        at.add(kNotPhysical, at.displacement(*one, row.atoms) + " is " + value_text(at.project, row.value, row.su) + "." + displacement_reason(row.value, row.su), row.paths);
         told.insert(row.paths.begin(), row.paths.end());
     }
     for (const std::string& failure : fit_value_failures(at.read)) {
@@ -476,8 +480,12 @@ void add_not_physical(Notes& at) {
         const auto* one = at.entry(path);
         const auto why = std::ranges::find_if(kOutside, [&](const auto& row) { return row.first == check; });
         if (!one || why == kOutside.end() || told.contains(path) || users_own(at, *one)) continue;
-        const std::string value = check == "non_finite" ? std::string(why->second) : "is " + value_text(at.project, one->parameter->value.get(), at.su(*one)) + ", but " + why->second;
-        at.add(kNotPhysical, check == "non_finite" ? at.words.in_sentence(path) + ": " + value + "." : at.words.in_sentence(path) + " " + value + ".", {path});
+        const double number = one->parameter->value.get();
+        std::string value = check == "non_finite" ? std::string(why->second) : "is " + value_text(at.project, number, at.su(*one));
+        // One a constraint sets is said as a fitted one above.
+        if (check == "adp_iso") value += "." + displacement_reason(number, at.su(*one));
+        else value += (check == "non_finite" ? "" : std::string(", but ") + why->second) + ".";
+        at.add(kNotPhysical, check == "non_finite" ? at.words.in_sentence(path) + ": " + value : at.words.in_sentence(path) + " " + value, {path});
         told.insert(path);
     }
     for (const std::string& width : fit_width_check(at.read, at.varied)) {
@@ -523,8 +531,9 @@ void add_held(Notes& at) {
             continue;
         }
         if (row.value != 0 && row.value != 1) continue;
+        if (one && one->parameter->value.get() != row.value) continue;  // changed since the fit
         const bool displacement = one && one->category == "atom_site" && one->name == "adp_iso";
-        at.add(kHeld, name + ", it would be " + would_be + "." + (displacement ? kDisplacementMissing : ""), {row.path}, row.value == 1 ? "Held at 1" : "");
+        at.add(kHeld, name + ", it would be " + would_be + "." + (displacement ? displacement_reason(*row.fitted, row.fitted_su) : ""), {row.path}, row.value == 1 ? "Held at 1" : "");
     }
 }
 

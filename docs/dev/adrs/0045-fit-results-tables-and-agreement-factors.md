@@ -31,9 +31,11 @@ datasets the table ran off the bottom of the screen, the same factor appeared on
 6. **The Report page's background** is the Text tab's.
 7. **Notes below the tables** (the owner, 2026-12-26). What the user must know of a single or joint fit stands in at most
    four lines below the tables, then "and N more"; nothing to say, no line, and never a popup. "Not physical", in red: a
-   value that cannot be true, with its uncertainty and what may be missing. "Held at 0", in amber: Auto fit held it, with
-   the value it would have had. "Not determined", in amber: the uncertainty is larger than the value, or the data do not
-   tell it. A value the user keeps fixed has no line. The row "Undetermined" of the first table is gone.
+   value that cannot be true, with its uncertainty and what may be missing. A displacement less than two
+   s.u. below zero has "Zero within its uncertainty." instead. "Held at 0", in amber: Auto fit held it, with the
+   value it would have had, until the user changes it. "Not determined", in amber: the uncertainty is larger than the
+   value, or the data do not tell it. A value the user keeps fixed has no line. The row "Undetermined" of the first
+   table is gone.
 8. **Steps of Auto fit.** After Auto fit a button "Show steps" stands beside OK, where "Show evolution" is after a scan. It
    lists each step with its mark (kept, taken back, held), its parameters in plain words, χ² after it and one line with the
    reason. A plain fit has no steps, and a run without a fit has no button.
