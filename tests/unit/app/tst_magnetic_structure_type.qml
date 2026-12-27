@@ -61,6 +61,7 @@ TestCase {
         tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 10000, "The magnetic input's real workflow pages finish preparing");
         tryCompare(Session.project, "calculating", false, 15000, "The magnetic input calculation finishes before editing");
         Ui.click(test, Probe, app, "appBar.tab.structure");
+        Ui.waitForWorkflowPage(test, app);
         Ui.selectSidebarTab(test, Ui.page(app), "basic");
     }
     function groups(tier) {
@@ -98,8 +99,14 @@ TestCase {
         }
     }
     function structureCell(column) {
-        const table = Ui.find(Ui.page(app), "structures.list", true);
-        verify(table && table.count > 0, "The Structures table has a real current row");
+        Ui.waitForWorkflowPage(test, app);
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        Ui.expandGroup(test, Probe, app, "group.structures");
+        let table;
+        tryVerify(() => {
+            table = Ui.find(Ui.page(app), "structures.list", true);
+            return table && table.count > 0;
+        }, 2000, "The expanded Structures table has a real current row");
         const index = Session.project.currentStructureIndex;
         let cell;
         tryVerify(() => {
@@ -361,8 +368,6 @@ TestCase {
     }
 
     function checkModesCell(expected) {
-        Ui.selectSidebarTab(test, Ui.page(app), "basic");
-        Ui.expandGroup(test, Probe, app, "group.structures");
         const cell = structureCell("modes");
         tryVerify(() => JSON.stringify(Array.from(cell.checkedTokens).sort()) === JSON.stringify([...expected].sort()), 2000, "The Modes cell shows the selected families");
     }
@@ -428,8 +433,6 @@ TestCase {
     }
 
     function toggleStructureFamily(token, enabled) {
-        Ui.selectSidebarTab(test, Ui.page(app), "basic");
-        Ui.expandGroup(test, Probe, app, "group.structures");
         const menu = openCellMenu(structureCell("modes"));
         toggleFamily(menu, token, enabled);
         closeModesMenu(menu);
