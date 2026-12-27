@@ -3550,6 +3550,81 @@ TestCase {
         const items = requiredStepItems(following.target);
         verify(items.length === 1 && Ui.rendered(items[0]), "The control the card points at is on screen");
     }
+    // The Text tab with an edit typed and not applied, on a step of a lesson.
+    function typeWithoutApplying(data) {
+        const steps = isolateLessonStep(data);
+        settleCard();
+        Ui.click(test, Probe, app, "sideBar.tab.text", false, () => OnboardingProbe.advanceClock(1000));
+        const editor = liveTarget("text.view"), written = editor.text;
+        const at = data.length ? /_cell\.length_a\s+[\d.]+/.exec(written) : {index: 0, 0: ""};
+        verify(!editor.readOnly && at !== null, "The step's page shows a text the user can edit");
+        editor.forceActiveFocus();
+        editor.cursorPosition = at.index + at[0].length;
+        keyClick(data.length ? Qt.Key_1 : Qt.Key_NumberSign);
+        verify(editor.text !== written && editor.text.length === written.length + 1, "One typed character changes the text");
+        return {steps: steps, editor: editor, text: editor.text};
+    }
+    function leaveQuestion() {
+        return Probe.visibleDialogs(app).find(dialog => dialog.objectName === "text.discard") ?? null;
+    }
+    function test_next_keeps_a_text_edit_beside_a_main_view_step_data() {
+        return [{tag: "lesson-3.6-17", tutorial: "lesson-3.6", index: 16}];
+    }
+    function test_next_keeps_a_text_edit_beside_a_main_view_step(data) {
+        // Class: going on in a lesson asks about, or drops, an edit the next step does not touch.
+        const edit = typeWithoutApplying(data);
+        compare(edit.steps[data.index + 1].target, "chart.view.main", "The next step is about the main view");
+        next(data.index + 2, edit.steps.length);
+        settleCard();
+        compare(leaveQuestion(), null, "Next to a step in the main view asks nothing about the edit");
+        verify(liveTarget("sideBar.tab.text").checked, "The Text tab stays open");
+        compare(liveTarget("text.view").text, edit.text, "The edit is kept as it was typed");
+    }
+    function test_next_asks_before_it_leaves_a_text_edit_data() {
+        return ["cancel", "apply-mouse", "apply-keyboard", "discard-mouse", "discard-keyboard"].map(answer => ({
+                    tag: answer,
+                    answer: answer,
+                    tutorial: "lesson-2.3",
+                    index: 4,
+                    length: true
+                }));
+    }
+    function test_next_asks_before_it_leaves_a_text_edit(data) {
+        // ADR-0017: Apply applies the edit and leaves, Don't apply drops it and leaves, Cancel returns to it.
+        const edit = typeWithoutApplying(data), length = () => Session.project.currentStructure.cell.lengthA.value;
+        const before = length(), written = text => Number(/_cell\.length_a\s+([\d.]+)/.exec(text)[1]), typed = written(edit.text);
+        verify(typed !== before, "The typed digit gives another cell length");
+        next(data.index + 2, edit.steps.length);
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            return leaveQuestion()?.opened === true;
+        }, 5000, "Next to a step on another sidebar tab asks before it leaves the edit");
+        const dialog = leaveQuestion(), [answer, by] = data.answer.split("-");
+        compare(dialog.title, "Discard changes?", "The question says what is at stake");
+        const button = dialog.standardButton({cancel: Dialog.Cancel, apply: Dialog.Apply, discard: Dialog.Discard}[answer]);
+        if (by === "keyboard") {
+            button.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Space);
+        } else {
+            mouseClick(button);
+        }
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            return leaveQuestion() === null;
+        }, 5000, "The answer closes the question");
+        settleCard();
+        verify(panel.opened && authoredStep === data.index + 1, "The lesson goes on at its step");
+        if (answer === "cancel") {
+            verify(liveTarget("sideBar.tab.text").checked, "Cancel returns to the text");
+            compare(liveTarget("text.view").text, edit.text, "Cancel keeps the edit");
+            compare(length(), before, "Cancel applies nothing");
+            return;
+        }
+        verify(liveTarget("sideBar.tab.basic").checked, "The answer goes on to the step's own tab");
+        tryVerify(() => length() === (answer === "apply" ? typed : before), 5000, answer === "apply" ? "Apply puts the edit into the model" : "Don't apply leaves the model as it was");
+        Ui.click(test, Probe, app, "sideBar.tab.text", false, () => OnboardingProbe.advanceClock(1000));
+        compare(written(liveTarget("text.view").text), answer === "apply" ? typed : before, "The text shows the edit only when it was applied");
+    }
     function inspectLamnStep(caseId, step, item, authored, tabs) {
         compare(step.target, authored.target, "The App replays the authored target for lesson 3.16");
         compare(step.tab || "", tabs, "The App shows each step of lesson 3.16 on its authored sidebar tab");
