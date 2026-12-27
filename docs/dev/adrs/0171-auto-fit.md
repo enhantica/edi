@@ -61,7 +61,6 @@ squares, χ²ᵣ is χ² / (N − P).
 16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
     with the reason. So does Stop; one Undo reverts a run.
 17. The report names each held term, tried effect and refused lower end, with reason, and where each dataset fits badly.
-    A cell length made over 3 times less certain by profile and offset terms only gets a warning.
 18. A run takes about ten plain fits, never over 60. A group has at most 100 iterations.
 19. Before a release every shipped single example runs with and without boxes, beside plain fit and last version.
 

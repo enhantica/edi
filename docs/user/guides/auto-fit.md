@@ -103,16 +103,6 @@ you keep fixed yourself are not judged.
 The ordinary **Fit** never holds a value for you: it shows what comes out, in red if it [cannot be
 true](which-values-a-fit-can-free.md#after-a-fit-red-values-and-marks).
 
-## "The cell is uncertain"
-
-Some peak shape terms and the 2θ zero or time offset move the peaks much as the cell does. When they make a cell length
-more than three times less certain, a message says so and names them. Your result does not change. Where it helps, the
-message also gives the length you get with these terms at the values you started from.
-
-If you know these terms, from an instrument file or a measured standard, set them, keep them fixed and fit again. If you
-do not, use the cell with its larger uncertainty. Good agreement of the two lengths does not prove that the start values
-were right.
-
 ## The end of a run
 
 While it runs, the chart follows each step that is kept. The fit results then show below their tables what cannot be
