@@ -2744,20 +2744,20 @@ struct WouldBe {
 };
 double for_one_point(double wss, const FitResultBase& result) { return wss / static_cast<double>(result.n_points_fitted); }
 
-// Why a parameter is not fitted, as the last fit that tried or held it told: the rule, and of two that cannot be told apart
-// the other one.
+// Why the offset of an instrument is not fitted, as the last fit that tried or held it told: the rule, and of two that cannot
+// be told apart the other one.
 struct Because {
     std::string rule, with;
 };
 
 struct KeptTerms {
     std::map<std::string, std::string> hold_rule;  // a held parameter -> the rule a kept fit holds it by, which says what is asked again
-    std::map<std::string, Because> because;        // what is said of it, in the list of the held and in the hints
+    std::map<std::string, Because> because;        // of an offset, what is said of it in the list of the held and in the hints
     std::map<std::string, WouldBe> would_be;       // the terms a fit named and held at zero, each from its latest such fit
     std::map<std::string, std::string> held_last;  // of those, what the last kept fit held itself
     std::set<std::string> given_back;              // the other terms of a group that ended worse with some at zero
-    // The terms whose own stage was undone or rejected; the report lists each as held when nothing freed it later.
-    std::set<std::string> left_out;
+    // A term whose own stage was undone or rejected, with why; the report lists it as held when nothing freed it later.
+    std::map<std::string, std::string> left_by_stage;
     std::set<std::string> offsets_unfinished;      // the offsets left out by a fit that did not end
     std::map<std::string, double> held_at;       // what a fit held by a check -> the value every later fit holds it at
     std::set<std::string> accepted_free;
@@ -3204,11 +3204,15 @@ struct FitSequenceRun::State : KeptResult {
         std::erase_if(report.held, [&](const FitSequenceHeld& row) { return set_by_another(row.path); });
         std::set<std::string> listed;
         for (const auto& row : report.held) listed.insert(row.path);
-        for (const auto& [path, why] : because)
-            if ((hold_rule.contains(path) || left_out.contains(path)) && !accepted_free.contains(path) && !listed.contains(path) && !set_by_another(path)) {
+        auto rules = hold_rule;
+        rules.insert(left_by_stage.begin(), left_by_stage.end());
+        for (auto& [path, rule] : rules)
+            if (const auto told = because.find(path); told != because.end()) rule = told->second.rule;
+        for (const auto& [path, rule] : rules)
+            if (!accepted_free.contains(path) && !listed.contains(path) && !set_by_another(path)) {
                 // A correction that was tried and dropped is no part of the project: its own row tells of it.
                 if (const auto value = values.find(path); value != values.end())
-                    report.held.push_back({path, why.rule, value->second});
+                    report.held.push_back({path, rule, value->second});
             }
         const auto entries = parameter_entries(*accepted);
         const bool several = accepted->experiments.size() > 1;
@@ -3295,9 +3299,10 @@ struct FitSequenceRun::State : KeptResult {
         const auto other = rule == "undetermined" || rule == "correlated" ? partner.find(path) : partner.end();
         return other == partner.end() ? Because{rule, {}} : Because{"correlated", other->second};
     }
-    // What a fit that was not kept says of the terms it tried, and only of them: what it held of them itself, else what ended it.
-    // One that was refused before it ran says nothing of a term an earlier one told of, nor does one that did not lower the end:
-    // that the data do not tell the term was known. `left`: the terms are left out by their group.
+    // What a fit that was not kept says of the terms it tried, and only of them. Of an offset: what the fit held it for itself,
+    // else what ended the fit. One that was refused before it ran says nothing of an offset an earlier one told of, nor does
+    // one that did not lower the end: that the data do not tell the offset was known. Any other term keeps what its first
+    // stage told. `left`: the terms are left out by their group.
     void leave(const FitSequenceStageOutcome& row, const std::string& failure, const std::map<std::string, std::string>& held,
                const std::map<std::string, std::string>& partner, bool left) {
         std::string why = failure;
@@ -3309,19 +3314,28 @@ struct FitSequenceRun::State : KeptResult {
         const bool tells = ran && why != "no_remaining_subset" && why != "not_lower" && why != "higher_end";
         const auto unfinished = [](const std::string& rule) { return rule == "not_converged" || rule == "max_iterations" || rule == "too_many_iterations"; };
         for (const auto& path : row.tried) {
-            const bool offset = zero_offset_path(path);
-            const std::string rule = offset && at_limit ? "max_iterations" : why;
+            if (!zero_offset_path(path)) {
+                if (left) left_by_stage.emplace(path, why == "no_remaining_subset" ? refused_by(path) : why);
+                continue;
+            }
+            const std::string rule = at_limit ? "max_iterations" : why;
             const auto own = held.find(path);
-            const auto before = hold_rule.find(path);
-            // A scale that goes below zero again is that of a phase the pattern still does not show.
-            const bool still = before != hold_rule.end() && before->second == "phase_not_seen" && why == "physical_check:scale";
             auto one = because_of(path, own == held.end() ? rule : own->second, partner);
-            if (own == held.end() ? tells && !still : ran) because.insert_or_assign(path, std::move(one));
+            if (own == held.end() ? tells : ran) because.insert_or_assign(path, std::move(one));
             else because.emplace(path, std::move(one));
             if (!left) continue;
-            left_out.insert(path);
-            if (offset && (unfinished(rule) || unfinished(because.at(path).rule))) offsets_unfinished.insert(path);
+            left_by_stage.emplace(path, rule);
+            if (unfinished(rule) || unfinished(because.at(path).rule)) offsets_unfinished.insert(path);
         }
+    }
+    // A step that had nothing left to fit says nothing of its terms: the fit that refused them does.
+    std::string refused_by(const std::string& path) const {
+        std::string rule = "no_remaining_subset";
+        for (const auto& row : report.stages)
+            if (contains(row.tried, path) && row.reason.starts_with("check_failed:") && row.reason.find(path) != std::string::npos)
+                // Of a pair only the offset, which comes first, is what the fit refused.
+                if (const auto told = hold_rule_of(row.reason.substr(0, row.reason.find(';'))); told != "correlated") rule = told;
+        return rule;
     }
     static void put_back(Project& project, const std::map<std::string, double>& values, const std::set<std::string>& free) {
         // An automatic background put back is the background now, as after an ordinary Undo (ADR-0040), or its next fit
@@ -4478,7 +4492,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                         for (const auto& path : stage.paths)
                             if (waits(path)) {
                                 hold_rule[path] = "phase_not_seen";
-                                because[path] = {"phase_not_seen", {}};
+                                if (zero_offset_path(path)) because[path] = {"phase_not_seen", {}};
                             }
                 }
                 // The terms of a phase that is not seen wait for the end. The row of what the user ticked names them.
@@ -4768,7 +4782,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         }
         for (const auto& [path, rule] : held_here) {
             hold_rule.insert_or_assign(path, rule);
-            because.insert_or_assign(path, because_of(path, rule, partner));
+            if (zero_offset_path(path)) because.insert_or_assign(path, because_of(path, rule, partner));
         }
         std::erase_if(offsets_unfinished, [&](const auto& path) { return contains(released, path) || held_here.contains(path); });
         held_last = held_here;
@@ -4794,16 +4808,13 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         };
         if (!ask.whole && (failure == "objective_rose" || failure.starts_with("check_failed:component_degraded")) && std::ranges::any_of(ask.paths, at_zero))
             std::ranges::copy_if(ask.paths, std::inserter(given_back, given_back.end()), [&](const auto& path) { return !at_zero(path); });
-        // A correction that was tried is no part of the project: its own row tells of it.
-        if (!ask.effect) {
-            const bool left = !ask.from_start && ask.needed == 0;
-            auto held = held_here;
-            for (const auto& path : impossible) {
-                held.insert_or_assign(path, impossible_rule);
-                if (left) left_out.insert(path);
-            }
-            leave(outcome, failure, held, partner, left);
+        const bool left = !ask.from_start && ask.needed == 0;
+        auto held = held_here;
+        for (const auto& path : impossible) {
+            held.insert_or_assign(path, impossible_rule);
+            if (left) left_by_stage.insert_or_assign(path, impossible_rule);
         }
+        leave(outcome, failure, held, partner, left);
         if (ask.halves) outcome.reason = "group_split; " + outcome.reason;
         for (const auto& phase : doubted) unseen.erase(phase);
     }
@@ -5269,7 +5280,7 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
         const bool fitted = varied.contains(entry.path);
         if (fitted) free.emplace(entry.path, entry);
         // What the user holds is the user's.
-        if (!fitted && ((!hold_rule.contains(entry.path) && !left_out.contains(entry.path)) || contains(options.fixed, entry.path))) continue;
+        if (!fitted && ((!hold_rule.contains(entry.path) && !left_by_stage.contains(entry.path)) || contains(options.fixed, entry.path))) continue;
         if (entry.parameter->value.get() < 0 && (isotropic_displacement(entry) || lorentzian(entry.path) || phase_scale(entry))) add(entry, 0.0);
     }
     if (to_hold()) return found;
@@ -5422,7 +5433,7 @@ std::vector<Touching> FitSequenceRun::State::width_tie(Project& from, const std:
     const auto constant = std::ranges::find_if(terms, [&](const auto& entry) {
         return entry.parameter && entry.block_name == bank && (entry.name == "broad_gauss_w" || entry.name == "broad_gauss_sigma_0") && !entry.parameter->fit_method_idle &&
                entry.parameter->dependence == Dependence::Independent && !contains(options.fixed, entry.path) &&
-               (free.contains(entry.path) || hold_rule.contains(entry.path) || left_out.contains(entry.path));
+               (free.contains(entry.path) || hold_rule.contains(entry.path) || left_by_stage.contains(entry.path));
     });
     const auto experiment = std::ranges::find_if(copy.experiments, [&](const auto& item) { return item->name.value() == bank; });
     if (constant == terms.end() || experiment == copy.experiments.end()) return {};
@@ -5806,7 +5817,7 @@ Part<bool> FitSequenceRun::State::begin_again() {
             all.push_back(path);
             const auto rule = hold_rule.find(path);
             const bool waits = rule != hold_rule.end() && rule->second == "phase_not_seen";
-            missing = missing || (!waits && !accepted_free.contains(path) && (rule != hold_rule.end() || left_out.contains(path)));
+            missing = missing || (!waits && !accepted_free.contains(path) && (rule != hold_rule.end() || left_by_stage.contains(path)));
         }
     // Where the widths are held that left a peak without one, all of them from the start would be refused as well.
     if (std::ranges::any_of(hold_rule, [&](const auto& row) { return row.second == "engine_refusal" && !accepted_free.contains(row.first); })) co_return false;
@@ -5878,8 +5889,8 @@ Part<bool> FitSequenceRun::State::run_closing() {
         for (const auto& stage : plan.stages)
             for (const auto& path : stage.paths)
                 if (!hold_rule.contains(path)) {
-                    left_out.insert(path);
-                    because.emplace(path, Because{"too_many_fits", {}});
+                    left_by_stage.emplace(path, "too_many_fits");
+                    if (zero_offset_path(path)) because.emplace(path, Because{"too_many_fits", {}});
                 }
     if (!first_kept) together = co_await run_everything() && !plan.from_selection;
     if (stopped || cancelled()) {
