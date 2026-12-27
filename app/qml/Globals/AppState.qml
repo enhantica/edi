@@ -161,6 +161,8 @@ QtObject {
     // An entry of an online collection loaded into the project: its kind and its id (the tutorial checks which).
     signal onlineEntryLoaded(string kind, string id)
     property bool tutorialRunning: false
+    // The controls the running tutorial's card and the next ones on its page point at.
+    property list<string> tutorialFields: []
     // A replacement or a quit brought the user's set-aside project back, which ends the running tutorial.
     signal tutorialEnded
 

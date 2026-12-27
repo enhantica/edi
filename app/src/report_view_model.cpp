@@ -1066,6 +1066,7 @@ void downloadReports(const QList<QPair<QString, QByteArray>>& downloads, const Q
 void ReportViewModel::saveReport(const QString& fontFamily) {
     const ProjectViewModel::PublicationScope publication(project_);
     if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
+    if (const auto refusal = project_.questionRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
     if (const auto refusal = project_.prepareSave(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
     project_.editing_ = true;
     const auto release = qScopeGuard([this] { project_.editing_ = false; });

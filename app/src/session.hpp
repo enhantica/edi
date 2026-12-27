@@ -783,6 +783,7 @@ class Session : public QObject {
     quint64 save_open_untitled_ = 0;  // the untitled operation that ends it, for a Save as that names the project
     bool replanning_ = false;
     bool saveNow();
+    bool rowAsksFirst();
     bool saveProjectAsNow(const QUrl& destination, bool zip, bool copy, bool notify, bool replace);
     bool saveWith(const SaveOperation& operation);
     // Save into the folder the project already works in, the one save that replaces a folder's files.
