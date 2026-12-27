@@ -103,6 +103,9 @@ TestCase {
         Session.closeProject();
         open(inputs.signedSaved);
         verifySignedStatus();
+    }
+
+    function checkFailedOpenKeepsWarnings() {
         const signed = Session.project;
         const warnings = signedWarnings();
         verify(warnings.length > 0, "The current project has a negative roughness warning before opening fails");
@@ -571,6 +574,7 @@ TestCase {
             checkSignedFit();
         checkRoundedWarning();
         checkNewReflectionWarning();
+        checkFailedOpenKeepsWarnings();
     }
 
     function test_signed_calculation_report_charts() {
