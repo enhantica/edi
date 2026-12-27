@@ -3482,11 +3482,26 @@ QString ProjectViewModel::declareDataFolder(const QString& folder, bool located)
     edi::Project next(*project_);
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
     edi::clear_fit_result(next);  // a folder linked anew, at the same place too, can hold other data under the same names
+    const bool same = scanDeclaration(next) == scan_declaration_;
     // The same scan at its new place holds its template.
     const QString error = declareScan(std::move(next), located);
-    if (!self || retired_ || !error.isEmpty() || fit_ == nullptr) return error;
+    if (!self || retired_ || !error.isEmpty()) return error;
+    // Shown again from what is stored, now that the template has the edit too: the finished rows, and no fit of the data
+    // linked before. The same folder is listed and read again, as the text of the declaration does not tell of it.
+    if (same) {
+        scan_declaration_.clear();
+        followScanDeclaration();
+    } else if (scan_session_ != nullptr) {
+        showScanResults();
+    }
+    if (!self || retired_ || fit_ == nullptr) return error;
     fit_->sync();
-    if (self && !retired_) fit_->showRestoredRecord();
+    if (!self || retired_) return error;
+    if (!scan_) fit_->showRestoredRecord();
+    if (!self || retired_) return error;
+    syncCorrelations();
+    if (!self || retired_) return error;
+    syncFitMarks(FitMarks::Renewed);
     return error;
 }
 
@@ -9542,6 +9557,7 @@ void ProjectViewModel::followScanDeclaration(bool copied) {
     if (declared == scan_declaration_) {
         return;
     }
+    const bool anew = scan_declaration_.empty();  // linked again (declareDataFolder): the files can hold other data
     // What says which data are the scan's (scanDeclaration): the folder and the pattern, which come first, and what each
     // experiment reads, after them. A download changes only the places between.
     const auto data = [](const std::string& text) {
@@ -9589,7 +9605,7 @@ void ProjectViewModel::followScanDeclaration(bool copied) {
     // Other files at the same rows (another folder or pattern, the order reversed): the shown dataset is read from its
     // new file. Rules that only extract other values keep the files, and the shown dataset only takes its new row.
     // Two HDF5 files of one name list the same rows, so the file itself is compared too.
-    if (otherFile || scan_session_->datasets().files != listed.files ||
+    if (anew || otherFile || scan_session_->datasets().files != listed.files ||
         scan_session_->datasets().directory != listed.directory) {
         forgetProjection();
     }
@@ -11693,7 +11709,9 @@ void ProjectViewModel::showScanResults() {
         if (retired_) return;
         return;
     }
-    fit_->showScan(scanSummary(provenance.outcome, provenance.seconds), !provenance.last_single);
+    // A single fit the run record names is shown while the project holds it; one that went with its data leaves the rows.
+    const bool single = provenance.last_single && (edi::recorded_fit(*project_).held() || edi::recorded_fit(scanTemplateOrModel()).held());
+    fit_->showScan(scanSummary(provenance.outcome, provenance.seconds), !single);
     if (retired_) return;
     syncOutOfDate();
     if (retired_) return;

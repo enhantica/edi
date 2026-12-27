@@ -12846,10 +12846,12 @@ std::uint64_t next_message_scope() {
 namespace {
 // The project whose calculation or fit crysta's messages are of now (Project::message_scope).
 std::atomic<std::uint64_t> messages_of{0};
+// The same on this thread, as two projects can calculate at once; 0 on a thread that started neither.
+thread_local std::uint64_t messages_here = 0;
 }  // namespace
 
 void Project::calculate(DueEstimates due) {
-    messages_of = message_scope;
+    messages_of = messages_here = message_scope;
     // A single crystal's reflection table is admitted before anything is touched: a refused one leaves every
     // computed column and the geometry as they were.
     if (const std::string why = detail::reflection_refusal(*this); !why.empty()) {
@@ -14342,7 +14344,14 @@ std::vector<AdpDefinitenessWarning> adp_definiteness_warnings(const Project& pro
 
 namespace {
 std::mutex engine_warnings_mutex;
-std::vector<std::string> engine_warnings;
+struct EngineWarning {
+    std::uint64_t scope;  // of the project it is about
+    std::string text;
+    bool operator==(const EngineWarning&) const = default;
+};
+std::vector<EngineWarning> engine_warnings;
+std::uint64_t engine_warnings_from = 0;  // the open project's scope: those before it are closed
+thread_local std::vector<std::string>* engine_warnings_read = nullptr;
 }  // namespace
 
 namespace {
@@ -14366,7 +14375,7 @@ std::set<std::string> printed;
 std::vector<std::string> start_adjustments;
 
 void begin_fit_messages(std::uint64_t scope) {
-    messages_of = scope;
+    messages_of = messages_here = scope;
     const std::lock_guard<std::mutex> lock(printed_mutex);
     printed.clear();
     start_adjustments.clear();
@@ -14433,9 +14442,14 @@ void collect_engine_warnings() {
         if (code == "crysta.domain.adp_not_positive_definite" || code == "crysta.domain.constraint_range") {
             return;
         }
+        if (engine_warnings_read != nullptr) {
+            if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
+            return;
+        }
+        EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
         const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
-        if (std::find(engine_warnings.begin(), engine_warnings.end(), message) == engine_warnings.end()) {
-            engine_warnings.push_back(message);
+        if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
+            engine_warnings.push_back(std::move(warning));
         }
     });
 }
@@ -14443,8 +14457,28 @@ void collect_engine_warnings() {
 std::vector<std::string> take_engine_warnings() {
     const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
     std::vector<std::string> taken;
-    taken.swap(engine_warnings);
+    for (EngineWarning& warning : engine_warnings) {
+        if (std::ranges::find(taken, warning.text) == taken.end()) taken.push_back(std::move(warning.text));
+    }
+    engine_warnings.clear();
     return taken;
+}
+
+void start_engine_warnings(std::uint64_t scope) {
+    const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
+    engine_warnings_from = scope;
+    std::erase_if(engine_warnings, [scope](const EngineWarning& warning) { return warning.scope < scope; });
+}
+
+EngineWarningReading::EngineWarningReading() : outer_(std::exchange(engine_warnings_read, &held_)) {}
+
+EngineWarningReading::~EngineWarningReading() {
+    if (engine_warnings_read == &held_) engine_warnings_read = outer_;
+}
+
+std::vector<std::string> EngineWarningReading::take() {
+    if (engine_warnings_read == &held_) engine_warnings_read = outer_;
+    return std::exchange(held_, {});
 }
 
 std::vector<std::string> surface_roughness_tokens() {

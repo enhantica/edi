@@ -11167,6 +11167,21 @@ struct AssistantViewModel::State {
             if(current() && target->revision()==revision && edi::unchanged_since(*projectModel,stamps)){result.swap(enriched);attached=true;}
         } catch(...) {} // Optional inspection cannot replace the completed native fit outcome.
     }
+    // The lines below the result tables and the steps of Auto fit, as Python's `notes` and `steps` (edi ADR-0045).
+    static void add_notes_and_steps(QJsonObject& facts, const edi::Project& fitted, const edi::FitSequenceReport& sequence) {
+        const auto text = [](const std::string& words) { return QString::fromStdString(words); };
+        QJsonArray notes, steps;
+        for (const auto& note : edi::fit_notes(fitted, &sequence).notes) {
+            QJsonArray paths;
+            for (const auto& path : note.paths) paths.append(text(path));
+            notes.append(Object{{"title", text(note.title)}, {"text", text(note.text)}, {"serious", note.serious}, {"paths", paths}});
+        }
+        for (const auto& step : edi::fit_steps(fitted, sequence))
+            steps.append(Object{{"number", step.number}, {"mark", text(step.mark)}, {"text", text(step.text)},
+                {"chi_square", text(step.chi_square)}, {"reason", text(step.reason)}});
+        facts["notes"] = notes;
+        facts["steps"] = steps;
+    }
     void native_fit_finished(const edi::FitReport& report, bool presented, const NativeCall& original) noexcept {
         const auto completion_scope = native_settlement_scope(original);
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -11219,7 +11234,9 @@ struct AssistantViewModel::State {
             if (!report.refusal.empty()) result["message"] = bounded_error(QString::fromStdString(report.refusal));
             // The standard sequence's report, numbers from the fit records, the same for every provider (ADR-0124).
             if (report.sequence) {
-                result["report"] = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(*report.sequence))).object();
+                auto facts = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(*report.sequence))).object();
+                if (const edi::Project* fitted = project->assistantProject()) add_notes_and_steps(facts, *fitted, *report.sequence);
+                result["report"] = facts;
                 result["report_table"] = QString::fromStdString(edi::fit_sequence_report_text(*report.sequence));
                 // The chat shows the same numbers as tables, after the steps.
                 if (const auto* registry = widget_parameter_registry(); registry && !report.sequence->stages.empty()) {

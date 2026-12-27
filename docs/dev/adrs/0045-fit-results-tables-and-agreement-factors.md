@@ -42,7 +42,7 @@ datasets the table ran off the bottom of the screen, the same factor appeared on
    reason. A plain fit has no steps, and a run without a fit has no button.
 9. **One table of words.** `edi::fit_notes`, `edi::fit_steps` and `edi::FitWords` (`fit_notes.hpp`) make both from the
    project and the report of the run. The app, Python (`notes` and `steps` of `fit_sequence()`), the command lines, which
-   print the notes below their tables, and the assistant's tables read them. A new kind of note is one row there. The app
+   print the notes below their tables, and the assistant's report and tables read them. A new kind of note is one row there. The app
    holds the report for the shown fit only: a reopened project has the notes that follow from its values, and no steps.
 
 ## Consequences

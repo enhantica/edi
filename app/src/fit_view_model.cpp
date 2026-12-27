@@ -953,9 +953,18 @@ QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const ed
     }
     auto ended = QString::fromStdString(outcome.status).replace(QLatin1Char('_'), QLatin1Char(' '));
     const auto* last = outcome.fits.empty() ? nullptr : &outcome.fits.back();
-    // What was held without another fit to say so in its note.
-    if (const auto told = last ? last->held.size() : 0; outcome.retry_removed.size() > told)
-        ended = tr("%1, held: %2").arg(ended, staged_held({outcome.retry_removed.begin() + static_cast<std::ptrdiff_t>(told), outcome.retry_removed.end()}, items));
+    // What was held without another fit to say so in its note, and of a kept step each offset with why. A step that was not
+    // kept has its reason below.
+    const bool kept = outcome.status == "accepted" || outcome.status == "reduced";
+    QStringList held;
+    for (std::size_t i = 0; i < outcome.retry_removed.size(); ++i) {
+        const auto& path = outcome.retry_removed[i];
+        const bool why = kept && edi::zero_offset_path(path);
+        if (!why && last && i < last->held.size()) continue;
+        const auto text = QString::fromStdString(words_of(items).held(path, why ? outcome.reason : std::string()));
+        if (!held.contains(text)) held << text;
+    }
+    if (!held.isEmpty()) ended = tr("%1, held: %2").arg(ended, held.join(QStringLiteral(", ")));
     // An older report says that a trial was undone and what was held then, not which fits ran.
     if (!last && outcome.undone && std::isfinite(outcome.chi_square_trial)) ended += tr(", undone trial %1").arg(chi(outcome.chi_square_trial));
     if (outcome.status != "accepted" && !outcome.reason.empty()) ended += QStringLiteral(": ") + staged_said(outcome.reason, items);
