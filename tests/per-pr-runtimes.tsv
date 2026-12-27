@@ -352591,6 +352591,9 @@ UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_an_output_t
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_output_holds_the_fitted_project_and_nothing_else_is_left[independent-banks1]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_output_holds_the_fitted_project_and_nothing_else_is_left[joint-banks2]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_output_holds_the_fitted_project_and_nothing_else_is_left[single-banks0]
+1.490	tests/test_cli_output_encoding.py::test_a_copy_is_saved_under_such_a_name
+0.270	tests/test_cli_output_encoding.py::test_a_table_with_such_a_sign_is_written
+1.410	tests/test_cli_output_encoding.py::test_an_undo_that_was_saved_is_not_reported_as_failed
 UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments0-expected a fit or download command]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments1-missing value for --threads]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments2-invalid value for --verbosity]
