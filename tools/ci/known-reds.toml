@@ -21222,7 +21222,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(642) (reflections-#) The rendered row has every declared column"
+error = "tests/unit/app/tst_table_geometry.qml(643) (reflections-#) The rendered row has every declared column"
 issue = "505"
 
 [[test]]
@@ -21231,7 +21231,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(868) (scan-with-extracts) Uncaught exception: Value is undefined and could not be converted to an object"
+error = "tests/unit/app/tst_table_geometry.qml(869) (scan-with-extracts) Uncaught exception: Value is undefined and could not be converted to an object"
 issue = "505"
 
 [[test]]
@@ -21240,7 +21240,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(965) () Changing unseen model content leaves the declared width unchanged"
+error = "tests/unit/app/tst_table_geometry.qml(966) () Changing unseen model content leaves the declared width unchanged"
 issue = "505"
 
 [[test]]
@@ -21249,7 +21249,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(197) () 'The actual live table and declared containing GroupBox expansion settle within the same geometry clock' returned FALSE. ()"
+error = "tests/unit/app/tst_table_geometry.qml(1024) () Common numbering/ID starts agree"
 issue = "505"
 
 [[test]]

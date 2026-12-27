@@ -597,6 +597,7 @@ Item {
                 end: 20,
                 structureId: "phase",
                 colorIndex: 0,
+                axis: "",
                 indexH: 1,
                 indexK: 0,
                 indexL: 0,
@@ -978,6 +979,7 @@ Item {
                     end: 20,
                     structureId: "phase",
                     colorIndex: 0,
+                    axis: "",
                     indexH: 1,
                     indexK: 0,
                     indexL: 0,
@@ -986,9 +988,10 @@ Item {
                 });
             const boundaries = [];
             const sources = [
-                {component: background, uid: "background.id"},
-                {component: exclusions, uid: "excluded_region.id"},
-                {component: orientation, uid: "preferred_orientation.structure_id"}
+                {component: background, uid: "background.id", column: 1},
+                {component: exclusions, uid: "excluded_region.id", column: 1},
+                // The mark of the structure stands before its name.
+                {component: orientation, uid: "preferred_orientation.structure_id", column: 2}
             ];
             for (const source of sources) {
                 const group = createTemporaryObject(source.component, surface, {
@@ -1004,15 +1007,18 @@ Item {
                 settleGeometry(table);
                 const body = Render.cells(table.itemAtIndex(0));
                 const head = Render.cells(table.headerItem);
-                compare(head[1].uid, source.uid, "Each table keeps its own declared semantic heading");
+                const id = source.column;
+                compare(head[id].uid, source.uid, "Each table keeps its own declared semantic heading");
                 const title = Session.label(source.uid);
-                compare(head[1].text, title, "The ID or Structure title comes from its declared dictionary item");
-                assertSuppliedTextFits(body[1], "phase", title);
-                compare(body[1].text, "phase", "The first visible ID retains the independently supplied stored key");
+                compare(head[id].text, title, "The ID or Structure title comes from its declared dictionary item");
+                assertSuppliedTextFits(body[id], "phase", title);
+                const shown = Render.texts(body[id]).find(item => item.text === "phase");
+                verify(shown !== undefined, "The first visible ID retains the independently supplied stored key");
+                const start = column => body[column].mapToItem(table, 0, 0).x;
+                const marks = id === 1 ? 0 : body[1].width + EaStyle.Sizes.tableColumnSpacing;
                 boundaries.push({
-                    starts: [body[0].mapToItem(table, 0, 0).x, body[1].mapToItem(table, 0, 0).x,
-                        body[2].mapToItem(table, 0, 0).x], width: body[1].width,
-                    need: Math.max(advance("phase", body[1].font), advance(title, head[1].font))
+                    starts: [start(0), start(id) - marks, start(id + 1) - marks], width: body[id].width,
+                    need: Math.max(advance("phase", shown.font), advance(title, head[id].font))
                         + EaStyle.Sizes.tableColumnSpacing + 3 * EaStyle.Sizes.tableColumnSpacing});
             }
             compare(loopStartErrors(boundaries).length, 0,
