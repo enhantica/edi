@@ -135,6 +135,20 @@ class FitRecordLater {
     Write write_;
 };
 
+// While one lives, a fit of this thread fits a copy that is dropped when the fit is refused, as the staged fit's
+// candidates are. The fit then publishes on it at once, with no copy of its own to try the publication on first.
+class FitsCandidate {
+   public:
+    FitsCandidate();
+    ~FitsCandidate();
+    FitsCandidate(const FitsCandidate&) = delete;
+    FitsCandidate& operator=(const FitsCandidate&) = delete;
+    static bool active();
+
+   private:
+    bool before_;
+};
+
 // How an experiment agrees with its model as it stands, over the points a fit of it would use: calculated, never
 // fitted, with its own background points even when an estimate is due. `chi_square` is absent when there is none.
 struct PresentAgreement {

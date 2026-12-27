@@ -492,11 +492,16 @@ std::string four_digits(double value) {
     return std::string(buffer, result.ptr);
 }
 thread_local bool without_fit_record = false;
+thread_local bool fits_candidate = false;
 }  // namespace
 
 WithoutFitRecord::WithoutFitRecord() : before_(std::exchange(without_fit_record, true)) {}
 WithoutFitRecord::~WithoutFitRecord() { without_fit_record = before_; }
 bool WithoutFitRecord::active() { return without_fit_record; }
+
+FitsCandidate::FitsCandidate() : before_(std::exchange(fits_candidate, true)) {}
+FitsCandidate::~FitsCandidate() { fits_candidate = before_; }
+bool FitsCandidate::active() { return fits_candidate; }
 
 namespace {
 thread_local const std::map<std::string, int>* bank_iteration_limits = nullptr;

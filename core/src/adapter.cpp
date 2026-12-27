@@ -1204,6 +1204,14 @@ auto publish_fit_transaction(Project& host, std::vector<detail::RefinedValue>& r
         Keep(const Keep&) = delete;
         Keep& operator=(const Keep&) = delete;
     } keep(&kept);
+    if (detail::FitsCandidate::active()) {
+        // A refusal leaves a host its caller drops, so the one publication is the trial and the host's own.
+        std::optional<Project> before;
+        if (detail::has_magnetic_mode_families(host)) before.emplace(host);
+        publish(host, refined, true);
+        detail::check_mode_amplitude_edit(before ? *before : host, host);
+        return measure();
+    }
     {
         Project trial(host);
         std::vector<detail::RefinedValue> staged = restage(trial);

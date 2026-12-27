@@ -1066,6 +1066,8 @@ StageFit fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, con
     }
     // A fit the sequence may not keep leaves the project's results files alone.
     detail::FitRecordLater record_later;
+    // Every caller drops the candidate when its fit throws.
+    const detail::FitsCandidate on_candidate;
     // The mode picks the entry: several datasets fit jointly, or each alone with its own structures when the project
     // says independent (ADR-0081); the pooled result is the sequence's objective either way.
     candidate.fitting_mode = mode;
