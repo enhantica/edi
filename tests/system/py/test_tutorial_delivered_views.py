@@ -74,9 +74,9 @@ def delivered_views(tmp_path_factory):
         results[kind] = observe_html(
             source, folder / ('notebook-' + str(index)), reference=reference
         )
-    results['legend'] = json.loads(project.report.model().to_json())['experiments'][0]['pattern'][
-        'legend'
-    ]
+    pattern = json.loads(project.report.model().to_json())['experiments'][0]['pattern']
+    results['legend'] = pattern['legend']
+    results['panes'] = pattern['layout']
     return results
 
 
@@ -185,17 +185,44 @@ def drawing_without_document_typography(value):
     return result
 
 
+def chart_spec_with_checked_pane_spacing(view, panes):
+    assert view['requests'], 'Gate 9: observe an actual Plotly request from the delivered view'
+    spec = drawing_without_document_typography(view['requests'][0])
+    layout = spec['layout']
+    height = layout['height'] - layout['margin']['t'] - layout['margin']['b']
+    gap = view['drawingFontSizes'][0]
+    assert height > 0 and gap > 0, 'Gate 9: compare the panes in the actual plot area'
+    assert [pane['pane'] for pane in panes] == ['main', 'bragg', 'residual'], (
+        'Gate 9: the reference provides the main, Bragg and residual panes in order'
+    )
+    domains = [layout[axis].pop('domain') for axis in ('yaxis', 'yaxis2', 'yaxis3')]
+    assert domains[0][1] == pytest.approx(1) and domains[-1][0] == pytest.approx(0), (
+        'Gate 9: the first and last panes meet the top and bottom of the plot area'
+    )
+    gaps = [
+        (upper[0] - lower[1]) * height
+        for upper, lower in zip(domains[:-1], domains[1:], strict=True)
+    ]
+    assert gaps == pytest.approx([gap, gap]), 'Gate 9: both gaps are one em in this document'
+    stretching = height - 2 * gap - sum(pane['fixed_px'] for pane in panes)
+    for (low, high), pane in zip(domains, panes, strict=True):
+        expected = pane['fixed_px'] or pane['stretch'] * stretching
+        assert (high - low) * height == pytest.approx(expected), (
+            f'Gate 9: the {pane["pane"]} pane retains the height from the native description'
+        )
+    return spec
+
+
 def test_report_and_native_notebook_page_share_the_chart_spec_apart_from_document_typography(
     delivered_views,
 ):
-    report = delivered_views['report']['requests']
-    notebook = delivered_views['pattern']['requests']
-    assert report and notebook, 'Gate 9: compare actual Plotly calls from both delivered views'
-    # c8208962d explicitly keeps print typography in reports and page typography in docs.
-    # The built-page typography gates and app colour witnesses test those permitted differences.
-    assert drawing_without_document_typography(report[0]) == drawing_without_document_typography(
-        notebook[0]
-    ), 'Gate 9: both views share the complete chart spec apart from declared document typography'
+    # The figures use their own document font size for the space between panes.
+    panes = delivered_views['panes']
+    assert chart_spec_with_checked_pane_spacing(
+        delivered_views['report'], panes
+    ) == chart_spec_with_checked_pane_spacing(delivered_views['pattern'], panes), (
+        'Gate 9: both views share the complete chart spec apart from declared document typography'
+    )
 
 
 def test_report_and_native_notebook_parameter_tables_share_stripes_and_padding(delivered_views):
