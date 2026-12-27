@@ -12175,7 +12175,7 @@ struct AssistantViewModel::State {
         const auto [alias_ids, constraint_ids] = visible_created(writes);
         // Per parameter field, the playback's writes in order: the step each followed or made, what the field held
         // before the playback first wrote it, and what each write left.
-        struct FieldWrite { edi::History::Id step; edi::RelationsUndo::ParameterState after; };
+        struct FieldWrite { edi::History::Id step = 0; edi::RelationsUndo::ParameterState after; };
         std::map<std::pair<std::string, int>, std::pair<edi::RelationsUndo::ParameterState, std::vector<FieldWrite>>> fields;
         for (const auto& write : writes) {
             for (const auto& first : write.before.parameters) {

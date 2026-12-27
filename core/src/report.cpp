@@ -1288,9 +1288,9 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     // Every row is a fitted parameter, so a missing s.u. is an undetermined one.
     struct RowInput {
         std::string shown, path;
-        double value;
+        double value = 0.0;
         std::optional<double> start, su;
-        const std::vector<std::string>* undetermined;
+        const std::vector<std::string>* undetermined = nullptr;
     };
     const auto su_in = [](const std::map<std::string, double>& map, const std::string& path) {
         const auto found = map.find(path);

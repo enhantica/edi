@@ -5075,6 +5075,7 @@ void make_scan_of(edi::Project& next, edi::BraggPdExperiment&& first, const std:
 
 // The locals of loadDatasetsNow its routes share, by reference: a route sees what another part wrote (`gsas`, `taken`).
 struct ProjectViewModel::DatasetsLoad {
+    // cppcheck-suppress-begin uninitMemberVarNoCtor ; its one maker names every member, and most are references
     const QPointer<ProjectViewModel>& self;
     LoadAttempt& attempt;
     const QList<QUrl>& files;
@@ -5092,6 +5093,7 @@ struct ProjectViewModel::DatasetsLoad {
     const std::optional<edi::nexus::Layout>& series;
     GsasNotes& gsas;
     std::set<std::string>& taken;
+    // cppcheck-suppress-end uninitMemberVarNoCtor
     const std::function<bool(const QString&)> refuse;
     const std::function<QString(const QUrl&)> fileName;
     const std::function<QString(edi::PlainDataLoad&, const QUrl&)> linkSource;

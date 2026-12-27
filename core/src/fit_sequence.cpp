@@ -167,7 +167,7 @@ enum class When { Always, Ticked, On, WithFile, Nuclear, Given };
 enum class Needs { Nothing, Axis, Cell, CellOrLinear };
 struct GroupItem {
     std::string_view group, item;
-    unsigned kinds;
+    unsigned kinds = 0;
     int half = 0;
     When when = When::Always;
     Needs needs = Needs::Nothing;
@@ -231,11 +231,11 @@ constexpr std::array kGroupOrder{
 // is tried only when a displacement is `sizes` of its s.u. below zero, and stays when none is afterwards.
 struct TriedEffect {
     std::string_view name, category, type;
-    unsigned kinds;
-    double sizes, f;
-    double least;  // and it is at least this large, in its own unit
-    bool each;     // every dataset by itself, else all together
-    bool asked_by_negative;
+    unsigned kinds = 0;
+    double sizes = 0.0, f = 0.0;
+    double least = 0.0;  // and it is at least this large, in its own unit
+    bool each = false;   // every dataset by itself, else all together
+    bool asked_by_negative = false;
 };
 constexpr std::array kTriedEffects{
     TriedEffect{"effect.surface_roughness", "surface_roughness", "pitschke", kXrayCw, 3.0, 0.0, 0.0, true, true},
@@ -3230,6 +3230,7 @@ struct FitSequenceRun::State : KeptResult {
         Project& candidate;
         Project& from;                   // what its physical checks compare with: where its values started
         std::set<std::string> varied;    // every direction the fit had free
+        // cppcheck-suppress uninitMemberVarNoCtor ; a reference, bound where the struct is made
         const std::set<std::string>& told;  // those not judged by their s.u.: holding them costs too much
         const GroupAsk& ask;
         bool from_outside = false;  // it holds a term at its limit whose kept value is beyond that

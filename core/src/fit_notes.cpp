@@ -55,10 +55,10 @@ constexpr std::array<std::pair<std::string_view, const char*>, 5> kOutside{{
 // What a step frees. A row says its group's title, or the category's own (nullptr), with the parameters' names after it
 // when `named`; with an empty title it is the names alone. In the order a name lists them.
 struct StageWords {
-    const char* category;
+    const char* category = nullptr;
     std::initializer_list<const char*> terms;  // what a parameter's name starts with; none: every one
-    const char* title;                         // nullptr: the category's own
-    bool named;
+    const char* title = nullptr;               // nullptr: the category's own
+    bool named = false;
     const char* titled_as = nullptr;           // the category whose title the row shows instead of its own
 };
 const StageWords kStageWords[] = {
@@ -432,7 +432,7 @@ namespace {
 struct Notes {
     const Project& project;
     Project& read;  // the same: the walks that only read take it without const
-    const FitSequenceReport* sequence;
+    const FitSequenceReport* sequence = nullptr;
     FitWords words;
     std::vector<ParameterEntry> entries;
     std::set<std::string> varied;

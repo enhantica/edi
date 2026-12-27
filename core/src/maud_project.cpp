@@ -33,6 +33,7 @@ using detail::MaudNode;
 
 struct Maud {
     Source& file;
+    // cppcheck-suppress uninitMemberVarNoCtor ; a reference, bound where the struct is made
     const std::vector<MaudNode>& objects;
 
     const MaudItem* item(std::size_t node, const std::string& tag) const {
@@ -464,17 +465,17 @@ std::pair<double, double> measured_data(const Maud& maud, std::size_t datafile, 
 }
 
 struct Phase {  // NOLINT(bugprone-exception-escape): a structure's move may throw, by the model's rule.
-    std::size_t node;
-    std::size_t index;  // its place among the analysis's phases, as the layer's quantity loop lists them
+    std::size_t node = 0;
+    std::size_t index = 0;  // its place among the analysis's phases, as the layer's quantity loop lists them
     Structure structure;
 };
 
 struct Follower {
     Parameter* parameter;
     std::string reference, path;
-    double offset, ratio;
-    std::size_t line;
-    const Tracked* entry;
+    double offset = 0.0, ratio = 1.0;
+    std::size_t line = 0;
+    const Tracked* entry = nullptr;
 };
 
 using Leaders = std::map<std::string, std::pair<Parameter*, const Tracked*>>;
