@@ -5055,6 +5055,7 @@ private slots:
         QTest::newRow("add-send-handoff-reset") << "add-send-handoff-reset";
         QTest::newRow("reset-file-moved") << "reset-file-moved";
         QTest::newRow("unsent-file-moved") << "unsent-file-moved";
+        QTest::newRow("unsaved-then-new") << "unsaved-then-new";
     }
     void resetProjectKeepsTheConversation() {
         QFETCH(QString, flow);
@@ -5191,6 +5192,26 @@ private slots:
             QTest::qWait(500);
             QCOMPARE(lines(".threads").size(), 2);
             assistant->clearHistory();
+            return;
+        }
+        if (flow == "unsaved-then-new") {
+            // The conversation cannot be written when New session leaves it: the user is told, and once it can be
+            // written it is saved when it is opened again.
+            const QString file = edi_app::app_local_data_location() + "/assistant/history/" +
+                QString::fromLatin1(QCryptographicHash::hash("load-thread", QCryptographicHash::Sha256).toHex()) + ".json";
+            QTRY_VERIFY_WITH_TIMEOUT(fileText(file).contains("Read this project."), 10000);
+            QVERIFY(QFile::remove(file) && QDir().mkpath(file));  // a folder of its name refuses the write
+            assistant->clearHistory();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().startsWith("The previous conversation could not be saved to disk"),
+                                      qPrintable(assistant->lastError()), 10000);
+            QVERIFY(!shown("Read this project."));
+            QVERIFY(QDir().rmdir(file));
+            QTRY_VERIFY_WITH_TIMEOUT(assistant->draftAdmissionReady(), 10000);
+            assistant->refreshSessions();
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
+            assistant->selectSession("load-thread");
+            QTRY_VERIFY2_WITH_TIMEOUT(fileText(file).contains("Read this project."), qPrintable(assistant->lastError()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().isEmpty(), qPrintable(assistant->lastError()), 10000);
             return;
         }
         if (flow.startsWith("send-after-archive")) {

@@ -5229,3 +5229,10 @@ For both:
 - While a tutorial runs, or holds the user's project aside, both are refused with that reason, and the tutorial goes on.
 
 No other tool closes a project: the undo tool undoes a fit in the open project, the loads add to it, Save writes it.
+
+## A conversation left before it is saved
+
+New session and opening another conversation leave the shown one at once, while its last save may still be running or may
+have failed. The app keeps such a conversation in memory until edi closes. When its save fails, the assistant's error
+line says so, with the reason. Opening the conversation again tries the save once more, and the line goes when it is on
+disk.
