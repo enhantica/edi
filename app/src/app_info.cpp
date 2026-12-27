@@ -9665,16 +9665,22 @@ QJSValue reportProcedureCallback(const PanelUsageFrame& f, uint operation,
         return {};
     }
     if (operation == 201) {
+        EditorFinally release{f, [&] { projectWrite(f, "group", "saving", QJSValue(false)); }};
         const auto figures = arg(0);
+        // Each figure is a grab's result, whose picture is read only here: Qt frees a picture that only a script object
+        // holds as soon as another QML handler ends.
+        const auto picture = [&](const QJSValue& name) {
+            const auto grabbed = textIndex(f, figures, name);
+            return panelUsageTruth(grabbed) ? panelUsageRead(f, grabbed, "image") : QJSValue();
+        };
         tableForIn(f, figures, [&](const QJSValue& name) {
-            panelUsageMemberCall(f, saved(0), "setFigure", {name, textIndex(f, figures, name)}); return panelUsageReady(f);
+            panelUsageMemberCall(f, saved(0), "setFigure", {name, picture(name)}); return panelUsageReady(f);
         });
         return projectCall(f, saved(1));
     }
     if (operation == 202) {
         const auto figures = saved(0), job = saved(1);
-        const auto name = panelUsageRead(f, job, "name"), image = panelUsageRead(f, arg(0), "image");
-        textIndexWrite(f, figures, name, image); return projectCall(f, saved(2));
+        textIndexWrite(f, figures, panelUsageRead(f, job, "name"), arg(0)); return projectCall(f, saved(2));
     }
     if (operation == 203) {
         const auto previous = panelUsageNumber(f, saved(3)); if (!previous || !panelUsageReady(f)) return {};
