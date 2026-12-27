@@ -28,8 +28,8 @@ squares, χ²ᵣ is χ² / (N − P).
 4. With no box ticked, a loaded instrument file is not fitted. The zero offset is.
 5. Wavelength, DIFC, DIFA, polarisation and the Kα ratio are fitted only when ticked. Without an instrument file rise
    and decay are fitted, and kept when better.
-6. A background the project has is the user's; more than one point for ten data points is held. A missing one is
-   estimated, and fitted unless boxes are ticked.
+6. A background the project has is the user's; more than one point for ten data points, or a point without data, is
+   held. A missing background is estimated, and fitted unless boxes are ticked.
 7. The cell of a phase is fitted once its scale is above 3 s.u. A phase whose scale goes below zero is held at 0 with its
    cell and atoms, named, and asked again at the end.
 8. Ties: atoms on one site share one isotropic B. S/L and D/L are one value; two different ones stay, or with both
@@ -62,9 +62,8 @@ squares, χ²ᵣ is χ² / (N − P).
     with the reason. So does Stop; one Undo reverts a run.
 17. The report names each held term, tried effect and refused lower end, with reason, and where each dataset fits badly.
     A cell length made over 3 times less certain by profile and offset terms only gets a warning.
-18. A run takes about ten plain fits, never over 60 fits. A group has at most 100 iterations.
-19. Before a release every shipped single example is run with and without its boxes, beside the plain fit and the last
-    version.
+18. A run takes about ten plain fits, never over 60. A group has at most 100 iterations.
+19. Before a release every shipped single example runs with and without boxes, beside plain fit and last version.
 
 ### Powder, neutrons, constant wavelength
 

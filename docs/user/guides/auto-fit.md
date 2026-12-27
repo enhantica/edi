@@ -39,6 +39,8 @@ far stays, and the parameters it did not reach are listed.
   through its [size and strain](crystallite-size-and-strain.md), if you chose such a model.
 - Your constraints, and the positions of your background points. A missing background is estimated.
 - A background with more than one point for ten data points. A message says so; tick it to fit it.
+- Background points without data in the fitted range, in an excluded region for example. A message names them. They keep
+  their value, also when you tick them.
 - Occupancies, unless you tick them.
 
 A phase with magnetic peaks alone takes its scale from its nuclear phase, the one with the parent space group. When edi
