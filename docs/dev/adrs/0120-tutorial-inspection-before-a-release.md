@@ -49,9 +49,9 @@ same class kept coming back in lessons not yet looked at.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    When no arrow fits otherwise, the card may lie over the toolbar, filters, labels and bar buttons its step does not
    use, then over other rows of the target's table or the empty space of its dialog, and as a last resort over the
-   other controls the step reads or its dialog holds: a card always points at its control. The walk still reports a
-   control the step reads that the card covers, so that lesson gets another target. In tight space, the card can scroll.
-   The walk records a missing arrow as a placement failure.
+   other controls its dialog holds or the next step uses. A card never lies
+   over what its own step asks to read: there the arrow gives way, and the outline still marks the target. In tight
+   space, the card can scroll. The walk records a missing arrow as a placement failure.
    A card that points at its unmoved control and covers no more than it did stays where it is. It moves only for a
    place that is strictly better by these rules, never for another as good.
    The **Free** and **Fixed** options are clickable across the popup, with the text inset inside the row.

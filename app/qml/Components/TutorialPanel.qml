@@ -2971,7 +2971,8 @@ Popup {
                     name,
                     // The next card moves off its own target.
                     yieldsLast: !(panel.current.reads ?? []).includes(name) && !(next?.reads ?? []).includes(name),
-                    yieldsToArrow: true,
+                    // A card never lies over what its own step asks to read: there the pointer gives way.
+                    yieldsToArrow: !(panel.current.reads ?? []).includes(name),
                     rect: name === next?.target && next.check === `open:${name}` && !(panel.current.reads ?? []).includes(name) ? panel.groupHeaderRect(control) : ItemLocator.visibleRect(panel.visualTarget(control)),
                     popup: panel.popupOf(control)
                 });
@@ -3470,7 +3471,7 @@ Popup {
         if (item && !panel.introducing && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
             // Better over a toolbar, filter or label this step does not use than away from the target without an arrow.
             // Next the card also lies over other rows of the target's table, or its dialog's empty space, and as a last
-            // resort over the other controls the step reads or its dialog holds: a card always points at its control.
+            // resort over the other controls its dialog holds or the next step uses, never over what the step reads.
             let nearest = null;
             for (const next of [1, 2, 3]) {
                 const firm = keepClear.filter(entry => !panel.yieldsAt(entry, next));
