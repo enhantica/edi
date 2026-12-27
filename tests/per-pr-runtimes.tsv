@@ -336995,16 +336995,16 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_ea
 UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[parameters.list-keyboard-light]
 UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[parameters.list-readonly-dark]
 UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[parameters.list-readonly-light]
-UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-background-dark]
-UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-background-light]
+0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-background-dark]
+0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-background-light]
 0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-cursor-dark]
 0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-cursor-light]
-UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable2-dark]
-UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable2-light]
-UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable3-dark]
-UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable3-light]
-UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable6-dark]
-UNMEASURED:failed-in-this-run	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable6-light]
+0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable2-dark]
+0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable2-light]
+0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable3-dark]
+0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable3-light]
+0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable6-dark]
+0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable6-light]
 0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-hover-dark]
 0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-hover-light]
 0.000	tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-keyboard-dark]
@@ -343562,12 +343562,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_online_popup_contract.py::tes
 0.560	tests/system/py/test_online_search_continuation.py::test_reopen_keeps_search_and_clear_discards_it[data]
 0.540	tests/system/py/test_online_search_continuation.py::test_reopen_keeps_search_and_clear_discards_it[experiment]
 0.530	tests/system/py/test_online_search_continuation.py::test_reopen_keeps_search_and_clear_discards_it[structure]
-UNMEASURED:failed-in-this-run	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-busy-powder]
-UNMEASURED:failed-in-this-run	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-busy-scan]
-UNMEASURED:failed-in-this-run	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-busy-single-crystal]
-UNMEASURED:failed-in-this-run	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-settled-powder]
-UNMEASURED:failed-in-this-run	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-settled-scan]
-UNMEASURED:failed-in-this-run	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-settled-single-crystal]
+0.648	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-busy-powder]
+2.240	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-busy-scan]
+1.720	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-busy-single-crystal]
+0.530	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-settled-powder]
+0.710	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-settled-scan]
+1.760	tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-settled-single-crystal]
 UNMEASURED:failed-in-this-run	tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[replacement-existing-copy-folder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[replacement-existing-copy-zip]
 UNMEASURED:failed-in-this-run	tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[replacement-existing-folder]
@@ -352612,6 +352612,9 @@ UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_an_output_t
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_output_holds_the_fitted_project_and_nothing_else_is_left[independent-banks1]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_output_holds_the_fitted_project_and_nothing_else_is_left[joint-banks2]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_output_holds_the_fitted_project_and_nothing_else_is_left[single-banks0]
+1.490	tests/test_cli_output_encoding.py::test_a_copy_is_saved_under_such_a_name
+0.270	tests/test_cli_output_encoding.py::test_a_table_with_such_a_sign_is_written
+1.410	tests/test_cli_output_encoding.py::test_an_undo_that_was_saved_is_not_reported_as_failed
 UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments0-expected a fit or download command]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments1-missing value for --threads]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_usage.py::test_native_fit_names_a_bad_argument[arguments2-invalid value for --verbosity]
@@ -353198,6 +353201,9 @@ UNMEASURED:awaiting-candidate-run	tests/test_scan_file_checks.py::test_a_file_of
 UNMEASURED:awaiting-candidate-run	tests/test_scan_file_checks.py::test_a_file_of_another_format_is_left_out_with_its_reason[sequential]
 UNMEASURED:awaiting-candidate-run	tests/test_scan_file_checks.py::test_a_later_file_is_not_looked_at_before_the_fit_reaches_it
 UNMEASURED:awaiting-candidate-run	tests/test_scan_file_checks.py::test_the_last_file_is_opened_only_by_its_own_fit
+0.430	tests/test_scan_progress_row_end.py::test_a_refused_save
+0.980	tests/test_scan_progress_row_end.py::test_a_saved_fit
+0.190	tests/test_scan_progress_row_end.py::test_a_stopped_fit
 8.500	tests/test_shipped_examples_open_quietly.py::test_no_shipped_example_warns_about_what_a_save_does_not_keep
 3.346	tests/test_single_fit_scope.py::test_a_due_background_of_another_experiment_is_left_alone[False]
 2.602	tests/test_single_fit_scope.py::test_a_due_background_of_another_experiment_is_left_alone[True]

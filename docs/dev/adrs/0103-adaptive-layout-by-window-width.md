@@ -64,8 +64,8 @@ built from it was accepted on 2026-11-21.
      pixel on every page.
    - **W3** At the switch width the sidebar is at most half the window and shows Name, Value, s.u. and Free.
    - **W4** Auto grows with the window and never shrinks; the Analysis parameter table adds Start, Min, Max and Change
-     in that order, each as soon as it fits, and once all fit Auto stops at all columns plus at most one column gap:
-     681 px in the 14 px font, every gap of the table one em (T1); the sidebar goes to the bottom below 913 px.
+     in that order, each as soon as it fits, and once all fit Auto stops at all columns plus at most one column gap
+     (T1), at most 681 px in the 14 px font; the sidebar goes to the bottom below 913 px.
    - **W5** At the Auto stop the empty space before Free is at most one column gap for every bundled example: the name
      budget is the widest bundled example's name.
    - **W6** Compact shows Name, Value, s.u. and Free (no unit column) and is wide enough for the three filter combos
@@ -98,7 +98,8 @@ built from it was accepted on 2026-11-21.
    number, a mark, a name, short or long text, a number (value, s.u., displacement, change), a unit, a control, or a
    fixed width; a user's id or label is a name, a fitted parameter a value.
 
-   - **T1** The gap between neighbouring columns' content is 1 em ± 1 px.
+   - **T1** The gap between neighbouring columns' content is two thirds of an em ± 1 px (the owner, 2026-12-08; 1 em
+     before).
    - **T2** A unit starts one space after its value ± 1 px, in the value's size and never bold.
    - **T3** Trailing check boxes and buttons end at the table's right edge less the cell margin ± 1 px, with no spare
      after them.

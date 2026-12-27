@@ -663,9 +663,10 @@ SideBarGroup {
         nameFilters: experiment ? experiment.instrumentExportFilters : []
         fileMode: FileDialog.SaveFile
         acceptLabel: qsTr("Save")
-        currentFolder: DialogFolders.folder("loadInstrument", "")
+        // Not the folder of the last load: that may be another project's experiments, where a save adds an experiment.
+        currentFolder: DialogFolders.folder("saveInstrument", "")
         onAccepted: {
-            DialogFolders.remember("loadInstrument", selectedFile);
+            DialogFolders.remember("saveInstrument", selectedFile);
             if (experiment !== null && !experiment.exportInstrument(ApplicationInfo.localPath(selectedFile)))
                 Session.reportRefusal(experiment.lastError);
         }

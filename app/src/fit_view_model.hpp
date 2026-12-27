@@ -738,7 +738,8 @@ class FitViewModel : public QObject {
     // followed file shown once, for the last.
     void filesCompleted(const std::vector<edi::ScanFileRecord>& records);
     // One file's row taken into `counts`; false when the index refused it (nothing more is published then).
-    bool takeFile(const edi::ScanFileRecord& record, ScanSummary& counts);
+    bool takeFile(const edi::ScanFileRecord& record, ScanSummary& counts, QString& refusal);
+    void refuseScanIndex(const QString& refusal);
     void showFileTaken(const edi::ScanFileRecord& record, const ScanSummary& counts);
     // A followed file's pattern, as its fit left it.
     void scanFrame(const std::string& file, const edi::FitFrame& frame);
