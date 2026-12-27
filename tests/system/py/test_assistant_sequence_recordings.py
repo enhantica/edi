@@ -165,8 +165,16 @@ def assert_capture_exchange(record):
     ), 'The capture must retain the completed assistant message and native terminal'
 
 
-def load_chatgpt_recording(case):
-    source = CASES / case / 'project'
+def prepare_chatgpt_project(case, destination):
+    project = shutil.copytree(CASES / case / 'project', destination)
+    # Keep only the files that differ from the capture revision in the fixture.
+    original = CAPTURES / case / 'capture-inputs'
+    if original.is_dir():
+        shutil.copytree(original, project, dirs_exist_ok=True)
+    return project
+
+
+def load_chatgpt_recording(case, source):
     path = CAPTURES / case / 'chatgpt.json'
     assert path.is_file(), f'{case} requires its VM-recorded ChatGPT capture'
     record = json.loads(path.read_text(encoding='utf-8'))
@@ -269,9 +277,8 @@ def captured_engine_fits(tmp_path_factory):
 
     results = {}
     for case in FAMILIES:
-        record, _, table = load_chatgpt_recording(case)
-        target = tmp_path_factory.mktemp(case) / 'project'
-        shutil.copytree(CASES / case / 'project', target)
+        target = prepare_chatgpt_project(case, tmp_path_factory.mktemp(case) / 'project')
+        record, _, table = load_chatgpt_recording(case, target)
         observed = edi.Project.load(target).fit_sequence()
         results[case] = record['report'], table, observed.pop('table'), observed
     return results
