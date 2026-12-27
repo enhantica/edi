@@ -89,6 +89,13 @@ void RangeViewModel::sync() {
     update(longest_uncertainty_, longest_uncertainty, &RangeViewModel::longestUncertaintyChanged);
 }
 
+bool outside_two_theta(const edi::ExperimentBase& experiment, double angle) {
+    if (experiment.effective_beam_mode() != edi::BeamModeEnum::CONSTANT_WAVELENGTH) return false;
+    const auto& offset = experiment.instrument.calib_twotheta_offset;
+    const double corrected = angle - (offset ? offset->value.get() : 0.0);
+    return !(corrected > 0.0 && corrected < 180.0);
+}
+
 // ---- PatternModel -------------------------------------------------------------------------------
 
 PatternModel::PatternModel(const edi::ExperimentBase& experiment, QObject* parent)
@@ -99,7 +106,9 @@ PatternModel::PatternModel(const edi::ExperimentBase& experiment, QObject* paren
 void PatternModel::readAxis() {
     count_ = 0;
     x_min_ = x_max_ = 0.0;
-    data_written_ = experiment_.data.has_value() ? experiment_.data->written.value() : 0;
+    const std::uint64_t written = experiment_.data.has_value() ? experiment_.data->written.value() : 0;
+    if (written != data_written_) exclusions_.clear();
+    data_written_ = written;
     if (experiment_.reflections.has_value()) {
         return;  // a single crystal has reflections, not a pattern: nothing for this model to hold
     }
@@ -115,6 +124,8 @@ void PatternModel::readAxis() {
             x_max_ = *std::max_element(axis.begin(), axis.end());
         }
         axis_kind_ = experiment_.data->two_theta.has_value() ? TwoTheta : TimeOfFlight;
+        if (exclusions_.size() != axis.size())
+            exclusions_ = edi::point_exclusions(axis, experiment_.data->intensity_meas_su.get());
     } catch (const std::exception& refusal) {
         calculation_error_ = QString::fromUtf8(refusal.what());
     }
@@ -153,6 +164,12 @@ QVariant PatternModel::data(const QModelIndex& index, int role) const {
         case CalcStatusRole:
             return static_cast<std::size_t>(index.row()) < published_status_.size()
                        ? QVariant(QString::fromStdString(published_status_[static_cast<std::size_t>(index.row())])) : QVariant();
+        case UnmeasuredRole:
+            return static_cast<std::size_t>(index.row()) < exclusions_.size() &&
+                   exclusions_[static_cast<std::size_t>(index.row())].unmeasured;
+        case OutsideAxisRole:
+            return static_cast<std::size_t>(index.row()) < data.axis().size() &&
+                   outside_two_theta(experiment_, data.axis()[static_cast<std::size_t>(index.row())]);
         default: return {};
     }
 }
@@ -166,6 +183,8 @@ QHash<int, QByteArray> PatternModel::roleNames() const {
             {DSpacingRole, "dSpacing"},
             {IntensityBkgRole, "intensityBkg"},
             {CalcStatusRole, "calcStatus"},
+            {UnmeasuredRole, "unmeasured"},
+            {OutsideAxisRole, "outsideAxis"},
             {ResidualRole, "residual"},
             {ComponentIntensitiesRole, "componentIntensities"}};
 }
@@ -235,7 +254,7 @@ void PatternModel::calculated(const QString& error) {
         // a table keeps its place.
         emit dataChanged(index(0), index(count_ - 1));
     } else if (count_ > 0 && (calc_changed || fields_changed)) {
-        emit dataChanged(index(0), index(count_ - 1), {IntensityCalcRole, DSpacingRole, IntensityBkgRole, CalcStatusRole, ResidualRole, ComponentIntensitiesRole});
+        emit dataChanged(index(0), index(count_ - 1), {IntensityCalcRole, DSpacingRole, IntensityBkgRole, CalcStatusRole, ResidualRole, ComponentIntensitiesRole, OutsideAxisRole});
     }
     if (names_changed) {
         emit componentNamesChanged();

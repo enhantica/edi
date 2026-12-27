@@ -3545,10 +3545,14 @@ private slots:
     void viewSettingsRefusedDuringTrial() {
         ProjectViewModel project(model(), nullptr);
         candidate(project);
-        const auto before = project.assistantProject()->structures[0]->view.get();
-        project.structureViewOptions()->setShowLabels(!project.structureViewOptions()->showLabels());
-        QCOMPARE(project.assistantProject()->structures[0]->view.get(), before);
-        QVERIFY(!project.lastError().isEmpty());
+        const auto before = project.assistantProject()->structure_view.get();
+        const bool labels = project.structureViewOptions()->showLabels();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        project.structureViewOptions()->setShowLabels(!labels);
+        QCOMPARE(project.assistantProject()->structure_view.get(), before);
+        QCOMPARE(project.structureViewOptions()->showLabels(), labels);
+        QCOMPARE(refused.size(), 1);
+        QVERIFY(refused.front().front().toString().startsWith("The assistant is trying a change."));
     }
     void reportRefusedBeforeWriting() {
         ProjectViewModel project(model(), nullptr);

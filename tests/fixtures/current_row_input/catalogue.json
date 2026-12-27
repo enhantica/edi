@@ -76,12 +76,12 @@
     "path": "Pages/Experiment/PreferredOrientationGroup.qml",
     "owner": "experiment",
     "editable": [
-      1,
       2,
-      5
+      3,
+      6
     ],
     "passive": false,
-    "textColumn": 1
+    "textColumn": 3
   },
   {
     "type": "BackgroundGroup",

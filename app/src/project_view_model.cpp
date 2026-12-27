@@ -15706,10 +15706,12 @@ void ProjectViewModel::publish(bool structural) {
         syncBlocks();
         showStructureView();  // an apply or an undo can change what the structure saved
     }
-    // During a slider drag only the calculation and the charts follow each step; nothing else is announced, the fields
-    // included, until the release publishes the change once (ADR-0070). A Save in between still writes the newest
+    // During a slider drag only the calculation, the charts and the values the drag moves follow each step; nothing else
+    // is announced until the release publishes the change once (ADR-0070). A Save in between still writes the newest
     // values: its files are made when read.
     if (adjusting_ && !structural) {
+        registry_->publishValues();
+        if (retired_) return;
         saved_files_.reset();
         discovered_files_.reset();
         adjusted_ = true;
