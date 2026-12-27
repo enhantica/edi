@@ -30,9 +30,14 @@ def uncertain_cells(plain, auto):
     return {key: auto[key] / plain[key] for key in both if auto[key] > 2 * plain[key]}
 
 
+def warned_lengths(report):
+    """Return the cell lengths the report warns about."""
+    return sorted(row['name'] for row in (report.get('blurred_cell') or {}).get('lengths', []))
+
+
 def not_warned(report, uncertain):
     """Return those of the uncertain lengths that the report has no warning about."""
-    warned = {row['name'] for row in (report.get('blurred_cell') or {}).get('lengths', [])}
+    warned = warned_lengths(report)
     return {
         (structure, axis): times
         for (structure, axis), times in uncertain.items()
