@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <numbers>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -253,6 +254,7 @@ constexpr std::array kTriedEffects{
 // `kOtherEnd`: two attempts whose chi-squares differ by more than this share have found different ends.
 // `kSamePair`: two terms correlated above it are asked at the end whether one of them can go, if it
 // is within `kNear` of its s.u. of the value it would be held at.
+// `kSameEnd`: a fit with one term more that ends higher than this times the one without it did not go as far.
 // `kRunFits`: a run makes no more fits than these; the examples need 29 at most.
 // `kDataPerBackgroundPoint`: a background with more than one point for so many points of data is not fitted unasked.
 constexpr std::size_t kRunFits = 60, kDataPerBackgroundPoint = 10;
@@ -262,7 +264,7 @@ constexpr int kLeastIterations = 20;
 constexpr double kFarCoordinate = 0.5, kToldCoordinate = 0.1;
 // The step of its stored number may be at most this part of its s.u.
 constexpr double kCoordinateStep = 0.1;
-constexpr double kCoarse = 1e-2, kFine = 1e-2, kSeen = 3.0, kSeenWithCell = 4.0, kOtherEnd = 0.01, kFarHigher = 2.0, kSamePair = 0.99, kNear = 4.0, kDetermined = 2.0;
+constexpr double kCoarse = 1e-2, kFine = 1e-2, kSeen = 3.0, kSeenWithCell = 4.0, kOtherEnd = 0.01, kFarHigher = 2.0, kSamePair = 0.99, kNear = 4.0, kDetermined = 2.0, kSameEnd = 1.001;
 bool profile_group(std::string_view name) { return name.starts_with("profile."); }
 
 // The table's row for a parameter; none when only the user's tick brings it in.
@@ -1958,53 +1960,77 @@ constexpr double kBankAllowance = 0.02;
 
 // A cell length that the fitted peak shape and offset terms together make more than this many times less certain is named.
 constexpr double kBlurred = 3.0;
-// How many times less certain `cell` is because all `terms` are fitted too: 1/sqrt(1 - R^2), with R its correlation with the
-// best combination of them.
-double less_certain(const std::string& cell, const std::vector<std::string>& terms, const std::vector<fit_sequence_rules::Pair>& pairs) {
-    const std::size_t n = terms.size();
-    std::map<std::string, std::size_t> at;
-    for (std::size_t i = 0; i < n; ++i) at.emplace(terms[i], i);
-    at.emplace(cell, n);
-    std::vector<std::vector<double>> rows(n + 1, std::vector<double>(n + 1, 0.0));
-    for (std::size_t i = 0; i <= n; ++i) rows[i][i] = 1.0;
-    for (const auto& pair : pairs) {
-        const auto a = at.find(pair.first), b = at.find(pair.second);
-        if (a != at.end() && b != at.end()) rows[a->second][b->second] = rows[b->second][a->second] = pair.correlation;
-    }
-    // Each term takes its part out of the rest: what is left of the cell's own 1 at the end is 1 - R^2.
-    for (std::size_t k = 0; k < n; ++k) {
-        if (!(rows[k][k] > 1e-12)) continue;  // the terms before it tell it already
-        for (std::size_t i = k + 1; i <= n; ++i) {
-            const double share = rows[i][k] / rows[k][k];
-            for (std::size_t j = k + 1; j <= n; ++j) rows[i][j] -= share * rows[k][j];
+// The correlations of one cell length with the peak shape and offset terms, read once and then used by index.
+class CellBlur {
+public:
+    CellBlur(const std::string& cell, const std::vector<std::string>& terms, const std::vector<fit_sequence_rules::Pair>& pairs)
+        : count_(terms.size()), rows_((count_ + 1) * (count_ + 1), 0.0) {
+        std::map<std::string, std::size_t> at;
+        for (std::size_t i = 0; i < count_; ++i) at.emplace(terms[i], i);
+        at.emplace(cell, count_);
+        for (std::size_t i = 0; i <= count_; ++i) rows_[i * (count_ + 1) + i] = 1.0;
+        for (const auto& pair : pairs) {
+            const auto a = at.find(pair.first), b = at.find(pair.second);
+            if (a == at.end() || b == at.end()) continue;
+            rows_[a->second * (count_ + 1) + b->second] = rows_[b->second * (count_ + 1) + a->second] = pair.correlation;
         }
     }
-    return rows[n][n] > 1e-12 ? 1.0 / std::sqrt(rows[n][n]) : std::numeric_limits<double>::infinity();
-}
-// The fewest of `terms` that, held together, leave `cell` at most kBlurred times less certain than all of them held would.
+    // How many times less certain the length is because `terms` are fitted too: 1/sqrt(1 - R^2), with R its correlation with
+    // the best combination of them.
+    double factor(std::vector<std::size_t> terms) const {
+        terms.push_back(count_);
+        const std::size_t n = terms.size() - 1, wide = terms.size();
+        std::vector<double> rows(wide * wide);
+        for (std::size_t i = 0; i <= n; ++i)
+            for (std::size_t j = 0; j <= n; ++j) rows[i * wide + j] = rows_[terms[i] * (count_ + 1) + terms[j]];
+        // Each term takes its part out of the rest: what is left of the length's own 1 at the end is 1 - R^2.
+        for (std::size_t k = 0; k < n; ++k) {
+            if (!(rows[k * wide + k] > 1e-12)) continue;  // the terms before it tell it already
+            for (std::size_t i = k + 1; i <= n; ++i) {
+                const double share = rows[i * wide + k] / rows[k * wide + k];
+                for (std::size_t j = k + 1; j <= n; ++j) rows[i * wide + j] -= share * rows[k * wide + j];
+            }
+        }
+        const double left = rows[n * wide + n];
+        return left > 1e-12 ? 1.0 / std::sqrt(left) : std::numeric_limits<double>::infinity();
+    }
+    std::size_t count() const { return count_; }
+    double all() const {
+        std::vector<std::size_t> every(count_);
+        std::iota(every.begin(), every.end(), std::size_t{0});
+        return factor(std::move(every));
+    }
+
+private:
+    std::size_t count_;
+    std::vector<double> rows_;
+};
+
+// The fewest terms that, held together, leave the length at most kBlurred times less certain than all of them held would.
 // `times` is the factor of all of them, so what some held leave is `times` over their own factor. Sets are tried by size;
 // past kSets of one size only the best set so far grows by one term, and those it does not need go again.
 constexpr double kSets = 20000;
-std::vector<std::string> blurring_terms(const std::string& cell, const std::vector<std::string>& terms, double times, const std::vector<fit_sequence_rules::Pair>& pairs) {
+std::vector<std::size_t> blurring_terms(const CellBlur& blur, double times, const std::function<bool()>& stop) {
     if (!std::isfinite(times)) return {};  // the terms tell the cell completely: there is no length with them held
-    const auto factor = [&](const std::vector<std::string>& held) { return less_certain(cell, held, pairs); };
-    const auto enough = [&](const std::vector<std::string>& held) { return times / factor(held) <= kBlurred; };
-    std::vector<std::string> best;
+    const auto enough = [&](const std::vector<std::size_t>& held) { return times / blur.factor(held) <= kBlurred; };
+    const std::size_t count = blur.count();
+    std::vector<std::size_t> best;
     bool grown = false;
     double sets = 1.0;
-    for (std::size_t size = 1; size <= terms.size() && !enough(best); ++size) {
-        sets *= static_cast<double>(terms.size() - size + 1) / static_cast<double>(size);
-        std::vector<std::string> largest;
+    for (std::size_t size = 1; size <= count && !enough(best); ++size) {
+        if (stop()) return {};
+        sets *= static_cast<double>(count - size + 1) / static_cast<double>(size);
+        std::vector<std::size_t> largest;
         double most = 0.0;
-        const auto look = [&](std::vector<std::string> held) {
-            const double here = factor(held);
+        const auto look = [&](std::vector<std::size_t> held) {
+            const double here = blur.factor(held);
             if (!(here > most)) return;
             most = here;
             largest = std::move(held);
         };
         grown = grown || sets > kSets;
         if (grown) {
-            for (const auto& term : terms) {
+            for (std::size_t term = 0; term < count; ++term) {
                 if (std::ranges::find(best, term) != best.end()) continue;
                 auto held = best;
                 held.push_back(term);
@@ -2012,11 +2038,11 @@ std::vector<std::string> blurring_terms(const std::string& cell, const std::vect
             }
         } else {
             std::string chosen(size, '1');
-            chosen.resize(terms.size(), '0');
+            chosen.resize(count, '0');
             do {
-                std::vector<std::string> held;
-                for (std::size_t i = 0; i < terms.size(); ++i)
-                    if (chosen[i] == '1') held.push_back(terms[i]);
+                std::vector<std::size_t> held;
+                for (std::size_t i = 0; i < count; ++i)
+                    if (chosen[i] == '1') held.push_back(i);
                 look(std::move(held));
             } while (std::ranges::prev_permutation(chosen).found);
         }
@@ -2726,9 +2752,18 @@ static std::set<std::string> independent_free(Project& project) {
 }
 
 // What the run has kept so far. A second attempt from the project's start puts it aside whole.
+// What a term held at zero inside a group was in the fit that named it, and the reduced chi-square of that fit and of the
+// one after it, which held it.
+struct WouldBe {
+    double value = 0.0;
+    std::optional<double> su;
+    double before = std::numeric_limits<double>::quiet_NaN(), after = std::numeric_limits<double>::quiet_NaN();
+};
+
 struct KeptResult {
     std::unique_ptr<Project> accepted;
     std::map<std::string, std::string> hold_rule;  // a held parameter -> why
+    std::map<std::string, WouldBe> would_be;       // the terms a fit named and held at zero, each from its latest such fit
     std::map<std::string, std::string> held_last;  // of those, what the last kept fit held itself
     // A term whose own stage was undone or rejected, with why; the report lists it as held when nothing freed it later.
     std::map<std::string, std::string> left_by_stage;
@@ -3144,6 +3179,48 @@ struct FitSequenceRun::State : KeptResult {
                 // A correction that was tried and dropped is no part of the project: its own row tells of it.
                 if (const auto value = values.find(path); value != values.end()) report.held.push_back({path, rule, value->second});
             }
+    }
+    // A term held at zero inside a group gets the value and the cost its latest fit told, where the fit that held it was as good
+    // as the result within what a dataset may lose: one far from the end says nothing of it. Nor does a fit with the term that is
+    // worse than the one without it, as the later one went further in the other terms too.
+    void list_would_be() {
+        if (!accepted_result) return;
+        const double end = accepted_result->reduced_chi_square;
+        std::map<std::pair<double, double>, std::vector<std::string>> negative;  // those one fit held, by what it costs
+        const auto entries = parameter_entries(*accepted);
+        const bool several = accepted->experiments.size() > 1;
+        const auto listed = [](const std::vector<std::string>& texts) {
+            std::string all;
+            for (const auto& text : texts) {
+                if (!all.empty()) all += ", ";
+                all += text;
+            }
+            return all;
+        };
+        std::vector<std::string> hardly;
+        for (auto& row : report.held) {
+            const auto told = would_be.find(row.path);
+            if (told == would_be.end() || row.fitted || row.value != 0 || (row.rule != "negative" && row.rule != "undetermined")) continue;
+            if (std::ranges::any_of(held_impossible, [&](const auto& other) { return other.path == row.path; })) continue;
+            const auto& was = told->second;
+            if (!(std::abs(was.after - end) <= kBankAllowance * end) || was.before > was.after * kSameEnd) continue;
+            row.fitted = was.value;
+            row.fitted_su = was.su;
+            row.chi_square_fitted = was.before;
+            row.chi_square_held = was.after;
+            const auto entry = std::ranges::find(entries, row.path, &ParameterEntry::path);
+            if (entry == entries.end()) continue;
+            std::string text = short_name(edi_name_of(*entry), several) + " (fitted ";
+            text += (was.su ? value_su_text(was.value, *was.su, accepted->su_rule) : undetermined_text(was.value)) + ")";
+            // Several s.u. below zero is not what the data hardly tell from it.
+            const bool below = isotropic_displacement(*entry) || lorentzian(row.path) || phase_scale(*entry);
+            if (row.rule == "negative" || (below && was.su && was.value < -kSeen * *was.su)) negative[{was.before, was.after}].push_back(std::move(text));
+            else hardly.push_back(std::move(text));
+        }
+        const auto shown = [](double chi_square) { return display_text("fit_result.reduced_chi_square", chi_square); };
+        for (const auto& [cost, texts] : negative)
+            report.hints.push_back("Held at 0, as a negative value has no physical meaning: " + listed(texts) + ". The reduced chi-square is " + shown(cost.first) + (texts.size() > 1 ? " with them and " : " with it and ") + shown(cost.second) + " at 0.");
+        if (!hardly.empty()) report.hints.push_back("Held at 0, as the data hardly tell " + std::string(hardly.size() > 1 ? "them" : "it") + " from 0: " + listed(hardly) + ".");
     }
     // Notes the terms an undone or rejected stage tried, under the rule that ended it.
     void leave(const std::vector<std::string>& tried, std::string why) {
@@ -3761,6 +3838,17 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                     report.warnings.push_back(std::move(warning));
                 }
         }
+        // The end holds what cannot be at the value it had. Where that is only the project's own, as no kept fit had it free, the
+        // fit that named it says what it would be.
+        for (auto& row : held_impossible) {
+            const auto told = would_be.find(row.path);
+            if (row.su || row.rule != "negative" || told == would_be.end() || !(told->second.value < 0)) continue;
+            row.value = told->second.value;
+            row.su = told->second.su;
+            row.before = told->second.before;
+            chi_square_impossible = std::min(chi_square_impossible, row.before);
+        }
+        list_would_be();
         if (!held_impossible.empty() && accepted_result) {
             const auto held_entries = parameter_entries(*accepted);
             for (const auto& row : held_impossible) {
@@ -3788,7 +3876,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                                        (row.displacement ? " " + displacement_words() : ""));
             }
             const auto chi_square = [](double value) { return display_text("fit_result.reduced_chi_square", value); };
-            report.hints.push_back("With only physical values the reduced chi-square is " + chi_square(accepted_result->reduced_chi_square) + ", without this limit " + chi_square(chi_square_impossible) + ".");
+            if (still_impossible.empty()) report.hints.push_back("With only physical values the reduced chi-square is " + chi_square(accepted_result->reduced_chi_square) + ", without this limit " + chi_square(chi_square_impossible) + ".");
         }
         if (accepted_result && !still_impossible.empty()) {
             std::string outside;
@@ -3998,12 +4086,15 @@ void FitSequenceRun::State::look_at_cell() {
     for (const auto& path : accepted_free)
         if (profile_or_offset(path)) all.push_back(path);
     FitSequenceBlurredCell found;
+    std::vector<CellBlur> blurs;                  // of each length
+    std::vector<std::vector<std::size_t>> named;  // the terms that blur it, by their place in `all`
     std::set<std::string> blurring;
     const auto entries = parameter_entries(*accepted);
     for (const auto& entry : entries) {
         if (!entry.parameter || !accepted_free.contains(entry.path) || entry.path.find(".cell.length_") == std::string::npos) continue;
         const double su = entry.parameter->uncertainty.get().number().value_or(0.0);
-        const double times = less_certain(entry.path, all, accepted_pairs);
+        const CellBlur blur(entry.path, all, accepted_pairs);
+        const double times = blur.all();
         if (!(std::isfinite(su) && su > 0) || !(times > kBlurred)) continue;
         auto& length = found.lengths.emplace_back();
         length.path = entry.path;
@@ -4011,15 +4102,16 @@ void FitSequenceRun::State::look_at_cell() {
         length.times = times;
         length.value = entry.parameter->value.get();
         length.su = su;
-        length.terms = blurring_terms(entry.path, all, times, accepted_pairs);
+        named.push_back(blurring_terms(blur, times, cancelled));
+        blurs.push_back(blur);
     }
-    if (found.lengths.empty()) return;
+    if (found.lengths.empty() || cancelled()) return;
     // Where as few terms of another length do for this one too, both name the same.
-    for (auto& length : found.lengths)
-        for (const auto& other : found.lengths)
-            if (!other.terms.empty() && other.terms.size() <= length.terms.size() &&
-                length.times / less_certain(length.path, other.terms, accepted_pairs) <= kBlurred)
-                length.terms = other.terms;
+    for (std::size_t i = 0; i < named.size(); ++i)
+        for (const auto& other : named)
+            if (!other.empty() && other.size() <= named[i].size() && found.lengths[i].times / blurs[i].factor(other) <= kBlurred) named[i] = other;
+    for (std::size_t i = 0; i < named.size(); ++i)
+        for (const auto term : named[i]) found.lengths[i].terms.push_back(all[term]);
     for (const auto& length : found.lengths) blurring.insert(length.terms.begin(), length.terms.end());
     std::map<std::string, double> places;
     for (const auto& entry : entries)
@@ -4244,6 +4336,18 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         }
         return paths;
     };
+    // The terms the next fit holds at zero, as this fit gave them.
+    std::vector<std::string> just_held;
+    const auto note_held = [&](Project& from, double reduced, const std::vector<std::string>& paths) {
+        if (!std::isfinite(reduced)) return;
+        for (const auto& entry : parameter_entries(from)) {
+            if (!entry.parameter || !contains(paths, entry.path) || places.at(entry.path) != 0) continue;
+            auto su = entry.parameter->uncertainty.get().number();
+            if (su && !(std::isfinite(*su) && *su > 0)) su.reset();
+            would_be[entry.path] = {.value = entry.parameter->value.get(), .su = su, .before = reduced};
+            just_held.push_back(entry.path);
+        }
+    };
     const auto moved = [&] {
         const auto begun = values_of(start);
         std::vector<std::string> paths;
@@ -4252,6 +4356,13 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 paths.push_back(path);
         return paths;
     };
+    // A kept term this fit holds is in the kept result as it would be.
+    if (accepted_result && !ask.from_start) {
+        std::vector<std::string> kept;
+        for (const auto& asked : ask.holding)
+            if (accepted_free.contains(asked.first)) kept.push_back(asked.first);
+        if (!kept.empty()) note_held(*accepted, accepted_result->reduced_chi_square, kept);
+    }
     // A fit that fails only a check on parameters it names runs again without them, on from where it ended.
     for (const char* kind = "first"; failure.empty(); kind = "retry") {
         auto last = std::move(candidate);
@@ -4406,6 +4517,9 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 }
         }
         if (fitted_here && !taken) outcome.fits.back().reason = failure;
+        for (const auto& path : std::exchange(just_held, {}))
+            if (fitted_here && std::isfinite(fitted.wss)) would_be[path].after = fitted.result.reduced_chi_square;
+            else would_be.erase(path);
         earlier_kept = std::exchange(taken, false);
         // A hold stands while the fit is as good with it, whatever it is for. Of several terms that cost too much together only
         // the least determined half is held; one that costs too much alone is determined after all and stays free.
@@ -4422,6 +4536,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 break;
             }
             for (const auto& path : was->held) {
+                would_be.erase(path);
                 held_here.erase(path);
                 std::erase(outcome.retry_removed, path);
             }
@@ -4435,6 +4550,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 const auto fit = was->fitted;
                 before = Before{std::move(was->candidate), free, places, {}, was->rule, held_for, fit};
                 before->held = hold(least, was->rule);
+                note_held(*before->candidate, fit.result.reduced_chi_square, before->held);
                 held_for += (held_for.empty() ? "" : "; ") + ("undetermined:" + joined_names(before->held));
                 continue;
             }
@@ -4448,6 +4564,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 const auto fit = was->fitted;
                 before = Before{std::move(was->candidate), free, places, {}, was->rule, held_for, fit};
                 before->held = hold(least, was->rule);
+                note_held(*before->candidate, fit.result.reduced_chi_square, before->held);
                 held_for += (held_for.empty() ? "" : "; ") + ("undetermined:" + joined_names(before->held));
                 continue;
             }
@@ -4545,10 +4662,12 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         // against the last kept fit.
         if (std::isfinite(fitted.wss) && rule != "negative" && rule != "physical_check:adp_tensor" && phase.empty() && limits.size() < held.size() && !ask.physical)
             before = Before{std::move(candidate), free, places, held, rule, held_for, fitted};
+        const bool names = rule == "negative" || rule == "undetermined";
         held_for += (held_for.empty() ? "" : "; ") + (phase.empty() ? hold_reason(failure) : "phase_not_seen:" + joined_names(held));
         const auto gone = hold(held, rule);
         if (before) before->held = gone;
         for (const auto& [path, limit] : limits) places[path] = limit;
+        if (auto* named_by = before ? before->candidate.get() : candidate.get(); names && named_by && std::isfinite(fitted.wss)) note_held(*named_by, fitted.result.reduced_chi_square, gone);
         if (no_width)
             for (const auto& path : gone) places[path] = starts.at(path);
         std::vector<std::string> left(free.begin(), free.end());
