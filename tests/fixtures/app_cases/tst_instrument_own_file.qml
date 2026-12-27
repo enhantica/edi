@@ -84,6 +84,28 @@ TestCase {
         compare(load.currentFolder.toString(), folder);
         verify(save.currentFolder.toString() !== folder, save.currentFolder.toString());
     }
+    // The word about combined widths goes on with the experiment that took them.
+    function test_the_note_goes_on() {
+        const note = file => `The widths in ${file} may include its sample's broadening, which makes the size and strain broadening ` +
+              "fitted with this instrument too small.";
+        const folder = TestFiles.copyFolder(local("pd-neut-cwl_lbco-hrpt/project"));
+        verify(folder !== "");
+        verify(Session.openProject(TestFiles.url(folder)), Session.lastError);
+        tryVerify(() => !Session.project.calculating, 60000);
+        const load = file => {
+            const block = Session.project.currentExperimentIndex;
+            const plan = Session.project.planInstrumentLoad(file, [block]);
+            verify(!plan.error, plan.error);
+            told.clear();
+            verify(Session.project.loadInstrumentBanks(file, [block], [plan.sources[0].bank]), Session.project.lastError);
+            compare(told.count, 1);
+            return told.signalArguments[0][0];
+        };
+        compare(load(local("pd-neut-cwl_cosio-d20/project/experiments/d20.edi")), note("d20.edi"));
+        tryVerify(() => Session.save(), 30000, Session.lastError);
+        open("pd-neut-cwl_lbco-hrpt");
+        compare(load(folder + "/experiments/hrpt.edi"), note("d20.edi"));
+    }
     function test_banks_of_another_project() {
         open("pd-neut-tof_ncaf-wish");
         const blocks = Session.project.instrumentBlocks(Session.project.currentExperimentGroup);
