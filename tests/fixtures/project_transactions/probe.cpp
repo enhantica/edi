@@ -1892,7 +1892,7 @@ extern "C" void transaction_real_archive_with_project(const std::string&, const 
 // Objcopy renames the C++ definitions to fixed symbols in the observed library.
 #ifdef __APPLE__
 #define TRANSACTION_SYMBOL(name) asm("_" #name)
-#else
+#elif defined(__GNUC__) || defined(__clang__)
 #define TRANSACTION_SYMBOL(name) asm(#name)
 #endif
 std::string transaction_real_directory(const std::string&)
