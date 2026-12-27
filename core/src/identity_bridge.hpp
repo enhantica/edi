@@ -188,6 +188,10 @@ void check_propagation_vector(const std::string& text, const std::string& id);
 // output::replace_file); throws std::invalid_argument when it cannot write.
 void replace_file(const std::string& root, const std::string& file, const std::string& text);
 
+// The scan folder `data_dir`, declared in a project at `from`, as a project at `to` writes it (crysta's
+// relink_sequential_data_dir).
+std::string relinked_scan_folder(const std::string& from, const std::string& data_dir, const std::string& to);
+
 // crysta's rule for the uncertainties a project's own pattern is written with, applied in place;
 // what it changed, or nothing.
 std::string judge_written_uncertainties(const std::vector<double>& intensity,
