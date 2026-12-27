@@ -8219,6 +8219,7 @@ std::string text_field_paragraphs(const std::vector<std::string>& lines) {
         breaks = 0;
         text += line;
     }
+    text.append(breaks, '\n');  // the empty lines a text ends with
     return text;
 }
 
