@@ -408,6 +408,7 @@ std::string FitWords::reason(const std::string& reason) const {
         else for (const auto& name : names) add_once(same->second, name);
     }
     std::vector<std::string> shown;
+    shown.reserve(parts.size());
     for (const auto& [text, names] : parts) shown.push_back(names.empty() ? text : joined(names) + ": " + text);
     return joined(shown, "; ");
 }
@@ -532,7 +533,9 @@ void add_held(Notes& at) {
         if (row.value != 0 && row.value != 1) continue;
         if (one && one->parameter->value.get() != row.value) continue;  // changed since the fit
         const bool displacement = one && one->category == "atom_site" && one->name == "adp_iso";
-        at.add(kHeld, name + ", it would be " + would_be + "." + (displacement ? displacement_reason(*row.fitted, row.fitted_su) : ""), {row.path}, row.value == 1 ? "Held at 1" : "");
+        std::string text = name + ", it would be " + would_be + ".";
+        if (displacement) text += displacement_reason(*row.fitted, row.fitted_su);
+        at.add(kHeld, std::move(text), {row.path}, row.value == 1 ? "Held at 1" : "");
     }
 }
 
