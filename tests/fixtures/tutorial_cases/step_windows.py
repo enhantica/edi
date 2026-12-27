@@ -172,7 +172,7 @@ TIME = {
     }
     # Measured at 170, 159 and 211 s: the way to their first step is long.
     | {
-        f'TutorialNavigation::test_back_never_replays_an_already_satisfied_action:lesson-3.2-{part}': 400
-        for part in (7, 8, 9)
+        'TutorialNavigation::test_back_never_replays_an_already_satisfied_action:' + part: 400
+        for part in WAYS_BACK[-3:]
     },
 }
