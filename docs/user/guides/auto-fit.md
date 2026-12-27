@@ -117,7 +117,7 @@ The result lists each step, what was held or tried, and why. Strong correlations
 2 % worse than it began, your project comes back unchanged, with the reason. Otherwise the **Free** boxes show what the
 last fit varied, so the next **Fit** is an ordinary fit of these. One **Undo** takes back the whole run.
 
-Most runs take seconds or a few minutes. Time-of-flight data with several banks can take much longer: over half an hour
+Most runs take seconds or a few minutes. Time-of-flight data with several banks can take much longer: about half an hour
 for the four banks of the Ho₂BaCuO₅ example with nothing ticked. **Stop** gives your project back unchanged.
 
 A finished run is not always the right one. From a poor start a fit can stop at a wrong end without a sign. Look at the
