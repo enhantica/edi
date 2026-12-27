@@ -18,7 +18,11 @@ from tests.fixtures.assistant_sequence.determined_terms import (
 )
 from tests.fixtures.assistant_sequence.finish_rule_projects import finish_rule_project
 from tests.fixtures.assistant_sequence.oracles import CASES, ROOT
-from tests.fixtures.assistant_sequence.sequence_rule_projects import stage_rule_project
+from tests.fixtures.assistant_sequence.sequence_rule_projects import (
+    stage_rule_project,
+    write_files,
+)
+from tests.fixtures.auto_fit_cell import projects as cell_fit
 from tests.fixtures.online_links.http import serve_online_files
 from tests.integration.app.fit_report_view import (
     CARD_ROOTS,
@@ -1424,6 +1428,32 @@ def test_fit_report_lists_stages_and_parameters_as_chat_tables(lbco_report_chat,
         (number, TWO_STAGE_LABELS[fit['stage']])
         for number, fit in zip(fit_stage_numbers(fits), fits, strict=True)
     ], f'The {surface} fit report must name the same numbered stages as the fit playback'
+
+
+def test_chat_kept_step_names_a_correlated_offset_and_its_partner(tmp_path):
+    name = 'angle-correlated'
+    project = tmp_path / name
+    write_files(project, cell_fit.project_files(name))
+    offset, cell = (cell_fit.paths(name)[term] for term in ('zero', 'a'))
+    with shown_fit(tmp_path, project, [offset, cell], show_actions=False) as actor:
+        submit(actor)
+        outcome = settle(actor)
+        report = fit_report(outcome)
+        assert report['status'] == 'completed' and any(
+            step['status'] == 'accepted' and step['reason'] == f'correlated:{offset} {cell}'
+            for step in report['stages']
+        ), 'The offline assistant adopts a fit whose accepted step holds the correlated offset'
+        await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
+        documents = report_documents(actor, tmp_path / 'correlated-chat', CHAT_ROOTS)
+        tables = report_tables(documents)
+        (steps,) = [
+            table for table in tables if table and table[0] and table[0][0].lower() == 'step'
+        ]
+        assert any(
+            'accepted' in row[-1].casefold()
+            and '2θ offset (strongly correlated with a)' in row[-1]
+            for row in steps[1:]
+        ), 'The kept step in chat uses the Fit Results wording for both members of the pair'
 
 
 def test_saved_fit_card_still_opens_the_report_page_after_reopen(tmp_path, monkeypatch):
