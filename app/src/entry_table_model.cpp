@@ -103,6 +103,11 @@ bool EntryTableModel::suggested(int row) const {
     return entry != nullptr && entry->key == nullptr && suggests();
 }
 
+bool EntryTableModel::untouched(int row) const {
+    const Entry* entry = entryAt(row);
+    return entry != nullptr && entry->key == nullptr && !entry->typed && !suggests();
+}
+
 void EntryTableModel::leaveRow(int row) {
     Entry* entry = entryAt(row);
     // A new row that is not complete waits on; Save and a fit say what it lacks.

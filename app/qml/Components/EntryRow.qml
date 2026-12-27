@@ -92,7 +92,8 @@ TableRow {
         // The row's focus scope keeps the focus its cell gave up.
         const gone = pressedAway ? !fields.some(field => field.activeFocus) : !editing && Window.active;
         pressedAway = false;
-        if (gone && waiting && !refused)
+        // A tutorial fills a new row over several cards, and its Next is a press outside the row: the row stays.
+        if (gone && waiting && !refused && !(AppState.tutorialRunning && entries.untouched(index)))
             entries.leaveRow(index);
     }
 }

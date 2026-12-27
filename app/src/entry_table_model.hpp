@@ -33,6 +33,8 @@ class EntryTableModel : public RowTableModel {
     Q_INVOKABLE bool complete(int row) const;
     // A new row that came with a suggestion: complete before anything is typed.
     Q_INVOKABLE bool suggested(int row) const;
+    // A new row nothing was typed into, and which has no suggestion: it goes away when it is left.
+    Q_INVOKABLE bool untouched(int row) const;
     // The row is checked and applied. A new row nothing was typed into, and which has no suggestion, goes away.
     Q_INVOKABLE void leaveRow(int row);
     // A new row goes away, a changed one has the project's values again. False when the row had nothing typed.

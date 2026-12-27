@@ -1337,6 +1337,11 @@ void FitViewModel::start() {
         emit refused(tr("The assistant is working: wait for it to finish, or stop it, before you fit"));
         return;
     }
+    // During a tutorial the question leaves the window usable, so Fit can be pressed over it.
+    if (!native_completion_ && !running_ && owner_.entryAsking()) {
+        emit refused(tr("Answer the question about the constraint first"));
+        return;
+    }
     if (!native_completion_ && !running_ && !owner_.leaveEntries()) return;
     if (!running_) owner_.forgetFreedMarks();
     noteShownExperiment();
@@ -1463,6 +1468,10 @@ void FitViewModel::startAuto() {
         return;
     }
     if (native_completion_ || running_ || !auto_fit_offered_) return;
+    if (owner_.entryAsking()) {
+        emit refused(tr("Answer the question about the constraint first"));
+        return;
+    }
     if (!owner_.leaveEntries()) return;
     owner_.forgetFreedMarks();
     const QPointer<FitViewModel> self(this);

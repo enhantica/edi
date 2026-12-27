@@ -851,6 +851,16 @@ Popup {
         case "constraint":
             if (project !== null) {
                 const constraints = project.analysis.constraints;
+                // In a row that waits: what it asks before it is applied is answered with its OK.
+                for (let row = 0; row < constraints.rowCount(); ++row) {
+                    if (constraints.text(row, "waiting") === "true" && panel.sameExpression(constraints.text(row, "expression"), argument)) {
+                        constraints.leaveRow(row);
+                        const ok = panel.locate("entry.question.ok", false) as T.AbstractButton;
+                        if (ok !== null && ok.visible)
+                            ok.click();
+                        return;
+                    }
+                }
                 constraints.append();
                 constraints.setText(constraints.rowCount() - 1, "expression", argument);
             }
@@ -1749,10 +1759,13 @@ Popup {
         return true;
     }
     // A constraint reads `expression`, spaces aside.
+    function sameExpression(one, other) {
+        return one.replace(/\s+/g, "") === other.replace(/\s+/g, "");
+    }
+    // In the project: a row that still waits is not.
     function hasConstraint(constraints, expression) {
-        const wanted = expression.replace(/\s+/g, "");
         for (let row = 0; row < constraints.rowCount(); ++row) {
-            if (constraints.text(row, "expression").replace(/\s+/g, "") === wanted)
+            if (constraints.text(row, "waiting") !== "true" && panel.sameExpression(constraints.text(row, "expression"), expression))
                 return true;
         }
         return false;

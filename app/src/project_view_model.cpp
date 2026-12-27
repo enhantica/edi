@@ -14390,6 +14390,11 @@ bool ProjectViewModel::rowsWaiting() const {
            std::ranges::any_of(experiment_models_, [](const ExperimentViewModel* experiment) { return experiment->excludedRegions()->holdsTyped(); });
 }
 
+bool ProjectViewModel::entryAsking() const {
+    return (analysis_ != nullptr && analysis_->constraints()->asking()) ||
+           std::ranges::any_of(experiment_models_, [](const ExperimentViewModel* experiment) { return experiment->excludedRegions()->asking(); });
+}
+
 bool ProjectViewModel::leaveEntries() {
     const QPointer<ProjectViewModel> self(this);
     std::vector<QPointer<EntryTableModel>> tables;
