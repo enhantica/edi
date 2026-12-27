@@ -78,7 +78,7 @@ def run_actor(tmp_path, function):
         capture_output=True,
         text=True,
         check=False,
-        timeout=15,
+        timeout=45,  # a row takes 11 to 26 s on a loaded machine
     )
     output = result.stdout + result.stderr
     assert result.returncode == 0, (
