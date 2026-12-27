@@ -863,7 +863,7 @@ SideBarGroup {
     // for Load experiment.
     property int webRequest: 0
     property var webRequestProject: null
-    property var webDataExperiment: null
+    property ExperimentViewModel webDataExperiment: null
     // Whether that request is for data, whose experiment may be gone by the answer.
     property bool webDataRequest: false
     // Whether that request adds the data to the experiment as its datasets.
@@ -924,7 +924,8 @@ SideBarGroup {
         // What the choice is for, new for each opening, so every supported type comes first each time.
         property var intent: null
         onIntentChanged: selectedNameFilter.index = 0
-        property var experiment: null
+        // Null once it is removed: the load then refuses and says so.
+        property ExperimentViewModel experiment: null
         property var project: null
         title: dataDialog.experiment && dataDialog.experiment.sampleForm === ExperimentViewModel.SingleCrystal ? qsTr("Load measured reflections from FullProf's .int or a plain h k l F² su file (.hkl, .dat or any other)") : qsTr("Load measured data")
         nameFilters: group.typeFilters(families)
