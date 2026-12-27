@@ -110,7 +110,7 @@ def unloaded(case: Path) -> str:
 
 
 def data_rows(case: Path) -> dict[str, list[str]]:
-    roster = limits().get(case.name, {}).get('data_rows')
+    roster = ci_shard.table().get('qt_data_rows', {}).get(case.name)
     return {} if roster is None else json.loads((ROOT / roster).read_text(encoding='utf-8'))
 
 
@@ -325,7 +325,10 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
         return 1, False
     limit = limits().get(case.name, {}).get('limit')
     # A piece names its functions; a whole file runs as it is.
-    batches = [[function] for function in expected] if limit else [expected if unit[2] > 1 else []]
+    separately = limit is not None or bool(data_rows(case))
+    batches = (
+        [[function] for function in expected] if separately else [expected if unit[2] > 1 else []]
+    )
     if target:
         for function in expected:
             target.start(name(case, function))
