@@ -281,7 +281,9 @@ def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozense
         ):
             origin = scan_links.source_file(Path(source) / relative)
             if origin.is_relative_to(ROOT):
-                content = example_constraints.held_again(content, origin.read_bytes())
+                content = example_constraints.held_again(
+                    content, experiment_blocks.read_source(origin)
+                )
             if origin == ROOT / latp_scan.EXPERIMENT:
                 content = latp_scan.saved_experiment(content)
             if origin == ROOT / yap_padding.EXPERIMENT:
