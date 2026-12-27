@@ -3230,6 +3230,7 @@ bool Session::open(const QString& directory,const QString& example,const std::fu
     QPointer<ProjectViewModel> opened;
     auto adopted=std::make_shared<bool>(false);
     try {
+        (void)edi::take_engine_warnings();  // of the project before: the ones taken below are this load's
         edi::Project project = edi::load_project(directory.toStdString(), edi::ProjectLoadMode::Construction,
                                                  edi::SourcedWarningSink([&warnings, &sources](const std::string& file, const std::string& message) {
             warnings.append(QString::fromStdString(message));
@@ -3311,6 +3312,7 @@ QString linked_scan_directory(const edi::Project& project) {
 }  // namespace
 
 QPointer<ProjectViewModel> Session::loadCopy(const QString& source,const QString& target,bool recovery,QStringList& warnings,QStringList& sources) {
+    (void)edi::take_engine_warnings();  // of the project before, as in open()
     edi::Project project = edi::load_project(source.toStdString(), edi::ProjectLoadMode::Construction,
                                              edi::SourcedWarningSink([&warnings, &sources](const std::string& file, const std::string& message) {
         warnings.append(QString::fromStdString(message));
