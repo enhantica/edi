@@ -1162,7 +1162,7 @@ def run_instrument(args: argparse.Namespace) -> int:
     experiment.load_instrument_file(args.file, args.bank)
     project.save()
     if experiment.instrument_file_note:
-        print(experiment.instrument_file_note)
+        print(experiment.instrument_file_note, file=sys.stderr)
     return 0
 
 

@@ -30,8 +30,8 @@ you saved, or the file of a powder experiment in another project. **Load ▾** i
 line for each. A loaded file's values are
 ordinary parameters that stay fixed in a fit unless you free them. An instrument fitted on a standard can be exported as an `.irf`,
 `.instprm` or `.edi` file and loaded for a sample measured on the same instrument, so a fit of the sample changes only its own
-terms. An instrument taken from an experiment with combined peak widths, loaded or saved, includes that sample's broadening, so size and
-strain fitted with it come out too small. [Lesson 3.15](../../application/tutorials/lessons/3.15.md) goes through it.
+terms. An instrument taken from an experiment with combined peak widths, loaded or saved, may include that sample's broadening, which makes the size and
+strain broadening fitted with it too small. [Lesson 3.15](../../application/tutorials/lessons/3.15.md) goes through it.
 
 ## Background and excluded regions
 

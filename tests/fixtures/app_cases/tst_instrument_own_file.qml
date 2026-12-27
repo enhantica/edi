@@ -55,7 +55,7 @@ TestCase {
         verify(!plan.error, plan.error);
         verify(Session.project.loadInstrumentBanks(other, [block], [plan.sources[0].bank]), Session.project.lastError);
         compare(told.count, 1);
-        verify(told.signalArguments[0][0].startsWith("The widths in d20.edi include its sample's broadening"));
+        verify(told.signalArguments[0][0].startsWith("The widths in d20.edi may include its sample's broadening"));
     }
     function test_banks_of_another_project() {
         open("pd-neut-tof_ncaf-wish");

@@ -615,7 +615,7 @@ int run_instrument(int argc, char** argv) {
                 edi::load_initial_instrument(*experiment, edi::read_instrument_file(argv[5]),
                                              argc == 8 ? std::string(argv[7]) : std::string());
                 edi::save_project_in_place(project);
-                if (!experiment->instrument_file_note.empty()) std::cout << experiment->instrument_file_note << '\n';
+                if (!experiment->instrument_file_note.empty()) std::cerr << experiment->instrument_file_note << '\n';
             } else {
                 const auto format = edi::instrument_format_for(argv[5]);
                 if (!format) throw std::invalid_argument(std::string(argv[5]) + " is not an instrument file edi writes");

@@ -1042,7 +1042,8 @@ InstrumentBank native_bank(const CifDocument& doc, const std::string& source, co
         // Combined widths hold the sample's part too, and a load takes them as the instrument's (edi ADR-0143).
         if (own && !std::ranges::all_of(block.names, instrument_file_item) && width_model(bank.experiment) == "combined") {
             bank.note = "The widths in " + base_name(source_path) +
-                        " include its sample's broadening, so size and strain fitted with this instrument come out too small.";
+                        " may include its sample's broadening, which makes the size and strain broadening fitted with this "
+                        "instrument too small.";
         }
         try {
             // A project's experiment may keep corrections to its instrument's terms: the terms as it uses them are taken.

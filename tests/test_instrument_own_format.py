@@ -1,5 +1,6 @@
 """Edi's own instrument file: written as `.edi`, read as `.edi` or `.cif` (ADR-0129)."""
 
+import os
 import re
 import shutil
 import subprocess
@@ -15,11 +16,12 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / 'docs/user/cli'
 CW = EXAMPLES / 'pd-neut-cwl_lbco-hrpt/project'
 TOF = EXAMPLES / 'pd-neut-tof_si-sepd/project'
+XRAY = EXAMPLES / 'pd-xray-cwl_ceo2-round-robin/project'
 CRYSTAL = EXAMPLES / 'sc-neut-cwl_tb2ti2o7-heidi/project'
 FITTED = EXAMPLES / 'pd-neut-cwl_cosio-d20_scan-162f/project'
 NOTE = (
-    "The widths in {} include its sample's broadening, so size and strain fitted with this "
-    'instrument come out too small.'
+    "The widths in {} may include its sample's broadening, which makes the size and strain "
+    'broadening fitted with this instrument too small.'
 )
 CORRECTION = '_instrument_correction.calib_d_to_tof_linear'
 
@@ -157,6 +159,28 @@ def test_a_projects_file_is_not_replaced_by_an_instrument(tmp_path):
 
 
 @pytest.mark.parametrize('program', ['python', 'compiled'])
+def test_a_note_the_output_cannot_write_does_not_fail_the_load(tmp_path, program):
+    copy = tmp_path / 'project'
+    shutil.copytree(XRAY, copy)
+    # The note on a MAUD file names 2θ, a sign that Windows' cp1252 does not have.
+    source = ROOT / 'tests/fixtures/maud_asymmetry/default.par'
+    command = [sys.executable, '-m', 'edi'] if program == 'python' else [_cli()]
+    done = subprocess.run(
+        [*command, 'instrument', 'load', str(copy), 'standard', str(source)],
+        check=False,
+        capture_output=True,
+        env=os.environ | {'PYTHONUTF8': '0', 'PYTHONIOENCODING': 'cp1252'},
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    assert b'MAUD asymmetry' in done.stderr
+    assert b'MAUD asymmetry' not in done.stdout
+    loaded = edi.Project.load(str(copy)).experiments['standard']
+    assert loaded.instrument_file == 'default.par'
+    assert 'θ' in loaded.instrument_file_note
+
+
+@pytest.mark.parametrize('program', ['python', 'compiled'])
 def test_the_command_line_writes_and_reads_it(tmp_path, program):
     copy = tmp_path / 'project'
     shutil.copytree(CW, copy)
@@ -172,7 +196,7 @@ def test_the_command_line_writes_and_reads_it(tmp_path, program):
             timeout=60,
         )
         assert done.returncode == 0, done.stderr
-        assert 'broadening' not in done.stdout
+        assert 'broadening' not in done.stderr
     source = tmp_path / 'other.edi'
     shutil.copy(_experiment_file(FITTED), source)
     done = subprocess.run(
@@ -183,5 +207,5 @@ def test_the_command_line_writes_and_reads_it(tmp_path, program):
         timeout=60,
     )
     assert done.returncode == 0, done.stderr
-    assert NOTE.format('other.edi') in done.stdout.splitlines()
+    assert NOTE.format('other.edi') in done.stderr.splitlines()
     assert _experiment(copy).instrument_file == 'other.edi'
