@@ -566,19 +566,25 @@ def test_explicit_qt_pieces_are_spread_across_parts(tmp_path, monkeypatch):
     )
 
 
-@pytest.mark.parametrize('limit', [None, 30])
-def test_a_split_qt_data_row_gets_its_own_list_entry_and_outcome(tmp_path, monkeypatch, limit):
+@pytest.mark.parametrize(
+    ('file_limit', 'qt_timeout', 'limit'),
+    [(None, '', None), (30, '240000', 30), (None, '240000', 240)],
+)
+def test_a_split_qt_data_row_gets_its_own_list_entry_and_outcome(
+    tmp_path, monkeypatch, file_limit, qt_timeout, limit
+):
     case = tmp_path / 'tests/unit/app/tst_tabs.qml'
     roster = tmp_path / 'rows.json'
     roster.write_text('{"test_rows": ["first:part", "second"]}', encoding='utf-8')
     monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
     table = {'qt_data_rows': {case.name: roster.name}}
-    if limit:
-        table['qt_function_limits'] = {case.name: {'limit': limit, 'functions': 1}}
+    if file_limit:
+        table['qt_function_limits'] = {case.name: {'limit': file_limit, 'functions': 1}}
     monkeypatch.setattr(qt_tier.ci_shard, 'table', lambda: table)
     monkeypatch.setattr(qt_tier, 'functions', lambda _runner, _case: ['Tabs::test_rows'])
     monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
     monkeypatch.delenv('EDI_JOB_DEADLINE', raising=False)
+    monkeypatch.setenv('QTEST_FUNCTION_TIMEOUT', qt_timeout)
     prefix = 'tests/unit/app/tst_tabs.qml::Tabs::test_rows'
     assert qt_tier.listing('runner', [case]) == [
         (prefix + ':first:part', True),
@@ -607,6 +613,40 @@ def test_a_split_qt_data_row_gets_its_own_list_entry_and_outcome(tmp_path, monke
         (prefix + ':first:part', 'passed'),
         (prefix + ':second', 'failed'),
     ], 'The recorded results retain the two exact scheduled row identities'
+
+
+def test_a_split_qt_file_applies_the_qt_deadline_and_continues(tmp_path, monkeypatch):
+    case = tmp_path / 'tests/unit/app/tst_saves.qml'
+    monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
+    monkeypatch.setattr(qt_tier.ci_shard, 'table', lambda: {'qt_file_pieces': {case.name: 2}})
+    names = ['Saves::test_first', 'Saves::test_second']
+    monkeypatch.setattr(qt_tier, 'functions', lambda _runner, _case: names)
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'macOS')
+    monkeypatch.setenv('QTEST_FUNCTION_TIMEOUT', '240000')
+    monkeypatch.delenv('EDI_JOB_DEADLINE', raising=False)
+    ran = []
+
+    def answer(command, **options):
+        (selected,) = command[7:]
+        ran.append(selected)
+        assert options['timeout'] == 240, 'The outer process enforces the configured Qt deadline'
+        if selected == names[0]:
+            raise subprocess.TimeoutExpired(command, options['timeout'])
+        Path(command[4].removesuffix(',txt')).write_text(
+            f'PASS   : edi_app::{selected}()\nTotals: all passed\n', encoding='utf-8'
+        )
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(qt_tier.subprocess, 'run', answer)
+    target = outcomes.Writer(tmp_path, 'qt 1/1')
+    assert qt_tier.run('runner', (case, 0, 1), target, {}) == (2, False), (
+        'A timed-out selector leaves the part red and the following selector has its own outcome'
+    )
+    rows = outcomes.read(tmp_path / 'qt-1-1.jsonl')['outcomes']
+    assert ran == names and [row['outcome'] for row in rows] == ['failed', 'passed'], (
+        'Every independent process runs even when a previous selector reaches its own deadline'
+    )
+    assert '240 s limit' in rows[0]['message'], 'The timed-out outcome names its selector deadline'
 
 
 def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
