@@ -300,6 +300,10 @@ def parallel_fit_rows(root):
 def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     root = tmp_path / 'scan'
     project = stage_scan_cubic(root, 'sequential')
+    # The first noiseless pattern has a = 4.1. Start it off that value and give it
+    # scatter so the batch witness does not depend on a later exact fit converging.
+    project.structures['phase'].cell.length_a.value = 4.095
+    add_first_pattern_scatter(root / 'scan/p0.xy')
     assert project.analysis.sequential_fit.parallel_fits == 1, (
         'An omitted Parallel fits setting means a pure chain'
     )
@@ -378,6 +382,28 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
         assert rows == batch_two['native', 2], (
             f'{host} with {threads} cores must match every row for the saved batch of two'
         )
-    assert [row['fit_result.iterations'] for row in batch_two['native', 4]] != [
-        row['fit_result.iterations'] for row in chain_at_four
-    ], 'Changing only the saved batch size must change the CLI witness relative to a pure chain'
+    paired = batch_two['native', 4]
+    start_cell = 'start.phase.cell.length_a'
+    assert paired[0] == chain_at_four[0] and paired[0]['fit_result.success'] == 'True', (
+        'The first point must converge from the same template for either saved batch size'
+    )
+    # Iteration counts could match when both schedules inherit the same successful row.
+    # ADR-0116 specifies the start itself: the batch starts together, the chain carries p0.
+    fitted_cell, rounding = published_value(paired[0], 'phase.cell.length_a')
+    assert Decimal(paired[1][start_cell]) == Decimal('4.095'), (
+        'The second member of the first batch starts at the authored template cell'
+    )
+    carried = Decimal(chain_at_four[1][start_cell])
+    assert carried != Decimal('4.095') and abs(carried - fitted_cell) <= rounding, (
+        'Changing only the batch size makes the second point start from the fitted first cell'
+    )
+
+
+def add_first_pattern_scatter(pattern):
+    rows = (line.split() for line in pattern.read_text().splitlines())
+    pattern.write_text(
+        ''.join(
+            f'{x} {Decimal(y) + (-1) ** index * Decimal(su)} {su}\n'
+            for index, (x, y, su) in enumerate(rows)
+        )
+    )
