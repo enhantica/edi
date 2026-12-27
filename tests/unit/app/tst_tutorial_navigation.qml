@@ -123,8 +123,13 @@ TestCase {
     }
     function init() {
         gateTurnSelector = Turn.begin(test, Probe);
-        if (!sequentialTourRow() && !placementRow() && geometryIndex >= 0)
+        // The rows that place a single card leave their lesson running for the next one of them.
+        if (!placementRow() && placementTutorial !== "") {
+            endLesson();
+            OnboardingProbe.stopClock();
+        } else if (!sequentialTourRow() && !placementRow() && geometryIndex >= 0) {
             resetContext();
+        }
         tourFitStarted = false;
         requiredFitStarts = 0;
         const viewport = /@(\d+)x(\d+)$/.exec(gateTurnSelector);
@@ -155,6 +160,15 @@ TestCase {
         Session.closeProject();
         geometryIndex = -1;
         placementTutorial = "";
+    }
+    function endLesson() {
+        resetContext();
+        OnboardingProbe.startClock();
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return panel.tutorial === null;
+        }, 2000, "The previous original popup fully closes before the next isolated lesson context begins");
     }
     function cleanup() {
         if (!sequentialTourRow() && !placementRow())
@@ -953,19 +967,16 @@ TestCase {
         return opened.length > 1 || shown || measured ? opened[opened.length - 1].slice("example:".length) : "";
     }
     function preparePlacementTutorial(id, example = "") {
-        resetContext();
-        OnboardingProbe.startClock();
-        tryVerify(() => {
-            OnboardingProbe.advanceClock(100);
-            OnboardingProbe.incubate(app);
-            return panel.tutorial === null;
-        }, 2000, "The previous original popup fully closes before the next isolated lesson context begins");
+        endLesson();
         const entry = scripts().find(tutorial => tutorial.id === id);
         const first = !placementHomeEntered;
         if (first) {
             AppState.open(AppState.Page.Home);
             start(id);
             placementHomeEntered = true;
+            // Its Stop puts the user's project back; no lesson starts while that one is still set aside.
+            endLesson();
+            verify(!Session.hasProjectSetAside, "Stop puts the user's project back before the isolated step begins");
         }
         const scientific = Qt.application.arguments.some(value => {
             const selected = /:([^:]+)-(\d+)$/.exec(value);
