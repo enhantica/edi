@@ -56,6 +56,9 @@
     "tour-sidebar": "Sidebar in depth",
     "tour-preferences": "Preferences and the assistant"
   },
+  "fittedDatasets": {
+    "lesson-6.7": "experiments/d20_scan/01_001_497p3790.dat"
+  },
   "placementCases": {
     "lesson-1.1": "pd-neut-cwl_lbco-hrpt",
     "lesson-1.2": "pd-neut-cwl_lbco_simulation",
