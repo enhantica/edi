@@ -165,14 +165,23 @@ def drawing_without_document_typography(value):
     result = {}
     for key, item in value.items():
         if key.endswith('font') and isinstance(item, dict):
-            result[key] = {
-                name: '<document typography>'
-                if name in {'family', 'size', 'color', 'weight'}
-                else drawing_without_document_typography(field)
+            font = {
+                name: drawing_without_document_typography(field)
                 for name, field in item.items()
+                if name not in {'family', 'size', 'color', 'weight'}
             }
-        else:
-            result[key] = drawing_without_document_typography(item)
+            if font:
+                result[key] = font
+            continue
+        if re.fullmatch(r'[xy]axis\d*', key) and isinstance(item, dict):
+            title = item.get('title')
+            if isinstance(title, str):
+                result[key] = drawing_without_document_typography({
+                    **item,
+                    'title': {'text': title},
+                })
+                continue
+        result[key] = drawing_without_document_typography(item)
     return result
 
 
@@ -290,10 +299,15 @@ def test_each_delivered_pattern_hides_the_default_plotting_toolbar(surface, deli
 def test_document_typography_exception_preserves_all_chart_geometry_and_data(damage):
     original = {
         'traces': [{'y': [13.25, 18.5], 'marker': {'color': '#c58a03'}}],
-        'layout': {'yaxis': {'domain': [0.3, 1]}, 'font': {'family': 'Print', 'size': 12}},
+        'layout': {
+            'yaxis': {'domain': [0.3, 1], 'title': 'Intensity'},
+            'font': {'family': 'Print', 'size': 12},
+        },
     }
     changed = json.loads(json.dumps(original))
     changed['layout']['font'] = {'family': 'Site', 'size': 16}
+    changed['layout']['yaxis']['tickfont'] = {'size': 16}
+    changed['layout']['yaxis']['title'] = {'text': 'Intensity', 'font': {'size': 16}}
     assert drawing_without_document_typography(changed) == drawing_without_document_typography(
         original
     ), 'Gate 9: only the declared document typography varies between shared drawings'
