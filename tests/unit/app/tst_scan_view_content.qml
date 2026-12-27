@@ -1663,14 +1663,20 @@ Rectangle {
         }
         // Reset asks first, for Undo cannot bring the results back (ADR-0149).
         function resetFit() {
-            const project = Session.project;
-            askedOneWay.clear();
-            project.fit.reset();
-            compare(askedOneWay.count, 1, "ADR-0149: Reset asks before it removes the results");
-            const question = askedOneWay.signalArguments[0];
-            compare(question[1], "statusBar.fit.resetDialog", "The question is the one about Reset");
-            verify(project.fit.canReset, "Nothing is removed before the answer");
-            project.answerOneWay(question[0], true);
+            const project = Session.project, questions = [];
+            const receive = (id, name) => questions.push({id, name});
+            project.oneWayAsked.connect(receive);
+            try {
+                project.fit.reset();
+                tryVerify(() => questions.length > 0, 5000, "ADR-0149: Reset asks before it removes the results");
+                compare(questions.map(question => question.name), ["statusBar.fit.resetDialog"],
+                    "The reset's original project asks exactly one named question");
+                verify(project.fit.canReset, "Nothing is removed before the answer");
+                project.answerOneWay(questions[0].id, true);
+                compare(questions.length, 1, "The Reset answer does not ask a second question");
+            } finally {
+                project.oneWayAsked.disconnect(receive);
+            }
         }
         function replaceMeasuredBank(project, load) {
             askedOneWay.clear();
@@ -1697,21 +1703,31 @@ Rectangle {
             return receipt.exists ? SettingsProof.text(root, path).split(/\r?\n/)
                 .filter(line => line && !line.startsWith("#")) : [];
         }
-        function fitCompleteScan(root, repeat = false) {
+        function fitCompleteScan(root, expectReplacement) {
             const project = Session.project, fit = project.fit;
             const result = "analysis/results.csv";
-            const files = [result, "analysis/results_experiments.csv", "analysis/results-provenance.csv", "analysis/scan-run.json"];
+            const record = "analysis/scan-run.json";
+            const files = [result, record, "analysis/results_experiments.csv", "analysis/results-provenance.csv",
+                "analysis/scan-notes.csv", "analysis/results_intensities.csv", "analysis/results_intensity_counts.csv"];
             const observe = () => files.map(file => SettingsProof.fileFacts(root, file));
             const before = observe(), phases = [], questions = [];
             verify(!fit.running, "The witness starts with an idle fit");
-            compare(before[0].readable, repeat, "Only the repeated fit has a readable prior result generation");
+            compare(scanRows(root).length, expectReplacement ? 6 : 0,
+                "Each Start fixture supplies the complete prior generation or an empty result set");
+            compare(before[0].readable, expectReplacement, "Only the repeated fit has a readable prior result generation");
             const hearPhase = () => phases.push(fit.running);
             const hearQuestion = (id, name) => questions.push({id, name});
+            const refusals = [];
+            const hearError = () => {
+                if (project.lastError !== "")
+                    refusals.push(project.lastError);
+            };
             fit.runningChanged.connect(hearPhase);
             project.oneWayAsked.connect(hearQuestion);
+            project.lastErrorChanged.connect(hearError);
             try {
                 fit.start();
-                if (repeat) {
+                if (expectReplacement) {
                     tryVerify(() => {
                         compare(phases, [], "The repeated scan has not started before its answer");
                         compare(observe(), before, "Every earlier scan result keeps its bytes and timestamp until consent");
@@ -1729,19 +1745,24 @@ Rectangle {
                     "The scan completes its work, including the witness limited to one minimizer iteration: " + fit.outcome);
                 verify(fit.canReset, "The completed result generation is available to Reset");
                 const after = SettingsProof.fileFacts(root, result);
-                verify(after.readable && (!repeat || after.modified > before[0].modified),
+                verify(after.readable && (!expectReplacement || after.modified > before[0].modified),
                     "This fit writes a new results.csv generation even if the fitted rows are identical");
-                const run = JSON.parse(SettingsProof.text(root, "analysis/scan-run.json"));
+                const written = SettingsProof.fileFacts(root, record);
+                verify(written.readable && (!expectReplacement || written.modified > before[1].modified) &&
+                    written.modified >= after.modified, "This scan writes its own run record after its results");
+                compare(refusals, [], "The project reports no refusal writing the new run");
+                const run = JSON.parse(SettingsProof.text(root, record));
                 compare([run.last, run.outcome, run.mixed], ["scan", "", false],
                     "The run record confirms the new scan completed without a run-level failure");
                 compare(scanRows(root).length, 6, "The new generation holds all five fitted points");
-                compare(questions.map(question => question.name), repeat ? ["statusBar.fit.againDialog"] : [],
+                compare(questions.map(question => question.name), expectReplacement ? ["statusBar.fit.againDialog"] : [],
                     "Only the repeated scan asks for consent");
                 verify(!SettingsProof.fileObservation(root, "analysis/scan-starts-used.csv").exists,
                     "A successful Fit writes no used-starts receipt");
             } finally {
                 fit.runningChanged.disconnect(hearPhase);
                 project.oneWayAsked.disconnect(hearQuestion);
+                project.lastErrorChanged.disconnect(hearError);
             }
         }
         function verifyNoPendingFileState(root) {
@@ -1800,7 +1821,7 @@ Rectangle {
             scanSaveWithPendingCount(root, 0);
             const template = scanTemplateCell(root);
             verify(/^4\.11(?:\(\))?$/.test(template), "An edit with no results changes the template");
-            fitCompleteScan(root);
+            fitCompleteScan(root, false);
             const first = scanRows(root);
             scanSelect(1);
             const fitted = scanCell().value;
@@ -1856,7 +1877,7 @@ Rectangle {
             compare(scanRows(root), [], "Undo cannot republish the results removed by Reset");
             verify(!Session.project.fit.canReset, "Undo keeps the scan's reset result state");
             scanSaveWithPendingCount(root, 0);
-            fitCompleteScan(root);
+            fitCompleteScan(root, false);
             compare(scanRows(root), first, "Fit after Reset reproduces the untouched template fit");
         }
         function test_scan_edit_consumption_data() {
@@ -1870,7 +1891,7 @@ Rectangle {
                 .replace("_minimizer.max_iterations 100", "_minimizer.max_iterations 1");
             verify(SettingsProof.write(root, analysis, configured), "The fit is limited to one iteration so the start has an observable effect");
             verify(Session.openProject(root), "The live subject opens the same nonlinear scan data as each control");
-            fitCompleteScan(root);
+            fitCompleteScan(root, false);
             function cellValue(path) {
                 const rows = scanRows(path);
                 const keys = rows[0].split(",");
@@ -1928,7 +1949,7 @@ Rectangle {
             verify(Session.openProject(root), "The private five-point scan opens in the app");
             Session.project.analysis.fittingMode = data.tag;
             scanSaveWithPendingCount(root, 0);
-            fitCompleteScan(root);
+            fitCompleteScan(root, false);
             Session.closeProject();
             const full = SettingsProof.text(root, results).split(/\r?\n/);
             const remains = full.filter(line => !/^["']?scan\/p4\.xy["']?,/.test(line));
@@ -1959,7 +1980,7 @@ Rectangle {
         function test_parametric_shared_edit_uses_shown_value() {
             const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/parametric_series/cubic"));
             verify(Session.openProject(root), "The app opens the Joint scan project before sharing the cell");
-            fitCompleteScan(root);
+            fitCompleteScan(root, false);
             scanSelect(1);
             const fitted = scanCell().value;
             const originalFree = scanCell().free;
