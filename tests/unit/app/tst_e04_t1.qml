@@ -42,6 +42,9 @@ TestCase {
         failOnWarning(Probe.softwareOffscreenWithoutGl() ? /\A(?!(?:QRhiGles2: Failed to create (?:temporary context|context)|window doesn\x27t exist\.)\z)[\s\S]*\z/ : /.*/);
         Probe.clearWatches();
         unrelatedParameter = null;
+        // A refusal the last test asked for may still be open, over the page.
+        Probe.visibleDialogs(appWindow).forEach(dialog => dialog.close());
+        tryVerify(() => Probe.visibleDialogs(appWindow).length === 0, 3000, "The last test's dialogs are closed");
         Session.closeProject();
     }
     function cleanupTestCase() {
@@ -80,6 +83,8 @@ TestCase {
     function tokens(model) {
         return rows(model).map(r => r.token);
     }
+    // A value and what is written from it: the file's spelling of it, in a field too, and the slider's step.
+    readonly property var valueSignals: ["fileEditValueChanged", "fileSavedValueChanged", "fileValueChanged", "sliderStepChanged", "valueChanged"]
     function onlyEvents(handle, names, requirement) {
         const events = Probe.events(handle);
         compare(SignalContract.violation(events, names), "", requirement);
@@ -96,6 +101,21 @@ TestCase {
         compare(new Set(actual.map(r => r.categoryId)).size, actual.length, "I7: every present category occurs exactly once");
         return actual;
     }
+    // The numerical inputs of one example, from its files' declared fields.
+    function analysisPaths(example, corpus) {
+        const paths = ["length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma"].map(name => "structure.cell." + name);
+        example.structureLoops.atom_site.forEach(atom => ["fract_x", "fract_y", "fract_z", "occupancy", "adp_iso"].forEach(name => paths.push("structure.atom_sites[" + atom.id + "]." + name)));
+        corpus.instrumentFields.forEach(name => paths.push("experiment.instrument." + name));
+        corpus.peakFields.forEach(name => paths.push("experiment.instrument_profile." + name));
+        paths.push("experiment.peak_profile.cutoff_widths", "experiment.linked_structures[" + example.structure + "].scale");
+        for (let point = 1; point <= example.background; ++point)
+            paths.push("experiment.background[" + point + "].position", "experiment.background[" + point + "].intensity");
+        if (corpus.scalars["_absorption.mu_r"] !== undefined)
+            paths.push("experiment.absorption.mu_r");
+        if (example.texture > 0)
+            ["march_r", "march_random_fract", "index_h", "index_k", "index_l"].forEach(name => paths.push("experiment.preferred_orientation[" + example.structure + "]." + name));
+        return paths;
+    }
     function test_loaded_category_models_and_type_change() {
         // CW -> TOF -> CW in ONE session, deliberately without closing between opens.
         for (let i = 0; i < Oracle.frozen.examples.length; ++i) {
@@ -103,18 +123,13 @@ TestCase {
             const project = example(i);
             const structure = project.currentStructure;
             const experiment = project.currentExperiment;
-            categories(structure.categories, [["space_group", "Basic"], ["cell", "Basic"], ["atom_site", "Basic"], ["atom_site_aniso", "Basic"], ["scattering_length", "Extras"]]);
-            //  owner-confirmed ADR-0017 §3: Measured data is Extras;
-            // Background precedes Instrument. All other membership/order stays exact.
-            // ADR-0017 section 2 places type controls in the Experiments explorer.
-            const expCategories = [["data", "Extras"], ["background", "Basic"], ["instrument", "Basic"], ["peak", "Basic"], ["excluded_region", "Basic"], ["linked_structure", "Basic"], ["absorption", "Extras"]];
+            categories(structure.categories, [["space_group", "Basic"], ["cell", "Basic"], ["atom_site", "Basic"], ["atom_site_aniso", "Basic"], ["scattering_length", "Extras"], ["geom", "Extras"], ["space_group_symop", "Info"], ["expanded_atom_site", "Info"], ["geom_bond", "Info"]]);
+            // In the order the page shows them; the pattern and the reflections are on the Info tab (ADR-0118).
+            const expCategories = [["instrument", "Basic"], ["excluded_region", "Basic"], ["background", "Basic"], ["background_estimate", "Extras"], ["linked_structure", "Basic"], ["peak_profile", "Basic"], ["absorption", "Extras"]];
+            // A preferred orientation belongs to constant wavelength here.
             if (i !== 1)
                 expCategories.push(["preferred_orientation", "Extras"]);
-            expCategories.push(["scattering_source", "Extras"]);
-            //  note 6: the SEPD and D20 files carry _refln.id;
-            // the HRPT fixture does not. Keep the exact order and absence check.
-            if (i !== 0)
-                expCategories.push(["refln", "Extras"]);
+            expCategories.push(["scattering_source", "Extras"], ["data", "Info"], ["refln", "Info"]);
             const actual = categories(experiment.categories, expCategories);
             const counts = {
                 background: expected.background,
@@ -126,17 +141,25 @@ TestCase {
                 if (counts[key] !== undefined)
                     compare(actual.find(r => r.categoryId === key).itemCount, counts[key], "I7: category row counts come from committed project loops: " + key);
             });
-            categories(project.analysis.categories, [["minimizer", "Extras"], ["fitting_mode", "Extras"]]);
-            // : the frozen universe is retained in the editors, while Analysis
-            // omits the symmetry-dependent subset supplied independently by crysta.
+            categories(project.analysis.categories, [["minimizer", "Extras"], ["fitting_mode", "Extras"], ["alias", "Extras"], ["constraint", "Extras"]]);
+            // ADR-0053: Analysis lists every numerical input, and says of each whether a fit can free it.
+            const corpus = Oracle.frozen.corpus.find(entry => entry.project === "docs/user/cli/" + expected.id + "/project");
+            const listed = rows(project.parameters);
+            ordered(listed.map(row => row.path).sort(), analysisPaths(expected, corpus).sort(), "I15: Analysis lists exactly the project's numerical inputs: " + expected.id);
+            // Those symmetry sets are supplied independently by crysta.
             const dependent = SymmetryOracle.structure(Probe.repoUrl("docs/user/cli/" + expected.id + "/project").toString().replace("file://", "")).filter(row => !row.independent);
             verify(dependent.length > 0, "I15/: independent reference supplies symmetry-dependent fields");
+            dependent.forEach(field => {
+                const path = field.category === "cell" ? "structure.cell." + field.name : "structure.atom_sites[" + field.row + "]." + field.name;
+                verify(!listed.find(row => row.path === path).fittable, "I15: a value symmetry sets cannot be fitted: " + path);
+            });
+            const inputs = rows(project.parameters).filter(row => /position$|cutoff_widths$|index_[hkl]$/.test(row.path));
+            verify(inputs.length > 0 && inputs.every(row => !row.fittable), "I15: a value that is no parameter cannot be fitted");
+            // In the first example Ba's displacement follows La's by a constraint.
+            const constrained = i === 0 ? 1 : 0;
             const dependentFree = dependent.filter(row => row.category === "cell" ? expected.structureScalars["_cell." + row.name].free : expected.structureLoops.atom_site.find(atom => atom.id === row.row)[row.name].free).length;
-            const analysisRows = expected.rows - dependent.length;
-            const analysisFree = expected.free - dependentFree;
-            compare(rows(project.parameters).length, analysisRows, "I15/: Analysis retains exactly the frozen universe minus crysta's dependent fields");
-            compare(project.parameters.freeCount, analysisFree, "I7/: bracket-derived free count excludes dependent fields");
-            compare(project.parameters.fixedCount, analysisRows - analysisFree, "I7/: independent fixed count complements independent free count");
+            compare(project.parameters.freeCount, expected.free - dependentFree - constrained, "I7/: bracket-derived free count excludes dependent fields");
+            compare(project.parameters.fixedCount, listed.filter(row => row.fittable && !row.parameter.free).length, "I7/: the fixed count is of the values a fit could free");
             const atoms = rows(structure.atomSites);
             compare(atoms.length, expected.atoms, "I7: all committed atoms are shown");
             const atomFields = {
@@ -179,18 +202,24 @@ TestCase {
         }
     }
     function test_all_committed_profiles_and_current_experiment() {
+        let opened = "";
         Oracle.frozen.corpus.forEach(expected => {
-            const project = open(expected.project);
-            const experiments = rows(project.experiments);
-            const index = experiments.findIndex(r => r.name === expected.experiment);
-            verify(index >= 0, "I7: frozen experiment exists in the project");
+            const project = opened === expected.project ? Session.project : open(expected.project);
+            opened = expected.project;
+            const index = recordedIndex(project, expected);
+            verify(index >= 0, "I7: frozen experiment exists in the project: " + expected.project + " " + expected.experiment);
             project.currentExperimentIndex = index;
+            selectRecordedBank(project, expected);
             const experiment = project.currentExperiment;
             compare(experiment.name, expected.experiment, "I7: current-experiment selection changes the rendered object");
             if (expected.singleCrystal) {
                 compare(rows(experiment.peak).length, 0, "I15: a single crystal exposes no powder profile slots");
-                compare(rows(experiment.singleCrystalReflections).length, expected.loops.refln.length, "I7: the single-crystal category retains every authored reflection");
-                ordered(fieldNames(experiment.extinction).sort(), ["mosaicity", "radius"], "I15: a single crystal exposes exactly its two extinction fields");
+                const reflections = rows(experiment.singleCrystalReflections).length;
+                if (expected.loops.refln)
+                    compare(reflections, expected.loops.refln.length, "I7: the single-crystal category retains every authored reflection");
+                else
+                    verify(reflections > 0, "I7: a project without a measurement lists its calculated reflections");
+                ordered(fieldNames(experiment.extinction).sort(), expected.extinctionFields.slice().sort(), "I15: a single crystal exposes exactly the fields of its extinction type: " + expected.project);
                 rows(experiment.extinction).forEach(row => {
                     const frozen = expected.scalars["_extinction." + row.parameter.name];
                     verify(frozen !== undefined, "I7: every extinction field has an independent input declaration");
@@ -200,10 +229,10 @@ TestCase {
                 return;
             }
             compare(experiment.peakType, expected.peakType, "I7: the selector shows the loaded profile");
-            ordered(fieldNames(experiment.instrument), expected.instrumentFields, "I15: mode-specific instrument fields");
-            const peakRows = rows(experiment.peak).concat(rows(experiment.peakAsymmetry));
+            ordered(fieldNames(experiment.instrument), expected.instrumentFields, "I15: mode-specific instrument fields: " + expected.project + " " + expected.experiment);
+            const peakRows = rows(experiment.peak).concat(rows(experiment.peakAsymmetry), rows(experiment.peakOther).filter(r => r.parameter.name.startsWith("mixing_eta_")));
             const wanted = expected.peakFields.concat(expected.unusedFreeFields);
-            ordered(peakRows.map(r => r.parameter.name).sort(), wanted.slice().sort(), "I15: no inert storage fields, no hidden free parameters");
+            ordered(peakRows.map(r => r.parameter.name).sort(), wanted.slice().sort(), "I15: no inert storage fields, no hidden free parameters: " + expected.project);
             peakRows.forEach(row => {
                 const frozen = expected.scalars["_peak." + row.parameter.name] || expected.peakDefaults[row.parameter.name];
                 verify(frozen !== undefined, "Every displayed peak field has a saved input or declared neutral default: " + expected.project + " " + expected.experiment + " " + row.parameter.name);
@@ -215,11 +244,21 @@ TestCase {
                 const frozen = expected.scalars["_instrument." + row.parameter.name];
                 compare(row.parameter.value, frozen.value, "I7: every instrument value equals the committed input");
             });
-            if (expected.loops.background !== undefined) {
-                const background = rows(experiment.background);
+            if (expected.scalars["_background_estimate.mode"] === "auto") {
+                // Estimated again from the pattern when the project opens (ADR-0040), so not the saved points.
+                verify(rows(experiment.background).length > 1, "I7: an automatic background is shown: " + expected.project);
+            } else if (expected.loops.background !== undefined) {
                 const frozenBackground = expected.loops.background;
-                compare(background.length, frozenBackground.length, "I7: complete background loop is shown");
+                const polynomial = frozenBackground[0].coef !== undefined;  // or Chebyshev: terms, not points
+                const background = rows(polynomial ? experiment.backgroundTerms : experiment.background);
+                compare(background.length, frozenBackground.length, "I7: complete background loop is shown: " + expected.project);
                 background.forEach((row, index) => {
+                    if (polynomial) {
+                        compare(row.order, frozenBackground[index].order.value, "I7: background term order is unchanged");
+                        compare(row.coef.value, frozenBackground[index].coef.value, "I7: background coefficient is unchanged");
+                        compare(row.coef.free, frozenBackground[index].coef.free, "I7: background coefficient's free flag is unchanged");
+                        return;
+                    }
                     compare(row.position, frozenBackground[index].position.value, "I7: background abscissa is unchanged");
                     compare(row.intensity.value, frozenBackground[index].intensity.value, "I7: background ordinate is unchanged");
                     compare(row.intensity.free, frozenBackground[index].intensity.free, "I7: background free flag is unchanged");
@@ -231,8 +270,8 @@ TestCase {
             ordered(tokens(project.analysis.minimizerTypeOptions), ["crysta"], "I17: minimizer selector offers exactly the supported engine");
             const declaration = Oracle.frozen.projects.find(p => p.path === expected.project);
             const scanDeclared = declaration !== undefined && declaration.analysis["_sequential_fit.data_dir"] !== undefined;
-            const modes = scanDeclared ? ["independent", "joint", "sequential", "single"] : project.experiments.count > 1 ? ["independent", "joint"] : ["single"];
-            ordered(tokens(project.analysis.fittingModeOptions).sort(), modes, "The selector offers only the modes applicable to the committed experiment and scan input");
+            const modes = scanDeclared ? ["independent", "joint", "sequential", "single"] : project.experiments.count > 1 ? ["independent", "joint", "single"] : ["single"];
+            ordered(tokens(project.analysis.fittingModeOptions).sort(), modes, "The selector offers only the modes applicable to the committed experiment and scan input: " + expected.project);
             ordered(tokens(experiment.absorptionTypeOptions).sort(), (expected.mode === "cwl" ? ["none", "cylinder-hewat", "cylinder-lobanov"] : ["none", "cylinder"]).sort(), "I17: exactly the beam-scoped absorption families");
             compare(experiment.beamModeToken, expected.mode === "cwl" ? "constant wavelength" : "time-of-flight", "seam 7: spaced token and effective undeclared beam mode");
         });
@@ -246,8 +285,7 @@ TestCase {
         compare(cell.angleGamma.value, 90, "seam 11: no radians cross the boundary");
         compare(cell.angleGamma.displayUnits, "deg", "seam 11: degree presentation");
         verify(!cell.lengthA.hasUncertainty, "seam 2: empty parentheses mean absent uncertainty");
-        verify(cell.lengthB.hasUncertainty, "seam 2: bare fixed value carries present-zero uncertainty");
-        compare(cell.lengthB.uncertainty, 0, "seam 2: present-zero remains distinguishable");
+        verify(!cell.lengthB.hasUncertainty, "seam 2: a bare number has no uncertainty");
         const la = rows(project.currentStructure.atomSites)[0];
         compare(la.occupancy.minimum, 0, "seam 4: bounded occupancy lower endpoint");
         compare(la.occupancy.maximum, 1, "seam 4: bounded occupancy upper endpoint");
@@ -257,9 +295,15 @@ TestCase {
         compare(absorption.minimum, 0, "seam 4: absorption is half bounded");
         compare(absorption.maximum, Infinity, "seam 4: absorption has no upper bound");
         project = example(1);
-        compare(project.currentStructure.cell.lengthA.uncertainty, 0.001, "seam 2: decimal uncertainty expansion");
-        compare(findParameter(project, "experiment.instrument_profile.decay_beta_0").uncertainty, 0.01, "seam 2: nonidentity decimal uncertainty expansion");
         compare(findParameter(project, "experiment.instrument.calib_d_to_tof_linear").value, 7476.91, "seam 1: TOF calibration retains stored units");
+        // The starting values above have no uncertainties; these come from a fit: 8.4953(3).
+        const fitted = open("docs/user/cli/pd-xray-cwl_latp_scan-4f/project");
+        const structures = rows(fitted.structures).map(row => row.name);
+        verify(structures.includes("latp"), "seam 2: the project with fitted uncertainties holds its structure");
+        fitted.currentStructureIndex = structures.indexOf("latp");
+        compare(fitted.currentStructure.cell.lengthA.value, 8.4953, "seam 2: the value before the parentheses");
+        verify(fitted.currentStructure.cell.lengthA.hasUncertainty, "seam 2: digits in parentheses are an uncertainty");
+        fuzzyCompare(fitted.currentStructure.cell.lengthA.uncertainty, 0.0003, 1e-15, "seam 2: decimal uncertainty expansion");
     }
     function test_invalid_write_is_silent_and_state_preserving() {
         const project = example(0);
@@ -289,12 +333,13 @@ TestCase {
         compare(project.modified, false, " saving: opening starts unmodified");
         target.value = 0.173;
         compare(target.value, 0.173, "I6: parameter write reaches the core");
-        parameterRows.forEach((row, i) => onlyEvents(handles[i], i === targetRow ? ["valueChanged"] : [], "I3: a single value cannot refresh unrelated fields or objects: " + row.path));
+        parameterRows.forEach((row, i) => onlyEvents(handles[i], i === targetRow ? valueSignals : [], "I3: a single value cannot refresh unrelated fields or objects: " + row.path));
         compare(unrelatedEvaluations.count, before, "I3: unrelated binding never re-evaluates");
         onlyEvents(projectWatch, [], "I5: a parameter write cannot replace Session.project");
         //  ADR-0017 §13: the first edit sets only the dependent dirty flag.
         compare(project.modified, true, " saving: a successful edit marks the project modified");
-        onlyEvents(objectWatch, ["modifiedChanged", "calculatingChanged"], "I3/I9: edit changes dirty state and queued calculation activity only");
+        // Undo offers the edit (ADR-0017), and the list of experiments by instrument is read again, once.
+        onlyEvents(objectWatch, ["bankLabelsChanged", "calculatingChanged", "canUndoChanged", "currentBankChanged", "currentDatasetIndexChanged", "edited", "modifiedChanged", "projectEdited", "undoLabelChanged"], "I3/I9: an edit changes the dirty state, undo, the experiment list and the queued calculation, each once");
         compare((Probe.events(objectWatch).modifiedChanged || []).length, 1, "I3: first edit notifies the dirty flag exactly once");
         onlyEvents(experimentWatch, ["patternWentStale"], "I3/I9: edit publishes only the dependent pattern staleness signal");
         compare((Probe.events(experimentWatch).patternWentStale || []).length, 1, "I9: one edit stales the pattern exactly once");
@@ -307,16 +352,16 @@ TestCase {
         ordered(Object.keys(patternEvents).sort(), ["dataChanged", "staleChanged"], "I3/I9: recalculation changes only pattern values and currentness");
         compare(patternEvents.dataChanged.length, 1, "I3: one recalculation publishes values exactly once");
         compare(patternEvents.staleChanged.length, 2, "I9: one edit transitions current to stale and back to current");
-        ordered(patternEvents.dataChanged[0].roles, [Probe.roleNumber(project.currentExperiment.pattern, "intensityCalc")], "I3: recalculation only invalidates intensityCalc");
+        ordered(patternEvents.dataChanged[0].roles, ["intensityCalc", "dSpacing", "intensityBkg", "calcStatus", "residual", "componentIntensities", "outsideAxis"].map(name => Probe.roleNumber(project.currentExperiment.pattern, name)), "I3: recalculation invalidates the calculated columns and no measured one");
         Probe.clearWatches();
         const noOp = Probe.watch(target);
         const modifiedWatch = Probe.watch(project);
         target.value = 0.173;
         onlyEvents(noOp, [], "I3: assigning the same value emits nothing");
-        onlyEvents(modifiedWatch, ["calculatingChanged"], "I3/I9: an equal write may recalculate but cannot re-notify the dirty flag");
+        onlyEvents(modifiedWatch, [], "I3/I9: an equal write is no edit: nothing is calculated and nothing notified");
         target.value = 0.174;
-        onlyEvents(noOp, ["valueChanged"], "I3: a later changed value still emits exactly once");
-        onlyEvents(modifiedWatch, ["calculatingChanged"], "I3/I9: a later edit may recalculate but cannot re-notify an already dirty flag");
+        onlyEvents(noOp, valueSignals, "I3: a later changed value still emits exactly once");
+        onlyEvents(modifiedWatch, ["bankLabelsChanged", "calculatingChanged", "currentBankChanged", "currentDatasetIndexChanged", "edited", "projectEdited"], "I3/I9: a later edit may recalculate but cannot re-notify an already dirty flag");
     }
     function test_table_write_shares_parameter_identity() {
         const project = example(0);
@@ -326,7 +371,7 @@ TestCase {
         const handle = Probe.watch(parameter);
         verify(Probe.writeRole(project.parameters, row, "value", 0.247), "I6: Analysis table supports value edits");
         compare(parameter.value, 0.247, "I4: table edit reaches the same sidebar object");
-        onlyEvents(handle, ["valueChanged"], "I3: table write has the same narrow notification contract");
+        onlyEvents(handle, valueSignals, "I3: table write has the same narrow notification contract");
     }
     function test_profile_and_absorption_round_trip() {
         let project = example(0);
@@ -347,7 +392,7 @@ TestCase {
         tryVerify(() => exp.text.text.includes("_data.intensity_calc"), 5000, "I17: returning to TCH republishes its calculated writer text");
         compare(exp.text.text, originalText, "I17: the TCH and FCJ round trip restores Experiment Text byte for byte");
         exp.peakType = "cwl_pseudo_voigt_berar_baldinozzi";
-        ordered(fieldNames(exp.peakAsymmetry), Oracle.frozen.profiles[exp.peakType].slice(5), "I17: BeBa replaces FCJ");
+        ordered(fieldNames(exp.peakAsymmetry), Oracle.frozen.profiles[exp.peakType].filter(name => name.startsWith("asym_")), "I17: BeBa replaces FCJ");
         compare(rows(exp.peakAsymmetry)[4].parameter.value, 180, "I17: BeBa limit loader default");
         fcjTags.forEach(tag => verify(!exp.text.text.includes(tag + " "), "I17: the disengaged FCJ field disappears from Text"));
         const mixingTags = ["_peak_profile.mixing_eta_0", "_peak_profile.mixing_eta_1"];
@@ -369,7 +414,7 @@ TestCase {
         project.analysis.fittingMode = "sequential";
         verify(rows(project.analysis.categories).some(r => r.categoryId === "sequential_fit"), "I17: scan declaration is shown");
         project.analysis.fittingMode = "single";
-        categories(project.analysis.categories, [["minimizer", "Extras"], ["fitting_mode", "Extras"]]);
+        categories(project.analysis.categories, [["minimizer", "Extras"], ["fitting_mode", "Extras"], ["alias", "Extras"], ["constraint", "Extras"]]);
         ordered(rows(project.analysis.jointWeights).map(r => [r.experiment, r.weight]), [["hrpt", 1]], "Inactive joint weights remain in the model while their category and scan categories are hidden");
         project = example(1);
         exp = project.currentExperiment;
@@ -465,10 +510,8 @@ TestCase {
             const frozenExperiment = reference.texts["experiments/" + expected.experiment + ".edi"];
             compare(ExperimentText.problem(experiment.text.text, frozenExperiment), "", " experiment Text equals Python writer bytes without identity masking");
             const frozenAnalysis = reference.texts["analysis/analysis.edi"];
-            verify(frozenAnalysis.includes("_fitting_mode.type single"), "The retained Analysis pin must declare the single mode");
-            const removedLoop = "\nloop_\n_joint_fit.experiment_id\n_joint_fit.weight\n" + expected.experiment + " 1\n";
-            verify(frozenAnalysis.endsWith(removedLoop), "The retained single-mode pin must end in its declared inactive weights loop");
-            compare(project.analysis.text.text, frozenAnalysis.slice(0, -removedLoop.length), "Analysis Text must retain every frozen byte except the owner-removed inactive joint loop");
+            verify(frozenAnalysis.includes("_fitting_mode.type single") && !frozenAnalysis.includes("_joint_fit."), "A single fit's analysis text has no weights of a joint fit");
+            compare(project.analysis.text.text, frozenAnalysis, "Analysis Text equals the Python writer's bytes");
         });
     }
     function test_encoded_url_and_unused_free_field() {
@@ -478,11 +521,12 @@ TestCase {
         Session.openProject(Probe.referenceUrl("unused-free"));
         verify(Session.hasProject, "I15: unused-free witness loads");
         const peak = rows(Session.project.currentExperiment.peak);
-        const field = peak.find(r => r.parameter.name === "broad_lorentz_gamma_1");
-        verify(field !== undefined, "I15: an unused free Lorentzian field must remain visible");
-        verify(!field.usedByProfile, "I15: an unused free field is marked unused by the profile");
-        compare(field.parameter.value, 0.1, "I15: unused field retains its loaded value");
-        verify(rows(Session.project.parameters).some(r => r.parameter === field.parameter), "I15: Analysis includes the same unused free parameter object");
+        // ADR-0053: the load fixes a free value the profile does not use; ADR-0015 hides such a field while it is fixed.
+        verify(!peak.some(r => r.parameter.name === "broad_lorentz_gamma_1"), "I15: a field the profile does not use, fixed on load, is not in the sidebar");
+        verify(peak.every(r => r.usedByProfile), "I15: every shown peak field belongs to the profile");
+        const listed = rows(Session.project.parameters).find(r => r.parameter.name === "broad_lorentz_gamma_1");
+        verify(listed !== undefined && !listed.parameter.free, "I15: Analysis lists the unused field, no longer free");
+        compare(listed.parameter.value, 0.1, "I15: the unused field keeps its loaded value");
     }
     function test_loaded_edi_blocks_and_refused_duplicate() {
         Session.createProject("loaded-blocks", " declared .edi input");
@@ -498,12 +542,14 @@ TestCase {
         const oldCount = rows(project.experiments).length;
         verify(!project.loadExperiments([Probe.repoUrl(base + "experiments/hrpt.edi")]), "D12: duplicate block identity is refused");
         compare(rows(project.experiments).length, oldCount, "D12: duplicate refusal does not mutate the collection");
-        verify(project.loadExperiments([Probe.repoUrl("docs/user/cli/pd-neut-tof_si-sepd_start-2/project/experiments/sepd.edi")]), "D12: a complete TOF .edi block loads without changing its type");
+        const tof = "docs/user/cli/pd-neut-tof_si-sepd_start-2/project/";
+        verify(project.loadStructure(Probe.repoUrl(tof + "structures/si.edi")), "D12: the structure the TOF block links is loaded first");
+        verify(project.loadExperiments([Probe.repoUrl(tof + "experiments/sepd.edi")]), "D12: a complete TOF .edi block loads without changing its type");
         compare(project.currentExperiment.beamModeToken, "time-of-flight", "D12: the newly loaded experiment becomes current");
         verify(!rows(project.currentExperiment.categories).some(r => r.categoryId === "preferred_orientation"), "I7: selecting the loaded TOF block removes the CW-only category");
         ordered(fieldNames(project.currentExperiment.instrument), Oracle.frozen.instrument.tof, "I7: block-file loading uses the same frozen TOF field expectation");
         verify(!project.loadStructure(Probe.repoUrl(base + "structures/lbco.edi")), "Structure loading: a duplicate structure identity is refused without replacement");
-        compare(rows(project.structures).length, 1, "D12: refused second structure preserves the first");
+        compare(rows(project.structures).length, 2, "D12: a refused duplicate structure preserves the loaded ones");
     }
     function openWishImportTarget() {
         const project = open("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
@@ -600,5 +646,18 @@ TestCase {
         compare(appWindow.title, ApplicationInfo.name, "I12: window identity comes from ApplicationInfo");
         compare(ApplicationInfo.name, "EasyDiffraction", "I12: no base fallback brand");
         verify(ApplicationInfo.version.length > 0, "I12: configured app version is present");
+    }
+    // A scan lists its data files and a series its points, each of them with the project's own experiment.
+    function recordedIndex(project, expected) {
+        const listed = Oracle.frozen.projects.find(p => p.path === expected.project);
+        if (listed !== undefined && (listed.datasets?.length > 0 || listed.series))
+            return 0;
+        return rows(project.experiments).findIndex(r => r.name === expected.experiment);
+    }
+    function selectRecordedBank(project, expected) {
+        const listed = Oracle.frozen.projects.find(p => p.path === expected.project);
+        if (listed !== undefined && listed.series)
+            project.currentBank = Oracle.frozen.corpus.filter(c => c.project === expected.project).indexOf(expected);
+        tryCompare(project, "calculating", false, 10000, "The selected experiment is read before its fields");
     }
 }

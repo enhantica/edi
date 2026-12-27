@@ -22,7 +22,8 @@ datasets the table ran off the bottom of the screen, the same factor appeared on
    R<sub>F</sub> once per linked structure, the structure named under its header with its coloured icon. The global
    row ("All datasets") comes first, then one row per dataset with its coloured experiment icon. With a single
    dataset the global row is left out, since it would repeat the dataset's own. A factor that is not defined for a
-   row, such as a phase factor over several datasets, stays empty. There is no χ² column.
+   row, such as a phase factor over several datasets, stays empty. There is no χ² column. Several single crystals
+   fitted together have the global row too, with R(F²) and wR(F²); their reflections are counted per dataset only.
 3. **Per cent once.** The headers carry no "%"; one line under the table says that all R values are in %.
 4. **The dialog fits the screen.** A long dataset list scrolls inside the agreement table.
 5. **Subscripts everywhere.** Every R-factor name the app shows is written with its subscript through Qt's rich

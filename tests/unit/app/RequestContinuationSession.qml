@@ -94,8 +94,12 @@ ExperimentWorkflowSession {
                   "The successor owner is ready before its independent pending request");
         const project = Session.project;
         const before = project.structures.count;
+        const sameStep = data.accident === "repeat" || data.accident === "save-files";
         const current = pendingStaging(panel, "structures:" + (before + 1));
-        verify(current.request !== old.request, "Different accepted tutorial requests have distinct identities");
+        if (sameStep)
+            compare(current.request, old.request, "Asked again on the same step, the files already on their way are the ones it waits for");
+        else
+            verify(current.request !== old.request, "Different accepted tutorial requests have distinct identities");
         const folder = Qt.resolvedUrl("../../fixtures/online_sources/easydiffraction/");
         if (data.accident === "save-files") {
             const saved = Session.saveTutorialFiles(SettingsProof.emptyDirectory());
@@ -107,6 +111,22 @@ ExperimentWorkflowSession {
             compare(panel.afterStaging, current, "A Save files completion never consumes a staging continuation");
         }
         const oldKind = data.order.endsWith("success") ? "success" : "failure";
+        if (sameStep) {
+            // One request: its first reply settles it, and a second one finds nothing to do.
+            const first = data.order.startsWith("new-before") ? "success" : oldKind;
+            const done = first === "success" ? 1 : 0;
+            deliverTutorial(first, current.request, folder);
+            compare(panel.afterStaging, null, "The only request is settled by its first reply");
+            compare(project.structures.count, before + done, "Its step is done once, and only when the files came");
+            const kept = panel.stagedFolder;
+            deliverTutorial(oldKind, current.request, Qt.resolvedUrl("../../fixtures/experiment_workflow/"));
+            compare(panel.stagedFolder, kept, "A second reply to a settled request does not replace the folder");
+            compare(project.structures.count, before + done, "A second reply does not do the step again");
+            if (first === "failure")
+                verify(pendingStaging(panel, "structures:" + (before + 1)).request !== current.request,
+                       "After a failure the step can ask for its files again");
+            return;
+        }
         if (data.order.startsWith("new-before")) {
             deliverTutorial("success", current.request, folder);
             compare(panel.afterStaging, null, "The matching current reply consumes only its own continuation");

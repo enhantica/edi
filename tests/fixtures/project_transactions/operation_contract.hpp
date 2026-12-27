@@ -347,6 +347,8 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
     bool armed = false, entered = false, replacementAdmitted = true;
     bool prepared = false, innerRefused = false;
     QSignalSpy webReplies(&session, &Session::webSaveFinished);
+    // A browser save that is refused before anything is written says so with this one.
+    QSignalSpy webRefusals(&session, &Session::webSaveFailed);
     // Listen at every public model notification, independent of which save site emits it.
     QSignalMapper mapper;
     const auto slot = mapper.metaObject()->method(mapper.metaObject()->indexOfSlot("map()"));
@@ -384,9 +386,13 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
             });
             const auto filesBefore =
                 temporaryFiles(QStandardPaths::writableLocation(QStandardPaths::TempLocation));
-            const auto repliesBefore = webReplies.size();
+            const auto repliesBefore = webReplies.size(), refusalsBefore = webRefusals.size();
             const bool accepted = requestPolicySave(session, route, inner);
-            innerRefused = !accepted && !session.lastError().isEmpty();
+            // A browser folder is picked before the save decides anything: the picker is answered first.
+            for (std::size_t index = 0; index < jobs.size(); ++index)
+                if (jobs[index].answer && jobs[index].action == "pickSave" && jobs[index].kind == "folder")
+                    finish(index, true, {}, false);
+            innerRefused = (!accepted && !session.lastError().isEmpty()) || webRefusals.size() > refusalsBefore;
             for (auto index = repliesBefore; index < webReplies.size(); ++index)
                 innerRefused = innerRefused || !webReplies[index][0].toBool();
             for (std::size_t index = 0; questions.count() == 1 && index < jobs.size(); ++index)

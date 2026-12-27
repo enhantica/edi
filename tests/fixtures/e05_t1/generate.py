@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import edi
@@ -33,6 +34,11 @@ def arguments():
     )
     selection.add_argument(
         '--update', help='update one changed registered project; retain other oracles'
+    )
+    selection.add_argument(
+        '--refit',
+        action='store_true',
+        help='fit every project the reference names again, as after an engine change',
     )
     args.add_argument(
         '--input-project', help='author one new registered case from its independent fixture input'
@@ -57,12 +63,14 @@ def main():
         .read_text()
         .strip()
     )
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    if args.refit:
+        refit(linked_engine_source, head)
+        return
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())
     manifest = {
         'reference': 'python -m edi fit <private-copy> --report machine --verbosity full',
-        'edi_sha': subprocess.check_output(
-            ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True
-        ).strip(),
+        'edi_sha': head,
         'crysta_sdk': linked_engine_source,
         'cases': [],
     }
@@ -83,73 +91,9 @@ def main():
             if mode not in {'single', 'joint'}:
                 continue
             print(f'CLI oracle: {entry["id"]} ({mode})', flush=True)
-            private = Path(temporary) / entry['id']
-            shutil.copytree(source, private)
-            capture = private / 'parameters.json'
-            # Trace the CLI's own return boundary: no extra fit and no reload of rounded values.
-            wrapper = """
-import edi, json, runpy, sys
-from pathlib import Path
-capture = Path(sys.argv.pop(1))
-def capture_return(frame, event, result):
-    if (event == 'return' and frame.f_code.co_name == '_fit'
-            and frame.f_globals.get('__package__') == 'edi'):
-        project = frame.f_locals['project']
-        rows = [{'value': float(p.value), 'uncertainty': p.uncertainty,
-                 'free': bool(p.free)} for p in project.parameters]
-        capture.write_text(json.dumps(rows))
-    return capture_return
-sys.settrace(capture_return)
-runpy.run_module('edi', run_name='__main__')
-"""
-            command = [
-                sys.executable,
-                '-c',
-                wrapper,
-                str(capture),
-                'fit',
-                str(private),
-                '--report',
-                'machine',
-                '--verbosity',
-                'full',
-            ]
-            run = subprocess.run(
-                command, cwd=ROOT, text=True, capture_output=True, timeout=1800, check=False
-            )
-            if run.returncode:
-                raise RuntimeError(
-                    f'CLI reference refused {entry["id"]}: {run.stdout}\n{run.stderr}'
-                )
-            record = dict(line.split('=', 1) for line in run.stdout.splitlines())
-            if record['mode'] != mode or not record.get('status'):
-                raise RuntimeError(f'CLI reference omitted mode/status for {entry["id"]}')
-            inputs = {
-                p.relative_to(source).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-                for p in sorted(source.rglob('*'))
-                if p.is_file()
-            }
-            (HERE / (entry['id'] + '.record')).write_text(run.stdout)
-            row = {
-                'id': entry['id'],
-                'path': source.relative_to(ROOT).as_posix(),
-                'mode': mode,
-                'minimizer': 'crysta (' + record['descent'] + ')',
-                'inputs_sha256': inputs,
-                'record': record,
-                'stderr': run.stderr,
-                'parameters': json.loads(capture.read_text()),
-                **(
-                    {
-                        'edi_sha': subprocess.check_output(
-                            ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True
-                        ).strip(),
-                        'crysta_build_commit': linked_engine_source,
-                    }
-                    if args.case_id
-                    else {}
-                ),
-            }
+            row, private = fitted(entry['id'], source, mode, Path(temporary))
+            if args.case_id:
+                row |= {'edi_sha': head, 'crysta_build_commit': linked_engine_source}
             if args.update:
                 row['classification'] = (
                     'CLI wiring regression pin, not an independent physics oracle'
@@ -164,6 +108,87 @@ runpy.run_module('edi', run_name='__main__')
     print(f'CLI oracle complete: {len(manifest["cases"])} projects', flush=True)
 
 
+def fitted(case_id, source, mode, folder):
+    """The command line's fit of a private copy of one project, and that copy."""
+    private = folder / case_id
+    shutil.copytree(source, private)
+    capture = private / 'parameters.json'
+    # Trace the CLI's own step from the fit to the save, which rounds the values: no extra fit.
+    wrapper = """
+import edi, json, runpy, sys
+from pathlib import Path
+capture = Path(sys.argv.pop(1))
+def capture_fitted(frame, event, _result):
+    if (event == 'call' and frame.f_code.co_name == 'keep'
+            and frame.f_globals.get('__package__') == 'edi'):
+        project = frame.f_locals['project']
+        rows = [{'value': float(p.value), 'uncertainty': p.uncertainty,
+                 'free': bool(p.free)} for p in project.parameters]
+        capture.write_text(json.dumps(rows))
+sys.settrace(capture_fitted)
+runpy.run_module('edi', run_name='__main__')
+"""
+    command = [
+        sys.executable,
+        '-c',
+        wrapper,
+        str(capture),
+        'fit',
+        str(private),
+        '--report',
+        'machine',
+        '--verbosity',
+        'full',
+    ]
+    run = subprocess.run(
+        command, cwd=ROOT, text=True, capture_output=True, timeout=1800, check=False
+    )
+    if run.returncode:
+        raise RuntimeError(f'CLI reference refused {case_id}: {run.stdout}\n{run.stderr}')
+    record = dict(line.split('=', 1) for line in run.stdout.splitlines())
+    if record['mode'] != mode or not record.get('status'):
+        raise RuntimeError(f'CLI reference omitted mode/status for {case_id}')
+    inputs = {
+        p.relative_to(source).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(source.rglob('*'))
+        if p.is_file()
+    }
+    (HERE / (case_id + '.record')).write_text(run.stdout)
+    row = {
+        'id': case_id,
+        'path': source.relative_to(ROOT).as_posix(),
+        'mode': mode,
+        'minimizer': 'crysta (' + record['descent'] + ')',
+        'inputs_sha256': inputs,
+        'record': record,
+        # A warning names the file it comes from: told from the repository, as this file is public.
+        'stderr': run.stderr.replace(f'{ROOT}/', ''),
+        'parameters': json.loads(capture.read_text()),
+    }
+    return row, private
+
+
+def refit(engine, head):
+    """Every named project's fit by this build, in the reference's order."""
+    manifest = json.loads((HERE / 'cli.json').read_text())
+    with tempfile.TemporaryDirectory(prefix='cli-fit-reference-') as temporary:
+
+        def again(old):
+            source = ROOT / old['path']
+            mode = str(edi.Project.load(str(source)).fitting_mode)
+            row, private = fitted(old['id'], source, mode, Path(temporary))
+            row['classification'] = 'CLI wiring regression pin, not an independent physics oracle'
+            row['saved_agreement'] = saved_agreement(private)
+            shutil.rmtree(private)
+            print(f'CLI oracle: {old["id"]} ({mode})', flush=True)
+            return row
+
+        with ThreadPoolExecutor(4) as pool:
+            manifest['cases'] = list(pool.map(again, manifest['cases']))
+    write_artifacts(manifest | {'edi_sha': head, 'crysta_sdk': engine})
+    print(f'CLI oracle complete: {len(manifest["cases"])} projects', flush=True)
+
+
 def saved_agreement(project):
     keys = ('reduced_chi_square', 'prof_wr_factor')
     fields = dict(
@@ -173,7 +198,23 @@ def saved_agreement(project):
     )
     if fields.keys() != set(keys):
         raise ValueError('The CLI save must retain both rounded agreement factors')
-    return {key: fields[key] for key in keys}
+    return {key: fields[key] for key in keys} | saved_banks(project)
+
+
+def saved_banks(project):
+    """The weighted factor of each dataset of a joint fit, as the save rounds it."""
+    lines = (project / 'analysis/analysis.edi').read_text().splitlines()
+    tags = [line for line in lines if line.startswith('_fit_result_bank.')]
+    if not tags:
+        return {}
+    first = lines.index(tags[-1]) + 1
+    rows = [line.split() for line in lines[first : lines.index('', first)]]
+    name, factor = (
+        tags.index(f'_fit_result_bank.{key}') for key in ('experiment_id', 'prof_wr_factor')
+    )
+    if len(rows) == 1:
+        return {}  # its factor is the fit's own
+    return {f'bank.{row[name]}.rwp': row[factor] for row in rows}
 
 
 def require_changed_input(manifest, case_id, source):

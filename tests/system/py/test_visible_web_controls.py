@@ -7,8 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.tutorial_recipe.long_collection import build
-
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -17,7 +15,6 @@ def observed(tmp_path_factory):
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert runner.is_file(), 'Visible web-control gates require the actual Qt test host'
     folder = tmp_path_factory.mktemp('visible-web-controls')
-    collection = build(folder / 'collection')
     command = [
         str(runner),
         '-input',
@@ -35,7 +32,6 @@ def observed(tmp_path_factory):
                 **os.environ,
                 'QT_QPA_PLATFORM': 'offscreen',
                 'QT_QUICK_BACKEND': 'software',
-                'EDI_ONLINE_SOURCES': 'easydiffraction=' + collection.as_uri(),
                 'QT_QUICK_CONTROLS_HOVER_ENABLED': '1',
                 'OMP_NUM_THREADS': '1',
                 'OPENBLAS_NUM_THREADS': '1',

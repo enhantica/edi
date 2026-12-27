@@ -390,6 +390,10 @@ Item {
         }
         function read(px, py) {
             ApplicationInfo.singleHoverRead(px, py);
+            // Below the point where it would lie over the toolbar, as the pattern chart's: it stands half an em above
+            // the point, and an em below it.
+            if (toolbar.visible && y < toolbar.y + toolbar.height)
+                y += height + chart.em * 1.5;
         }
 
         objectName: "singleCrystal.hover"

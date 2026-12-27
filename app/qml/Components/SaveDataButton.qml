@@ -25,6 +25,8 @@ Row {
     // dialog acts on this one, and only while its project is still the open one.
     property PatternExport planned: null
     property int plan: 0
+    // Where every dataset's files go is asked in this one.
+    property FolderDialog folderDialog: null
     readonly property bool planOpen: planned !== null && planned === patterns
     // Saving every dataset reads the results as saved: unavailable while anything may write them.
     readonly property string allUnavailable: !project ? "" : project.fit && (project.fit.running || project.fit.waitingForData) ? qsTr("Unavailable while a fit runs: save every dataset when it ends") : project.saving ? qsTr("Unavailable while the project is saved or opened") : Session.opening ? qsTr("Unavailable while a project is opened") : ""
@@ -57,8 +59,15 @@ Row {
             return;
         if (WebFiles.available)
             save.planned.saveAll("", save.plan);
-        else
-            folderDialog.open();
+        else {
+            // A new one each time: a folder dialog keeps the folder it was first opened in.
+            if (save.folderDialog !== null)
+                save.folderDialog.destroy();
+            save.folderDialog = folderDialogComponent.createObject(save, {
+                currentFolder: DialogFolders.outputFolder(String(DialogFolders.store.value("saveData", "")))
+            }) as FolderDialog;
+            save.folderDialog.open();
+        }
     }
 
     ChartToolButton {
@@ -134,7 +143,7 @@ Row {
         function ask(cif: bool, name: string): void {
             fileDialog.cif = cif;
             fileDialog.patterns = save.patterns;
-            currentFolder = ApplicationInfo.imageFolder(String(DialogFolders.store.value("saveData", "")), Session.project ? Session.project.path : "", Session.project !== null && !Session.needsSaveAs);
+            currentFolder = DialogFolders.outputFolder(String(DialogFolders.store.value("saveData", "")));
             currentFile = currentFolder + "/" + encodeURIComponent(name);
             open();
         }
@@ -157,16 +166,17 @@ Row {
                 patterns.forgetShown();
         }
     }
-    FolderDialog {
-        id: folderDialog
+    Component {
+        id: folderDialogComponent
 
         // The files go into a new folder made in the chosen one, so no file there is replaced.
-        title: qsTr("Choose where to save the pattern files")
-        currentFolder: DialogFolders.folder("saveData", "")
-        onAccepted: {
-            DialogFolders.store.setValue("saveData", selectedFolder.toString());
-            if (save.planOpen)
-                save.planned.saveAll(selectedFolder, save.plan);
+        FolderDialog {
+            title: qsTr("Choose where to save the pattern files")
+            onAccepted: {
+                DialogFolders.store.setValue("saveData", selectedFolder.toString());
+                if (save.planOpen)
+                    save.planned.saveAll(selectedFolder, save.plan);
+            }
         }
     }
     AppDialog {

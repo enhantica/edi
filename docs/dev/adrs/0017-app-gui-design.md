@@ -416,7 +416,7 @@ before the experiment exists. `tools/checks/load_menus.py` refuses a type list, 
 **inc** shows one value when every step between neighbouring points reads the same at the field's display
 precision (the base's three significant digits, `Utils.toDefaultPrecision`), and otherwise the smallest and
 largest step as `min–max` (TOF data, merged scans; idea 16). The steps come from `RangeViewModel.stepMinimum`
-and `stepMaximum`.
+and `stepMaximum`. The step is shown whole: where one row would cut it, the fields stand in even rows (ADR-0103).
 
 ### 7. The block selector and the Text tab
 
@@ -867,7 +867,8 @@ area's last drawing when the area was hidden or removed). The Report page's char
 shows without its toolbar: a chart's toolbar band is cut off the top, and the structure view's floating toolbar is
 hidden for the grab (the owner, 2026-11-10). The desktop's dialog starts in one folder every Save image shares and
 remembers, `Preferences.imageFolder`, the folder the last image went to; before the first, the open project's
-`reports/` folder (made when missing), or the pictures folder for a project without a place of its own. A saved report
+`reports/` folder (made when missing), the folder that holds the archive for a project opened from one (its working
+copy goes when it closes), or the pictures folder for a project without a place of its own. A saved report
 says so in the window's short notice, with the files and their folder. The image has a transparent background by
 default; Preferences' "Saved image background" (`Preferences.imageBackground`) keeps the chart's colour instead (the
 owner, 2026-11-01). Each view that can be saved drops its own background, and the structure view's 3D clear colour,
@@ -980,9 +981,10 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   other chart that zooms (Meas vs calc, Stacked, Map, Evolution, single crystal) moves the same way through the same `RangeAnimation`: a zoom,
   a scroll or a reset moves, a pan and new data jump (the owner, 2026-11-21). With
   hover coordinates on, the pointer shows diffraction-lib's read-out of a point within plotly's default hover distance, 20 px (a Bragg tick by its
-  x alone), beside that point, and nothing elsewhere (the owner, 2026-10-02): over the data or the residual, `x`, `meas`, `bkg`, `calc` and
+  x alone), beside that point, below it where it would lie over the toolbar, and nothing elsewhere (the owner, 2026-10-02): over the data or the residual, `x`, `meas`, `bkg`, `calc` and
   `meas − calc` at that row, each value in its series' colour, `meas − calc` named and coloured as the residual pane's title (the owner, 2026-10-21); over a Bragg tick, the structure's name, `x` and `Miller indices: (h k l)`, the Miller
   indices alone in the tick's colour (the owner, 2026-10-03). Numbers take their items' display formats with a comma between thousands (`edi::hover_readout`, ADR-0051).
+  A reflection the fit leaves out says why, on a single crystal's Pattern tab as on Meas vs calc.
 - **Y scales.** Square root and log are display mappings (ADR-0021 §5), and the y-scale box lists linear,
   square root and log. On each the main y axis labels original values. A square-root axis has its ticks at round
   display values, so its labels are their squares (0, 2 500, 10 000, 22 500). A log axis has its ticks at whole
@@ -1534,8 +1536,9 @@ projects (the owner, 2026-10-13).
 Every number the app and the report show is written in plain decimals unless the same digits times
 a power of ten are strictly shorter as shown, each superscript character counting one; a tie stays plain (the owner,
 2026-12-10). So 4677.88 with s.u. 0.56, 4680, 10000 and 0.00056 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. A value without an
-s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field keeps the six at every
-size, so a calibration of 2401 reads 2401; a table cell has three outside 0.001 to 1000. The parameter's popup, the hover text and the field being edited keep every digit.
+s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field on a page shows every
+digit of such a value where it fits, and fewer where it does not (the owner's table, 2026-12-10), so a cell length of
+3.890915 reads 3.890915; a table cell has three outside 0.001 to 1000. The parameter's popup, the hover text and the field being edited keep every digit.
 The Measured data table writes a point's position as its file does, trailing zeros included, in a column as wide as the longest, so that two neighbouring points never look alike; a saved project keeps that spelling, and a position a load converts or generates has twelve digits, or as many more as keep it apart from its neighbours; its measured values and their s.u. keep the six digits in columns as wide as their longest, and a click opens the popup with all of them.
 A value and its s.u. each take their own shorter form; an s.u. is
 never written in its value's power of ten. The choice never changes a digit the s.u. rule wrote: 156 with s.u. 80 stays 156
@@ -1554,7 +1557,7 @@ cell: the parameter values on every page, the Analysis table's s.u., min and max
 sites, scattering lengths, constraints), the fit's start values, a scan's extracted values, the derived cells and the
 fit results dialog's agreement factors. Measured data keep their digits instead: in the measured data and reflections
 tables, and for a position on the pattern's axis (background points, excluded regions, the resolution table), a number
-has the six digits of a field at every size, not a table's three, and is never shortened to its column, which is as
+has six digits at every size, not a table's three, and is never shortened to its column, which is as
 wide as its numbers (`NumberText.measured`). Three digits showed 40094.5 and 40126.4 µs both as 40100. The popup's own
 read-only fields are sized to their number and shrink it only as a last resort. It changes only what the screen
 shows: the saved files, the Report and the CLI write the numbers as before.

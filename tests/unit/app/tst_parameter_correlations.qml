@@ -313,19 +313,26 @@ TestCase {
     function test_correlation_scale_empty_state_and_fit_values() {
         open("tests/fixtures/correlations/polynomial-3");
         click("appBar.tab.analysis");
-        click("mainArea.tab.correlations");
-        const chart = findChild(appWindow.contentItem, "correlations");
-        verify(chart !== null, "The selected mainArea.tab.correlations exposes its actual correlations chart; actual tab=" + control("mainArea.tab.correlations").checked);
-        compare(chart.count, 0, "A project before fitting must show an empty correlation view");
-        compare(String(chart.cellColor(-1)), "#d73027", "Negative unit correlation must use the external red endpoint");
-        compare(String(chart.cellColor(0)), "#ffffff", "Zero correlation on the light chart must be white");
-        compare(String(chart.cellColor(1)), "#4575b4", "Positive unit correlation must use the external blue endpoint");
+        // The tab opens once a fit has correlations to show.
+        tryVerify(() => control("mainArea.tab.correlations") !== null, 2000, "The Analysis page shows its Correlations tab before a fit");
+        verify(!control("mainArea.tab.correlations").enabled, "The Correlations tab stays disabled before a fit");
+        compare(Session.project.correlations.labels.length, 0, "A project before fitting has no correlations");
         const reference = JSON.parse(Probe.readFile("tests/fixtures/correlations/reference.json")).cases["3"];
         Session.project.fit.start();
         tryCompare(Session.project.fit, "running", false, 5000, "The small polynomial fit must complete");
+        tryCompare(control("mainArea.tab.correlations"), "enabled", true, 2000, "The Correlations tab opens after a fit with correlations");
+        const results = findChild(appWindow, "statusBar.fitResults");
+        if (results && results.visible)
+            results.close();
+        click("mainArea.tab.correlations");
+        const chart = control("correlations");
+        verify(chart !== null, "The selected Correlations tab shows its actual chart");
+        compare(String(chart.cellColor(-1)), "#d73027", "Negative unit correlation must use the external red endpoint");
+        compare(String(chart.cellColor(0)), "#ffffff", "Zero correlation on the light chart must be white");
+        compare(String(chart.cellColor(1)), "#4575b4", "Positive unit correlation must use the external blue endpoint");
         Session.project.correlations.level = 0;
         Session.project.correlations.maxParameters = 3;
-        compare(chart.count, 3, "The actual completed fit shows all three independently free parameter identities at explicit level zero; actual count=" + chart.count + "; labels=" + JSON.stringify(chart.labels));
+        tryCompare(chart, "count", 3, 2000, "The actual completed fit shows all three independently free parameter identities at explicit level zero");
         const labels = chart.labels;
         for (let row = 0; row < 3; ++row) {
             for (let col = 0; col < row; ++col) {
@@ -364,6 +371,13 @@ TestCase {
         id: appendClicked
         signalName: "clicked"
     }
+    // The titles of the closed groups lie over the sidebar's lower rows (ADR-0017), so a row is scrolled clear first.
+    function reach(name) {
+        let row = null;
+        tryVerify(() => (row = Ui.find(Ui.page(appWindow), name, true)) !== null, 2000, "The open group holds the row: " + name);
+        Ui.scrollIntoView(row);
+        return row;
+    }
     function test_background_coefficients_have_editing_parity() {
         open("tests/fixtures/correlations/polynomial-3");
         click("appBar.tab.experiment");
@@ -373,14 +387,14 @@ TestCase {
         const terms = experiment.backgroundTerms;
         verify(control("background.terms") !== null, "Polynomial must show its term table");
         const count = terms.count;
+        reach("background.appendTerm");
         click("background.appendTerm");
         compare(terms.count, count + 1, "Append must add exactly one coefficient");
         compare(Probe.rows(terms)[count].order, 3, "Append must choose the lowest unused order");
         verify(!terms.setOrder(count, 0), "A duplicate coefficient order must be refused");
         verify(!terms.setOrder(count, 6), "Polynomial orders above five must be refused");
         verify(terms.setOrder(count, 5), "A unique supported order must be editable");
-        const coefficient = control("background.coef.0");
-        verify(coefficient !== null, "The coefficient value must have a visible editing control");
+        const coefficient = reach("background.coef.0");
         const popup = Ui.parameterPopup(test, coefficient);
         const editor = Ui.parameterValue(test, coefficient, popup);
         Ui.focusParameter(test, editor);
@@ -389,6 +403,10 @@ TestCase {
         popup.close();
         tryCompare(popup, "opened", false, 2000, "Closing the value popup releases input for coefficient removal");
         compare(Probe.rows(terms)[0].coef.value, 6.25, "Actual keyboard input plus Return commits the independently entered background coefficient; actual first term=" + JSON.stringify(Probe.rows(terms)[0]));
+        const list = control("background.terms");
+        Ui.scrollIntoView(list);
+        list.positionViewAtIndex(count, ListView.Contain);
+        reach("background.removeTerm." + count);
         click("background.removeTerm." + count);
         compare(terms.count, count, "Remove must erase exactly the selected coefficient");
         console.log("BACKGROUND_POLYNOMIAL_PARITY editing=typed append=clicked remove=clicked");
