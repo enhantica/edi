@@ -52,8 +52,8 @@ TestCase {
         Session.project.authors = expectedAuthors;
         const opening = Date.now();
         Ui.click(test, Probe, app, "appBar.tab.report");
-        tryVerify(() => Ui.control(Probe, app, "report.preview") !== null, 15000,
-                  "Opening the Report tab exposes the actual preview");
+        tryVerify(() => Ui.control(Probe, app, "report.preview") !== null && !Ui.moving(app.contentItem),
+                  15000, "Opening the Report tab brings the actual preview into the stationary viewport");
         const top = Ui.control(Probe, app, "report.preview");
         const original = Ui.page(app).item;
         verify(waitForRendering(top), "The Report preview reaches a rendered frame");
@@ -85,9 +85,9 @@ TestCase {
             first = patterns().find(item => Ui.rendered(item));
             return first !== undefined;
         }, 15000, "Scrolling to a measured bank constructs its visible pattern chart");
-        Ui.click(test, Probe, app, "appBar.tab.analysis");
+        Ui.click(test, Probe, app, "appBar.tab.analysis", true);
         tryVerify(() => Ui.page(app).item !== original, 5000, "Navigating away selects a different workflow page");
-        Ui.click(test, Probe, app, "appBar.tab.report");
+        Ui.click(test, Probe, app, "appBar.tab.report", true);
         tryVerify(() => Ui.control(Probe, app, "report.preview") !== null, 15000,
                   "The unchanged Report is visible again");
         compare(Ui.page(app).item, original, "Reopening an unchanged Report keeps its page instance");
@@ -98,7 +98,7 @@ TestCase {
 
         // A fresh worker must follow the demand for the final bank instead of walking
         // every preceding bank. The new project gives this part no warm preview.
-        Ui.click(test, Probe, app, "appBar.tab.project");
+        Ui.click(test, Probe, app, "appBar.tab.project", true);
         Session.closeProject();
         openTutorial();
         const liveReport = Session.project.report;
@@ -207,7 +207,7 @@ TestCase {
         for (const record of preview.model.experiments)
             oldTypes[record.id] = JSON.stringify(experimentType(record));
 
-        Ui.expandGroup(test, Probe, app, "group.reportContents");
+        Ui.expandGroup(test, Probe, app, "group.reportContents", true);
         scrollToBank(preview, "sxrd");
         let box;
         tryVerify(() => (box = Ui.control(Probe, app, "report.contents.data")) && box.enabled &&
@@ -244,7 +244,7 @@ TestCase {
         };
         report.hiddenChanged.connect(requestJump);
         try {
-            Ui.click(test, Probe, app, "report.contents.data");
+            Ui.click(test, Probe, app, "report.contents.data", true);
             tryVerify(() => firstPublications.some(batch => batch.banks.includes(priority)), 30000,
                       "The requested visible bank publishes its newly included measured Data");
             if (data.jump)
@@ -263,11 +263,12 @@ TestCase {
                 compare(state.old[name], oldTypes[name],
                         "While the visible bank updates, its offscreen peer retains the earlier Experiment type: " + name);
 
-            let slot;
-            tryVerify(() => {
+            const dataSlot = () => {
                 const heading = Render.texts(preview).find(item =>
                     /^\d+\.\d+\./.test(item.text) && item.text.trim().endsWith(" " + priority));
-                slot = Render.descendants(heading?.parent).find(item => item.modelData?.id === "data");
+                return Render.descendants(heading?.parent).find(item => item.modelData?.id === "data");
+            };
+            const showData = slot => {
                 if (!slot)
                     return false;
                 const at = slot.mapToItem(preview, 0, 0).y;
@@ -277,11 +278,13 @@ TestCase {
                 // Use the preview gutter so a pattern plot does not consume the wheel.
                 mouseWheel(preview, 8, preview.height / 2, 0, (at < 0 ? 120 : -120) * steps);
                 return false;
-            }, 15000, "Real wheel input brings the refreshed Data slot and its heading into the viewport");
+            };
+            tryVerify(() => showData(dataSlot()), 15000, "Real wheel input brings the refreshed Data slot and its heading into the viewport");
             // These counts come from the measured loops in the committed tutorial ZIP.
             const expectedPoints = priority === "sxrd" ? "147500" : "9951";
             tryVerify(() => {
-                if (!slot.item || !Ui.rendered(slot.item))
+                const slot = dataSlot();
+                if (!showData(slot) || !slot.item || !Ui.rendered(slot.item))
                     return false;
                 const text = Render.texts(slot.item).filter(Ui.rendered).map(item =>
                     item.text.replace(/[,\s\u2060]+/g, ""));
