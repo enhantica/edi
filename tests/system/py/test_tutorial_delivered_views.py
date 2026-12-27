@@ -20,7 +20,8 @@ REFERENCE = json.loads((ROOT / 'tests/fixtures/tutorial_cases/app_chart.json').r
 @pytest.fixture(scope='module')
 def delivered_views(tmp_path_factory):
     folder = tmp_path_factory.mktemp('shared-delivered-views')
-    project = api().Project.load(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
+    fixture = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+    project = api().Project.load(fixture)
     project.analysis.calculate()
     project.report.html_offline = True
     report = project.report.as_html(offline=True, excluded=['data', 'reflections'])
@@ -77,7 +78,7 @@ def delivered_views(tmp_path_factory):
         )
     pattern = json.loads(project.report.model().to_json())['experiments'][0]['pattern']
     results['legend'] = pattern['legend']
-    results['panes'] = pattern['layout']
+    results['structure_count'] = len(list((fixture / 'structures').glob('*.edi')))
     return results
 
 
@@ -192,16 +193,14 @@ def drawing_without_document_typography(request):
     return drawing
 
 
-def chart_spec_with_checked_pane_spacing(view, panes):
+def chart_spec_with_checked_pane_spacing(view, structure_count):
     assert view['requests'], 'Gate 9: observe an actual Plotly request from the delivered view'
     spec = drawing_without_document_typography(view['requests'][0])
     layout = spec['layout']
     height = layout['height'] - layout['margin']['t'] - layout['margin']['b']
     gap = view['drawingFontSizes'][0]
     assert height > 0 and gap > 0, 'Gate 9: compare the panes in the actual plot area'
-    assert [pane['pane'] for pane in panes] == ['main', 'bragg', 'residual'], (
-        'Gate 9: the reference provides the main, Bragg and residual panes in order'
-    )
+    assert structure_count > 0, 'Gate 9: the committed fixture has structures for the Bragg pane'
     domains = [layout[axis].pop('domain') for axis in ('yaxis', 'yaxis2', 'yaxis3')]
     assert domains[0][1] == pytest.approx(1) and domains[-1][0] == pytest.approx(0), (
         'Gate 9: the first and last panes meet the top and bottom of the plot area'
@@ -211,12 +210,13 @@ def chart_spec_with_checked_pane_spacing(view, panes):
         for upper, lower in zip(domains[:-1], domains[1:], strict=True)
     ]
     assert gaps == pytest.approx([gap, gap]), 'Gate 9: both gaps are one em in this document'
-    stretching = height - 2 * gap - sum(pane['fixed_px'] for pane in panes)
-    for (low, high), pane in zip(domains, panes, strict=True):
-        expected = pane['fixed_px'] or pane['stretch'] * stretching
-        assert (high - low) * height == pytest.approx(expected), (
-            f'Gate 9: the {pane["pane"]} pane retains the height from the native description'
-        )
+    # ADR-0021 fixes 18 px per structure and splits the remaining panes 70/30.
+    bragg_height = 18 * structure_count
+    stretching = height - 2 * gap - bragg_height
+    heights = [(high - low) * height for low, high in domains]
+    assert heights == pytest.approx([0.7 * stretching, bragg_height, 0.3 * stretching]), (
+        'Gate 9: the Bragg height and main/residual split follow ADR-0021 for the saved fixture'
+    )
     return spec
 
 
@@ -224,10 +224,10 @@ def test_report_and_native_notebook_page_share_the_chart_spec_apart_from_documen
     delivered_views,
 ):
     # The figures use their own document font size for the space between panes.
-    panes = delivered_views['panes']
+    structures = delivered_views['structure_count']
     assert chart_spec_with_checked_pane_spacing(
-        delivered_views['report'], panes
-    ) == chart_spec_with_checked_pane_spacing(delivered_views['pattern'], panes), (
+        delivered_views['report'], structures
+    ) == chart_spec_with_checked_pane_spacing(delivered_views['pattern'], structures), (
         'Gate 9: both views share the complete chart spec apart from declared document typography'
     )
 
