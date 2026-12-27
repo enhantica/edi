@@ -349165,6 +349165,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::tes
 0.110	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[application]
 0.100	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[cli]
 0.100	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[python]
+1.020	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_lists_every_lesson_of_its_interface[application-app]
+1.030	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_lists_every_lesson_of_its_interface[cli-cli]
+1.210	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_lists_every_lesson_of_its_interface[python-python]
+0.120	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_lists_every_lesson_of_its_interface[user-guide-None]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Application-application]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Command line-cli]
 0.090	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Python-python]
@@ -349191,6 +349195,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::tes
 0.080	tests/system/py/test_tutorial_built_tables.py::test_each_command_line_tutorial_is_a_local_user_page[sc-neut-cwl_tb2ti2o7-heidi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_each_command_line_tutorial_is_a_local_user_page[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.080	tests/system/py/test_tutorial_built_tables.py::test_each_command_line_tutorial_is_a_local_user_page[sc-neut-tof_taurine-senju]
+0.010	tests/system/py/test_tutorial_built_tables.py::test_lesson_table_observer_refuses_a_lesson_left_out_of_table_and_navigation
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_no_built_user_document_links_to_the_developer_site
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_actual_callout_renders_bold_and_code_instead_of_stripping_them
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[interface]
@@ -351797,9 +351802,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_screenshot_pages.py:
 0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-magnetic]
 0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-crystal]
 0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-magnetic]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[built-in]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[own]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_case_catalogue_uses_declared_interfaces_for_prefixes_and_dashes
 UNMEASURED:awaiting working feature and runner qualification	tests/system/py/test_two_figure_palettes.py::test_colour_blind_dark_gradient_stays_clear_of_background
 UNMEASURED:awaiting working feature and runner qualification	tests/system/py/test_two_figure_palettes.py::test_exact_approved_roles[dark-colourBlindSafe]
 UNMEASURED:awaiting working feature and runner qualification	tests/system/py/test_two_figure_palettes.py::test_exact_approved_roles[dark-main]
@@ -357090,7 +357092,6 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 63.733	tests/system/py/test_tutorial_recipe_preservation.py
 # module-cost: 85.543	tests/system/py/test_tutorial_screenshot_pages.py
 # module-cost: 23.062	tests/system/py/test_tutorial_structure_toolbars.py
-# module-cost: 77.682	tests/system/py/test_tutorial_subset_catalogue.py
 # module-cost: 19.139	tests/system/py/test_untitled_recovery.py
 # module-cost: 14.812	tests/system/py/test_user_action_logging.py
 # module-cost: 3.795	tests/system/py/test_visible_web_controls.py

@@ -640,7 +640,6 @@
 "tests/system/py/test_tutorial_recipe_preservation.py": 0.0,
 "tests/system/py/test_tutorial_screenshot_pages.py": 0.01,
 "tests/system/py/test_tutorial_structure_toolbars.py": 0.17,
-"tests/system/py/test_tutorial_subset_catalogue.py": 0.12,
 "tests/system/py/test_two_figure_palettes.py": 0.1,
 "tests/system/py/test_uniaxial_axis_admission.py": 0.01,
 "tests/system/py/test_unmeasured_powder_cli.py": 0.41,

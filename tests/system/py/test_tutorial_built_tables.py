@@ -292,6 +292,36 @@ def assert_built_order(page, interface):
     )
 
 
+def lessons_offered(interface):
+    """The lessons of an interface (None: all) in order, read from their own sources."""
+    lessons = ROOT / 'docs/user/lessons'
+    sections = yaml.safe_load((lessons / 'sections.yml').read_text(encoding='utf-8'))['sections']
+    ordered = [str(lesson) for section in sections for lesson in section['lessons']]
+    assert sorted(ordered) == sorted(path.stem for path in (lessons / 'records').glob('*.yml')), (
+        'Gate 3: every written lesson belongs to one section of the learning path'
+    )
+    return [
+        lesson
+        for lesson in ordered
+        if interface is None
+        or interface
+        in yaml.safe_load((lessons / f'records/{lesson}.yml').read_text(encoding='utf-8'))[
+            'interfaces'
+        ]
+    ]
+
+
+def assert_lists_lessons(page, expected):
+    soup = BeautifulSoup(page, 'html.parser')
+    table = soup.select_one('[data-example-catalogue] table')
+    assert table is not None, 'Gate 3: each Tutorials overview contains its lesson table'
+    listed = lesson_ids(table.select('tbody tr > td:first-child a[href]'))
+    assert expected and listed == expected, (
+        'Gate 3: the lesson table lists every lesson of its interface once, in order; '
+        f'missing: {sorted(set(expected) - set(listed))}'
+    )
+
+
 def assert_lesson_columns(page):
     soup = BeautifulSoup(page, 'html.parser')
     table = soup.select_one('[data-example-catalogue] table')
@@ -319,6 +349,16 @@ def test_built_interface_overview_lists_each_lesson_with_one_open_in_column(fold
     assert_lesson_columns((built_site / folder / 'tutorials/index.html').read_text())
 
 
+@pytest.mark.parametrize(
+    ('folder', 'interface'),
+    [('user-guide', None), ('application', 'app'), ('python', 'python'), ('cli', 'cli')],
+)
+def test_built_lesson_table_lists_every_lesson_of_its_interface(folder, interface, built_site):
+    assert_lists_lessons(
+        (built_site / folder / 'tutorials/index.html').read_text(), lessons_offered(interface)
+    )
+
+
 def control_page():
     links = [f'<a href="/lessons/{lesson}/">{lesson}</a>' for lesson in ('3.1', '3.3')]
     nav = (
@@ -333,6 +373,18 @@ def control_page():
         '<th>Lesson</th><th>Level</th><th>Open in</th><th>Topic</th>'
         '</tr></thead><tbody>' + rows + '</tbody></table></div>'
     )
+
+
+def test_lesson_table_observer_refuses_a_lesson_left_out_of_table_and_navigation():
+    good = control_page()
+    assert_lists_lessons(good, ['3.1', '3.3'])
+    soup = BeautifulSoup(good, 'html.parser')
+    for link in soup.select('a[href="/lessons/3.3/"]'):
+        (link.find_parent('tr') or link).decompose()
+    # Table and navigation still agree with each other here.
+    assert_built_order(str(soup), 'Python')
+    with pytest.raises(AssertionError, match=r"missing: \['3\.3'\]"):
+        assert_lists_lessons(str(soup), ['3.1', '3.3'])
 
 
 @pytest.mark.parametrize('escape', ['table-order', 'nav-order', 'interface-column'])
