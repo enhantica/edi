@@ -2097,15 +2097,6 @@ error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_scan-213f]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:164"
-issue = "532"
-
-[[test]]
 nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_hs-hrpt]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -22826,78 +22817,6 @@ error = "tests/unit/app/tst_scan_view_content.qml(4611) (map) 'A nonempty TOF ax
 issue = "506"
 
 [[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_button_style"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(543) (dark) 'The enabled Fit caption is pure white in light mode and pure black in dark mode' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_disabled_style"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(716) (dark) Keyboard Reset clears the same completed scan results as pointer input"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_local_scan_uses_normal_fit_bar"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(379) () 'An all-local scan uses the ordinary determinate fit bar without a download counter' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_outdated_outcome"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(928) (independent) 'Every completed scan stores its required result and provenance file: analysis/results-provenance.csv' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_outdated_results_banner"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(928) (independent) 'Every completed scan stores its required result and provenance file: analysis/results-provenance.csv' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_preference_default_and_user_store"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(238) () 'Fit results preferences live on the actual Prompts tab' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_refit_and_undo"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(928) (independent) 'Every completed scan stores its required result and provenance file: analysis/results-provenance.csv' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_results_preference"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(238) (scan-off) 'Fit results preferences live on the actual Prompts tab' returned FALSE. ()"
-issue = "506"
-
-[[test]]
 nodeid = "tests/system/py/test_report_renderer_contract.py::test_delivered_renderer_consumes_the_models_legend_flag[legend-hidden]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -27055,15 +26974,6 @@ owner = "slot B"
 reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-xray-cwl_latp-bm01_scan]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:164"
 issue = "532"
 
 [[test]]
