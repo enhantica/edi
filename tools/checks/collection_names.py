@@ -5,7 +5,9 @@
 The collection's files and names come from this checkout (``tools/data/build_collection.py``,
 edi ADR-0068), so an example that is renamed, split or joined renames its entries. This check
 writes the collection into a temporary folder and compares its names. It cannot see whether that
-collection has been published.
+collection has been published, and it reads only names written out in the forms of ``ASKED``: not
+``download:`` checks, names put together or kept in variables, linked scans saved in a project, or
+an entry of another kind under the same name.
 """
 
 from __future__ import annotations

@@ -388,7 +388,7 @@ steps:
     text: Click **OK** in **Add this constraint?**. Ba B iso takes the value of La B iso.
     page: analysis
     target: entry.question.ok
-    check: constraint:biso_Ba = biso_La
+    check: constraint:biso_Ba:biso_Ba = biso_La
     tab: extras
   explain: Ba B iso now follows La B iso, so the pair counts as one free parameter.
 - id: step-06

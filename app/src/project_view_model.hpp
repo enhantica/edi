@@ -573,8 +573,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Save and a fit leave every row typed into a table, as a click elsewhere does. False when one waits for the answer
     // to its question; one that cannot be applied stays out, and `rowsLeftOut` says so.
     bool leaveEntries();
-    // Whether the question of such a row is open.
-    bool entryAsking() const;
+    // Why a fit, a save or an export does not go on while a table asks something; empty when none does.
+    QString questionRefusal() const;
     bool rowsWaiting() const;
     void forgetFreedMarks();
     FitViewModel* fit() const { return fit_; }

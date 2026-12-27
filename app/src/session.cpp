@@ -842,8 +842,17 @@ void Session::settleSave(bool saved) {
     if (std::exchange(save_open_, false)) emit deferredSaveSettled(saved);
 }
 
+// A row whose question opens now is answered first, and its question says so. One that was open before is refused by its
+// title, further on.
+bool Session::rowAsksFirst() {
+    if (project_ == nullptr || !project_->questionRefusal().isEmpty() || project_->leaveEntries()) return false;
+    if (assistant_save_origin_ != 0) return false;  // its answer says why
+    setLastError({});
+    return true;
+}
+
 bool Session::save() {
-    if (project_ != nullptr) project_->leaveEntries();
+    if (rowAsksFirst()) return false;
     return follow([this] { return saveNow(); });
 }
 
@@ -851,6 +860,11 @@ bool Session::saveNow() {
     if (project_ == nullptr) return false;
     if (const QString waiting = project_->unappliedRefusal(); !waiting.isEmpty()) {
         setLastError(waiting);
+        return false;
+    }
+    if (const QString open = project_->questionRefusal(); !open.isEmpty()) {
+        setLastError({});  // said again at every press
+        setLastError(open);
         return false;
     }
     const bool web = WebFiles::available();
@@ -975,6 +989,11 @@ bool Session::saveWith(const SaveOperation& operation) {
 std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool stores, SaveContinuation again,
                                                         std::function<bool()> replan, quint64 untitled) {
     if (project_ == nullptr) return std::nullopt;
+    if (const QString open = project_->questionRefusal(); !open.isEmpty()) {
+        setLastError({});  // said again at every press
+        setLastError(open);
+        return std::nullopt;
+    }
     // A change whose calculation is refused goes back, so what it made is not saved: the save goes on once that is
     // decided (edi ADR-0149).
     if (project_->editUndecided() && !project_->fit()->running()) {
@@ -1346,6 +1365,10 @@ bool Session::exportFullProf(const QUrl& parentDirectory, bool fixed) {
     if (!project_ || !parentDirectory.isLocalFile()) {
         return false;
     }
+    if (const QString open = project_->questionRefusal(); !open.isEmpty()) {
+        emit refused(open);
+        return false;
+    }
     const auto directory = QDir(parentDirectory.toLocalFile()).filePath(folderNameFor(project_->name()) +
                                                                         QStringLiteral("-fullprof"));
     try {
@@ -1443,6 +1466,10 @@ QList<ProjectProgram> Session::projectExporters() const {
 
 bool Session::exportProjectCopy(const QString& program, const QUrl& parentDirectory) {
     if (!project_ || !parentDirectory.isLocalFile()) {
+        return false;
+    }
+    if (const QString open = project_->questionRefusal(); !open.isEmpty()) {
+        emit refused(open);
         return false;
     }
     const auto directory = QDir(parentDirectory.toLocalFile())
@@ -1720,7 +1747,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
 
 // Save project as and Save a copy write to a new name only (ADR-0052).
 bool Session::saveProjectAs(const QUrl& target, bool zip, bool copy) {
-    if (project_ != nullptr) project_->leaveEntries();
+    if (rowAsksFirst()) return false;
     return saveProjectAsFresh(target, zip, copy);
 }
 

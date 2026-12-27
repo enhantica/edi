@@ -234,7 +234,7 @@
           "text": "Click **OK** in **Add this constraint?**. Ba B iso takes the value of La B iso.",
           "page": "analysis",
           "target": "entry.question.ok",
-          "check": "constraint:biso_Ba = biso_La",
+          "check": "constraint:biso_Ba:biso_Ba = biso_La",
           "tab": "extras"
         },
         {

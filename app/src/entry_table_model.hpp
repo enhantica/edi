@@ -20,6 +20,10 @@ class EntryTableModel : public RowTableModel {
     QML_UNCREATABLE("Belongs to a project")
     // Why the first red row was not applied, for below the table; empty when none is red.
     Q_PROPERTY(QString problem READ problem NOTIFY entriesChanged)
+    // The title of the question that is open, empty when none is. There is one at a time.
+    Q_PROPERTY(QString question READ openQuestion NOTIFY questionChanged)
+    // The rows a tutorial's cards still point at: an empty new one stays there until it is no longer among them.
+    Q_PROPERTY(QList<int> heldRows READ heldRows WRITE setHeldRows NOTIFY heldRowsChanged)
 
    public:
     EntryTableModel(const QStringList& roles, QObject* parent);
@@ -33,8 +37,6 @@ class EntryTableModel : public RowTableModel {
     Q_INVOKABLE bool complete(int row) const;
     // A new row that came with a suggestion: complete before anything is typed.
     Q_INVOKABLE bool suggested(int row) const;
-    // A new row nothing was typed into, and which has no suggestion: it goes away when it is left.
-    Q_INVOKABLE bool untouched(int row) const;
     // The row is checked and applied. A new row nothing was typed into, and which has no suggestion, goes away.
     Q_INVOKABLE void leaveRow(int row);
     // A new row goes away, a changed one has the project's values again. False when the row had nothing typed.
@@ -43,13 +45,21 @@ class EntryTableModel : public RowTableModel {
     bool leaveAll();
     // Whether a row holds something typed that the project does not have.
     bool holdsTyped() const;
-    // Whether a row waits for the answer to its question.
-    bool asking() const { return asking_ != nullptr; }
+    QString openQuestion() const { return question_; }
+    bool asking() const { return !question_.isEmpty(); }
+    // Why nothing else goes on while the question is open; empty when none is.
+    QString questionRefusal() const;
+    // The row that waits for the answer, -1 when the question is about something else or none is open.
+    Q_INVOKABLE int askingRow() const;
+    QList<int> heldRows() const { return held_; }
+    void setHeldRows(const QList<int>& rows);
     // The answer to `asked`: applied, or the row waits on.
     Q_INVOKABLE virtual void answer(bool yes);
 
    signals:
     void entriesChanged();
+    void questionChanged();
+    void heldRowsChanged();
     // A question before the row is applied (a free parameter it would fix); `answer` gets the choice.
     void asked(const QString& title, const QString& text);
 
@@ -57,6 +67,8 @@ class EntryTableModel : public RowTableModel {
     struct Question {
         QString title, text;
     };
+    void raise(const Question& question);
+    void closeQuestion();
     // The project's rows, without the two last roles.
     void showRows(const QList<Row>& rows);
     // The project's own object of a row; null for a waiting one.
@@ -87,6 +99,8 @@ class EntryTableModel : public RowTableModel {
     Entry* entryAt(int row);
     const Entry* entryAt(int row) const { return const_cast<EntryTableModel*>(this)->entryAt(row); }
     void forget(const Entry* entry);
+    bool untouched(const Entry& entry) const { return entry.key == nullptr && !entry.typed && !suggests(); }
+    bool held(const Entry& entry) const;
     void settle(Entry* entry, bool confirmed);
     void show();
 
@@ -95,6 +109,8 @@ class EntryTableModel : public RowTableModel {
     QList<Row> stored_;
     std::vector<std::unique_ptr<Entry>> entries_;
     const Entry* asking_ = nullptr;
+    QString question_;
+    QList<int> held_;
 };
 
 }  // namespace edi_app

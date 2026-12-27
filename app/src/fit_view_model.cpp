@@ -1337,9 +1337,9 @@ void FitViewModel::start() {
         emit refused(tr("The assistant is working: wait for it to finish, or stop it, before you fit"));
         return;
     }
-    // During a tutorial the question leaves the window usable, so Fit can be pressed over it.
-    if (!native_completion_ && !running_ && owner_.entryAsking()) {
-        emit refused(tr("Answer the question about the constraint first"));
+    // During a tutorial a table's question leaves the window usable, so Fit can be pressed over it.
+    if (const QString open = owner_.questionRefusal(); !native_completion_ && !running_ && !open.isEmpty()) {
+        emit refused(open);
         return;
     }
     if (!native_completion_ && !running_ && !owner_.leaveEntries()) return;
@@ -1468,8 +1468,8 @@ void FitViewModel::startAuto() {
         return;
     }
     if (native_completion_ || running_ || !auto_fit_offered_) return;
-    if (owner_.entryAsking()) {
-        emit refused(tr("Answer the question about the constraint first"));
+    if (const QString open = owner_.questionRefusal(); !open.isEmpty()) {
+        emit refused(open);
         return;
     }
     if (!owner_.leaveEntries()) return;

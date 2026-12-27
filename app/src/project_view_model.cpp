@@ -14390,9 +14390,11 @@ bool ProjectViewModel::rowsWaiting() const {
            std::ranges::any_of(experiment_models_, [](const ExperimentViewModel* experiment) { return experiment->excludedRegions()->holdsTyped(); });
 }
 
-bool ProjectViewModel::entryAsking() const {
-    return (analysis_ != nullptr && analysis_->constraints()->asking()) ||
-           std::ranges::any_of(experiment_models_, [](const ExperimentViewModel* experiment) { return experiment->excludedRegions()->asking(); });
+QString ProjectViewModel::questionRefusal() const {
+    if (analysis_ != nullptr && analysis_->constraints()->asking()) return analysis_->constraints()->questionRefusal();
+    for (const ExperimentViewModel* experiment : experiment_models_)
+        if (experiment->excludedRegions()->asking()) return experiment->excludedRegions()->questionRefusal();
+    return {};
 }
 
 bool ProjectViewModel::leaveEntries() {

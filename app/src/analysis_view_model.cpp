@@ -8,6 +8,7 @@
 #include <map>
 #include "run_log.hpp"
 
+#include <QPointer>
 #include <QMetaObject>
 
 #include <algorithm>
@@ -429,9 +430,11 @@ QString ConstraintListModel::applyRow(const void* key, const QList<QVariant>& va
 }
 
 void ConstraintListModel::ask(const QString& title, const QString& text, const std::function<QString()>& change) {
-    if (!text.isEmpty()) {
+    if (asking()) {
+        emit refused(questionRefusal());
+    } else if (!text.isEmpty()) {
         pending_ = change;
-        emit asked(title, text);
+        raise({title, text});
     } else if (const QString refusal = change(); !refusal.isEmpty()) {
         emit refused(refusal);
     }
@@ -443,7 +446,9 @@ void ConstraintListModel::answer(bool yes) {
         return;
     }
     const std::function<QString()> change = std::exchange(pending_, {});
-    if (!yes) return;
+    const QPointer<ConstraintListModel> self(this);
+    closeQuestion();
+    if (!self || !yes) return;
     if (const QString refusal = change(); !refusal.isEmpty()) emit refused(refusal);
 }
 
