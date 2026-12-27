@@ -58,6 +58,7 @@ SOURCES = (
     'data',
     'tools/ci/crysta_sdk.py',
     'tools/ci/core-build.sh',
+    'tools/ci/compile_large.py',
     'tools/ci/build-crysta.sh',
     'tools/ci/edi_native.py',
     'tools/ci/compiler_cache.py',
