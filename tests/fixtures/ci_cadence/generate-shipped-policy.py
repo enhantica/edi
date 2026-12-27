@@ -2,11 +2,11 @@
 
 The inventory starts from the names in the picture that the release itself carries. A name stays
 while the release still has the test, or while identity_migrations.py names what replaced it.
-The rest is written to names-gone-in-26.20.txt, each with what the release has in its place.
+A name that the release has in another file needs an entry there. The rest is written to
+names-gone-in-26.20.txt, each with the reason why it may be gone.
 """
 
 import json
-import re
 import subprocess
 import sys
 from collections import defaultdict
@@ -50,19 +50,42 @@ def table(commit):
     ]
 
 
-def fate(path, name, source):
-    if source is None:
-        return 'the file is gone'
-    if path.endswith('.cpp'):
-        return 'the case is gone'
-    function = name.split('[')[0]
-    if re.search(r'def ' + re.escape(function) + r'\b', source):
-        return 'the test is there with other parameters'
-    return 'the test is gone from its file'
+# Why each test may be gone. A test without a line here stops the generator.
+CREATED = 'edi builds crysta in its own CI (ADR-0083), so no job looks for a finished artifact'
+DESK = 'a desk builds crysta from its own checkout (ADR-0083), so no login is used'
+JOINT = 'the joint mode fits a scan now: test_joint_mode_over_declared_scan_writes_every_point'
+THREADS = 'the web app has the multithreaded build only (ADR-0023)'
+REASONS = {
+    'test_artifact_transport_never_aliases_another_address': CREATED,
+    'test_history_selectors_are_required_to_receive_complete_records': CREATED,
+    'test_intermediate_stale_pin_builds_the_current_branch_artifact': CREATED,
+    'test_selected_head_warm_cache_reproves_the_addressed_producer': CREATED,
+    'test_artifact_pin_is_committed_then_consumed_without_publication': CREATED,
+    'test_pin_listings_require_every_distinct_record_on_every_page': CREATED,
+    'test_ship_check_compares_every_released_archive_and_never_rewrites_pin': CREATED,
+    'test_unavailable_selected_artifact_never_borrows_an_available_decoy': CREATED,
+    'test_artifact_substitutions_refuse_after_the_matching_control': CREATED,
+    'test_matching_pr_artifact_is_usable_before_the_whole_run_finishes': CREATED,
+    'test_missing_desktop_login_refuses_without_disclosing_output': DESK,
+    'test_sdk_uses_cli_login_when_no_token_was_exported': DESK,
+    'test_joint_mode_over_declared_scan_refuses_before_outputs': JOINT,
+    'test_joint_mode_cannot_be_selected_in_a_scan_project': JOINT,
+    'test_display_precision_is_independent_of_cell_clip_width': (
+        'the function takes the number of digits in place of the cell width: no width reaches it'
+    ),
+    'test_every_executing_project_runs_every_pinned_variant_from_project_data': (
+        'the examples dropped the linear-snap and multistart variants; each strategy still runs '
+        'in test_each_registered_id_routes_through_cli_and_project_analysis'
+    ),
+    'test_each_build_has_browser_runtime_assets': THREADS,
+    'test_wasm_cli_fit_matches_the_native_cli': THREADS,
+}
 
 
 def main():
-    listed = {identity(name) for name in table(RELEASE)}
+    names = table(RELEASE)
+    listed = {identity(name) for name in names}
+    elsewhere = {name.partition('::')[2]: name.partition('::')[0] for name in names}
     sources, kept, dropped, gone = {}, [], [], defaultdict(list)
     before = json.loads(read('tests/fixtures/ci_cadence/shipped-policy.json'))
     spelled = {identity(name): name for name in table(SPELLED)}
@@ -77,8 +100,13 @@ def main():
         if source and path.endswith('.cpp') and node in cpp_cases(path, source):
             kept.append(node)
             continue
+        if name in elsewhere:
+            sys.exit(f'{path}::{name} is in {elsewhere[name]}: name it in identity_migrations.py')
+        function = name.split('[')[0]
+        if function not in REASONS:
+            sys.exit(f'{path}::{name} is gone: name its successor or the reason')
         dropped.append(node)
-        gone[path, fate(path, name, source)].append(name)
+        gone[path, REASONS[function]].append(name)
     snapshot = {
         'repo': BASE['repo'],
         'commit': RELEASE,

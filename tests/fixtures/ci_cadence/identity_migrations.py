@@ -1,5 +1,7 @@
 """Named replacements for witnesses expanded since the shipped policy snapshot."""
 
+from tests.fixtures.ci_cadence.inventory import identity
+
 BUILD = 'tests/integration/py/test_e04_t2_build_contract.py::'
 SCAN = 'tests/integration/py/test_parameter_correlations.py::'
 APP = 'tests/integration/py/test_correlation_app_contract.py::'
@@ -450,4 +452,320 @@ moved(
         for place in ('browser', 'desktop')
     },
 )
+
+# The workflow that moved the pin is retired (ADR-0083). One test proves that it is gone and
+# that a pull request qualifies the pin in its place.
+UPDATER = 'tests/system/py/test_e09_t75_'
+QUALIFIED = (
+    'round2_updater.py::'
+    'test_pin_qualification_builds_only_when_needed_and_hands_on_the_same_commit'
+)
+UPDATER_CASES = {
+    'test_d3_incomplete_pr_inventory_deletes_no_superseded_branch': (
+        'missing-page',
+        'total-mismatch',
+    ),
+    'test_sdk_update_dispatch_fixture_preserves_repository_and_ref': (
+        'ref-CLI',
+        'ref-REST',
+        'repo-CLI',
+        'repo-REST',
+    ),
+    'test_sdk_update_pair_listing_fixture_preserves_selection': [
+        f'{coordinate}-{route}'
+        for coordinate in ('base', 'head', 'repo', 'state')
+        for route in ('CLI', 'REST')
+    ],
+    'test_sdk_update_push_fixture_preserves_remote_destination_and_content': (
+        'refspec',
+        'remote',
+        'source',
+    ),
+    'test_update_dispatch_without_a_pushed_committed_pin_refuses': ('CLI', 'REST'),
+    'test_update_every_observation_and_mutation_route_rejects_wrong_resource_and_operation': (
+        'branch-rest',
+        'commit-rest',
+        'compare-rest',
+        'dispatch-cli',
+        'dispatch-rest',
+        'pull-list-cli',
+        'pull-list-rest',
+        'ref-delete-rest',
+        'ref-list-rest',
+        'ref-rest',
+        'release-list-cli',
+        'release-list-rest',
+        'release-tag-rest',
+        'release-view-cli',
+        'search-rest',
+    ),
+    'test_update_git_mutation_observes_actual_checkout_and_remote': [
+        f'{coordinate}-{route}'
+        for coordinate in ('checkout', 'origin-url')
+        for route in ('fetch', 'push')
+    ],
+    'test_update_ref_lookup_does_not_alias_host_or_requested_ref': (
+        'consumer-host',
+        'consumer-ref',
+        'producer-host',
+        'producer-ref',
+    ),
+    'test_update_replay_cannot_execute_work_the_workflow_skips': ('job', 'step'),
+    'test_updater_read_resource_rejects_mutation_methods': ('DELETE', 'POST', 'PUT'),
+    'test_updater_unsupported_operation_forms_refuse_before_credited_effect': (
+        'clone-filter',
+        'delete-dry-run',
+        'fetch-dry-run',
+        'lookup-tags',
+        'lookup-url',
+        'page',
+        'push-dry-run',
+        'release-filter',
+        'release-limit',
+    ),
+}
+moved(
+    UPDATER,
+    {
+        **{
+            f'sdk_update.py::{name}[{case}]': QUALIFIED
+            for name, cases in UPDATER_CASES.items()
+            for case in cases
+        },
+        **{
+            'form_semantics.py::'
+            f'test_f1_updater_selection_and_representation_are_observed[{form}]': QUALIFIED
+            for form in ('page-size', 'projection', 'search-extra', 'slurp')
+        },
+        'round2_pins.py::'
+        'test_semantic_pin_readers_share_source_boundary_admission[updater]': QUALIFIED,
+    },
+)
 MIGRATIONS.update(AFTER_26_20)
+
+# Names of October 2026 that release 26.20 has in another file, renamed or with other parameters.
+BEFORE_26_20 = {}
+
+
+def renamed(source, names, *, to=None):
+    for old, new in names.items():
+        successors = [new] if isinstance(new, str) else list(new)
+        BEFORE_26_20[identity(source + old)] = [identity((to or source) + n) for n in successors]
+
+
+def kept_name(source, to, names):
+    renamed(source, {name: name for name in names}, to=to)
+
+
+INTEGRATION = 'tests/integration/py/'
+SYSTEM = 'tests/system/py/'
+UNIT = 'tests/unit/py/'
+MODES = ('independent', 'sequential')
+
+# The same tests, moved to the tier or the file their time or their subject belongs to.
+kept_name(
+    INTEGRATION + 'test_e04_t12_public_content.py::',
+    SYSTEM + 'test_public_content_workflows.py::',
+    [
+        f'test_e04_t12_credentials_are_refused_and_redacted_in_metadata[{place}-{secret}]'
+        for place in ('body', 'commit-pr', 'commit-push', 'commit-root', 'title')
+        for secret in (
+            'aws-id',
+            'aws-secret',
+            'github-fine',
+            'github',
+            'google',
+            'private-key',
+            'slack',
+        )
+    ],
+)
+kept_name(
+    UNIT + 'test_c34_t1a_tutorial_exclusions.py::test_c34_t1a_',
+    INTEGRATION + 'test_tutorial_exclusion_workflows.py::test_c34_t1a_',
+    [
+        'exclusion_declaration_is_exact_and_each_notebook_names_its_unblocker',
+        'exclusion_gate_rehearses_each_local_red_and_a_clean_checkout',
+        'notebooks_are_stripped_and_execution_disabled',
+        'ports_replace_deferred_switches_and_delete_only_max_workers',
+    ],
+)
+kept_name(
+    INTEGRATION + 'test_phase_scan.py::test_',
+    SYSTEM + 'test_phase_scan_parity.py::test_',
+    [f'negative_points_and_zero_files_preserve_successful_scan[{mode}]' for mode in MODES],
+)
+renamed(
+    INTEGRATION + 'test_phase_scan.py::test_phase_scan_equals_single_fits_and_recovers_linear_',
+    {f'coefficients[{mode}]': f'coefficients[default-{mode}]' for mode in MODES},
+    to=SYSTEM + 'test_phase_scan_parity.py::'
+    'test_phase_scan_equals_single_fits_and_recovers_linear_',
+)
+kept_name(
+    INTEGRATION + 'test_correlation_app_contract.py::',
+    'tests/integration/app/test_supported_selector_help.py::',
+    ['test_supported_only_selectors_are_disabled_and_explain_the_reason'],
+)
+
+# Reset goes to Home, where it went to the Project page before.
+renamed(
+    INTEGRATION + 'test_reset_and_required.py::test_reset_',
+    {
+        'closes_the_project_and_lands_on_project': 'closes_the_project_and_returns_home',
+        'observer_detects_wrong_destination_and_unclosed_project[home]': (
+            'observer_detects_wrong_destination_and_unclosed_project[project-page]'
+        ),
+    },
+)
+
+# The classifications stay; the saved, quoted beam mode is part of the round trip of the widths.
+BEFORE_26_20[
+    UNIT + 'test_c11_t4_cw_selection.py::'
+    'test_c11_t4_beam_mode_matrix_defaults_and_quoted_round_trip'
+] = [
+    UNIT + 'test_c11_t4_cw_selection.py::test_c11_t4_beam_mode_matrix_defaults',
+    SYSTEM + 'test_profile_schema_history.py::'
+    'test_legacy_cwl_round_trip_preserves_combined_and_separate_widths',
+]
+
+# Z joined the row of the widths, and the mixing got its own.
+renamed(
+    UNIT + 'test_constraint_app_structure.py::test_cwl_width_row_combines_uvw_',
+    {
+        'xy_and_keeps_tof_lorentzian_separate': 'xyz_and_keeps_mixing_and_tof_separate',
+    },
+)
+
+# Edi Sans and Edi Mono took the place of the PT and Noto faces (ADR-0015).
+renamed(
+    INTEGRATION + 'test_bundled_display_fonts.py::'
+    'test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face',
+    {
+        '[PT Sans]': '[Edi Sans]',
+        '[Noto Sans]': '[Edi Sans]',
+        '[Noto Sans Light]': ['[Edi Sans Light]', '[Edi Sans ExtraLight]'],
+        '[PT Mono]': '[Edi Mono]',
+        '[Noto Sans Mono]': '[Edi Mono]',
+    },
+)
+
+# Schema 1 and 5 are read now, so the refused neighbours are 0 and 7.
+EPOCH = INTEGRATION + 'test_c11_t40_epoch_and_substrate_integration.py::test_'
+renamed(
+    EPOCH,
+    {
+        'c11_t40_loader_refuses_unsupported_schema_epoch[1]': (
+            'c11_t40_loader_refuses_unsupported_schema_epoch[0]'
+        ),
+        'c11_t40_loader_refuses_unsupported_schema_epoch[5]': [
+            'c11_t40_loader_refuses_unsupported_schema_epoch[7]',
+            'c34_t26_loader_accepts_computed_column_schema_epoch[5]',
+        ],
+        'c34_t26_loader_accepts_computed_column_schema_epoch': (
+            'c34_t26_loader_accepts_computed_column_schema_epoch[4]'
+        ),
+    },
+)
+
+# One mark with its segments took the place of an icon and its colour.
+renamed(
+    INTEGRATION + 'test_scan_app_contract.py::'
+    'test_explorer_observer_rejects_untaken_mapping_branches',
+    {
+        '[icon-"times-circle"]': '[checked-false]',
+        '[iconColor-"red"]': '[color-"red"]',
+        '[toolTip-"Failed"]': '[text-"Failed"]',
+    },
+)
+
+# The documentation and the web app are published by a step each.
+renamed(
+    SYSTEM + 'test_e04_t12_public_release.py::'
+    'test_pages_publication_rejects_missing_or_bypassed_real_app',
+    {
+        f'[{old}]': [f'[{new}-{part}]' for part in ('docs', 'wasm')]
+        for old, new in (
+            ('missing-build', 'missing-build'),
+            ('disabled-placement', 'disabled-placement'),
+            ('upload-first', 'publish-first'),
+        )
+    },
+)
+
+# One test became two, one for the reopened file and one for Undo.
+renamed(
+    SYSTEM + 'test_e05_t1_cli_fit_save.py::test_cli_fit_save_reopen_and_undo',
+    {
+        '[pd-neut-cwl_lbco-hrpt_start-2]': [
+            '[pd-neut-cwl_lbco-hrpt_start-2-reopen]',
+            '[pd-neut-cwl_lbco-hrpt_start-2-undo]',
+        ]
+    },
+)
+renamed(
+    SYSTEM + 'test_e05_t1_cli_joint_fit_save.py::test_cli_joint_fit_save_reopen_and_undo',
+    {'': ['[reopen]', '[undo]']},
+)
+
+# The checker is tried with both line ends.
+renamed(
+    UNIT + 'test_c11_t51_cli_vocabulary.py::'
+    'test_descent_listing_checker_rejects_non_byte_equal_output',
+    {'': ['[lf]', '[crlf]']},
+)
+
+# A last file that ends without success is one that uses up its steps, not a refused callback.
+renamed(
+    INTEGRATION + 'test_phase_scan_class_boundaries.py::test_',
+    {
+        f'refused_terminal_returns_same_state_as_completed_resume[{mode}]': (
+            f'failed_terminal_returns_same_state_as_completed_resume[{mode}]'
+        )
+        for mode in MODES
+    },
+)
+
+# A power of ten is written only where it is shorter than the decimals.
+renamed(
+    INTEGRATION + 'test_table_display.py::test_',
+    {
+        'scientific_thresholds_and_signed_four_digit_values': (
+            'shorter_notation_preserves_signed_display_digits'
+        )
+    },
+)
+
+# The default is fast descent; the ladder, the default before, keeps its record.
+renamed(
+    SYSTEM + 'test_c11_t35_descent_end_to_end.py::test_',
+    {
+        'omitted_descent_preserves_the_default_record_bytes_regression_pin': [
+            'historical_ladder_preserves_the_default_record_bytes_regression_pin',
+            'omitted_selector_matches_explicit_canonical_default_and_corpus_pin',
+        ]
+    },
+)
+
+# The background is one of the categories without a key, and each of them is tried.
+renamed(
+    'tests/unit/cpp/test_c34_t28_foreign_rows.cpp::C34-T28 F19 ',
+    {
+        'duplicate background survivors remain stored after every replacement': (
+            'duplicate unkeyed survivors remain stored after every replacement'
+        ),
+        'every foreign background admission route observes its cells': (
+            'every foreign unkeyed admission route observes its cells'
+        ),
+    },
+)
+
+# A simulation may be added beside measured data now; type and range stay refused.
+renamed(
+    'tests/unit/cpp/test_simulation_edits.cpp::measured experiments ',
+    {
+        'refuse type range and simulation creation atomically': (
+            'lock type and range while allowing simulation creation'
+        )
+    },
+)
+MIGRATIONS.update(BEFORE_26_20)

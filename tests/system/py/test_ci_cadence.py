@@ -18,6 +18,7 @@ import yaml
 
 from tests.fixtures.ci_cadence.identity_migrations import (
     AFTER_26_20,
+    BEFORE_26_20,
     MIGRATIONS,
     PUBLIC_BOOTSTRAP_INPUTS,
     PUBLIC_BOOTSTRAP_REPLACEMENTS,
@@ -653,7 +654,9 @@ def test_public_bootstrap_migrations_retain_frozen_inputs_and_live_successors():
 def test_no_successor_named_after_release_26_20_can_be_dropped():
     # Before: one full inventory walk for each renamed test. After: one walk over the successors.
     groups = json.loads(POLICY.read_text())['groups']
-    required = sorted({node for replacements in AFTER_26_20.values() for node in replacements})
+    required = sorted({
+        node for replacements in (AFTER_26_20 | BEFORE_26_20).values() for node in replacements
+    })
 
     def errors(inventory, group):
         selected = expand(groups[group], inventory) + expand(groups['app'], inventory)
@@ -696,6 +699,7 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
         if old not in PUBLIC_BOOTSTRAP_INPUTS
         and old not in SDK_SCRATCH_MIGRATIONS
         and old not in AFTER_26_20
+        and old not in BEFORE_26_20
     ],
     ids=[
         'desktop-linux',

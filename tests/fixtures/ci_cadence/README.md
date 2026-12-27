@@ -146,16 +146,19 @@ no longer said what a change may not lose. It now comes from release 26.20
 (`e5a3178b2`), whose own picture it renews. The original `baseline.json` stays
 unchanged.
 
-| File                      | Before                       | After                                             |
-| ------------------------- | ---------------------------- | ------------------------------------------------- |
-| `shipped-policy.json`     | 11,960 names of October 2026 | the 11,750 of them that release 26.20 still has   |
-| `names-gone-in-26.20.txt` | none                         | the 210 others, each with what the release has    |
-| `edi-cutover-linux.json`  | hashes of the Linux commands | the readable Linux steps of 26.20's full routes   |
-| `linux_changes.py`        | none                         | each later change of a step or task, with its ADR |
-| `script-changes.diff`     | none                         | the later changes of two protected scripts        |
+| File                      | Before                       | After                                                 |
+| ------------------------- | ---------------------------- | ----------------------------------------------------- |
+| `shipped-policy.json`     | 11,960 names of October 2026 | the 11,827 of them that release 26.20 has or replaced |
+| `names-gone-in-26.20.txt` | none                         | the 133 others, each with the reason                  |
+| `edi-cutover-linux.json`  | hashes of the Linux commands | the readable Linux steps of 26.20's full routes       |
+| `linux_changes.py`        | none                         | each later change of a step or task, with its ADR     |
+| `script-changes.diff`     | none                         | the later changes of two protected scripts            |
 
 - New tests since October are not added: the release lists 316,073 names, and each
   later rename would need an entry here.
+- A test that moved to another file, was renamed or got other parameters has its successor
+  in `identity_migrations.py`. The generator stops at a name that is in another test file,
+  and at one without a successor or a reason.
 - The names of the C++ cases are read from their files, because the runtime table
   no longer lists most of them. 305 cases that looked lost are there.
 - A pull request and a push to `dev` keep the build and lint steps; ADR-0147 leaves
