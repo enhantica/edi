@@ -2831,7 +2831,7 @@ struct KeptTerms {
     std::map<std::string, std::string> hold_rule;  // a held parameter -> why
     std::map<std::string, WouldBe> would_be;       // the terms a fit named and held at zero, each from its latest such fit
     std::map<std::string, std::string> held_last;  // of those, what the last kept fit held itself
-    std::set<std::string> worse_at_zero;           // the terms a group is kept without, as it was worse with them at zero
+    std::set<std::string> given_back;              // the other terms of a group that ended worse with some at zero
     // A term whose own stage was undone or rejected, with why; the report lists it as held when nothing freed it later.
     std::map<std::string, std::string> left_by_stage;
     std::map<std::string, double> held_at;       // what a fit held by a check -> the value every later fit holds it at
@@ -3048,7 +3048,6 @@ struct FitSequenceRun::State : KeptResult {
     struct GroupFit {
         std::string failure;  // why it was not kept, else empty
         double gain = std::numeric_limits<double>::quiet_NaN();  // how far it lowered the sum, in reduced chi-squares
-        std::vector<std::string> zeroed{};  // the terms it held at zero, as they came out below, where it ended worse with them
         FitSequenceStageOutcome row;
     };
     // Every effect the project has not, each switched on in a copy. Why the last one did not stay; empty when it did.
@@ -4831,14 +4830,18 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         // The fit shown last was the one with the hold: going back to this result is a step of its own.
         if (earlier_kept) trial_kept = false;
     } else if (failure != "cancelled") {
-        if (failure == "objective_rose" || failure.starts_with("check_failed:component_degraded"))
-            for (const auto& [path, rule] : held_here)
-                if (rule == "negative" && places.at(path) == 0 && contains(ask.paths, path)) done.zeroed.push_back(path);
+        // Terms at zero that make a group worse than it was undo the others too, which the end asks once more.
+        const auto at_zero = [&](const std::string& path) {
+            const auto held = held_here.find(path);
+            return held != held_here.end() && held->second == "negative" && places.at(path) == 0;
+        };
+        if (!ask.whole && (failure == "objective_rose" || failure.starts_with("check_failed:component_degraded")) && std::ranges::any_of(ask.paths, at_zero))
+            std::ranges::copy_if(ask.paths, std::inserter(given_back, given_back.end()), [&](const auto& path) { return !at_zero(path); });
         if (!ask.from_start && ask.needed == 0) {
             for (const auto& path : impossible) left_by_stage.insert_or_assign(path, impossible_rule);
             leave(outcome.tried, failure);
         }
-        if (ask.halves && done.zeroed.empty()) outcome.reason = "group_split; " + outcome.reason;
+        if (ask.halves) outcome.reason = "group_split; " + outcome.reason;
         for (const auto& phase : doubted) unseen.erase(phase);
     }
     if (failure == "cancelled") {
@@ -4856,15 +4859,6 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
 
 Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_each(GroupAsk ask) {
     auto together = co_await fit_group(ask);
-    // Terms at zero that make the group worse than it was do not undo the others: once more without them, which stay as
-    // they were.
-    if (!ask.whole && !together.failure.empty() && !stopped && !together.zeroed.empty() && together.zeroed.size() < ask.paths.size()) {
-        auto others = ask;
-        std::erase_if(others.paths, [&](const auto& path) { return contains(together.zeroed, path); });
-        const auto zeroed = together.zeroed;
-        together = co_await fit_group(others);
-        if (together.failure.empty()) worse_at_zero.insert(zeroed.begin(), zeroed.end());
-    }
     if (together.failure.empty() || mode != "independent" || stopped) co_return std::move(together);
     std::map<std::string, std::vector<std::string>> of;
     for (const auto& path : ask.paths)
@@ -4959,7 +4953,7 @@ Part<bool> FitSequenceRun::State::run_everything() {
             if (entry.parameter && phase_scale(entry) && unseen.contains(leader(entry.row_label)) && !seen(leader(entry.row_label), *accepted, accepted_free) &&
                 (contains(all, entry.path) || accepted_free.contains(entry.path)))
                 absent_scales[entry.path] = {"phase_not_seen", 0.0};
-    std::erase_if(all, [&](const auto& path) { return absent_scales.contains(path) || worse_at_zero.contains(path); });
+    std::erase_if(all, [&](const auto& path) { return absent_scales.contains(path); });
     if (all.empty()) co_return true;
     // With ticked boxes everything together was the first fit, which failed: only what is missing is asked again.
     if (!plan.from_selection && (co_await fit_each({.name = "everything", .paths = all, .holding = absent_scales, .whole = true})).failure.empty()) co_return true;
@@ -5169,6 +5163,10 @@ Part<bool> FitSequenceRun::State::judge_end() {
         std::erase_if(*paths, [&](const auto& path) { return accepted_free.contains(path); });
         if (!stopped) last = co_await ask_again(*paths);
     }
+    // Those a group gave back only for the terms it held at zero.
+    std::vector<std::string> others;
+    std::ranges::copy_if(given_back, std::back_inserter(others), [&](const auto& path) { return !accepted_free.contains(path) && !hold_rule.contains(path) && !waits(path); });
+    if (!others.empty() && !stopped) last = co_await ask_again(others);
     // What a question lowered may have been what the others were held for: every term still held is asked once more then,
     // those the last fit held itself too.
     if (!stopped && accepted_result->reduced_chi_square < before) {
