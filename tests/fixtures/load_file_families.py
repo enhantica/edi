@@ -14,5 +14,6 @@ INSTRUMENT = [
     ('fullprof-irf', 'FullProf', '.irf'),
     ('gsas', 'GSAS / GSAS-II', '.instprm .prm .iparm'),
     ('maud', 'MAUD', '.par .mdb'),
+    ('edi', 'Edi', '.edi'),
     ('cif', 'CIF', '.cif'),
 ]

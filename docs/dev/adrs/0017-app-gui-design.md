@@ -1245,7 +1245,7 @@ refuses to write its bank rows into it.
   fitting, Reset fits and Follow, is gone). The **Fit** button runs the project's fit on the worker (ADR-0020 §9) and
   reads **Stop**, with a stop icon, while it runs: a stop keeps the partial result. In a scan project it follows the
   datasets' fits (owner, 2026-10-06; §19). While a fit runs the parameter table is disabled and every edit is refused.
-  The Analysis page's parameter table fills the sidebar down to its value slider, about half of the next row showing.
+  The Analysis page's parameter table fills the sidebar down to its value slider, its last row cut where the height ends.
 - **Reset** and **Follow** stand before the Fit button in a project's sequential and independent modes only
   (ADR-0046). Follow is enabled only while a scan runs and starts on; while on, the pattern tab shows the file being
   fitted. Reset clears every dataset's fit result.

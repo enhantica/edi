@@ -106,9 +106,9 @@ def report_tables(documents):
 
 def stage_cells(tables):
     matches = [
-        table for table in tables if table and table[0] and table[0][0].casefold() == 'stage'
+        table for table in tables if table and table[0] and table[0][0].casefold() == 'step'
     ]
-    assert len(matches) == 1, 'The rendered fit report must have one stage table'
+    assert len(matches) == 1, 'The rendered fit report must have one table of steps'
     return [row[0] for row in matches[0][1:]]
 
 
@@ -162,9 +162,9 @@ def assert_report_tables(documents, report):
     assert_no_parameter_listing(documents, tables)
     by_heading = {table[0][0].casefold(): table for table in tables if table and table[0]}
 
-    stages = by_heading.get('stage', [])
+    stages = by_heading.get('step', [])
     assert stages and {'iterations', 'outcome'} <= {cell.casefold() for cell in stages[0]}, (
-        'The chat must keep the rendered stage table with its iterations and outcomes'
+        'The chat must keep the rendered table of steps with its iterations and outcomes'
     )
     cells = stage_cells(tables)
     if report.get('fits_indexed') is True:

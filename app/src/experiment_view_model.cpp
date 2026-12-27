@@ -1738,7 +1738,7 @@ bool ExperimentViewModel::exportInstrument(const QString& path) {
     if (download) QDir().mkpath(memory);
     try {
         const std::optional<edi::InstrumentFormat> format = edi::instrument_format_for(target.toStdString());
-        if (!format || !format->write) throw edi::IoError(path.toStdString() + " is not an instrument file edi writes");
+        if (!format) throw edi::IoError(path.toStdString() + " is not an instrument file edi writes");
         edi::write_instrument_file(experiment_, target.toStdString(), format->key);
         if (download) {
             // Exported once the browser's save chooser has the file: a cancelled chooser exports nothing.

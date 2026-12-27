@@ -80,6 +80,14 @@ TestCase {
         compare(keyboardSpy.count, available ? 1 : 0, "Space and Enter use the status action's same clicked signal as pointer input and respect availability");
         keyboardSpy.target = null;
     }
+    // Reset and a repeated scan ask first, for Undo cannot bring the results back (ADR-0149).
+    function agree(name) {
+        const asked = () => Probe.visibleDialogs(appWindow).find(dialog => dialog.objectName === name);
+        tryVerify(() => asked() !== undefined && asked().opened, 2000, "ADR-0149: the step that replaces or removes fit results asks first: " + name);
+        compare(Session.project.fit.scanFitted > 0 && !Session.project.fit.running, true, "ADR-0149: the results stay until the question is answered");
+        click(Ui.dialogButton(asked(), name + ".ok"));
+        tryVerify(() => asked() === undefined, 2000, "The answered question closes: " + name);
+    }
     function init() {
         Session.closeProject();
         savedTooltipLevel = TooltipSettings.level(Preferences);
@@ -234,46 +242,35 @@ TestCase {
         const dialog = findChild(appWindow, "preferences");
         verify(dialog !== null, "The real application owns its Preferences dialog");
         tryCompare(dialog, "opened", true, 1000, "Preferences finishes opening before its fit-results choice is inspected");
-        const prompts = findChild(dialog.contentItem, "preferences.tab.prompts");
-        verify(prompts !== null, "Fit results preferences live on the actual Prompts tab");
-        click(prompts);
-        verify(waitForPolish(dialog.contentItem), "Prompts lays out its fit-results and tool-tip choices");
-        const label = View.descendants(dialog.contentItem).find(item => typeof item.text === "string" && item.text.replace(/:$/, "").trim() === "Show fit results after fitting");
-        verify(label !== undefined, "App preferences expose Show fit results after fitting with the owner's label");
-        let box = label;
-        if (typeof box.checked !== "boolean") {
-            const siblings = label.parent.children;
-            box = siblings.slice(siblings.indexOf(label) + 1).find(item => typeof item.checked === "boolean");
-        }
-        verify(box !== undefined && typeof box.toggled === "function", "The fit-results preference is an actual user-toggleable checkbox");
-        const toolTips = View.descendants(dialog.contentItem).find(item => typeof item.textAt === "function" && item.count === 3 && ["All", "Important", "Off"].every(text => {
-                for (let i = 0; i < item.count; ++i)
-                    if (item.textAt(i) === text)
-                        return true;
-                return false;
-            }));
-        verify(toolTips !== undefined && Ui.exposed(toolTips) && Ui.exposed(box), "Prompts shows fit results beside the tooltip level chooser");
-        compare(box.parent, toolTips.parent, "Both prompt choices belong to the same preferences grid");
-        const tabs = View.descendants(dialog.contentItem).filter(item => item.objectName.startsWith("preferences.tab."));
-        for (const tab of tabs) {
-            if (Ui.exposed(box))
-                break;
-            click(tab);
-            verify(waitForPolish(dialog.contentItem), "The selected Preferences tab lays out its actual fit-results checkbox");
-        }
-        verify(Ui.exposed(box), "The fit-results preference is reachable on a visible Preferences tab");
+        const tab = findChild(dialog.contentItem, "preferences.tab.interface");
+        verify(tab !== null, "The choice for the end of a fit lives on the Interface tab");
+        click(tab);
+        verify(waitForPolish(dialog.contentItem), "Interface lays out its fit and tooltip choices");
+        const box = findChild(dialog.contentItem, "preferences.showFitResults");
+        const toolTips = findChild(dialog.contentItem, "preferences.toolTipLevel");
+        verify(box !== null && toolTips !== null, "Interface owns the fit-results and the tooltip choices");
+        verify(View.textItems(dialog.contentItem).some(item => item.visible && item.text.replace(/:$/, "").trim() === "When a fit ends"), "The choice is labelled by the moment it applies to");
+        compare([box.count, box.textAt(0), box.textAt(1)], [2, "Open the results window", "Do nothing"], "The list offers opening the results window or nothing");
+        tryVerify(() => Ui.exposed(box) && Ui.exposed(toolTips), 2000, "The fit-results choice is shown beside the tooltip level chooser");
         return {
             dialog: dialog,
             box: box
         };
     }
+    function pickResults(box, enabled) {
+        click(box);
+        tryCompare(box.popup, "opened", true, 1000, "The fit-results list opens on a press");
+        const entry = box.popup.contentItem.itemAtIndex(enabled ? 0 : 1);
+        verify(entry !== null, "The open list shows the wanted entry");
+        click(entry);
+        tryCompare(box, "currentIndex", enabled ? 0 : 1, 1000, "A press on the entry selects the user's choice");
+    }
     function chooseResults(enabled) {
         const control = preference();
-        compare(control.box.checked, true, "A fresh app defaults to showing fit results after fitting");
+        compare(control.box.currentIndex, 0, "A fresh app defaults to showing fit results after fitting");
         const modified = Session.project.modified;
-        if (control.box.checked !== enabled)
-            click(control.box);
-        tryCompare(control.box, "checked", enabled, 1000, "Actual checkbox input selects the user's automatic results-window choice");
+        pickResults(control.box, enabled);
+        compare(Preferences.showFitResults, enabled, "The press on the list sets the app's automatic results-window choice");
         compare(Session.project.modified, modified, "The app preference never modifies the scientific project");
         control.dialog.close();
         tryCompare(control.dialog, "visible", false, 1000, "Preferences closes before the actual fit starts");
@@ -376,9 +373,10 @@ TestCase {
                 "A folder scan reaches the ordinary live fit bar");
             const progress = findChild(appWindow, "statusBar.fit.progress");
             const download = EaStyle.Fonts.icon("ed:download").text;
-            verify(progress && progress.visible && !progress.indeterminate && /\d+%/.test(progress.text) &&
-                   !progress.text.includes(download),
-                   "An all-local scan uses the ordinary determinate fit bar without a download counter");
+            // The bar says "Preparing" for a moment before the count; the held scan then stays at it.
+            tryVerify(() => progress && progress.visible && !progress.indeterminate && /\d+%/.test(progress.text) &&
+                      !progress.text.includes(download), 5000,
+                      "An all-local scan uses the ordinary determinate fit bar without a download counter");
         } finally {
             project.fit.cancel();
             SettingsProof.releaseScanStop();
@@ -510,7 +508,8 @@ TestCase {
             return;
         verify(actionable(item), "The secondary hover witness has a real available action");
         const label = View.textItems(item).find(text => text.text === caption(item));
-        const glyphs = View.textItems(item).filter(text => text.text === icon(item));
+        const drawn = EaStyle.Fonts.icon(icon(item)).text;
+        const glyphs = View.textItems(item).filter(text => text.text === drawn);
         verify(glyphs.length > 0, "The secondary status action renders its icon even when its caption is compacted");
         const oldInk = item.valueColor, oldIcon = item.iconColor;
         mouseMove(item, item.width / 2, item.height / 2, 0);
@@ -543,10 +542,10 @@ TestCase {
             verify(fill.radius > 0, "The status Fit button has rounded corners");
             const label = View.textItems(button).filter(item => item.text === "Fit");
             compare(label.length, 1, "The status shortcut renders the white or inverse Fit caption");
-            const ink = data.tag === "light" ? Qt.rgba(1, 1, 1, 1) : Qt.rgba(0, 0, 0, 1);
-            tryVerify(() => colorsMatch(label[0].color, ink), 1500, "The enabled Fit caption is pure white in light mode and pure black in dark mode");
+            const ink = Qt.color(data.tag === "light" ? "#f2f2f2" : "#1a1a1a"); // the primary text colours of ADR-0140
+            tryVerify(() => colorsMatch(label[0].color, ink), 1500, "The enabled Fit caption has the other theme's primary text colour");
             const glyphs = View.textItems(button).filter(item => item.text !== "Fit");
-            verify(glyphs.length > 0 && glyphs.some(item => colorsMatch(item.color, ink)), "The status Fit icon uses the same pure white or black ink as its caption");
+            verify(glyphs.length > 0 && glyphs.some(item => colorsMatch(item.color, ink)), "The status Fit icon uses the same ink as its caption");
             mouseMove(button, button.width / 2, button.height / 2, 0);
             tryVerify(() => colorsMatch(paintedColor(fill), EaStyle.Colors.themeAccent), 1500, "Hovering enabled Fit changes its rendered background to the app accent blue");
             compare(label[0].color, ink, "Fit keeps its inverted caption ink on the blue hover background");
@@ -636,14 +635,19 @@ TestCase {
         dialogs().forEach(dialog => dialog.close());
         verify(Session.project.fit.canReset, "The stopped real scan retains a resettable result");
         keyAction(reset, data.tag === "scan" ? Qt.Key_Return : Qt.Key_Space, true);
+        agree("statusBar.fit.resetDialog");
         compare(Session.project.fit.scanFitted, 0, "Keyboard Reset clears the real result set before the style witness restarts");
         verify(reset.mapToItem(area(), reset.width, 0).x <= follow.mapToItem(area(), 0, 0).x && follow.mapToItem(area(), follow.width, 0).x <= button.mapToItem(area(), 0, 0).x, "The scan actions are ordered Reset, Follow, Fit at the right end");
         for (const item of [reset, follow]) {
             const fill = bodyFrame(item, 1), fitFill = bodyFrame(button, 0);
             fuzzyCompare(fill.height - 2, fitFill.height, 1, "Scan actions have Fit's body height inside their explicit outer outline");
             fuzzyCompare(fill.radius - 1, fitFill.radius, .5, "Scan actions have Fit's body corner radius inside their explicit outer outline");
-            fuzzyCompare(item.leftPadding, button.leftPadding, .5, "Scan actions have Fit's left padding");
-            fuzzyCompare(item.rightPadding, button.rightPadding, .5, "Scan actions have Fit's right padding");
+            if (item.iconOnly) {
+                fuzzyCompare(item.width, item.frameHeight, 1, "A scan action with its icon alone is as wide as it is tall");
+            } else {
+                fuzzyCompare(item.leftPadding, .5 * item.font.pixelSize, 1, "A scan action keeps half a font size before its icon");
+                fuzzyCompare(item.rightPadding, button.rightPadding, .5, "Scan actions have Fit's right padding");
+            }
         }
         let compact = false;
         const captionStates = [];
@@ -689,12 +693,16 @@ TestCase {
             pressAction(reset);
         else
             keyAction(reset, data.tag === "scan" ? Qt.Key_Return : Qt.Key_Space, true);
+        agree("statusBar.fit.resetDialog");
         compare(Session.project.fit.scanFitted, 0, "Actual status Reset input clears the scan's fitted datasets");
         verify(!Session.project.fit.canReset && !actionable(reset), "Reset becomes unavailable after its own results are cleared");
         keyAction(reset, Qt.Key_Space, false);
         keyAction(reset, Qt.Key_Return, false);
         compare(Session.project.fit.scanFitted, 0, "Unavailable Reset cannot change the cleared result set");
         if (viaAccessibility) {
+            // The closed question gives the focus back to Reset, and a focused button stays focusable.
+            button.forceActiveFocus();
+            tryCompare(reset, "activeFocus", false, 1000, "The focus moves on from the unavailable Reset");
             passiveAction(reset);
             compare(Session.project.fit.scanFitted, 0, "Unavailable Reset Press leaves the cleared real result population unchanged");
         }
@@ -717,6 +725,7 @@ TestCase {
         const keyboardReset = scanControl("reset");
         verify(Session.project.fit.canReset && actionable(keyboardReset), "Completed real scan results enable Reset for keyboard input");
         keyAction(keyboardReset, data.tag === "light" ? Qt.Key_Return : Qt.Key_Space, true);
+        agree("statusBar.fit.resetDialog");
         compare(Session.project.fit.scanFitted, 0, "Keyboard Reset clears the same completed scan results as pointer input");
         keyAction(keyboardReset, Qt.Key_Space, false);
         keyAction(keyboardReset, Qt.Key_Return, false);
@@ -737,6 +746,7 @@ TestCase {
         normalButtonStyle(scanControl("reset"), data.tag === "light", true);
         runningSpy.clear();
         keyAction(button, Qt.Key_Return, true);
+        agree("statusBar.fit.againDialog");
         verify(runningSpy.count > 0, "Keyboard Fit starts a new scan after completion without Reset");
         finish();
 
@@ -799,37 +809,42 @@ TestCase {
         verify(slider.mapToItem(appWindow.contentItem, 0, slider.height).y <= appWindow.contentItem.height, "The value slider remains within the resized application viewport");
         const rows = View.descendants(table).filter(item => /^parameters.row.[0-9]+$/.test(item.objectName));
         verify(rows.length > 2, "The table-height witness contains enough independently authored parameters for clipping");
-        const fractional = rows.some(row => {
-            let top = row.mapToItem(table, 0, 0).y, bottom = top + row.height;
-            return top >= 0 && top < table.height && bottom > table.height && (table.height - top) / row.height >= .3 && (table.height - top) / row.height <= .7;
-        });
-        verify(fractional, "About half of the next parameter row remains visible at the table's lower edge");
+        // ADR-0017: the table takes the free height to the pixel, and its last row is cut where the height ends.
+        const column = table.roomColumn;
+        verify(column !== null && column.groups.length === 1, "The parameter table's group is the only one of its sidebar column");
+        verify(table.height < table.fullHeight, "The table has more rows than the resized sidebar shows");
+        const parameters = column.groups[0];
+        fuzzyCompare(parameters.mapToItem(column, 0, parameters.height).y, column.height, 0.5, "Nothing is empty between the table's group and the end of the sidebar");
+        fuzzyCompare(table.height - initial, 160, 0.5, "The table takes all the height the window gained");
+        verify(rows.some(row => {
+            const top = row.mapToItem(table, 0, 0).y;
+            return top < table.height && top + row.height >= table.height;
+        }), "The rows reach the table's lower edge, the last one cut there");
     }
     function test_preference_default_and_user_store() {
         open("single");
         Ui.click(test, Probe, appWindow, "sideBar.tab.settings");
-        const relocated = View.descendants(Ui.page(appWindow)).filter(item => typeof item.text === "string" && item.text.replace(/:$/, "").trim() === "Show fit results after fitting");
+        const relocated = View.descendants(Ui.page(appWindow)).filter(item => typeof item.text === "string" && ["Show fit results after fitting", "When a fit ends"].includes(item.text.replace(/:$/, "").trim()));
         compare(relocated.length, 0, "Analysis Settings no longer duplicates the application-wide fit-results preference");
         const control = preference();
-        compare(control.box.checked, true, "Show fit results after fitting is on in a fresh user store");
+        compare(control.box.currentIndex, 0, "Opening the results window after a fit is the choice in a fresh user store");
         const before = {};
         Object.keys(Preferences).forEach(key => {
             if (typeof Preferences[key] === "boolean")
                 before[key] = Preferences[key];
         });
         const modified = Session.project.modified;
-        click(control.box);
-        compare(control.box.checked, false, "The actual preference checkbox accepts the user's off choice");
+        pickResults(control.box, false);
         compare(Session.project.modified, modified, "The app Preferences choice leaves the scientific project unchanged");
         const changed = Object.keys(before).filter(key => before[key] === true && Preferences[key] === false);
-        compare(changed.length, 1, "The preference checkbox changes one actual application preference");
+        compare(changed.length, 1, "The list changes one actual application preference");
         const source = 'import QtQuick; import edi.app; QtObject { property bool saved: Preferences[' + JSON.stringify(changed[0]) + '] }';
         tryVerify(() => {
             const restored = SettingsProof.restart(source);
             return !restored.error && restored.saved === false;
         }, 1500, "A fresh app engine restores the user's off choice from settings");
         Preferences.resetToDefaults();
-        tryCompare(control.box, "checked", true, 1000, "Resetting app preferences restores automatic results display to on");
+        tryCompare(control.box, "currentIndex", 0, 1000, "Resetting app preferences restores automatic results display to on");
     }
     function test_results_preference_data() {
         const rows = [];
@@ -865,13 +880,13 @@ TestCase {
         ];
     }
     function resultFileProblems(bytes, facts) {
-        const errors = [], names = ["results.csv", "results-provenance.csv", "scan-run.json", "scan-notes.csv"];
+        const errors = [], names = ["results.csv", "scan-run.json", "scan-notes.csv"];
         if (bytes.length !== names.length || facts.length !== names.length)
-            return ["All four original result slots are required"];
-        const notesAbsent = facts[3].exists === false;
+            return ["All three result slots are required"];
+        const notesAbsent = facts[2].exists === false;
         for (let i = 0; i < names.length; ++i) {
             const f = facts[i];
-            if (i === 3 && notesAbsent) {
+            if (i === 2 && notesAbsent) {
                 if (f.regular !== false || f.readable !== false || bytes[i] !== "")
                     errors.push("Absent notes require precise supported-root absence");
             } else if (f.exists !== true || f.regular !== true || f.readable !== true || !(f.bytes > 0) || bytes[i].length === 0) {
@@ -888,19 +903,24 @@ TestCase {
             const rows = lines.map(line => line.split(","));
             if (rows.some(row => row.length !== header.length))
                 errors.push(names[index] + " contains an incomplete record");
-            return rows;
+            return {header, rows};
         };
-        const results = csv(0, ["file_path", "fit_result.reduced_chi_square", "fit_result.success", "fit_result.iterations"], false);
-        const provenance = csv(1, ["file_path", "descent", "chi_square_tolerance", "max_iterations", "termination"], true);
+        const {header, rows: results} = csv(0, ["file_path", "fit_result.reduced_chi_square", "fit_result.success", "fit_result.iterations"], false);
+        // The run conditions and the stop reason stand in each row of results.csv, no longer in a file beside it.
+        const conditions = ["descent", "chi_square_tolerance", "max_iterations", "termination"].map(name => header.indexOf("fit_result." + name));
+        if (conditions.includes(-1))
+            errors.push("Each result row requires its run conditions and stop reason");
+        const provenance = results.map(row => [row[0], ...conditions.map(place => row[place] ?? "")]);
+        if (provenance.some(row => row.includes("")))
+            errors.push("No run condition or stop reason of a result row is empty");
         const paths = ["experiments/scan/01.xy", "experiments/scan/02.xy"];
-        for (const rows of [results, provenance])
-            if (JSON.stringify(rows.map(row => row[0]).sort()) !== JSON.stringify(paths))
-                errors.push("The independently declared scan requires both unique result identities");
+        if (JSON.stringify(results.map(row => row[0]).sort()) !== JSON.stringify(paths))
+            errors.push("The independently declared scan requires both unique result identities");
         if (notesAbsent && provenance.some(row => row[4] === "refused"))
             errors.push("A refused fit requires its declared notes record");
         let notes = [];
         if (!notesAbsent) {
-            notes = csv(3, ["file_path", "negative_points", "skipped_dataset", "refusal"], true);
+            notes = csv(2, ["file_path", "negative_points", "skipped_dataset", "refusal"], true).rows;
             const seen = [];
             for (const row of notes) {
                 if (!paths.includes(row[0]) || seen.includes(row[0]) || !/^\d{1,12}$/.test(row[1]) || !["True", "False"].includes(row[2]))
@@ -912,7 +932,7 @@ TestCase {
             if (row[4] === "refused" && !notes.some(note => note[0] === row[0] && note[2] === "False"))
                 errors.push("Each refused dataset requires its own non-skipped note");
         try {
-            const run = JSON.parse(bytes[2]);
+            const run = JSON.parse(bytes[1]);
             if (!run || Array.isArray(run) || typeof run.template !== "string" || !run.template || run.last !== "scan" || typeof run.mixed !== "boolean" || !["", "success", "maxIterations", "noStep", "notConverged", "stopped", "failed"].includes(run.outcome) || (run.seconds !== undefined && (typeof run.seconds !== "number" || !isFinite(run.seconds) || run.seconds < 0)))
                 errors.push("The run record retains its declared scan identity and field types");
         } catch (error) {
@@ -923,14 +943,14 @@ TestCase {
     function resultBytes() {
         const directory = Session.projectDirectoryUrl(Session.project.path);
         verify(String(directory).startsWith("file:"), "Result observations use the current project's converted local directory URL");
-        const observations = ["results.csv", "results-provenance.csv", "scan-run.json", "scan-notes.csv"].map(name => {
+        const observations = ["results.csv", "scan-run.json", "scan-notes.csv"].map(name => {
             const relative = "analysis/" + name;
             const observed = SettingsProof.fileObservation(directory, relative);
             verify(!observed.error, "The saved scan file must be readable: " + relative + ": " + observed.error);
             compare(observed.path, Session.project.path + "/" + relative, "Scan bytes come from the opened project's analysis directory");
             if (name !== "scan-notes.csv") {
-                verify(observed.exists, "Every completed scan stores its required result and provenance file: " + relative);
-                verify(observed.base64.length > 0, "Required scan result and provenance observations contain real bytes: " + relative);
+                verify(observed.exists, "Every completed scan stores its required result files: " + relative);
+                verify(observed.base64.length > 0, "Required scan result files contain real bytes: " + relative);
             }
             return observed.exists ? {
                 exists: true,
@@ -944,18 +964,18 @@ TestCase {
     }
     function resultSemanticBytes() {
         const path = Session.projectDirectoryUrl(Session.project.path);
-        const names = ["results.csv", "results-provenance.csv", "scan-run.json", "scan-notes.csv"];
+        const names = ["results.csv", "scan-run.json", "scan-notes.csv"];
         const facts = names.map(name => SettingsProof.fileFacts(path, "analysis/" + name));
         const bytes = names.map((name, index) => facts[index].exists && facts[index].readable ? SettingsProof.text(path, "analysis/" + name) : "");
         const problems = resultFileProblems(bytes, facts);
-        compare(problems.length, 0, "Concrete result/provenance identities precede byte comparison: " + JSON.stringify({
+        compare(problems.length, 0, "The result files are complete before their bytes are compared: " + JSON.stringify({
             problems,
             facts
         }));
         return bytes;
     }
     function test_result_file_admission_guards() {
-        const bytes = ["file_path,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations\nexperiments/scan/01.xy,1,True,1\nexperiments/scan/02.xy,1,True,1\n", "file_path,descent,chi_square_tolerance,max_iterations,termination\nexperiments/scan/01.xy,qr,0,1,chi_converged\nexperiments/scan/02.xy,qr,0,1,chi_converged\n", '{"template":"independent-control","last":"scan","mixed":false,"outcome":"success"}', ""];
+        const bytes = ["file_path,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations,fit_result.descent,fit_result.chi_square_tolerance,fit_result.max_iterations,fit_result.termination\nexperiments/scan/01.xy,1,True,1,qr,0,1,chi_converged\nexperiments/scan/02.xy,1,True,1,qr,0,1,chi_converged\n", '{"template":"independent-control","last":"scan","mixed":false,"outcome":"success"}', ""];
         const facts = bytes.map(text => text ? {
                 exists: true,
                 regular: true,
@@ -968,28 +988,28 @@ TestCase {
             });
         compare(resultFileProblems(bytes, facts).length, 0, "Notes may genuinely be absent for this independently positive-input scan");
         const present = bytes.slice(), presentFacts = facts.slice();
-        present[3] = "file_path,negative_points,skipped_dataset,refusal\nexperiments/scan/01.xy,1,False,\n";
-        presentFacts[3] = {
+        present[2] = "file_path,negative_points,skipped_dataset,refusal\nexperiments/scan/01.xy,1,False,\n";
+        presentFacts[2] = {
             exists: true,
             regular: true,
             readable: true,
-            bytes: present[3].length
+            bytes: present[2].length
         };
         compare(resultFileProblems(present, presentFacts).length, 0, "Present notes retain a concrete valid schema");
         const refused = present.slice(), refusedFacts = presentFacts.map(item => Object.assign({}, item));
-        refused[1] = refused[1].replace("chi_converged", "refused");
-        refused[3] = "file_path,negative_points,skipped_dataset,refusal\nexperiments/scan/01.xy,0,False,independent-refusal\n";
-        refusedFacts[3].bytes = refused[3].length;
+        refused[0] = refused[0].replace("chi_converged", "refused");
+        refused[2] = "file_path,negative_points,skipped_dataset,refusal\nexperiments/scan/01.xy,0,False,independent-refusal\n";
+        refusedFacts[2].bytes = refused[2].length;
         compare(resultFileProblems(refused, refusedFacts).length, 0, "A refused dataset is admitted only with its own declared non-skipped note");
         for (const kind of ["header-only-refusal-note", "other-dataset-refusal-note", "refusal-note-marked-skipped"]) {
             const b = refused.slice(), f = refusedFacts.map(item => Object.assign({}, item));
             if (kind === "header-only-refusal-note")
-                b[3] = b[3].split("\n")[0] + "\n";
+                b[2] = b[2].split("\n")[0] + "\n";
             if (kind === "other-dataset-refusal-note")
-                b[3] = b[3].replace("01.xy", "02.xy");
+                b[2] = b[2].replace("01.xy", "02.xy");
             if (kind === "refusal-note-marked-skipped")
-                b[3] = b[3].replace(",False,", ",True,");
-            f[3].bytes = b[3].length;
+                b[2] = b[2].replace(",False,", ",True,");
+            f[2].bytes = b[2].length;
             verify(resultFileProblems(b, f).includes("Each refused dataset requires its own non-skipped note"), "The actual missing relation is reached and refused: " + kind);
         }
         for (const kind of ["missing-result", "unreadable-notes", "directory", "wrong-header", "malformed-run", "duplicate-path", "refusal-without-notes"]) {
@@ -1003,7 +1023,7 @@ TestCase {
                 };
             }
             if (kind === "unreadable-notes")
-                f[3] = {
+                f[2] = {
                     exists: true,
                     regular: true,
                     readable: false
@@ -1011,13 +1031,13 @@ TestCase {
             if (kind === "directory")
                 f[0].regular = false;
             if (kind === "wrong-header")
-                b[1] = b[1].replace("termination", "unknown");
+                b[0] = b[0].replace("termination", "unknown");
             if (kind === "malformed-run")
-                b[2] = "{";
+                b[1] = "{";
             if (kind === "duplicate-path")
                 b[0] = b[0].replace("02.xy", "01.xy");
             if (kind === "refusal-without-notes")
-                b[1] = b[1].replace("chi_converged", "refused");
+                b[0] = b[0].replace("chi_converged", "refused");
             verify(resultFileProblems(b, f).length > 0, "The concrete admission escape is armed and refused: " + kind);
         }
     }
@@ -1071,18 +1091,30 @@ TestCase {
             rows: resultRows(),
             outcome: Session.project.fit.outcome
         };
-        const parameters = Session.project.parameters;
-        let cell = null;
-        for (let i = 0; i < parameters.count; ++i)
-            if (parameters.item(i, "parameter").uid === "cell.length_a" && parameters.item(i, "parameter").blockName === "phase")
-                cell = parameters.item(i, "parameter");
-        verify(cell !== null, "The independent scan fixture exposes its template cell length");
-        before.edited = cell.value + .03125;
-        cell.value = before.edited;
-        compare(cell.lastError, "", "The template edit has no silent model refusal");
-        compare(cell.value, before.edited, "The template cell edit is admitted without changing its requested value");
-        tryCompare(Session.project.fit, "outOfDate", true, 2000, "A nontrivial template cell edit marks the retained scan results outdated");
-        compare(JSON.stringify(resultBytes()), JSON.stringify(before.bytes), "Editing the template preserves all previous result and provenance bytes");
+        const named = (block, uid, row = "") => {
+            const parameters = Session.project.parameters;
+            for (let i = 0; i < parameters.count; ++i) {
+                const parameter = parameters.item(i, "parameter");
+                if (parameter.uid === uid && parameter.blockName === block && (row === "" || parameter.rowLabel === row))
+                    return parameter;
+            }
+            return null;
+        };
+        const cell = named("phase", "cell.length_a");
+        verify(cell !== null, "The independent scan fixture exposes its cell length");
+        const typed = cell.value + .03125;
+        cell.value = typed;
+        compare([cell.lastError, cell.value], ["", typed], "The typed cell length is taken as it is");
+        tryVerify(() => !Session.project.calculating, 10000, "The pattern of the typed value is calculated");
+        verify(!Session.project.fit.outOfDate, "ADR-0116: a value typed at a fitted dataset is its start for the next fit, so the results stay current");
+        Session.project.undo();
+        tryVerify(() => !Session.project.calculating && Math.abs(named("phase", "cell.length_a").value - typed + .03125) < 1e-12, 10000, "Undo takes the typed start back");
+        const curve = named("bank", "background.coef", "curve");
+        verify(curve !== null && curve.free, "The scan fits the curvature of its background");
+        curve.free = false;
+        compare([curve.lastError, curve.free], ["", false], "Fixing a fitted parameter is admitted");
+        tryCompare(Session.project.fit, "outOfDate", true, 2000, "ADR-0116: a changed Free box reaches the template and marks the retained scan results outdated");
+        compare(JSON.stringify(resultBytes()), JSON.stringify(before.bytes), "Editing the template preserves all previous result bytes");
         compare(resultRows(), before.rows, "Editing the template preserves the previous results model");
         return before;
     }
@@ -1094,7 +1126,7 @@ TestCase {
         const outcome = findChild(appWindow, "statusBar.fit.outcome");
         verify(outcome !== null && outcome.visible && actionable(outcome), "Outdated scan results remain accessible from the outcome button");
         compare(caption(outcome), "Outdated", "The outcome button replaces its previous outcome with Outdated");
-        compare(icon(outcome), "history", "The Outdated outcome uses the history icon");
+        compare(EaStyle.Fonts.icon(icon(outcome)).text, EaStyle.Fonts.icon("ed:outdated-fit-result").text, "The Outdated outcome uses its own icon");
         compare(outcome.iconColor, EaStyle.Colors.orange, "The Outdated history icon is amber");
         const separate = findChild(appWindow, "statusBar.fit.outOfDate");
         verify(separate === null || !separate.visible, "The status bar has no separate out of date label");
@@ -1131,11 +1163,12 @@ TestCase {
         verify(Session.project.fit.available && actionable(shortcut()), "Outdated completed scans enable Refit without Reset");
         runningSpy.clear();
         keyAction(shortcut(), data.tag === "sequential" ? Qt.Key_Space : Qt.Key_Return, true);
+        agree("statusBar.fit.againDialog");
         verify(runningSpy.count > 0, "Actual Refit key input starts the same worker as pointer input");
         finish();
         compare(Session.project.fit.scanFitted, 2, "Refit processes every scan file again rather than continuing after the last result");
         verify(!Session.project.fit.outOfDate, "A full Refit clears the outdated state");
-        verify(JSON.stringify(resultBytes()) !== JSON.stringify(before.bytes), "After a " + data.tag + " scan completes, editing the template cell length by 0.03125 and activating Refit must replace the saved result generation; observed all four saved result/provenance files byte-identical to before the edit (scanFitted=" + Session.project.fit.scanFitted + ", outOfDate=" + Session.project.fit.outOfDate + ")");
+        verify(JSON.stringify(resultBytes()) !== JSON.stringify(before.bytes), "After a " + data.tag + " scan completes, fixing a fitted parameter and activating Refit must replace the saved result generation; observed all saved result files byte-identical to before the edit (scanFitted=" + Session.project.fit.scanFitted + ", outOfDate=" + Session.project.fit.outOfDate + ")");
         const refittedBytes = JSON.stringify(resultBytes());
         const refittedRows = resultRows();
         const refittedOutcome = Session.project.fit.outcome;
