@@ -459,7 +459,8 @@ TestCase {
             verify(right < left && bottom < top, "A whole-page instruction paints no pointer toward empty space");
             return null;
         }
-        verify(right > left && bottom > top, "The one outline paints a real pointer outside its box");
+        verify(right > left && bottom > top, "The one outline paints a real pointer outside its box: " + JSON.stringify({
+            side: panel.side, missing: panel.targetMissing, control: panel.placedTargetRect, card: placed}));
         const box = {
             x: bounds.x + left / sx,
             y: bounds.y + top / sy,
