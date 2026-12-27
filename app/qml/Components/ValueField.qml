@@ -56,7 +56,7 @@ EaElements.ParamTextField {
     // Why the field is disabled and what enables it, shown instead of its help while it is.
     property string disabledReason: ""
     // The base text field shows it (one popup); while warned, the warning below shows instead.
-    ToolTip.text: !enabled && disabledReason !== "" ? disabledReason : uid !== "" ? Session.tooltip(uid, variant) : ""
+    ToolTip.text: !enabled && disabledReason !== "" ? disabledReason : uid !== "" ? Session.tooltip(uid, variant) : cutShown ? text : ""
     // The refusal, else the rule a typed text breaks.
     WarningToolTip {
         text: field.refusal !== "" ? field.refusal : !field.typedAdmitted ? field.admitsRule : ""
@@ -83,24 +83,27 @@ EaElements.ParamTextField {
     Binding {
         target: field
         property: "color"
-        value: field.richShown ? "transparent" : field.valueColor
+        value: field.richShown || field.cutShown ? "transparent" : field.valueColor
         // A disabled field keeps the base disabled ink, wherever its Info or derived state.
-        when: (field.infoValue || field.derived || field.richShown) && !field.warned && field.enabled
+        when: (field.infoValue || field.derived || field.richShown || field.cutShown) && !field.warned && field.enabled
     }
     // A read-only value drawn as rich text (a magnetic group's symbol with its subscripts and primes); the field's own
     // text stays under it, unseen, to select and copy.
     property string richValue: ""
     readonly property bool richShown: richValue !== "" && !editable && !activeFocus && enabled
+    // A read-only text longer than its field shows its start and an ellipsis, and the whole text on hover.
+    readonly property bool cutShown: accepts === "text" && !editable && !activeFocus && enabled && !warned && !richShown && contentWidth > width - leftPadding - rightPadding + 0.5
     Text {
         objectName: field.objectName !== "" ? `${field.objectName}.rich` : ""
-        visible: field.richShown
+        visible: field.richShown || field.cutShown
         x: field.leftPadding
         y: field.topPadding
         width: field.width - field.leftPadding - field.rightPadding
         height: field.height - field.topPadding - field.bottomPadding
         clip: true
-        textFormat: Text.RichText
-        text: field.richValue
+        textFormat: field.richShown ? Text.RichText : Text.PlainText
+        text: field.richShown ? field.richValue : field.text
+        elide: field.richShown ? Text.ElideNone : Text.ElideRight
         font: field.font
         color: field.valueColor
         horizontalAlignment: field.horizontalAlignment
