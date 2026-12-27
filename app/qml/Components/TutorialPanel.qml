@@ -1903,7 +1903,7 @@ Popup {
             if (item === cell.entryRow)
                 return;
         }
-        cell.focus = false;
+        cell.entryRow.leave();
     }
     // Open the step's page and reveal its control when the layout is ready.
     function change() {

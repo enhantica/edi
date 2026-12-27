@@ -49,10 +49,14 @@ TableRow {
     }
     // A button, a tab or the chart takes no cursor, so a press outside the row and a change of its tab or page take the
     // cursor out of it here.
+    property bool pressedAway: false
     function leave() {
         const cell = fields.find(field => field.activeFocus);
-        if (cell)
-            cell.focus = false;
+        if (!cell)
+            return;
+        cell.focus = false;
+        pressedAway = true;
+        Qt.callLater(row.settle);
     }
     Loader {
         parent: row.Window.contentItem
@@ -85,7 +89,9 @@ TableRow {
     // Left: no cell of it has the cursor any more. Another window in front is no leaving.
     onEditingChanged: Qt.callLater(row.settle)
     function settle() {
-        if (!editing && waiting && !refused && Window.active)
+        const gone = pressedAway || Window.active;
+        pressedAway = false;
+        if (!editing && waiting && !refused && gone)
             entries.leaveRow(index);
     }
 }
