@@ -105,7 +105,8 @@ run them. `Report` compares that list with what the parts recorded.
 
 - Each test writes a line when it starts and one when it ends, with its outcome, time and failure text
   (`tools/ci/outcomes.py`). pytest, the C++ programs, the Qt Quick files, the lessons and the browser checks all
-  write the same form. A Qt function has the worst outcome of its data rows.
+  write the same form. A Qt function normally has the worst outcome of its data rows. A file with
+  a declared data-row schedule lists, runs and records each scheduled tag by its full Qt selector.
 - Tests stop 5 minutes before the job's limit, so the record is uploaded and the failures are in the log. A test
   that runs past 10 minutes (`EDI_TEST_MINUTES`) fails with the line it was on, and its part goes on with the next
   test. The rule is 30 minutes for a job. The Linux test parts keep to it; the macOS test parts have
@@ -134,7 +135,9 @@ run them. `Report` compares that list with what the parts recorded.
   a part counts.
 - A skipped test must pass on another platform at the same commit. One that passed on that platform in the last
   accepted run may not skip there. There is no list of allowed skips.
-- The Qt Quick files run one process each, so a crash costs one file.
+- The Qt Quick tier starts one process per file or scheduled piece. A file with a per-function time
+  limit starts one process per scheduled selector. The shard plan spreads files with an explicit
+  minimum piece count across parts before assigning a second piece of that file to any part.
 
 ### Builds stay warm
 
