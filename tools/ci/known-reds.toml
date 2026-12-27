@@ -27667,7 +27667,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2927) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2940) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_project_text_apply_is_explained_exactly_once"
@@ -27676,7 +27676,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3086) () The tour explains the text apply button exactly once across all pages"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3099) () The tour explains the text apply button exactly once across all pages"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_disabled_tabs_have_exact_text_and_enabled_tabs_are_specific"
@@ -27701,7 +27701,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(4018) (lesson-#.#) 'Every authored tutorial title and callout renders emphasis without literal Markdown markers: lesson-#.#' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(4031) (lesson-#.#) 'Every authored tutorial title and callout renders emphasis without literal Markdown markers: lesson-#.#' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_next_advances_after_each_stated_state"

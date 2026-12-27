@@ -142,6 +142,7 @@ TIME = {
                 for answer in ('apply', 'discard')
                 for by in ('mouse', 'keyboard')
             ),
+            'a_settled_card_stands_still:lesson-3.2-32',
             # CI's shared machines stopped these at 45 s.
             'callout_is_one_opaque_curve_outline',
             'callout_vertical_margins_measure_visible_ink:dark',

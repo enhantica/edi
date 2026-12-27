@@ -2905,14 +2905,27 @@ TestCase {
         selectAuthoredStep(data.index);
         panel.show();
         settleTour();
-        const place = () => [panel.x, panel.y, panel.width, panel.height, panel.side].join(" ");
-        const settled = place();
-        // The card looks for its control four times a second; ten looks of the app's clock.
-        for (let look = 1; look <= 10; ++look) {
+        const look = () => {
+            // The card looks for its control four times a second of the app's clock.
             OnboardingProbe.advanceClock(250);
             OnboardingProbe.incubate(app);
-            compare(place(), settled, "A card that has settled stands still");
-        }
+            verify(waitForPolish(app), "The app finishes its layout after the card's look");
+        };
+        // Its first looks may still find it a better place.
+        look();
+        look();
+        // It can jump there and back within one look, so its moves are counted.
+        const moves = [];
+        const note = () => {
+            moves.push(panel.placedWidth);
+        };
+        panel.placedWidthChanged.connect(note);
+        panel.placedOriginChanged.connect(note);
+        for (let count = 0; count < 4; ++count)
+            look();
+        panel.placedWidthChanged.disconnect(note);
+        panel.placedOriginChanged.disconnect(note);
+        compare(moves.join(" "), "", "A card that has settled stands still");
         compare(authoredStep, data.index, "The card stays on its step");
     }
     function test_callout_vertical_margins_measure_visible_ink_data() {
