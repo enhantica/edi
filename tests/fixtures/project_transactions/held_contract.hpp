@@ -19,12 +19,16 @@ QJsonObject heldPublication(const QString& source, const QStringList& spec) {
     need(item, "The independent input has an editable nontrivial lattice parameter");
     auto* experiment = project->currentExperiment();
     need(experiment, "A held value reaches an actual calculated experiment");
+    // The moved values follow each step (ADR-0070): their value signals are counted apart from the rest.
+    const std::set<QByteArray> shown{"valueChanged",     "sliderStepChanged",    "outsideRangeChanged",
+                                     "fileValueChanged", "fileEditValueChanged", "fileSavedValueChanged"};
     std::vector<std::unique_ptr<QSignalSpy>> fields;
     for (auto* parameter : project->findChildren<ParameterItem*>()) {
         const auto* meta = parameter->metaObject();
         for (int index = meta->methodOffset(); index < meta->methodCount(); ++index) {
             const auto method = meta->method(index);
-            if (method.methodType() == QMetaMethod::Signal && method.name() != "lastErrorChanged")
+            if (method.methodType() == QMetaMethod::Signal && method.name() != "lastErrorChanged" &&
+                !shown.contains(method.name()))
                 fields.push_back(std::make_unique<QSignalSpy>(parameter, method));
         }
     }
@@ -66,6 +70,7 @@ QJsonObject heldPublication(const QString& source, const QStringList& spec) {
         steps.append(
             QJsonObject{{"project", projectCount()},
                         {"fields", fieldCount()},
+                        {"values", int(selected.size())},
                         {"general", int(changed.size())},
                         {"edits", int(edited.size())},
                         {"tables", int(tableReset.size() + tableData.size() + tableLayout.size())},
