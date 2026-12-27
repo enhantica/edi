@@ -5044,8 +5044,10 @@ void ApplicationInfo::acceptDatasetFolder(QObject* picker, QObject* currentProje
     if (owner && owner == currentProject) {
         auto* project = qobject_cast<edi_app::ProjectViewModel*>(owner.data());
         // Removed since the folder was asked for: the load refuses and says so.
-        if (project && !target) project->loadDataInto(nullptr, folder);
-        else if (project) project->listDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder, dataset_folder_joining_);
+        if (project && !target) {
+            project->forgetReplacing();
+            project->loadDataInto(nullptr, folder);
+        } else if (project) project->listDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder, dataset_folder_joining_);
     }
 }
 void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJSValue& families, bool joining) const {
