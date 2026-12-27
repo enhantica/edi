@@ -484,6 +484,8 @@ class FitViewModel : public QObject {
     // Whether the next fit may start: asked first when it starts over results, `proceed` once agreed.
     bool mayReplaceResults(std::function<void()> proceed, std::function<void()> declined = {});
     Q_INVOKABLE void startAnswered(bool savePatterns);
+    // Why the assistant's fit does not start where the Fit button asks about the pattern files; empty when it may.
+    QString patternRefusal(bool downloaded = false);
     // The standard fit sequence for the project (edi ADR-0124), with the usual fit progress: it frees its own stages.
     Q_INVOKABLE void startAuto();
     /// A fit asked for while its collection data downloads: Stop ends the wait, and an edit meanwhile makes it start
@@ -624,8 +626,14 @@ class FitViewModel : public QObject {
 
    private:
     void startUserFit(bool save_patterns);
-    // Asks about a large set of pattern files (patternOutputAsked) and says whether it did. `downloaded`: after a
+    // The pattern files of the next fit, when they are so many that the user is asked first. `downloaded`: after a
     // linked scan's download, when a count still unknown is asked about as -1.
+    struct PatternQuestion {
+        int files = 0;
+        QString size;
+    };
+    std::optional<PatternQuestion> patternQuestion(bool downloaded);
+    // Asks it (patternOutputAsked) and says whether it did.
     bool start_waits_ = false;  // Start was asked while a change still waits for its calculation
     bool askPatternOutput(bool downloaded = false);
     bool ask_after_download_ = false;  // the listing needed the linked data: ask once it is downloaded

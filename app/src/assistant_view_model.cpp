@@ -12013,7 +12013,7 @@ struct AssistantViewModel::State {
                 return;
             }
         if (!fit->stagedReady() && !fit->available()) {
-            native_finish(false, fit_unavailable(QStringLiteral("This action requires an available single or joint fit.")));
+            native_finish(false, fit_unavailable(QStringLiteral("This action requires an available fit.")));
             return;
         }
         auto run = std::make_shared<VisibleSequence>();
@@ -12594,11 +12594,9 @@ struct AssistantViewModel::State {
     }
     // Why the assistant cannot fit this scan; empty when it can. The sequence's scope and givens are not a scan's.
     QString scan_fit_refusal(const std::optional<edi::FitSequenceOptions>& sequence) const {
-        if (edi::fit_kind(*project->assistantProject()) != "sequential")
-            return QStringLiteral("This action requires an available single, joint or sequential fit.");
         if (sequence && (!sequence->experiments.empty() || !sequence->fixed.empty() || !sequence->subset.empty() ||
                          !sequence->anchors.empty() || sequence->keep_distinct_adp))
-            return QStringLiteral("The sequential fit uses the scan template. The scope and givens of Auto fit apply to single and joint fits.");
+            return QStringLiteral("The fit of a scan uses the scan template. The scope and givens of Auto fit apply to projects without a scan.");
         return {};
     }
     // Asks the user before a fit starts over a scan's results, whoever starts it and however. True when it may start now;
@@ -12613,6 +12611,10 @@ struct AssistantViewModel::State {
             refuse(changed);
             return false;
         }
+        if (const QString patterns = fit.patternRefusal(); !patterns.isEmpty()) {
+            refuse(patterns);
+            return false;
+        }
         const auto again = [answered, refuse, this, start = std::move(start)] {
             if (!answered() || !native_call) return;
             try { start(); }
@@ -12623,13 +12625,10 @@ struct AssistantViewModel::State {
         });
     }
     // Refuses a fit that the project cannot start now. True when the call has its answer.
-    bool native_fit_refused(bool scan, bool staged) {
-        if ((!project->fit()->available() && !staged && !project->needsCollectionData()) ||
-            (scan && !scan_fit_refusal({}).isEmpty())) {
+    bool native_fit_refused(bool staged) {
+        if (!project->fit()->available() && !staged && !project->needsCollectionData()) {
             // The fit's own reason (no measured data, nothing free, a scan to prepare), so the cause is not the mode.
-            const QString fallback = QStringLiteral("This action requires an available single, joint or sequential fit.");
-            native_finish(false,
-                          scan ? Object{{"status", "unavailable"}, {"message", fallback}} : fit_unavailable(fallback));
+            native_finish(false, fit_unavailable(QStringLiteral("This action requires an available fit.")));
             return true;
         }
         return false;
@@ -12639,7 +12638,7 @@ struct AssistantViewModel::State {
         const bool scan = edi::fits_a_scan(fit_project);
         // A staged fit frees its own stages, so a new project with nothing free can start one.
         const bool staged = sequence && !scan && project->fit()->stagedReady();
-        if (native_fit_refused(scan, staged)) return;
+        if (native_fit_refused(staged)) return;
         if (scan && sequence) {
             if (const auto refusal = scan_fit_refusal(sequence); !refusal.isEmpty()) {
                 native_finish(false, {{"status", "refused"}, {"message", refusal}}); return;
@@ -12797,7 +12796,7 @@ struct AssistantViewModel::State {
     }
     void native_dispatch_shown(const QString& name, const Object& args, bool scan_fit) {
         if ((name == "run_fit" || scan_fit) && !project->fit()->available()) {
-            native_finish(false, fit_unavailable(QStringLiteral("Only an available single/joint fit has a visible native route")));
+            native_finish(false, fit_unavailable(QStringLiteral("This action requires an available fit.")));
             return;
         }
         // A click the assistant prepared asks nothing itself: the question comes before it.
