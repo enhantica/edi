@@ -206,9 +206,9 @@ QtObject {
         PopupRetirement.retire(popup);
     }
 
-    // The level of the popup `item` is in (a dialog's, above the page), 0 on the page itself. Qt gives it to a drop-down
-    // in a dialog and to a tooltip declared on its control, not to a menu nor to a tooltip made by a Loader, which then
-    // open behind the dialog. `overlay` is the window's.
+    // The level of the popup `item` is in (a dialog's, above the page), 0 on the page itself. Qt gives it to a tooltip
+    // declared on its control, not to a menu, to a tooltip made by a Loader nor to a drop-down opened while its tooltip
+    // shows, which then open behind the dialog. `overlay` is the window's.
     function popupLevel(item: Item, overlay: Item): real {
         for (let at = item; at; at = at.parent) {
             if (at.parent === overlay)

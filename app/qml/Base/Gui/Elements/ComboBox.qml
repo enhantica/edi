@@ -11,6 +11,8 @@ import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
+import edi.app
+
 T.ComboBox {
     id: control
 
@@ -194,6 +196,8 @@ T.ComboBox {
             const top = control.mapToItem(null, 0, 0).y;
             const lowest = control._windowHeight() - bottomMargin - height - top;
             y = Math.max(Math.min(wanted, lowest), topMargin - top);
+            // Above the dialog the box is in: Qt sees to it only while the box's tooltip is not open.
+            z = AppState.popupLevel(control, T.Overlay.overlay);
         }
 
         enter: Transition {
