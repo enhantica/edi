@@ -2971,12 +2971,29 @@ Popup {
                     name,
                     // The next card moves off its own target.
                     yieldsLast: !(panel.current.reads ?? []).includes(name) && !(next?.reads ?? []).includes(name),
-                    yieldsToArrow: true,
+                    // A card never lies over what its own step asks to read: there the pointer gives way.
+                    yieldsToArrow: !(panel.current.reads ?? []).includes(name),
                     rect: name === next?.target && next.check === `open:${name}` && !(panel.current.reads ?? []).includes(name) ? panel.groupHeaderRect(control) : ItemLocator.visibleRect(panel.visualTarget(control)),
                     popup: panel.popupOf(control)
                 });
         }
         return controls;
+    }
+
+    // Where the target's own list opens below it, so that a card placed as a last resort need not move for it. Also
+    // while it is open: as it starts to open it has no size yet.
+    function listRoom(item) {
+        const box = item as T.ComboBox;
+        if (!box?.popup)
+            return [];
+        const at = box.mapToItem(Overlay.overlay, box.popup.x, 0);
+        return [
+            {
+                name: qsTr("the closed list"),
+                // A list never opened yet has no height of its own.
+                rect: Qt.rect(at.x, at.y, box.popup.width, Math.max(box.popup.height, box.count * EaStyle.Sizes.comboBoxHeight))
+            }
+        ];
     }
 
     function groupHeaderRect(control) {
@@ -3008,12 +3025,8 @@ Popup {
             panel.placementItems(child, plots, controls);
     }
 
+    // Measured the same way for the width the card has and for any other, so two places are compared alike.
     function heightAtWidth(width) {
-        if (Math.abs(width - panel.width) < 0.01 && cardBody.implicitHeight > 0) {
-            // Until its next layout the column still has the height of the card's last width.
-            cardBody.forceLayout();
-            return cardBody.implicitHeight + panel.topPadding + panel.bottomPadding;
-        }
         let height = panel.topPadding + panel.bottomPadding;
         let visibleCount = 0;
         for (const child of cardBody.children) {
@@ -3263,7 +3276,7 @@ Popup {
     property bool yielded: false
     // It also lies over other rows of the target's table or over its dialog.
     property bool yieldedLast: false
-    // The step, the control's rectangle and the window the card was last placed for, and how much gave way to it.
+    // The step, the control's rectangle and the window the card was last placed for, and what it covered.
     property var standing: null
     property string inspectedControls: ""
     property string inspectedArrowClamp: ""
@@ -3470,10 +3483,12 @@ Popup {
         if (item && !panel.introducing && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
             // Better over a toolbar, filter or label this step does not use than away from the target without an arrow.
             // Next the card also lies over other rows of the target's table, or its dialog's empty space, and as a last
-            // resort over the other controls the step reads or its dialog holds: a card always points at its control.
+            // resort over the other controls its dialog holds or the next step uses, never over what the step reads.
             let nearest = null;
             for (const next of [1, 2, 3]) {
                 const firm = keepClear.filter(entry => !panel.yieldsAt(entry, next));
+                if (next === 3)
+                    firm.push(...panel.listRoom(item));
                 const yielding = panel.yieldingRects(keepClear, controls, next);
                 for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
                     const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
@@ -3491,7 +3506,7 @@ Popup {
         }
         // A card that points at its control moves only to a better place, never to another as good.
         const stands = item && !panel.introducing && panel.draggedStep !== panel.step ? panel.standingPlacement(r, keepClear, plots, controls) : null;
-        if (stands && (!position?.side || position.covered > 0 || stands.level < level || (stands.level === level && stands.tier <= position.tier))) {
+        if (stands && (!position?.side || position.covered > 0 || stands.level < level || (stands.level === level && panel.coversNoMore(stands, position)))) {
             position = stands;
             cardWidth = panel.placedWidth;
             level = stands.level;
@@ -3501,6 +3516,8 @@ Popup {
         panel.standing = position?.side && position.covered === 0 ? {
             step: panel.step,
             level,
+            tier: position.tier,
+            overControls: position.overControls,
             rect: r,
             window: Qt.size(width, height)
         } : null;
@@ -3543,6 +3560,10 @@ Popup {
         return controls.concat(keepClear.filter(entry => level > 0 && entry.yields || level > 2 && entry.yieldsToArrow).map(entry => entry.rect));
     }
 
+    function coversNoMore(a, b) {
+        return a.tier < b.tier || a.tier === b.tier && a.overControls <= b.overControls;
+    }
+
     // Where the card stands now, while it still points at the step's unmoved control and covers no more than it did;
     // else null.
     function standingPlacement(rect, keepClear, plots, controls) {
@@ -3561,7 +3582,8 @@ Popup {
             return null;
         if (keepClear.some(entry => !panel.yieldsAt(entry, was.level) && panel.intersects(entry.rect, outer)))
             return null;
-        return {
+        const over = panel.yieldingRects(keepClear, controls, was.level);
+        const stands = {
             side: panel.side,
             x: origin.x,
             y: origin.y,
@@ -3569,8 +3591,10 @@ Popup {
             anchor: panel.arrowAnchor,
             covered: 0,
             level: was.level,
-            tier: panel.coverTier(outer, panel.yieldingRects(keepClear, controls, was.level), plots, plots.map(plot => ItemLocator.visibleRect(plot)))
+            tier: panel.coverTier(outer, over, plots, plots.map(plot => ItemLocator.visibleRect(plot))),
+            overControls: over.filter(r => panel.intersects(r, outer)).length
         };
+        return panel.coversNoMore(stands, was) ? stands : null;
     }
 
     function betterPlacement(candidate, current) {
