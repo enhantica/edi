@@ -669,7 +669,20 @@ OnlineLoadSession {
             app.width = data.width;
             app.height = data.width === 360 ? 640 : 760;
             tryCompare(app, "width", data.width, 5000, "The pointer check uses the requested window width");
-            verify(waitForPolish(app), "The application completes layout at the requested width");
+            Ui.waitForWorkflowPage(this, app, () => settle());
+            const narrow = data.width === 360;
+            tryVerify(() => {
+                settle();
+                const page = Ui.page(app)?.item;
+                const sidebar = page && Ui.find(page, "workflow.experiment.sidebarHost");
+                return page?.sideBarBelow === narrow && sidebar && (!narrow || sidebar.width === data.width);
+            }, 5000, "The Experiment sidebar is laid out for the requested window");
+            const create = pageControl("experiments.create");
+            tryVerify(() => {
+                settle();
+                Ui.scrollIntoView(create);
+                return Ui.exposed(create);
+            }, 5000, "The resized Experiment sidebar exposes the real Create button");
             checkDraftTypeMenus();
             // The dialog remembers the last chosen type, and a single crystal takes no instrument file.
             prepare("powder");
