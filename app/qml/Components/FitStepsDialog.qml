@@ -21,11 +21,13 @@ AppDialog {
     readonly property real em: EaStyle.Sizes.fontPixelSize
     readonly property real markColumnWidth: AppSizes.iconOnlyColumnWidth
     readonly property real numberColumnWidth: Math.ceil(metrics.advanceWidth("00")) + em
+    // Beside the numbers, not over them.
+    readonly property real scrollRoom: view.interactive ? em * 0.6 : 0
     readonly property real chiColumnWidth: {
         let widest = metrics.advanceWidth("0000");
         for (const step of dialog.steps)
             widest = Math.max(widest, metrics.advanceWidth(step.chiSquare));
-        return Math.ceil(widest) + em;
+        return Math.ceil(widest) + em * 1.6;
     }
     // As wide as its longest step up to a limit, then the text wraps.
     readonly property real textColumnWidth: {
@@ -93,7 +95,7 @@ AppDialog {
                 width: dialog.chiColumnWidth
                 height: EaStyle.Sizes.tableRowHeight
                 horizontalAlignment: Text.AlignRight
-                rightPadding: dialog.em * 0.5
+                rightPadding: dialog.em * 0.5 + dialog.scrollRoom
                 color: EaStyle.Colors.themeForegroundMinor
                 text: "χ²"
             }
@@ -190,7 +192,7 @@ AppDialog {
                         EaElements.Label {
                             objectName: `fit.steps.chi.${row.index}`
                             anchors.right: parent.right
-                            anchors.rightMargin: dialog.em * 0.5
+                            anchors.rightMargin: dialog.em * 0.5 + dialog.scrollRoom
                             y: row.lineTop
                             color: row.back ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.themeForeground
                             text: row.modelData.chiSquare
