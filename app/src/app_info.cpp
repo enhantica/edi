@@ -4905,7 +4905,10 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
     if (digits && !focused) {
         QJSValue number = textCell ? (numeric ? panelUsageContextRead(f, "value") : panelUsageMemberCall(f, numberText, "numberOf", {shown}))
                                    : panelUsageContextRead(f, "item");
-        const bool fits = !textCell || numeric || panelUsageTruth(panelUsageMemberCall(f, numberText, "isNumber", {shown}));
+        // Only a cell that shows a value: a name that reads as a number (2104226) stays as it is written.
+        const bool fits = !textCell || numeric ||
+                          (panelUsageTruth(panelUsageContextRead(f, "showsNumber")) &&
+                           panelUsageTruth(panelUsageMemberCall(f, numberText, "isNumber", {shown})));
         if (fits && current())
             shown = panelUsageMemberCall(f, numberText, "rowValue", {number, shown, panelUsageContextRead(f, "room"), panelUsageContextRead(f, "fullMetrics")});
     }
@@ -6907,6 +6910,15 @@ QJSValue tablePadded(const PanelUsageFrame& f, const QJSValue& cell, const QJSVa
     const auto first = panelUsageAdd(f, width, left);
     return panelUsageAdd(f, first, tableNullish(panelUsageRead(f, cell, "rightPadding"), QJSValue(0)));
 }
+// A NumberLabel, by the text of its number. A cell with another kind of property of that name is measured by its own
+// text: a flag named `number` once made every text column as wide as the word "false".
+bool tableNumberLabel(const PanelUsageFrame& f, const QJSValue& cell) {
+    return tableHas(f, cell, "number") && panelUsageRead(f, cell, "number").isString();
+}
+bool tableNativeNumberLabel(const QObject* cell) {
+    const int at = cell != nullptr ? cell->metaObject()->indexOfProperty("number") : -1;
+    return at >= 0 && cell->metaObject()->property(at).metaType() == QMetaType::fromType<QString>();
+}
 QJSValue tableMeasure(const PanelUsageFrame& f, const QJSValue& cell, bool fresh = false, const QJSValue& freshKind = {},
                       const QJSValue& freshBase = {}) {
     // A check box by its box and its own paddings, never the padding that pushes it right.
@@ -6917,7 +6929,7 @@ QJSValue tableMeasure(const PanelUsageFrame& f, const QJSValue& cell, bool fresh
         const auto box = panelUsageAdd(f, left, panelUsageRead(f, panelUsageRead(f, cell, "indicator"), "width"));
         return panelUsageAdd(f, box, panelUsageRead(f, cell, "rightPadding"));
     }
-    if (tableHas(f, cell, "number")) {
+    if (tableNumberLabel(f, cell)) {
         const auto metrics = panelUsageContextRead(f, "metrics");
         const auto width = panelUsageMemberCall(f, metrics, "advanceWidth", {panelUsageRead(f, cell, "number")});
         return tablePadded(f, cell, width);
@@ -7014,7 +7026,7 @@ double tableFreshMeasure(QJSEngine* engine, QQuickItem* cell, const QString& kin
     }
     if (tableFreshHas(cell, "measuredNumberWidth"))
         return tableFreshPadded(cell, tableFreshNumber(cell, "measuredNumberWidth"));
-    if (tableFreshHas(cell, "number")) {
+    if (tableNativeNumberLabel(cell)) {
         // The number as script text, as the metrics' advanceWidth receives it from QML.
         const QString text = engine->toScriptValue(cell->property("number")).toString();
         qreal width = 0;
@@ -7242,7 +7254,7 @@ QJSValue ApplicationInfo::tableCellKind(const QJSValue& cell) const {
     if (tableHas(f, cell, "ring") || tableHas(f, cell, "fontIcon")) return QJSValue(QStringLiteral("icon"));
     if (tableHas(f, cell, "tags")) return QJSValue(QStringLiteral("text"));
     if (tableHas(f, cell, "checked") && tableHas(f, cell, "horizontalAlignment")) return QJSValue(QStringLiteral("check"));
-    if (tableHas(f, cell, "number") || tableHas(f, cell, "columnAlignment") || tableHas(f, cell, "item") || tableHas(f, cell, "parameter")
+    if (tableNumberLabel(f, cell) || tableHas(f, cell, "columnAlignment") || tableHas(f, cell, "item") || tableHas(f, cell, "parameter")
         || (tableHas(f, cell, "numeric") && panelUsageTruth(panelUsageRead(f, cell, "numeric")))) return QJSValue(QStringLiteral("number"));
     return QJSValue(QStringLiteral("text"));
 }
@@ -7278,7 +7290,7 @@ QString tableNativeKind(const QObject* cell) {
     // A cell of chips is a button, so it has `checked`, but it reads from the left like a text.
     if (tableNativeHas(cell, "tags")) return QStringLiteral("text");
     if (tableNativeHas(cell, "checked") && tableNativeHas(cell, "horizontalAlignment")) return QStringLiteral("check");
-    if (tableNativeHas(cell, "number") || tableNativeHas(cell, "columnAlignment") || tableNativeHas(cell, "item")
+    if (tableNativeNumberLabel(cell) || tableNativeHas(cell, "columnAlignment") || tableNativeHas(cell, "item")
         || tableNativeHas(cell, "parameter") || (tableNativeHas(cell, "numeric") && cell->property("numeric").toBool()))
         return QStringLiteral("number");
     return QStringLiteral("text");
@@ -8173,6 +8185,20 @@ void ApplicationInfo::tableFitWholeModel() const {
 }
 // Measures the model's rows from `from`: all of a model up to measuredAtOnce rows, a larger one about 20 ms of rows at a
 // time, so the window keeps responding. A new change of the content starts a new run, and the old one stops.
+namespace {
+// Whether a text column's widest row passes the width the table was drawn with.
+bool tableTextOutgrew(const PanelUsageFrame& f, const QJSValue& drawn, const QJSValue& widths) {
+    const auto kinds = panelUsageContextRead(f, "columnKinds");
+    const int count = panelUsageRead(f, kinds, "length").toInt();
+    for (int index = 0; panelUsageReady(f) && index < count; ++index) {
+        const auto column = QJSValue(index);
+        const QString kind = textIndex(f, kinds, column).toString();
+        if (kind != QLatin1String("name") && kind != QLatin1String("text") && kind != QLatin1String("short")) continue;
+        if (textIndex(f, widths, column).toNumber() > textIndex(f, drawn, column).toNumber() + 0.5) return true;
+    }
+    return false;
+}
+}  // namespace
 void ApplicationInfo::tableMeasureRows(int run, int from) const {
     const auto f = panelUsageEngine(this); const auto life = panelUsageContextRead(f, "columnFitLife"); if (!tableAlive(f, life)) return;
     if (panelUsageContextRead(f, "measureRun").toInt() != run) return;
@@ -8259,7 +8285,10 @@ void ApplicationInfo::tableMeasureRows(int run, int from) const {
     panelUsageContextWrite(f, "refitting", QJSValue(false)); if (!editorLife(f, life)) return;
     // A table drawn before its first measure ended keeps the widths it was drawn with (T6): the rows measured since
     // are drawn within them.
-    const bool held = panelUsageTruth(panelUsageContextRead(f, "measuredEnough"));
+    // A text column too narrow for a row measured since takes its width after all: a text is cut only where the row
+    // has no room left (the owner, 2026-12-27).
+    const bool held = panelUsageTruth(panelUsageContextRead(f, "measuredEnough")) &&
+                      !tableTextOutgrew(f, panelUsageContextRead(f, "contentWidths"), widths);
     if (!held) {
         panelUsageContextWrite(f, "contentWidths", widths); if (!editorLife(f, life)) return;
         panelUsageGlobalCall(f, "combineWidths", {}); if (!editorLife(f, life)) return;

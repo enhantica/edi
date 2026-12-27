@@ -28,13 +28,17 @@ EaComponents.ListViewTextInput {
     // A number as the file spells it (by the app's rule for numbers without an item), shown by the rule for numbers
     // while it is not edited (a power of ten where that is shorter, NumberText.compact), with the file's spelling, or
     // the number in full without an item, on hover.
-    readonly property bool numeric: (accepts === "number" || number) && typeof value === "number" && isFinite(value)
+    readonly property bool numeric: showsNumber && typeof value === "number" && isFinite(value)
+    // Whether the cell shows a value: one that takes numbers, or one its page marks (`numberCell`). A name, an ID, a
+    // label or a file name that reads as a number (2104226, 1e5) is not one, and is shown as it is written.
+    readonly property bool showsNumber: accepts === "number" || numberCell
     // The row that is checked when it is left, not cell by cell (EntryRow), with the role this cell writes: the text is
-    // kept as typed, a number (`number`) or not, and the row says what is wrong with it.
+    // kept as typed, a number (`numberCell`) or not, and the row says what is wrong with it.
     property EntryRow entryRow: null
     property string entryRole: ""
     readonly property bool entryKept: entryRow !== null && entryRow.waiting
-    property bool number: false
+    // Not named `number`: a table takes a cell with a `number` for a NumberLabel and measures that property's text.
+    property bool numberCell: false
     // What an empty cell asks for, grey.
     property string prompt: ""
     // A read-only value the program computed (an output category's) is shown by its item's display format instead, as
@@ -112,9 +116,9 @@ EaComponents.ListViewTextInput {
     // width, and a width that followed `shown` would feed back into it.
     implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(written, metrics), numeric ? NumberText.renderedWidth(NumberText.compact(written), metrics) : 0)) + leftPadding + rightPadding
     // A number wider than its cell shows fewer digits, then two digits times a power of ten, while it is not edited,
-    // never a smaller font (NumberText.rowValue, in the refit; ADR-0017 §21); so does one a page wrote as text (a
-    // moment's components or angles).
-    readonly property bool fitted: !activeFocus && (numeric || ((readOnly || accepts === "number" || number) && NumberText.isNumber(shown)))
+    // never a smaller font (NumberText.rowValue, in the refit; ADR-0017 §21); so does one a page wrote as text in a cell
+    // that shows a value.
+    readonly property bool fitted: !activeFocus && (numeric || showsNumber && NumberText.isNumber(shown))
     font.pixelSize: EaStyle.Sizes.fontPixelSize
     // "text", "number" or "integer": what the cell accepts before anything reaches the model.
     property string accepts: "text"

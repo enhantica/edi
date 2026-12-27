@@ -1546,6 +1546,10 @@ and 80, and only the zeros the rounding left at the end of a whole number may go
 that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`). The saved files and
 the command line keep their own forms.
 
+Only a cell that shows a value follows this rule: one that takes numbers, or one its page marks (`TextCell.numberCell`).
+A name, an ID, a label or a file name that reads as a number (2104226, 1e5) is text: shown as it is written, its column
+as wide as it, and cut in its middle only where the row has no room.
+
 A number that does not fit its cell is never drawn in a smaller font (the owner, 2026-12-16, replacing the smaller
 font of 2026-12-10): the cell shows fewer significant digits, never fewer than two and never a digit before the
 decimal point dropped, then two digits times a power of ten where the plain form still does not fit, and clips what
