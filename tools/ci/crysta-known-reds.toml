@@ -1047,7 +1047,7 @@ owner = "slot B"
 reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:72"
 issue = "355"
 
 [[test]]
@@ -1056,7 +1056,7 @@ owner = "slot B"
 reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:72"
 issue = "355"
 
 [[test]]
@@ -1065,7 +1065,7 @@ owner = "slot B"
 reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:72"
 issue = "355"
 
 [[test]]
@@ -1074,7 +1074,7 @@ owner = "slot B"
 reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:72"
 issue = "355"
 
 [[test]]
@@ -1083,7 +1083,7 @@ owner = "slot B"
 reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:72"
 issue = "355"
 
 [[test]]
@@ -1092,7 +1092,7 @@ owner = "slot B"
 reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:65"
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:72"
 issue = "355"
 
 [[test]]
