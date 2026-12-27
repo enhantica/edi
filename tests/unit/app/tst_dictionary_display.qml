@@ -93,6 +93,7 @@ TestCase {
             verify(names.length > 0 ? names.some(row => test.named(row.title, field.label)) : labels.includes(field.label),
                    "Every rendered parameter field uses its sidebar title (ADR-0139), or its dictionary label without one: " +
                    uid + " " + field.label);
+            // A parameter of the names table has its full name there and no file item any more (ADR-0139, points 2 and 3).
             const tag = reference.edi_names ? reference.edi_names[0] : reference.cif_tag;
             verify([field].concat(Review.descendants(field)).some(item =>
                        typeof item.mapToItem === "function" && item.ToolTip &&
