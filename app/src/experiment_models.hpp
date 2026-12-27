@@ -480,7 +480,8 @@ class LinkedStructureListModel : public RowTableModel {
 };
 
 // The preferred-orientation rows: `structureId`, `colorIndex` (the structure's place in the project, its colour), the
-// texture axis `indexH/K/L` (the library's bounds, edits.hpp), and `marchR`, `marchRandomFract` (ParameterItems); one row per textured linked structure.
+// texture axis `indexH/K/L` (the library's bounds, edits.hpp), and `marchR`, `marchRandomFract` (ParameterItems); one
+// row per textured linked structure.
 class PrefOrientListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
