@@ -26,7 +26,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import NamedTuple
 
-import edi
 import pytest
 
 
@@ -284,7 +283,9 @@ def session_joint_fit(tmp_path_factory: pytest.TempPathFactory) -> SessionJointF
         uncertainty=record['uncertainty'],
         banks=[SimpleNamespace(**bank) for bank in record['banks']],
     )
-    project = edi.Project.load(case / 'project')
+    from edi import Project  # noqa: PLC0415 - only the native fit fixture needs edi
+
+    project = Project.load(case / 'project')
     return SessionJointFit(project, outcome, record, observations)
 
 
@@ -381,8 +382,10 @@ def assert_matches_golden_pin(
 
 def crysta_reference_prefix() -> Path:
     """Match the comparison CLI to the extension actually imported, including overrides."""
+    import edi  # noqa: PLC0415 - browser test collection has no native extension
+
     root = Path(__file__).resolve().parents[1]
-    artifact = Path(sys.modules['edi._edi'].__file__).resolve().parents[2]
+    artifact = Path(edi._edi.__file__).resolve().parents[2]
     configurations = {
         (root / 'build/ci').resolve(): root / 'build/crysta-prefix',
         (root / 'build/ci-consumer').resolve(): root / 'build/crysta-consumer-prefix',
