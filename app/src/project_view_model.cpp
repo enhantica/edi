@@ -7579,7 +7579,12 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
         for (const std::size_t at : plan.produced) {
             if (at >= plan.next->experiments.size()) continue;
             const edi::BraggPdExperiment& bank = *plan.next->experiments[at];
-            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, edi::default_load_options(bank)));
+            edi::DataLoadOptions options = edi::default_load_options(bank);
+            if (widget_file_input_) {
+                options.background = widget_file_input_->background;
+                options.excluded_regions = widget_file_input_->excluded_regions;
+            }
+            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, options));
         }
     } catch (const std::exception& refusal) {
         if (self && !retired_) {

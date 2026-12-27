@@ -37,8 +37,9 @@ value as the file and the Text tab spell it (2026-10-24).
    its display name, units, description and LaTeX come from the dictionary. `category_title.cpp`,
    `parameter_symbol.cpp` and the label functions in `selectors.cpp` are gone. This amends ADR-0010.
 3. **Labels and tooltips.** A table header, a field title and a group title show the item's display name, and a
-   header, field, cell or group names the item, or the category, in its tooltip (`WP: _atom_site.wyckoff_letter`,
-   `Cell: _cell`). A selector's tooltip names the
+   header, field or cell names the item in its tooltip (`WP: _atom_site.wyckoff_letter`). A group title's tooltip says
+   what the group holds, in the first sentence of the category's description, without its `.edi` name (2026-11-08); it
+   opens at level All only ([ADR-0076](0076-tooltip-levels-and-the-app-bar.md) point 1). A selector's tooltip names the
    item and the stored token, and its values show their dictionary names. A displacement column takes the name of the
    site's type (`U₁₁`, `B iso`). The titles, icons and field names [ADR-0017](0017-app-gui-design.md) §3, §5, §8 and
    §21 chose are now dictionary values, not app code.
