@@ -308,6 +308,16 @@ def all_listed(case: Path, found: dict[str, tuple[str, str, float]], known: dict
     )
 
 
+def invocation_limit(case: Path, *, separately: bool) -> float | None:
+    """Apply Qt's configured function timeout outside each independently scheduled process."""
+    limit = limits().get(case.name, {}).get('limit')
+    if limit is None and separately:
+        configured = os.environ.get('QTEST_FUNCTION_TIMEOUT', '').strip()
+        if configured.isdecimal() and (milliseconds := int(configured)) > 0:
+            return milliseconds / 1000
+    return limit
+
+
 def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) -> tuple[int, bool]:
     """Run one file or piece; how many functions ended, and whether all of them are well.
 
@@ -323,11 +333,13 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
             target.start(name(case, unloaded(case)))
             record(target, case, {unloaded(case): ('failed', str(error), 0.0)})
         return 1, False
-    limit = limits().get(case.name, {}).get('limit')
-    # A piece names its functions; a whole file runs as it is.
-    separately = limit is not None or bool(data_rows(case))
+    # A piece names its functions; individually scheduled selectors keep their own deadline.
+    separately = bool(data_rows(case)) or case.name in ci_shard.table().get('qt_file_pieces', {})
+    limit = invocation_limit(case, separately=separately)
     batches = (
-        [[function] for function in expected] if separately else [expected if unit[2] > 1 else []]
+        [[function] for function in expected]
+        if separately or limit is not None
+        else [expected if unit[2] > 1 else []]
     )
     if target:
         for function in expected:

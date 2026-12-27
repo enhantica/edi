@@ -138,7 +138,8 @@ run them. `Report` compares that list with what the parts recorded.
 - The Qt Quick tier starts one process per file or scheduled piece. A file with individually scheduled
   data rows or a per-function time limit starts one process per scheduled selector. The shard plan
   spreads files with an explicit minimum piece count across parts before assigning a second piece of
-  that file to any part.
+  that file to any part. The tier applies the configured Qt function timeout outside each independently
+  scheduled process, so a stalled process ends in time for the rest of its part to run.
 
 ### Builds stay warm
 
