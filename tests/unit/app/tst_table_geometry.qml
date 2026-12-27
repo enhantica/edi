@@ -986,6 +986,8 @@ Item {
                     marchR: p,
                     marchRandomFract: p
                 });
+            // The contents of two neighbouring columns stand two thirds of an em apart (the owner, 2026-12-08).
+            const contentsApart = EaStyle.Sizes.fontPixelSize * 2 / 3;
             const boundaries = [];
             const sources = [
                 {component: background, uid: "background.id", column: 1},
@@ -1019,7 +1021,7 @@ Item {
                 boundaries.push({
                     starts: [start(0), start(id) - marks, start(id + 1) - marks], width: body[id].width,
                     need: Math.max(advance("phase", shown.font), advance(title, head[id].font))
-                        + EaStyle.Sizes.tableColumnSpacing + 3 * EaStyle.Sizes.tableColumnSpacing});
+                        + contentsApart - EaStyle.Sizes.tableColumnSpacing});
             }
             compare(loopStartErrors(boundaries).length, 0,
                 "Common numbering/ID starts agree; each next start fits its own declared heading, chrome and margin");

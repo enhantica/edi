@@ -214,6 +214,11 @@
 - A read-only project shows its scan results when its data folder lies outside the project. `desktop` <!-- interfaces: desktop -->
 - A scan keeps its results when a save copies its linked data files into the project. `desktop` <!-- interfaces: desktop -->
 - After another data folder is chosen and saved, the results of the old one are never shown for the new files. `desktop` <!-- interfaces: desktop -->
+- Under Python's `edi fit`, the progress row of a scan ends before the next line is printed. `cli-py` <!-- interfaces: cli-python -->
+- New scan files never take the folder name that old results still hold, so the old results are not shown for them. `desktop` <!-- interfaces: desktop -->
+- When a scan stops because a result row cannot be read, the counts of the files before it are shown first. `desktop` `web` <!-- interfaces: desktop,web -->
+- When New session leaves a conversation that could not be saved to disk, the assistant says so and keeps it until edi closes. `desktop` <!-- interfaces: desktop -->
+- A command whose output is sent to a file or another program on Windows no longer ends as failed because of a sign such as θ in a folder's name. `cli-py` <!-- interfaces: cli-python -->
 - The app says what became of feedback whose form was closed while it was being sent. `desktop` `web` <!-- interfaces: desktop,web -->
 - The browser asks before it deletes a recent project for good. `web` <!-- interfaces: web -->
 - Python no longer crashes when a script changes a parameter whose background point, atom or reflection a calculation, a fit or an edit has replaced; the change is refused with a message. `py` <!-- interfaces: python -->
