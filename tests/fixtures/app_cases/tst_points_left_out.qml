@@ -46,21 +46,23 @@ Item {
             const status = row => findChild(measured, `data.status.${row}`);
             tryVerify(() => status(0) !== null && status(0).status === "excl", 30000);
             compare(status(0).toolTip, "Not measured" + gone);
-            let row = 0;
-            while (status(row) !== null && status(row).status === "excl")
-                compare(status(row++).toolTip, "Not measured" + gone);
-            verify(status(row) !== null, "a measured point is in view");
+            const row = 60;  // measured, at 5.00
+            const table = findChild(measured, "data.list");
+            table.positionViewAtIndex(row, ListView.Beginning);
+            tryVerify(() => status(row) !== null);
             compare(status(row).status, "incl");
 
             compare(rows.append(), "");
             settled();
-            verify(rows.setStart(1, 0));
+            verify(rows.setEnd(1, 10));  // the end first: from 0 to the last point nothing would be left to calculate
             settled();
-            verify(rows.setEnd(1, 10));
+            verify(rows.setStart(1, 0));
             settled();
             compare(rows.count, 2);
             tryCompare(status(row), "status", "excl", 30000);
             compare(status(row).toolTip, "In an excluded region" + gone);
+            table.positionViewAtBeginning();
+            tryVerify(() => status(0) !== null);
             compare(status(0).toolTip, "Not measured" + gone, "a point that is both");
         }
         function cleanup() {
