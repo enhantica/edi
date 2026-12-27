@@ -8931,7 +8931,7 @@ static void save_project_impl(const Project& project, const std::string& directo
         save_project_via_crysta(project, directory, nullptr, migrated_results, purpose);
         if (moves) {
             for (std::string& file :
-                 move_scan_results(directory, crysta::relink_sequential_data_dir(base, data, directory)))
+                 move_scan_results(directory, detail::relinked_scan_folder(base, data, directory)))
                 if (migrated_results != nullptr && std::ranges::find(*migrated_results, file) == migrated_results->end())
                     migrated_results->push_back(std::move(file));
         }
