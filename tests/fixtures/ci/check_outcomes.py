@@ -554,6 +554,14 @@ def test_a_job_that_ran_again_is_no_copy(monkeypatch, change):
     assert 'its latest execution kept no outcomes' in problems[0]
 
 
+def test_explicit_qt_pieces_are_spread_across_parts(tmp_path, monkeypatch):
+    case = tmp_path / 'tst_saves.qml'
+    monkeypatch.setattr(qt_tier.ci_shard, 'table', lambda: {'qt_file_pieces': {case.name: 4}})
+    parts = qt_tier.split([case], {case.name: 48}, 3, start=[0, 100, 200])
+    assert sorted(map(len, parts)) == [1, 1, 2]
+    assert sorted(piece for part in parts for _, piece, _ in part) == list(range(4))
+
+
 def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
     case = tmp_path / 'tests/unit/app/tst_tabs.qml'
     monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)

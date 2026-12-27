@@ -154,12 +154,13 @@ def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, flo
     """Each file's pieces and the seconds of each; a new file counts as the average."""
     average = mean(seconds.values()) if seconds else 1.0
     limited = limits()
+    minimum_pieces = ci_shard.table().get('qt_file_pieces', {})
     units = []
     for case in found:
         took = seconds.get(case.name, average)
         if case.name in limited:
             took = limited[case.name]['limit'] * limited[case.name]['functions']
-        count = max(1, math.ceil(took / PIECE))
+        count = max(minimum_pieces.get(case.name, 1), math.ceil(took / PIECE))
         units += [((case, piece, count), took / count) for piece in range(count)]
     return units
 
@@ -170,8 +171,17 @@ def split(
     """Longest piece first, each to the part with the least, which starts at its `start`."""
     parts: list[list[Unit]] = [[] for _ in range(count)]
     sums = list(start or [0.0] * count)
+    forced_pieces = ci_shard.table().get('qt_file_pieces', {})
+    spread = {case: [0] * count for case in found if case.name in forced_pieces}
     for unit, took in sorted(pieces(found, seconds), key=lambda u: (-u[1], u[0][0].name, u[0][1])):
-        least = sums.index(min(sums))
+        case = unit[0]
+        if case in spread:
+            # Use every part before giving any part a second piece of this file.
+            assigned = spread[case]
+            least = min(range(count), key=lambda index: (assigned[index], sums[index]))
+            assigned[least] += 1
+        else:
+            least = sums.index(min(sums))
         sums[least] += took
         parts[least].append(unit)
     return parts
