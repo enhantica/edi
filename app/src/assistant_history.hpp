@@ -9,9 +9,13 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string_view>
 
 namespace edi_app {
 QJsonArray merge_assistant_history(const QJsonArray& initial,const QJsonArray& current);
+// Why the history was not written, for the user: View::failure_stage, or "retain" for rows that were not taken. It reads
+// well both where a conversation was not saved and where the chat cache was not cleared.
+QString history_failure_text(std::string_view stage);
 // The existing canonical history file's ordered background owner. No project,
 // provider, tool permissions, retry timer or scientific work lives here.
 class AssistantHistoryArchive final {

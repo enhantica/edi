@@ -4159,6 +4159,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         report.stages.push_back(outcome);
         ended.push_back(outcome);
         if (callbacks->on_stage) callbacks->on_stage(outcome);
+        if (!callbacks->on_kept || (outcome.status != "accepted" && outcome.status != "reduced")) return;
+        if (std::ranges::all_of(fit_context(*accepted), [this](const auto index) { return accepted->experiments[index]->computed_current(); }))
+            callbacks->on_kept(*accepted);
     };
     adopt = [this](std::unique_ptr<Project> candidate, StageFit fit, Covariance covariance,
                            const std::vector<std::string>& released, const std::string& stage) {
@@ -4225,7 +4228,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             begin_from(fit_once(untouched, {}, mode, kIterationCeiling, {}, true).result);
             return;
         }
-        begin_from(fit_once(untouched, {{}, [] { return true; }, {}, {}, {}}, mode, kIterationCeiling).result);
+        begin_from(fit_once(untouched, {{}, [] { return true; }, {}, {}, {}, {}}, mode, kIterationCeiling).result);
     };
 }
 
@@ -4685,6 +4688,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                     const auto [row, first] = refused_effects.try_emplace(std::string(ask.effect->category), result.reduced_chi_square, why);
                     if (!first && result.reduced_chi_square < row->second.first) row->second = {result.reduced_chi_square, why};
                 }
+                if (const auto colon = test.find(':'); failure.empty() && colon != std::string::npos) outcome.effect_off = test.substr(colon + 1);
                 failure = failure.empty() ? test.substr(0, test.find(':')) : "no_real_improvement";
                 // An axis that means nothing can lower the fit more than a true one: it is only suggested.
                 if (failure.empty() && ask.effect->category == "preferred_orientation") {

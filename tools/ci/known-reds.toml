@@ -1704,42 +1704,6 @@ error = "AssertionError tests/system/app/test_magnetic_k_set.py:47"
 issue = "533"
 
 [[test]]
-nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_compound_examples_are_independent_fitting_exercises[dark-pr2nio4]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The units of extinction and the chart during a fit differ from what the test expects; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_single_crystal_views.py:163"
-issue = "533"
-
-[[test]]
-nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_compound_examples_are_independent_fitting_exercises[dark-tb2ti2o7]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The units of extinction and the chart during a fit differ from what the test expects; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_single_crystal_views.py:163"
-issue = "533"
-
-[[test]]
-nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_compound_examples_are_independent_fitting_exercises[light-pr2nio4]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The units of extinction and the chart during a fit differ from what the test expects; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_single_crystal_views.py:163"
-issue = "533"
-
-[[test]]
-nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_compound_examples_are_independent_fitting_exercises[light-tb2ti2o7]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The units of extinction and the chart during a fit differ from what the test expects; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_single_crystal_views.py:163"
-issue = "533"
-
-[[test]]
 nodeid = "tests/integration/app/test_shared_pattern_chart.py::test_shared_chart_acceptance[hidden_work]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -21837,87 +21801,6 @@ error = "tests/unit/app/tst_chart_controls.qml(259) (Colour-blind safe) The actu
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_e04_t1.qml::E04T1Acceptance::test_all_committed_profiles_and_current_experiment"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t1.qml(186) () 'I#: frozen experiment exists in the project' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1.qml::E04T1Acceptance::test_encoded_url_and_unused_free_field"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t1.qml(482) () 'I#: an unused free Lorentzian field must remain visible' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1.qml::E04T1Acceptance::test_loaded_category_models_and_type_change"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t1.qml(78) () I#: category identities, presentation tiers and order equal frozen declarations"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1.qml::E04T1Acceptance::test_loaded_edi_blocks_and_refused_duplicate"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t1.qml(501) () 'D#: a complete TOF .edi block loads without changing its type' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1.qml::E04T1Acceptance::test_one_value_notifies_only_its_dependents"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t1.qml(85) () I#: a single value cannot refresh unrelated fields or objects: experiment.instrument_profile.broad_gauss_u"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1.qml::E04T1Acceptance::test_parameter_identity_uncertainty_ranges_and_units"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t1.qml(249) () 'seam #: bare fixed value carries present-zero uncertainty' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1.qml::E04T1Acceptance::test_pattern_and_saved_text_through_independent_surface"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t1.qml(464) () I#: structure Text keeps exact writer fields and tolerant calculated columns"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1.qml::E04T1Acceptance::test_profile_and_absorption_round_trip"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t1.qml(350) () Uncaught exception: Cannot call method 'slice' of undefined"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1.qml::E04T1Acceptance::test_table_write_shares_parameter_identity"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t1.qml(85) () I#: table write has the same narrow notification contract"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_e04_t10.qml::E04T10StructureView::test_committed_structure_counts"
 platforms = ["Linux"]
 owner = "slot D"
@@ -21995,14 +21878,6 @@ issue = "508"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_update_frame_measurement"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1_projects.qml::E04T1ExistingProjects::test_every_example_opens_through_its_page_row"
 platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
@@ -22241,96 +22116,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(89) (D#) ' owner redraw gate one input actually changes the selected parameter' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e05_t1.qml::E05T1Fitting::test_animated_zoom_matches_instant"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e05_t1.qml(440) (reset) ' scope # reset starts from the independently specified nontrivial zoom range' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e05_t1.qml::E05T1Fitting::test_calculation_only_refusal_dialog"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e05_t1.qml(381) () ' gate # calculation-only single mode reaches the fitting refusal' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e05_t1.qml::E05T1Fitting::test_cli_fit_and_atomic_consumers"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e05_t1.qml(162) (pd-xray-cwl_sucrose-#bm) ' gates # # every shown value free flag and e.s.d. equals the CLI fitted model' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e05_t1.qml::E05T1Fitting::test_early_stop_reasons"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e05_t1.qml(321) (stop-nostep) ' gate # stop-case inputs are tied to actual author-time CLI fits' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e05_t1.qml::E05T1Fitting::test_failed_fit_dialog"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e05_t1.qml(399) () ' gate # failed fit displays its reason in the actual message dialog' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e05_t1.qml::E05T1Fitting::test_fit_result_save_reopen"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e05_t1.qml(206) (pd-xray-cwl_sucrose-#bm) ' gate # app saved chi-square and Rwp equal the independently persisted CLI values' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e05_t1.qml::E05T1Fitting::test_fitted_values_outside_range_are_red"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e05_t1.qml(493) (pd-xray-cwl_sucrose-#bm) ' scope # independent CLI fixtures include fitted rows with declared ranges' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e05_t1.qml::E05T1Fitting::test_hover_readout"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e05_t1.qml(584) (residual) ' gate # data and residual hover show each required series quantity' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e05_t1.qml::E05T1Fitting::test_producing_minimizer_survives_reopen"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e05_t1.qml(296) (cancelled) The producing descent in the completed or cancelled record matches the independent CLI input"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e05_t1.qml::E05T1Fitting::test_scan_modes_are_disabled"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e05_t1.qml(349) (independent) The status Fit action uses the owner tooltip even while unavailable"
 issue = "508"
 
 [[test]]
@@ -22865,24 +22650,6 @@ error = "tests/unit/app/UiInteraction.js(223) () I#/I#: real input selects the r
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_parameter_correlations.qml::ParameterCorrelations::test_background_coefficients_have_editing_parity"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(203) () 'I#/I#: real input target is enabled and inside the visible viewport: background.appendTerm' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_parameter_correlations.qml::ParameterCorrelations::test_correlation_scale_empty_state_and_fit_values"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(203) () 'I#/I#: real input target is enabled and inside the visible viewport: mainArea.analysis.tab.correlations' returned FALSE. ()"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_parameter_correlations.qml::ParameterCorrelations::test_creation_uses_a_normalized_chosen_directory"
 platforms = ["Linux"]
 owner = "slot D"
@@ -23152,186 +22919,6 @@ error = "tests/unit/app/tst_single_crystal_pattern.qml(309) (magnetic) 'Clicking
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_calculation_after_edits_and_extinction_labels"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(341) (dark) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_chart_table_and_sidebar"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(130) (sc-neut-tof_taurine_basic-dark-analysis) 'Each independent single-crystal project must open in the real app: not a project directory: <path>' returned FALSE. ("
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_create_single_crystal_then_load_reflections"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(341) (dat-dark) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_fit_lowers_objective_and_reports_single_crystal_factors"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(602) (dark) Uncaught exception: SettingsProof.text: An absolute local directory URL is required (experiments/experiment.edi)"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_merge_and_absence_selectors_edit_and_undo"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1522) () 'The single-crystal Main tab exposes the dictionary-backed merge and absence selectors' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_multidataset_split_stacked_and_legend"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(341) () 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_plain_reflections_one_warning"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(341) () 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_powder_view_unchanged"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(279) (dark-analysis) 'The existing powder project must still open in the production app' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_reflection_hover_and_shared_toggle"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(449) (dark-analysis) Uncaught exception: JSON.parse: Parse error"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_report_admission_summary"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1565) (undefined) The rendered Report shows each independent count, merge mode, Rint and R-sigma at its own field"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_result_structure_names_are_complete"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(667) (dark) Uncaught exception: SettingsProof.text: An absolute local directory URL is required (structures/ncaf.edi)"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_single_crystal_data_summary_has_admission_counts"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1585) (undefined) The Experiment summary displays each count, merge mode and agreement factor at its corresponding field"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_single_crystal_fit_popup_has_merge_factors"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1575) (undefined) The actual fit popup shows each independent count, mode and factor, including its own undefined Rint field"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_single_crystal_range_group_edits_and_undo"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1480) () 'Single-crystal exclusions share one range group with the powder prior implementation' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_single_crystal_report_chart_and_outputs"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(341) (dark) 'The independent single-crystal witness must open through the normal app loader: cannot open : only local projects (file: URLs) can be opened' returned F"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_single_crystal_report_reflection_list"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(341) (dark) 'The independent single-crystal witness must open through the normal app loader: cannot open : only local projects (file: URLs) can be opened' returned F"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_toolbar_quantity_and_memory"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(341) (dark-analysis) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_two_compound_fitting_examples"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(842) (pr#nio#-dark) Uncaught exception: JSON.parse: Parse error"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_weak_negative_f_axes"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(1115) () 'The F-axis witness must write signed measured reflections' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_single_crystal_views.qml::SingleCrystalViews::test_zoom_selection_and_shared_pointer_modes"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_views.qml(341) (dark-analysis) 'The independent single-crystal witness must open through the normal app loader: not a project directory: <path>' returned FALSE. ()"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_status_accessibility.qml::StatusAccessibilityBoundary::test_live_name_description_and_shared_clicked"
 platforms = ["Linux"]
 owner = "slot D"
@@ -23518,40 +23105,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "tests/unit/app/tst_uncertainty_overflow.qml(419) (report) 'The landscape sidebar uses the real right edge of the application viewport' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_user_action_logging.qml::UserActionLogging::test_shared_control_has_one_private_info_receipt"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_user_action_logging.qml(119) (project-description) The logging witness commits its actual keyboard input"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_user_action_logging.qml::UserActionLogging::test_workflow_action_has_an_info_receipt"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_user_action_logging.qml(87) (tutorial) 'The logging witness reaches an enabled actual control' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_visible_web_controls.qml::VisibleWebControls::test_every_overflowing_web_cell_elides_and_keeps_its_tooltip"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_visible_web_controls.qml::VisibleWebControls::test_row_callout_does_not_cover_its_target"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
 issue = "508"
 
 [[test]]
@@ -26040,14 +25593,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_pattern_owner_styles.py:124"
 
 [[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:button]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-folder]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -26145,14 +25690,6 @@ reason = "Native view checks disagree with the rendered controls, geometry, pale
 issue = "508"
 expires = 2027-01-15
 error = "tests/unit/app/tst_sidebar_roles.qml(90) () Every workflow sidebar puts its .edi editors, tools and view settings in their assigned tabs"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1_projects.qml::E04T1ExistingProjects::test_retained_fixture_directories_keep_their_independent_project_population"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_owner_behaviours.qml::TableOwnerBehaviours::test_plain_profile_hyphens_in_choice_labels"
@@ -27376,24 +26913,7 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_project_archive.qml(39) (recent-empty) 'The actual project action is enabled in its settled viewport: recentProjects.path.#' returned FALSE. ()"
 
 [[test]]
-nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_extended_contracts[plain_reflections_one_warning]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_single_crystal_views.py:220"
-
-[[test]]
 nodeid = "tests/unit/app/tst_analysis_filters.qml::AnalysisFilters::test_rebuild_consistency"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t1_projects.qml::E04T1ExistingProjects::test_verification_directories_keep_their_independent_project_population"
 platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
@@ -27928,182 +27448,6 @@ issue = "519"
 expires = 2027-01-15
 
 [[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:tab]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:combobox]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:checkbox]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:numeric]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:message]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:name]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:email]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:affiliation]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:project-title]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:project-description]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:page]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:tab]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:project-create]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:project-open]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:project-save]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:structure-add]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:structure-remove]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:experiment-add]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:experiment-remove]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:fit]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:tutorial]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[workflow_action_has_an_info_receipt:feedback]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[first_ties_fallback_and_live_projection]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -28430,15 +27774,6 @@ reason = "The status bar does not show the page count while pages build, or the 
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
 issue = "533"
-
-[[test]]
-nodeid = "tests/integration/app/test_single_crystal_views.py::test_real_single_crystal_extended_contracts[multidataset_split_stacked_and_legend]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_single_crystal_views.py:220"
 
 [[test]]
 nodeid = "tests/system/app/test_ui_responsiveness.py::test_pattern_layout_is_complete_at_the_first_real_swap"
@@ -29469,4 +28804,3 @@ reason = "The staged fit holds bank 3_8's quadratic calibration as undetermined 
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_assistant_fit_fullprof.py:123"
 issue = "689"
-

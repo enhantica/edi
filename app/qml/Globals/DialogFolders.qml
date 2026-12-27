@@ -20,6 +20,22 @@ QtObject {
     function folder(kind: string, fallback: url): url {
         return ApplicationInfo.rememberedFolder(String(folders.store.value(kind, "")), fallback);
     }
+    // The open project's own folder, or the folder that holds its archive; empty while it has no place of its own.
+    function projectFolder(): url {
+        if (Session.project === null || Session.needsSaveAs)
+            return "";
+        const place = Session.projectDirectoryUrl(Session.projectLocation);
+        return Session.projectLocation === Session.project.path ? place : ApplicationInfo.folderOf(place);
+    }
+    // Where a dialog that saves a picture or data opens: the folder it last chose (`stored`), else the reports folder of
+    // a project folder, or beside an archive: its reports folder is in the temporary copy edi works in.
+    function outputFolder(stored: string): url {
+        const project = Session.project;
+        const own = project !== null && !Session.needsSaveAs;
+        const archive = own && Session.projectLocation !== project.path;
+        const last = ApplicationInfo.rememberedFolder(stored, archive ? folders.projectFolder() : "").toString();
+        return ApplicationInfo.imageFolder(last, own ? project.path : "", own);
+    }
     // A save target moved into the folder a dialog of `kind` last chose, its name kept; the target as it was otherwise.
     function retarget(kind: string, target: url): url {
         const text = target.toString();

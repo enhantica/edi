@@ -1879,6 +1879,13 @@ QString PatternChartController::hoverReadout(double x, double y, int pane, doubl
         }
         lines.append(text);
     }
+    // A single crystal's reflection says why the fit leaves it out, as on the Meas vs calc tab.
+    const std::size_t row = found->series->rows[found->point];
+    const auto* reflections = experiment_->singleCrystalReflections();
+    if (found->series->kind != edi::SeriesKind::BraggTicks && row < source.reflections.size() && reflections != nullptr) {
+        const QString left_out = reflections->leftOutText(source.reflections[row]);
+        if (!left_out.isEmpty()) lines.append(left_out);
+    }
     return lines.join(QStringLiteral("<br>"));
 }
 

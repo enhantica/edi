@@ -13,7 +13,10 @@
 - The type of an atom is picked in a periodic table, which lists the isotopes with their abundances, scattering lengths and cross sections. `desktop` `web` <!-- interfaces: desktop,web -->
 - An atom type can be an isotope, such as 11B or 7Li: 275 isotopes have their neutron scattering lengths and cross sections. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - After a crash, the app offers the last copy of a project that was never saved. A copy is kept from 3 seconds after an edit. `desktop` <!-- interfaces: desktop -->
-- After a fit, a value that is not physical, such as an occupancy above 1 or a negative peak width, is red in its cell, and Messages names it with the reason. `desktop` `web` <!-- interfaces: desktop,web -->
+- After a fit, a value that is not physical, such as an occupancy above 1 or a negative peak width, is red in its cell, and a line below the fit results names it and says what may be missing. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The fit results also say which values Auto fit held, with the value each would have had, and which the data do not determine. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- After Auto fit, Show steps in the fit results lists every step, what was kept or taken back, and why. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- During Auto fit the chart follows each step that is kept. `desktop` `web` <!-- interfaces: desktop,web -->
 - Save data as CSV writes the measured and calculated pattern of one dataset, or of all datasets of a scan. `desktop` `web` <!-- interfaces: desktop,web -->
 - Save structure as CIF writes the shown structure. `desktop` `web` <!-- interfaces: desktop,web -->
 - A scan can save each pattern as it is fitted. `desktop` `web` <!-- interfaces: desktop,web -->
@@ -225,6 +228,13 @@
 - An assistant conversation keeps its project when you open another one: chosen again, it offers the project it was held with. `desktop` <!-- interfaces: desktop -->
 - Save report with PDF ticked no longer hangs now and then with its button grey, as in 26.20 and earlier. If a figure cannot be drawn, a message names it and no file is written. `desktop` `web` <!-- interfaces: desktop,web -->
 - A tutorial's card always points at its control and stays in place while it stands well there; Back and a jump to a step open the same tabs as Next. Eight lessons now ask you to open a closed group before they use what is in it. `desktop` `web` <!-- interfaces: desktop,web -->
+- In a project opened from an archive, Save image and Save data start in the folder of the archive, so the file stays when the project is closed. `desktop` <!-- interfaces: desktop -->
+- When an assistant conversation cannot be saved, the message says why in plain words. `desktop` <!-- interfaces: desktop -->
+- Measured data shows the step of uneven data whole. `desktop` `web` <!-- interfaces: desktop,web -->
+- A chart's values at the pointer no longer lie over its toolbar. `desktop` `web` <!-- interfaces: desktop,web -->
+- The Pattern tab of a single crystal says why a reflection is left out of the fit. `desktop` `web` <!-- interfaces: desktop,web -->
+- After Reset the keyboard focus no longer stays on the unavailable button: Tab goes on to the next one. `desktop` `web` <!-- interfaces: desktop,web -->
+- The results of several single crystals fitted together show the R factors of all datasets in a first row, as for powder data. `desktop` `web` <!-- interfaces: desktop,web -->
 - The assistant sets up a project from your CIF and data file with its actions shown. Before, it opened the Load menu and stopped with an empty structure. `desktop` <!-- interfaces: desktop -->
 - A project the assistant sets up holds exactly the background points and excluded regions you name, whether its actions are shown or not; it is told which regions the app would exclude and you did not name. With the actions shown, estimated points stayed beside yours, and a point at the same position or a region at the start of the pattern stopped the set-up. `desktop` <!-- interfaces: desktop -->
 - The assistant refuses at once to set up a project whose excluded regions leave no measured point. `desktop` <!-- interfaces: desktop -->

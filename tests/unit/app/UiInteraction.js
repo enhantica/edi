@@ -96,8 +96,8 @@ function control(probe, window, name) {
 }
 
 function moving(root) {
-    if (root.moving === true) return true;
-    if (String(root).startsWith("SwipeView") && root.currentItem &&
+    if (root.visible === false) return false;  // a hidden view moves nothing under the pointer
+    if (root.moving === true || root.currentItem && String(root).startsWith("SwipeView") &&
         Math.abs(root.currentItem.mapToItem(root, 0, 0).x - root.leftPadding) > 1) return true;
     const children = root.children || [];
     return children.some(child => moving(child));

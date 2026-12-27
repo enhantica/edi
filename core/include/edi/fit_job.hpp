@@ -156,7 +156,8 @@ class FitJob {
         // Once per accepted iteration, in order.
         std::function<void(const IterationRecord&)> iterated;
         // A frame, between iterations. The job calculates the next one only after `frame_shown`, so a slow
-        // owner sees fewer frames and the fit is never queued behind them. Empty: no frames are calculated.
+        // owner sees fewer frames and the fit is never queued behind them. Empty: no frames are calculated. A sequence
+        // sends one after each step it keeps, the pattern that step's fit left, without waiting for `frame_shown`.
         std::function<void(const FitFrame&)> frame;
         // Once, last: nothing of this fit is delivered afterwards. The report stays owned by
         // this job until its next completed fit or destruction.

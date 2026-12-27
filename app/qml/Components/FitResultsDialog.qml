@@ -59,7 +59,7 @@ AppDialog {
     // From the content alone. The base also takes the title's and the buttons' widths, which follow the dialog's own
     // width, so a content width that changes as results arrive was a binding loop. Both are narrower than the tables.
     implicitWidth: contentWidth + leftPadding + rightPadding
-    contentHeight: agreementArea.y + agreementArea.height
+    contentHeight: noteArea.visible ? noteArea.y + noteArea.height : agreementArea.y + agreementArea.height
 
     // The agreement factors (edi ADR-0045), below the summary: one column per factor, one row per dataset.
     readonly property FitAgreementModel agreement: dialog.results ? dialog.results.agreement : null
@@ -138,6 +138,21 @@ AppDialog {
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: ApplicationInfo.fitResultsShowEvolution()
         }
+        // What Auto fit did, step by step (edi ADR-0045); another fit has no steps.
+        EaElements.Button {
+            objectName: "fit.results.steps"
+            visible: !dialog.scan && (dialog.results?.steps.length ?? 0) > 0
+            fontIcon: "list-ol"
+            text: qsTr("Show steps")
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            onClicked: stepsDialog.open()
+        }
+    }
+
+    FitStepsDialog {
+        id: stepsDialog
+        parent: dialog.parent
+        steps: dialog.results?.steps ?? []
     }
 
     Rectangle {
@@ -465,5 +480,63 @@ AppDialog {
             color: EaStyle.Colors.themeForegroundMinor
             text: qsTr("All R values are in %.")
         }
+    }
+
+    // What the numbers alone do not say (edi::fit_notes): a value that cannot be true in red, one that Auto fit held or
+    // that the data do not tell in amber. No line when there is nothing to say.
+    Column {
+        id: noteArea
+
+        readonly property var notes: dialog.results?.notes ?? []
+
+        objectName: "fit.results.notes"
+        visible: notes.length > 0
+        y: (agreementArea.shown ? agreementArea.y + agreementArea.height : listArea.y + listArea.height) + EaStyle.Sizes.fontPixelSize
+        width: dialog.contentWidth
+        spacing: EaStyle.Sizes.fontPixelSize * 0.5
+
+        Repeater {
+            model: noteArea.notes
+            delegate: Row {
+                id: note
+
+                required property var modelData
+                required property int index
+                readonly property color tint: modelData.serious ? EaStyle.Colors.red : EaStyle.Colors.orange
+
+                spacing: EaStyle.Sizes.fontPixelSize * 0.5
+
+                EaElements.Label {
+                    id: noteIcon
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon("exclamation-triangle")
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                    height: noteMetrics.height
+                    verticalAlignment: Text.AlignVCenter
+                    color: note.tint
+                    text: resolvedIcon.text
+                }
+                EaElements.Label {
+                    objectName: `fit.results.note.${note.index}`
+                    width: noteArea.width - noteIcon.width - note.spacing
+                    wrapMode: Text.Wrap
+                    textFormat: Text.StyledText
+                    text: `<font color="${note.tint}">${note.modelData.styledTitle}:</font> ${note.modelData.styledText}`
+                }
+            }
+        }
+        EaElements.Label {
+            objectName: "fit.results.note.more"
+            visible: text !== ""
+            leftPadding: EaStyle.Sizes.smallIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.5
+            color: EaStyle.Colors.themeForegroundMinor
+            text: dialog.results?.moreNotes ?? ""
+        }
+    }
+    FontMetrics {
+        id: noteMetrics
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
 }

@@ -34,11 +34,42 @@ runpy.run_module('edi', run_name='__main__')
 """
 
 
+def prepare(materialize, original, project, kind):
+    if kind == 'nostep':
+        materialize(edi, original, project, stalled=True)
+    else:
+        if project.exists():
+            shutil.rmtree(project)
+        shutil.copytree(original, project, ignore=shutil.ignore_patterns('README.md'))
+    metadata = project / 'project.edi'
+    lines = metadata.read_text().splitlines()
+    metadata.write_text(
+        '\n'.join(
+            '_metadata.title "CLI stop witness"'
+            if line.startswith('_metadata.title')
+            else '_metadata.purpose "fit"'
+            if line.startswith('_metadata.purpose')
+            else line
+            for line in lines
+        )
+        + '\n'
+    )
+    if kind == 'maxiter':
+        analysis = project / 'analysis/analysis.edi'
+        analysis.write_text(
+            analysis.read_text().replace(
+                '_minimizer.max_iterations 1000', '_minimizer.max_iterations 1'
+            )
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--only', choices=('maxiter', 'nostep'))
+    parser.add_argument('--refit', action='store_true', help='fit the kept projects again')
     args = parser.parse_args()
-    manifest = json.loads((HERE / 'stops.json').read_text()) if args.only else {}
+    kept = args.only or args.refit
+    manifest = json.loads((HERE / 'stops.json').read_text()) if kept else {}
     cases = {row['id']: row for row in manifest.get('cases', [])}
     materialize = runpy.run_path(str(HERE / 'stop_projects.py'))['materialize']
     original = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project'
@@ -46,32 +77,8 @@ def main():
         if args.only and kind != args.only:
             continue
         project = HERE / ('stop-' + kind) / 'project'
-        if kind == 'nostep':
-            materialize(edi, original, project, stalled=True)
-        else:
-            if project.exists():
-                shutil.rmtree(project)
-            shutil.copytree(original, project, ignore=shutil.ignore_patterns('README.md'))
-        metadata = project / 'project.edi'
-        lines = metadata.read_text().splitlines()
-        metadata.write_text(
-            '\n'.join(
-                '_metadata.title "CLI stop witness"'
-                if line.startswith('_metadata.title')
-                else '_metadata.purpose "fit"'
-                if line.startswith('_metadata.purpose')
-                else line
-                for line in lines
-            )
-            + '\n'
-        )
-        if kind == 'maxiter':
-            analysis = project / 'analysis/analysis.edi'
-            analysis.write_text(
-                analysis.read_text().replace(
-                    '_minimizer.max_iterations 1000', '_minimizer.max_iterations 1'
-                )
-            )
+        if not args.refit:
+            prepare(materialize, original, project, kind)
         hashes = {
             p.relative_to(project).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(project.rglob('*'))
@@ -134,7 +141,7 @@ def main():
         cases[case['id']] = case
         capture.unlink()
         (HERE / ('stop-' + kind + '.record')).write_text(run.stdout)
-    if not args.only:
+    if not kept:
         manifest = {
             'edi_sha': subprocess.check_output(
                 ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True

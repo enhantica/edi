@@ -115,7 +115,9 @@ were right.
 
 ## The end of a run
 
-The result lists each step, what was held or tried, and why. Strong correlations are named. If the fit ends more than
+While it runs, the chart follows each step that is kept. The fit results then show below their tables what cannot be
+true, what was held and what the data do not determine. **Show steps** lists each step with its χ², what was held or
+tried, and why. Strong correlations are named. If the fit ends more than
 2 % worse than it began, your project comes back unchanged, with the reason. Otherwise the **Free** boxes show what the
 last fit varied, so the next **Fit** is an ordinary fit of these. One **Undo** takes back the whole run.
 

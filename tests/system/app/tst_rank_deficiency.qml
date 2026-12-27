@@ -124,16 +124,25 @@ Item {
             run.destroy();
         }
 
+        // What the data do not tell stands below the results as notes, without their full stop here.
+        function notDetermined() {
+            return Array.from(Session.project.fit.results.notes).filter(note => note.title === "Not determined").map(note => {
+                verify(note.text.endsWith(".") && !note.serious, "The note is an amber sentence: " + note.text);
+                return note.text.slice(0, -1);
+            });
+        }
+
         function test_fitted_uncertainty_summary() {
             openDisplayWitness("display-project");
             const error = displayTable("background", "coef");
             verify(!noUncertaintyMark(error()).visible,
                    "A free unfitted coefficient has no uncertainty warning");
             fitDisplayWitness();
-            const row = Probe.rows(Session.project.fit.results).find(item =>
-                item.metric.toLowerCase() === "undetermined");
-            verify(row !== undefined && /coef/i.test(row.value),
-                   "The fit summary names the constant coefficient with fitted zero s.u.");
+            const notes = notDetermined();
+            compare(notes.filter(text => /no uncertainty/i.test(text) && /coef/i.test(text)).length, 1,
+                    "One note names the constant coefficient with fitted zero s.u.: " + notes.join("; "));
+            verify(!Probe.rows(Session.project.fit.results).some(item => /undetermined/i.test(item.metric)),
+                   "The results table does not say it a second time");
             checkNoUncertainty(error(), "The Analysis uncertainty cell agrees with the fit summary");
         }
 
@@ -184,10 +193,10 @@ Item {
         }
 
         function adviceShown(uid = "background.coef") {
-            const rows = Probe.rows(Session.project.fit.results).filter(row => row.metric === "Undetermined");
+            const rows = notDetermined().filter(text => text.includes("the data cannot"));
             const reasons = Probe.rows(Session.project.parameters).map(row => row.parameter)
                 .filter(p => p.uid === uid && p.suUndefined).map(p => p.suReason);
-            return {rows: rows.map(row => row.value), reasons: reasons};
+            return {rows: rows, reasons: reasons};
         }
 
         // The count is of the parameters named beside it, so a name that would come twice carries its row and its
@@ -273,7 +282,8 @@ Item {
             const rows = Probe.rows(Session.project.fit.results);
             verify(rows.some(row => /iterations/i.test(row.metric)),
                    "The actual fit summary contains the completed fit metrics");
-            const text = rows.map(row => row.metric + " " + row.value).join("\n");
+            const text = rows.map(row => row.metric + " " + row.value).concat(notDetermined()).join("\n");
+            verify(notDetermined().length > 0, "The note about the missing uncertainty is there to be read");
             verify(!rankAdvice(text), "A full-rank fit gives no rank or fixing advice: " + text);
         }
 
