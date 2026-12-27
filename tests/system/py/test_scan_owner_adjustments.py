@@ -106,11 +106,14 @@ def progress_edge(text):
     )
     observed = evaluate(
         '[[false,false],[true,false],[false,true],[true,true],[true,true,false],'
-        '[true,false,true,false]].map(([visible,assistant,assistantBeside=true,tutorialBeside=true]) => {'
+        '[true,false,true,false]].map(('
+        '[visible,assistant,assistantBeside=true,tutorialBeside=true]) => {'
         'const tutorialStrip={visible,left:70,parent:tutorialBeside?parent:null};'
         'const assistantGroup={visible:assistant,left:40,parent:assistantBeside?parent:null};'
         + neighbours
-        + 'return (' + right + '); })',
+        + 'return ('
+        + right
+        + '); })',
         'const parent={left:0,right:100};',
     )
     assert observed == [100, 70, 40, 40, 70, 100], (
