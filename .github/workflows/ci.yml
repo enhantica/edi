@@ -1827,7 +1827,8 @@ jobs:
           --engine-source build/crysta-src --backend ${{ matrix.backend }} --receipt-only
       - *machine-after
       # The receipt names the executable by its absolute path, which the selector job's download restores. A browser
-      # receipt seals every file of the served folder, so the whole folder goes; the engine copy never does.
+      # receipt seals every file of the served folder, so the whole folder goes. The build folder and the engine copy
+      # never do.
       - name: Keep the browser receipt and its served folder
         if: ${{ matrix.backend == 'browser' }}
         uses: ./.github/actions/store
@@ -1835,7 +1836,7 @@ jobs:
           artifact: selector-browser-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/selector-browser/receipt.json
-            ${{ runner.temp }}/selector-browser/cmake/app
+            ${{ runner.temp }}/selector-browser/site
           include-hidden-files: 'true'
           retention-days: 3
 
