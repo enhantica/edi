@@ -2767,7 +2767,8 @@ private slots:
     // the old rows would count as its results.
     void newDataNeverTakesTheFolderOldRowsName_data() {
         QTest::addColumn<QString>("route");
-        for (const char* route : {"files", "joint series", "HDF5 file copied", "HDF5 file copied by the save", "web folder"})
+        for (const char* route : {"files", "joint series", "HDF5 file copied", "HDF5 file copied by the save", "web folder",
+                                  "rows in other capitals", "folder in other capitals"})
             QTest::newRow(route) << QString::fromLatin1(route);
     }
     void newDataNeverTakesTheFolderOldRowsName() {
@@ -2784,9 +2785,16 @@ private slots:
         ExperimentViewModel* experiment = project->experimentModels().constFirst();
         const bool joint = route == QStringLiteral("joint series");
         const QString name = QStringLiteral("scans/") + (joint ? QStringLiteral("series") : experiment->name());
-        QVERIFY(QDir(saved).mkpath(QStringLiteral("analysis")));
-        QVERIFY(write(saved + QStringLiteral("/analysis/results.csv"),
-                      "file_path,fit_result.success\n" + name.toUtf8() + "/run_1_a.xye,True\n"));
+        // Windows and macOS do not tell the two spellings apart.
+        const QString old = route.endsWith(QStringLiteral("other capitals"))
+                                ? QStringLiteral("scans/") + experiment->name().toUpper() : name;
+        if (route.startsWith(QStringLiteral("folder"))) {
+            QVERIFY(QDir(saved).mkpath(old));
+        } else {
+            QVERIFY(QDir(saved).mkpath(QStringLiteral("analysis")));
+            QVERIFY(write(saved + QStringLiteral("/analysis/results.csv"),
+                          "file_path,fit_result.success\n" + old.toUtf8() + "/run_1_a.xye,True\n"));
+        }
 
         const QUrl series = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5"));
         QList<QUrl> files;

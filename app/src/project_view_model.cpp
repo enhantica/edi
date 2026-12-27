@@ -3059,13 +3059,23 @@ void restore_links(edi::Project& written, const std::vector<Embedded>& embedded,
 
 // A free folder for a scan named `name` in the project at `root`: scans/<name>, else scans/<name>_2, _3 and so on. A name
 // that fitted rows still hold is not free, though its folder is gone: they would count as the new data's. `taken` is such
-// a name of rows that are not at `root` yet.
+// a name of rows that are not at `root` yet. Windows and macOS take names that differ only in capitals for one folder, so
+// such a name is not free either.
 QString free_scan_folder(const QDir& root, const QString& name, const QString& taken = {}) {
     const std::string place = root.absolutePath().toStdString();
-    const auto used = [&](const QString& folder) {
-        return root.exists(folder) || folder == taken || edi::scan_results_name(place, place, folder.toStdString());
+    const auto folded = [&](const QString& folder) {
+        return QDir::cleanPath(root.absoluteFilePath(folder)).normalized(QString::NormalizationForm_C).toCaseFolded();
     };
-    QString folder = QStringLiteral("scans/") + name;
+    QSet<QString> held;
+    const QString scans = QStringLiteral("scans/");
+    for (const QString& entry : QDir(root.filePath(scans)).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot))
+        held.insert(folded(scans + entry));
+    if (!taken.isEmpty()) held.insert(folded(taken));
+    if (const auto recorded = edi::scan_results_folder(place)) held.insert(folded(QString::fromStdString(*recorded)));
+    const auto used = [&](const QString& folder) {
+        return root.exists(folder) || held.contains(folded(folder)) || edi::scan_results_name(place, place, folder.toStdString());
+    };
+    QString folder = scans + name;
     for (int n = 2; used(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
     return folder;
 }
