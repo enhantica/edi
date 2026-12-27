@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -13,6 +14,7 @@ from tests.fixtures.e09_t75_workflow import (
     expression_value,
     resolve_runner_matrix,
 )
+from tools.ci import crysta_parts
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / '.github/workflows'
@@ -164,7 +166,7 @@ def test_crysta_job_group_receives_subject_and_reports_it_in_each_job():
     _check_full_pin_performance_baseline(jobs)
 
 
-def test_skip_input_covers_files_the_edi_verification_reads(tmp_path):
+def test_skip_input_covers_files_the_edi_verification_reads(tmp_path, monkeypatch, capsys):
     jobs = _workflow('crysta-pin.yml')['jobs']
     qualification = jobs['qualification']
     assert set(qualification['needs']) == {'pin', 'crysta-sdk', 'crysta'}, (
@@ -196,27 +198,33 @@ def test_skip_input_covers_files_the_edi_verification_reads(tmp_path):
     tool.parent.mkdir(parents=True)
     receipt = tmp_path / 'parts-call.json'
     tool.write_text(
-        'import json, sys\n'
+        'import json, os, sys\n'
         'from pathlib import Path\n'
         'Path("parts-call.json").write_text(json.dumps(sys.argv[1:]))\n'
+        'sys.exit(int(os.environ["CHECKER_STATUS"]))\n'
     )
+
+    def qualify(scope, sdk, suite, checker_status=0):
+        receipt.unlink(missing_ok=True)
+        return subprocess.run(
+            ['bash', '-e', '-c', proof['run']],
+            cwd=tmp_path,
+            env={
+                'PATH': os.environ['PATH'],
+                'SDK': sdk,
+                'SUITE': suite,
+                'SET': scope,
+                'RUNNER_TEMP': str(tmp_path),
+                'CHECKER_STATUS': str(checker_status),
+            },
+            capture_output=True,
+            check=False,
+            timeout=3,
+        )
+
     for scope in ('linux', 'full'):
         for sdk, suite in (('success', 'success'), ('failure', 'success'), ('success', 'skipped')):
-            receipt.unlink(missing_ok=True)
-            checked = subprocess.run(
-                ['bash', '-e', '-c', proof['run']],
-                cwd=tmp_path,
-                env={
-                    'PATH': os.environ['PATH'],
-                    'SDK': sdk,
-                    'SUITE': suite,
-                    'SET': scope,
-                    'RUNNER_TEMP': str(tmp_path),
-                },
-                capture_output=True,
-                check=False,
-                timeout=3,
-            )
+            checked = qualify(scope, sdk, suite)
             allowed = sdk == 'success' and (scope == 'linux' or suite == 'success')
             assert (checked.returncode == 0) is allowed, (
                 'Archives are required for every set; only the Linux set may defer a suite failure'
@@ -230,6 +238,63 @@ def test_skip_input_covers_files_the_edi_verification_reads(tmp_path):
                 ], 'An eligible run must hand its scope and output to the parts checker'
             else:
                 assert not receipt.exists(), 'An ineligible run stops before checking the parts'
+    checked = qualify('linux', 'success', 'failure', checker_status=23)
+    assert receipt.is_file() and checked.returncode == 23, (
+        'A Linux qualification must fail when its required parts checker fails'
+    )
+    _check_required_linux_parts(monkeypatch, capsys, tmp_path)
+
+
+def _check_required_linux_parts(monkeypatch, capsys, tmp_path):
+    roster = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())['crysta_python_full'][
+        'Linux'
+    ]
+    jobs, artifacts, logged = [], [], {}
+    for cohort, count in roster.items():
+        for part in range(1, count + 1):
+            job_id = len(jobs) + 1
+            name = f'crysta / python full · Linux · {cohort} {part}/{count}'
+            record = f'crysta-python-outcomes-{cohort}-{part}-{count}'
+            jobs.append({
+                'id': job_id,
+                'name': name,
+                'run_attempt': 1,
+                'status': 'completed',
+                'conclusion': 'success' if cohort != 'nightly' else 'failure',
+            })
+            if cohort == 'nightly':
+                logged[job_id] = {}
+            else:
+                artifacts.append({'id': job_id, 'name': record})
+                logged[job_id] = {job_id: record}
+    required = next(job for job in jobs if ' · others ' in job['name'])
+    monkeypatch.setenv('GITHUB_REPOSITORY', 'fixture/edi')
+    monkeypatch.setenv('GITHUB_RUN_ID', '1')
+    monkeypatch.setattr(crysta_parts, 'uploads', lambda _repo, job: logged[job['id']])
+    out = tmp_path / 'checked'
+    monkeypatch.setattr(sys, 'argv', ['crysta_parts.py', '--set', 'linux', '--out', str(out)])
+    for missing in (False, True):
+        # Nightly red jobs are allowed in both witnesses. Each other job supplies its own record.
+        observed = [
+            {**job, 'conclusion': 'failure'} if job is required else job
+            for job in jobs
+            if not (missing and job is required)
+        ]
+        monkeypatch.setattr(
+            crysta_parts,
+            'api',
+            lambda _path, key, current=observed: current if key == 'jobs' else artifacts,
+        )
+        assert crysta_parts.main() == 1, (
+            'The real Linux parts checker must reject a red or missing non-nightly part'
+        )
+        reason = 'did not run' if missing else 'is completed/failure'
+        assert f'{required["name"]} {reason}' in capsys.readouterr().err, (
+            'The checker attributes the refusal to the exact required part'
+        )
+        assert not (out / 'parts.json').exists(), (
+            'The rejected run cannot leave a qualification receipt'
+        )
 
 
 def test_diagnostic_dispatch_is_a_distinct_non_pin_workflow():
