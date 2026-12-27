@@ -5201,20 +5201,24 @@ private slots:
         if (flow == "two-unsaved") {
             // The open conversation's own failure stands beside the word about the one left before it, and two left
             // conversations are counted.
-            const auto refuse = [&](const QByteArray& thread) {
+            const auto refuse = [&](const QByteArray& thread) {  // an open conversation: a folder takes its file's name
                 const QString file = edi_app::app_local_data_location() + "/assistant/history/" +
                     QString::fromLatin1(QCryptographicHash::hash(thread, QCryptographicHash::Sha256).toHex()) + ".json";
-                QVERIFY(!QFileInfo(file).isFile() || QFile::remove(file));
-                QVERIFY(QDir().mkpath(file));
+                QTRY_VERIFY_WITH_TIMEOUT(QFileInfo(file).isFile(), 10000);
+                QVERIFY(QFile::remove(file) && QDir().mkpath(file));
             };
             const auto says = [&](const QString& text) { return assistant->lastError().contains(text); };
             refuse("load-thread");
-            refuse("load-thread-2");
             if (QTest::currentTestFailed()) return;
             assistant->clearHistory();
             QTRY_VERIFY2_WITH_TIMEOUT(says("The previous conversation could not be saved to disk"), qPrintable(assistant->lastError()), 10000);
-            send("Read it again.", 2);
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);  // a message sent while it connects is not sent
+            refuse("load-thread-2");
             if (QTest::currentTestFailed()) return;
+            QVERIFY2(!assistant->submitDraft("Read it again.").isEmpty(), qPrintable(assistant->lastError()));
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".results").size(), 2, 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
             QTRY_VERIFY2_WITH_TIMEOUT(says("The conversation is kept for now, but it could not be saved to disk"), qPrintable(assistant->lastError()), 10000);
             QVERIFY2(says("The previous conversation could not be saved to disk"), qPrintable(assistant->lastError()));
             assistant->clearHistory();
