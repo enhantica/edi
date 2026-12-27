@@ -1,0 +1,82 @@
+data_bank
+
+_edi.schema_version 6
+
+_experiment_type.sample_form powder
+_experiment_type.beam_mode "constant wavelength"
+_experiment_type.radiation_probe neutron
+_experiment_type.scattering_type bragg
+_experiment_type.dimensionality 1d
+_experiment_type.polarisation unpolarised
+
+_scattering_source.neutron_scattering_length sears1992
+
+_peak_profile.cutoff_widths 1000
+_peak_profile.function cwl_tch_pseudo_voigt
+_instrument_profile.broad_gauss_u 0
+_instrument_profile.broad_gauss_v 0
+_instrument_profile.broad_gauss_w 0.05
+_instrument_profile.broad_lorentz_x 0
+_instrument_profile.broad_lorentz_y 0
+_instrument.setup_wavelength 1.5
+_instrument.calib_twotheta_offset 0
+
+loop_
+_linked_structure.structure_id
+_linked_structure.scale
+mix 30
+
+_background.type polynomial
+_background.origin 5
+_background_estimate.mode manual
+
+loop_
+_background.id
+_background.order
+_background.coef
+1 0 20
+
+loop_
+_data.two_theta
+_data.intensity_meas
+_data.intensity_meas_su
+50 20 4
+51 20 4
+52 20 4
+53 20 4
+54 20 4
+55 20 4
+56 20 4
+57 20 4
+58 20 4
+59 20 4
+60 20 4
+61 20 4
+62 20 4
+63 20 4
+64 20 4
+65 20 4
+66 20 4
+67 20 4
+68 20 4
+69 20 4
+70 20 4
+71 20 4
+72 20 4
+73 20 4
+74 20 4
+75 20 4
+76 20 4
+77 20 4
+78 20 4
+79 20 4
+80 20 4
+81 20 4
+82 20 4
+83 20 4
+84 20 4
+85 20 4
+86 20 4
+87 20 4
+88 20 4
+89 20 4

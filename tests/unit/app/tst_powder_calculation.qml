@@ -146,28 +146,49 @@ TestCase {
         }, 15000, message);
     }
 
-    function gaussianMessages() {
-        return Probe.rows(Session.loadWarnings).filter(entry =>
-            /After the fit,.*Gaussian.*fitted range/i.test(entry.message) &&
-            /bank/i.test(entry.message) && /phase/i.test(entry.message));
+    // A finished fit says what is not physical below its results. Messages names it only for a refused fit, which has
+    // no results.
+    function widthNotes(kind) {
+        return Array.from(Session.project.fit.results.notes).filter(note =>
+            note.title === "Not physical" && note.text.startsWith("the " + kind + " peak width ") &&
+            note.text.includes("fitted range"));
     }
 
-    function checkGaussianFinding(witness) {
+    function widthMessages(kind) {
+        return Probe.rows(Session.loadWarnings).filter(entry =>
+            entry.message.startsWith("After the fit,") && entry.message.includes(kind));
+    }
+
+    function checkGaussianFinding(witness, refused = false) {
         tryVerify(() => witness.u.item.domainWarning.includes("Gaussian") &&
                   String(witness.u.color) === String(Style.Colors.red), 5000,
                   "The fit's Gaussian finding paints the responsible U red");
         verify(!witness.w.item.domainWarning.includes("Gaussian") && String(witness.w.color) !== String(Style.Colors.red),
                "The same fit leaves the contributing positive W unmarked");
-        tryVerify(() => gaussianMessages().length === 1, 2000,
-                  "The shown fit explains the Gaussian width once with its bank and phase");
+        if (refused) {
+            tryVerify(() => widthMessages("Gaussian").length === 1, 2000, "Messages explains the refused fit once");
+            const message = widthMessages("Gaussian")[0].message;
+            verify(/fitted range/i.test(message) && /bank/i.test(message) && /phase/i.test(message),
+                   "The message names the range, the bank and the phase: " + message);
+            compare(widthNotes("Gaussian").length, 0, "A refused fit has no results to say it below");
+            return;
+        }
+        tryVerify(() => widthNotes("Gaussian").length === 1, 2000,
+                  "One note below the fit results explains the Gaussian width");
+        const note = widthNotes("Gaussian")[0];
+        verify(note.serious, "The note is a red one");
+        verify(/Look at U\.$/.test(note.text), "The note names the negative U and not the positive W: " + note.text);
+        compare(widthMessages("Gaussian").length, 0, "Messages does not repeat what the fit results say");
     }
 
-    function checkCleanWidth(witness, transition) {
+    // `earlierResults`: the results of the fit before are still shown, with what they say about that fit.
+    function checkCleanWidth(witness, transition, earlierResults = false) {
         tryVerify(() => !witness.u.item.domainWarning.includes("Gaussian") &&
                   String(witness.u.color) !== String(Style.Colors.red) &&
                   String(witness.w.color) !== String(Style.Colors.red) &&
-                  gaussianMessages().length === 0, 5000,
-                  "No stale Gaussian mark or Messages line remains " + transition);
+                  widthMessages("Gaussian").length === 0 &&
+                  (earlierResults || widthNotes("Gaussian").length === 0), 5000,
+                  "No stale Gaussian mark, note or Messages line remains " + transition);
     }
 
     function test_plain_fit_reports_a_nonphysical_total_width() {
@@ -205,7 +226,7 @@ TestCase {
             });
             Ui.experimentDialog(test, app, "datasets.replaceData").accept();
         });
-        checkCleanWidth(widthControls(badTail.folder), "after measured replacement leaves the old held fit");
+        checkCleanWidth(widthControls(badTail.folder), "after measured replacement leaves the old held fit", true);
         Session.closeProject();
         verify(Session.openProject(badTail.folder), "The saved marked project can be shown again before switching projects");
         checkGaussianFinding(widthControls(badTail.folder));
@@ -321,10 +342,9 @@ TestCase {
         tryVerify(() => {
             const red = String(witness.u.color) === String(Style.Colors.red);
             const warning = /Lorentzian/i.test(witness.u.item.domainWarning);
-            const lines = Probe.rows(Session.loadWarnings).filter(entry =>
-                /After the fit,.*Lorentzian/i.test(entry.message) && /bank/i.test(entry.message) && /phase/i.test(entry.message));
-            return red === marked && warning === marked && lines.length === (marked ? 1 : 0);
-        }, 6000, "The zero-width verdict and its Messages line follow the held fit " + where);
+            return red === marked && warning === marked && widthNotes("Lorentzian").length === (marked ? 1 : 0) &&
+                widthMessages("Lorentzian").length === 0;
+        }, 6000, "The zero-width verdict and its note below the results follow the held fit " + where);
         verify(String(witness.w.color) !== String(Style.Colors.red), "The positive Gaussian remains unmarked " + where);
     }
 
@@ -589,7 +609,7 @@ TestCase {
         waitForWidthFit(witness.project);
         compare(witness.project.fit.outcome, "failed", "The calculation refuses the fit with the impossible reflection width");
         compare(witness.u.item.value, -1, "Refusal leaves the value that caused it in place");
-        checkGaussianFinding(witness);
+        checkGaussianFinding(witness, true);
     }
 
     function seedPawleyRows(copy) {
