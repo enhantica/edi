@@ -141,6 +141,9 @@ Item {
                         quantity,
                         origin
                     });
+            const schedule = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/scan_views/"), "axis_sync_rows.json"));
+            compare(rows.map(row => row.tag), schedule.test_each_quantity_is_shared_both_directions,
+                "The separately scheduled axis rows cover every origin for each shared quantity in order");
             return rows;
         }
         function test_each_quantity_is_shared_both_directions(data) {

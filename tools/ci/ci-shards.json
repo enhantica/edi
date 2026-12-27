@@ -1,5 +1,5 @@
 {
-  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802, Linux's from the summed app test times of run 50517602281, with each listed red counted at its two-minute limit. The native scan/save unit uses a rounded local Linux runtime estimate on macOS. Linux TSan, assistant, scan/save and the night replay seconds are the longest of the full runs 50451857086 and 50465567509. Linux cli_projects is its two steps in the PR timing run 50719854815 (146 and 247 s); on a pull request it runs in a Linux part of its own (pr_apart), so the core tests split over the other parts. qt_function_limits names Qt Quick files whose listed known reds hang or fail slowly: each function runs alone and fails after limit seconds, and the plan counts scheduled invocations times limit. qt_file_pieces gives shorter Qt Quick files a minimum number of independently scheduled pieces. The browser's app and timing seconds are from run 52015132053; its two fit checks have not finished in any run, so theirs are estimates from that run's LBCO routes, 380 s each.",
+  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802, Linux's from the summed app test times of run 50517602281, with each listed red counted at its two-minute limit. The native scan/save unit uses a rounded local Linux runtime estimate on macOS. Linux TSan, assistant, scan/save and the night replay seconds are the longest of the full runs 50451857086 and 50465567509. Linux cli_projects is its two steps in the PR timing run 50719854815 (146 and 247 s); on a pull request it runs in a Linux part of its own (pr_apart), so the core tests split over the other parts. qt_function_limits names Qt Quick files whose listed known reds hang or fail slowly: each function runs alone and fails after limit seconds, and the plan counts scheduled invocations times limit. qt_data_rows lists tags that run individually. qt_file_pieces gives shorter Qt Quick files a minimum number of independently scheduled pieces. The browser's app and timing seconds are from run 52015132053; its two fit checks have not finished in any run, so theirs are estimates from that run's LBCO routes, 380 s each.",
   "shards": {
     "Linux": 6,
     "Windows": 2,
@@ -71,13 +71,14 @@
     "browser_one_worker": {"when": "night", "seconds": {"WebAssembly": 800}}
   },
   "qt_function_limits": {
-    "tst_tutorial_navigation.qml": {
-      "limit": 30,
-      "functions": 74,
-      "data_rows": "tests/fixtures/tutorial_cases/short_walks.json"
-    }
+    "tst_tutorial_navigation.qml": {"limit": 30, "functions": 74}
+  },
+  "qt_data_rows": {
+    "tst_tutorial_navigation.qml": "tests/fixtures/tutorial_cases/short_walks.json",
+    "tst_scan_axis_sync.qml": "tests/fixtures/scan_views/axis_sync_rows.json"
   },
   "qt_file_pieces": {
-    "tst_report_deferred_save.qml": 4
+    "tst_report_deferred_save.qml": 4,
+    "tst_scan_axis_sync.qml": 13
   }
 }

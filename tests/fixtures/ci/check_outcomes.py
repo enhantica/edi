@@ -566,18 +566,19 @@ def test_explicit_qt_pieces_are_spread_across_parts(tmp_path, monkeypatch):
     )
 
 
-def test_a_split_qt_data_row_gets_its_own_list_entry_and_outcome(tmp_path, monkeypatch):
+@pytest.mark.parametrize('limit', [None, 30])
+def test_a_split_qt_data_row_gets_its_own_list_entry_and_outcome(tmp_path, monkeypatch, limit):
     case = tmp_path / 'tests/unit/app/tst_tabs.qml'
     roster = tmp_path / 'rows.json'
     roster.write_text('{"test_rows": ["first:part", "second"]}', encoding='utf-8')
     monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
-    monkeypatch.setattr(
-        qt_tier,
-        'limits',
-        lambda: {case.name: {'limit': 30, 'functions': 1, 'data_rows': roster.name}},
-    )
+    table = {'qt_data_rows': {case.name: roster.name}}
+    if limit:
+        table['qt_function_limits'] = {case.name: {'limit': limit, 'functions': 1}}
+    monkeypatch.setattr(qt_tier.ci_shard, 'table', lambda: table)
     monkeypatch.setattr(qt_tier, 'functions', lambda _runner, _case: ['Tabs::test_rows'])
     monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    monkeypatch.delenv('EDI_JOB_DEADLINE', raising=False)
     prefix = 'tests/unit/app/tst_tabs.qml::Tabs::test_rows'
     assert qt_tier.listing('runner', [case]) == [
         (prefix + ':first:part', True),
@@ -585,7 +586,7 @@ def test_a_split_qt_data_row_gets_its_own_list_entry_and_outcome(tmp_path, monke
     ], 'The manifest names both separately scheduled data rows'
 
     def answer(command, **options):
-        assert options['timeout'] == 30, 'The same per-function limit applies to a selected row'
+        assert options['timeout'] == limit, 'A selected row keeps the existing timeout policy'
         # The second invocation reporting a different, green row must stay red.
         (selected,) = command[7:]
         assert selected in {'Tabs::test_rows:first:part', 'Tabs::test_rows:second'}, (

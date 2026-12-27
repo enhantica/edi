@@ -135,9 +135,10 @@ run them. `Report` compares that list with what the parts recorded.
   a part counts.
 - A skipped test must pass on another platform at the same commit. One that passed on that platform in the last
   accepted run may not skip there. There is no list of allowed skips.
-- The Qt Quick tier starts one process per file or scheduled piece. A file with a per-function time
-  limit starts one process per scheduled selector. The shard plan spreads files with an explicit
-  minimum piece count across parts before assigning a second piece of that file to any part.
+- The Qt Quick tier starts one process per file or scheduled piece. A file with individually scheduled
+  data rows or a per-function time limit starts one process per scheduled selector. The shard plan
+  spreads files with an explicit minimum piece count across parts before assigning a second piece of
+  that file to any part.
 
 ### Builds stay warm
 

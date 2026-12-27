@@ -3080,6 +3080,7 @@
   },
   "qt_quick": {
     "run": 50517602281,
+    "about": "The scan-axis timing is the rounded sum of its separately scheduled cases using the archived 27 December Linux app test runner.",
     "Linux": {
       "tst_about_components.qml": 1.8,
       "tst_about_licence_links.qml": 0.5,
@@ -3249,7 +3250,7 @@
       "tst_save_ends_typing.qml": 27.9,
       "tst_saved_image_alpha.qml": 7.8,
       "tst_saved_stop_rules.qml": 0.1,
-      "tst_scan_axis_sync.qml": 50.0,
+      "tst_scan_axis_sync.qml": 245.0,
       "tst_scan_extraction_rule_editing.qml": 13.9,
       "tst_scan_table_widths.qml": 0.1,
       "tst_scan_temporary_aliases.qml": 0.3,
