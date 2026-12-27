@@ -171,8 +171,12 @@ def test_shared_block_selector_has_bounded_square_icon_steps_and_file_labels():
 
 def test_linked_structure_rows_use_available_names_and_add_remove_disable_actions():
     text = code('app/qml/Pages/Experiment/LinkedStructureGroup.qml')
-    assert 'ComboBox' in text or 'ComboBoxCell' in text, (
+    selector = code('app/qml/Components/StructureSelector.qml')
+    assert 'StructureSelector {' in text and 'ComboBox {' in selector, (
         'A linked phase name must be picked from available structure names'
+    )
+    assert 'names: group.rows ? group.rows.structureNames : []' in text, (
+        'The list offers the structures of the project'
     )
     assert not re.search(r'model\s*:\s*experiment\s*\?\s*1\s*:\s*0', text), (
         'The linked-phase table must bind the complete collection'

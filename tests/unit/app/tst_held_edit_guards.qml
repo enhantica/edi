@@ -92,7 +92,8 @@ TestCase {
             tryVerify(() => dialog.visible || runs > 0 || (data.action === "close" && !app.visible), 2000, "Each real native loss guard reaches its question or continuation");
             verify(dialog.visible && runs === 0 && (data.action !== "close" || app.visible), "A held edit blocks native Close, Open, Create and replacement until consent");
             compare(Session.project, original, "Showing the question retains the exact held user project");
-            compare(fields.count + modified.count + edited.count, 0, "Guard queries do not publish the held edit to ordinary listeners");
+            compare(fields.count, 1, "The field shows the held value at once (ADR-0070)");
+            compare(modified.count + edited.count, 0, "Guard queries do not publish the held edit to ordinary listeners");
             const cancel = dialog.standardButton(Dialog.Cancel);
             verify(cancel !== null && cancel.visible && cancel.enabled, "The actual unsaved-changes question exposes Cancel");
             const point = Ui.clickPoint(cancel);

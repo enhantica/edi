@@ -1131,7 +1131,7 @@ private slots:
         core->uncertainty = crysta::Uncertainty::known(su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit));
         QSignalSpy valueSpy(item, SIGNAL(fileValueChanged()));
         QSignalSpy suSpy(item, SIGNAL(fileSuChanged()));
-        parameter->publish(true);
+        parameter->publish();
         const QString moved = item->property("fileSu").toString();
         QVERIFY2(item->property("fileValue").toString() == shown && moved != su,
                  qPrintable(message + QStringLiteral(" -> ") + item->property("fileValue").toString() + " (" + moved + ")"));

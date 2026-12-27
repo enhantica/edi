@@ -9,9 +9,14 @@
 #include <QtQml/qqmlregistration.h>
 #include <cstdint>
 
+#include "edi/data_load.hpp"
 #include "edi/model.hpp"
 
 namespace edi_app {
+
+// Whether the 2θ offset puts a measured angle outside 0° to 180°: such a point takes no part in the calculation or the
+// fit (the owner, 2026-11-19).
+bool outside_two_theta(const edi::ExperimentBase& experiment, double angle);
 
 // A measured point's position as its file writes it, trailing zeros included. One no text file gives (converted, generated,
 // or read from a binary file) has twelve digits, and as many more as keep it apart from the points beside it.
@@ -91,7 +96,7 @@ class PatternModel : public QAbstractListModel {
    public:
     enum AxisKind { TwoTheta, TimeOfFlight };
     Q_ENUM(AxisKind)
-    enum Role { XRole = Qt::UserRole + 1, IntensityMeasRole, IntensityMeasSuRole, IntensityCalcRole, DSpacingRole, IntensityBkgRole, CalcStatusRole, ResidualRole, ComponentIntensitiesRole, PositionTextRole };
+    enum Role { XRole = Qt::UserRole + 1, IntensityMeasRole, IntensityMeasSuRole, IntensityCalcRole, DSpacingRole, IntensityBkgRole, CalcStatusRole, ResidualRole, ComponentIntensitiesRole, PositionTextRole, UnmeasuredRole, OutsideAxisRole };
 
     PatternModel(const edi::ExperimentBase& experiment, QObject* parent);
     int count() const { return count_; }
@@ -134,6 +139,7 @@ class PatternModel : public QAbstractListModel {
     bool stale_ = true;
     std::vector<double> published_d_, published_bkg_, published_residual_;
     std::vector<std::string> published_status_;
+    std::vector<edi::PointExclusion> exclusions_;  // of the data `data_written_` names, without the excluded regions
     std::vector<double> published_calc_;  // the intensities the views were last told about
     std::vector<double> published_components_;  // row-major, one value per point and structure
     QStringList component_names_;

@@ -75,9 +75,6 @@ Column {
             required property real start
             required property real end
             required property string axis
-            // Points that were not measured: listed, and not the user's to edit or remove.
-            required property bool unmeasured
-            required property string note
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -92,7 +89,6 @@ Column {
                 horizontalAlignment: Text.AlignLeft
                 objectName: `excludedRegion.id.${row.index}`
                 value: row.model.id
-                enabled: !row.unmeasured
                 onCommitted: text => group.regions.setId(row.index, text)
             }
             TextCell {
@@ -101,7 +97,6 @@ Column {
                 uid: "excluded_region.start"
                 whole: true
                 value: row.start
-                enabled: !row.unmeasured
                 accepts: "number"
                 onCommitted: text => group.regions.setStart(row.index, Number(text))
             }
@@ -111,22 +106,10 @@ Column {
                 uid: "excluded_region.end"
                 whole: true
                 value: row.end
-                enabled: !row.unmeasured
                 accepts: "number"
                 onCommitted: text => group.regions.setEnd(row.index, Number(text))
             }
             ComboCell {
-                // How many points in how many places, when one row stands for them all: a powder's axis cell is free.
-                EaElements.Label {
-                    objectName: `excludedRegion.note.${row.index}`
-                    readonly property real fittedWidth: implicitWidth
-
-                    visible: row.note !== ""
-                    anchors.verticalCenter: parent.verticalCenter
-                    elide: Text.ElideRight
-                    color: EaStyle.Colors.textSecondary
-                    text: row.note
-                }
                 SearchableComboBox {
                     visible: group.singleCrystal
                     horizontalAlignment: Text.AlignLeft
@@ -152,8 +135,6 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.remove.${row.index}`
                 fontIcon: "ed:fit-skipped-or-superseded"
-                enabled: !row.unmeasured
-                opacity: row.unmeasured ? 0 : 1  // keeps the column's width
                 background: Item {}
                 ToolTip.text: qsTr("Remove this region")
                 onClicked: Session.reportRefusal(group.regions.remove(row.index))

@@ -134,7 +134,7 @@ std::size_t unmeasured_points(const ExperimentBase& experiment);
 /// What a fit of `experiment` leaves out: its excluded regions, which are the user's, then the runs of points that were
 /// never measured outside them, worked out from the data it holds now and never stored (ADR-0126).
 std::vector<std::pair<double, double>> unfitted_ranges(const ExperimentBase& experiment);
-/// The most places with unmeasured points that Messages, the sidebar and the report name one by one.
+/// The most places with unmeasured points that Messages and the report name one by one.
 inline constexpr std::size_t kNamedPlaces = 5;
 /// One line about points that were not measured: one place, or all of them together when there are many.
 struct UnmeasuredLine {
@@ -144,7 +144,7 @@ struct UnmeasuredLine {
     /// "312 points in 267 places"; empty for one place, whose ends say it all.
     std::string count_text() const;
 };
-/// What Messages, the sidebar and the report say of unmeasured_runs(experiment, excluded): a line for each run up to
+/// What Messages and the report say of unmeasured_runs(experiment, excluded): a line for each run up to
 /// kNamedPlaces, one line for all of them above it.
 std::vector<UnmeasuredLine> unmeasured_lines(const ExperimentBase& experiment,
                                              const std::vector<std::pair<double, double>>& excluded = {});
