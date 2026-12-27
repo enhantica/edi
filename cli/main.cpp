@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -284,23 +285,8 @@ std::string skipped_lines(const edi::Project& project) {
     return out.empty() ? out : out + "(analysis/scan-notes.csv)\n";
 }
 
-// Prints what follows a scan's progress rows: its last row where one is due, the files it left out (`skipped`), and
-// what became of the patterns.
-void print_scan_end(const edi::FitResultBase& result, const ScanTally& tally, const std::optional<int>& total,
-                    double elapsed, double last_chi2, const std::string& last_file, bool in_place,
-                    const std::string& skipped) {
-    // The last row is the scan's summary at the count it reached, every column filled and no time left: a
-    // run that fitted no new file prints it once from what the earlier runs left; on a terminal it replaces
-    // the in-place row whatever the throttle kept back (a partial or cancelled scan included). Its time is the
-    // one read at the last completed file, so the count and the time describe the same moment.
-    const bool fitted_none = tally.completed == tally.prior;
-    if (fitted_none || in_place) {
-        std::cout << edi::detail::scan_progress_row(tally.completed, total, elapsed, tally.completed - tally.prior,
-                                                    tally.ok, tally.completed - tally.ok, last_chi2,
-                                                    tally.chi2_min, tally.chi2_max, last_file,
-                                                    in_place ? terminal_columns() : 0, true)
-                  << '\n';
-    }
+// Prints what follows a scan's last row: the files it left out (`skipped`), and what became of the patterns.
+void print_scan_end(const edi::FitResultBase& result, const std::string& skipped) {
     std::cout << edi::scan_outcome_line(result) << skipped;
     if (result.patterns_saved > 0)
         std::cout << "Patterns saved in analysis/patterns: " << result.patterns_saved << '\n';
@@ -373,6 +359,20 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
     const bool in_place = scan && !scan_rows && stdout_is_terminal();
     double last_chi2 = std::numeric_limits<double>::quiet_NaN();
     std::string last_file;
+    // The scan's summary at the count it reached, every column filled and no time left. Its time is the one read at
+    // the last completed file, so the count and the time describe the same moment.
+    const auto print_last_row = [&] {
+        std::cout << edi::detail::scan_progress_row(tally.completed, total, elapsed, tally.completed - tally.prior,
+                                                    tally.ok, tally.completed - tally.ok, last_chi2, tally.chi2_min,
+                                                    tally.chi2_max, last_file, in_place ? terminal_columns() : 0, true)
+                  << '\n' << std::flush;
+    };
+    // A terminal shows the row in place, without a line end: its last form ends it once, whatever the throttle kept
+    // back, before anything else is printed (a cancelled or refused scan included).
+    bool row_open = false;
+    const auto end_row = [&] {
+        if (std::exchange(row_open, false)) print_last_row();
+    };
     if (human && !scan) {
         on_start = [&](const edi::FitPreamble& preamble) {
             std::cout << edi::stream_header(preamble, name, variant) << std::flush;
@@ -414,6 +414,7 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
                 // On a terminal the core returns the whole update (the row, or the heading and the row when a
                 // column's width changed), or nothing when it throttles.
                 std::cout << line;
+                row_open = true;
             } else {
                 std::cout << line << '\n';
             }
@@ -428,11 +429,13 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
             // The fit's results files are written once the project is saved, so a refused save changes no file.
             edi::detail::FitRecordLater record_later;
             auto fitted = run_fit(project, kind, on_iteration, on_start, on_scan_start, on_file_complete);
+            end_row();
             // Saved before it is reported: the values the files round can change how the fit ended.
             if (!dry) edi::save_fitted_project(project, fitted, overwrite);
             if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted);
             return fitted;
         } catch (...) {
+            end_row();
             if (!stage.empty()) {
                 try {
                     publish(stage, target, output, own_folder);
@@ -452,7 +455,9 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
     if (machine) {
         std::cout << edi::machine_report(project, result, verbosity);
     } else if (human && scan) {
-        print_scan_end(result, tally, total, elapsed, last_chi2, last_file, in_place, skipped);
+        // A run that fitted no new file prints the row once, from what the earlier runs left.
+        if (tally.completed == tally.prior) print_last_row();
+        print_scan_end(result, skipped);
     } else if (human) {
         std::cout << edi::summary_line(result, variant) << edi::sample_broadening_summary(project);
         if (verbosity == edi::VerbosityEnum::FULL) {

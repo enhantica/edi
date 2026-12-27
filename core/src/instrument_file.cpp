@@ -1043,10 +1043,11 @@ InstrumentBank native_bank(const CifDocument& doc, const std::string& source, co
         if (own) bank.note = bank.experiment.instrument_file_note;
         // Combined widths hold the sample's part too, and a load takes them as the instrument's (edi ADR-0143).
         if (own && !std::ranges::all_of(block.names, instrument_file_item) && width_model(bank.experiment) == "combined") {
-            if (!bank.note.empty()) bank.note += ' ';
-            bank.note += "The widths in " + base_name(source_path) +
-                         " may include its sample's broadening, which makes the size and strain broadening fitted with this "
-                         "instrument too small.";
+            const std::string widths = "The widths in " + base_name(source_path) +
+                                       " may include its sample's broadening, which makes the size and strain broadening "
+                                       "fitted with this instrument too small.";
+            // The file passed on can have the same name, and then its note is this very sentence.
+            if (bank.note.find(widths) == std::string::npos) bank.note += (bank.note.empty() ? "" : " ") + widths;
         }
         try {
             // A project's experiment may keep corrections to its instrument's terms: the terms as it uses them are taken.
