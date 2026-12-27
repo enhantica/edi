@@ -1903,6 +1903,139 @@ TestCase {
             verify(Geometry.pointDistance(paintedPointer().tip, targetBox) <= 4, "The next callout pointer reaches its live target after modal destruction");
         }
     }
+    function observeColdTutorialCard(step, trigger, label) {
+        const since = Date.now();
+        let first, painted;
+        const observe = () => {
+            if (painted || !panel.opened || panel.settling || panel.shownStep !== panel.step ||
+                panel.current?.target !== step.target || panel.opacity < 0.99 ||
+                app.appBarCentralTabs.currentIndex !== workflowPages[step.page])
+                return;
+            const page = Ui.page(app);
+            if (step.page !== "home" && !page?.item)
+                return;
+            const control = Ui.control(Probe, app, step.target);
+            const shape = Render.descendants(panel.background)
+                .find(item => OnboardingProbe.inheritsType(item, "QQuickShape"));
+            const box = shape?.boundingRect;
+            const points = box && (box.x < -2 || box.y < -2 ||
+                box.x + box.width > shape.width + 2 || box.y + box.height > shape.height + 2);
+            const frame = {
+                elapsed: Date.now() - since, built: app.pagesBuilt, wanted: app.pagesWanted,
+                pointer: Boolean(control && panel.placedTarget === control && points && panel.side)
+            };
+            if (!first)
+                first = frame;
+            if (frame.pointer)
+                painted = frame;
+        };
+        app.frameSwapped.connect(observe);
+        try {
+            trigger();
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(150);
+                OnboardingProbe.incubate(app);
+                app.update();
+                return first !== undefined;
+            }, 5000, "The original window renders the named tutorial card on its own ready page");
+            if (!painted) {
+                for (const until = Date.now() + 3000; !painted && Date.now() < until;) {
+                    OnboardingProbe.advanceClock(150);
+                    OnboardingProbe.incubate(app);
+                    app.update();
+                    wait(50);
+                }
+            }
+        } finally {
+            app.frameSwapped.disconnect(observe);
+        }
+        console.info("COLD_TUTORIAL_CARD " + JSON.stringify({label, target: step.target, first, painted: painted ?? null}));
+        verify(first.built < first.wanted, "The first presented card is observed while later workflow pages still build");
+        verify(first.pointer, "The first presented card paints its pointer to the visible named control");
+    }
+
+    function test_cold_create_tutorial_handoff_data() {
+        return test_manual_project_name_preserves_the_callout_and_context_data();
+    }
+    function test_cold_create_tutorial_handoff(data) {
+        // The settled test covers selecting the lesson through the Home list.
+        // Begin this witness at the authored Create instruction on a cold window.
+        const entry = scripts().find(tutorial => tutorial.id === data.lesson);
+        const startIndex = entry.steps.findIndex(step => step.target === "createProject.name") - 1;
+        verify(startIndex >= 0, "The lesson has the action that opens the real name field");
+        OnboardingProbe.startClock();
+        panel.begin(entry, false);
+        panel.open();
+        selectAuthoredStep(startIndex);
+        panel.show();
+        let create;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(150);
+            OnboardingProbe.incubate(app);
+            create = Ui.control(Probe, app, entry.steps[startIndex].target);
+            return create && create.enabled && !panel.settling;
+        }, 5000, "The Project card and its own Create control are ready");
+        press(create, "Open the Create project dialog from its Project card");
+        let dialog;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(150);
+            OnboardingProbe.incubate(app);
+            dialog = SettingsProof.creationDialog(app);
+            return dialog?.opened && authoredStep === startIndex + 1 && !panel.settling;
+        }, 5000, "Opening the actual Project dialog reaches the authored name instruction");
+        const nextStep = entry.steps[authoredStep + 2];
+        dialog.projectParentDirectory = String(SettingsProof.emptyDirectory());
+        verify(SettingsProof.type(findChild(dialog, "createProject.name"), "dew"), "The learner enters a different valid name in the real dialog");
+        observeColdTutorialCard(nextStep, () => press(dialog.standardButton(Dialog.Ok), "Create dew manually"), data.lesson);
+        verify(!dialog.visible && Session.project?.name === "dew", "The first actual Create action accepts the name and closes its dialog");
+    }
+
+    function test_cold_tour_project_handoff_data() {
+        return [{tag: "interface", id: "interface"}, {tag: "tour-sidebar", id: "tour-sidebar"}];
+    }
+    function test_cold_tour_project_handoff(data) {
+        const entry = scripts().find(tutorial => tutorial.id === data.id);
+        const index = entry.steps.findIndex(step => step.page === "project" && step.target === "appBar.tab.structure");
+        verify(index >= 0, "The tour has the Project card that offers the Structure tab");
+        OnboardingProbe.startClock();
+        observeColdTutorialCard(entry.steps[index], () => {
+            verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The cold handoff uses the tour's real measured LBCO project");
+            panel.begin(entry, false);
+            panel.open();
+            selectAuthoredStep(index);
+            panel.show();
+        }, data.id);
+        let tab;
+        tryVerify(() => {
+            tab = Ui.control(Probe, app, "appBar.tab.structure");
+            if (tab && tab.enabled)
+                return true;
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return false;
+        }, 5000, "Structure becomes actionable as soon as its page is ready");
+        let readyAtPress;
+        const observePress = () => {
+            if (tab.pressed)
+                readyAtPress = [app.pagesBuilt, app.pagesWanted];
+        };
+        tab.pressedChanged.connect(observePress);
+        try {
+            press(tab, "First offered Structure action");
+        } finally {
+            tab.pressedChanged.disconnect(observePress);
+        }
+        console.info("COLD_TUTORIAL_ACTION " + JSON.stringify({id: data.id, readyAtPress}));
+        verify(readyAtPress && readyAtPress[0] < readyAtPress[1], "The Structure pointer press reaches its ready tab during page preparation");
+        progress(index + 2, entry.steps.length);
+        compare(app.appBarCentralTabs.currentIndex, AppState.Page.Structure, "The first offered Structure action actually opens that page");
+    }
+
+    function test_cold_tour_workflow_pointer() {
+        const step = tourSteps("interface")[0];
+        compare(step.target, "appBar.workflow", "The first Interface card points at Workflow");
+        observeColdTutorialCard(step, () => start("interface"), "interface-start");
+    }
     function mentionedParameters(step, project) {
         if (step.page !== "analysis" || /correlat/i.test(step.text) || /fit\.results|statusBar\./.test(step.target))
             return [];
