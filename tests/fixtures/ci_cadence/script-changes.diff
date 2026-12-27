@@ -114,3 +114,7 @@
 @@ -497 +557 @@
 -        key: getattr(a, key) for key in ('lockfile', 'environment') if getattr(a, key, None)
 +        key: getattr(a, key) for key in ('lockfile', 'environment', 'key') if getattr(a, key, None)
+--- tools/ci/edi_native.py
++++ tools/ci/edi_native.py
+@@ -60,0 +61 @@
++    'tools/ci/compile_large.py',
