@@ -168,8 +168,13 @@ def test_failed_staging_removal_preserves_outside_and_prior_project(
     if layout == 'single':
         item.write_bytes(b'carried source bytes\x00different\n')
     carried = item.read_bytes()
-    target = source if action == 'save' else materialize(tmp_path / 'destination')
-    (target / 'prior-project-marker').write_bytes(b'prior published project\n')
+    if action == 'save-as' and cleanup == 'clear':
+        # An unrelated destination file would refuse Save As before this witness reaches staging.
+        target = shutil.copytree(source, tmp_path / 'destination')
+        (target / relative).unlink()
+    else:
+        target = source if action == 'save' else materialize(tmp_path / 'destination')
+        (target / 'prior-project-marker').write_bytes(b'prior published project\n')
     stage = target.with_name(target.name + '.edi-save-staging')
     retained = stage / relative
     retained.parent.mkdir(parents=True)
@@ -207,11 +212,15 @@ def test_failed_staging_removal_preserves_outside_and_prior_project(
             assert inventory(target) == before_target, 'A refused save preserves the prior project'
         else:
             assert 'published' in outcome, (
-                'Successful removal of stale staging permits the ordinary save'
+                'A stale staging alias does not prevent publishing a valid save: ' + outcome
             )
             assert (target / relative).read_bytes() == carried, (
                 'A successful save carries ordinary and scan data bytes'
             )
+            if action == 'save-as':
+                assert inventory(source) == before_source, (
+                    'Publishing to a different project preserves every original source file'
+                )
     finally:
         unlock(stage, target)
 
