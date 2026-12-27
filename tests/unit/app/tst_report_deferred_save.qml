@@ -36,33 +36,17 @@ Item {
                 window.destroy();
             window = null;
         }
-        function test_finished_figures_survive_navigation_data() {
-            return [
-                {
-                    tag: "deferred-pdf",
-                    deferred: true,
-                    pdf: true,
-                    figures: true
-                },
-                {
-                    tag: "deferred-html",
-                    deferred: true,
-                    pdf: false,
-                    figures: true
-                },
-                {
-                    tag: "deferred-excluded",
-                    deferred: true,
-                    pdf: true,
-                    figures: false
-                },
-                {
-                    tag: "immediate-pdf",
-                    deferred: false,
-                    pdf: true,
-                    figures: true
-                }
-            ];
+        function test_finished_figures_survive_navigation_deferred_pdf() {
+            checkFinishedFiguresSurviveNavigation(true, true, true);
+        }
+        function test_finished_figures_survive_navigation_deferred_html() {
+            checkFinishedFiguresSurviveNavigation(true, false, true);
+        }
+        function test_finished_figures_survive_navigation_deferred_excluded() {
+            checkFinishedFiguresSurviveNavigation(true, true, false);
+        }
+        function test_finished_figures_survive_navigation_immediate_pdf() {
+            checkFinishedFiguresSurviveNavigation(false, true, true);
         }
         function draws(facts) {
             verify(!facts.error && facts.pages.length > 0, "The actual saved PDF has readable page and image objects: " + facts.error);
@@ -74,9 +58,9 @@ Item {
                         sha256: image.sha256
                     }));
         }
-        function test_finished_figures_survive_navigation(data) {
+        function checkFinishedFiguresSurviveNavigation(deferred, pdf, figures) {
             location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
-            verify(SettingsProof.write(location, "reports/report.edi", "_edi.schema_version 3\n_report.html true\n_report.pdf " + data.pdf + "\n_report.html_offline false\n"), "The navigation witness independently declares its output formats");
+            verify(SettingsProof.write(location, "reports/report.edi", "_edi.schema_version 3\n_report.html true\n_report.pdf " + pdf + "\n_report.html_offline false\n"), "The navigation witness independently declares its output formats");
             verify(Session.openProject(location), "The actual application opens the committed scan witness: " + Session.lastError);
             tryCompare(Session.project, "calculating", false, 15000, "The initial scan projection finishes before the save request");
             window = mainFactory.createObject(null, {
@@ -93,8 +77,8 @@ Item {
             }, 5000, "The real workflow opens its Report page");
             verify(waitForPolish(page) && waitForRendering(page), "The actual Report page finishes layout and drawing before the first save");
             const project = Session.project, report = project.report;
-            report.setIncluded("charts", data.figures);
-            report.setIncluded("evolution", data.figures);
+            report.setIncluded("charts", figures);
+            report.setIncluded("evolution", figures);
             const preview = findChild(page, "report.preview");
             verify(preview !== null && waitForPolish(preview), "The actual preview applies included and excluded figure options");
             Ui.selectSidebarTab(test, page, "basic");
@@ -125,7 +109,7 @@ Item {
                 }
             });
             const modelBefore = JSON.stringify(preview.model);
-            if (data.deferred) {
+            if (deferred) {
                 // Keep request and navigation in one input turn, before worker delivery.
                 project.currentStructure.atomSites.duplicate(0);
                 compare(report.calculating, true, "The real atom-site duplication owes a calculation at the Save report boundary");
@@ -145,11 +129,11 @@ Item {
             tryCompare(report, "calculating", false, 15000, "The real edited project finishes calculating");
             tryVerify(() => saved.count === 1 || failed.count > 0, 15000, "The deferred or immediate Save report reaches actual file publication");
             compare(failed.count, 0, "The actual Save report completes without an export failure");
-            compare(report.savedReports.length, data.pdf ? 2 : 1, "Only completed ticked formats receive saved-file rows");
+            compare(report.savedReports.length, pdf ? 2 : 1, "Only completed ticked formats receive saved-file rows");
             verify(report.savedReports.every(row => row.state === "current"), "Every completed row is current for the finished model");
             const html = SettingsProof.htmlModel(SettingsProof.childUrl(location, htmlName));
             verify(!html.error && html.structures.length === 1 && html.experiments.length === 1, "The actual saved HTML retains the finished structure and experiment");
-            if (data.deferred) {
+            if (deferred) {
                 verify(JSON.stringify(html) !== modelBefore, "The save witness changes its model instead of exporting the initial preview again");
                 const sites = html.structures[0].categories.find(category => category.id === "atom_site");
                 const rows = sites?.table?.rows;
@@ -157,18 +141,18 @@ Item {
                 compare(Array.from(rows, row => row[0]), ["A", "B", "A_1"], "The saved template retains both fixture IDs and the duplicated atom ID");
                 compare(Array.from(rows[2]).slice(1), Array.from(rows[0]).slice(1), "The saved duplicate retains the original site's physical values");
             }
-            const actual = data.pdf ? draws(SettingsProof.pdfFacts(SettingsProof.childUrl(location, pdfName))) : [];
+            const actual = pdf ? draws(SettingsProof.pdfFacts(SettingsProof.childUrl(location, pdfName))) : [];
             verify(publications.length > 0 && publications.every(row => !row.calculating && row.exists && !row.error), "Every current-row notification follows calculation completion and publication of a readable actual file");
-            if (data.pdf)
+            if (pdf)
                 verify(publications.some(row => row.format === "pdf") && publications.filter(row => row.format === "pdf").every(row => JSON.stringify(row.images) === JSON.stringify(actual)), "The PDF is marked current only with its final figure content already present, including at every row notification");
             const reference = JSON.parse(SettingsProof.repoText("tests/fixtures/report_evolution/reference.json"));
             const expectedSeries = [...reference.names, "fit_result.reduced_chi_square"];
-            if (data.figures)
+            if (figures)
                 compare(Array.from(html.evolution, series => series.name), expectedSeries, "The saved HTML includes each authored parameter series and the reduced chi-square series");
-            compare(actual.length, data.pdf && data.figures ? 2 + expectedSeries.length : 0, "The saved PDF draws the included structure, pattern and every authored evolution image, and draws no excluded figure");
-            if (!data.pdf)
+            compare(actual.length, pdf && figures ? 2 + expectedSeries.length : 0, "The saved PDF draws the included structure, pattern and every authored evolution image, and draws no excluded figure");
+            if (!pdf)
                 verify(!SettingsProof.fileFacts(location, pdfName).bytes, "The deferred HTML-only control creates no PDF");
-            if (data.deferred) {
+            if (deferred) {
                 AppState.open(AppState.Page.Report);
                 tryCompare(page, "current", true, 3000, "The same production Report page returns for the finished-model control");
                 verify(waitForPolish(preview) && waitForRendering(preview), "The finished on-page model has completed layout and drawing");
@@ -177,7 +161,7 @@ Item {
             action.clicked();
             tryCompare(saved, "count", 1, 15000, "The unchanged immediate on-page Save report writes the same ticked formats");
             compare(failed.count, 0, "The finished immediate on-page control also succeeds");
-            if (data.pdf)
+            if (pdf)
                 compare(JSON.stringify(actual), JSON.stringify(draws(SettingsProof.pdfFacts(SettingsProof.childUrl(location, pdfName)))), "Every deferred structure, pattern and evolution image matches the immediate save of the same finished model, including image bytes and dimensions");
             verify(report.savedReports.every(row => row.state === "current"), "The immediate on-page save retains current completed rows");
         }
