@@ -37,19 +37,25 @@ class Case:
     truth: dict
     start: dict
     term: str
-    seed: int
+    seed: int | None
     # What a fit of the pattern can tell, without anything that is not in it.
     free: tuple = field(default=())
+    angles: np.ndarray = field(default_factory=lambda: ANGLES, repr=False, compare=False)
 
     def calculate(self, **values):
         if self.kind == 'time':
             return pulsed.calculate(**values)
-        return groups.calculate(ANGLES, **values)
+        return groups.calculate(self.angles, **values)
 
     def observations(self):
         pure = self.calculate(**self.truth)
         sigma = np.sqrt(pure)
-        return pure + sigma * _noise(len(pure), self.seed), sigma
+        noise = (
+            np.where(np.arange(len(pure)) % 2, -1.0, 1.0)
+            if self.seed is None
+            else _noise(len(pure), self.seed)
+        )
+        return pure + sigma * noise, sigma
 
     def best(self, **held):
         """Fit the free terms but the held ones; return values, uncertainties and sum."""
@@ -67,12 +73,9 @@ PULSE_START = pulsed.START | {'rise_0': 0.0, 'rise_1': 0.3}
 PULSE_FREE = tuple(name for name in PULSE if name != 'rise_0')
 SLOW = pulsed.TRUTH | {'rise_0': 0.05, 'rise_1': 0.07}
 SLOW_START = {name: pulsed.START[name] for name in ('scale', 'a', 'adp_iso', 'level')}
-TOGETHER = ('offset', 'rise_0', 'rise_1')
 ANGLE = groups.TRUTH | {'zero': 0.0}
 ANGLE_START = ANGLE | groups.NEAR
 ANGLE_FREE = ('scale', 'a', 'c', 'z', 'adp_iso', 'zero', 'level', 'slope', 'w', 'x')
-# From this on a cell counts as blurred by the terms of the profile.
-LESS_CERTAIN = 3
 CASES = {
     # The rise is that of the instrument file. The pattern tells it to a fifth, and as long as it
     # is fitted the cell is four times less certain.
@@ -107,6 +110,64 @@ CASES = {
 }
 
 
+OFFSET_CASES = {
+    'angle-weak': Case(
+        'angle',
+        groups.TRUTH | {'zero': 0.0003},
+        groups.TRUTH | {'zero': 0.0},
+        'zero',
+        None,
+        ('zero',),
+        groups.ANGLES,
+    ),
+    'time-weak': Case(
+        'time',
+        pulsed.TRUTH | {'offset': 0.04},
+        pulsed.TRUTH | {'offset': 0.0},
+        'offset',
+        None,
+        ('offset',),
+    ),
+    'angle-fixed': Case(
+        'angle',
+        groups.TRUTH | {'zero': 0.001},
+        groups.TRUTH | {'zero': 0.001, 'scale': 28.0},
+        'zero',
+        None,
+        ('scale',),
+        groups.ANGLES,
+    ),
+    'angle-correlated': Case(
+        'angle',
+        groups.TRUTH | {'zero': 0.01},
+        groups.TRUTH | {'zero': 0.0},
+        'zero',
+        None,
+        ('a', 'zero'),
+        groups.ONE_PEAK,
+    ),
+    'angle-not-ended': Case(
+        'angle',
+        groups.TRUTH | {'zero': 0.01},
+        groups.TRUTH | {'zero': 2.0},
+        'zero',
+        None,
+        ('zero',),
+        groups.ANGLES,
+    ),
+    'angle-weak-shape': Case(
+        'angle',
+        groups.TRUTH | {'zero': 0.0007, 'x': 0.0003},
+        groups.TRUTH | {'zero': 0.0, 'x': 0.0},
+        'x',
+        None,
+        ('zero', 'x'),
+        groups.ANGLES,
+    ),
+}
+PROJECTS = CASES | OFFSET_CASES
+
+
 @functools.cache
 def best(name, *held):
     """Return the best fit of the pattern with the named terms at their start values."""
@@ -119,49 +180,16 @@ def profile_of(name):
     return tuple(term for term in CASES[name].free if term.startswith(PROFILE))
 
 
-def blurring(name, *held):
-    """Return how many times less certain the fitted terms of the profile make `a`, and which.
-
-    `held` are at their start values. The others count as known in turn: first the one that takes
-    most of the uncertainty away, then the next, until the cell is no more than three times as
-    uncertain as with all of them known.
-    """
-    case = CASES[name]
-    fixed = case.truth | {term: case.start[term] for term in held}
-    values, _, _ = best(name, *held)
-    _, sigma = case.observations()
-    slopes = {}
-    for term, value in values.items():
-        step = 1e-5 * max(abs(value), 1e-2)
-        above, below = (
-            case.calculate(**fixed | values | {term: value + move}) for move in (step, -step)
-        )
-        slopes[term] = (above - below) / (2 * step) / sigma
-
-    def uncertainty(known):
-        free = [term for term in slopes if term not in known]
-        columns = np.array([slopes[term] for term in free])
-        return np.sqrt(np.linalg.inv(columns @ columns.T)[free.index('a'), free.index('a')])
-
-    asked = [term for term in profile_of(name) if term not in held]
-    surest = uncertainty(asked)
-    found = []
-    while uncertainty(found) > LESS_CERTAIN * surest:
-        rest = [term for term in asked if term not in found]
-        found.append(min(rest, key=lambda term: uncertainty([*found, term])))
-    return uncertainty([]) / surest, found
-
-
 def paths(name):
-    return TIME_PATHS if CASES[name].kind == 'time' else groups.PATHS
+    return TIME_PATHS if PROJECTS[name].kind == 'time' else groups.PATHS
 
 
 def project_files(name):
     """Return the project's files by their path; nothing in them is marked free."""
-    case = CASES[name]
+    case = PROJECTS[name]
     if case.kind == 'time':
         return pulsed.project_files(start=case.start, measured=case.observations())
-    return groups.files_of(_Measured(start=case.start, angles=ANGLES, source=case), name)
+    return groups.files_of(_Measured(start=case.start, angles=case.angles, source=case), name)
 
 
 @dataclass(frozen=True)

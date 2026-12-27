@@ -1,11 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Auto fit says where terms of the profile make the cell uncertain (ADR-0171).
-
-A term of the profile or an offset may move the peaks almost as a cell length does. Fitted
-together with the cell it makes the cell far less certain. Auto fit keeps the best fit and warns:
-which cell length, which terms, and the length once more with these at the values the project
-started with. The patterns and their best fits come from textbook formulas (tests/fixtures).
-"""
+"""Fit made patterns whose cell and profile can move the same peaks."""
 
 import re
 import shutil
@@ -18,32 +12,28 @@ from tests.fixtures.auto_fit_cell.examples import (
     EXAMPLES,
     cells_of,
     named,
-    not_warned,
     profile_terms,
-    uncertain_cells,
     without_use,
 )
 from tests.fixtures.auto_fit_cell.projects import (
     CASES,
-    LESS_CERTAIN,
+    OFFSET_CASES,
     best,
-    blurring,
     paths,
     profile_of,
     project_files,
 )
 
-BLURRED = [name for name in CASES if name != 'offset-below']
 NEUTRON_TIME = ['pd-neut-tof_cecoal-polaris', 'pd-neut-tof_si-sepd']
-UNCERTAIN = 'The cell is uncertain: '
-# As in 5.43030(29): the value and its uncertainty in the last digits.
-NUMBER = r'(\d+\.\d+)\((\d+)\)'
+
+
+def load(folder, name):
+    write_files(folder / name, project_files(name))
+    return edi.Project.load(str(folder / name))
 
 
 def fitted(folder, name):
-    write_files(folder / name, project_files(name))
-    project = edi.Project.load(str(folder / name))
-    report = project.fit_sequence()
+    report = load(folder, name).fit_sequence()
     assert (report['status'], report['project_restored']) == ('completed', False), 'It is a result'
     return report
 
@@ -52,15 +42,6 @@ def put_back(report, name):
     """Return the terms of the profile that the report does not fit."""
     still = {row['path'] for row in report['parameters']}
     return [term for term in profile_of(name) if paths(name)[term] not in still]
-
-
-def written(text):
-    """Return each number with an uncertainty in the text: value, uncertainty, last digit."""
-    found = []
-    for value, uncertainty in re.findall(NUMBER, text):
-        digit = 10.0 ** -len(value.partition('.')[2])
-        found.append((float(value), int(uncertainty) * digit, digit))
-    return found
 
 
 def value_of(report, name, term):
@@ -83,89 +64,152 @@ def test_the_cell_is_that_of_the_best_fit_and_the_true_one(tmp_path, name):
     assert total <= best(name)[2] + 4 * len(put_back(report, name)), 'A term not fitted has no use'
 
 
-@pytest.mark.parametrize('name', BLURRED)
-def test_the_report_gives_the_uncertain_cell_and_what_blurs_it(tmp_path, name):
-    case = CASES[name]
-    report = fitted(tmp_path, name)
-    held = put_back(report, name)
-    times, terms = blurring(name, *held)
-    assert times > LESS_CERTAIN, 'The terms of the profile blur the cell'
-    blurred = report['blurred_cell']
-    (length,) = blurred['lengths']
-    assert length['path'] == paths(name)['a'], 'The one cell length is named'
-    assert length['times_less_certain'] == pytest.approx(times, rel=0.05), (
-        'It says how many times less certain the length is'
+def test_a_correlated_cell_needs_no_warning_or_extra_fit(tmp_path):
+    name = 'rise-known'
+    path = paths(name)
+    project = load(tmp_path, name)
+    seen = []
+    report = project.fit_sequence(
+        givens={'subset': [path['a'], path['rise_1']]}, on_iteration=seen.append
     )
-    asked = {paths(name)[term]: case.start[term] for term in terms}
-    assert set(length['terms']) == asked.keys(), 'The terms that blur the length are named'
-    assert {row['path']: row['start'] for row in blurred['terms']} == asked, (
-        'Each is given with its start value'
+    assert report['status'] == 'completed' and len(report['fits']) == 1, (
+        'The cell and pulse rise can be fitted together in one attempt'
     )
-    for row in [length, *blurred['terms']]:
-        (end,) = [found for found in report['parameters'] if found['path'] == row['path']]
-        assert (row['value'], row['su']) == (end['value'], end['su']), (
-            'The value is that of the end'
-        )
-    assert blurred['reduced_chi_square'] == report['reduced_chi_square'], 'So is chi-square'
-
-
-@pytest.mark.parametrize('name', BLURRED)
-def test_the_uncertain_cell_is_given_with_the_terms_at_their_start_values_too(tmp_path, name):
-    report = fitted(tmp_path, name)
-    held = put_back(report, name)
-    terms = blurring(name, *held)[1]
-    values, uncertainties, total = best(name, *held, *terms)
-    free = report['n_free'] - len(terms)
-    blurred = report['blurred_cell']
-    (length,) = blurred['lengths']
-    assert length['value_at_start'] == pytest.approx(values['a'], abs=uncertainties['a'] / 2), (
-        'The other length is that of the fit with these terms at their start values'
+    pair = report['stages'][0]['pair']
+    assert {pair['first'], pair['second']} == {path['a'], path['rise_1']} and (
+        (8 / 9) ** 0.5 < abs(pair['r']) < 0.99
+    ), 'The fit still records the pair that triples the uncertainty of the cell'
+    assert f'Strongest pair {pair["first"]} / {pair["second"]}' in report['table'], (
+        'The text still shows the correlation'
     )
-    assert length['su_at_start'] == pytest.approx(uncertainties['a'], rel=0.1), (
-        'So is its uncertainty'
+    saved = tmp_path / 'saved'
+    project.save_as(saved)
+    analysis = (saved / 'analysis/analysis.edi').read_text(encoding='utf-8')
+    iterations = re.findall(r'(?m)^_fit_result\.iterations\s+(\d+)', analysis)
+    assert (
+        iterations and int(iterations[-1]) == len(seen) == report['fits'][0]['iterations'] > 0
+    ), 'The saved total accounts for the one visible fit, with no silent trial'
+    warning = 'The cell is uncertain:'
+    assert (
+        'blurred_cell' not in report
+        and warning not in report['table']
+        and all(warning not in hint for hint in report.get('hints', []))
+    ), 'The report gives no warning about the uncertain cell'
+
+
+@pytest.mark.parametrize(('name', 'term'), [('angle-weak', 'zero'), ('time-weak', 'offset')])
+def test_an_offset_below_two_uncertainties_stays_free(tmp_path, name, term):
+    case = OFFSET_CASES[name]
+    values, uncertainties, _ = case.best()
+    expected, expected_su = values[term], uncertainties[term]
+    assert 0 < abs(expected) < 2 * expected_su, (
+        'The independent least-squares fit puts the nonzero offset below two uncertainties'
     )
-    assert blurred['reduced_chi_square_at_start'] == pytest.approx(
-        total / (report['n_points'] - free), rel=0.01
-    ), 'And so is chi-square'
+    project = load(tmp_path, name)
+    path = paths(name)[term]
+    report = project.fit_sequence(givens={'subset': [path]})
+    offset = getattr(project.experiments[0].instrument, path.rsplit('.', 1)[1])
+    assert report['status'] == 'completed' and offset.free and not report['held'], (
+        'Auto fit keeps this offset free in the project and reports a result without a hold'
+    )
+    value, uncertainty = value_of(report, name, term)
+    assert value == pytest.approx(expected, abs=0.05 * expected_su), (
+        'The result gives the offset of the independently made pattern'
+    )
+    assert uncertainty == pytest.approx(expected_su, rel=0.05), (
+        'The reported offset has the expected finite uncertainty'
+    )
+    assert abs(value - case.truth[term]) < uncertainty and 0 < abs(value) < 2 * uncertainty, (
+        'The fitted offset agrees with the authored shift and is still below the old threshold'
+    )
 
 
-@pytest.mark.parametrize('name', BLURRED)
-def test_one_sentence_gives_the_uncertain_cell(tmp_path, name):
-    report = fitted(tmp_path, name)
-    held = put_back(report, name)
-    terms = blurring(name, *held)[1]
-    _, before, total = best(name, *held)
-    _, after, at_start = best(name, *held, *terms)
-    (said,) = [text for text in report['hints'] if text.startswith(UNCERTAIN)]
-    assert said in report['table'], 'The text of the run has it too'
-    short = {paths(name)[term].rpartition('.')[2] for term in terms}
-    profile = {paths(name)[term].rpartition('.')[2] for term in profile_of(name)}
-    assert {term for term in profile if term in said} == short, 'It names the terms, no others'
-    (length,) = report['blurred_cell']['lengths']
-    asked = [(length['value'], length['su'])]
-    # The other length helps only where it costs little and is the more certain one.
-    if at_start <= 1.02 * total and after['a'] < before['a']:
-        asked.append((length['value_at_start'], length['su_at_start']))
-        assert 'at their start values' in said or 'at its start value' in said, (
-            'It says what the second length was fitted with'
-        )
-    else:
-        assert 'as fitted together with' in said, 'It gives no other length'
-    found = written(said)
-    assert len(found) == len(asked), 'It gives the length as fitted, and the other where it helps'
-    for (value, uncertainty), (read, read_su, digit) in zip(asked, found, strict=True):
-        assert read == pytest.approx(value, abs=0.51 * digit), 'The length is that of the report'
-        assert read_su == pytest.approx(uncertainty, abs=1.01 * digit), 'So is its uncertainty'
+def test_a_user_fixed_offset_keeps_its_value(tmp_path):
+    name = 'angle-fixed'
+    case = OFFSET_CASES[name]
+    project = load(tmp_path, name)
+    offset = project.experiments[0].instrument.calib_twotheta_offset
+    zero, scale = (paths(name)[term] for term in ('zero', 'scale'))
+    report = project.fit_sequence(givens={'subset': [scale, zero], 'fixed': [zero]})
+    assert report['status'] == 'completed' and [row['path'] for row in report['parameters']] == [
+        scale
+    ], 'Auto fit fits the scale alone when the user explicitly fixes the offset'
+    assert all(zero not in row['tried'] for row in report['stages']), (
+        'The explicit hold rules the offset out of every attempt'
+    )
+    assert not offset.free and offset.value == case.truth['zero'], (
+        'The project keeps the fixed nonzero offset that made the pattern'
+    )
 
 
-def test_a_certain_cell_has_no_warning(tmp_path):
-    name = 'offset-below'
-    report = fitted(tmp_path, name)
-    times, terms = blurring(name, *put_back(report, name))
-    assert (times < LESS_CERTAIN, terms) == (True, []), 'The terms that are fitted blur nothing'
-    assert report.get('blurred_cell') is None, 'The report has no uncertain cell'
-    assert not any(UNCERTAIN in text for text in report['hints']), 'And no sentence about one'
-    assert UNCERTAIN not in report['table'], 'Nor has the text of the run'
+def test_a_strongly_correlated_offset_is_held_with_its_reason(tmp_path):
+    name = 'angle-correlated'
+    project = load(tmp_path, name)
+    zero, cell = (paths(name)[term] for term in ('zero', 'a'))
+    report = project.fit_sequence(givens={'subset': [cell, zero]})
+    pair = report['stages'][0]['pair']
+    assert {pair['first'], pair['second']} == {cell, zero} and abs(pair['r']) > 0.99, (
+        'The one-peak attempt measures a strong correlation of the cell and the offset'
+    )
+    assert report['status'] == 'completed' and [row['path'] for row in report['parameters']] == [
+        cell
+    ], 'The run keeps the cell fit and holds the offset'
+    assert [(row['path'], row['rule'], row['value']) for row in report['held']] == [
+        (zero, 'correlated', OFFSET_CASES[name].start['zero'])
+    ], 'The report gives the starting offset and names the correlation as the reason for the hold'
+    assert any('2θ offset (strongly correlated)' in row['reason'] for row in report['steps']), (
+        'The steps name both the held offset and its correlation'
+    )
+    offset = project.experiments[0].instrument.calib_twotheta_offset
+    assert not offset.free and offset.value == OFFSET_CASES[name].start['zero'], (
+        'The accepted project holds the offset at its starting value'
+    )
+
+
+def test_an_offset_that_does_not_converge_is_held_and_the_step_says_why(tmp_path):
+    name = 'angle-not-ended'
+    case = OFFSET_CASES[name]
+    project = load(tmp_path, name)
+    zero = paths(name)['zero']
+    report = project.fit_sequence(givens={'subset': [zero]})
+    assert (report['status'], report['project_restored']) == ('handed_back', True), (
+        'The run returns the project when the only requested fit does not converge'
+    )
+    first = report['stages'][0]
+    assert first['tried'] == [zero] and first['reason'] == 'not_converged:max_iterations', (
+        'The offset was tried alone and reached the iteration limit'
+    )
+    assert [(row['path'], row['value']) for row in report['held']] == [
+        (zero, case.start['zero'])
+    ], 'The failed direction is held at its authored starting value'
+    assert report['steps'][0]['reason'] == 'Stopped at the iteration limit', (
+        'The step names why the offset fit was taken back'
+    )
+    assert not project.experiments[0].instrument.calib_twotheta_offset.free, (
+        'The unfitted offset is fixed in the returned project'
+    )
+
+
+def test_a_shape_term_below_two_uncertainties_is_still_held(tmp_path):
+    name = 'angle-weak-shape'
+    case = OFFSET_CASES[name]
+    values, uncertainties, _ = case.best()
+    assert 0 < values['x'] < 2 * uncertainties['x'], (
+        'The independently made pattern has a nonzero Lorentzian width below two uncertainties'
+    )
+    project = load(tmp_path, name)
+    zero, width = (paths(name)[term] for term in ('zero', 'x'))
+    report = project.fit_sequence(givens={'subset': [zero, width]})
+    assert report['status'] == 'completed' and [row['path'] for row in report['parameters']] == [
+        zero
+    ], 'The offset stays in the fit and the weak part of the shape drops out'
+    assert [(row['path'], row['rule'], row['value']) for row in report['held']] == [
+        (width, 'undetermined', case.start['x'])
+    ], 'The report accounts for the weak width and holds it at zero'
+    term = project.experiments[0].instrument_profile.broad_lorentz_x
+    assert not term.free and term.value == case.start['x'], (
+        'The optional width remains fixed at zero in the project'
+    )
 
 
 def test_a_rise_the_pattern_needs_stays_fitted(tmp_path):
@@ -214,26 +258,18 @@ def test_a_wrong_width_is_fitted_and_not_put_back(tmp_path):
 
 
 @pytest.mark.parametrize('example', NEUTRON_TIME)
-def test_an_example_warns_where_its_cell_is_uncertain(tmp_path, example):
-    ends = {}
-    for way in ('plain', 'auto'):
-        shutil.copytree(EXAMPLES / example / 'project', tmp_path / way)
-        project = edi.Project.load(str(tmp_path / way))
-        if way == 'plain':
-            assert project.analysis.fit(verbosity='off').converged, 'The shipped fit works'
-        else:
-            for parameter in project.free_parameters:
-                parameter.free = False
-            report = project.fit_sequence()
-            assert report['status'] == 'completed', 'Auto fit has a result'
-        ends[way] = cells_of(project)
-    assert ends['auto'].keys() & ends['plain'].keys(), 'Both fit the cell'
-    assert not_warned(report, uncertain_cells(ends['plain'], ends['auto'])) == {}, (
-        'A length over twice as uncertain as in the plain fit is in the warning'
-    )
+def test_a_time_of_flight_example_fits_its_cell_and_profile(tmp_path, example):
+    shutil.copytree(EXAMPLES / example / 'project', tmp_path / 'project')
+    project = edi.Project.load(str(tmp_path / 'project'))
+    selected = cells_of(project)
+    for parameter in project.free_parameters:
+        parameter.free = False
+    report = project.fit_sequence()
+    assert report['status'] == 'completed', 'Auto fit has a result'
+    assert cells_of(project, fitted=True) & selected, 'Auto fit still determines a shipped cell'
     terms = profile_terms(report)
     assert terms, 'Terms of the profile are fitted'
-    assert without_use(terms) == [], 'No term below one uncertainty that can be zero is fitted'
+    assert without_use(terms) == [], 'No optional shape term below one uncertainty is fitted'
     assert [path for path, sure in terms.items() if sure < 2 and not named(report, path)] == [], (
-        'One below two uncertainties is named'
+        'A shape term below two uncertainties is named'
     )

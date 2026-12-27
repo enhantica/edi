@@ -481,9 +481,12 @@ def test_a_coordinate_ends_on_a_position_that_can_be_used_or_is_held(tmp_path, n
         )
     values, uncertainties, least = CASES[name].best()
     if z.free and sum_of(project, name) <= ONE_PERCENT * least:
-        # The same place in another cell is as good, and so is its image in the mirror at z = 0.
-        place = abs(z.value - round(z.value))
-        assert abs(place - abs(values['z'])) <= 3 * uncertainties['z'], 'It is the right place'
+        # The only sites are Fe at ±z. Moving the origin by c/2 maps the same pair to ±(1/2 - z).
+        place = abs(z.value - round(2 * z.value) / 2)
+        expected = abs(values['z'] - round(2 * values['z']) / 2)
+        assert abs(place - expected) <= 3 * uncertainties['z'], (
+            'The two Fe sites have the right separation, independent of the origin'
+        )
 
 
 def test_what_stays_held_leads_to_one_more_fit_from_the_start(tmp_path):
