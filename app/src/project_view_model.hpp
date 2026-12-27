@@ -2203,8 +2203,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
                                                                const QString& refusal_text);
     // Applies the edit that puts a step back; `done` says whether it applied. False once this model is gone.
     bool putStepBack(const edi::Edit& edit, const StepExtra* extra, bool& done, EditOutcome* staged_back = nullptr);
-    // Shows the fit record a step put back. False once this model is gone or retired.
-    bool showFitRecordPutBack();
+    // Shows the fit the project holds now, after a folder was linked or a step put back; of a scan its finished rows,
+    // unless `rows` says that the caller shows them. False once this model is gone or retired.
+    bool showFitRecordPutBack(bool rows);
     // Takes the newest step back, all but its run record and its place in the history; `edited` is the Text tab's file,
     // when that is what goes back. False when Undo ends there: a file could not be read, or as above.
     bool undoStep(edi::History::Id going, const std::shared_ptr<edi::History::Extra>& step_extra, bool& undone, QString& edited, EditOutcome* staged_back);
