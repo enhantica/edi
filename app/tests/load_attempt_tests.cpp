@@ -2763,6 +2763,66 @@ private slots:
         QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
     }
 
+    // Fitted rows name scans/<name>, and the folder is gone. Data loaded or saved into the project never takes that name:
+    // the old rows would count as its results.
+    void newDataNeverTakesTheFolderOldRowsName_data() {
+        QTest::addColumn<QString>("route");
+        for (const char* route : {"files", "joint series", "HDF5 file copied", "HDF5 file copied by the save", "web folder"})
+            QTest::newRow(route) << QString::fromLatin1(route);
+    }
+    void newDataNeverTakesTheFolderOldRowsName() {
+        QFETCH(const QString, route);
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString saved = root.filePath(QStringLiteral("project"));
+        Session session(nullptr);
+        ProjectViewModel* project = savedExample(session, saved);
+        QVERIFY2(project != nullptr, qPrintable(session.lastError()));
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        const bool joint = route == QStringLiteral("joint series");
+        const QString name = QStringLiteral("scans/") + (joint ? QStringLiteral("series") : experiment->name());
+        QVERIFY(QDir(saved).mkpath(QStringLiteral("analysis")));
+        QVERIFY(write(saved + QStringLiteral("/analysis/results.csv"),
+                      "file_path,fit_result.success\n" + name.toUtf8() + "/run_1_a.xye,True\n"));
+
+        const QUrl series = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5"));
+        QList<QUrl> files;
+        for (const char* file : {"run_1_a.xye", "run_2_a.xye", "run_1_b.xye", "run_2_b.xye"}) {
+            if (!joint && QByteArray(file).endsWith("b.xye")) continue;
+            const QString path = root.filePath(QString::fromLatin1(file));
+            QVERIFY(write(path, "10.0 1.0 0.1\n20.0 2.0 0.1\n30.0 3.0 0.1\n"));
+            files.append(QUrl::fromLocalFile(path));
+        }
+        const bool by_save = route.endsWith(QStringLiteral("by the save"));
+        QList<CollectionOrigin> origins;
+        if (route == QStringLiteral("web folder")) {
+            for (const QUrl& file : files) {
+                CollectionOrigin origin;
+                origin.folder = QStringLiteral("https://example.org/run/");
+                origin.url = origin.folder + file.fileName();
+                origins.append(origin);
+            }
+        }
+        const int load = joint ? project->loadSeriesOfJointFits(experiment, files, true)
+                         : route.startsWith(QStringLiteral("HDF5"))
+                             ? project->loadDatasets(experiment, {series}, true, !by_save)
+                             : project->loadDatasets(experiment, files, true, origins.isEmpty(), origins);
+        QVERIFY2(wait_for_load_answered(*project, load), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        if (by_save) {
+            session.setNextSaveData(QStringLiteral("copy"));
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        }
+        const edi::Project& held = project->project();
+        const std::string& file = held.experiments.front()->data_path;
+        const std::string folder = file.empty() ? held.sequential_fit.data_dir : file.substr(0, file.rfind('/'));
+        QCOMPARE(QString::fromStdString(folder), name + QStringLiteral("_2"));
+    }
+
     // A linked HDF5 series is one file, not a folder: it is there, so until the user chooses, a save includes it, small
     // as it is.
     void aLinkedSeriesFileIsNotTakenForMissing() {
