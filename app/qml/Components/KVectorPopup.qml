@@ -283,6 +283,7 @@ AppDialog {
         EaElements.ToolTip {
             id: indexedTip
             objectName: indexedCell.toolTipName
+            reading: true
             parent: indexedCell
             requested: indexedHover.hovered
             text: indexedCell.roles.map(r => r.text).join("\n")

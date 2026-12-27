@@ -29,7 +29,10 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    tooltip started at once and faded in over 1000 ms, which stays as it was. A delay change applies to every tooltip at
    once and is saved with the level. No hover text is exempt from either: None shows none, and every one waits the delay
    (the owner, 2026-12-27; before, a cell's full text or a correlation's value showed at every level and at once). The
-   value beside a slider's handle while it is dragged is no hover text: it always shows, at once.
+   value beside a slider's handle while it is dragged is no hover text: it always shows, at once. So does the value
+   under the pointer in a chart, which is a reading of the chart (`reading` on its popup): a coefficient of the
+   correlation matrix, the reflections a propagation vector indexes. Where the chart has a button for it, the button
+   decides.
 3. **Settings.** Preferences keeps the level, the delay and the last level that was not Off under `Edi.Preferences`, and
    writes a choice at once. With no level stored, the earlier on/off flag decides it: off is Off, on or unset
    Important. That flag is left as stored. Preferences' Prompts tab has the level and the delay in place of the old

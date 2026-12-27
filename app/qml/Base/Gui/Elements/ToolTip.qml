@@ -32,14 +32,17 @@ T.ToolTip {
     property bool requested: false
     // A control whose label or icon already says what it does: its tooltip opens only at level All.
     property bool selfExplanatory: false
+    // The value under the pointer in a chart is a reading of the chart, no hover text of a control: it shows at every
+    // tooltip level and at once (edi ADR-0076).
+    property bool reading: false
     // A tooltip created already requested (in a Loader, say) shows only once it is complete, so that its delay is set
     // when it asks to be shown and the wait starts.
     property bool created: false
     // A value's mark (ValueBadge), drawn after the text in the text's colour with its words under it: a slider's value
     // carries the mark of the parameter it moves, as the tables do (edi ADR-0116 §8).
     property ValueBadge markBadge: null
-    visible: created && requested && text !== "" && EaGlobals.Vars.toolTipAllowed(selfExplanatory, parent !== null && !parent.enabled)
-    delay: EaGlobals.Vars.toolTipDelay
+    visible: created && requested && text !== "" && (reading || EaGlobals.Vars.toolTipAllowed(selfExplanatory, parent !== null && !parent.enabled))
+    delay: reading ? 0 : EaGlobals.Vars.toolTipDelay
     Component.onCompleted: created = true
     // A tooltip asked to hold a long text (a log) names its control in the run log: the text is cut to 2000
     // characters and 12 lines, and the shadow is drawn only under the largest texture.
