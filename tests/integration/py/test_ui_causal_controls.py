@@ -127,6 +127,32 @@ def test_slow_pattern_actions_are_not_rapid_navigation():
     actions(trace, 'e58-pattern', CONTRACT['scenarios']['e58-pattern'], enforce_pace=False)
 
 
+def without_tab(trace, view='hidden'):
+    census = next(r for r in trace if r['event'] == 'census')
+    next(r for r in census['views'] if r['view'] == view)['reachable'] = False
+
+
+def test_a_view_without_a_tab_need_not_be_shown():
+    trace = view_trace()
+    lists = {
+        'hierarchy': 'objects',
+        'census': 'views',
+        'hidden-before': 'views',
+        'hidden-after': 'views',
+    }
+    for row in trace:
+        if row['event'] in lists:
+            rows = row[lists[row['event']]]
+            rows.append({**next(r for r in rows if r['view'] == 'hidden'), 'view': 'no-tab'})
+    for row in [r for r in trace if r.get('view') == 'hidden']:
+        if row['event'] in {'input-change', 'invalidate'}:
+            trace.append({**row, 'view': 'no-tab'})
+    with pytest.raises(AssertionError, match='shown-before'):
+        hidden_refreshes(trace, ['V1'])
+    without_tab(trace, 'no-tab')
+    hidden_refreshes(trace, ['V1'])
+
+
 @pytest.mark.parametrize(
     'case',
     [
@@ -136,6 +162,7 @@ def test_slow_pattern_actions_are_not_rapid_navigation():
         'show-before-hide',
         'duplicate-generation',
         'unrelated-lazy',
+        'shown-without-tab',
     ],
 )
 def test_hidden_instance_and_lifecycle_escapes(case):
@@ -158,6 +185,8 @@ def test_hidden_instance_and_lifecycle_escapes(case):
         event('data-change')['generation'] = 2
     elif case == 'unrelated-lazy':
         event('lazy-created')['view'] = 'omitted'
+    elif case == 'shown-without-tab':
+        without_tab(trace)
     with pytest.raises(AssertionError):
         hidden_refreshes(trace, ['V1'])
 

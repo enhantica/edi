@@ -12,6 +12,11 @@ The historical transcript remains unchanged for codec consumers. Live fit values
 uncertainties, bank metrics and persisted metrics use the current model's record;
 their comparison tolerances are unchanged.
 
+`joint-fast-default.json` records the same joint fit with today's default, fast descent; `generate
+--joint-default` writes it after the same FullProf checks. The fit stops after six iterations, up to
+0.022 uncertainties from the ladder's seventh, so a test of the default fit compares with this
+record.
+
 `cosio-default.json` records the fit of the Co2SiO4 project with its own settings; `generate
 --cosio-default` writes it. `selector-current.json` holds the three ways of descent from the same
 start at a chi-square tolerance of 1e-6; `python -m tests.fixtures.engine_fit_records.freeze_selector_records`

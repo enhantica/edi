@@ -75,7 +75,9 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
    header, and each figure an image by its name. The app lays it out with `QTextDocument` on A4 pages with 2.5 cm
    margins and the page number below, keeps a heading with what follows it and a short table whole, lets a long table
    run on over pages with its header repeated on each, and draws the figures as images of copies of the preview's
-   figures in the light colours, whatever the app's theme, as a PDF is for print, grabbed at twice their size. Its text
+   figures in the light colours, whatever the app's theme, as a PDF is for print, grabbed at twice their size. When a
+   figure cannot be drawn, or for 10 seconds no frame is drawn and no figure arrives, the save writes no file and names
+   the figure: a report without one is easily taken for the whole one. Its text
    is printed in the light theme's ink too, and its tables' borders are finer and lighter than the HTML report's, as
    they print bolder. The PDF and the HTML report show the same groups: a group the Contents include, the reflections
    and the measured data among them, is shown in full in both, the HTML's tables every row (the owner, 2026-10-14). The
@@ -166,7 +168,7 @@ ApplicationInfo executes the original ExportGroup save/wait/Save-as continuation
 
 The existing saving/savePending/afterSaveAs fields and printFigures jobs/done/frame fields remain on their views. Native function values retain the original report/job/image/callback references; the shared remaining-image count is a marked mutable closure capture. Every callback uses the original capture/arity/lifetime relation. A write's original finally still resets saving while preserving a thrown value unless cleanup throws. Images publish only after the original grab callbacks, failed grabs, destruction order and completion call. Frame swapping, item creation, grabToImage, window updates and destruction use the same Qt owners and APIs.
 
-The current VM supplies original property/method/coercion, regex, intrinsic iteration, destructuring-close, template-string and array operations. Hidden views retain original lazy model reads; no new admission/currentness guard, timer, cache, validation or rendering policy is introduced. Scientific report generation, calculations, formats and native setters are unchanged. QML retains visual declarations, bindings and named direct forwarding functions. Full desktop/browser compilation, capture/export/reentry/error and report verification follows the complete source migration.
+The current VM supplies original property/method/coercion, regex, intrinsic iteration, destructuring-close, template-string and array operations. Hidden views retain original lazy model reads; no new cache, validation or rendering policy is introduced; one timer ends a capture that never answers (§6). Scientific report generation, calculations, formats and native setters are unchanged. QML retains visual declarations, bindings and named direct forwarding functions. Full desktop/browser compilation, capture/export/reentry/error and report verification follows the complete source migration.
 
 
 ## Native portable chart projections for standalone HTML

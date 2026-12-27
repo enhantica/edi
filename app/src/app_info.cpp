@@ -9667,6 +9667,22 @@ QJSValue ApplicationInfo::numberPresentationRaw(NumberOperation operation, const
 }
 
 namespace {
+// Whether the capture that `figures` belongs to is still the one waited for: an answer after its end is dropped.
+bool reportCaptureCurrent(const PanelUsageFrame& f, const QJSValue& figures) {
+    return assistantContextField(f, "printFigures", "figures").strictlyEquals(figures);
+}
+// Ends the capture, whole or not: the copies are removed and the figures go to `done`, null where none came.
+void reportCaptureEnd(const PanelUsageFrame& f) {
+    const auto copies = assistantContextField(f, "printFigures", "copies"), done = assistantContextField(f, "printFigures", "done"),
+               figures = assistantContextField(f, "printFigures", "figures");
+    projectWrite(f, "printFigures", "jobs", controlEmptyArray(f)); projectWrite(f, "printFigures", "copies", controlEmptyArray(f));
+    projectWrite(f, "printFigures", "done", consentNull()); projectWrite(f, "printFigures", "figures", consentNull());
+    // `done` ends the save, so it is called whatever the removal does.
+    EditorFinally answer{f, [&] { projectCall(f, done, {figures}); }};
+    panelUsageEach(f, copies, [&](const QJSValue& job) {
+        panelUsageMemberCall(f, panelUsageRead(f, job, "item"), "destroy"); return panelUsageReady(f);
+    });
+}
 QJSValue reportProcedureCallback(const PanelUsageFrame& f, uint operation,
     const std::function<QJSValue(uint)>& saved, const std::function<QJSValue(uint)>& arg,
     const std::function<void(uint, const QJSValue&)>& writeCapture) {
@@ -9682,25 +9698,41 @@ QJSValue reportProcedureCallback(const PanelUsageFrame& f, uint operation,
         return {};
     }
     if (operation == 201) {
+        EditorFinally release{f, [&] { projectWrite(f, "group", "saving", QJSValue(false)); }};
         const auto figures = arg(0);
+        // Each figure is a grab's result, whose picture is read only here: Qt frees a picture that only a script object
+        // holds as soon as another QML handler ends.
+        const auto picture = [&](const QJSValue& name) {
+            const auto grabbed = textIndex(f, figures, name);
+            return panelUsageTruth(grabbed) ? panelUsageRead(f, grabbed, "image") : QJSValue();
+        };
+        // A report without one of its figures is easily taken for the whole one, so nothing is written then.
+        QStringList missing;
         tableForIn(f, figures, [&](const QJSValue& name) {
-            panelUsageMemberCall(f, saved(0), "setFigure", {name, textIndex(f, figures, name)}); return panelUsageReady(f);
+            if (picture(name).toVariant().value<QImage>().isNull()) missing.append(name.toString());
+            return panelUsageReady(f);
+        });
+        if (!missing.isEmpty()) {
+            panelUsageMemberCall(f, saved(0), "refuseMissingFigures", {f->toScriptValue(missing)});
+            return {};
+        }
+        tableForIn(f, figures, [&](const QJSValue& name) {
+            panelUsageMemberCall(f, saved(0), "setFigure", {name, picture(name)}); return panelUsageReady(f);
         });
         return projectCall(f, saved(1));
     }
     if (operation == 202) {
         const auto figures = saved(0), job = saved(1);
-        const auto name = panelUsageRead(f, job, "name"), image = panelUsageRead(f, arg(0), "image");
-        textIndexWrite(f, figures, name, image); return projectCall(f, saved(2));
+        if (!reportCaptureCurrent(f, figures)) return {};
+        projectWrite(f, "printFigures", "quiet", QJSValue(0));
+        textIndexWrite(f, figures, panelUsageRead(f, job, "name"), arg(0)); return projectCall(f, saved(2));
     }
     if (operation == 203) {
         const auto previous = panelUsageNumber(f, saved(3)); if (!previous || !panelUsageReady(f)) return {};
         const QJSValue left(*previous - 1); writeCapture(3, left);
-        if (assistantRelation(f, left, QJSValue(0), 1)) return {};
-        panelUsageEach(f, saved(0), [&](const QJSValue& job) {
-            panelUsageMemberCall(f, panelUsageRead(f, job, "item"), "destroy"); return panelUsageReady(f);
-        });
-        return projectCall(f, saved(1), {saved(2)});
+        if (assistantRelation(f, left, QJSValue(0), 1) || !reportCaptureCurrent(f, saved(2))) return {};
+        reportCaptureEnd(f);
+        return {};
     }
     if (operation == 204) {
         if (!panelUsageRead(f, arg(0), "key").strictlyEquals(QJSValue(QStringLiteral("charts")))) return QJSValue(false);
@@ -9802,6 +9834,8 @@ QJSValue ApplicationInfo::reportKeyValues(const QJSValue& rows) const {
 }
 void ApplicationInfo::reportGrabFigures(const QJSValue& done) const {
     const auto f = panelUsageEngine(this); const auto jobs = controlEmptyArray(f); QJSValueList groups;
+    // Every figure asked for, by its name, null until its grab answers.
+    const auto figures = panelUsageComplete(f, panelUsageLiteral(f)); const auto charts = assistantContextField(f, "preview", "charts");
     for (const auto& group : {std::array<const char*, 3>{"structureRecords", "structure", "printStructure"}, {"experimentRecords", "pattern", "printPattern"}, {"evolutionRecords", "evolution", "printEvolution"}}) {
         const auto records = panelUsageContextRead(f, group[0]); const QJSValue kind(QString::fromLatin1(group[1]));
         const auto component = panelUsageContextRead(f, group[2]); groups.append(assistantGeometryArray(f, {records, kind, component}));
@@ -9812,11 +9846,15 @@ void ApplicationInfo::reportGrabFigures(const QJSValue& done) const {
         for (int i = 0; panelUsageReady(f) && assistantRelation(f, QJSValue(double(i)), panelUsageRead(f, records, "count"), 0); ++i) {
             const auto record = panelUsageMemberCall(f, records, "itemAt", {QJSValue(double(i))}); QJSValue shown = consentNull();
             if (panelUsageTruth(record)) shown = kind.strictlyEquals(QJSValue(QStringLiteral("evolution"))) ? record : panelUsageRead(f, record, "figureItem");
-            // An evolution record without its series would print an empty chart: left out, so a save that has none says
-            // so (a missing figure) rather than writing a blank one.
+            // An evolution record without its series would print an empty chart: not drawn, so the save names it as
+            // missing.
             if (kind.strictlyEquals(QJSValue(QStringLiteral("evolution"))) && panelUsageTruth(record) &&
                 !panelUsageTruth(panelUsageRead(f, record, "reportSeries")))
                 shown = consentNull();
+            const auto name = panelUsageAdd(f, panelUsageAdd(f, reportTemplateString(f, kind), QJSValue(QStringLiteral("-"))),
+                                            reportTemplateString(f, QJSValue(double(i))));
+            if (panelUsageTruth(shown) || panelUsageTruth(charts) || kind.strictlyEquals(QJSValue(QStringLiteral("evolution"))))
+                textIndexWrite(f, figures, name, consentNull());
             if (!panelUsageTruth(shown) || assistantRelation(f, panelUsageRead(f, shown, "width"), QJSValue(0), 3)
                 || assistantRelation(f, panelUsageRead(f, shown, "height"), QJSValue(0), 3)) continue;
             auto literal = panelUsageLiteral(f); panelUsageWrite(f, literal.value, "width", panelUsageRead(f, shown, "width"));
@@ -9837,24 +9875,24 @@ void ApplicationInfo::reportGrabFigures(const QJSValue& done) const {
             const auto copy = panelUsageMemberCall(f, factory, "createObject", {panelUsageContextRead(f, "printFigures"), properties});
             if (panelUsageTruth(copy)) {
                 auto job = panelUsageLiteral(f); panelUsageWrite(f, job.value, "item", copy);
-                const auto kindText = reportTemplateString(f, kind); const auto prefix = panelUsageAdd(f, kindText, QJSValue(QStringLiteral("-")));
-                panelUsageWrite(f, job.value, "name", panelUsageAdd(f, prefix, reportTemplateString(f, QJSValue(double(i)))));
+                panelUsageWrite(f, job.value, "name", name);
                 panelUsageMemberCall(f, jobs, "push", {panelUsageComplete(f, job)});
             }
         }
         return panelUsageReady(f);
     });
-    projectInvoke(f, "printFigures", "start", {jobs, done});
+    projectInvoke(f, "printFigures", "start", {jobs, figures, done});
 }
-void ApplicationInfo::reportCaptureStart(const QJSValue& jobs, const QJSValue& done) const {
+void ApplicationInfo::reportCaptureStart(const QJSValue& jobs, const QJSValue& figures, const QJSValue& done) const {
     const auto f = panelUsageEngine(this);
-    if (panelUsageRead(f, jobs, "length").strictlyEquals(QJSValue(0))) { projectCall(f, done, {panelUsageComplete(f, panelUsageLiteral(f))}); return; }
-    projectWrite(f, "printFigures", "jobs", jobs); projectWrite(f, "printFigures", "done", done); projectWrite(f, "printFigures", "frames", QJSValue(0));
+    if (panelUsageRead(f, jobs, "length").strictlyEquals(QJSValue(0))) { projectCall(f, done, {figures}); return; }
+    projectWrite(f, "printFigures", "jobs", jobs); projectWrite(f, "printFigures", "copies", jobs); projectWrite(f, "printFigures", "figures", figures);
+    projectWrite(f, "printFigures", "quiet", QJSValue(0)); projectWrite(f, "printFigures", "done", done); projectWrite(f, "printFigures", "frames", QJSValue(0));
     panelUsageMemberCall(f, reportWindow(f, false), "update");
 }
 void ApplicationInfo::reportCaptureAll() const {
     const auto f = panelUsageEngine(this); const auto jobs = assistantContextField(f, "printFigures", "jobs"), done = assistantContextField(f, "printFigures", "done");
-    projectWrite(f, "printFigures", "jobs", controlEmptyArray(f)); const auto figures = panelUsageComplete(f, panelUsageLiteral(f));
+    projectWrite(f, "printFigures", "jobs", controlEmptyArray(f)); const auto figures = assistantContextField(f, "printFigures", "figures");
     const auto left = panelUsageRead(f, jobs, "length");
     // The original shared lexical counter lives in this closure's marked capture,
     // shared by all per-image callbacks, rather than in a new view or controller.
@@ -9874,8 +9912,13 @@ void ApplicationInfo::reportCaptureFrame() const {
     const auto f = panelUsageEngine(this); const auto previous = panelUsageNumber(f, assistantContextField(f, "printFigures", "frames"));
     if (!previous) return;
     const QJSValue frames(*previous + 1); projectWrite(f, "printFigures", "frames", frames);
+    projectWrite(f, "printFigures", "quiet", QJSValue(0));
     if (assistantRelation(f, frames, QJSValue(3), 0)) panelUsageMemberCall(f, reportWindow(f, true), "update");
     else projectInvoke(f, "printFigures", "grabAll");
+}
+void ApplicationInfo::reportCaptureGiveUp() const {
+    const auto f = panelUsageEngine(this);
+    reportCaptureEnd(f);
 }
 QJSValue ApplicationInfo::reportTableDotWidth() const {
     const auto f = panelUsageEngine(this); const auto font = assistantContextField(f, "metrics", "font"); Q_UNUSED(font)

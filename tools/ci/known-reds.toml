@@ -29,9 +29,9 @@ issue = "533"
 nodeid = "tests/system/app/test_ui_responsiveness.py::test_hidden_views_catch_up_once_and_deliver_newest_snapshots"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The native trace fails the responsiveness event or state checks; moved to the task after 26.19 by the owner's decision of 2026-12-11."
+reason = "Five views of a scan are drawn more than once, or never count as finished, when they are first shown after the fit. For 26.22."
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/app/test_ui_responsiveness.py:43"
+error = "AssertionError tests/system/app/test_ui_responsiveness.py:128"
 issue = "533"
 
 
@@ -625,9 +625,9 @@ issue = "529"
 nodeid = "tests/system/py/test_c09_t9_output_contract_and_cli.py::test_c09_t9_crysta_and_edi_machine_records_conform_like_for_like[full]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
+reason = "After an unfinished fit the saved pattern has a chi-square 8e-9 away from the last step of the fit, more than the 5e-9 allowed; the finished fit agrees. For 26.22."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:567"
+error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:576"
 issue = "529"
 
 [[test]]
@@ -17677,60 +17677,6 @@ error = "AssertionError tests/system/py/test_fetch_operation_ownership.py:124"
 issue = "497"
 
 [[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-busy-powder]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:137"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-busy-scan]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:137"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-busy-single-crystal]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:137"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-settled-powder]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:137"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-settled-scan]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:137"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_held_value_has_no_change_listeners_until_one_release[release-settled-single-crystal]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:137"
-issue = "497"
-
-[[test]]
 nodeid = "tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[same-unsaved-folder]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -20035,15 +19981,6 @@ owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
 error = "tests/unit/app/tst_table_geometry.qml(966) () Changing unseen model content leaves the declared width unchanged"
-issue = "505"
-
-[[test]]
-nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_loop_table_boundaries_align_for_identical_identifiers"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(1024) () Common numbering/ID starts agree"
 issue = "505"
 
 [[test]]
