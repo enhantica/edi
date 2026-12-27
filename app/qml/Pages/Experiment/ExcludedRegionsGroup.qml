@@ -103,7 +103,7 @@ Column {
                 id: startCell
                 entryRow: row
                 entryRole: "start"
-                prompt: qsTr("start")
+                prompt: Session.label("excluded_region.start").toLowerCase()
                 number: true
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.start.${row.index}`
@@ -115,7 +115,7 @@ Column {
                 id: endCell
                 entryRow: row
                 entryRole: "end"
-                prompt: qsTr("end")
+                prompt: Session.label("excluded_region.end").toLowerCase()
                 number: true
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.end.${row.index}`

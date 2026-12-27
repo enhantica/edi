@@ -2,8 +2,6 @@
 #include "edi/row_entry.hpp"
 
 #include <algorithm>
-#include <array>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -12,6 +10,7 @@
 #include <unordered_map>
 
 #include "edi/categories.hpp"
+#include "edi/display.hpp"
 #include "edi/fit_notes.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -25,12 +24,6 @@ constexpr double kRounding = 1e-5;
 std::string trimmed(const std::string& text) {
     const auto first = text.find_first_not_of(" \t");
     return first == std::string::npos ? std::string() : text.substr(first, text.find_last_not_of(" \t") - first + 1);
-}
-
-std::string six_digits(double value) {
-    std::array<char, 32> text{};
-    const auto written = std::to_chars(text.data(), text.data() + text.size(), value, std::chars_format::general, 6);
-    return {text.data(), written.ptr};
 }
 
 // The shown aliases no constraint sets, the second one first and the first one last, and all shown ones in their order.
@@ -123,7 +116,7 @@ std::string suggested_constraint(const Project& project) {
     for (const auto* alias : aliases.open) {
         const auto own = values.find(alias->parameter_unique_name.value());
         if (own == values.end()) continue;
-        if (const std::string fixed = alias->id.value() + " = " + six_digits(own->second); holds(fixed)) return fixed;
+        if (const std::string fixed = alias->id.value() + " = " + sentence_text(own->second); holds(fixed)) return fixed;
     }
     return {};
 }
@@ -169,7 +162,7 @@ std::string constraint_question(const Project& project, const std::string& expre
     };
     const auto from_to = [&](const ConstraintEffect& effect) {
         const auto parameter = parameters.find(effect.unique_name);
-        const auto text = [&](double value) { return number && parameter != parameters.end() ? number(*parameter->second, value) : six_digits(value); };
+        const auto text = [&](double value) { return number && parameter != parameters.end() ? number(*parameter->second, value) : sentence_text(value); };
         return "from " + text(effect.before) + " to " + text(effect.after);
     };
     const std::string constraint = "The constraint " + trimmed(expression);
@@ -187,7 +180,7 @@ std::string constraint_question(const Project& project, const std::string& expre
 
 std::string excluded_region_problem(const ExperimentBase& experiment, std::optional<std::size_t> row, double start, double end) {
     if (!std::isfinite(start) || !std::isfinite(end)) return "start and end must be numbers";
-    if (!is_excluded_range(start, end)) return "the end, " + six_digits(end) + ", is before the start, " + six_digits(start);
+    if (!is_excluded_range(start, end)) return "the end, " + sentence_text(end) + ", is before the start, " + sentence_text(start);
     // A single crystal's region is on an axis of its own; without data there is nothing to leave out.
     if (experiment.reflections || !experiment.data || experiment.data->two_theta.has_value() == experiment.data->time_of_flight.has_value()) return {};
     const std::vector<double>& axis = experiment.data->axis();
@@ -197,7 +190,7 @@ std::string excluded_region_problem(const ExperimentBase& experiment, std::optio
         if (!row || *row != at) ranges.emplace_back(experiment.excluded_regions[at]->first.get(), experiment.excluded_regions[at]->second.get());
     if (std::ranges::any_of(axis, [&](double x) { return !in_excluded_ranges(ranges, x); })) return {};
     const auto [low, high] = std::ranges::minmax(axis);
-    return "it leaves no point of the pattern (" + six_digits(low) + " to " + six_digits(high) + ")";
+    return "it leaves no point of the pattern (" + sentence_text(low) + " to " + sentence_text(high) + ")";
 }
 
 }  // namespace edi
