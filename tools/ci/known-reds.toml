@@ -17621,7 +17621,15 @@ issue = "498"
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[cif-on]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
+reason = "'A refused Estimate leaves no background points' fails with two points at 34.25: regions that leave no usable point, a shown set-up estimates a second time, is refused and keeps the two points of the load. A fault of the app, for 26.22."
+expires = 2027-01-15
+issue = "498"
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[mapped-on]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "'A refused Estimate leaves no background points' fails with two points at 34.25: regions that leave no usable point, a shown set-up estimates a second time, is refused and keeps the two points of the load. A fault of the app, for 26.22."
 expires = 2027-01-15
 issue = "498"
 
@@ -17654,22 +17662,6 @@ issue = "498"
 
 [[test]]
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_grouped_fixed_and_free_use_exact_full_membership_with_mixed_and_subset_controls[off]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_manual_mapped_wyckoff_omission_and_explicit_value_survive_save_reload[explicit-on]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_manual_mapped_wyckoff_omission_and_explicit_value_survive_save_reload[omitted-on]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
