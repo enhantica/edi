@@ -9,6 +9,7 @@ import "E04Review.js" as Review
 import "DisplayedText.js" as Displayed
 import "FileSpelling.js" as FileSpelling
 import "MeasuredLoad.js" as MeasuredLoad
+import "SaveOutcome.js" as SaveOutcome
 
 Item {
 TestCase {
@@ -72,21 +73,9 @@ TestCase {
             compare(group.title, reference.loop ? reference.loop_title : reference.title,
                     "Every rendered category title follows its dictionary source");
             const categoryName = new RegExp(reference.edi_name + "(?![\\w.])");
-            const pending = [group];
-            const seen = new Set();
-            let tooltip = null;
-            while (pending.length) {
-                const item = pending.pop();
-                if (!item || seen.has(item)) continue;
-                seen.add(item);
-                if (item.parent === group.titleArea && typeof item.open === "function" && typeof item.text === "string")
-                    tooltip = item;
-                for (const child of item.data || []) pending.push(child);
-                for (const child of item.children || []) pending.push(child);
-                if (item.contentItem) pending.push(item.contentItem);
-            }
-            verify(tooltip !== null && categoryName.test(tooltip.text),
-                   "Every rendered category title has its category in its title-area tooltip");
+            const tooltip = String(group.titleArea.ToolTip.text);
+            verify(categoryName.test(tooltip),
+                   "Every rendered category title has its category in its title-area tooltip: " + tooltip);
         }
         for (const field of shown.filter(item => item.item && typeof item.label === "string")) {
             const uid = String(field.item.category) + "." + String(field.item.name);
@@ -223,7 +212,7 @@ TestCase {
             {tag: "fractional", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.fract_x", value: 0.33333},
             {tag: "occupancy", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.occupancy", value: 0.5823456},
             {tag: "instrument", page: "experiment", tier: "basic", group: "instrument", uid: "instrument.setup_wavelength", value: 1.49412345},
-            {tag: "peak", page: "experiment", tier: "basic", group: "peak", uid: "instrument_profile.broad_gauss_u", value: 0.123456789},
+            {tag: "peak", page: "experiment", tier: "basic", group: "peak_profile", uid: "instrument_profile.broad_gauss_u", value: 0.123456789},
             {tag: "background", page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678},
             {tag: "linked_structure", page: "experiment", tier: "basic", group: "linked_structure", uid: "linked_structure.scale", value: 1234567.8},
             {tag: "absorption", page: "experiment", tier: "extras", group: "absorption", uid: "absorption.mu_r", value: 0.036123456},
@@ -254,7 +243,8 @@ TestCase {
                "Every numeric category has a nonempty numeric file/Text witness");
         tryVerify(() => Review.descendants(field).some(item =>
             Displayed.problem(item, written, false) === ""), 2000,
-            "Every category field renders exactly its file/Text value in a native text item");
+            "Every category field renders exactly its file/Text value in a native text item: " + written + " " +
+            Review.descendants(field).filter(item => typeof item.text === "string" && item.text !== "").map(item => item.text));
         compare(field.item.value, data.value, "The native rendered display preserves the input double");
     }
 
@@ -334,7 +324,7 @@ TestCase {
                 Session.project.currentExperiment.instrumentToken = single ? "HEiDi" : "HRPT";
                 compare(instrument.token, single ? "HEiDi" : "HRPT", "The replacement control starts with nonempty metadata");
             }
-            MeasuredLoad.run(this, appWindow, Session.project, () =>
+            MeasuredLoad.run(this, null, Session.project, () =>
                 verify(Session.project.loadData(0, String(directory) + "/" + file),
                    "The public data-file entrance loads observations for both sample forms"));
             verify(facility.enabled && instrument.enabled, "A current data-file load enables both description selectors");
@@ -344,7 +334,8 @@ TestCase {
             Session.project.currentExperiment.facilityToken = single ? "MLZ" : "PSI";
             Session.project.currentExperiment.instrumentToken = single ? "HEiDi" : "HRPT";
             const destination = Probe.scratchProjectUrl();
-            verify(Session.saveAs(destination), "Data-loaded observations and chosen descriptions save through the project writer");
+            SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination),
+                                   "Data-loaded observations and chosen descriptions save through the project writer");
             Session.closeProject();
             verify(Session.openProject(destination), "The saved project reopens through its native entrance");
         }
