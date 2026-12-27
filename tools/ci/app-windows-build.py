@@ -59,6 +59,8 @@ def main() -> None:
         return
     # Every file compiles even after one fails, so one run lists every warning made an error.
     targets = ['--target', 'edi_app', 'easydiffraction', 'edi_app_tests']
+    large = Path(__file__).resolve().parent / 'compile_large.py'
+    build.run([sys.executable, large, app, *targets[1:], '--keep-going'])
     build.run(['cmake', '--build', app, *targets, '--parallel', '4', '--', '-k', '0'])
     # The programs' own embedded manifests, and Python's, which must fail the same check.
     check = Path(__file__).resolve().parent / 'windows_manifest.py'
