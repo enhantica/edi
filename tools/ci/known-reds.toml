@@ -22396,7 +22396,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(223) () I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(238) () I#/I#: real input selects the requested tab: appBar.tab.structure"
 issue = "508"
 
 [[test]]
@@ -26496,7 +26496,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(223) (experiment) I#/I#: real input selects the requested tab: appBar.tab.experiment"
+error = "tests/unit/app/UiInteraction.js(238) (experiment) I#/I#: real input selects the requested tab: appBar.tab.experiment"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_observer_escapes"
