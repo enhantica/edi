@@ -349171,6 +349171,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::tes
 1.030	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_lists_every_lesson_of_its_interface[cli-cli]
 1.210	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_lists_every_lesson_of_its_interface[python-python]
 0.120	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_lists_every_lesson_of_its_interface[user-guide-None]
+1.000	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_opens_each_lesson_in_its_declared_interfaces[application]
+1.000	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_opens_each_lesson_in_its_declared_interfaces[cli]
+1.000	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_opens_each_lesson_in_its_declared_interfaces[python]
+1.000	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_opens_each_lesson_in_its_declared_interfaces[user-guide]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Application-application]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Command line-cli]
 0.090	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Python-python]
@@ -349199,6 +349203,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::tes
 0.080	tests/system/py/test_tutorial_built_tables.py::test_each_command_line_tutorial_is_a_local_user_page[sc-neut-tof_taurine-senju]
 0.010	tests/system/py/test_tutorial_built_tables.py::test_lesson_table_observer_refuses_a_lesson_left_out_of_table_and_navigation
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_no_built_user_document_links_to_the_developer_site
+0.010	tests/system/py/test_tutorial_built_tables.py::test_open_in_observer_refuses_a_missing_and_an_undeclared_interface
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_actual_callout_renders_bold_and_code_instead_of_stripping_them
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[interface]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-1.1]
