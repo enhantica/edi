@@ -799,7 +799,8 @@ def test_linked_only_input_is_refused_before_any_fit_or_data_wait(observations):
     ), 'A linked-only project is refused before a Fit worker or data wait can start'
 
 
-def test_linked_download_supplies_the_rows_at_the_first_visible_fit_press(tmp_path):
+def test_linked_download_supplies_the_rows_at_the_first_visible_fit_press(tmp_path, monkeypatch):
+    monkeypatch.setenv('EDI_CACHE_DIR', str(tmp_path / 'download-cache'))
     project = fitted_project(tmp_path)
     experiment = project / 'experiments/hrpt.edi'
     header, data = experiment.read_text(encoding='utf-8').split('\nloop_\n_data.two_theta\n', 1)
@@ -825,7 +826,15 @@ def test_linked_download_supplies_the_rows_at_the_first_visible_fit_press(tmp_pa
             assert native.qml(actor, observer), (
                 'Record the measured columns at each real Fit press'
             )
-            assert not requests and native.qml(actor, '!Session.project.fit.measured'), (
+            has_measurements = native.qml(
+                actor,
+                """(function() {
+                    const pattern = Session.project.currentExperiment.pattern;
+                    return Array.from({length: pattern.count}, (_, i) =>
+                        pattern.data(pattern.index(i, 0), 258)).some(Number.isFinite);
+                })()""",
+            )
+            assert not requests and has_measurements is False, (
                 'The saved link must start without downloaded measurements'
             )
             submit(actor)
