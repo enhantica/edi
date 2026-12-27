@@ -46,8 +46,10 @@
       "reduced_chi_square": 9.49666108
     },
     "pd-neut-xray-cwl_pbso4-d1a-lab": {
-      "iterations": 5.0,
-      "reduced_chi_square": 3.915337682
+      "iterations": 10.0,
+      "n_free": 52.0,
+      "reduced_chi_square": 3.182389355,
+      "rwp": 0.052297799
     },
     "pd-xray-cwl_lam7o3-p021": {
       "iterations": 13.0,
