@@ -16583,8 +16583,9 @@ struct AssistantViewModel::State {
                     for(std::size_t i=0;i<experiment.excluded_regions.size();++i) {
                         add(Kind::Navigate,"excludedRegions.append");
                         const auto& region=*experiment.excluded_regions[i];
-                        add(Kind::Text,QString("excludedRegion.start.%1").arg(i),number(region.first.get()));
+                        // A new row starts at the end of the pattern: a low start typed first would exclude every point.
                         add(Kind::Text,QString("excludedRegion.end.%1").arg(i),number(region.second.get()));
+                        add(Kind::Text,QString("excludedRegion.start.%1").arg(i),number(region.first.get()));
                     }
                 } else {
                     if(category->id=="peak_profile")add(Kind::Choose,"peak_profile.function",QString::fromStdString(edi::effective_peak_type(experiment)));
