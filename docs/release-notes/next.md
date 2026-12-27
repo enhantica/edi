@@ -204,6 +204,10 @@
 - A project folder that only you may read stays so when saved under a new name or as an archive; so do its results and exports. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - The structure in a report stays in view when the page is zoomed out. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A tutorial says why its fit was refused. `desktop` `web` <!-- interfaces: desktop,web -->
+- Excluded regions lists your regions only. Points that were not measured are counted in Measured range, and the struck-out eye in its table says why a point is left out. `desktop` `web` <!-- interfaces: desktop,web -->
+- While you drag the slider under the parameter table, its tip and the table show the current value, and so do values tied to it. `desktop` `web` <!-- interfaces: desktop,web -->
+- Preferred orientations shows each structure with its icon and lets you pick it from the linked structures, as Linked structures does. `desktop` `web` <!-- interfaces: desktop,web -->
+- The Santa hat and the snow of the Home page stay until 10 January. `desktop` `web` <!-- interfaces: desktop,web -->
 - After another data folder is chosen for a fitted scan, the scan is not fitted and can be fitted at once. Before, its status was Refused until Reset fits. `desktop` <!-- interfaces: desktop -->
 - A read-only project shows its scan results when its data folder lies outside the project. `desktop` <!-- interfaces: desktop -->
 - A scan keeps its results when a save copies its linked data files into the project. `desktop` <!-- interfaces: desktop -->

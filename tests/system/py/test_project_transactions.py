@@ -1452,8 +1452,8 @@ def test_scan_projection_tracks_successfully_drawn_inputs(observer, tmp_path, ev
     assert fit_cells(row['before']) == (17.0, 6.25, 0.25, False), (
         'The held edit starts from the authored stored result'
     )
-    assert row['held'] == row['before'], (
-        'The parameter cells keep what they show while the slider is held (ADR-0070)'
+    assert fit_cells(row['held']) == PENDING and not row['held']['rankAdvice'], (
+        'The held value shows at once, without the results of the fit it left (ADR-0070)'
     )
     assert fit_cells(row['released']) == PENDING and not row['released']['rankAdvice'], (
         'The released edit shows the pending value without fitted Start, s.u. or rank advice'

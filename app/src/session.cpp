@@ -3135,10 +3135,8 @@ void Session::syncCalculationMessages() {
                                       ? experiment.instrument.calib_twotheta_offset->value.get()
                                       : 0.0;
             int count = 0;
-            for (const double angle : experiment.data->axis()) {
-                const double corrected = angle - offset;
-                if (!(corrected > 0.0 && corrected < 180.0)) ++count;
-            }
+            for (const double angle : experiment.data->axis())
+                if (outside_two_theta(experiment, angle)) ++count;
             if (count == 0) continue;
             const QString key = domain + QString::fromStdString(experiment.name) + u':' + QString::number(count);
             left_out.append(key);
