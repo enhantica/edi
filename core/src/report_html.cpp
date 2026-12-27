@@ -291,7 +291,7 @@ std::string escaped(std::string_view text) {
 // `text` escaped, with the index of a name below the line: Rwp, R_Bragg, B iso, H_G, F_M⊥ (the app's FactorText).
 std::string named(std::string_view text) {
     static const std::regex index(
-        R"(\b(?:(c?R)(?:_?(wp|p|exp|int)|[ _]?(Bragg|F|mag)|-(sigma))\b|([BU]) ?(iso|eq)\b|(H)_([GL])\b|(F)_(M⊥)))");
+        R"(\b(?:(c?R)(?:_?(wp|p|exp|int)|[ _]?(Bragg|F|mag)|-(sigma))\b|([BU]) ?(iso|eq|aniso|ani)\b|(H)_([GL])\b|(F)_(M⊥)))");
     return std::regex_replace(escaped(text), index, "$1$5$7$9<sub>$2$3$4$6$8$10</sub>");
 }
 

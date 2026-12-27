@@ -6,11 +6,11 @@ import QtQuick
 import edi.app
 
 // Names written with their index below the line (edi ADR-0045; the owner, 2026-10-21 and 2026-12-27): the agreement
-// factors (Rp, Rwp, Rexp, cRp, cRwp, R_Bragg, R_F, R_mag, Rint, R-sigma), B iso, U iso, B eq, U eq, the widths H_G and
+// factors (Rp, Rwp, Rexp, cRp, cRwp, R_Bragg, R_F, R_mag, Rint, R-sigma), B and U with iso, eq and ani, the widths H_G and
 // H_L and F_M⊥ in a plain text become R<sub>p</sub> and so on, through Qt's rich text. The rest of the text is escaped, so
 // a name with `<` or `&` shows as written. ApplicationInfo.factorPresentation holds the same names.
 QtObject {
-    readonly property var pattern: /\b(c?R(?=(?:_?(?:wp|p|exp|int)|[ _]?(?:Bragg|F|mag)|-sigma)\b)|[BU](?= ?(?:iso|eq)\b)|H(?=_[GL]\b)|F(?=_M⊥))[ _-]?(M⊥|\w+)/g
+    readonly property var pattern: /\b(c?R(?=(?:_?(?:wp|p|exp|int)|[ _]?(?:Bragg|F|mag)|-sigma)\b)|[BU](?= ?(?:iso|eq|aniso|ani)\b)|H(?=_[GL]\b)|F(?=_M⊥))[ _-]?(M⊥|\w+)/g
 
     // Whether `text` has such a name.
     function has(text) {

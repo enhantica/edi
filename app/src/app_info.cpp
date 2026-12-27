@@ -10216,7 +10216,7 @@ QJSValue ApplicationInfo::legendSegments() const {
 QJSValue ApplicationInfo::factorPresentation(const QJSValue& value, bool rich) const {
     const auto f = panelUsageEngine(this); const auto text = value.isNull() || value.isUndefined() ? QJSValue(QStringLiteral("")) : value;
     if (!rich) {
-        const auto pattern = panelRegex(f, QStringLiteral("\\bc?R(?:_?(?:wp|p|exp|int)|[ _]?(?:Bragg|F|mag)|-sigma)\\b|\\b[BU] ?(?:iso|eq)\\b|\\bH_[GL]\\b|\\bF_M⊥"));
+        const auto pattern = panelRegex(f, QStringLiteral("\\bc?R(?:_?(?:wp|p|exp|int)|[ _]?(?:Bragg|F|mag)|-sigma)\\b|\\b[BU] ?(?:iso|eq|aniso|ani)\\b|\\bH_[GL]\\b|\\bF_M⊥"));
         return panelUsageMemberCall(f, pattern, "test", {numberString(f, text)});
     }
     const auto escaped = chartEscape(f, numberString(f, text));
