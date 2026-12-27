@@ -870,6 +870,18 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                     });
                 }
             };
+            // The chart follows the kept steps, each with the pattern its own fit left (the owner, 2026-12-26). The owner
+            // draws the newest one it has when it comes to it, so the run never waits for the chart.
+            if (self->hooks.frame)
+                callbacks.on_kept = [&self, &emit](const Project& kept) {
+                    FitFrame frame;
+                    frame.reserve(kept.experiments.size());
+                    for (std::size_t index = 0; index < kept.experiments.size(); ++index) frame.push_back(capture_pattern(kept, index));
+                    // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+                    emit([self, frame = std::move(frame)] {
+                        if (self->open && self->hooks.frame) self->hooks.frame(frame);
+                    });
+                };
             bool finishing = false;
             const FitWorkScope fit_work([&self](const FitWorkProgress& progress) { self->note_work(progress); },
                                         [&self] { self->end_work(); });

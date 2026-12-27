@@ -633,7 +633,9 @@ def _fit_and_keep(
             # the versioned record and nothing else. --dry and a cancelled fit save nothing.
             if _exit_code(outcome):
                 return
-            warnings.extend(warning.message for warning in outcome.warnings)
+            # Below the printed table instead where one is printed.
+            if args.report != 'human' or verbosity == edi.VerbosityEnum.OFF or _is_scan(project):
+                warnings.extend(warning.message for warning in outcome.warnings)
             if args.dry:
                 record.write(outcome)
                 return
@@ -1089,6 +1091,8 @@ def _single_fit(
     put(edi.sample_broadening_summary(project))
     if verbosity == edi.VerbosityEnum.FULL:
         put(edi.parameter_table(outcome, project))
+    if not _exit_code(outcome):
+        put(edi._edi._fit_notes_text(project))
     if outcome._results_problem:
         put(f'The results table was not replaced: {outcome._results_problem}\n')
     sys.stdout.flush()
