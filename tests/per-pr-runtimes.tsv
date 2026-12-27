@@ -251531,6 +251531,7 @@ UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_no_successor_nam
 UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_comparison_notices_each_unnamed_change[command]
 UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_comparison_notices_each_unnamed_change[condition]
 UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_comparison_notices_each_unnamed_change[missing]
+UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_comparison_notices_each_unnamed_change[no-part]
 UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_comparison_notices_each_unnamed_change[setting]
 UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_comparison_notices_each_unnamed_change[undone-change]
 0.000	tests/system/py/test_ci_cadence.py::test_workspace_platforms_use_unnamed_subdir_version_floors

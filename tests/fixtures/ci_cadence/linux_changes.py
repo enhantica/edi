@@ -31,11 +31,14 @@ CHANGES = {
         'EDI_OUTCOME_PLATFORM': {'WebAssembly'},  # OUTCOMES
         'EDI_OUTCOME_PART': {'browser site', 'browser survey'},  # OUTCOMES
         'PYTEST_ADDOPTS': {'-p tools.ci.outcomes'},  # OUTCOMES
-        'JOB_MINUTES': {'30', '40', '90'},  # OUTCOMES: tests stop five minutes earlier
+        'JOB_MINUTES': {'30', '40', '60', '90'},  # OUTCOMES: tests stop five minutes earlier
         'EDI_STATIC_APP_TREE': {'build/app'},  # the build job makes the moc sources (ROUTES)
         'APP_INPUTS_ATTEMPT': {'2'},  # the onboarding capture is made once a run (ROUTES)
         'EDI_APP_GROUP': {''},  # names a group on macOS only (ROUTES)
         'SYSTEM_PARTS': {'24'},  # ROUTES
+        # ROUTES: git ends a fetch slower than this, and the checkout tries again.
+        'GIT_HTTP_LOW_SPEED_LIMIT': {'500000'},
+        'GIT_HTTP_LOW_SPEED_TIME': {'60'},
         'SYSTEM_TIER': {'system'},  # ROUTES: the same job runs the CIF matrices
     },
     'steps': {

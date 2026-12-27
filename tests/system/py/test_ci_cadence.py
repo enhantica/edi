@@ -1133,19 +1133,19 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
         assert not found[0].get('continue-on-error'), f'It stays required: {title}'
 
 
-@pytest.mark.parametrize('damage', ['command', 'condition', 'setting', 'missing', 'undone-change'])
+@pytest.mark.parametrize(
+    'damage', ['command', 'condition', 'setting', 'missing', 'undone-change', 'no-part']
+)
 def test_the_linux_step_comparison_notices_each_unnamed_change(damage):
-    steps = {
-        job: {title: copy.deepcopy(step) for title, step in found.items()}
-        for job, found in steps_by_job(
-            linux_steps(
-                document(ROOT / '.github/workflows/ci.yml'),
-                'workflow_dispatch',
-                scheduled=True,
-                titles={title for found in ACCEPTED_LINUX.values() for title in found},
-            )
-        ).items()
-    }
+    parts = copy.deepcopy(
+        linux_steps(
+            document(ROOT / '.github/workflows/ci.yml'),
+            'workflow_dispatch',
+            scheduled=True,
+            titles={title for found in ACCEPTED_LINUX.values() for title in found},
+        )
+    )
+    steps = copy.deepcopy(steps_by_job(parts))
     assert not step_errors(ACCEPTED_LINUX, steps, CHANGES), 'The comparison starts without errors'
     title = 'cppcheck (zero findings)'
     step = steps['static-linux'][title]
@@ -1157,6 +1157,12 @@ def test_the_linux_step_comparison_notices_each_unnamed_change(damage):
         step['env']['PYTEST_ADDOPTS'] = '-k nothing'
     elif damage == 'missing':
         del steps['static-linux'][title]
+    elif damage == 'no-part':
+        title = 'Check the browser fit routes and science'
+        chosen = [found[title] for (job, _), found in parts.items() if job == 'test-webassembly']
+        for part in chosen:
+            part['command'] = part['command'].replace('case "true"', 'case "false"')
+        steps = steps_by_job(parts)
     else:
         title = 'Seeded series (slow cadence)'
         steps['system'][title]['command'] = ACCEPTED_LINUX['system'][title]['command']

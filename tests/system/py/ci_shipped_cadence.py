@@ -252,6 +252,7 @@ def non_suite_gates(job, ctx, repo, *, titles=None):
 
 
 def command_text(script):
+    script = re.sub(r'[ \t]*\\\n[ \t]*', ' ', script)  # the shell joins such lines too
     return '\n'.join(
         line.strip()
         for line in script.splitlines()
@@ -295,13 +296,35 @@ def linux_steps(workflow, event, *, release=False, scheduled=False, titles=None)
 PART_SETTINGS = {'SHARD', 'STATIC_PART', 'EDI_APP_TEST_PART'}
 
 
+PART_CHOICE = re.compile(
+    r'case "([^"]*)" in true\) ;; '
+    r"false\) echo 'Another part runs this check\.'; exit 0 ;; "
+    r"\*\) echo 'No part runs [a-z_]+\.' >&2; exit 1 ;; esac\n"
+)
+
+
+def this_part(command):
+    """Return the command after the line that chooses the part, or None in another part."""
+    choice = PART_CHOICE.search(command)
+    if choice is None:
+        return command
+    if choice[1] == 'false':
+        return None
+    assert choice[1] == 'true', 'A step that chooses its part belongs to a named one'
+    return command[: choice.start()] + command[choice.end() :]
+
+
 def steps_by_job(steps):
     """Join a job's matrix copies; a step they share has one command and one set of settings."""
     joined = {}
     for (name, _), found in steps.items():
         for title, step in found.items():
+            command = this_part(step['command'])
+            if command is None:
+                continue
             kept = {
                 **step,
+                'command': command,
                 'env': {k: v for k, v in step['env'].items() if k not in PART_SETTINGS},
             }
             assert joined.setdefault(name, {}).setdefault(title, kept) == kept, (

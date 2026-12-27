@@ -161,6 +161,8 @@ unchanged.
 - A pull request and a push to `dev` keep the build and lint steps; ADR-0147 leaves
   the other full steps for the night. `tools/ci/required-steps.json` guards the
   names of the required steps, this picture their commands and settings.
+- The browser checks run in three parts now. Each accepted one must run in at least one
+  part, with its accepted command after the line that chooses the part.
 - A step, task or script that changes after 26.20 in any other way than the named one
   fails. A wanted change is added to `linux_changes.py` with its reason, or both
   generators are run for a newer release.
