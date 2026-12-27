@@ -758,9 +758,10 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue reportSection(const QJSValue& name, bool numbered) const;
     Q_INVOKABLE QJSValue reportKeyValues(const QJSValue& rows) const;
     Q_INVOKABLE void reportGrabFigures(const QJSValue& done) const;
-    Q_INVOKABLE void reportCaptureStart(const QJSValue& jobs, const QJSValue& done) const;
+    Q_INVOKABLE void reportCaptureStart(const QJSValue& jobs, const QJSValue& figures, const QJSValue& done) const;
     Q_INVOKABLE void reportCaptureAll() const;
     Q_INVOKABLE void reportCaptureFrame() const;
+    Q_INVOKABLE void reportCaptureGiveUp() const;
     Q_INVOKABLE QJSValue reportTableDotWidth() const;
     Q_INVOKABLE QJSValue reportTableSplit(const QJSValue& text) const;
     Q_INVOKABLE QJSValue reportTableLayout() const;

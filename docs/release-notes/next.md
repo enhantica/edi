@@ -212,3 +212,4 @@
 - The browser asks before it deletes a recent project for good. `web` <!-- interfaces: web -->
 - Python no longer crashes when a script changes a parameter whose background point, atom or reflection a calculation, a fit or an edit has replaced; the change is refused with a message. `py` <!-- interfaces: python -->
 - An assistant conversation keeps its project when you open another one: chosen again, it offers the project it was held with. `desktop` <!-- interfaces: desktop -->
+- Save report with PDF ticked no longer hangs now and then with its button grey, as in 26.20 and earlier. If a figure cannot be drawn, a message names it and no file is written. `desktop` `web` <!-- interfaces: desktop,web -->
