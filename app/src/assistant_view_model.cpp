@@ -1635,17 +1635,20 @@ struct AssistantViewModel::State {
     }
     // Only text is set here: the caller tells it. A left conversation that is open again tells its own failure.
     void read_left_archives() {
-        QSet<QString> failed;QString stage;
+        QSet<QString> failed;QStringList stages;
         const auto open=history_archive?history_archive->view().path:QString();
         std::erase_if(left_archives,[&](const auto& left) {
             const auto view=left->view();
-            if(view.failure_stage && !view.working && view.path!=open) {failed.insert(view.path);stage=QString::fromLatin1(view.failure_stage);}
+            if(view.failure_stage && !view.working && view.path!=open) {
+                failed.insert(view.path);
+                if(const auto stage=QString::fromLatin1(view.failure_stage);!stages.contains(stage))stages.append(stage);
+            }
             return !view.pending && !view.failure_stage;
         });
         left_history_error=failed.isEmpty()?QString():failed.size()==1
-            ?QObject::tr("The previous conversation could not be saved to disk (%1). It is kept until you close edi; open it again to try once more.").arg(stage)
+            ?QObject::tr("The previous conversation could not be saved to disk (%1). It is kept until you close edi; open it again to try once more.").arg(stages.join(", "))
             :QObject::tr("%1 earlier conversations could not be saved to disk (%2). They are kept until you close edi; open each again to try once more.")
-                .arg(failed.size()).arg(stage);
+                .arg(failed.size()).arg(stages.join(", "));
     }
     void history_completed() noexcept {
         const QPointer<AssistantViewModel> receiver(&owner);

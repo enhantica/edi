@@ -656,6 +656,13 @@ SideBarGroup {
             group.openInstrumentFile(experiment, blocks, ApplicationInfo.localPath(selectedFile));
         }
     }
+    // The open project's own folder, or the folder that holds its archive; empty while it has no place of its own.
+    function projectFolder(): url {
+        if (Session.project === null || Session.needsSaveAs)
+            return "";
+        const place = Session.projectDirectoryUrl(Session.projectLocation);
+        return Session.projectLocation === Session.project.path ? place : ApplicationInfo.folderOf(place);
+    }
     FileDialog {
         id: exportInstrumentDialog
         property ExperimentViewModel experiment: null
@@ -664,7 +671,7 @@ SideBarGroup {
         fileMode: FileDialog.SaveFile
         acceptLabel: qsTr("Save")
         // Not the folder of the last load: that may be another project's experiments, where a save adds an experiment.
-        currentFolder: DialogFolders.folder("saveInstrument", "")
+        currentFolder: DialogFolders.folder("saveInstrument", group.projectFolder())
         onAccepted: {
             DialogFolders.remember("saveInstrument", selectedFile);
             if (experiment !== null && !experiment.exportInstrument(ApplicationInfo.localPath(selectedFile)))
