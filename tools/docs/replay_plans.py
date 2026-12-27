@@ -268,8 +268,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('output', type=Path)
     parser.add_argument('plans', nargs='*', type=Path)
-    parser.add_argument('--checked-lessons', nargs='+', metavar='LESSON')
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--checked-lessons', nargs='+', metavar='LESSON')
+    selection.add_argument('--walkthroughs-only', action='store_true')
+    selection.add_argument('--lesson-results-only', action='store_true')
+    selection.add_argument(
         '--outside-assistant-project',
         type=Path,
         metavar='LBCO_AI',
@@ -285,6 +288,10 @@ def main(argv: list[str] | None = None) -> int:
         if project.name != 'lbco_ai' or not (project / 'project.edi').is_file():
             parser.error('--outside-assistant-project requires the saved lbco_ai project folder')
         return int(not replay_results(args.output, ['7.3'], outside_project=project))
+    if args.lesson_results_only:
+        if args.plans:
+            parser.error('--lesson-results-only and PLAN files cannot be combined')
+        return int(not replay_results(args.output))
     if args.checked_lessons:
         if args.plans:
             parser.error('--checked-lessons and PLAN files cannot be combined')
@@ -303,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
             f'replay_plans: {plan.name}: {len(steps)} steps, actions '
             f'{estimate["action_minutes"]:.1f} min, reading {estimate["reading_minutes"]:.1f} min'
         )
-    return 0 if args.plans or replay_results(args.output) else 1
+    return 0 if args.plans or args.walkthroughs_only or replay_results(args.output) else 1
 
 
 if __name__ == '__main__':

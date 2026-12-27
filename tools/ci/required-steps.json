@@ -515,6 +515,11 @@
        "steps.shard.outputs.replay == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'night' && steps.apphost.outcome == 'success'"
       ]
      },
+     "Fast replay of the built-in App lessons": {
+      "if": [
+       "steps.shard.outputs.replay_lessons == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'night' && steps.apphost.outcome == 'success'"
+      ]
+     },
      "The app group's Python tests (tests/integration/app)": {
       "if": [
        "steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.onboarding.outcome == 'success'))"
@@ -582,6 +587,11 @@
      ]
     ],
     "steps": {
+     "Fast replay of the built-in App lessons": {
+      "if": [
+       "!cancelled() && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night'"
+      ]
+     },
      "Every job's and step's result on this platform": {
       "if": [
        "!cancelled()"

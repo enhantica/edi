@@ -57,11 +57,11 @@ and two nightlies a day waited for each other.
   its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
-- Linux runs the app's tests in 32 parts on a full route and six on a pull request, its system tier in 24 and the
-  CIF matrices in eight. The app's Python and Qt Quick files and the other test steps are placed together by their
-  measured times, longest first; the assistant's interface tests are a step of their own so that no pull request part
-  passes ten minutes. The onboarding capture and the GUI watchdog's traces, which the app's Python tests read, are made
-  once a run by `app inputs · Linux` and handed to every part.
+- Linux's night cadence has 52 test parts, including dedicated parts for the walkthroughs, lesson results,
+  assistant UI and TSan. The pull request plan has six parts. The shared parts are assigned Python and Qt Quick
+  files and other test steps by the measured times in ADR-0121. The Linux system tier has 24 parts and the
+  CIF matrices have eight. The onboarding capture and GUI watchdog traces are made once a run by
+  `app inputs · Linux` and handed to the app test parts.
 - A system part takes whole files, split by recorded times, also from red runs. The files that compile an app of their
   own (`builders` in `ci-shards.json`) run at night in `app builders · Linux`, since a build alone can take
   longer than a system part; those that share an app run in one part. The app is not handed on from the build

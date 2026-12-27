@@ -914,7 +914,10 @@ jobs:
         run: *walkthrough-smoke
       - name: Fast replay of the documentation walkthroughs
         if: ${{ steps.shard.outputs.replay == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'night' && steps.apphost.outcome == 'success' }}
-        run: pixi run -e app --skip-deps docs-replay
+        run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --walkthroughs-only
+      - name: Fast replay of the built-in App lessons
+        if: ${{ steps.shard.outputs.replay_lessons == 'true' && runner.os == 'Linux' && !cancelled() && env.CI_CADENCE == 'night' && steps.apphost.outcome == 'success' }}
+        run: pixi run -e app --skip-deps python tools/docs/replay_plans.py build/docs-replay --lesson-results-only
       # The Qt test prerequisites, made before the tests that use them and outside their timing: standalone
       # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
       - name: Fetch the onboarding bundle made once for the run
@@ -1257,7 +1260,6 @@ jobs:
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
       APP_PLATFORM: Linux
-      APP_TEST_SHARDS: ${{ needs.changes.outputs.shards_linux }}
       STATIC_PARTS: ${{ needs.changes.outputs.static_linux }}
       STATIC_APART: ${{ contains(fromJSON(needs.changes.outputs.static_shards_linux || '[]'), 'apart') }}
       STATIC_RESULT: ${{ needs.static-linux.result }}
@@ -1327,6 +1329,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the documentation walkthroughs'
+      - name: Fast replay of the built-in App lessons
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the built-in App lessons'
       - name: Replay the CIF import lesson
         if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.pr_cadence == true }}
         env:
@@ -1367,7 +1374,10 @@ jobs:
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && (env.APP_PLATFORM == 'macOS' || env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night') }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The app group'"'"'s Python tests (tests/integration/app)' --app --test-shards "$APP_TEST_SHARDS"
+          CI_CADENCE: ${{ env.APP_PLATFORM == 'macOS' && needs.changes.outputs.macos_cadence || needs.changes.outputs.test_cadence }}
+        run: |
+          parts=$(python3 tools/ci/ci_shard.py app-matrix "$APP_PLATFORM" "$CI_CADENCE")
+          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The app group'"'"'s Python tests (tests/integration/app)' --app --test-shards "$parts"
       - name: Every job's and step's result on this platform
         if: ${{ !cancelled() }}
         env:
@@ -1579,7 +1589,6 @@ jobs:
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
       APP_PLATFORM: macOS
-      APP_TEST_SHARDS: ${{ needs.changes.outputs.shards_macos }}
       STATIC_PARTS: ${{ needs.changes.outputs.static_macos }}
       STATIC_RESULT: ${{ needs.static-macos.result }}
     steps: *report-steps
