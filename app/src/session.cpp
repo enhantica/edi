@@ -3220,8 +3220,8 @@ QUrl Session::suggestedSaveTarget(bool zip) const {
 }
 
 namespace {
-// The open project's warnings not shown yet, set aside before another project loads and calculates, so that what is
-// collected from then on is that one's. They are put back when it does not replace the open one.
+// The open project's warnings not shown yet, set aside while another project loads so that they do not count as its
+// own, and put back when that one does not replace it.
 class HeldWarnings {
    public:
     explicit HeldWarnings(std::shared_ptr<bool> replaced) : replaced_(std::move(replaced)), held_(edi::take_engine_warnings()) {}
@@ -3230,6 +3230,7 @@ class HeldWarnings {
     ~HeldWarnings() {
         if (*replaced_) return;
         try {
+            (void)edi::take_engine_warnings();  // of the project that did not open
             edi::return_engine_warnings(std::move(held_));
         } catch (...) {}
     }
@@ -3250,7 +3251,7 @@ bool Session::open(const QString& directory,const QString& example,const std::fu
     QStringList sources;  // each loader warning's project file, so a later Text-tab edit of that file can settle it
     QPointer<ProjectViewModel> opened;
     auto adopted=std::make_shared<bool>(false);
-    const auto held=std::make_shared<HeldWarnings>(adopted);  // kept by `commit`, which can run later
+    const HeldWarnings held(adopted);
     try {
         edi::Project project = edi::load_project(directory.toStdString(), edi::ProjectLoadMode::Construction,
                                                  edi::SourcedWarningSink([&warnings, &sources](const std::string& file, const std::string& message) {
@@ -3290,7 +3291,7 @@ bool Session::open(const QString& directory,const QString& example,const std::fu
     });
     retainTemporaryRoots({QString::fromStdString(opened->project().scan_data_root)});
     connect(opened,&QObject::destroyed,this,[this]{releaseTemporaryRoots({});},Qt::QueuedConnection);
-    const auto commit=[receiver,before,binding,pathBinding,opened,warnings,sources,example,source=directory,afterOpen,adopted,held] {
+    const auto commit=[receiver,before,binding,pathBinding,opened,warnings,sources,example,source=directory,afterOpen,adopted] {
         if(!receiver || !opened || receiver->project_!=before || receiver->replacement_generation_!=binding ||
             pathBinding==UINT64_MAX || receiver->path_generation_!=pathBinding)return false;
         const PendingOpenSource opening(*receiver,source);
@@ -3373,7 +3374,7 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
     QStringList sources;  // each loader warning's project file, so a later Text-tab edit of that file can settle it
     QPointer<ProjectViewModel> opened;
     auto adopted=std::make_shared<bool>(false);
-    const auto held=std::make_shared<HeldWarnings>(adopted);  // kept by `commit`, which can run later
+    const HeldWarnings held(adopted);
     try {
         opened = loadCopy(source, target, recovery != nullptr, warnings, sources);
     } catch (const std::exception& refusal) {
@@ -3389,7 +3390,7 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
     });
     retainTemporaryRoots({QString::fromStdString(opened->project().scan_data_root)});
     connect(opened,&QObject::destroyed,this,[this]{releaseTemporaryRoots({});},Qt::QueuedConnection);
-    const auto commit=[receiver,before,binding,pathBinding,opened,warnings,sources,example,source=source,afterOpen,adopted,recovery,held] {
+    const auto commit=[receiver,before,binding,pathBinding,opened,warnings,sources,example,source=source,afterOpen,adopted,recovery] {
         if(!receiver || !opened || receiver->project_!=before || receiver->replacement_generation_!=binding ||
             pathBinding==UINT64_MAX || receiver->path_generation_!=pathBinding)return false;
         const PendingOpenSource opening(*receiver,source);
@@ -3648,9 +3649,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     // Before anything can read the next project: work queued for the replaced one sees a new generation.
     ++project_generation_;
     project_ = target;
-    // The replaced project's warnings leave with it. An open set them aside before its project calculated, and a project
-    // opened over none has only its own, so what is collected there stays.
-    if (previous && openedFrom.isEmpty()) (void)edi::take_engine_warnings();
+    (void)edi::take_engine_warnings();  // of the project replaced; its own load's are in `warnings`
     if (recovered) {
         recovery_ = recovered;
         recovery_offers_.erase(std::remove(recovery_offers_.begin(), recovery_offers_.end(), recovered),
