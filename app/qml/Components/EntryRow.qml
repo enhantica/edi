@@ -89,9 +89,10 @@ TableRow {
     // Left: no cell of it has the cursor any more. Another window in front is no leaving.
     onEditingChanged: Qt.callLater(row.settle)
     function settle() {
-        const gone = pressedAway || Window.active;
+        // The row's focus scope keeps the focus its cell gave up.
+        const gone = pressedAway ? !fields.some(field => field.activeFocus) : !editing && Window.active;
         pressedAway = false;
-        if (!editing && waiting && !refused && gone)
+        if (gone && waiting && !refused)
             entries.leaveRow(index);
     }
 }
