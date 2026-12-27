@@ -16,7 +16,9 @@ asymmetry differs in form between the programs (Bérar-Baldinozzi, or FCJ, whose
 takes continuously and FullProf on a node ladder) has a FullProf fit with the asymmetry fixed at 0
 beside its reference (``asymmetry-off/``): the full model is compared on
 R_wp and the number of free parameters only, and every shared value on the ``asymmetry-off``
-variant. A single-crystal case's record gives FullProf's values in edi's report labels and units
+variant. A powder example that frees a wavelength FullProf holds keeps its own fit as regression
+pins and is compared with FullProf on a second fit, the ``wavelength-held`` variant.
+A single-crystal case's record gives FullProf's values in edi's report labels and units
 (``report_values``, ``tools/cli_projects/catalogue_sc_references.py``), each compared within two of
 edi's uncertainties; a case whose model differs from FullProf's keeps edi's result as regression
 pins only, so a difference is never shown as agreement. A simulation pins the point count and the
@@ -40,11 +42,16 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools' / 'checks'))
-from cli_projects import fit_template_only, fix_asymmetry_off  # noqa: E402 - the check's own rules
+from cli_projects import (  # noqa: E402 - the check's own rules
+    fit_template_only,
+    fix_asymmetry_off,
+    hold_wavelength,
+)
 
 CLI = ROOT / 'docs' / 'user' / 'cli'
 FULLPROF = ROOT / 'knowledge' / 'fitting' / 'fullprof'
 ASYMMETRY_OFF = 'asymmetry-off'
+WAVELENGTH_HELD = 'wavelength-held'
 SHARED = re.compile(
     r'^(?P<structure>[^.]+)\.(?:cell\.(?P<cell>(length|angle)_\w+)'
     r'|atom_site\.(?P<site>[^.]+)\.(?P<attr>fract_[xyz]|adp_iso))$'
@@ -243,12 +250,24 @@ def fitted(case: str, start: Path, notes: list[str]) -> tuple[dict, dict, float]
         quantities.update(pins(machine))
         return quantities, {}, seconds
     record, shared = references(case)
-    quantities = n_free(case, record, machine, notes)
-    quantities['rwp'] = quantity(record['r_wp'], 'reference', None, RWP_TOLERANCE)
-    check(case, 'rwp', quantities['rwp'], float(machine['rwp']), notes)
     variants = {}
+    held = start.parent / WAVELENGTH_HELD
+    shutil.copytree(start, held)
+    if hold_wavelength(held):
+        compared, more = machine_run(held)
+        seconds += more
+        quantities = pins_only(machine)
+        reference = n_free(case, record, compared, notes)
+        reference['rwp'] = quantity(record['r_wp'], 'reference', None, RWP_TOLERANCE)
+        check(case, 'rwp', reference['rwp'], float(compared['rwp']), notes)
+        variants[WAVELENGTH_HELD] = {'quantities': {**reference, **pins(compared)}}
+    else:
+        quantities = n_free(case, record, machine, notes)
+        quantities['rwp'] = quantity(record['r_wp'], 'reference', None, RWP_TOLERANCE)
+        check(case, 'rwp', quantities['rwp'], float(machine['rwp']), notes)
     if (FULLPROF / case / ASYMMETRY_OFF / 'reference.json').exists():
-        variants, more = asymmetry_off_variant(case, start, notes)
+        variant, more = asymmetry_off_variant(case, start, notes)
+        variants.update(variant)
         seconds += more
     else:
         quantities.update(shared_values(case, project, shared, machine, notes))
