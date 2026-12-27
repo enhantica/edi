@@ -12,7 +12,7 @@ from tests.fixtures import instrument_cif_source as native
 
 
 @pytest.mark.parametrize('surface', ['python', 'cli'])
-@pytest.mark.parametrize('suffix', ['irf', 'cif'])
+@pytest.mark.parametrize('suffix', ['irf', 'edi'])
 def test_crossover_export_keeps_or_names_thermal_offset(tmp_path, surface, suffix):
     fields = native.CROSSOVER | dict.fromkeys([native.QUADRATIC, *native.TOF_RATES], 0)
     project = native.make_project(

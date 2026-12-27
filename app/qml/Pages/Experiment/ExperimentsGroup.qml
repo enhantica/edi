@@ -538,7 +538,7 @@ SideBarGroup {
             rightPadding: leftPadding
             fontIcon: "ed:save"
             text: qsTr("Save instrument file as…")
-            toolTip: qsTr("Write the instrument resolution as a FullProf, GSAS-II or CIF file")
+            toolTip: qsTr("Write the instrument resolution as a FullProf, GSAS-II or Edi file")
             onTriggered: {
                 exportInstrumentDialog.experiment = instrumentMenu.target;
                 // In a browser there is no save dialog: the format is chosen from a menu and the file downloads as
