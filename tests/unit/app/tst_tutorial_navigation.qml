@@ -325,6 +325,7 @@ TestCase {
                 panel.stop();
             verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"))), "A populated real project exposes every workflow control for callout placement");
             AppState.open(AppState.Page.Home);
+            finishPages();
             settleTour();
             start("interface");
             geometryIndex = 0;
@@ -1032,12 +1033,12 @@ TestCase {
         placementExample = example;
         placementScanned = scanned;
     }
-    function isolateLessonStep(data, selectStep = true) {
+    function isolateLessonStep(data, selectStep = true, exampleOverride = "") {
         // Placement and predecessor checks isolate a script step in the real host.
         // Sequential user navigation has its own gate; this does not pretend to replay it.
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
-        const example = stepExample(steps, data.index);
+        const example = exampleOverride || stepExample(steps, data.index);
         // Only a scan whose files are in the repository can be shown fitted.
         const scanned = step.target.startsWith("evolution.") && data.tutorial in JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).fittedDatasets;
         if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example || placementScanned !== scanned || Session.project === null)
@@ -1073,8 +1074,13 @@ TestCase {
             OnboardingProbe.advanceClock(1000);
             OnboardingProbe.incubate(app);
         }
-        if (app.appBarCentralTabs.currentIndex !== pageIndex)
+        if (selectStep) {
+            // Replace the initial card's queued page change with the one being measured.
+            selectAuthoredStep(data.index);
+            panel.show();
+        } else if (app.appBarCentralTabs.currentIndex !== pageIndex) {
             AppState.open(pageIndex);
+        }
         finishPages();
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
@@ -1082,8 +1088,7 @@ TestCase {
             return app.appBarCentralTabs.currentIndex === pageIndex;
         }, 2000, "The isolated census starts with the authored workflow page selected");
         if (selectStep) {
-            selectAuthoredStep(data.index);
-            panel.show();
+            settleCard();
             settleTour();
             verify(waitForPolish(app), "The isolated script step and its actual workflow page finish layout");
         }
@@ -1110,8 +1115,12 @@ TestCase {
             : undefined;
         if (opener) {
             // The entry of a menu the step before opens; the row before may have left it open.
-            if (requiredTargetItems(step.target).length === 0)
-                press(discoverStepControl(opener).item, "The learner opens the menu of " + step.target);
+            if (requiredTargetItems(step.target).length === 0) {
+                const button = discoverStepControl(opener).item;
+                app.update();
+                verify(waitForRendering(button), "The menu opener reaches the rendered table row before input: " + opener.target);
+                press(button, "The learner opens the menu of " + step.target);
+            }
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);
                 OnboardingProbe.incubate(app);
@@ -1317,8 +1326,8 @@ TestCase {
                 group.collapsed = true;
                 selectAuthoredStep(index);
                 panel.show();
-                settleTour();
-                verify(!group.collapsed, "The app opens the folded group of its step: " + steps[index].target);
+                settleCard();
+                tryVerify(() => !group.collapsed, 2000, "The app opens the folded group of its step: " + steps[index].target);
             }
             verify(Ui.rendered(found.item), "The step's field is shown in its open group: " + step.target);
             return;
@@ -1880,6 +1889,8 @@ TestCase {
             return Session.project && Session.project.name === "dew" && authoredStep === index + 2;
         }, 3000, "Manual creation accepts dew and automatically advances beyond the closing name field");
         compare(dialog.visible, false, "The completed creation dialog closes");
+        finishPages();
+        settleCard();
         const step = steps[index + 2], current = liveTarget(step.target);
         verify(panel.visible && panel.opacity > 0.99, "The next callout remains visibly open after the target dialog closes");
         const sidebar = step.target.startsWith("sideBar.tab.") ? step.target : (String(step.via || "").startsWith("sideBar.tab.") ? step.via : "sideBar.tab.basic");
@@ -2597,6 +2608,7 @@ TestCase {
         verify(new Set(tabs.map(index => steps[index].page)).size >= 5, "The walk visits every workflow page of the tour");
         // What a step stands on; the rows of two steps measure its card and pointer.
         const contextOf = step => {
+            finishPages();
             settleCard();
             const name = step.target;
             let control = Ui.control(Probe, app, name);
@@ -3672,7 +3684,11 @@ TestCase {
     }
     function test_next_opens_the_steps_tabs_after_the_user_left_them(data) {
         // Class: a card points at a control on a tab the user has left.
-        const steps = isolateLessonStep(data), following = steps[data.index + 1];
+        const fixture = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json"));
+        const example = fixture.placementCases[data.tutorial];
+        verify(example, "The handoff test has the lesson's measured example in the independent roster");
+        const steps = isolateLessonStep(data, true, example), following = steps[data.index + 1];
+        verify(!Session.project.currentExperiment.calculationOnly, "The Meas vs calc tab needs the lesson's measured experiment");
         verify([steps[data.index], following].every(step => step.page === "analysis" && step.target.startsWith("parameters.")) && !steps[data.index].check, "The user reads about one parameter and goes on to the next in the same table");
         settleCard();
         const main = "mainArea.tab.pattern", side = "sideBar.tab." + authoredTab(steps, data.index + 1);
