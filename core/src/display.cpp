@@ -99,12 +99,12 @@ static std::string with_index(std::string name) {
     return name;
 }
 
-std::string label(std::string_view uid, std::string_view variant) { return with_index(item(uid).display_name_for(variant)); }
+std::string label(std::string_view uid, std::string_view variant) { return item(uid).display_name_for(variant); }
 
 // An experiment's agreement row holds its χ², the weighted sum of squared residuals, not the χ² per degree of freedom
 // its dictionary entry names.
 std::string shown_label(std::string_view uid, std::string_view variant) {
-    return uid == "fit_result_bank.chi_square" ? std::string("χ²") : label(uid, variant);
+    return uid == "fit_result_bank.chi_square" ? std::string("χ²") : with_index(label(uid, variant));
 }
 
 std::string shown_description(std::string_view uid) {
@@ -145,7 +145,12 @@ std::string option_label(std::string_view uid, std::string_view token) {
     if (option == nullptr) {
         throw std::invalid_argument("'" + std::string(token) + "' is not a value of " + found.edi_tag);
     }
-    return uid == "magnetic_form_factor.approximation" ? form_factor_label(token) : with_index(option->display_name);
+    return option->display_name;
+}
+
+std::string shown_option_label(std::string_view uid, std::string_view token) {
+    const std::string name = option_label(uid, token);
+    return uid == "magnetic_form_factor.approximation" ? form_factor_label(token) : with_index(name);
 }
 
 std::string option_tooltip(std::string_view uid, std::string_view token) {

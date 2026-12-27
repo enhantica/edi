@@ -288,11 +288,15 @@ std::string escaped(std::string_view text) {
     return out;
 }
 
-// `text` escaped, with the index of a name below the line: Rwp, R_Bragg, B iso, H_G, F_M⊥ (the app's FactorText).
-std::string named(std::string_view text) {
-    static const std::regex index(
-        R"(\b(?:(c?R)(?:_?(wp|p|exp|int)|[ _]?(Bragg|F|mag)|-(sigma))\b|([BU]) ?(iso|eq|aniso|ani)\b|(H)_([GL])\b|(F)_(M⊥)))");
-    return std::regex_replace(escaped(text), index, "$1$5$7$9<sub>$2$3$4$6$8$10</sub>");
+// A row's or a column's title as HTML, the index of the quantity it starts with below the line: Rwp, R Bragg, Uiso (Å²),
+// H_G, |F_M⊥|². What follows a comma is a user's name (`Rwp, <experiment>`) and stays as written, as every value does. The
+// app's ApplicationInfo::quantityPresentation holds the same names.
+std::string quantity_html(std::string_view title) {
+    static const std::regex name(
+        R"(^(?:(?:(c?R)(?:_?(wp|p|exp|int)|[ _]?(Bragg|F|mag)|-(sigma))|([BU]) ?(iso|eq|aniso|ani)|(H)_([GL]))(?=$|, | \()|(\|F)_(M⊥)(?=\|)))");
+    std::cmatch found;
+    if (!std::regex_search(title.data(), title.data() + title.size(), found, name)) return escaped(title);
+    return found.format("$1$5$7$9<sub>$2$3$4$6$8$10</sub>") + escaped(title.substr(static_cast<std::size_t>(found.length())));
 }
 
 // Code as the text of a <script> element: a "</script" in it, in any case, would end the element early, so its "/" is
@@ -1065,7 +1069,7 @@ private:
     void cell(const std::string& text, const ColumnLayout& column, const char* key = nullptr) {
         const std::optional<NumberParts> parts = column.numeric ? number_parts(text) : std::nullopt;
         if (key != nullptr) {
-            out_ += "<td class=\"key\">" + named(text) + "</td>";
+            out_ += "<td class=\"key\">" + quantity_html(text) + "</td>";
             return;
         }
         if (!parts) {
@@ -1099,7 +1103,7 @@ private:
         if (document()) {
             std::vector<std::vector<DocumentCell>> cells;
             for (const auto& [label, value] : rows) {
-                std::vector<DocumentCell> row{{named(label), "left", 1, 8.0, 37.3}};
+                std::vector<DocumentCell> row{{quantity_html(label), "left", 1, 8.0, 37.3}};
                 if (column.numeric) {
                     const std::vector<DocumentCell> number = number_cells(value, 8.0);
                     row.insert(row.end(), number.begin(), number.end());
@@ -1126,7 +1130,7 @@ private:
         std::vector<DocumentCell> header;
         header.reserve(data.columns.size());
         for (std::size_t i = 0; i < data.columns.size(); ++i) {
-            header.push_back({named(data.columns[i]), columns[i].numeric ? "center" : "left",
+            header.push_back({quantity_html(data.columns[i]), columns[i].numeric ? "center" : "left",
                               columns[i].numeric ? 2U : 1U});
         }
         std::vector<std::vector<DocumentCell>> cells;
@@ -1151,7 +1155,7 @@ private:
         out_ += "<table class=\"wide-table\">\n<thead>\n<tr>";
         for (std::size_t i = 0; i < data.columns.size(); ++i) {
             out_ += i == change_column_ ? "<th class=\"change\">" : columns[i].numeric ? "<th class=\"numeric-header\">" : "<th>";
-            out_ += named(data.columns[i]) + "</th>";
+            out_ += quantity_html(data.columns[i]) + "</th>";
         }
         out_ += "</tr>\n</thead>\n<tbody>\n";
     }

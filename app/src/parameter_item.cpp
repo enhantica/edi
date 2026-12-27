@@ -62,7 +62,7 @@ QString field_refusal(const QString& refusal, const edi::ParameterSpec* spec, co
           &edi::spec::instrument_wavelength_2, &edi::spec::instrument_wavelength_2_to_1_ratio}) {
         if (!refuses_range(refusal, *each)) continue;
         const std::string uid = std::string(each->category) + '.' + each->name;
-        return range_text(*each, label_case(QString::fromStdString(edi::label(uid))),
+        return range_text(*each, label_case(QString::fromStdString(edi::shown_label(uid))),
                           QString::fromStdString(edi::units_label(uid)));
     }
     return refusal;
@@ -87,11 +87,11 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
     uid_ = spec != nullptr ? QStringLiteral("%1.%2").arg(QString::fromUtf8(spec->category), QString::fromUtf8(spec->name))
                            : category_ + QLatin1Char('.') + name_;
     // Every name the parameter shows comes from crysta's dictionary through the core's bridge.
-    display_name_ = spec != nullptr ? QString::fromStdString(edi::label(uid_.toStdString())) : name_;
+    display_name_ = spec != nullptr ? QString::fromStdString(edi::shown_label(uid_.toStdString())) : name_;
     display_units_ = spec != nullptr ? QString::fromStdString(edi::units_label(uid_.toStdString())) : QString();
     // The field's title follows the label rule; the display name stays as the dictionary writes it.
     applyNames(!coefficient_label_.isEmpty() ? coefficient_label_
-               : spec != nullptr             ? label_case(QString::fromStdString(edi::label(uid_.toStdString())))
+               : spec != nullptr             ? label_case(QString::fromStdString(edi::shown_label(uid_.toStdString())))
                                              : name_);
     minimum_ = spec != nullptr ? spec->range.min : -std::numeric_limits<double>::infinity();
     maximum_ = spec != nullptr ? spec->range.max : std::numeric_limits<double>::infinity();
@@ -118,7 +118,7 @@ ParameterItem::ParameterItem(const edi::DescriptorEntry& entry, ProjectEditor& e
       category_(QString::fromStdString(entry.category)),
       row_label_(QString::fromStdString(entry.row_label)),
       name_(QString::fromStdString(entry.name)),
-      display_name_(QString::fromStdString(edi::label(entry.uid))),
+      display_name_(QString::fromStdString(edi::shown_label(entry.uid))),
       display_units_(QString::fromStdString(edi::units_label(entry.uid))) {
     applyNames(label_case(display_name_));
     minimum_ = -std::numeric_limits<double>::infinity();
@@ -738,7 +738,7 @@ double ParameterItem::sliderUpper() const {
 QString parameter_short_name(const edi::Parameter& parameter) {
     if (parameter.spec == nullptr) return QString();
     const QString uid = QStringLiteral("%1.%2").arg(QString::fromUtf8(parameter.spec->category), QString::fromUtf8(parameter.spec->name));
-    const QString base = label_case(QString::fromStdString(edi::label(uid.toStdString())));
+    const QString base = label_case(QString::fromStdString(edi::shown_label(uid.toStdString())));
     const ParameterNames* names = find_parameter_names(uid);
     return names != nullptr ? QString(names->table).replace(QLatin1String("%1"), base) : base;
 }

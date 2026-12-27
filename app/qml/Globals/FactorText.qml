@@ -21,4 +21,10 @@ QtObject {
     function rich(text) {
         return ApplicationInfo.factorPresentation(text, true);
     }
+
+    // The same for a text that can hold a user's name, which stays as written: only a quantity the text starts with, up
+    // to a comma or its units, is drawn so. Empty where it starts with none.
+    function quantity(text) {
+        return ApplicationInfo.quantityPresentation(text);
+    }
 }

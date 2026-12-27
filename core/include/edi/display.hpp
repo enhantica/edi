@@ -49,7 +49,7 @@ std::string item_dtype(std::string_view uid);
 /// for a uid the dictionary does not hold.
 std::string label(std::string_view uid, std::string_view variant = {});
 /// The label and the description the screens and the report show: the dictionary's, except where an item's meaning in
-/// edi differs from its entry (an experiment's χ²).
+/// edi differs from its entry (an experiment's χ²), and with the order of a Bessel integral below the line (j₀).
 std::string shown_label(std::string_view uid, std::string_view variant = {});
 std::string shown_description(std::string_view uid);
 /// The item's units as shown ("Å", "deg"), empty when it has none.
@@ -66,6 +66,8 @@ std::vector<DisplayOption> options(std::string_view uid);
 /// The name shown for one value of a selector. Throws std::invalid_argument for a token that is
 /// not one of its values.
 std::string option_label(std::string_view uid, std::string_view token);
+/// The same as the screens show it: the approximations of a magnetic form factor in words, each with its sum.
+std::string shown_option_label(std::string_view uid, std::string_view token);
 /// The tooltip of a selector: its `.edi` name and the current token, `_peak_profile.function cwl_gaussian`.
 std::string option_tooltip(std::string_view uid, std::string_view token);
 

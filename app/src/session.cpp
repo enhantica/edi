@@ -4448,7 +4448,7 @@ QString Session::description(const QString& uid) const {
 }
 
 QString Session::optionLabel(const QString& uid, const QString& token) const {
-    return from_bridge([&] { return edi::option_label(uid.toStdString(), token.toStdString()); }, token);
+    return from_bridge([&] { return edi::shown_option_label(uid.toStdString(), token.toStdString()); }, token);
 }
 
 QString Session::optionTooltip(const QString& uid, const QString& token) const {

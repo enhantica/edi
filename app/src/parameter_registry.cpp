@@ -249,7 +249,7 @@ void ParameterRegistry::refreshElements(const edi::Project& project) {
         item->setPhaseIndex(owner != phase.end() ? owner->second : -1);
         if (const auto variant = variants.find(item->parameter()); variant != variants.end()) {
             const std::string uid = item->uid().toStdString();
-            item->setLabel(QString::fromStdString(edi::label(uid, variant->second)),
+            item->setLabel(QString::fromStdString(edi::shown_label(uid, variant->second)),
                            QString::fromStdString(edi::units_label(uid, variant->second)));
             item->setVariant(QString::fromStdString(variant->second));
         } else if (!item->variant().isEmpty()) {

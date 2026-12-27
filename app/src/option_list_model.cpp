@@ -54,7 +54,7 @@ void OptionListModel::setItemOptions(const std::string& uid, const std::vector<s
     const QString key_prefix = QString::fromStdString(uid + "=");
     for (const std::string& token : tokens) {
         try {
-            labels.push_back(edi::option_label(uid, token));
+            labels.push_back(edi::shown_option_label(uid, token));
         } catch (const std::invalid_argument&) {
             labels.push_back(token);
         }

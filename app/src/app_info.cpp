@@ -10229,6 +10229,20 @@ QJSValue ApplicationInfo::factorPresentation(const QJSValue& value, bool rich) c
     const auto escaped = chartEscape(f, numberString(f, text));
     return panelUsageMemberCall(f, escaped, "replace", {panelUsageContextRead(f, "pattern"), QJSValue(QStringLiteral("$1<sub>$2</sub>"))});
 }
+QString ApplicationInfo::quantityPresentation(const QString& text) const {
+    // The names of edi::quantity_html (core/src/report_html.cpp).
+    static const QRegularExpression name(QStringLiteral(
+        "^(?:(?:(c?R)(?:_?(wp|p|exp|int)|[ _]?(Bragg|F|mag)|-(sigma))|([BU]) ?(iso|eq|aniso|ani)|(H)_([GL]))(?=$|, | \\()|(\\|F)_(M⊥)(?=\\|))"));
+    const auto found = name.match(text);
+    if (!found.hasMatch()) return {};
+    const auto part = [&](std::initializer_list<int> groups) {
+        QString out;
+        for (const int group : groups) out += found.captured(group);
+        return out;
+    };
+    return part({1, 5, 7, 9}) + QStringLiteral("<sub>") + part({2, 3, 4, 6, 8, 10}) + QStringLiteral("</sub>") +
+           text.mid(found.capturedLength()).toHtmlEscaped();
+}
 QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, const QJSValue& key, const QJSValue& neutral) const {
     const auto f = panelUsageEngine(this); QJSValue empty(QStringLiteral(""));
     if (operation == FitRing) return QJSValue(key.strictlyEquals(empty));
