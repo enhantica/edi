@@ -64,8 +64,8 @@ built from it was accepted on 2026-11-21.
      pixel on every page.
    - **W3** At the switch width the sidebar is at most half the window and shows Name, Value, s.u. and Free.
    - **W4** Auto grows with the window and never shrinks; the Analysis parameter table adds Start, Min, Max and Change
-     in that order, each as soon as it fits, and once all fit Auto stops at all columns plus at most one column gap:
-     681 px in the 14 px font, every gap of the table one em (T1); the sidebar goes to the bottom below 913 px.
+     in that order, each as soon as it fits, and once all fit Auto stops at all columns plus at most one column gap
+     (T1), at most 681 px in the 14 px font; the sidebar goes to the bottom below 913 px.
    - **W5** At the Auto stop the empty space before Free is at most one column gap for every bundled example: the name
      budget is the widest bundled example's name.
    - **W6** Compact shows Name, Value, s.u. and Free (no unit column) and is wide enough for the three filter combos
