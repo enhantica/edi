@@ -44,16 +44,20 @@ def git(root, *args):
 
 def test_any_bank_offset_release_note_names_the_users_hold():
     notes = (ROOT / PATH).read_text(encoding='utf-8').splitlines()
+    instrument_notes = [line for line in notes if 'Auto fit' in line and 'instrument file' in line]
     offset_notes = [
         line
         for line in notes
-        if 'With nothing ticked' in line and '2θ zero' in line and 'time offset' in line
+        if 'Auto fit' in line
+        and ('offset' in line.casefold() or '2θ zero' in line)
+        and line not in instrument_notes
     ]
-    assert offset_notes, 'The release notes must include the Auto fit bank-offset change'
+    assert any('2θ zero' in line and 'time offset' in line for line in offset_notes), (
+        'The release notes must include the change for both Auto fit bank offsets'
+    )
     assert all('you fixed it' in line for line in offset_notes), (
         'A release note promising bank offsets stays explicit about the user hold'
     )
-    instrument_notes = [line for line in notes if 'Auto fit' in line and 'instrument file' in line]
     assert len(instrument_notes) == 1 and (
         'except the 2θ zero or the time offset of each bank' in instrument_notes[0]
     ), 'The instrument-file guidance gives the same bank-offset exception'

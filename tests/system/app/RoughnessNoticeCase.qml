@@ -118,8 +118,9 @@ TestCase {
     function checkCompletedScanRelink(project, input) {
         const fit = project.fit;
         const outcomes = () => Probe.rows(project.datasets).map(row => [row.name, row.fitOutcome]);
-        const summary = () => Probe.rows(fit.results).filter(row => row.metric !== "Fitting time")
-            .map(row => [row.metric, row.value, row.outcome]);
+        const results = () => Probe.rows(fit.results).map(row => [row.metric, row.value, row.outcome]);
+        const summary = () => results().filter(row => row[0] !== "Fitting time");
+        const finalChi = () => fit.goodnessOfFit.split("→").pop().trim();
         AppState.open(AppState.Page.Analysis);
         const status = findChild(window, "statusBar.fit.outcome");
         tryVerify(() => status && status.visible && status.outcome === "notPhysical", 5000,
@@ -142,6 +143,10 @@ TestCase {
                   && fit.iterations !== "" && fit.outcome !== "" && fit.outcome !== "notPhysical", 12000,
                   "The selected dataset acquires a recorded single fit of its own");
         const single = [fit.outcome, fit.iterations];
+        const singleChi = finalChi();
+        const singleRows = results();
+        verify(singleChi !== "" && singleRows.length > 0,
+               "The single fit displays its final chi-square and Fit Results before relinking");
 
         function verifyScan(message) {
             tryVerify(() => project.readyForEdit() && fit.scanSummary && fit.outcome === "notPhysical"
@@ -159,6 +164,8 @@ TestCase {
         tryVerify(() => project.readyForEdit() && project.currentExperimentIndex === healthy
                   && !fit.scanSummary && fit.outcome === single[0] && fit.iterations === single[1], 8000,
                   "Undo restores the selected dataset's single fit");
+        compare(finalChi(), singleChi, "Undo restores the single fit's final chi-square");
+        compare(results(), singleRows, "Undo restores the single fit's Fit Results rows");
         verify(project.canRedo, "Undo makes the same link available to Redo");
         project.redo();
         verifyScan("Redo restores the completed scan summary, status and dataset outcomes");

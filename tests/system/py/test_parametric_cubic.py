@@ -334,10 +334,28 @@ def assert_batch_predecessors(rows, observed, batch, template_scale, predecessor
         )
 
 
+def assert_published_start_cells(batch, chain, template_cell):
+    start_cell = 'start.phase.cell.length_a'
+    assert all(Decimal(row[start_cell]) == template_cell for row in batch[:2]), (
+        'The CSV records the authored cell for every member of the first batch'
+    )
+    assert Decimal(chain[0][start_cell]) == template_cell, (
+        'The CSV records the authored cell for the first point of the chain'
+    )
+    for previous, current in zip(chain[:-1], chain[1:], strict=True):
+        fitted, rounding = published_value(previous, 'phase.cell.length_a')
+        start = Decimal(current[start_cell])
+        assert abs(start - fitted) <= rounding, (
+            f'The CSV start of {current["file_path"]} carries the fitted cell of '
+            f'{previous["file_path"]} at published precision'
+        )
+
+
 def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     root = tmp_path / 'scan'
     project = stage_scan_cubic(root, 'sequential')
     template_scale = 1.8
+    template_cell = Decimal(str(project.structures['phase'].cell.length_a.value))
     project.experiments['zeta'].linked_structures['phase'].scale.value = template_scale
     assert project.analysis.sequential_fit.parallel_fits == 1, (
         'An omitted Parallel fits setting means a pure chain'
@@ -446,3 +464,4 @@ def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     assert_batch_predecessors(
         batch_two['native', 2], observed, 2, template_scale, (None, None, 1, 1, 3)
     )
+    assert_published_start_cells(batch_two['native', 2], chain_at_four, template_cell)
