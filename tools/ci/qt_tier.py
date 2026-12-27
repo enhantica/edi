@@ -169,11 +169,10 @@ def split(
 ) -> list[list[Unit]]:
     """Longest piece first, each to the part with the least, which starts at its `start`."""
     parts: list[list[Unit]] = [[] for _ in range(count)]
-    sums = list(start or [0.0] * count)
-    for unit, took in sorted(pieces(found, seconds), key=lambda u: (-u[1], u[0][0].name, u[0][1])):
-        least = sums.index(min(sums))
-        sums[least] += took
-        parts[least].append(unit)
+    units = sorted(pieces(found, seconds), key=lambda u: (-u[1], u[0][0].name, u[0][1]))
+    placements = ci_shard.app_parts([took for _, took in units], start or [0.0] * count)
+    for index, (unit, _) in zip(placements, units, strict=True):
+        parts[index].append(unit)
     return parts
 
 

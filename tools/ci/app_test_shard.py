@@ -18,12 +18,15 @@ APP_GROUP = ['tests/integration/app', 'tests/system/app']
 CI = Path(__file__).resolve().parent
 
 
-def app_weights(platform: str) -> dict[str, float]:
+def app_weights(platform: str, cadence: str = 'push') -> dict[str, float]:
     """Use hosted phase totals where available and the runtime bank elsewhere."""
     config = json.loads((CI / 'test-durations.json').read_text(encoding='utf-8'))
     bank = CI.parents[1] / config['bank']
     observed = json.loads((CI / 'app-durations.json').read_text(encoding='utf-8'))
-    return core_durations.weights(bank, APP_GROUP) | observed['seconds'][platform]
+    weights = core_durations.weights(bank, APP_GROUP) | observed['seconds'][platform]
+    if platform == 'Linux' and cadence == 'night':
+        weights.update(observed['linux_balance']['seconds'])
+    return weights
 
 
 def chosen(node: str, group: set[str] | None) -> bool:
@@ -37,8 +40,9 @@ def plan_files(
     """Place the heaviest files first, estimating unmeasured nodes from the suite mean.
 
     `start` is what each shard already runs: its share of the Qt Quick files. A file longer than
-    qt_tier.PIECE goes in pieces, each every m-th of its tests, to different shards; a group then
-    names those tests instead of the file.
+    qt_tier.PIECE goes in pieces, balanced by case time when the plan has dedicated jobs.
+    A group then names
+    those tests instead of the file, with their original pytest execution order retained.
     """
     known = [weights[node] for node in nodes if node in weights]
     estimate = mean(known) if known else 1.0
@@ -49,20 +53,33 @@ def plan_files(
         seconds[path] += weights.get(node, estimate)
         tests[path].append(node)
     units: list[tuple[float, str, frozenset[str]]] = []
+    loads = start or [0.0] * count
+    dedicated = any(not math.isfinite(load) for load in loads)
     for path, took in seconds.items():
         count_of = min(len(tests[path]), max(1, math.ceil(took / qt_tier.PIECE)))
         if count_of == 1:
             units.append((took, path, frozenset({path})))
             continue
-        for piece in range(count_of):
-            chosen = tests[path][piece::count_of]
-            share = sum(weights.get(node, estimate) for node in chosen)
-            units.append((share, f'{path} {piece}', frozenset(chosen)))
+        members = tests[path]
+        if dedicated:
+            members = sorted(members, key=lambda node: (-weights.get(node, estimate), node))
+            placements = ci_shard.app_parts(
+                [weights.get(node, estimate) for node in members],
+                [0.0] * count_of,
+                seed_parts=True,
+            )
+        else:
+            placements = [index % count_of for index in range(len(members))]
+        pieces: list[list[str]] = [[] for _ in range(count_of)]
+        for piece, node in zip(placements, members, strict=True):
+            pieces[piece].append(node)
+        for piece, piece_members in enumerate(pieces):
+            share = sum(weights.get(node, estimate) for node in piece_members)
+            units.append((share, f'{path} {piece}', frozenset(piece_members)))
     groups: list[set[str]] = [set() for _ in range(count)]
-    loads = list(start or [0.0] * count)
-    for took, _, members in sorted(units, key=lambda unit: (-unit[0], unit[1])):
-        index = loads.index(min(loads))
-        loads[index] += took
+    units.sort(key=lambda unit: (-unit[0], unit[1]))
+    parts = ci_shard.app_parts([took for took, *_ in units], loads)
+    for index, (_, _, members) in zip(parts, units, strict=True):
         groups[index] |= members
     return groups
 
@@ -84,8 +101,10 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     group = qt_tier.group_paths()
     nodes = [node for item in items if chosen(node := item.nodeid, group)]
     # Each part already runs its Qt Quick files and its units (tools/ci/ci_shard.py).
-    start = [shard['seconds'] for shard in ci_shard.plan(table, platform, cadence)]
-    selected = plan_files(nodes, app_weights(platform), count, start)[index]
+    start = ci_shard.app_tier_loads(ci_shard.plan(table, platform, cadence))
+    if not math.isfinite(start[index]):
+        raise pytest.UsageError(f'app test shard: {name} has a dedicated unit')
+    selected = plan_files(nodes, app_weights(platform, cadence), count, start)[index]
     kept, deselected = [], []
     for item in items:
         mine = item.nodeid in selected or item.nodeid.partition('::')[0] in selected

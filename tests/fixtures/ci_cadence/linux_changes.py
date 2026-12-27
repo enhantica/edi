@@ -137,6 +137,18 @@ CHANGES = {
                 )
             ],
         },
+        # ADR-0121: the walkthrough and built-in lesson replays run in separate parts.
+        ('test-linux', 'Fast replay of the documentation walkthroughs'): {
+            'command': [
+                (
+                    'pixi run -e app --skip-deps docs-replay',
+                    (
+                        'pixi run -e app --skip-deps python tools/docs/replay_plans.py '
+                        'build/docs-replay --walkthroughs-only'
+                    ),
+                ),
+            ],
+        },
         # ROUTES: app_tiers names the parts at night too; a pull request leaves the step out.
         ('test-linux', "The app's Qt Quick Test tier"): {
             'if': [
@@ -204,6 +216,15 @@ TASKS = {
 
 # Work that left an accepted step and has its own step now: workflow, job, step and command.
 OWN_STEPS = [
+    (
+        'ci.yml',
+        'test-linux',
+        'Fast replay of the built-in App lessons',
+        (
+            'pixi run -e app --skip-deps python tools/docs/replay_plans.py '
+            'build/docs-replay --lesson-results-only'
+        ),
+    ),
     (
         'ci.yml',
         'test-linux',

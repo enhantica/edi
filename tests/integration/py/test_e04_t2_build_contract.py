@@ -877,9 +877,22 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             'env.CI_CADENCE': ('platform' if platform == 'macOS' else 'night') if full else 'pr',
             **switches,
         }
-        assert switches['steps.shard.outputs.app_tiers'] == str(full).lower(), (
-            'Every full shard is assigned a Python App slice'
+        dedicated = (
+            full
+            and platform == 'Linux'
+            and any(
+                switches[f'steps.shard.outputs.{unit}'] == 'true'
+                for unit in ('replay', 'replay_lessons', 'assistant_ui', 'tsan')
+            )
         )
+        app_tiers = full and not dedicated
+        assert switches['steps.shard.outputs.app_tiers'] == str(app_tiers).lower(), (
+            'Full shards share the app tests except for dedicated nightly units'
+        )
+        if dedicated:
+            assert switches['steps.shard.outputs.core_shard'] == 'none', (
+                'A dedicated nightly unit does not share a part with the core tests'
+            )
         native_due = switches['steps.shard.outputs.app_nightly'] == 'true'
         cohorts += native_due
         scan_due = switches['steps.shard.outputs.scan_save'] == 'true'
@@ -890,8 +903,8 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
         expected = {
             'app-lint': full and qml_shard,
             'app-format-check': full and qml_shard,
-            'group-app': full,
-            'app-test': full,
+            'group-app': app_tiers,
+            'app-test': app_tiers,
             'app-ui-test': native_due,
             'app-test-scan-save': scan_due,
             'images': native_due,
