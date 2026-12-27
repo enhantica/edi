@@ -478,15 +478,21 @@ def test_every_line_of_the_ceria_standard_has_a_width(tmp_path):
     assert len(squared) > 40, 'The lines of both structures and both wavelengths are looked at'
     assert min(squared) > 1e-6, 'Each has a Gaussian width above zero, not one of zero'
     path = 'experiments[standard].instrument_profile.broad_gauss_{}'
-    row = held_row(report, path.format('u'))
-    assert (row['rule'], row['value']) == ('physical_check:width_gauss', 0), 'U is held for that'
-    assert row['fitted'] < -10 * row['fitted_su'], 'The fit takes it far below zero'
+    row = held_row(report, path.format('w'))
+    assert row['rule'] == 'physical_check:width_gauss', 'W is held for that'
+    assert row['fitted'] < row['value'], 'It is higher than fitted, so that no width is lost'
     assert row['chi_square_fitted'] < row['chi_square_held'], 'The row says what that costs'
-    assert path.format('w') in {term['path'] for term in report['parameters']}, 'W stays fitted'
+    fitted = {term['path'] for term in report['parameters']}
+    assert {path.format('u'), path.format('v')} <= fitted, 'U and V stay fitted'
+    profile = project.experiments['standard'].instrument_profile
+    u, v, w = (getattr(profile, f'broad_gauss_{term}').value for term in 'uvw')
+    # U is below zero, so the curve is lowest at the end of the pattern, 150 degrees.
+    last = math.tan(math.radians(75))
+    assert u < 0 and 0 < u * last**2 + v * last + w < 0.01 * w, (
+        'The width at the last angle is just above zero'
+    )
     assert not any(LEFT_OUTSIDE in text for text in report.get('hints') or []), (
         'None is left outside'
     )
-    # The best fit with U at zero, from the end: nothing else is worse than it needs to be.
-    ended = report['reduced_chi_square']
-    result = project.analysis.fit(verbosity='off')
-    assert ended <= 1.001 * result.reduced_chi_square, 'A plain fit from there finds no more'
+    # With U at zero Auto fit ended at 3.6173.
+    assert report['reduced_chi_square'] < 3.6173, 'The end is better than with U given up'
