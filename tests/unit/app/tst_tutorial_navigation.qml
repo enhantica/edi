@@ -1132,10 +1132,15 @@ TestCase {
             }, 2000, "The field census resolves exactly one declared semantic cell after the actual table reveal and delegate incubation");
             return {item: cells[0], tab: ""};
         }
+        // A sidebar tab chosen for the step starts to slide a moment later, so one still look is not the end.
+        let still = 0;
         tryVerify(() => {
-            OnboardingProbe.advanceClock(100);
-            OnboardingProbe.incubate(app);
-            return !Ui.moving(app.contentItem);
+            if (still < 5) {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                still = Ui.moving(app.contentItem) ? 0 : still + 1;
+            }
+            return still >= 5;
         }, 2000, "The script page finishes entering the viewport before target discovery");
         const page = Ui.page(app);
         const outside = /^(appBar|workflow|mainArea|statusBar|home)\./.test(step.target);
