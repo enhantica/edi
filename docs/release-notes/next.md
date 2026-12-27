@@ -25,6 +25,8 @@
 - Auto fit works in groups, as you would by hand: first the profile, then the structure, then everything together. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - With nothing ticked, Auto fit also tries extinction, surface roughness and time-of-flight absorption, and keeps only what passes its test. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - With parameters ticked, the assistant and Python run Auto fit on exactly those. It fits them twice, the second time with the scales first, and keeps the better result. `desktop` `py` <!-- interfaces: desktop,python -->
+- Auto fit holds values that cannot be true at their limit. A B, Lorentzian term or scale still below zero after the last fit goes to 0, a peak mixing outside 0 to 1 to its limit. The report says what the value would have been. Where no such fit is possible, it names the value. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- Auto fit warns when peak shape and offset terms make the cell much less certain, and names these terms. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit names what it held, what it tried and what to check yourself. The new guide "Auto fit" explains the result. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 <!-- Add here: the measured times of Auto fit against 26.20. -->
 - The minimizer offers three descents: Fast descent (the default), Ladder and Combined. Combined replaces Auto and Fast descent and ladder. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
