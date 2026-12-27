@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import math
+import shutil
 from itertools import pairwise
 from pathlib import Path
 
@@ -465,15 +466,13 @@ def test_range_edit_and_save_refuse_collapsed_steps_or_preserve_every_point(
     )
 
 
-@pytest.mark.parametrize('damage', ['csv', 'sidecar-json', 'sidecar-types', 'foreign-path'])
+@pytest.mark.parametrize('damage', ['csv', 'sidecar-json', 'sidecar-types'])
 def test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start(accidents, damage):
     root, harness = accidents
     target = project(root / ('damaged-' + damage), fitted=True)
     csv = target / 'analysis/results.csv'
     if damage == 'csv':
         csv.write_text(csv.read_text().replace('10.126', 'XX.XXX'))
-    elif damage == 'foreign-path':
-        csv.write_text(csv.read_text().replace('experiments/d20_scan/', '/foreign/d20_scan/'))
     elif damage == 'sidecar-json':
         (target / 'analysis/scan-run.json').write_text('{"template":')
     else:
@@ -490,6 +489,76 @@ def test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start(ac
         'Damaged results: Start cannot silently take or replace invalid retained result files; '
         'Reset is the explicit recovery action'
     )
+
+
+def test_foreign_folder_results_survive_open_and_unanswered_start(accidents):
+    root, harness = accidents
+    target = project(root / 'foreign-path')
+    data = files(target)
+    # A negative measured point gives the producing run a real scan note.
+    pattern = target / 'experiments/d20_scan/all594687.dat'
+    text = pattern.read_text()
+    assert '25.0953           548.061' in text, 'The fixture supplies the authored scan point'
+    pattern.write_text(text.replace('25.0953           548.061', '25.0953            -1.000', 1))
+    produced = harness.invoke('run', target)
+    assert produced['entered'] and produced['ended'] and produced['completed'] == len(data), (
+        'The app produces a complete generation before the data link changes'
+    )
+    analysis = target / 'analysis'
+    results = read_csv((analysis / 'results.csv').read_text())
+    assert {row['file_path'] for row in results} == {
+        f'experiments/d20_scan/{path.name}' for path in data
+    }, 'The producing run records all the files of the original data folder'
+    assert json.loads((analysis / 'scan-run.json').read_bytes())['last'] == 'scan', (
+        'The retained generation includes the run record the app wrote'
+    )
+    assert any(
+        Path(row['file_path']).name == pattern.name and int(row['negative_points']) > 0
+        for row in read_csv((analysis / 'scan-notes.csv').read_text())
+    ), 'The retained generation includes the app note for the authored negative point'
+
+    shutil.copytree(target / 'experiments/d20_scan', target / 'foreign/d20_scan')
+    link = analysis / 'analysis.edi'
+    saved = link.read_text()
+    link_tag = '_sequential_fit.data_dir'
+    original_link = link_tag + ' experiments/d20_scan'
+    assert original_link in saved, (
+        'The project initially names the folder that produced the retained files'
+    )
+    link.write_text(saved.replace(original_link, link_tag + ' foreign/d20_scan', 1))
+
+    observed = harness.invoke('result-path-boundary', target, 'start')
+    assert not (observed['lastError'] or observed['unavailableReason'] or observed['refused']), (
+        'ADR-0069: opening results from a different folder does not report an error'
+    )
+    assert observed['datasets'] == len(data), 'The relocated scan has all three input datasets'
+    assert observed['fitted'] == 0 and not observed['outcome'], (
+        'ADR-0069: the new folder inherits neither fitted datasets nor the old run outcome'
+    )
+    assert observed['unchangedOnOpen'], (
+        'ADR-0069: opening preserves the names and bytes of the complete retained file set'
+    )
+    assert observed['questions'] == ['statusBar.fit.againDialog'], (
+        'ADR-0149: Start asks once before replacing the earlier results'
+    )
+    assert not observed['entered'] and observed['unchangedWhileAsked'], (
+        'ADR-0149: while the question is unanswered the worker stays idle and every file is kept'
+    )
+
+
+def test_results_with_a_later_row_from_another_folder_are_refused(accidents):
+    root, harness = accidents
+    target = project(root / 'mixed-result-paths', fitted=True)
+    csv = target / 'analysis/results.csv'
+    rows = read_csv(csv.read_text())
+    foreign_path = 'foreign/d20_scan/' + Path(rows[1]['file_path']).name
+    rows[1]['file_path'] = foreign_path
+    csv.write_text(csv_text(rows))
+
+    observed = harness.invoke('result-path-boundary', target)
+    assert observed['refused'] and foreign_path in (
+        observed['lastError'] + observed['unavailableReason']
+    ), 'Mixed results: the refusal names the full path of the later row from another folder'
 
 
 def test_an_externally_changed_indexed_row_never_becomes_a_template_value(accidents):

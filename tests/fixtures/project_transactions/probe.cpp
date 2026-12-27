@@ -101,6 +101,7 @@ void sealAfterCore(const QString&);
 void sealBeforeCopy(const QString&, const QString&);
 void sealAfterCopy(const QString&);
 void sealBeforeRename(const QString&, const QString&);
+extern thread_local std::function<void(const QString&, const QString&)> beforeSaveMove;
 thread_local QString lateSaveDestination;
 thread_local QByteArray lateSaveBytes;
 thread_local bool lateSaveArrived = false;

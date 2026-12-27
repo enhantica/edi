@@ -57,7 +57,7 @@ QJsonObject saveArrival(const QString& source, const QStringList& spec) {
 
     bool arrived = false;
     QMap<QString, QByteArray> then;
-    beforeSaveMove = [&](const QString& from) {
+    beforeSaveMove = [&](const QString& from, const QString&) {
         if (arrived || QFileInfo(from).absoluteFilePath() != QFileInfo(folder).absoluteFilePath()) return;
         arrived = true;
         if (kind == "sync-time") {

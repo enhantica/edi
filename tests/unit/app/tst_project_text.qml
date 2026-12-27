@@ -10,6 +10,7 @@ import EasyApplication.Gui.Globals as Globals
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
+import "ExampleProjects.js" as Examples
 
 Item {
     width: 900
@@ -515,8 +516,11 @@ Item {
                 verify(proof.readOnlyArchive(archive), "The report witness removes write permission from its ZIP");
                 verify(Session.openProject(archive), "A read-only ZIP still opens for viewing");
             } else {
-                verify(Session.openExample("pd-neut-cwl_lbco-hrpt"), "The report witness opens a real bundled example");
+                const example = "pd-neut-cwl_lbco-hrpt";
+                verify(Examples.bundled(this, Session, example), "The report witness opens a real bundled example");
+                Examples.waitForOpen(this, Session, example);
             }
+            verify(Session.needsSaveAs, "The opened project has no writable destination under ADR-0052");
             const report = Session.project.report;
             report.writesHtml = true;
             report.writesPdf = false;
@@ -524,10 +528,15 @@ Item {
                 report: report
             });
             verify(tab !== null, "The real Export group opens for a project without a writable destination");
+            tab.collapsed = false;
+            const save = findChild(tab, "report.save");
+            tryVerify(() => save !== null && save.enabled && Ui.exposed(save), 2000,
+                "The default-folded Export group is expanded before pressing Save report");
             saveAsAsked.clear();
             reportSaved.target = report;
             reportSaved.clear();
-            click(findChild(tab, "report.save"));
+            const point = Ui.clickPoint(save);
+            mouseClick(save, point.x, point.y);
             tryCompare(saveAsAsked, "count", 1, 5000, "Save report asks for a location when the opened source cannot be rewritten");
             compare(reportSaved.count, 0, "Reports are not published at an unchosen substitute location");
         }
