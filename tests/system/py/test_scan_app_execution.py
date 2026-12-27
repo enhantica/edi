@@ -523,6 +523,11 @@ def test_stop_undo_continue_and_template_edit_exercise_real_worker(transition_ex
         'Refit: editing a completed scan enables fitting without Reset; '
         f'after the edit: {flow["edited"]}; worker report: {flow["refit"]}'
     )
+    assert flow['asked'] == [
+        'statusBar.fit.resetDialog',
+        'statusBar.fit.againDialog',
+        'statusBar.fit.resetDialog',
+    ], 'Results are removed or replaced only after a question, and Continue asks none (ADR-0149)'
     assert flow['refit']['completed'] == len(expected) and flow['refitReplaced'], (
         'Refit: the edited template replaces every dataset result, including already fitted files'
     )

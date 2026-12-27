@@ -2,7 +2,10 @@
 """On a terminal a scan's progress row ends once, before anything else is printed."""
 
 import io
+import os
 import shutil
+import subprocess
+from importlib.util import find_spec
 from pathlib import Path
 
 import edi
@@ -48,6 +51,39 @@ def test_a_refused_save(scan, monkeypatch):
     monkeypatch.setattr(edi.Project, '_save_fitted', refused)
     assert command.main(['fit', str(scan), '--report', 'human']) != 0
     assert _after_the_row(terminal.getvalue())[0].startswith('schema=')  # the error's record
+
+
+def test_a_fit_that_fails_after_a_file(scan, monkeypatch):
+    monkeypatch.setattr('sys.stdout', terminal := _Terminal())
+    fit = command._fit
+
+    def failing(project, **options):
+        fit(project, **{**options, 'keep': None})
+        raise edi.IoError('the disk is full')
+
+    monkeypatch.setattr(command, '_fit', failing)
+    assert command.main(['fit', str(scan), '--report', 'human']) != 0
+    assert _after_the_row(terminal.getvalue())[0].startswith('schema=')  # the error's record
+
+
+def test_a_refused_save_of_the_native_command(scan):
+    pty = pytest.importorskip('pty', reason='a terminal is needed')
+    cli = Path(find_spec('edi._edi').origin).resolve().parents[2] / 'cli/easydiffraction'
+    (scan / 'structures').chmod(0o555)
+    shown, terminal = pty.openpty()
+    text = b''
+    with subprocess.Popen([cli, 'fit', scan], stdout=terminal, stderr=terminal) as process:
+        os.close(terminal)
+        try:
+            while piece := os.read(shown, 65536):
+                text += piece
+        except OSError:  # how Linux tells that the command has left its terminal
+            pass
+    os.close(shown)
+    (scan / 'structures').chmod(0o755)
+    assert process.returncode == 1
+    after = _after_the_row(text.decode().replace('\r\n', '\n'))
+    assert after[0].startswith('edi fit: cannot save the project')
 
 
 def test_a_stopped_fit(scan, monkeypatch):

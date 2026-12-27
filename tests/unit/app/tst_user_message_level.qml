@@ -42,8 +42,8 @@ Item {
             verify(dialog !== null, "Message levels are selected in the real Preferences dialog");
             Preferences.dialogShown = true;
             tryCompare(dialog, "opened", true, 1000, "The actual Preferences dialog finishes opening");
-            const tab = findChild(dialog, "preferences.tab.develop");
-            verify(tab !== null, "The logging control retains its actual Develop tab");
+            const tab = findChild(dialog, "preferences.tab.advanced");
+            verify(tab !== null, "The logging control retains its actual Advanced tab");
             mouseClick(tab, tab.width / 2, tab.height / 2);
             verify(waitForPolish(dialog.contentItem), "The real level selector completes its layout");
             const choice = findChild(dialog, "preferences.loggingLevel");

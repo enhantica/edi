@@ -5214,16 +5214,23 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(says("The previous conversation could not be saved to disk"), qPrintable(assistant->lastError()), 10000);
             QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);  // a message sent while it connects is not sent
-            refuse("load-thread-2");
-            if (QTest::currentTestFailed()) return;
+            // The second one fails for another reason: a file takes the name of the folder.
+            const QString history = edi_app::app_local_data_location() + "/assistant/history";
+            QVERIFY(QDir().rename(history, history + ".away"));
+            {
+                QFile taken(history);
+                QVERIFY(taken.open(QIODevice::WriteOnly));
+            }
             QVERIFY2(!assistant->submitDraft("Read it again.").isEmpty(), qPrintable(assistant->lastError()));
             QTRY_COMPARE_WITH_TIMEOUT(lines(".results").size(), 2, 30000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
             QTRY_VERIFY2_WITH_TIMEOUT(says("The conversation is kept for now, but it could not be saved to disk"), qPrintable(assistant->lastError()), 10000);
             QVERIFY2(says("The previous conversation could not be saved to disk"), qPrintable(assistant->lastError()));
             assistant->clearHistory();
-            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().startsWith("2 earlier conversations could not be saved to disk"),
+            // Each reason is named once, beside the new conversation's own failure.
+            QTRY_VERIFY2_WITH_TIMEOUT(says("2 earlier conversations could not be saved to disk (open, directory)"),
                                       qPrintable(assistant->lastError()), 10000);
+            QVERIFY(QFile::remove(history) && QDir().rename(history + ".away", history));
             return;
         }
         if (flow == "unsaved-then-new") {

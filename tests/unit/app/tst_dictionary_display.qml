@@ -9,6 +9,7 @@ import "E04Review.js" as Review
 import "DisplayedText.js" as Displayed
 import "FileSpelling.js" as FileSpelling
 import "MeasuredLoad.js" as MeasuredLoad
+import "SaveOutcome.js" as SaveOutcome
 
 Item {
 TestCase {
@@ -35,6 +36,11 @@ TestCase {
         selectorGroup = null;
         Session.closeProject();
         if (appWindow) appWindow.destroy();
+    }
+    // Whether `text` is a name of the owner's table, whose %1 stands for the part of a variant or basis (ADR-0139).
+    function named(name, text) {
+        const parts = name.split("%1").map(part => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        return new RegExp("^" + parts.join(".+") + "$").test(text);
     }
     function test_page_data() {
         return [{tag: "structure", page: "structure"},
@@ -71,38 +77,29 @@ TestCase {
             if (!reference || typeof group.title !== "string") continue;
             compare(group.title, reference.loop ? reference.loop_title : reference.title,
                     "Every rendered category title follows its dictionary source");
-            const categoryName = new RegExp(reference.edi_name + "(?![\\w.])");
-            const pending = [group];
-            const seen = new Set();
-            let tooltip = null;
-            while (pending.length) {
-                const item = pending.pop();
-                if (!item || seen.has(item)) continue;
-                seen.add(item);
-                if (item.parent === group.titleArea && typeof item.open === "function" && typeof item.text === "string")
-                    tooltip = item;
-                for (const child of item.data || []) pending.push(child);
-                for (const child of item.children || []) pending.push(child);
-                if (item.contentItem) pending.push(item.contentItem);
-            }
-            verify(tooltip !== null && categoryName.test(tooltip.text),
-                   "Every rendered category title has its category in its title-area tooltip");
+            compare(String(group.titleArea.ToolTip.text), reference.description,
+                    "The tooltip of a category's title is the dictionary's sentence about it, without the category's name");
         }
         for (const field of shown.filter(item => item.item && typeof item.label === "string")) {
             const uid = String(field.item.category) + "." + String(field.item.name);
             const reference = expected.items[uid];
             if (!reference) continue;
+            const names = expected.names[uid] || [];
             const labels = [reference.display_name];
             for (const token in (reference.variants || {})) {
                 const variant = reference.variants[token];
                 if (variant && variant.display_name) labels.push(variant.display_name);
             }
-            verify(labels.includes(field.label),
-                   "Every rendered parameter field uses its dictionary label or declared type variant");
+            verify(names.length > 0 ? names.some(row => test.named(row.title, field.label)) : labels.includes(field.label),
+                   "Every rendered parameter field uses its sidebar title (ADR-0139), or its dictionary label without one: " +
+                   uid + " " + field.label);
+            // A parameter of the names table has its full name there and no file item any more (ADR-0139, points 2 and 3).
             const tag = reference.edi_names ? reference.edi_names[0] : reference.cif_tag;
             verify([field].concat(Review.descendants(field)).some(item =>
-                       typeof item.mapToItem === "function" && item.ToolTip && item.ToolTip.text.includes(tag)),
-                   "Every rendered parameter label has its actual file item in a tooltip");
+                       typeof item.mapToItem === "function" && item.ToolTip &&
+                       (names.length > 0 ? names.some(row => test.named(row.full, item.ToolTip.text.split("\n")[0]))
+                                         : item.ToolTip.text.includes(tag))),
+                   "Every rendered parameter has its full name in a tooltip, or its file item without one: " + uid);
         }
         if (data.page !== "structure") return;
         const parameter = Session.project.currentStructure.cell.lengthA;
@@ -112,15 +109,12 @@ TestCase {
         verify(field !== null, "Cell display is checked through its real field");
         Ui.scrollIntoView(field);
         const written = FileSpelling.parameter(Session.project.currentStructure.text.text, "cell.length_a");
-        tryCompare(field, "text", written, 2000,
-                   "The rendered cell field follows file/Text spelling under the active save rule");
-        compare(field.label, expected.items["cell.length_a"].display_name,
-                "The field label is read from the independently loaded dictionary file");
-        verify(field.ToolTip.text.includes("_cell.length_a"),
-               "The field tooltip identifies the EDI item it labels");
+        compare(Number(written), 3.89092, "The file and the Text tab write six digits");
+        tryCompare(field, "text", "3.890915", 2000, "The field shows every digit of a value that fits it");
+        compare(field.label, "Length a", "The field has the sidebar title of the owner's table (ADR-0139)");
+        verify(field.ToolTip.text.includes("Cell length a"), "The field tooltip has the parameter's full name");
         field.forceActiveFocus();
-        tryCompare(field, "text", written, 2000,
-                   "An active edit field retains the same file/Text spelling");
+        tryCompare(field, "text", "3.890915", 2000, "The field being edited keeps every digit");
         root.forceActiveFocus();
         compare(parameter.value, 3.890915, "Leaving an unchanged edit preserves the stored double");
         parameter.value = 3.8;
@@ -160,9 +154,11 @@ TestCase {
         const directory = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         verify(SettingsProof.write(directory, "pattern.xye", "10 21 2\n11 24 3\n12 26 4\n"),
                "The data-file control writes an independently authored measured pattern");
-        MeasuredLoad.run(this, appWindow, Session.project, () =>
-            verify(Session.project.loadData(0, String(directory) + "/pattern.xye"),
-               "The data-file control loads an authored measured pattern"));
+        MeasuredLoad.run(this, appWindow, Session.project, () => {
+            verify(!Session.project.loadData(0, String(directory) + "/pattern.xye"),
+                   "A file over measured data waits for the user's answer (ADR-0149)");
+            MeasuredLoad.answerOneWay(this, Ui.experimentDialog(this, appWindow, "datasets.replaceData"), true);
+        });
         verify(facility.enabled && instrument.enabled, "Data-file descriptions can be selected");
         compare(facility.token, "", "A data-file facility starts unspecified");
         compare(instrument.token, "", "A data-file instrument starts unspecified");
@@ -217,16 +213,19 @@ TestCase {
                 "MLZ single-crystal instruments exclude powder SPODI");
     }
 
+    // What a row shows (the owner's digits table, 2026-12-10): a field the value with every digit where it fits, and
+    // fewer digits only where it does not; a table cell three digits outside 0.001 to 1000, and otherwise the text of
+    // the file, which has six digits.
     function test_category_data() {
         return [
-            {tag: "cell", page: "structure", tier: "basic", group: "cell", uid: "cell.length_a", value: 3.890915},
+            {tag: "cell", page: "structure", tier: "basic", group: "cell", uid: "cell.length_a", value: 3.890915, shown: "3.890915"},
             {tag: "fractional", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.fract_x", value: 0.33333},
             {tag: "occupancy", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.occupancy", value: 0.5823456},
-            {tag: "instrument", page: "experiment", tier: "basic", group: "instrument", uid: "instrument.setup_wavelength", value: 1.49412345},
-            {tag: "peak", page: "experiment", tier: "basic", group: "peak", uid: "instrument_profile.broad_gauss_u", value: 0.123456789},
-            {tag: "background", page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678},
-            {tag: "linked_structure", page: "experiment", tier: "basic", group: "linked_structure", uid: "linked_structure.scale", value: 1234567.8},
-            {tag: "absorption", page: "experiment", tier: "extras", group: "absorption", uid: "absorption.mu_r", value: 0.036123456},
+            {tag: "instrument", page: "experiment", tier: "basic", group: "instrument", uid: "instrument.setup_wavelength", value: 1.49412345, shown: "1.49412345"},
+            {tag: "peak", page: "experiment", tier: "basic", group: "peak_profile", uid: "instrument_profile.broad_gauss_u", value: 0.123456789, shown: "0.12345679", tooWide: "0.123456789"},
+            {tag: "background", page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678, shown: "0.0000123"},
+            {tag: "linked_structure", page: "experiment", tier: "basic", group: "linked_structure", uid: "linked_structure.scale", value: 1234567.8, shown: "1230000"},
+            {tag: "absorption", page: "experiment", tier: "extras", group: "absorption", uid: "absorption.mu_r", value: 0.036123456, shown: "0.036123456"},
             {tag: "preferred_orientation", page: "experiment", tier: "extras", group: "preferred_orientation", uid: "preferred_orientation.march_r", value: 0.923456}
         ];
     }
@@ -249,12 +248,16 @@ TestCase {
         const field = candidates[0];
         Ui.scrollIntoView(field);
         field.item.value = data.value;
+        verify(!field.item.hasUncertainty, "A typed value has no s.u.");
         const written = FileSpelling.parameter(FileSpelling.block(Session.project, field.item), data.uid);
-        verify(written !== "" && Number.isFinite(Number(written)),
-               "Every numeric category has a nonempty numeric file/Text witness");
+        compare(Number(written), Number(data.value.toPrecision(6)), "The file and the Text tab write six digits");
         tryVerify(() => Review.descendants(field).some(item =>
-            Displayed.problem(item, written, false) === ""), 2000,
-            "Every category field renders exactly its file/Text value in a native text item");
+            Displayed.problem(item, data.shown || written, false) === ""), 2000,
+            "Every value is drawn with the digits of its place: " + (data.shown || written) + ", not " +
+            Review.descendants(field).filter(item => typeof item.text === "string" && item.text !== "").map(item => item.text));
+        if (data.tooWide)
+            verify(field.fullMetrics.advanceWidth(data.tooWide) > field.room,
+                   "A field drops a digit only where the whole value does not fit: " + field.room);
         compare(field.item.value, data.value, "The native rendered display preserves the input double");
     }
 
@@ -334,7 +337,7 @@ TestCase {
                 Session.project.currentExperiment.instrumentToken = single ? "HEiDi" : "HRPT";
                 compare(instrument.token, single ? "HEiDi" : "HRPT", "The replacement control starts with nonempty metadata");
             }
-            MeasuredLoad.run(this, appWindow, Session.project, () =>
+            MeasuredLoad.run(this, null, Session.project, () =>
                 verify(Session.project.loadData(0, String(directory) + "/" + file),
                    "The public data-file entrance loads observations for both sample forms"));
             verify(facility.enabled && instrument.enabled, "A current data-file load enables both description selectors");
@@ -344,7 +347,8 @@ TestCase {
             Session.project.currentExperiment.facilityToken = single ? "MLZ" : "PSI";
             Session.project.currentExperiment.instrumentToken = single ? "HEiDi" : "HRPT";
             const destination = Probe.scratchProjectUrl();
-            verify(Session.saveAs(destination), "Data-loaded observations and chosen descriptions save through the project writer");
+            SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination),
+                                   "Data-loaded observations and chosen descriptions save through the project writer");
             Session.closeProject();
             verify(Session.openProject(destination), "The saved project reopens through its native entrance");
         }

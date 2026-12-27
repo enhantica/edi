@@ -29,9 +29,9 @@ issue = "533"
 nodeid = "tests/system/app/test_ui_responsiveness.py::test_hidden_views_catch_up_once_and_deliver_newest_snapshots"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The native trace fails the responsiveness event or state checks; moved to the task after 26.19 by the owner's decision of 2026-12-11."
+reason = "Five views of a scan are drawn more than once, or never count as finished, when they are first shown after the fit. For 26.22."
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/app/test_ui_responsiveness.py:43"
+error = "AssertionError tests/system/app/test_ui_responsiveness.py:128"
 issue = "533"
 
 
@@ -625,9 +625,9 @@ issue = "529"
 nodeid = "tests/system/py/test_c09_t9_output_contract_and_cli.py::test_c09_t9_crysta_and_edi_machine_records_conform_like_for_like[full]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
+reason = "After an unfinished fit the saved pattern has a chi-square 8e-9 away from the last step of the fit, more than the 5e-9 allowed; the finished fit agrees. For 26.22."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:567"
+error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:576"
 issue = "529"
 
 [[test]]
@@ -2130,46 +2130,6 @@ reason = "Three files that keep old profile names on purpose, one of them the re
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_cwl_token_migration.py:75"
 issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[absorption]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[background]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[cell]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[instrument]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[linked_structure]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
 
 [[test]]
 nodeid = "tests/system/py/test_e04_t10_latency.py::test_real_structure_metric_statistics[V1-G1]"
@@ -13341,22 +13301,6 @@ expires = 2027-01-15
 issue = "494"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_app_execution.py::test_stop_undo_continue_and_template_edit_exercise_real_worker[independent]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_app_execution.py::test_stop_undo_continue_and_template_edit_exercise_real_worker[sequential]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_app_execution.py::test_template_tag_is_blue_in_the_actual_table_and_selector"
 platforms = ["Linux"]
 owner = "slot C"
@@ -14677,38 +14621,6 @@ expires = 2027-01-15
 issue = "494"
 
 [[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[peak]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-issue = "495"
-
-[[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[analysis]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-issue = "495"
-
-[[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[experiment]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-issue = "495"
-
-[[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[structure]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-issue = "495"
-
-[[test]]
 nodeid = "tests/system/py/test_element_contrast.py::test_elements_contrast_against_rendered_row_underlays[even-table-jmol-light]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -15550,238 +15462,6 @@ owner = "slot C"
 reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_sealed_publication_contract.py:53"
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_staging_and_save_files_terminal_replies_keep_their_actual_request_ids"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-failure-back]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-failure-new-tutorial]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-failure-project-replace]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-failure-repeat]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-failure-save-files]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-failure-source-change]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-failure-stop-new]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-success-back]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-success-new-tutorial]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-success-project-replace]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-success-repeat]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-success-save-files]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-success-source-change]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[new-before-old-success-stop-new]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-failure-back]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-failure-new-tutorial]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-failure-project-replace]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-failure-repeat]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-failure-save-files]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-failure-source-change]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-failure-stop-new]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-success-back]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-success-new-tutorial]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-success-project-replace]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-success-repeat]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-success-save-files]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-success-source-change]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
-issue = "496"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_continuation_requests.py::test_tutorial_reply_completes_only_its_originating_request[old-success-stop-new]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Production Qt cases for tutorials, dataset load, experiment create, atom counts and sessions fail their own receipts."
-expires = 2027-01-15
 issue = "496"
 
 [[test]]
@@ -17684,51 +17364,6 @@ error = "AssertionError tests/system/py/test_fetch_operation_ownership.py:124"
 issue = "497"
 
 [[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[same-unsaved-folder]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:45"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[same-web-copy]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:104"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[same-web-download]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:104"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[same-web-folder]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:104"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[same-web-zip]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:104"
-issue = "497"
-
-[[test]]
 nodeid = "tests/system/py/test_operation_contracts.py::test_stale_operation_cannot_write_or_report_after_source_replacement[failure-without-successor-save]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -17993,7 +17628,15 @@ issue = "498"
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[cif-on]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
+reason = "'A refused Estimate leaves no background points' fails with two points at 34.25: regions that leave no usable point, a shown set-up estimates a second time, is refused and keeps the two points of the load. A fault of the app, for 26.22."
+expires = 2027-01-15
+issue = "498"
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[mapped-on]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "'A refused Estimate leaves no background points' fails with two points at 34.25: regions that leave no usable point, a shown set-up estimates a second time, is refused and keeps the two points of the load. A fault of the app, for 26.22."
 expires = 2027-01-15
 issue = "498"
 
@@ -18026,22 +17669,6 @@ issue = "498"
 
 [[test]]
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_grouped_fixed_and_free_use_exact_full_membership_with_mixed_and_subset_controls[off]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_manual_mapped_wyckoff_omission_and_explicit_value_survive_save_reload[explicit-on]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_manual_mapped_wyckoff_omission_and_explicit_value_survive_save_reload[omitted-on]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
@@ -18956,14 +18583,6 @@ error = "AssertionError tests/system/py/test_tutorial_display_tables.py:47"
 issue = "500"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_display_tables.py::test_fit_results_include_the_full_parameter_table_and_four_explanations"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-issue = "500"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_display_tables.py::test_parameter_displays_use_the_published_free_columns_with_separate_su[all]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -19015,30 +18634,6 @@ owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_public_pattern_panels.py:44"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[built-in]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[own]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_subset_catalogue.py::test_built_case_catalogue_uses_declared_interfaces_for_prefixes_and_dashes"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
 issue = "500"
 
 [[test]]
@@ -19372,38 +18967,6 @@ owner = "slot C"
 reason = "The job does not name the command-line program, so its path is None."
 expires = 2027-01-15
 error = "TypeError tests/system/py/test_report_explicit_output_path.py:37"
-issue = "502"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_failures.py::test_write_failure_after_opening_preserves_the_previous_report_bytes[cli-output]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "502"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_failures.py::test_write_failure_after_opening_preserves_the_previous_report_bytes[cli-save]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "502"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_failures.py::test_write_failure_after_opening_preserves_the_previous_report_bytes[core-python]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "502"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_failures.py::test_write_failure_after_opening_preserves_the_previous_report_bytes[python-save-html]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
 issue = "502"
 
 [[test]]
@@ -21344,15 +20907,6 @@ error = "tests/unit/app/tst_scan_view_content.qml(2119) (map) 'Each bank's indep
 issue = "506"
 
 [[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_joint_tab_availability"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1588) (single) 'Analysis has the actual stacked tab' returned FALSE. ()"
-issue = "506"
-
-[[test]]
 nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_joint_user_chosen_axes"
 platforms = ["Linux"]
 owner = "slot C"
@@ -21368,15 +20922,6 @@ owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
 error = "tests/unit/app/tst_scan_view_content.qml(926) (datablock-smooth-dark) A dataset's unsupported column stays empty through its whole band in both modes"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_map_intensity_labels"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1082) (log-plain-dark) Colour-bar endpoints format the same original value exactly as the Pattern intensity axis"
 issue = "506"
 
 [[test]]
@@ -28335,24 +27880,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_notification_reentry.py:138"
 
 [[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_update.py::test_d3_incomplete_pr_inventory_deletes_no_superseded_branch[missing-page]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The SDK update workflow these cases run is not in the repository."
-issue = "518"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t75_sdk_update.py:26"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_update.py::test_d3_incomplete_pr_inventory_deletes_no_superseded_branch[total-mismatch]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The SDK update workflow these cases run is not in the repository."
-issue = "518"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t75_sdk_update.py:26"
-
-[[test]]
 nodeid = "tests/integration/app/test_c13_t2_gui.py::test_gui_owner_decisions_pass_in_the_production_host"
 platforms = ["Linux"]
 owner = "slot B"
@@ -28917,15 +28444,6 @@ reason = "The setup stops on the public release upload check, which dev already 
 issue = "515"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e09_t75_round2_pins.py:41"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[updater]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "515"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t75_round2_pins.py:71"
 
 [[test]]
 nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[save-archive-success-visible-native-native-result]"

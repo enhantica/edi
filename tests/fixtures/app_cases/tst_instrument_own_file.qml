@@ -84,6 +84,25 @@ TestCase {
         compare(load.currentFolder.toString(), folder);
         verify(save.currentFolder.toString() !== folder, save.currentFolder.toString());
     }
+    // The first save of all opens in the open project's own folder, and a project not saved yet names none.
+    function test_the_first_save_opens_in_the_project() {
+        const before = DialogFolders.store.value("saveInstrument", "");
+        DialogFolders.store.setValue("saveInstrument", "");
+        const folder = TestFiles.copyFolder(local("pd-neut-cwl_lbco-hrpt/project"));
+        verify(folder !== "");
+        verify(Session.openProject(TestFiles.url(folder)), Session.lastError);
+        tryVerify(() => !Session.project.calculating, 60000);
+        const group = createTemporaryObject(experiments, test);
+        const own = group.projectFolder().toString();
+        const opened = dialog(group, "Save the instrument resolution").currentFolder.toString();
+        verify(Session.createProject("unplaced", ""), Session.lastError);
+        verify(Session.needsSaveAs);
+        const unnamed = group.projectFolder().toString();
+        DialogFolders.store.setValue("saveInstrument", before);
+        compare(own, TestFiles.url(folder).toString());
+        compare(opened, own);
+        compare(unnamed, "");
+    }
     // The word about combined widths goes on with the experiment that took them.
     function test_the_note_goes_on() {
         const note = file => `The widths in ${file} may include its sample's broadening, which makes the size and strain broadening ` +
@@ -105,6 +124,20 @@ TestCase {
         tryVerify(() => Session.save(), 30000, Session.lastError);
         open("pd-neut-cwl_lbco-hrpt");
         compare(load(folder + "/experiments/hrpt.edi"), note("d20.edi"));
+        // Set back to combined widths it adds its own word, but not the same one twice when the files have one name.
+        verify(Session.openProject(TestFiles.url(folder)), Session.lastError);
+        tryVerify(() => !Session.project.calculating, 60000);
+        Session.project.currentExperiment.widthModel = "combined";
+        compare(Session.project.currentExperiment.widthModel, "combined", Session.project.lastError);
+        tryVerify(() => Session.save(), 30000, Session.lastError);
+        const other = TestFiles.copyFolder(folder + "/experiments");
+        verify(other !== "");
+        const combined = TestFiles.readText(folder + "/experiments/hrpt.edi");
+        for (const [name, wanted] of [["hrpt.edi", note("d20.edi") + " " + note("hrpt.edi")], ["d20.edi", note("d20.edi")]]) {
+            verify(TestFiles.writeText(other + "/" + name, combined));
+            open("pd-neut-cwl_lbco-hrpt");
+            compare(load(other + "/" + name), wanted);
+        }
     }
     function test_banks_of_another_project() {
         open("pd-neut-tof_ncaf-wish");

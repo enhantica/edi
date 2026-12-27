@@ -1,0 +1,235 @@
+"""Changes of the full routes' Linux steps after release 26.20, each with its ADR.
+
+A replacement names the exact words before and after, so any other change to a step is noticed.
+"""
+
+ROUTES = 'ADR-0147: what runs when'
+OUTCOMES = 'ADR-0147: every test has an outcome'
+
+KNOWN_REDS = (
+    '${{ !inputs.replay_app_from && (github.event_name != '
+    "'pull_request' ||\n      github.event.pull_request.head.repo.full_name == "
+    "github.repository) && 'tools.ci.known_reds' || '' }}"
+)
+
+
+def recorded(part, command):
+    return {'command': [(command, f'python3 tools/ci/outcomes.py run {part} -- {command}')]}
+
+
+APP_BUILD = 'Build the app host, the test runner and the image comparator'
+NATIVE_BUILD = 'Build the native code once (core-build, then edi_tests in the same tree)'
+BROWSER = 'pixi run --skip-deps wasm-parallel-check'
+
+CHANGES = {
+    # Every full run reads the list of known reds, the candidate too (ADR-0147).
+    'changed settings': {'PYTEST_PLUGINS': KNOWN_REDS},
+    # The only settings a step may have gained, each with its values.
+    'added settings': {
+        'CRYSTA_SOURCE': {''},  # ADR-0148: where crysta comes from; empty is edi's own build
+        'EDI_OUTCOMES': {'/fixture/edi/build/outcomes'},  # OUTCOMES
+        'EDI_OUTCOME_PLATFORM': {'WebAssembly'},  # OUTCOMES
+        'EDI_OUTCOME_PART': {'browser site', 'browser survey'},  # OUTCOMES
+        'PYTEST_ADDOPTS': {'-p tools.ci.outcomes'},  # OUTCOMES
+        'JOB_MINUTES': {'30', '40', '60', '90'},  # OUTCOMES: tests stop five minutes earlier
+        'EDI_STATIC_APP_TREE': {'build/app'},  # the build job makes the moc sources (ROUTES)
+        'APP_INPUTS_ATTEMPT': {'2'},  # the onboarding capture is made once a run (ROUTES)
+        'EDI_APP_GROUP': {''},  # names a group on macOS only (ROUTES)
+        'SYSTEM_PARTS': {'24'},  # ROUTES
+        # ROUTES: git ends a fetch slower than this, and the checkout tries again.
+        'GIT_HTTP_LOW_SPEED_LIMIT': {'500000'},
+        'GIT_HTTP_LOW_SPEED_TIME': {'60'},
+        'SYSTEM_TIER': {'system'},  # ROUTES: the same job runs the CIF matrices
+    },
+    'steps': {
+        # ROUTES: a job of its own builds the native code; the app job no longer waits for it.
+        (
+            'build-linux',
+            NATIVE_BUILD,
+        ): {
+            'job': 'native-linux',
+            'without': ['APP_PLATFORM'],
+        },
+        ('build-linux', 'Pack the validated native build'): {
+            'job': 'native-linux',
+            'without': ['APP_PLATFORM'],
+        },
+        # ROUTES: only the fast route leaves QML to be compiled when it loads.
+        ('build-linux', APP_BUILD): {
+            'command': [
+                (
+                    "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests'",
+                    (
+                        'EDI_QML_CACHEGEN=OFF '
+                        "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests'"
+                    ),
+                )
+            ],
+            'if': [(" && steps.build.outcome == 'success'", '')],
+        },
+        # ROUTES: the static checks run on Linux only.
+        ('build-linux', 'List the files the static checks take from this build'): {
+            'if': [
+                (
+                    "runner.os != 'Windows'",
+                    (
+                        "(runner.os != 'macOS' || needs.changes.outputs.static_macos != '0') && "
+                        "runner.os != 'Windows'"
+                    ),
+                )
+            ],
+        },
+        # "The build job of each desktop platform also hands on the moc sources" (ADR-0147).
+        ('moc-linux', "Generate the platform's moc files"): {
+            'job': 'build-linux',
+            'command': [
+                (
+                    'pixi run -e app --skip-deps app-moc',
+                    (
+                        'pixi run -e app --skip-deps app-moc\n'
+                        'python3 tools/ci/moc_artifact.py pack "$EDI_STATIC_APP_TREE" '
+                        'build/moc-artifact\n'
+                        'echo "artifact=edi-moc-$APP_PLATFORM-$GITHUB_RUN_ATTEMPT" >> '
+                        '"$GITHUB_OUTPUT"'
+                    ),
+                )
+            ],
+            'if': [
+                (
+                    "steps.inputs.outputs.run == 'true'",
+                    (
+                        "${{ needs.changes.outputs.mode == 'full' && !cancelled() && "
+                        "steps.static-list.outcome == 'success' }}"
+                    ),
+                )
+            ],
+        },
+        # That build job has its own configured tree.
+        ('moc-linux', "Configure the app's build tree"): {'dropped': True},
+        # ROUTES: the CIF matrices have a job of their own, without the series.
+        ('system', 'Seeded series (slow cadence)'): {
+            'command': [
+                (
+                    'pixi run slow-seeded-series',
+                    'if [ "$SYSTEM_TIER" = system ]; then pixi run slow-seeded-series; fi',
+                )
+            ],
+            'if': [('matrix.part == 1', "matrix.part == 1 && env.SYSTEM_TIER != 'cif'")],
+        },
+        # "The assistant's interface tests are a step of their own" (ADR-0147); see OWN_STEPS.
+        ('test-linux', 'Check assistant edits, controls and runtime lifetime'): {
+            'command': [
+                ('pixi run -e app --skip-deps app-test-assistant-ui || status=1\n', ''),
+                (
+                    'exit $status',
+                    'pixi run -e app --skip-deps app-test-online-search || status=1\nexit $status',
+                ),
+            ],
+        },
+        ('test-linux', 'Fetch the tiny speech model for the voice input tests'): {
+            'if': [
+                (
+                    "steps.shard.outputs.assistant == 'true'",
+                    (
+                        "steps.shard.outputs.assistant == 'true' || "
+                        "steps.shard.outputs.assistant_ui == 'true'"
+                    ),
+                )
+            ],
+        },
+        # ROUTES: app_tiers names the parts at night too; a pull request leaves the step out.
+        ('test-linux', "The app's Qt Quick Test tier"): {
+            'if': [
+                (
+                    "steps.shard.outputs.app_nightly == 'true'",
+                    "steps.shard.outputs.app_tiers == 'true' && env.CI_CADENCE != 'pr'",
+                )
+            ],
+        },
+        # OUTCOMES: "pytest, the C++ programs, the Qt Quick files, the lessons and the browser
+        # checks all write the same form".
+        ('test-webassembly', 'Check the parallel engine in the browser'): recorded(
+            'parallel-timing',
+            BROWSER + ' --ci-timing-only "$RUNNER_TEMP/edi-webapp-checks/parallel"',
+        ),
+        ('test-webassembly', 'Check the browser fit routes and science'): recorded(
+            'parallel-fits',
+            BROWSER + ' --ci-functional-only "$RUNNER_TEMP/edi-webapp-checks/parallel"',
+        ),
+        ('test-webassembly', 'Check the one-worker browser fits and science'): recorded(
+            'one-worker-fits',
+            BROWSER + ' --ci-one-worker-only "$RUNNER_TEMP/edi-webapp-checks/parallel"',
+        ),
+        ('test-webassembly', "Check the browser's kept data cache"): recorded(
+            'data-cache', 'pixi run --skip-deps bash tools/ci/web-data-cache-check.sh'
+        ),
+        ('test-webassembly', 'Check the first click after opening a project'): recorded(
+            'first-click',
+            'pixi run --skip-deps wasm-check "$RUNNER_TEMP/edi-webapp-checks/first-click" '
+            'tests/system/manual/e04_t11_browser.mjs --project-open-click-only',
+        ),
+        ('test-webassembly', 'Survey event windows in the browser'): {
+            'command': [('-m pytest ', '-m pytest -p tools.ci.outcomes ')],
+        },
+        # crysta's own checks moved to its workflow (ADR-0147 and ADR-0148); see OWN_STEPS.
+        ('test-webassembly', 'Check the parallel worker observers'): {'dropped': True},
+        ('test-webassembly', 'Check the scalar and SIMD observers'): {'dropped': True},
+    },
+}
+
+# Tasks the accepted steps call. Each change adds a check and keeps the others in their order.
+TASKS = {
+    'cli-projects': [
+        (
+            'python tools/dev/example_metadata.py --check',
+            (
+                'python tools/docs/python-reference.py --check && '
+                'python tools/dev/example_metadata.py --check'
+            ),
+        ),
+        (' --noconftest', ' tools/docs/test_python_reference.py --noconftest'),
+    ],
+    # The observed app also opens plain tables of data, so its host is built beside it.
+    'tutorial-transactions': [
+        (
+            'python tools/ci/tutorial_transaction_inputs.py pack',
+            (
+                'python -m tests.fixtures.plain_data.host --native build/app '
+                '--output build/tutorial-transactions/plain-data && '
+                'python tools/ci/tutorial_transaction_inputs.py pack'
+            ),
+        )
+    ],
+}
+
+# Work that left an accepted step and has its own step now: workflow, job, step and command.
+OWN_STEPS = [
+    (
+        'ci.yml',
+        'test-linux',
+        "Check the assistant's interface",
+        'pixi run -e app --skip-deps app-test-assistant-ui',
+    ),
+    (
+        'crysta.yml',
+        'browser-observers',
+        'Check the parallel worker observers',
+        'pixi run -e app --skip-deps crysta-browser-observers threads "$RUNNER_TEMP/observers"',
+    ),
+    (
+        'crysta.yml',
+        'browser-observers',
+        'Check the scalar and SIMD observers',
+        'pixi run -e app --skip-deps crysta-browser-observers simd "$RUNNER_TEMP/observers"',
+    ),
+]
+
+# ADR-0147, the fast route: "Linux build, lint and the selected tests". These accepted steps
+# stay on a pull request and on a push to dev; the other full steps wait for the night.
+FAST_JOBS = {'changes', 'lint'}
+FAST_BUILD_STEPS = {
+    NATIVE_BUILD,
+    'Pack the validated native build',
+    "Zero the compiler cache's statistics",
+    APP_BUILD,
+}

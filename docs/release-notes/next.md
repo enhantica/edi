@@ -214,7 +214,7 @@
 - A read-only project shows its scan results when its data folder lies outside the project. `desktop` <!-- interfaces: desktop -->
 - A scan keeps its results when a save copies its linked data files into the project. `desktop` <!-- interfaces: desktop -->
 - After another data folder is chosen and saved, the results of the old one are never shown for the new files. `desktop` <!-- interfaces: desktop -->
-- Under Python's `edi fit`, the progress row of a scan ends before the next line is printed. `cli-py` <!-- interfaces: cli-python -->
+- In a terminal, the progress row of a scan ends before `edi fit` prints its next line, an error included. `cli-py` `cli` <!-- interfaces: cli-python,cli-standalone -->
 - New scan files never take the folder name that old results still hold, so the old results are not shown for them. `desktop` <!-- interfaces: desktop -->
 - When a scan stops because a result row cannot be read, the counts of the files before it are shown first. `desktop` `web` <!-- interfaces: desktop,web -->
 - When New session leaves a conversation that could not be saved to disk, the assistant says so and keeps it until edi closes. `desktop` <!-- interfaces: desktop -->
@@ -225,3 +225,7 @@
 - An assistant conversation keeps its project when you open another one: chosen again, it offers the project it was held with. `desktop` <!-- interfaces: desktop -->
 - Save report with PDF ticked no longer hangs now and then with its button grey, as in 26.20 and earlier. If a figure cannot be drawn, a message names it and no file is written. `desktop` `web` <!-- interfaces: desktop,web -->
 - A tutorial's card always points at its control and stays in place while it stands well there; Back and a jump to a step open the same tabs as Next. Eight lessons now ask you to open a closed group before they use what is in it. `desktop` `web` <!-- interfaces: desktop,web -->
+- The assistant sets up a project from your CIF and data file with its actions shown. Before, it opened the Load menu and stopped with an empty structure. `desktop` <!-- interfaces: desktop -->
+- A project the assistant sets up holds exactly the background points and excluded regions you name, whether its actions are shown or not; it is told which regions the app would exclude and you did not name. With the actions shown, estimated points stayed beside yours, and a point at the same position or a region at the start of the pattern stopped the set-up. `desktop` <!-- interfaces: desktop -->
+- The assistant refuses at once to set up a project whose excluded regions leave no measured point. `desktop` <!-- interfaces: desktop -->
+- In a tutorial, Next loads the step's file at the first press after you replaced the project while the file was still on its way. `desktop` `web` <!-- interfaces: desktop,web -->
