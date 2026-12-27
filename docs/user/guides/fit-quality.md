@@ -39,6 +39,8 @@ counts are below 1, its factors carry that rounding.
   coefficients makes them agree. For the four examples that fit it from the start (Herbertsmithite, YAlO₃ with
   Al₂O₃, the PbSO₄ joint fit and the LATP scan) the factors below compare the full models, and each example's
   `expected.json` compares every other fitted value on a second fit of both programs with the asymmetry fixed at 0.
+- **PbSO₄ neutron wavelength:** the example fits the D1A wavelength, while FullProf's fit holds it at 1.91 Å. The
+  numbers below are edi's fit with the wavelength held too. With it free, reduced χ² falls from 3.92 to 3.18.
 - **Finger-Cox-Jephcoat asymmetry:** edi integrates this asymmetry continuously in the axial offset, while FullProf
   uses a node ladder that changes with S/L, D/L and 2θ. With S/L and D/L held at the same values, the Co₂SiO₄ 2.3 K
   fits still differ by about 0.008° in the zero shift, which moves the cell by about two of edi's standard
