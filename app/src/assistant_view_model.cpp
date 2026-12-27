@@ -1633,17 +1633,19 @@ struct AssistantViewModel::State {
         const auto view=left->view();
         if(view.pending || view.failure_stage)left_archives.push_back(std::move(left));
     }
-    // Only text is set here: the caller tells it.
+    // Only text is set here: the caller tells it. A left conversation that is open again tells its own failure.
     void read_left_archives() {
-        QString failure;
+        QSet<QString> failed;QString stage;
+        const auto open=history_archive?history_archive->view().path:QString();
         std::erase_if(left_archives,[&](const auto& left) {
             const auto view=left->view();
-            if(view.failure_stage && !view.working)
-                failure=QObject::tr("The previous conversation could not be saved to disk (%1). It is kept until you close edi; open it again to try once more.")
-                    .arg(QString::fromLatin1(view.failure_stage));
+            if(view.failure_stage && !view.working && view.path!=open) {failed.insert(view.path);stage=QString::fromLatin1(view.failure_stage);}
             return !view.pending && !view.failure_stage;
         });
-        left_history_error=std::move(failure);
+        left_history_error=failed.isEmpty()?QString():failed.size()==1
+            ?QObject::tr("The previous conversation could not be saved to disk (%1). It is kept until you close edi; open it again to try once more.").arg(stage)
+            :QObject::tr("%1 earlier conversations could not be saved to disk (%2). They are kept until you close edi; open each again to try once more.")
+                .arg(failed.size()).arg(stage);
     }
     void history_completed() noexcept {
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -22927,7 +22929,8 @@ QString AssistantViewModel::lastError() const {
     if (!state_->preference_save_error.isEmpty()) return state_->preference_save_error;
     if (!state_->preference_error.isEmpty()) return state_->preference_error;
     if (!state_->saved_choice_warning.isEmpty()) return state_->saved_choice_warning;
-    return state_->history_error.isEmpty() ? state_->left_history_error : state_->history_error;
+    if (state_->history_error.isEmpty() || state_->left_history_error.isEmpty()) return state_->history_error + state_->left_history_error;
+    return state_->history_error + ' ' + state_->left_history_error;
 }
 QVariantMap AssistantViewModel::usage() const {
     QVariantMap result{{"available",false},{"stale",false},{"buckets",QVariantList{}},

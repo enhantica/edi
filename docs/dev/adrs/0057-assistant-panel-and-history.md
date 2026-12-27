@@ -5234,5 +5234,5 @@ No other tool closes a project: the undo tool undoes a fit in the open project, 
 
 New session and opening another conversation leave the shown one at once, while its last save may still be running or may
 have failed. The app keeps such a conversation in memory until edi closes. When its save fails, the assistant's error
-line says so, with the reason. Opening the conversation again tries the save once more, and the line goes when it is on
-disk.
+line says so, with the reason. A failure of the open conversation's own save stands before it, and two or more left
+conversations are counted. Opening a conversation again tries its save once more, and the line goes when all are on disk.

@@ -5056,6 +5056,7 @@ private slots:
         QTest::newRow("reset-file-moved") << "reset-file-moved";
         QTest::newRow("unsent-file-moved") << "unsent-file-moved";
         QTest::newRow("unsaved-then-new") << "unsaved-then-new";
+        QTest::newRow("two-unsaved") << "two-unsaved";
     }
     void resetProjectKeepsTheConversation() {
         QFETCH(QString, flow);
@@ -5195,6 +5196,30 @@ private slots:
             QTest::qWait(500);
             QCOMPARE(lines(".threads").size(), 2);
             assistant->clearHistory();
+            return;
+        }
+        if (flow == "two-unsaved") {
+            // The open conversation's own failure stands beside the word about the one left before it, and two left
+            // conversations are counted.
+            const auto refuse = [&](const QByteArray& thread) {
+                const QString file = edi_app::app_local_data_location() + "/assistant/history/" +
+                    QString::fromLatin1(QCryptographicHash::hash(thread, QCryptographicHash::Sha256).toHex()) + ".json";
+                QVERIFY(!QFileInfo(file).isFile() || QFile::remove(file));
+                QVERIFY(QDir().mkpath(file));
+            };
+            const auto says = [&](const QString& text) { return assistant->lastError().contains(text); };
+            refuse("load-thread");
+            refuse("load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            assistant->clearHistory();
+            QTRY_VERIFY2_WITH_TIMEOUT(says("The previous conversation could not be saved to disk"), qPrintable(assistant->lastError()), 10000);
+            send("Read it again.", 2);
+            if (QTest::currentTestFailed()) return;
+            QTRY_VERIFY2_WITH_TIMEOUT(says("The conversation is kept for now, but it could not be saved to disk"), qPrintable(assistant->lastError()), 10000);
+            QVERIFY2(says("The previous conversation could not be saved to disk"), qPrintable(assistant->lastError()));
+            assistant->clearHistory();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().startsWith("2 earlier conversations could not be saved to disk"),
+                                      qPrintable(assistant->lastError()), 10000);
             return;
         }
         if (flow == "unsaved-then-new") {
