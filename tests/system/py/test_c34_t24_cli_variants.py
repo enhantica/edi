@@ -156,9 +156,7 @@ def run_project(
     before = source.read_bytes() if source.is_file() else project_payload(source)
     log = tmp_path / 'launches.jsonl'
     env = {**os.environ, 'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1'}
-    # The full WISH scan's provenance records a four-thread fit.
-    full_scan = project_id == 'pd-neut-tof_ncaf-wish-5bank_synthetic-100p' and not transport_only
-    if variant_index is not None and (project_id == PAWLEY_EXAMPLE or full_scan):
+    if project_id == PAWLEY_EXAMPLE and variant_index is not None:
         env.update(
             OMP_NUM_THREADS=str(min(os.cpu_count() or 1, 4)),
             OMP_WAIT_POLICY='PASSIVE',
@@ -178,7 +176,7 @@ def run_project(
         env=env,
         capture_output=True,
         text=True,
-        timeout=210 if full_scan else 120,
+        timeout=120,
         check=False,
     )
     assert log.is_file(), ' CLI runner must reach the child-fit boundary: ' + result.stderr
