@@ -18,6 +18,7 @@ import re
 import select
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -12674,6 +12675,56 @@ def _genuine_math_message(main_actor, source):
     return actor, row, observed
 
 
+@pytest.fixture
+def linux_clipboard_display(monkeypatch, tmp_path):
+    if sys.platform != 'linux':
+        yield
+        return
+
+    # Qt offscreen cannot witness ownership of X11 CLIPBOARD and PRIMARY selections.
+    script = (
+        'set -e\n'
+        'source tools/ci/app-platform.sh\n'
+        'app_x_display assistant-native-clipboard\n'
+        'printf "%s\\n" "$DISPLAY"\n'
+        'cat >/dev/null\n'
+    )
+    command = ['pixi', 'run', '--as-is', '--skip-deps', '-e', 'app', 'bash', '-c', script]
+    log = tmp_path / 'clipboard-display.log'
+    with (
+        log.open('w') as stderr,
+        subprocess.Popen(
+            command,
+            cwd=ROOT,
+            env={**os.environ, 'RUNNER_TEMP': str(tmp_path)},
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+            text=True,
+            start_new_session=True,
+        ) as server,
+    ):
+        try:
+            readable, _, _ = select.select([server.stdout], [], [], 30)
+            assert readable, f'The private X11 clipboard display announces readiness: {log}'
+            display = server.stdout.readline().strip()
+            assert re.fullmatch(r':\d+', display), (
+                f'The clipboard test receives its own X11 display number: {display!r}. {log}'
+            )
+            monkeypatch.setenv('DISPLAY', display)
+            monkeypatch.setenv('QT_QPA_PLATFORM', 'xcb')
+            yield
+        finally:
+            server.stdin.close()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(server.pid, signal.SIGKILL)
+                server.wait(timeout=5)
+
+
+@pytest.mark.usefixtures('linux_clipboard_display')
 def test_native_math_real_document_images_keep_source_and_every_original_copy_entrance(main_actor):
     inline = r'$\alpha+\frac{x^2}{1+x}$'
     source = 'Inline ' + inline + ' follows ordinary body text.\n\n' + r'\[\boxed{\frac{a}{b}}\]'
