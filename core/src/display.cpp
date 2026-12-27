@@ -722,6 +722,12 @@ std::string file_text(std::string_view uid, double value) {
         .value;
 }
 
+std::string sentence_text(double value) {
+    char digits[32];
+    const auto end = std::to_chars(digits, digits + sizeof(digits), value, std::chars_format::general, 6).ptr;
+    return std::string(digits, end);
+}
+
 std::string fixed_text(double value, int decimals) {
     return crysta::format_display(value, crysta::DisplayFormat{crysta::DisplayFormat::Kind::Fixed, decimals});
 }

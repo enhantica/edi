@@ -155,7 +155,7 @@ Item {
             const alias = relations.aliases.count - 1;
             verify(relations.aliases.setText(alias, "id", "biso_O"));
             verify(relations.aliases.setText(alias, "parameter", "lbco.atom_site.O.adp_iso"));
-            // A free value is not taken for a new constraint.
+            // O is not fitted here: it follows Ba.
             Session.project.parameterNamed("lbco.atom_site.O.adp_iso").free = false;
             settled();
             compare(relations.constraints.append(), "");

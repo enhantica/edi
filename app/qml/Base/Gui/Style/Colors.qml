@@ -117,6 +117,8 @@ QtObject {
     property color themeForegroundHovered: themeAccent
     property color themeForegroundHighlight: textRoles.highlight
 
+    property color themeRowWaiting: isDarkPalette ? "#46402f" : "#FFF7E5"  // typed, not applied yet
+    property color themeRowRefused: isDarkPalette ? "#4a3431" : "#FDECEB"  // could not be applied
     property color themeRowHovered: isDarkPalette ? "#394247" : "#E6F5FC"
     property color themeRowHighlight: isDarkPalette ? "#3A484F" : "#DCF0FA"
     property color themeRowHighlightHovered: isDarkPalette ? "#3E5059" : "#C9E6F5"

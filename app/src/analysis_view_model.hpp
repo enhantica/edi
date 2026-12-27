@@ -2,6 +2,9 @@
 #ifndef EDI_APP_ANALYSIS_VIEW_MODEL_HPP
 #define EDI_APP_ANALYSIS_VIEW_MODEL_HPP
 
+#include <functional>
+#include <map>
+
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -15,6 +18,7 @@
 #include "edi/model.hpp"
 #include "option_list_model.hpp"
 #include "project_editor.hpp"
+#include "entry_table_model.hpp"
 #include "row_table_model.hpp"
 
 namespace edi_app {
@@ -100,10 +104,12 @@ class AliasListModel : public RowTableModel {
 // The declared constraints (`_constraint`): `id` and `expression`, editable as text, and `enabled` (a
 // disabled constraint stays in the project and is not applied); append, duplicate and remove as the
 // aliases.
-class ConstraintListModel : public RowTableModel {
+class ConstraintListModel : public EntryTableModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to the analysis")
+    // Why Add has nothing to add: no alias, or each has a constraint. Empty when it has.
+    Q_PROPERTY(QString addBlocked READ addBlocked NOTIFY addBlockedChanged)
 
    public:
     ConstraintListModel(edi::Project& project, ProjectEditor& editor, QObject* parent);
@@ -111,17 +117,51 @@ class ConstraintListModel : public RowTableModel {
     void sync();
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
     Q_INVOKABLE bool setEnabled(int row, bool enabled);
+    // A click on the row's switch or on Duplicate: asked first, as an entered row is, when it ends a free state or
+    // changes a value.
+    Q_INVOKABLE void switchRow(int row, bool enabled);
+    Q_INVOKABLE void duplicateRow(int row);
     // Why the edit was refused, for the page to report; empty when it was made.
     Q_INVOKABLE QString append();
     Q_INVOKABLE QString duplicate(int row);
     Q_INVOKABLE QString remove(int row);
+    Q_INVOKABLE void answer(bool yes) override;
+    QString addBlocked() const { return add_blocked_; }
+    // A fit has run with the constraints as they are: a free mark they ended is not given back any more.
+    void forgetFreed() { freed_.clear(); }
+
+   signals:
+    void addBlockedChanged();
+    void refused(const QString& reason);
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override;
+    bool direct() const override { return editor_.control_prepared(); }
+    void addNow() override { append(); }
+    QList<QVariant> newRow() override;
+    bool suggests() const override { return true; }
+    bool filled(const QList<QVariant>& values) const override;
+    QVariant valueOf(const QString& role, const QString& text) const override;
+    Question question(const void* key, const QList<QVariant>& values, bool typed) override;
+    QString applyRow(const void* key, const QList<QVariant>& values) override;
 
    private:
+    // The question before `change` is made to a copy of the project; empty when it changes no parameter, or meets a
+    // refusal, which the edit itself then gives.
+    QString consequence(const QString& expression, const std::function<void(edi::Project&)>& change, bool free_only) const;
+    std::string unusedId(const std::string& stem) const;
+    std::function<void(edi::Project&)> rowChange(const void* key, const QList<QVariant>& values) const;
+    void ask(const QString& title, const QString& text, const std::function<QString()>& change);
+
     edi::Project& project_;
     ProjectEditor& editor_;
+    // The parameters whose free mark each constraint ended since the last fit, by its id: they get it back when the
+    // constraint goes, is switched off or sets another one.
+    std::vector<std::string> endedBy(const std::function<void(edi::Project&)>& change) const;
+    std::vector<std::string> takeFreed(const std::string& id);
+    std::map<std::string, std::vector<std::string>> freed_;
+    QString add_blocked_;
+    std::function<QString()> pending_;
 };
 
 // The persisted pre-fit start state (`_fit_parameter`, read-only: a fit writes it, undo restores it):
