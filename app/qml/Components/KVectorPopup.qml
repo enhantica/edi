@@ -285,7 +285,6 @@ AppDialog {
             objectName: indexedCell.toolTipName
             parent: indexedCell
             requested: indexedHover.hovered
-            data: true
             text: indexedCell.roles.map(r => r.text).join("\n")
             contentItem: Column {
                 spacing: Math.round(EaStyle.Sizes.fontPixelSize * 0.25)

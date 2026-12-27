@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Pinned gui-components copy; upstream's value tooltip follows the tooltip level. Here the value shown while the
-// slider is dragged or hovered is a data tooltip, always shown (owner record 2026-11-11, items 2 and 5).
+// Pinned gui-components copy; upstream's value tooltip follows the tooltip level. Here the value beside
+// the handle of a slider being dragged is always shown, at once; on hover it follows the level (edi ADR-0076).
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls.Material
 import QtQuick.Controls.Material.impl
 
 import EasyApplication.Gui.Logic as EaLogic
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
@@ -52,8 +53,11 @@ T.Slider {
             text: reason ? control.T.ToolTip.text : control.toolTipText
             markBadge: valueBadge
             selfExplanatory: control.toolTipSelfExplanatory
-            // The value is data, shown whatever the tooltip level; the reason is help, which follows it.
-            data: !reason
+            // The value beside the handle while it is dragged is no hover text: always shown, at once. On hover it follows
+            // the tooltip level and the delay, as every hover text (edi ADR-0076).
+            readonly property bool dragged: control.pressed && !reason
+            visible: created && requested && text !== "" && (dragged || EaGlobals.Vars.toolTipAllowed(selfExplanatory, !control.enabled))
+            delay: dragged ? 0 : EaGlobals.Vars.toolTipDelay
             textColor: !toolTip.valueBadge.shown ? EaStyle.Colors.themeForeground : toolTip.valueBadge.constrained ? EaStyle.Colors.themeForegroundMinor : AppColors.shared
         }
     }

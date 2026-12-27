@@ -233,8 +233,8 @@ The decisions it rests on, unchanged here:
     icon stands. It has no text, no pin and no background of its own.
   - A press on an icon opens its group. A press on the chevron, or on the empty part of the line, folds the open
     group, and every title is back; so does a press on the open group's title.
-  - The tooltip of an icon is the group's title, with its count where it has one ("Atom sites (30)"). It shows at once and
-    at every tooltip level, since the icon has no other text.
+  - The tooltip of an icon is the group's title, with its count where it has one ("Atom sites (30)"). It follows
+    the tooltip level and delay, as every hover text (ADR-0076).
   - Two icons are as far apart as a title's icon and its text (the owner, 2026-12-24, replacing 36 px from icon to
     icon). An icon takes a press over the whole height of a title, and no space between two is without one. Where they
     do not fit, the last place shows "+N", which folds as the chevron does.
@@ -1538,7 +1538,7 @@ a power of ten are strictly shorter as shown, each superscript character countin
 2026-12-10). So 4677.88 with s.u. 0.56, 4680, 10000 and 0.00056 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. A value without an
 s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field on a page shows every
 digit of such a value where it fits, and fewer where it does not (the owner's table, 2026-12-10), so a cell length of
-3.890915 reads 3.890915; a table cell has three outside 0.001 to 1000. The parameter's popup, the hover text and the field being edited keep every digit.
+3.890915 reads 3.890915; a table cell has three outside 0.001 to 1000. The parameter's popup and the field being edited keep every digit.
 The Measured data table writes a point's position as its file does, trailing zeros included, in a column as wide as the longest, so that two neighbouring points never look alike; a saved project keeps that spelling, and a position a load converts or generates has twelve digits, or as many more as keep it apart from its neighbours; its measured values and their s.u. keep the six digits in columns as wide as their longest, and a click opens the popup with all of them.
 A value and its s.u. each take their own shorter form; an s.u. is
 never written in its value's power of ten. The choice never changes a digit the s.u. rule wrote: 156 with s.u. 80 stays 156

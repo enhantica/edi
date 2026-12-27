@@ -230,15 +230,14 @@ EaElements.GroupBox {
             hoverEnabled: true
         }
     }
-    // An icon in a line has no other text than this, its group's title with the count: shown at every tooltip level, for
-    // the pointer and for the keyboard.
+    // An icon in a line has no other text than this, its group's title with the count, for the pointer and for
+    // the keyboard.
     readonly property Loader iconToolTip: Loader {
         parent: group
         active: group.inLine && (group.iconHover.hovered || group.titleArea.visualFocus)
         sourceComponent: EaElements.ToolTip {
             parent: group.titleArea
             text: group.title
-            data: true
             requested: true
         }
     }

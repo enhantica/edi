@@ -109,8 +109,7 @@ EaComponents.ListViewParameter {
         font.bold: cell.fit
     }
     // A value wider than its cell shows fewer digits, then two digits times a power of ten, never a smaller font
-    // (NumberText.rowValue; the owner, 2026-11-22 and 2026-12-16; ADR-0017 §21). The popup and the hover text keep
-    // every digit.
+    // (NumberText.rowValue; the owner, 2026-11-22 and 2026-12-16; ADR-0017 §21). The popup keeps every digit.
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
     // shortened for. The mark's room is its fixed space, not the reserve, which follows the cell's own width.
@@ -190,28 +189,18 @@ EaComponents.ListViewParameter {
         }
     }
     // The cell's one ordinary popup (edi ADR-0076 point 6), on hover without focus and never while warned: a caller's
-    // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051). While the cell draws the value
-    // smaller or cut, every digit of the value shows instead of the name, and above a caller's help where the tooltip level
-    // allows help. With room but fewer digits than the number has, they show above the name or the help, and alone where the
-    // level hides those. The mark's words stay under the value in every form, and show with the value where the level
-    // hides help: what the mark means is data about the value, not help.
+    // help where it sets `helpToolTip`, else the item's label and `.edi` name (edi ADR-0051), then the mark's words. The
+    // value in full only where the cell has no parameter: a click on a parameter shows every digit in its popup.
     // It is made only when it can show: a table makes and drops whole rows to measure them, and a popup per cell was a
     // third of a row's cost.
     readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width)
-    readonly property bool rounded: hovered && !activeFocus && NumberText.hidesDigits(item, valueText)
-    readonly property string fullValue: item !== null ? NumberText.plainFull(item.value) : valueText
     Loader {
         anchors.fill: parent
         active: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
         sourceComponent: Component {
             EaElements.ToolTip {
-                readonly property bool ownHelp: cell.helpToolTip && cell.ToolTip.text !== ""
-                readonly property bool helpAllowed: EaGlobals.Vars.toolTipAllowed(selfExplanatory, !cell.usable)
-                readonly property bool valueAlone: cell.reduced && !(ownHelp && helpAllowed) || (cell.rounded || cell.valueBadge.shown) && !helpAllowed
-                text: valueAlone ? (cell.valueBadge.title === "" ? cell.fullValue : cell.fullValue + "\n" + cell.valueBadge.title) : EaGlobals.Vars.toolTipComposed(cell.helpText, cell.fullValue, cell.reduced || cell.rounded)
+                text: EaGlobals.Vars.toolTipComposed(cell.helpText, cell.valueText, cell.item === null && cell.reduced)
                 requested: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
-                // The value in full is data, shown at every tooltip level; help follows the level.
-                data: valueAlone
             }
         }
     }

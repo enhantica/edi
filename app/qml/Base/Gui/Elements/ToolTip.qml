@@ -35,14 +35,11 @@ T.ToolTip {
     // A tooltip created already requested (in a Loader, say) shows only once it is complete, so that its delay is set
     // when it asks to be shown and the wait starts.
     property bool created: false
-    // A tooltip that shows data (a value being dragged, a correlation, a cut-short cell) rather than help: shown
-    // whatever the tooltip level, at once (owner record 2026-11-11, item 5).
-    property bool data: false
     // A value's mark (ValueBadge), drawn after the text in the text's colour with its words under it: a slider's value
     // carries the mark of the parameter it moves, as the tables do (edi ADR-0116 §8).
     property ValueBadge markBadge: null
-    visible: created && requested && text !== "" && (data || EaGlobals.Vars.toolTipAllowed(selfExplanatory, parent !== null && !parent.enabled))
-    delay: data ? 0 : EaGlobals.Vars.toolTipDelay
+    visible: created && requested && text !== "" && EaGlobals.Vars.toolTipAllowed(selfExplanatory, parent !== null && !parent.enabled)
+    delay: EaGlobals.Vars.toolTipDelay
     Component.onCompleted: created = true
     // A tooltip asked to hold a long text (a log) names its control in the run log: the text is cut to 2000
     // characters and 12 lines, and the shadow is drawn only under the largest texture.
