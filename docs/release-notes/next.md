@@ -235,6 +235,7 @@
 - Measured data shows the step of uneven data whole. `desktop` `web` <!-- interfaces: desktop,web -->
 - A chart's values at the pointer no longer lie over its toolbar. `desktop` `web` <!-- interfaces: desktop,web -->
 - The Pattern tab of a single crystal says why a reflection is left out of the fit. `desktop` `web` <!-- interfaces: desktop,web -->
+- In a dialog, a drop-down opened after its tooltip showed no longer opens its list behind the dialog. `desktop` `web` <!-- interfaces: desktop,web -->
 - After Reset the keyboard focus no longer stays on the unavailable button: Tab goes on to the next one. `desktop` `web` <!-- interfaces: desktop,web -->
 - The results of several single crystals fitted together show the R factors of all datasets in a first row, as for powder data. `desktop` `web` <!-- interfaces: desktop,web -->
 - The assistant sets up a project from your CIF and data file with its actions shown. Before, it opened the Load menu and stopped with an empty structure. `desktop` <!-- interfaces: desktop -->
