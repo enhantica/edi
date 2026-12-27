@@ -172,7 +172,13 @@ def test_preview_projects_cannot_be_bundled_as_application_resources():
 @pytest.mark.parametrize('component', ['AliasesGroup', 'ConstraintsGroup'])
 def test_relation_tables_expose_live_append_duplicate_and_remove_actions(component):
     group = source(f'qml/Pages/Analysis/{component}.qml')
-    for action in ('append', 'duplicate', 'remove'):
+    # A new constraint waits in the table, and a duplicate asks before it changes a value.
+    actions = (
+        ('append', 'duplicate', 'remove')
+        if component == 'AliasesGroup'
+        else ('add', 'duplicateRow', 'remove')
+    )
+    for action in actions:
         assert re.search(r'onClicked\s*:[^\n]*\.' + action + r'\(', group), (
             'each relation table action must call its live model operation'
         )
@@ -184,13 +190,20 @@ def test_relation_tables_expose_live_append_duplicate_and_remove_actions(compone
         assert 'ComboBox' in group, 'alias rows must provide a suitable-parameter combobox'
     else:
         enable = re.search(
-            r'objectName: `constraint\.enabled\.[^`]*`(?:(?!objectName:).)*?onClicked:\s*\{'
-            r'[^}]*\.setEnabled\(row\.index, !row\.model\.enabled\)[^}]*reportRefusal\([^}]*\}',
+            r'objectName: `constraint\.enabled\.[^`]*`(?:(?!objectName:).)*?onClicked:\s*'
+            r'group\.constraints\.switchRow\(row\.index, !row\.model\.enabled\)',
             group,
             re.DOTALL,
         )
-        assert enable, (
-            'constraint rows must expose a live enable action that says why it was refused'
+        assert enable, 'constraint rows must expose a live enable action'
+        assert re.search(
+            r'target: group\.constraints\s*function onRefused\(reason\)\s*\{'
+            r'\s*Session\.reportRefusal\(reason\);',
+            group,
+        ), 'a refused enable action must say why it was refused'
+        notes = source('qml/Components/EntryNotes.qml')
+        assert re.search(r'function add\(\)\s*\{[^}]*entries\.addRow\(\)', notes), (
+            'Add must make its waiting row in the live model'
         )
         assert '.remove(' not in group[: enable.end()] and '.remove(' in group[enable.end() :], (
             'the enable action must appear before the remove action in each constraint row'

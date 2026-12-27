@@ -54,9 +54,18 @@ TestCase {
         if (logging)
             OnboardingProbe.finishHostLog();
         logging = false;
-        const tour = named("tutorial");
+        const tour = named("tutorialPanel");
         if (tour && tour.visible)
             tour.stop();
+        // An open window left behind keeps the next row's windows from opening.
+        const preferences = named("preferences");
+        if (preferences && preferences.visible) {
+            preferences.close();
+            tryVerify(() => {
+                settle();
+                return !preferences.visible;
+            }, 2000, "Preferences closes before its window goes");
+        }
         Session.closeProject();
         if (app)
             app.destroy();
@@ -67,8 +76,8 @@ TestCase {
     }
     function named(name) {
         const owned = Probe.objectsWithProperty(app, "objectName");
-        const popup = owned.find(item => item.objectName === "tutorials");
-        const visual = popup ? Ui.itemsWithProperty(popup.contentItem, "objectName") : [];
+        const popups = owned.filter(item => ["tutorials", "tutorialPanel"].includes(item.objectName));
+        const visual = [].concat(...Array.from(popups, popup => Ui.itemsWithProperty(popup.contentItem, "objectName")));
         return owned.concat(visual).find(item => item.objectName === name) || null;
     }
     function settle() {
@@ -327,6 +336,11 @@ TestCase {
             const structure = data.kind.startsWith("structure"), add = data.kind.endsWith("add"), model = structure ? Session.project.structures : Session.project.experiments;
             const before = Probe.rows(model).length, stem = structure ? "structures" : "experiments";
             click(stem + (add ? ".create" : ".remove.0"));
+            // Create asks for the type first, and measured data are removed only after a yes (ADR-0149).
+            if (add)
+                press(Ui.dialogButton(Ui.experimentDialog(test, app, stem + ".createDialog"), stem + ".createDialog.create"));
+            else if (!structure)
+                press(Ui.experimentDialog(test, app, "experiments.removeData").standardButton(Dialog.Ok));
             tryVerify(() => Probe.rows(model).length === before + (add ? 1 : -1), 2000, "The real list action changes its actual project model");
             required = [new RegExp((structure ? "structure" : "experiment") + ".*" + (add ? "(add|creat)" : "(remov|delet)") + "|" + (add ? "(add|creat)" : "(remov|delet)") + ".*" + (structure ? "structure" : "experiment"), "i")];
         } else if (data.kind === "fit") {
@@ -337,9 +351,11 @@ TestCase {
         } else if (data.kind === "tutorial") {
             const link = Probe.objectsWithProperty(app, "text").find(item => item.text === "Tutorials" && typeof item.clicked === "function" && Ui.rendered(item));
             press(link);
-            press(named("tutorials.row.pd-neut-cwl_lbco_simulation"));
-            const tour = named("tutorial");
+            press(named("tutorials.open.tour-preferences"));
+            const tour = named("tutorialPanel");
             tryCompare(tour, "opened", true, 2000, "The real row starts the tutorial before its receipt is inspected");
+            // Every tutorial shows its introduction first (ADR-0064); its Start begins the steps.
+            press(named("tutorial.start"));
             press(named("tutorial.next"));
             press(named("tutorial.stop"));
             required = [/tutorial.*start|start.*tutorial/i, /tutorial.*step|step.*tutorial/i, /tutorial.*stop|stop.*tutorial/i];

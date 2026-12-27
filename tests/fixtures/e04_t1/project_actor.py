@@ -182,7 +182,7 @@ def _run_project_cases(binary, reference, cases, collection, ended):
         'OPENBLAS_NUM_THREADS': '1',
     }
     environment.pop('PYTEST_CURRENT_TEST', None)
-    script = str(ROOT / 'tests/unit/app/tst_e04_t1_projects.qml')
+    script = str(ROOT / 'tests/fixtures/app_cases/tst_e04_t1_projects.qml')
     commands = [
         [binary, '-input', script, 'E04T1ExistingProjects::' + case, '-o', '-,txt']
         for case in cases

@@ -626,6 +626,12 @@
       "before": "457cf6771c73209cd11a20b4e9e3aed81f0e14fb3f4f082e20bed9248c8ab0ec",
       "after": "4771535965b6b60e78d5b4fb50cf32ec81c0b8b45b9533b2312de028a1567b92",
       "decision": "Edi ADR-0129 and 8cb238f5e, Crysta ADR-0144"
+    },
+    "repo:docs/user/cli/sc-neut-cwl_cosio-heidi/project": {
+      "file": "project.edi",
+      "before": "83975c78228e7f770e897c6be2d63eabe177815fda071dca681a3dc511595dfc",
+      "after": "ec92269ec1aa9a67ee5c78e3113970e489a619b56e457d040bcb1a732d4349d8",
+      "decision": "795b63a44, explicit experiment order"
     }
   },
   "introduced": {

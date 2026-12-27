@@ -6,6 +6,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../unit/app/UiInteraction.js" as Ui
+import "../../unit/app/MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     id: test
@@ -56,8 +57,13 @@ TestCase {
     function load(source, copy) {
         const project = Session.project;
         const file = Probe.repoUrl("tests/fixtures/online_links/" + source + ".h5");
-        verify(project.loadDataInto(project.currentExperiment, file),
-               "The single NeXus file enters the real measured-data load");
+        const before = project.startedDataLoad();
+        verify(!project.loadDataInto(project.currentExperiment, file),
+               "Replacing the single NeXus file waits for confirmation (ADR-0149)");
+        compare(project.startedDataLoad(), before, "The replacement question precedes any numbered load");
+        MeasuredLoad.answerOneWay(test, Ui.experimentDialog(test, app, "datasets.replaceData"), true);
+        tryVerify(() => project.startedDataLoad() > 0 && project.startedDataLoad() !== before, 6000,
+                  "Confirming the replacement starts the single NeXus measured-data load");
         const dialog = findChild(app, "dataLoad.options");
         tryVerify(() => dialog !== null && dialog.opened, 6000, "The measured-data dialog displays its storage choice");
         const box = findChild(dialog.contentItem, "dataLoad.copy");
@@ -129,6 +135,9 @@ TestCase {
         calibration.value = changed;
         tryCompare(calibration, "value", changed, 2500, "The experiment changes its calibration before the save");
         const model = "experiments/" + project.currentExperiment.name + ".edi";
+        tryVerify(() => !project.calculating && project.readyForEdit(), 10000,
+                  "The calibration edit settles before ordinary Save (ADR-0149)");
+        compare(calibration.value, changed, "The settled calculation retains the edited calibration");
         verify(Session.save(), "The real project save accepts the chosen storage mode: " + Session.lastError);
         const text = SettingsProof.text(location, model);
         verify(text.length > 0, "The saved experiment document is readable");

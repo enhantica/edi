@@ -217,6 +217,7 @@
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
     "core/src/display.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
@@ -249,6 +250,7 @@
     "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/fullprof_irf.cpp",
@@ -1382,6 +1384,7 @@
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
     "core/src/display.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/maud_instrument.cpp",
     "core/src/report_model.cpp",
     "core/src/rigaku_data.cpp"
@@ -1401,6 +1404,7 @@
     "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
     "core/src/display.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/maud_instrument.cpp",
     "core/src/report_model.cpp",
     "core/src/rigaku_data.cpp"
@@ -1521,6 +1525,7 @@
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
     "core/src/cryspy_export.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fullprof_export.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/gsas_instrument.cpp",
@@ -1539,6 +1544,7 @@
     "app/src/assistant_native_tools.cpp",
     "app/src/fit_view_model.cpp",
     "core/src/cryspy_export.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fullprof_export.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/gsas_instrument.cpp",
@@ -2714,6 +2720,7 @@
    "code": "U+2192",
    "font": "Edi Sans",
    "sites": [
+    "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp"
    ],
    "drawn_by": "Edi Sans",
@@ -2726,6 +2733,7 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/fit_view_model.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp"
    ],
    "drawn_by": "Edi Sans ExtraLight",
@@ -2789,6 +2797,7 @@
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
+    "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp",
     "core/src/maud_instrument.cpp",
     "core/src/presentation.cpp",
@@ -2807,6 +2816,7 @@
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/structure_view_model.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp",
     "core/src/maud_instrument.cpp",
     "core/src/presentation.cpp",

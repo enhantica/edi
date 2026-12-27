@@ -24,7 +24,7 @@ from pathlib import Path
 import gemmi
 import yaml
 
-from tests.fixtures.e04_t1.generate import INSTRUMENT, numeric, rounded_report_cell
+from tests.fixtures.e04_t1.generate import CW, INSTRUMENT, numeric, rounded_report_cell
 from tests.fixtures.e04_t1.generate import PROFILES as WRITTEN_PROFILES
 from tests.fixtures.example_catalogue.current_selection import (
     APP_ONLY_IDS,
@@ -38,14 +38,49 @@ HEAD = '// Made by example_table.py from the example projects. Never edit it by 
 CLI = Path('docs/user/cli')
 CELL = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma')
 # The peak shapes as the app names them.
-PROFILES = {name.replace('-', '_'): fields for name, fields in WRITTEN_PROFILES.items()}
-OPTIONAL_PEAK = (
-    'mixing_eta_0',
-    'mixing_eta_1',
+# The app lists the wavelengths, the offset, the polarization, then the sample's shifts.
+CWL_ORDER = [
+    'setup_wavelength',
+    'setup_wavelength_2',
+    'setup_wavelength_2_to_1_ratio',
+    'calib_twotheta_offset',
+    'setup_polarization_coefficient',
+    'setup_monochromator_twotheta',
+    'calib_sample_displacement',
+    'calib_sample_transparency',
+]
+# The asymmetry fields' names of the older files, with the ones the app and the present files use.
+ASYMMETRY = {'asym_fcj_1': 'asym_fcj_sl', 'asym_fcj_2': 'asym_fcj_dl'} | {
+    f'asym_beba_{name}': f'asym_bb_{name}' for name in ('a0', 'b0', 'a1', 'b1', 'limit')
+}
+# What the sample's size and strain add to a width is the linked structure's (ADR-0129).
+OF_THE_SAMPLE = {
     'broad_gauss_size',
     'broad_gauss_strain',
     'broad_lorentz_size',
     'broad_lorentz_strain',
+}
+# Every constant-wavelength profile with Lorentzian widths X and Y lists the constant one, Z, too.
+PROFILES = {
+    name.replace('-', '_'): [
+        ASYMMETRY.get(field, field) for field in fields if field not in OF_THE_SAMPLE
+    ]
+    + ['broad_lorentz_z'] * ('broad_lorentz_y' in fields)
+    for name, fields in WRITTEN_PROFILES.items()
+} | {
+    # FullProf Npr 5 with the asymmetry of axial divergence.
+    'cwl_pseudo_voigt_fcj': [
+        *CW[:3],
+        'mixing_eta_0',
+        'mixing_eta_1',
+        'asym_fcj_sl',
+        'asym_fcj_dl',
+    ],
+}
+OPTIONAL_PEAK = (
+    'broad_lorentz_z',
+    'mixing_eta_0',
+    'mixing_eta_1',
 )
 OPTIONAL_INSTRUMENT = (
     'calib_sample_displacement',
@@ -53,17 +88,12 @@ OPTIONAL_INSTRUMENT = (
     'setup_polarization_coefficient',
     'setup_monochromator_twotheta',
 )
-# What the present files call a field the app and the older files name otherwise.
+# One name for a field that the present and the older files name differently.
 RENAMED = {
     '_peak_profile.function': '_peak.type',
     '_peak_profile.mixing_eta_0': '_peak.mixing_eta_0',
     '_peak_profile.mixing_eta_1': '_peak.mixing_eta_1',
-    '_instrument_profile.asym_fcj_sl': '_peak.asym_fcj_1',
-    '_instrument_profile.asym_fcj_dl': '_peak.asym_fcj_2',
-} | {
-    f'_instrument_profile.asym_bb_{name}': f'_peak.asym_beba_{name}'
-    for name in ('a0', 'b0', 'a1', 'b1', 'limit')
-}
+} | {f'_peak.{old}': f'_peak.{new}' for old, new in ASYMMETRY.items()}
 # Three forms of the pd-neut-cwl_lbco-hrpt project whose data are not text: one NeXus file, a
 # linked NeXus file and a web address.
 WITHOUT_TEXT = tuple('pd-neut-cwl_lbco-hrpt_' + form for form in ('h5', 'nexus', 'web'))
@@ -298,12 +328,19 @@ def powder_fields(fields, mode):
     # A size or strain width the file leaves out is a fixed zero.
     absent = [n for n in OPTIONAL_PEAK if n in expected and '_peak.' + n not in fields]
     instrument = [name for name in INSTRUMENT[mode] if name not in OPTIONAL_INSTRUMENT]
-    instrument += [name for name in OPTIONAL_INSTRUMENT if '_instrument.' + name in fields]
-    if fields.get('_experiment_type.radiation_probe') == 'xray':
-        # A second wavelength the file leaves out is a fixed zero too.
-        for name in ('setup_wavelength_2', 'setup_wavelength_2_to_1_ratio'):
-            instrument.append(name)
+    if mode == 'cwl':
+        # A sample shift the file leaves out is a fixed zero, listed like a declared one.
+        for name in ('calib_sample_displacement', 'calib_sample_transparency'):
             fields.setdefault('_instrument.' + name, ZERO)
+    if fields.get('_experiment_type.radiation_probe') == 'xray':
+        # So are a second wavelength and the polarization an X-ray file leaves out.
+        added = ('setup_wavelength_2', 'setup_wavelength_2_to_1_ratio')
+        for name in (*added, 'setup_polarization_coefficient', 'setup_monochromator_twotheta'):
+            fields.setdefault('_instrument.' + name, ZERO)
+        instrument += added
+    instrument += [name for name in OPTIONAL_INSTRUMENT if '_instrument.' + name in fields]
+    if mode == 'cwl':
+        instrument.sort(key=CWL_ORDER.index)
     return {
         'peakType': profile,
         'peakFields': expected,
@@ -329,6 +366,7 @@ def experiment(block, path):
             'peakType': '',
             'scalars': fields,
             'loops': {'refln': reflections} if reflections else {},
+            'extinctionFields': list(EXTINCTION[fields.get('_extinction.type', 'none')]),
         }
     if fields['_peak.type'].startswith('tof_'):
         result['mode'] = mode = 'tof'

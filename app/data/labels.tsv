@@ -444,6 +444,8 @@ fit.results.agreement.note	All R values are in %.
 fit.results.evolution	Show evolution		chart-line
 fit.results.header.metric	Metric		
 fit.results.header.value	Value		
+fit.results.steps	Show steps		list-ol
+fit.steps	Steps of Auto fit		
 fit_parameter	Fit start values		history
 fit_parameter.fitted	Fitted		
 fit_parameter.id	Parameter		

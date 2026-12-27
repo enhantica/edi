@@ -121,12 +121,19 @@ QtObject {
     // unit, the field's paddings. A row of fields keeps every field at least this wide, wrapping into even rows (six
     // as three and three) rather than cropping a number (the owner, 2026-11-23, "field rows reduce precision, then wrap").
     function fieldMinimumFor(unit: string): real {
-        return Math.ceil(autoPlain.advanceWidth("-0.000") + autoPlain.advanceWidth(" " + unit) + EaStyle.Sizes.fontPixelSize * 1.5);
+        return fieldWidthFor("-0.000", unit);
+    }
+    // The width that shows `text` whole beside its unit.
+    function fieldWidthFor(text: string, unit: string): real {
+        return Math.ceil(autoPlain.advanceWidth(text) + autoPlain.advanceWidth(" " + unit) + EaStyle.Sizes.fontPixelSize * 1.5);
     }
     // The columns a row of `count` fields takes: `most` where each is still at least fieldMinimumFor(unit) wide, else the most
     // even rows that are (one field a row at the narrowest).
     function fieldColumns(count: int, most: int, width: real, spacing: real, unit: string): int {
-        const least = fieldMinimumFor(unit);
+        return fieldColumnsOf(count, most, width, spacing, fieldMinimumFor(unit));
+    }
+    // The same for fields that need at least `least`.
+    function fieldColumnsOf(count: int, most: int, width: real, spacing: real, least: real): int {
         const fits = columns => (width - (columns - 1) * spacing) / columns >= least;
         if (fits(most))
             return most;

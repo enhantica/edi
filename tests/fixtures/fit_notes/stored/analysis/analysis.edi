@@ -1,0 +1,18 @@
+_edi.schema_version 3
+
+_fitting_mode.type single
+
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.iterations 9
+_fit_result.fitting_time 2.3
+_fit_result.reduced_chi_square 2.83
+_fit_result.exit_reason done
+_fit_result.scope single
+
+loop_
+_fit_result_parameter.id
+_fit_result_parameter.value
+_fit_result_parameter.uncertainty
+mix.atom_site.Si.adp_iso -1.08 0.19
+mix.atom_site.O.adp_iso 0.05 0.09

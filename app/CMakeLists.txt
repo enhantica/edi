@@ -159,6 +159,7 @@ qt_add_qml_module(edi_app_module
         src/web_page_hooks.hpp src/web_page_hooks.cpp
         src/project_editor.hpp
         src/row_table_model.hpp src/row_table_model.cpp
+        src/entry_table_model.hpp src/entry_table_model.cpp
         src/label_case.hpp
         src/label_registry.hpp src/label_registry.cpp
         src/parameter_item.hpp src/parameter_item.cpp
@@ -270,6 +271,9 @@ qt_add_qml_module(edi_app_module
         qml/Components/FitStatusItem.qml
         qml/Components/FitProgressBar.qml
         qml/Components/FitResultsDialog.qml
+        qml/Components/EntryNotes.qml
+        qml/Components/EntryRow.qml
+        qml/Components/FitStepsDialog.qml
         qml/Components/ChartLegend.qml
         qml/Components/ChartTheme.qml
         qml/Components/FigureColors.qml

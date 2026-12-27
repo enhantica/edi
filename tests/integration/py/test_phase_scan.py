@@ -54,15 +54,56 @@ def test_scan_save_reuses_unchanged_data_inodes(tmp_path, operation):
         project = engine.Project.load(destination)
 
 
+def add_errors(directory):
+    """Move every intensity by one hundredth, up and down in turn, as if it had been measured."""
+    for path in (directory / 'experiments/scan').glob('*.xy'):
+        rows = [line.split() for line in path.read_text().splitlines()]
+        path.write_text(
+            ''.join(
+                f'{x} {float(y) + 0.01 * (-1) ** (i // 2):.17g} {su}\n'
+                for i, (x, y, su) in enumerate(rows)
+            )
+        )
+
+
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
 def test_failure_after_solver_step_is_recorded_and_scan_continues(tmp_path, mode):
-    # The final pattern is already at the last successful start in Sequential,
-    # or the template start in Independent. The middle pattern needs more than one step.
-    final_scales = phase_scan.COEFFICIENTS[0] if mode == 'sequential' else (1.125, 0.875)
-    coefficients = [*phase_scan.COEFFICIENTS[:2], final_scales]
-    directory = phase_scan.materialize(tmp_path / 'scan', mode, coefficients=coefficients)
-    project = engine.Project.load(directory)
-    project.structures['alpha'].atom_sites[0].adp_iso.free = True
+    # The final pattern starts at its answer. In Sequential it is the first pattern again, and in
+    # Independent the template has its answer. The middle pattern needs more than one step.
+    # The intensities have errors. Without them the misfit at the answer is only rounding, and
+    # rounding decides whether the fit takes one more step.
+    final = phase_scan.COEFFICIENTS[0 if mode == 'sequential' else 2]
+    coefficients = [*phase_scan.COEFFICIENTS[:2], final]
+
+    def scan(name, answer=None):
+        directory = phase_scan.materialize(tmp_path / name, mode, coefficients=coefficients)
+        add_errors(directory)
+        # The scan goes on from the rounded values of its table, each up to a twentieth of its
+        # uncertainty off. Taking the rounding of three values back lowers the misfit of the six
+        # points by up to 3 * 0.05**2 / 3, or 0.25 percent. That must count as no progress.
+        analysis = directory / 'analysis/analysis.edi'
+        text = analysis.read_text()
+        assert text.count('tolerance 1e-10') == 1, 'The settings hold the tolerance once'
+        analysis.write_text(text.replace('tolerance 1e-10', 'tolerance 1e-2'))
+        project = engine.Project.load(directory)
+        adp = project.structures['alpha'].atom_sites[0].adp_iso
+        adp.free = True
+        if mode == 'independent' and answer is not None:
+            *phases, adp.value = answer
+            for link, value in zip(('alpha', 'beta'), phases, strict=True):
+                support.links(project.experiments[0])[link].scale.value = value
+        return directory, project
+
+    answer = None
+    if mode == 'independent':
+        directory, project = scan('answer')
+        project.analysis.fit()
+        last = csv_rows(directory / 'analysis/results.csv')[-1]
+        answer = [
+            next(float(value) for key, value in last.items() if key.endswith(end))
+            for end in ('.alpha.scale', '.beta.scale', '.adp_iso')
+        ]
+    directory, project = scan('scan', answer)
     completed = []
     project.analysis.fit(
         should_cancel=lambda: len(completed) == 1, on_file_complete=completed.append
@@ -87,15 +128,16 @@ def test_failure_after_solver_step_is_recorded_and_scan_continues(tmp_path, mode
     assert len(completed) == 3, (
         'Every completed or failed fitted file must deliver its row to scan consumers'
     )
-    clean_root = phase_scan.materialize(tmp_path / 'clean', mode, coefficients=coefficients)
-    expected = engine.Project.load(clean_root)
-    expected.structures['alpha'].atom_sites[0].adp_iso.free = True
+    clean_root, expected = scan('clean', answer)
     (clean_root / 'experiments/scan/02.xy').unlink()
     expected.analysis.fit()
     clean = csv_rows(clean_root / 'analysis/results.csv')
     for key, value in rows[2].items():
         if key.endswith(('.scale', '.adp_iso')):
-            assert float(value) == pytest.approx(float(clean[-1][key]), rel=2e-8, abs=2e-8), (
+            wanted = clean[-1][key]
+            if mode == 'sequential' and key.startswith('start.'):
+                wanted = rows[0][key.removeprefix('start.')]
+            assert float(value) == pytest.approx(float(wanted), rel=2e-8, abs=2e-8), (
                 'The next file must resume from the last successful state or independent template'
             )
 

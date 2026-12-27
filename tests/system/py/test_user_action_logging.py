@@ -1,6 +1,7 @@
 """Info receipts for real user actions, with a private identity and no network."""
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -43,6 +44,9 @@ CASES = [
     ],
 ]
 
+# How Qt Test marks a row's result; the other lines of a row are its messages.
+RESULTS = {'PASS', 'FAIL', 'SKIP', 'XPASS', 'XFAIL', 'BPASS', 'BFAIL', 'BXPASS', 'BXFAIL'}
+
 
 @pytest.fixture(scope='module')
 def action_receipts(tmp_path_factory, request):
@@ -57,7 +61,7 @@ def action_receipts(tmp_path_factory, request):
         for item in request.session.items
         if item.path == request.node.path
     ]
-    result = subprocess.run(
+    return subprocess.run(
         [
             str(runner),
             '-input',
@@ -81,25 +85,21 @@ def action_receipts(tmp_path_factory, request):
         },
     )
 
-    result.requested = requested
-    return result
-
 
 @pytest.mark.parametrize('case', CASES)
 def test_real_user_action_receipts(case, action_receipts):
     output = action_receipts.stdout + action_receipts.stderr
-    assert action_receipts.returncode == 0, (
-        'Real user actions must produce private Info receipts: ' + output
-    )
     function, _, tag = case.partition(':')
-    assert f'::UserActionLogging::test_{function}({tag})' in output and '0 failed' in output, (
-        'The selected real interaction must execute its logging assertions: ' + output
+    row = re.escape(f'::UserActionLogging::test_{function}({tag})')
+    # Each row answers for itself: one that fails, or a run that ends before it, does not redden
+    # the others.
+    lines = re.findall(rf'^(\w+)!?\s*: \w+{row}(.*(?:\n[ ]+.*)*)', output, re.MULTILINE)
+    results = [(kind, text.strip()) for kind, text in lines if kind in RESULTS]
+    assert results, (
+        f'The run reports a result for this row; it ended with {action_receipts.returncode}: '
+        + output[-2000:]
     )
-    assert all(
-        '::UserActionLogging::test_' + name.partition(':')[0] + '(' + name.partition(':')[2] + ')'
-        in output
-        for name in action_receipts.requested
-    ), 'The shared native host retains every requested action and private-field data row'
-    assert not any(line.startswith('SKIP') for line in output.splitlines()), (
-        'The action logging witness cannot be replaced by a skipped host case'
+    assert [kind for kind, _ in results] == ['PASS'], (
+        'A real user action writes its private Info receipt: '
+        + '; '.join(f'{kind} {text}' for kind, text in results)
     )

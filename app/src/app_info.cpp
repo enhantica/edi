@@ -3543,11 +3543,14 @@ QV4::ReturnedValue QV4::ApplicationProjectCallback::virtualCall(const FunctionOb
 namespace {
 // Asked before the project goes: Create experiment's dialog closes, and a scan still running may have changed its result
 // files since the last event.
-enum class Leaving { Saved, Unsaved };
+enum class Leaving { Saved, Unsaved, Asked };  // Asked: a typed row asks its own question first
 Leaving leavingProject(const PanelUsageFrame& frame, const QJSValue& project) {
     if (const QPointer<edi_app::ProjectViewModel> open = qobject_cast<edi_app::ProjectViewModel*>(project.toQObject())) {
         open->forgetNewExperiment();
         if (open) open->checkRunFiles();
+        // Rows typed into a table: applied now if they can be; one that cannot is lost with the project.
+        if (open && !open->leaveEntries()) return Leaving::Asked;
+        if (open && open->rowsWaiting()) return Leaving::Unsaved;
     }
     // A description refused so far, a fit running, is lost with the project too.
     const bool waiting = projectFieldIs(frame, "AppState", "waitingDescription", project);
@@ -3599,6 +3602,10 @@ void ApplicationInfo::afterProjectChanges(const QJSValue& action, const QJSValue
         const auto current = assistantContextField(frame, "Session", "project");
         const Leaving leaving = leavingProject(frame, current);
         if (!panelUsageReady(frame)) return;
+        if (leaving == Leaving::Asked) {  // the action is asked for again after the answer
+            if (abandoned.isCallable()) projectCall(frame, abandoned);
+            return;
+        }
         const bool modified = leaving == Leaving::Unsaved;
         // The assistant closes a project only on the user's answer, a saved one too.
         if (!closing.isEmpty() && (modified || projectHasContent(current))) {
@@ -3705,6 +3712,7 @@ void ApplicationInfo::projectChangesQuestion(const QJSValue& action, const QJSVa
     const auto asked = assistantContextField(frame, "Session", "project");
     // A description that still waits in its field is an unsaved change too, as in leavingProject.
     const bool saved = !closing.isEmpty() && !asked.isNull() && !panelUsageTruth(panelUsageRead(frame, asked, "modified")) &&
+                       !panelUsageTruth(panelUsageRead(frame, asked, "rowsWaiting")) &&
                        !projectFieldIs(frame, "AppState", "waitingDescription", asked);
     projectWrite(frame, "unsavedChanges", "setAside", QJSValue(setAside));
     projectWrite(frame, "unsavedChanges", "closing", QJSValue(closing));
@@ -4107,8 +4115,8 @@ QJSValue ApplicationInfo::createProjectFromIntent(const QJSValue& values, const 
         if (!project.isNull()) {
             const auto actual = assistantContextField(frame, "Session", "project");
             const Leaving leaving = leavingProject(frame, actual);
-            blocked = leaving == Leaving::Unsaved &&
-                      !panelUsageTruth(panelUsageMemberCall(frame, owner, "nativeProjectCreateDiscards", {intent}));
+            blocked = leaving == Leaving::Asked || (leaving == Leaving::Unsaved &&
+                      !panelUsageTruth(panelUsageMemberCall(frame, owner, "nativeProjectCreateDiscards", {intent})));
         }
     }
     if (!panelUsageReady(frame)) return {};
@@ -4453,7 +4461,10 @@ std::optional<QJSValue> editorWriteText(const PanelUsageFrame& f, const EditorSh
         } else {
             panelUsageGlobalCall(f, "committed", {text});
             if (!current(false)) return std::nullopt;
-            message = panelUsageTruth(project) ? panelUsageRead(f, project, "lastError") : QJSValue(QString{});
+            // A row checked when it is left keeps the text, and says itself what is wrong with it.
+            const bool kept = editorFlag(f, "entryKept");
+            if (!current(false)) return std::nullopt;
+            message = !kept && panelUsageTruth(project) ? panelUsageRead(f, project, "lastError") : QJSValue(QString{});
         }
         if (!current(false)) return std::nullopt;
     }
@@ -12666,7 +12677,10 @@ QJSValue ApplicationInfo::windowUnsavedText() const {
     else if (!closing.isEmpty())
         line = saved ? QT_TRANSLATE_NOOP("Main", "The conversation opens its own project.<br>The current project <b>%1</b> closes.")
                      : QT_TRANSLATE_NOOP("Main", "The conversation opens its own project.<br>The current project <b>%1</b> has unsaved changes.");
-    const auto text = mainText(f, line);
+    QJSValue text = mainText(f, line);
+    const auto open = assistantContextField(f, "Session", "project");
+    if (!open.isNull() && panelUsageTruth(panelUsageRead(f, open, "rowsWaiting")))
+        text = QJSValue(text.toString() + QStringLiteral("<br>") + mainText(f, QT_TRANSLATE_NOOP("Main", "A row typed into a table is not applied yet and will be lost. Cancel goes back to it.")).toString());
     return panelUsageDeferredMemberCall(f, text, "arg", [&] {
         QJSValue name(QStringLiteral("")); if (!assistantContextField(f, "Session", "project").isNull()) {
             const auto first = panelUsageMemberCall(f, panelUsageRead(f, assistantContextField(f, "Session", "project"), "name"), "replace", {panelRegex(f, QStringLiteral("&"), QV4::CompiledData::RegExp::RegExp_Global), QJSValue(QStringLiteral("&amp;"))});

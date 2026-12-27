@@ -15,6 +15,7 @@
 #include "edi/data_load.hpp"
 #include "edi/display.hpp"
 #include "edi/edits.hpp"
+#include "edi/row_entry.hpp"
 #include "edi/selectors.hpp"
 #include "parameter_item.hpp"
 #include "parameter_registry.hpp"
@@ -216,7 +217,8 @@ QString BackgroundTermListModel::remove(int row) {
 
 ExcludedRegionListModel::ExcludedRegionListModel(edi::ExperimentBase& experiment, ProjectEditor& editor,
                                                  QObject* parent)
-    : RowTableModel({"id", "start", "end", "axis"}, parent), experiment_(experiment), editor_(editor) {
+    : EntryTableModel({"id", "start", "end", "axis"}, parent), experiment_(experiment), editor_(editor) {
+    connect(this, &EntryTableModel::entriesChanged, this, [this] { editor_.rows_waiting_changed(); });
     sync();
 }
 
@@ -651,24 +653,22 @@ QString SingleCrystalReflectionModel::hoverText(int row, bool squared) const {
                                                                project_.su_rule)) {
         lines.append(QString::fromStdString(line));
     }
-    // Why a reflection is left out, from the admission: an exclusion or an absence is named as such; only one below
-    // the fit's cutoff names the cutoff, and only when there is one.
-    if (at < used_.size() && !used_.at(at)) {
-        const std::string reason = index < reason_.size() ? reason_[index] : std::string("below_cutoff");
-        if (reason == "excluded_indices") {
-            lines.append(QStringLiteral("left out of the fit: excluded by its indices"));
-        } else if (reason == "excluded_range") {
-            lines.append(QStringLiteral("left out of the fit: in an excluded range"));
-        } else if (reason == "absent") {
-            lines.append(QStringLiteral("left out of the fit: a systematic absence"));
-        } else if (!std::isnan(fit_cutoff_)) {
-            lines.append(QStringLiteral("left out of the fit: F² at most %1 s.u.")
-                             .arg(QString::fromStdString(edi::shown_text("refine_ls.threshold_sigma", fit_cutoff_))));
-        } else {
-            lines.append(QStringLiteral("left out of the fit"));
-        }
-    }
+    if (const QString left_out = leftOutText(index); !left_out.isEmpty()) lines.append(left_out);
     return lines.join(QStringLiteral("<br>"));
+}
+
+// From the admission: an exclusion or an absence is named as such; only one below the fit's cutoff names the cutoff, and
+// only when there is one.
+QString SingleCrystalReflectionModel::leftOutText(std::size_t row) const {
+    const auto at = static_cast<qsizetype>(row);
+    if (at >= used_.size() || used_.at(at)) return {};
+    const std::string reason = row < reason_.size() ? reason_[row] : std::string("below_cutoff");
+    if (reason == "excluded_indices") return QStringLiteral("left out of the fit: excluded by its indices");
+    if (reason == "excluded_range") return QStringLiteral("left out of the fit: in an excluded range");
+    if (reason == "absent") return QStringLiteral("left out of the fit: a systematic absence");
+    if (std::isnan(fit_cutoff_)) return QStringLiteral("left out of the fit");
+    return QStringLiteral("left out of the fit: F² at most %1 s.u.")
+        .arg(QString::fromStdString(edi::shown_text("refine_ls.threshold_sigma", fit_cutoff_)));
 }
 
 void ExcludedRegionListModel::sync() {
@@ -677,7 +677,7 @@ void ExcludedRegionListModel::sync() {
         rows.append({region.get(), {QString::fromStdString(region->id.value()), region->first.get(), region->second.get(),
                                     QString::fromStdString(region->axis.value())}});
     }
-    setTableRows(rows);
+    showRows(rows);
 }
 
 bool ExcludedRegionListModel::setId(int row, const QString& id) {
@@ -751,7 +751,59 @@ QString ExcludedRegionListModel::remove(int row) {
         return editor_.apply_creation_control(edi::Edit::erase_excluded_region(experiment, static_cast<std::size_t>(row)), false,
             {ProjectEditor::CreationAction::Kind::ExclusionRemove,keyAt(row)});
     }
+    dropRow(row);  // a waiting one
     return {};
+}
+
+bool ExcludedRegionListModel::direct() const { return editor_.control_prepared(); }
+
+QList<QVariant> ExcludedRegionListModel::newRow() {
+    // The next free number, as a region added without an id has it.
+    std::size_t number = experiment_.excluded_regions.size() + 1;
+    const auto taken = [&](std::size_t at) {
+        const QString id = QString::number(at);
+        for (int row = 0; row < count(); ++row)
+            if (text(row, QStringLiteral("id")) == id) return true;
+        return false;
+    };
+    while (taken(number)) ++number;
+    // A single crystal's region is in d (or sin(theta)/lambda, chosen in its row); a powder's on its pattern's axis.
+    return {QString::number(number), QString(), QString(), experiment_.reflections ? QStringLiteral("d_spacing") : QString()};
+}
+
+bool ExcludedRegionListModel::filled(const QList<QVariant>& values) const {
+    return std::all_of(values.begin(), values.begin() + 3, [](const QVariant& value) { return !value.toString().isEmpty(); });
+}
+
+QVariant ExcludedRegionListModel::valueOf(const QString& role, const QString& text) const {
+    const QString typed = text.trimmed();
+    if (role != QLatin1String("start") && role != QLatin1String("end")) return typed;
+    bool read = false;
+    const double value = typed.toDouble(&read);
+    return read ? QVariant(value) : QVariant(typed);
+}
+
+QString ExcludedRegionListModel::applyRow(const void* key, const QList<QVariant>& values) {
+    if (values.at(0).toString().isEmpty()) return tr("the region needs an ID");
+    for (const int column : {1, 2}) {
+        const QString what = column == 1 ? tr("start") : tr("end");
+        if (values.at(column).toString().isEmpty()) return tr("the region needs its %1").arg(what);
+        if (values.at(column).typeId() != QMetaType::Double) return tr("the %1, %2, is not a number").arg(what, values.at(column).toString());
+    }
+    std::optional<std::size_t> row;
+    for (std::size_t at = 0; at < experiment_.excluded_regions.size(); ++at)
+        if (experiment_.excluded_regions[at].get() == key) row = at;
+    if (key != nullptr && !row) return {};
+    const double start = values.at(1).toDouble(), end = values.at(2).toDouble();
+    if (const std::string problem = edi::excluded_region_problem(experiment_, row, start, end); !problem.empty()) return QString::fromStdString(problem);
+    try {
+        edi::ExcludedRegion region(start, end);
+        region.id = values.at(0).toString().toStdString();
+        region.axis = values.at(3).toString().toStdString();
+        return editor_.apply(edi::Edit::excluded_region_row(experiment_, row, region), true);
+    } catch (const std::exception& refusal) {
+        return QString::fromUtf8(refusal.what());
+    }
 }
 
 // ---- PrefOrientListModel ------------------------------------------------------------------------

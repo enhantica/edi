@@ -3,8 +3,8 @@
 A negative B has no physical meaning. Auto fit judges it once, from its last fit: within two
 standard uncertainties of zero it is not determined and held at 0. Clearly below zero it is held at
 0 as well, whatever that costs, and the report says what it would have been. A plain fit shows the
-negative value, with a warning. The patterns, their best fits and F come from
-textbook formulas (tests/fixtures/auto_fit_negative).
+negative value and says below its results what it means. The patterns, their best fits and F come
+from textbook formulas (tests/fixtures/auto_fit_negative).
 """
 
 import json
@@ -42,6 +42,13 @@ SENTENCE = re.compile(
     r'that something else is missing\. '
     r'Look at absorption or surface roughness, the background, the occupancy or atom type, '
     r'and preferred orientation\.'
+)
+# The words agreed for the lines below the results.
+MISSING = 'Something may be missing: absorption, surface roughness, atom type.'
+WITHIN = 'Zero within its uncertainty.'
+NOTE = re.compile(
+    r'Not physical: B of Fe is \N{MINUS SIGN}(?P<value>[0-9.]+)\((?P<su>[0-9]+)\)\. '
+    r'(?P<meaning>.+)'
 )
 
 
@@ -304,10 +311,9 @@ def test_a_plain_fit_warns_only_of_a_clearly_negative_b(tmp_path, name):
     )
 
 
-@pytest.mark.parametrize('program', ['native', 'python'])
-@pytest.mark.parametrize('name', ['angle-absorbed', 'time-corrected', 'crystal-zero'])
-def test_edi_fit_prints_the_warning_on_the_error_stream(tmp_path, program, name):
-    write_files(tmp_path / name, project_files(name))
+def run_edi_fit(folder, program, name, *options):
+    """Fit the case with one of the two command lines, without saving."""
+    write_files(folder / name, project_files(name))
     candidates = [
         os.environ.get('EDI_CLI_EXECUTABLE'),
         ROOT / 'build/ci-consumer/cli/easydiffraction',
@@ -321,15 +327,52 @@ def test_edi_fit_prints_the_warning_on_the_error_stream(tmp_path, program, name)
         'python': [sys.executable, '-m', 'edi'],
     }[program]
     done = subprocess.run(
-        [*command, 'fit', str(tmp_path / name), '--dry'],
+        [*command, 'fit', str(folder / name), '--dry', *options],
         capture_output=True,
         text=True,
         check=False,
         encoding='utf-8',
     )
     assert done.returncode == 0, 'The exit code of a fit does not change'
+    return done
+
+
+@pytest.mark.parametrize('program', ['native', 'python'])
+@pytest.mark.parametrize('name', ['angle-absorbed', 'time-corrected', 'crystal-zero'])
+def test_edi_fit_says_below_its_table_what_a_negative_b_is(tmp_path, program, name):
+    done = run_edi_fit(tmp_path, program, name)
+    assert 'negative B' not in done.stderr, 'The error stream does not repeat the note'
+    notes = [line for line in done.stdout.splitlines() if line.startswith('Not physical: ')]
+    if name == 'time-corrected':
+        assert notes == [], 'A B above zero has no note'
+        return
+    assert len(notes) == 1, 'The B below zero has one note'
+    note = NOTE.fullmatch(notes[0])
+    assert note, 'The note names the atom, the value with its uncertainty and what it means'
+    values, uncertainties, _ = CASES[name].best()
+    value, su = values['adp_iso'], uncertainties['adp_iso']
+    check_number(
+        {'value': '-' + note['value'], 'su': note['su']},
+        value,
+        su,
+    )
+    clearly = value <= -2 * su
+    assert clearly == (name == 'angle-absorbed'), 'Only one of the two is clearly below zero'
+    assert note['meaning'] == (MISSING if clearly else WITHIN), (
+        'Only a clearly negative B asks what may be missing'
+    )
+    assert done.stdout.index(notes[0]) > done.stdout.index(
+        'reduced \N{GREEK SMALL LETTER CHI}\N{SUPERSCRIPT TWO}'
+    ), 'The note stands below the table of the fit'
+
+
+@pytest.mark.parametrize('program', ['native', 'python'])
+@pytest.mark.parametrize('name', ['angle-absorbed', 'crystal-zero'])
+def test_a_machine_report_leaves_the_warning_on_the_error_stream(tmp_path, program, name):
+    done = run_edi_fit(tmp_path, program, name, '--report', 'machine')
+    assert 'Not physical' not in done.stdout, 'The record for programs has no sentence in it'
     lines = [line for line in done.stderr.splitlines() if 'A negative B' in line]
-    if name != 'angle-absorbed':
+    if name == 'crystal-zero':
         assert lines == [], 'Only a clearly negative B is warned about'
         return
     assert len(lines) == 1, 'The warning is one line'

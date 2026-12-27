@@ -1590,9 +1590,15 @@ def test_long_parameter_pickers_use_shared_search_component(component):
         )
     else:
         expression = item(text, 'constraint.expression.${row.index}')
-        assert property_value(expression, 'onCommitted') == (
-            'text => group.constraints.setText(row.index, "expression", text)'
-        ), 'Constraints keep their editable expression field'
+        assert property_value(expression, 'entryRow') == 'row', (
+            'The expression is typed into the row, which is applied when it is left'
+        )
+        assert property_value(expression, 'entryRole') == '"expression"', (
+            'The field of the expression writes the expression of its row'
+        )
+        assert property_value(expression, 'value') == 'row.model.expression', (
+            'Constraints keep their editable expression field'
+        )
     assert_search(
         source('qml/Components/SearchableComboBox.qml'),
         block(source('qml/Components/BlockSelector.qml'), 'delegate:'),

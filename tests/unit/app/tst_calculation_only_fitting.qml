@@ -551,22 +551,40 @@ TestCase {
         const project = Session.project, experiment = project.currentExperiment;
         tryVerify(() => !project.calculating, 10000, "The saved single-crystal calculation settles before data replacement");
         experiment.scale.value = 2.3;
+        tryVerify(() => !project.calculating, 10000, "The entered scale settles before requesting replacement");
         const before = experiment.text.inputText;
         const original=SettingsProof.text(source,"experiments/bank.edi").split("_refln.intensity_meas_su\n")[1].trim().split("\n");
         // The original observations are nonproportional; scaling their intensities changes
         // merged scatter weights while retaining the rejected weak row below cutoff.
         const data=original.map(line=>{const row=line.trim().split(/\s+/).map(Number);row[3]=row[3]*1.7;return row.join(" ");}).join("\n")+"\n";
         verify(SettingsProof.write(source,"replacement.hkl",data),"The single-crystal replacement includes strong excluded/absent points and unequal-weight merged equivalents");
-        MeasuredLoad.run(this, appWindow, Session.project, () =>
-            verify(project.loadDataInto(experiment,Qt.resolvedUrl(source+"/replacement.hkl")),"The actual single-crystal data loader reaches the common-factor trigger"));
-        tryVerify(()=>!project.calculating,10000,"The single-crystal data replacement settles");
-        const afterScale=project.currentExperiment.scale.value;
-        const expected=JSON.parse(SettingsProof.text(source,"reference.json")).replacement.scale;
+        const file = Qt.resolvedUrl(source + "/replacement.hkl");
+        const beforeLoad = project.startedDataLoad();
+        const ask = () => {
+            verify(!project.loadDataInto(experiment, file), "Replacing measured reflections waits for confirmation (ADR-0149)");
+            compare(project.startedDataLoad(), beforeLoad, "No reflection load starts before the replacement is confirmed");
+            return Ui.experimentDialog(test, appWindow, "datasets.replaceData");
+        };
+        MeasuredLoad.answerOneWay(test, ask(), false);
+        compare(project.startedDataLoad(), beforeLoad, "Cancelling the question never starts a reflection load");
+        compare(experiment.text.inputText, before, "Cancelling preserves the complete original input declaration");
+        fuzzyCompare(experiment.scale.value, 2.3, 1e-12, "Cancelling preserves the entered scale");
+
+        const title = project.title;
+        project.title = "Measured replacement history witness";
+        compare(project.title, "Measured replacement history witness", "An independent title edit precedes the replacement");
+        MeasuredLoad.run(this, appWindow, project, () => MeasuredLoad.answerOneWay(test, ask(), true));
+        tryVerify(() => !project.calculating, 10000, "The single-crystal data replacement settles");
+        const after = project.currentExperiment.text.inputText;
+        const expected = JSON.parse(SettingsProof.text(source, "reference.json")).replacement.scale;
+        verify(after !== before, "A confirmed replacement changes the single-crystal input declaration");
+        fuzzyCompare(project.currentExperiment.scale.value, expected, 1e-5, "Single-crystal data replacement composes merging, absence policy, omission, range and fit cutoff in the independent weighted optimum");
+        verify(project.canUndo, "The earlier title edit remains reachable after measured replacement");
         project.undo();
-        tryVerify(() => !project.calculating, 10000, "Undo of the single-crystal data load settles");
-        fuzzyCompare(project.currentExperiment.scale.value,2.3,1e-12,"One undo restores the previous single-crystal scale with its data");
-        compare(project.currentExperiment.text.inputText,before,"One undo restores the complete previous single-crystal input declaration");
-        fuzzyCompare(afterScale,expected,1e-5,"Single-crystal data replacement composes merging, absence policy, omission, range and fit cutoff in the independent weighted optimum");
+        tryVerify(() => !project.calculating, 10000, "Undo of the earlier title edit settles");
+        compare(project.title, title, "One Undo takes back the earlier, unrelated title edit");
+        compare(project.currentExperiment.text.inputText, after, "Undo retains the complete replacement input declaration (ADR-0149)");
+        fuzzyCompare(project.currentExperiment.scale.value, expected, 1e-5, "Undo retains the replacement's estimated scale (ADR-0149)");
     }
     function test_disabling_phase_keeps_both_scales() {
         loadPowderStimulus();

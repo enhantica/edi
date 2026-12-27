@@ -1416,6 +1416,9 @@ Item {
         // Right of and above the point, or on the other side where the chart ends.
         function show(text, atX, atY) {
             ApplicationInfo.patternHoverShow(text, atX, atY);
+            // Below the point where it would lie over the toolbar, whose controls show through it.
+            if (toolbarLines.visible && y < toolbarLines.y + toolbarLines.height)
+                y = atY + chart.em;
         }
 
         objectName: "chart.hover"

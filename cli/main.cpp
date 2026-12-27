@@ -28,6 +28,7 @@
 #endif
 
 #include "edi/edit.hpp"
+#include "edi/fit_notes.hpp"
 #include "edi/fullprof.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
@@ -463,12 +464,14 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
         if (verbosity == edi::VerbosityEnum::FULL) {
             std::cout << edi::parameter_table(result, &project);
         }
+        if (result.status != edi::FitStatus::CANCELLED) std::cout << edi::fit_notes_text(edi::fit_notes(project));
         if (!result.results_problem.empty())
             std::cout << "The results table was not replaced: " << result.results_problem << '\n';
     }
     std::cout << std::flush;
-    // A value without a physical meaning is said beside the result; the exit code stays. A cancelled fit kept no value.
-    if (result.status != edi::FitStatus::CANCELLED)
+    // A value without a physical meaning is said beside the result, below its table or, where none is printed, on stderr;
+    // the exit code stays. A cancelled fit kept no value.
+    if ((!human || scan) && result.status != edi::FitStatus::CANCELLED)
         for (const auto& warning : result.warnings) std::cerr << "edi fit: warning: " << warning.message << '\n';
     return unfitted;
 }

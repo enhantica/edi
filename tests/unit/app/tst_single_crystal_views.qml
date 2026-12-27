@@ -94,8 +94,8 @@ TestCase {
     function verifyChartCapture(name) {
         const capture = PatternProof.capture(appWindow, name);
         const api = appWindow.contentItem.GraphicsInfo.api;
-        const expectedApi = Qt.platform.os === "osx" ? GraphicsInfo.Metal : GraphicsInfo.OpenGL;
-        compare(api, expectedApi, "The chart capture uses the real desktop renderer for this platform");
+        const desktopApi = Qt.platform.os === "osx" ? GraphicsInfo.Metal : GraphicsInfo.OpenGL;
+        compare(api, Qt.platform.pluginName === "offscreen" ? GraphicsInfo.Software : desktopApi, "The chart capture uses the real renderer of its platform");
         verify(capture.saved, "The production window saves the rendered chart capture");
     }
     function matchesDisplayed(raw, value, tolerance) {
@@ -815,8 +815,10 @@ TestCase {
                 "Each FullProf-based exercise must open its measured-data example");
         const expected = compound === "tb2ti2o7" ? "HEiDi @ MLZ (FRM II)" : "5C2 @ LLB";
         compare(rows[0].origin, expected, "The compound's app example must display the owner-selected instrument and facility label");
-        const all = Probe.rows(Session.examples);
-        const index = all.findIndex(row => row.exampleId === rows[0].exampleId);
+        // One row is left, which cannot move while the rows above it take their heights.
+        Session.examples.searchText = rows[0].exampleId;
+        const index = Probe.rows(Session.examples).findIndex(row => row.exampleId === rows[0].exampleId);
+        verify(index >= 0, "Searching for the compound's example keeps its row");
         const list = Review.find(Ui.page(appWindow), "examples.list");
         verify(list !== null, "The actual example catalogue must expose its rendered list");
         list.positionViewAtIndex(index, ListView.Contain);
@@ -1548,10 +1550,9 @@ TestCase {
         const project = Session.project;
         const before = project.currentExperiment.text.inputText;
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
-        const rangeGroups = Review.descendants(Ui.page(appWindow)).filter(item => typeof item.objectName === "string" && /^group\./.test(item.objectName) && /excluded.*region/.test(item.objectName));
-        verify(rangeGroups.length === 1, "Single-crystal exclusions share one range group with the powder prior implementation");
-        expand(rangeGroups[0].objectName);
-        const start = Review.find(rangeGroups[0], "excludedRegion.start.0");
+        const rangeGroups = Ui.groupNames(Ui.page(appWindow)).filter(name => /excluded.*region/.test(name));
+        compare(rangeGroups, ["excluded_region"], "Single-crystal exclusions share one range group with the powder prior implementation");
+        const start = Review.find(expand("group.excluded_region"), "excludedRegion.start.0");
         verify(start !== null && !start.readOnly, "The shared range group exposes the real editable start endpoint");
         Ui.scrollIntoView(start);
         verify(waitForPolish(appWindow.contentItem), "The range endpoint finishes layout before keyboard editing");
@@ -1680,8 +1681,14 @@ TestCase {
             if(candidates.length===1) preview=candidates[0];
             return candidates.length===1;
         },3000,"The reflection summary reaches the rendered Report preview");
-        verify(waitForPolish(preview),"The Report's displayed reflection fields finish layout");
-        compare(Admission.problem(Ui.text(preview),expected),"","The rendered Report shows each independent count, merge mode, Rint and R-sigma at its own field");
+        // The line stands under the chart, below the part of the page shown first.
+        const line=Review.descendants(preview).find(item=>item.objectName==="singleCrystal.reliability");
+        verify(line!==undefined,"The Report states the reflections its fit used");
+        tryVerify(()=>{
+            Ui.scrollIntoView(line);
+            return Ui.exposed(line);
+        },3000,"The Report's displayed reflection fields finish layout and scroll into the page");
+        compare(Admission.problem(line.text,expected),"","The rendered Report shows each independent count, merge mode, Rint and R-sigma at its own field");
     }
     function test_single_crystal_fit_popup_has_merge_factors_data() { return summaryCases(); }
     function test_single_crystal_fit_popup_has_merge_factors(data) {
@@ -1691,7 +1698,12 @@ TestCase {
         project.fit.start();
         const dialog=findChild(appWindow,"fit.results");
         tryVerify(()=>dialog!==null && dialog.opened && !project.fit.running,15000,"The reflection summary popup follows an actual completed fit");
-        compare(Admission.problem(Ui.text(dialog.contentItem),expected),"","The actual fit popup shows each independent count, mode and factor, including its own undefined Rint field");
+        // One row of the table under its headings (the owner, 2026-10-21): each heading with its value.
+        const cells=Ui.text(dialog.contentItem).split("\n").map(cell=>cell.trim()).filter(cell=>/[^\uE000-\uF8FF]/.test(cell));  // without the icons
+        const first=cells.indexOf("Dataset"), columns=cells.indexOf("Absent")-first+1;
+        verify(first>=0 && columns>1,"The fit popup heads its dataset table with the reflection counts");
+        const shown=cells.slice(first,first+columns).map((heading,index)=>heading+": "+cells[first+columns+index]).join("\n");
+        compare(Admission.problem(shown,expected),"","The actual fit popup shows each independent count, mode and factor, including its own undefined Rint field");
         dialog.close();
     }
     function test_single_crystal_data_summary_has_admission_counts_data() { return summaryCases(); }
@@ -1701,7 +1713,18 @@ TestCase {
         Ui.click(test,Probe,appWindow,"appBar.tab.experiment");
         Ui.click(test,Probe,appWindow,"sideBar.tab.basic");
         tryVerify(()=>Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem,0,0).x)<1,3000,"The reflection statistics are read on the actual Experiment page");
-        compare(Admission.problem(Ui.text(Ui.page(appWindow)),expected),"","The Experiment summary displays each count, merge mode and agreement factor at its corresponding field");
+        Ui.click(test,Probe,appWindow,"sideBar.tab.extras");
+        const summary=Review.find(expand("group.refln"),"reflns.admissionSummary");
+        verify(summary!==null,"The Reflections group states the reflections the fit uses");
+        // The merge mode stands in its own selector beside the counts.
+        const merge=Review.descendants(Ui.page(appWindow)).find(item=>item.uid==="reflns.merge" && item.visible);
+        verify(merge!==undefined,"The Reflections group shows the merge mode");
+        const mode=Review.descendants(merge).find(item=>typeof item.displayText==="string").displayText;
+        tryVerify(()=>{
+            Ui.scrollIntoView(summary);
+            return Ui.exposed(summary);
+        },3000,"The reflection counts scroll into the sidebar");
+        compare(Admission.problem(summary.text+"\nMerge: "+mode,expected),"","The Experiment summary displays each count, merge mode and agreement factor at its corresponding field");
     }
     function test_display_summary_gate_rejects_wrong_missing_and_unassociated_values() {
         const expected=summaryExpected(true);

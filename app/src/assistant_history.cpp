@@ -25,6 +25,12 @@
 #include <utility>
 
 namespace edi_app {
+QString history_failure_text(std::string_view stage) {
+    if(stage=="directory")return QObject::tr("the folder could not be made");
+    if(stage=="launch" || stage=="retain")return QObject::tr("writing to the disk could not start");
+    if(stage=="load_or_worker")return QObject::tr("writing to the disk stopped early");
+    return QObject::tr("the file could not be written");
+}
 QJsonArray merge_assistant_history(const QJsonArray& initial,const QJsonArray& current) {
     QJsonArray result;QHash<QString,qsizetype> positions;
     const auto append=[&](const QJsonArray& rows) {

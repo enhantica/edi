@@ -119,6 +119,16 @@ def _restore_regeneration(name, data, regenerated, prior_digest):
     return restored
 
 
+def _before_refit(name, later):
+    """The capture as the format changes knew it: a later engine's refit replaced all of them."""
+    return _restore_regeneration(
+        name,
+        (ROOT / name).read_bytes(),
+        later['refit']['after_sha256'],
+        later['refit']['before_sha256'].get(name),
+    )
+
+
 def _restore_recaptures(name, data, later, original_digest):
     data = _restore_appended_cases(name, data, later['post_recapture_appends'])
     regenerated = later['ho2banio5_regeneration']['sha256']
@@ -138,10 +148,10 @@ def _check_schema_nine_captures(later):
     assert retake['source_commit'] == example_starts.REVISION and retake['sha256'].keys() == (
         START_CAPTURE_RECORDS | {'tests/fixtures/e05_t1/cli.json', 'tests/fixtures/e05_t1/cli.hpp'}
     ), 'The shifted fit capture is bound to the committed example retake and both projections'
-    capture = (ROOT / 'tests/fixtures/e05_t1/cli.json').read_text()
+    capture = _before_refit('tests/fixtures/e05_t1/cli.json', later).decode()
     records = list(_manifest_records(capture))
     for name, digest in later['native_records'].items():
-        data = (ROOT / name).read_bytes()
+        data = _before_refit(name, later)
         archived = _restore_recaptures(name, data, later, digest)
         assert hashlib.sha256(archived).hexdigest() == digest and data.startswith(b'schema=9\n'), (
             'A later native capture binds its own schema-nine epoch and exact captured bytes'
@@ -170,7 +180,7 @@ def test_c06_t8_report_projection_preserves_all_captured_bytes():
     for name, hashes in receipt['records'].items():
         actual = _restore_recaptures(
             name,
-            (ROOT / name).read_bytes(),
+            _before_refit(name, later),
             later,
             later['appended_cases']['sha256'].get(name),
         )

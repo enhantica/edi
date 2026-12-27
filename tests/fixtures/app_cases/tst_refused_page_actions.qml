@@ -86,10 +86,8 @@ Item {
             const typed = "A long description,\ntyped while the fit runs.";
             const written = root.project.description;
             const actions = {
-                "constraint append": () => part(constraints, "constraints.append").clicked(),
                 "background append": () => part(background, "background.append").clicked(),
                 "background remove": () => part(background, "background.remove.0").clicked(),
-                "region append": () => part(regions, "excludedRegions.append").clicked(),
                 "linked structure enabled": () => root.experiment.linkedStructures.setEnabled(0, false),
                 "report format": () => {
                     const box = part(exports, "report.writesPdf");
@@ -117,6 +115,19 @@ Item {
                 compare(pageRefusals.count + projectRefusals.count, 1, name);
                 const said = pageRefusals.count === 1 ? pageRefusals.signalArguments[0][0] : projectRefusals.signalArguments[0][0];
                 verify(said.indexOf("fit is running") >= 0, `${name}: ${said}`);
+            }
+            // A new constraint or region is a waiting row: it is not refused, and it is not in the project.
+            const texts = () => [root.experiment.text.inputText, root.project.analysis.text.text];
+            const before = texts();
+            for (const [group, name, model] of [[constraints, "constraints", root.project.analysis.constraints], [regions, "excludedRegions", root.experiment.excludedRegions]]) {
+                pageRefusals.clear();
+                projectRefusals.clear();
+                const held = model.count;
+                part(group, name + ".append").clicked();
+                compare(model.count, held + 1, "Add makes a waiting row in " + name);
+                compare(pageRefusals.count + projectRefusals.count, 0, "A waiting row is not refused in " + name);
+                compare(texts(), before, "The project has no new row in " + name);
+                verify(model.dropRow(held), "The waiting row can be taken away from " + name);
             }
             compare(root.structure.atomSites.count, sites);
             compare(title.text, root.project.title, "a refused title shows the project's again");

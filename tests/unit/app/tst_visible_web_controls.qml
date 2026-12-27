@@ -13,6 +13,8 @@ import "TutorialGeometry.js" as Geometry
 OnlineLoadCase {
     name: "VisibleWebControls"
     loadGroupsOnly: true
+    // The app keeps an index it has read, so each search reads from an address of its own.
+    property int sourceSerial: 0
     Component { id: calloutFactory; TutorialPanel {} }
     function routes() {
         return [
@@ -20,14 +22,32 @@ OnlineLoadCase {
             {tag: "data", page: AppState.Page.Experiment, group: "experiments", action: "dataWeb", kind: "data"}
         ];
     }
+    // One entry whose texts are all longer than their columns, answered here and never by the real online list.
+    function longCollection(kind) {
+        const body = SettingsProof.fileObservation(Qt.resolvedUrl("../../fixtures/online_sources/easydiffraction/"), "index.json");
+        verify(body.exists, "The long row starts from the independent collection fixture");
+        const collection = JSON.parse(body.text);
+        collection.entries = collection.entries.filter(entry => entry.kind === kind);
+        const entry = collection.entries[0];
+        entry.id = kind + "-" + "long-identifier-".repeat(6) + "entry";
+        entry.name = "Long sample name ".repeat(15);
+        entry.description = "Long descriptive collection metadata ".repeat(12);
+        return JSON.stringify(collection);
+    }
     function populated(data) {
         resetProject();
         Preferences.toolTipLevel = "All";
         Preferences.toolTipDelay = 0;
         const search = Session.onlineSearch;
-        const selector = openOnline(data);
-        if (data.kind === "structure")
-            selectSource(selector, "EasyDiffraction Database", Qt.Key_Down);
+        verify(OnlineHttpFixture.attach(search), "The long row arrives through the shipped web answer");
+        OnlineHttpFixture.clear();
+        openOnline(data);
+        Session.onlineSources.add();
+        Session.onlineSources.setKinds("new-source", [data.kind]);
+        Session.onlineSources.setUrl("new-source", "https://collection.invalid/" + (++sourceSerial));
+        search.sourceId = "new-source";
+        OnlineHttpFixture.separateJournalResponse();
+        OnlineHttpFixture.enqueue(200, longCollection(data.kind));
         searchFor("");
         tryCompare(search, "busy", false, 3000, "The independently supplied long row finishes loading");
         tryCompare(search.results, "count", 1, 3000, "The real table receives exactly one long collection row");

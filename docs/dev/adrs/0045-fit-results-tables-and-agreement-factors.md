@@ -22,13 +22,28 @@ datasets the table ran off the bottom of the screen, the same factor appeared on
    R<sub>F</sub> once per linked structure, the structure named under its header with its coloured icon. The global
    row ("All datasets") comes first, then one row per dataset with its coloured experiment icon. With a single
    dataset the global row is left out, since it would repeat the dataset's own. A factor that is not defined for a
-   row, such as a phase factor over several datasets, stays empty. There is no χ² column.
+   row, such as a phase factor over several datasets, stays empty. There is no χ² column. Several single crystals
+   fitted together have the global row too, with R(F²) and wR(F²); their reflections are counted per dataset only.
 3. **Per cent once.** The headers carry no "%"; one line under the table says that all R values are in %.
 4. **The dialog fits the screen.** A long dataset list scrolls inside the agreement table.
 5. **Subscripts everywhere.** Every R-factor name the app shows is written with its subscript through Qt's rich
    text: the dialog, the dataset line above the chart and the Report page. The stored texts stay plain, so search
    and the written reports are unchanged; the subscript is added where the text is drawn.
 6. **The Report page's background** is the Text tab's.
+7. **Notes below the tables** (the owner, 2026-12-26). What the user must know of a single or joint fit stands in at most
+   four lines below the tables, then "and N more"; nothing to say, no line, and never a popup. "Not physical", in red: a
+   value that cannot be true, with its uncertainty and what may be missing. A displacement less than two
+   s.u. below zero has "Zero within its uncertainty." instead. "Held at 0", in amber: Auto fit held it, with the
+   value it would have had, until the user changes it. "Not determined", in amber: the uncertainty is larger than the
+   value, or the data do not tell it. A value the user keeps fixed has no line. The row "Undetermined" of the first
+   table is gone.
+8. **Steps of Auto fit.** After Auto fit a button "Show steps" stands beside OK, where "Show evolution" is after a scan. It
+   lists each step with its mark (kept, taken back, held), its parameters in plain words, χ² after it and one line with the
+   reason. A plain fit has no steps, and a run without a fit has no button.
+9. **One table of words.** `edi::fit_notes`, `edi::fit_steps` and `edi::FitWords` (`fit_notes.hpp`) make both from the
+   project and the report of the run. The app, Python (`notes` and `steps` of `fit_sequence()`), the command lines, which
+   print the notes below their tables, and the assistant's tables read them. A new kind of note is one row there. The app
+   holds the report for the shown fit only: a reopened project has the notes that follow from its values, and no steps.
 
 ## Consequences
 

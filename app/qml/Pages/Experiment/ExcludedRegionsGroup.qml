@@ -23,6 +23,7 @@ Column {
     spacing: AppSizes.groupContentSpacing
 
     DataTable {
+        id: table
         objectName: "excludedRegions.list"
         defaultInfoText: qsTr("No excluded regions yet")
         sourceModel: group.regions
@@ -68,13 +69,18 @@ Column {
             }
         }
 
-        delegate: TableRow {
+        delegate: EntryRow {
             id: row
 
             required property var model
-            required property real start
-            required property real end
+            // Numbers, or the text typed so far.
+            required property var start
+            required property var end
             required property string axis
+
+            entries: group.regions
+            fields: [idCell, startCell, endCell]
+            firstField: startCell
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -83,31 +89,39 @@ Column {
                 text: row.index + 1
             }
             TextCell {
+                id: idCell
+                entryRow: row
+                entryRole: "id"
                 editMember: row
                 editModel: group.regions
                 editIndex: row.index
                 horizontalAlignment: Text.AlignLeft
                 objectName: `excludedRegion.id.${row.index}`
                 value: row.model.id
-                onCommitted: text => group.regions.setId(row.index, text)
             }
             TextCell {
+                id: startCell
+                entryRow: row
+                entryRole: "start"
+                prompt: Session.label("excluded_region.start").toLowerCase()
+                number: true
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.start.${row.index}`
                 uid: "excluded_region.start"
                 whole: true
                 value: row.start
-                accepts: "number"
-                onCommitted: text => group.regions.setStart(row.index, Number(text))
             }
             TextCell {
+                id: endCell
+                entryRow: row
+                entryRole: "end"
+                prompt: Session.label("excluded_region.end").toLowerCase()
+                number: true
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.end.${row.index}`
                 uid: "excluded_region.end"
                 whole: true
                 value: row.end
-                accepts: "number"
-                onCommitted: text => group.regions.setEnd(row.index, Number(text))
             }
             ComboCell {
                 SearchableComboBox {
@@ -125,7 +139,9 @@ Column {
                         const token = group.axisOptions.tokenAt(index);
                         currentIndex = Qt.binding(() => group.axisOptions ? group.axisOptions.indexOf(row.axis) : -1);
                         Qt.callLater(() => {
-                            if (!group.regions.setAxis(at, token))
+                            if (row.waiting)
+                                group.regions.enter(at, "axis", token);
+                            else if (!group.regions.setAxis(at, token))
                                 Session.reportRefusal(Session.project.lastError);
                         });
                     }
@@ -140,6 +156,13 @@ Column {
                 onClicked: Session.reportRefusal(group.regions.remove(row.index))
             }
         }
+    }
+
+    EntryNotes {
+        id: notes
+        objectName: "excludedRegions.problem"
+        entries: group.regions
+        table: table
     }
 
     // Add region, and Estimate: the regions the detector finds in the measured data added (edi ADR-0126), placed
@@ -160,7 +183,7 @@ Column {
             width: regionButtons.buttonWidth
             fontIcon: "ed:add-an-item"
             text: qsTr("Add region")
-            onClicked: Session.reportRefusal(group.regions.append())
+            onClicked: notes.add()
         }
         // A disabled button takes no hover, so its tooltip, which then says why, hangs on the item around it.
         Item {
