@@ -1,0 +1,166 @@
+{
+  "provenance": {
+    "claim": "Pinned crysta CLI parity regression pin, not an independent physics oracle",
+    "engine_sha": "d104ff7ff3beb9b17df0c94403086a91dfddde56",
+    "cli_sha256": "69088ef65b2d62873cc9c169b35b24c2e5f433cb84c840bd309a2322bcc46440",
+    "invocation": [
+      "fit",
+      "tests/fitting/ncaf-wish-3bank-s5/project",
+      "--dry",
+      "--verbosity",
+      "full"
+    ],
+    "input_sha256": {
+      "analysis/analysis.edi": "bc78689c1a4491d308a0611490dceed83edb4898244ae092ec555ee91a548484",
+      "experiments/wish_2_9.edi": "154185dfc346a51dced96d185a3208e7c1f7b0bab2cd38dfce47a67c01c1366a",
+      "experiments/wish_4_7.edi": "7bfbb7bb59ee07bf71ca49ad868b54e6dd42f0068642ba943cf908ecfbc343d2",
+      "experiments/wish_5_6.edi": "7de5a093aaa611c24ef219c9d0919106b5aebc3df1a28b76e76f5157803786f6",
+      "project.edi": "d4e1907d79a8210eef08856b7d16c00ac7b782f1a9b82101c75eadc8e573de86",
+      "structures/ncaf.edi": "1f231ef2dc1ec210d95b9f52452dacb6102b7c515b6af603f205199a3aaf0e1d"
+    },
+    "decision": "Fast descent is the default, so the fit stops elsewhere than the ladder",
+    "independent_checks": {
+      "n_free": {
+        "actual": 102.0,
+        "reference": 102.0,
+        "bound": 0
+      },
+      "param.Ca1.fract_x.value": {
+        "actual": 0.4666694122,
+        "reference": 0.46668,
+        "bound": 0.00046
+      },
+      "param.Ca1.fract_x.uncertainty": {
+        "actual": 0.0002603646583,
+        "reference": 0.00046,
+        "bound": 0.000276
+      },
+      "param.Ca1.adp_iso.value": {
+        "actual": 0.9667233641,
+        "reference": 0.968,
+        "bound": 0.135
+      },
+      "param.Ca1.adp_iso.uncertainty": {
+        "actual": 0.07646438889,
+        "reference": 0.135,
+        "bound": 0.081
+      },
+      "param.Al1.fract_x.value": {
+        "actual": 0.2531909688,
+        "reference": 0.25316,
+        "bound": 0.00075
+      },
+      "param.Al1.fract_x.uncertainty": {
+        "actual": 0.0004234541024,
+        "reference": 0.00075,
+        "bound": 0.00045
+      },
+      "param.Al1.adp_iso.value": {
+        "actual": 0.6246512093,
+        "reference": 0.636,
+        "bound": 0.133
+      },
+      "param.Al1.adp_iso.uncertainty": {
+        "actual": 0.07499474442,
+        "reference": 0.133,
+        "bound": 0.0798
+      },
+      "param.Na1.fract_x.value": {
+        "actual": 0.08537961093,
+        "reference": 0.0854,
+        "bound": 0.00041
+      },
+      "param.Na1.fract_x.uncertainty": {
+        "actual": 0.0002362930146,
+        "reference": 0.00041,
+        "bound": 0.00024599999999999996
+      },
+      "param.Na1.adp_iso.value": {
+        "actual": 2.369684166,
+        "reference": 2.377,
+        "bound": 0.252
+      },
+      "param.Na1.adp_iso.uncertainty": {
+        "actual": 0.1423054389,
+        "reference": 0.252,
+        "bound": 0.1512
+      },
+      "param.F1.fract_x.value": {
+        "actual": 0.1380815845,
+        "reference": 0.13811,
+        "bound": 0.0003
+      },
+      "param.F1.fract_x.uncertainty": {
+        "actual": 0.0001699754733,
+        "reference": 0.0003,
+        "bound": 0.00017999999999999998
+      },
+      "param.F2.fract_z.value": {
+        "actual": 0.1867751475,
+        "reference": 0.1868,
+        "bound": 0.00033
+      },
+      "param.F2.fract_z.uncertainty": {
+        "actual": 0.000186425808,
+        "reference": 0.00033,
+        "bound": 0.000198
+      },
+      "param.F3.fract_x.value": {
+        "actual": 0.4610412875,
+        "reference": 0.46104,
+        "bound": 0.00018
+      },
+      "param.F3.fract_x.uncertainty": {
+        "actual": 0.0001050272564,
+        "reference": 0.00018,
+        "bound": 0.00010800000000000001
+      },
+      "param.wish_5_6.scale.value": {
+        "actual": 37.99288091,
+        "reference": 38.176,
+        "bound": 1.165
+      },
+      "param.wish_5_6.scale.uncertainty": {
+        "actual": 0.6594859849,
+        "reference": 1.165,
+        "bound": 0.699
+      },
+      "param.wish_4_7.scale.value": {
+        "actual": 36.74250824,
+        "reference": 36.9241,
+        "bound": 0.9801
+      },
+      "param.wish_4_7.scale.uncertainty": {
+        "actual": 0.5515594326,
+        "reference": 0.9801,
+        "bound": 0.5880599999999999
+      },
+      "param.wish_2_9.scale.value": {
+        "actual": 36.93882867,
+        "reference": 37.0097,
+        "bound": 1.067
+      },
+      "param.wish_2_9.scale.uncertainty": {
+        "actual": 0.6003725889,
+        "reference": 1.067,
+        "bound": 0.6402
+      },
+      "bank.wish_5_6.rwp": {
+        "actual": 0.07895928625,
+        "reference": 0.0792,
+        "bound": 0.003960000000000001
+      },
+      "bank.wish_4_7.rwp": {
+        "actual": 0.07695848988,
+        "reference": 0.0777,
+        "bound": 0.0038850000000000004
+      },
+      "bank.wish_2_9.rwp": {
+        "actual": 0.0480896529,
+        "reference": 0.0481,
+        "bound": 0.002405
+      }
+    }
+  },
+  "record": "schema=10\nrecord=fit\nstatus=done\nmode=joint\nconverged=true\nn_points_loaded=12323\nn_points_fitted=7533\nn_free=102\niterations=6\nreduced_chi_square=14.13451332\nrwp=0.07257055617\nstopping_rule=chi_square_change\nstopping_value=2.899662251e-06\nlast_shift_su=0.08886963425\ncutoff_policy=off\ndescent=fast_descent\nfast_descent=true\nlinear_snap=false\nguarded_linear_snap=false\nlinear_snap_attempts=0\nlinear_snap_rejections=0\nlinear_snap_guard_residual_evaluations=0\nmultistart_prune=false\nmultistart_probes_started=0\nmultistart_probes_pruned=0\nmultistart_probe_iterations=0\nmultistart_survivor=none\nunevaluable_trials=0\nterminal_unevaluable_trials=0\nnonfinite_trials=0\nterminal_nonfinite_trials=0\nbound_active_columns=none\nzero_jacobian_columns=none\nrank_deficiency=0\nundetermined_columns=none\nbank.wish_2_9.n_points=2509\nbank.wish_2_9.rwp=0.0480896529\nbank.wish_2_9.chi_square=9992.24008\nbank.wish_4_7.n_points=2498\nbank.wish_4_7.rwp=0.07695848988\nbank.wish_4_7.chi_square=44832.11224\nbank.wish_5_6.n_points=2526\nbank.wish_5_6.rwp=0.07895928625\nbank.wish_5_6.chi_square=50209.21615\niter.1.rwp=0.08301956798\niter.1.reduced_chi_square=18.49783472\niter.1.unevaluable_trials=0\niter.2.rwp=0.07364756698\niter.2.reduced_chi_square=14.55716366\niter.2.unevaluable_trials=0\niter.3.rwp=0.07259237579\niter.3.reduced_chi_square=14.14301418\niter.3.unevaluable_trials=0\niter.4.rwp=0.07257192796\niter.4.reduced_chi_square=14.13504769\niter.4.unevaluable_trials=0\niter.5.rwp=0.07257066138\niter.5.reduced_chi_square=14.13455431\niter.5.unevaluable_trials=0\niter.6.rwp=0.07257055617\niter.6.reduced_chi_square=14.13451332\niter.6.unevaluable_trials=0\nparam.Al1.adp_iso.value=0.6246512093\nparam.Al1.adp_iso.uncertainty=0.07499474442\nparam.Al1.fract_x.value=0.2531909688\nparam.Al1.fract_x.uncertainty=0.0004234541024\nparam.Ca1.adp_iso.value=0.9667233641\nparam.Ca1.adp_iso.uncertainty=0.07646438889\nparam.Ca1.fract_x.value=0.4666694122\nparam.Ca1.fract_x.uncertainty=0.0002603646583\nparam.F1.adp_iso.value=0.7716479103\nparam.F1.adp_iso.uncertainty=0.05371377699\nparam.F1.fract_x.value=0.1380815845\nparam.F1.fract_x.uncertainty=0.0001699754733\nparam.F1.fract_y.value=0.3053807546\nparam.F1.fract_y.uncertainty=0.0001626746771\nparam.F1.fract_z.value=0.1193270203\nparam.F1.fract_z.uncertainty=0.0001856814803\nparam.F2.adp_iso.value=1.382797713\nparam.F2.adp_iso.uncertainty=0.06309925889\nparam.F2.fract_x.value=0.3617519218\nparam.F2.fract_x.uncertainty=0.0002339252914\nparam.F2.fract_y.value=0.3636630689\nparam.F2.fract_y.uncertainty=0.000198292761\nparam.F2.fract_z.value=0.1867751475\nparam.F2.fract_z.uncertainty=0.000186425808\nparam.F3.adp_iso.value=0.8026883686\nparam.F3.adp_iso.uncertainty=0.07554054516\nparam.F3.fract_x.value=0.4610412875\nparam.F3.fract_x.uncertainty=0.0001050272564\nparam.Na1.adp_iso.value=2.369684166\nparam.Na1.adp_iso.uncertainty=0.1423054389\nparam.Na1.fract_x.value=0.08537961093\nparam.Na1.fract_x.uncertainty=0.0002362930146\nparam.wish_2_9.abscor1.value=0.0008732444008\nparam.wish_2_9.abscor1.uncertainty=0.00275772569\nparam.wish_2_9.background[0].value=321.4993566\nparam.wish_2_9.background[0].uncertainty=10.70445851\nparam.wish_2_9.background[10].value=225.7962554\nparam.wish_2_9.background[10].uncertainty=4.323539417\nparam.wish_2_9.background[11].value=218.8228665\nparam.wish_2_9.background[11].uncertainty=5.831650413\nparam.wish_2_9.background[12].value=220.5014502\nparam.wish_2_9.background[12].uncertainty=8.875389679\nparam.wish_2_9.background[13].value=215.6879088\nparam.wish_2_9.background[13].uncertainty=15.52553983\nparam.wish_2_9.background[14].value=189.8433065\nparam.wish_2_9.background[14].uncertainty=41.49499334\nparam.wish_2_9.background[1].value=342.05443\nparam.wish_2_9.background[1].uncertainty=6.20743376\nparam.wish_2_9.background[2].value=276.9043715\nparam.wish_2_9.background[2].uncertainty=3.806019306\nparam.wish_2_9.background[3].value=264.1809088\nparam.wish_2_9.background[3].uncertainty=3.684640843\nparam.wish_2_9.background[4].value=258.9087112\nparam.wish_2_9.background[4].uncertainty=2.678981742\nparam.wish_2_9.background[5].value=253.4111275\nparam.wish_2_9.background[5].uncertainty=2.235777178\nparam.wish_2_9.background[6].value=236.7110773\nparam.wish_2_9.background[6].uncertainty=2.090620743\nparam.wish_2_9.background[7].value=227.7204425\nparam.wish_2_9.background[7].uncertainty=1.934406122\nparam.wish_2_9.background[8].value=221.1585181\nparam.wish_2_9.background[8].uncertainty=2.34984734\nparam.wish_2_9.background[9].value=220.1197613\nparam.wish_2_9.background[9].uncertainty=3.106514569\nparam.wish_2_9.broad_gauss_sigma_1.value=102.5283909\nparam.wish_2_9.broad_gauss_sigma_1.uncertainty=19.37798112\nparam.wish_2_9.broad_gauss_sigma_2.value=21.81843995\nparam.wish_2_9.broad_gauss_sigma_2.uncertainty=1.316115601\nparam.wish_2_9.broad_lorentz_gamma_1.value=2.949547338\nparam.wish_2_9.broad_lorentz_gamma_1.uncertainty=0.6613412241\nparam.wish_2_9.calib_d_to_tof_linear.value=10386.55242\nparam.wish_2_9.calib_d_to_tof_linear.uncertainty=0.890716961\nparam.wish_2_9.calib_d_to_tof_offset.value=17.39273253\nparam.wish_2_9.calib_d_to_tof_offset.uncertainty=3.16564268\nparam.wish_2_9.decay_beta_0.value=0.005499842249\nparam.wish_2_9.decay_beta_0.uncertainty=6.909728205e-05\nparam.wish_2_9.decay_beta_1.value=0.07630389071\nparam.wish_2_9.decay_beta_1.uncertainty=0.002677795221\nparam.wish_2_9.rise_alpha_0.value=0.1532526451\nparam.wish_2_9.rise_alpha_0.uncertainty=0.04899822902\nparam.wish_2_9.rise_alpha_1.value=-0.1938783333\nparam.wish_2_9.rise_alpha_1.uncertainty=0.08813232568\nparam.wish_2_9.scale.value=36.93882867\nparam.wish_2_9.scale.uncertainty=0.6003725889\nparam.wish_4_7.abscor1.value=0.002548744792\nparam.wish_4_7.abscor1.uncertainty=0.001714557477\nparam.wish_4_7.background[0].value=503.2435645\nparam.wish_4_7.background[0].uncertainty=14.188136\nparam.wish_4_7.background[10].value=260.7179748\nparam.wish_4_7.background[10].uncertainty=2.75923956\nparam.wish_4_7.background[11].value=256.0267194\nparam.wish_4_7.background[11].uncertainty=3.283081185\nparam.wish_4_7.background[12].value=246.2602971\nparam.wish_4_7.background[12].uncertainty=3.478110225\nparam.wish_4_7.background[13].value=264.0536748\nparam.wish_4_7.background[13].uncertainty=3.280339489\nparam.wish_4_7.background[14].value=250.9252268\nparam.wish_4_7.background[14].uncertainty=3.548700696\nparam.wish_4_7.background[15].value=257.4846358\nparam.wish_4_7.background[15].uncertainty=4.270879536\nparam.wish_4_7.background[16].value=257.5606319\nparam.wish_4_7.background[16].uncertainty=5.364108364\nparam.wish_4_7.background[17].value=253.9667113\nparam.wish_4_7.background[17].uncertainty=7.059089194\nparam.wish_4_7.background[18].value=259.5544603\nparam.wish_4_7.background[18].uncertainty=12.67724695\nparam.wish_4_7.background[19].value=237.912556\nparam.wish_4_7.background[19].uncertainty=33.8475754\nparam.wish_4_7.background[1].value=386.6574724\nparam.wish_4_7.background[1].uncertainty=6.699013681\nparam.wish_4_7.background[2].value=382.3335048\nparam.wish_4_7.background[2].uncertainty=5.773626746\nparam.wish_4_7.background[3].value=374.4129126\nparam.wish_4_7.background[3].uncertainty=4.930869147\nparam.wish_4_7.background[4].value=340.7396716\nparam.wish_4_7.background[4].uncertainty=4.378780844\nparam.wish_4_7.background[5].value=329.8450016\nparam.wish_4_7.background[5].uncertainty=3.815763036\nparam.wish_4_7.background[6].value=305.0184181\nparam.wish_4_7.background[6].uncertainty=3.721274973\nparam.wish_4_7.background[7].value=354.3277311\nparam.wish_4_7.background[7].uncertainty=4.400040458\nparam.wish_4_7.background[8].value=317.3459117\nparam.wish_4_7.background[8].uncertainty=3.489857277\nparam.wish_4_7.background[9].value=291.0235919\nparam.wish_4_7.background[9].uncertainty=2.919895485\nparam.wish_4_7.broad_gauss_sigma_1.value=28.852723\nparam.wish_4_7.broad_gauss_sigma_1.uncertainty=6.01676338\nparam.wish_4_7.broad_gauss_sigma_2.value=18.70668418\nparam.wish_4_7.broad_gauss_sigma_2.uncertainty=1.228252834\nparam.wish_4_7.calib_d_to_tof_linear.value=18662.041\nparam.wish_4_7.calib_d_to_tof_linear.uncertainty=0.4773320867\nparam.wish_4_7.calib_d_to_tof_offset.value=-18.91916593\nparam.wish_4_7.calib_d_to_tof_offset.uncertainty=0.8062798613\nparam.wish_4_7.decay_beta_0.value=0.006616655669\nparam.wish_4_7.decay_beta_0.uncertainty=3.836785481e-05\nparam.wish_4_7.decay_beta_1.value=0.01180855183\nparam.wish_4_7.decay_beta_1.uncertainty=0.0003760539938\nparam.wish_4_7.rise_alpha_0.value=-0.01291672252\nparam.wish_4_7.rise_alpha_0.uncertainty=0.001082437808\nparam.wish_4_7.rise_alpha_1.value=0.1256599591\nparam.wish_4_7.rise_alpha_1.uncertainty=0.003603907418\nparam.wish_4_7.scale.value=36.74250824\nparam.wish_4_7.scale.uncertainty=0.5515594326\nparam.wish_5_6.abscor1.value=0.006424000534\nparam.wish_5_6.abscor1.uncertainty=0.001906962108\nparam.wish_5_6.background[0].value=430.8310256\nparam.wish_5_6.background[0].uncertainty=13.38932993\nparam.wish_5_6.background[10].value=323.1932921\nparam.wish_5_6.background[10].uncertainty=3.211979141\nparam.wish_5_6.background[11].value=284.7314208\nparam.wish_5_6.background[11].uncertainty=3.153335572\nparam.wish_5_6.background[12].value=272.8939821\nparam.wish_5_6.background[12].uncertainty=3.307096546\nparam.wish_5_6.background[13].value=257.6237291\nparam.wish_5_6.background[13].uncertainty=3.347244113\nparam.wish_5_6.background[14].value=259.7294605\nparam.wish_5_6.background[14].uncertainty=3.468409245\nparam.wish_5_6.background[15].value=261.5853509\nparam.wish_5_6.background[15].uncertainty=3.699839044\nparam.wish_5_6.background[16].value=262.3518693\nparam.wish_5_6.background[16].uncertainty=4.455413595\nparam.wish_5_6.background[17].value=263.3692105\nparam.wish_5_6.background[17].uncertainty=5.461432788\nparam.wish_5_6.background[18].value=268.3424671\nparam.wish_5_6.background[18].uncertainty=5.250047412\nparam.wish_5_6.background[19].value=268.7785562\nparam.wish_5_6.background[19].uncertainty=6.672365549\nparam.wish_5_6.background[1].value=395.252885\nparam.wish_5_6.background[1].uncertainty=9.087810949\nparam.wish_5_6.background[20].value=262.0923951\nparam.wish_5_6.background[20].uncertainty=14.41379247\nparam.wish_5_6.background[2].value=445.6912771\nparam.wish_5_6.background[2].uncertainty=11.63446873\nparam.wish_5_6.background[3].value=464.0698774\nparam.wish_5_6.background[3].uncertainty=8.880488644\nparam.wish_5_6.background[4].value=376.3888634\nparam.wish_5_6.background[4].uncertainty=5.566480802\nparam.wish_5_6.background[5].value=377.55472\nparam.wish_5_6.background[5].uncertainty=5.00538247\nparam.wish_5_6.background[6].value=369.2658273\nparam.wish_5_6.background[6].uncertainty=4.256121753\nparam.wish_5_6.background[7].value=337.6511408\nparam.wish_5_6.background[7].uncertainty=3.708217213\nparam.wish_5_6.background[8].value=326.1894669\nparam.wish_5_6.background[8].uncertainty=3.358684995\nparam.wish_5_6.background[9].value=308.2122711\nparam.wish_5_6.background[9].uncertainty=3.287501736\nparam.wish_5_6.broad_gauss_sigma_2.value=15.90525609\nparam.wish_5_6.broad_gauss_sigma_2.uncertainty=0.7405624255\nparam.wish_5_6.calib_d_to_tof_linear.value=20774.67165\nparam.wish_5_6.calib_d_to_tof_linear.uncertainty=0.4025984229\nparam.wish_5_6.calib_d_to_tof_offset.value=-16.77793587\nparam.wish_5_6.calib_d_to_tof_offset.uncertainty=0.6496182768\nparam.wish_5_6.decay_beta_0.value=0.006843648319\nparam.wish_5_6.decay_beta_0.uncertainty=3.413234288e-05\nparam.wish_5_6.decay_beta_1.value=0.007857202668\nparam.wish_5_6.decay_beta_1.uncertainty=0.0002423282535\nparam.wish_5_6.rise_alpha_0.value=-0.0105957744\nparam.wish_5_6.rise_alpha_0.uncertainty=0.0009478390244\nparam.wish_5_6.rise_alpha_1.value=0.1121632473\nparam.wish_5_6.rise_alpha_1.uncertainty=0.002326128511\nparam.wish_5_6.scale.value=37.99288091\nparam.wish_5_6.scale.uncertainty=0.6594859849\n"
+}

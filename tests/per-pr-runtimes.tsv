@@ -245427,6 +245427,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_pro
 0.010	tests/integration/py/test_ui_all_tabs.py::test_unreadable_or_ambiguous_tab_declarations_fail_closed[local-bar]
 0.020	tests/integration/py/test_ui_all_tabs.py::test_unreadable_or_ambiguous_tab_declarations_fail_closed[unassigned]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_unreadable_or_ambiguous_tab_declarations_fail_closed[unnamed]
+UNMEASURED:awaiting-ci	tests/integration/py/test_ui_causal_controls.py::test_a_view_without_a_tab_need_not_be_shown
 0.000	tests/integration/py/test_ui_causal_controls.py::test_both_frames_are_bound_to_actual_rendered_data[delayed-action-boundary]
 0.000	tests/integration/py/test_ui_causal_controls.py::test_both_frames_are_bound_to_actual_rendered_data[invisible-pane]
 0.010	tests/integration/py/test_ui_causal_controls.py::test_both_frames_are_bound_to_actual_rendered_data[late-layout]
@@ -245448,6 +245449,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_pro
 0.000	tests/integration/py/test_ui_causal_controls.py::test_hidden_instance_and_lifecycle_escapes[consistent-omission]
 0.000	tests/integration/py/test_ui_causal_controls.py::test_hidden_instance_and_lifecycle_escapes[duplicate-generation]
 0.000	tests/integration/py/test_ui_causal_controls.py::test_hidden_instance_and_lifecycle_escapes[show-before-hide]
+UNMEASURED:awaiting-ci	tests/integration/py/test_ui_causal_controls.py::test_hidden_instance_and_lifecycle_escapes[shown-without-tab]
 0.000	tests/integration/py/test_ui_causal_controls.py::test_hidden_instance_and_lifecycle_escapes[unrelated-lazy]
 0.000	tests/integration/py/test_ui_causal_controls.py::test_hidden_instance_and_lifecycle_escapes[wrong-visibility]
 0.000	tests/integration/py/test_ui_causal_controls.py::test_native_action_positive_transitions[e58-banks]
