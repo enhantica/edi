@@ -23,6 +23,7 @@ TestCase {
     property int geometryIndex: -1
     property string placementTutorial: ""
     property string placementExample: ""
+    property bool placementScanned: false
     property bool placementHomeEntered: false
     property var panel
     property var chooser
@@ -904,6 +905,19 @@ TestCase {
                             page: page.page
                         }, card))), entry.steps ?? []);
             }
+            // A step is on the main view's tab that the last main-tab step since its page opened chose (ADR-0064).
+            let page = "", mainTab = "";
+            for (const step of entry.steps ?? []) {
+                if (step.page !== page)
+                    mainTab = "";
+                page = step.page;
+                if (step.target.startsWith("mainArea.tab."))
+                    mainTab = step.target;
+                else if (step.mainTab)
+                    mainTab = step.mainTab;
+                else if (mainTab)
+                    step.mainTab = mainTab;
+            }
         }
         return entries;
     }
@@ -958,15 +972,16 @@ TestCase {
             "The shipped project supplies measured intensities");
     }
     // The example a step stands on when the lesson's usual placement project is not enough: a lesson that opens a
-    // second example, that shows one of several experiments, or whose step reads its background points or reflections.
+    // second example, that shows one of several experiments, or whose step reads its background points, its reflections
+    // or a chart of its report.
     function stepExample(steps, index) {
         const checks = steps.slice(0, index + 1).map(step => step.check || "").join(";").split(";");
         const opened = checks.filter(check => check.startsWith("example:"));
         const shown = checks.some(check => check.startsWith("shown-experiment:"));
-        const measured = opened.length > 0 && /^(background\.intensity|singleCrystal|instrument\.calib_d_to_tof_\w+$)/.test(steps[index].target);
+        const measured = opened.length > 0 && /^(background\.intensity|singleCrystal|report\.pattern\.\d+$|instrument\.calib_d_to_tof_\w+$)/.test(steps[index].target);
         return opened.length > 1 || shown || measured ? opened[opened.length - 1].slice("example:".length) : "";
     }
-    function preparePlacementTutorial(id, example = "") {
+    function preparePlacementTutorial(id, example = "", scanned = false) {
         endLesson();
         const entry = scripts().find(tutorial => tutorial.id === id);
         const first = !placementHomeEntered;
@@ -982,7 +997,7 @@ TestCase {
             const selected = /:([^:]+)-(\d+)$/.exec(value);
             return selected && selected[1] === id && entry.steps[Number(selected[2]) - 1].page === "analysis";
         });
-        const models = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases;
+        const fixture = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")), models = fixture.placementCases;
         const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
             : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
         const linkedData = id === "lesson-3.12" ? models[id] : "";
@@ -990,7 +1005,12 @@ TestCase {
         if (id === "lesson-3.16")
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId) {
-            verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"))), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
+            const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"));
+            // The learner has fitted the scan before a step on its evolution: one fitted dataset stands for that fit.
+            if (scanned)
+                verify(SettingsProof.write(location, "analysis/results.csv", "file_path,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations\n"
+                    + fixture.fittedDatasets[id] + ",4.8,True,4\n"), "The scan has the result of a fit");
+            verify(Session.openProject(location), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
             finishPages();
             if (id === "lesson-4.1")
                 Session.project.currentExperiment.excludedRegions.append();
@@ -1010,6 +1030,7 @@ TestCase {
         tryCompare(panel, "opened", true, 2000, "The original tutorial callout reopens after loading the independent placement project");
         placementTutorial = id;
         placementExample = example;
+        placementScanned = scanned;
     }
     function isolateLessonStep(data, selectStep = true) {
         // Placement and predecessor checks isolate a script step in the real host.
@@ -1017,8 +1038,10 @@ TestCase {
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
         const example = stepExample(steps, data.index);
-        if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example || Session.project === null)
-            preparePlacementTutorial(data.tutorial, example);
+        // Only a scan whose files are in the repository can be shown fitted.
+        const scanned = step.target.startsWith("evolution.") && data.tutorial in JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).fittedDatasets;
+        if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example || placementScanned !== scanned || Session.project === null)
+            preparePlacementTutorial(data.tutorial, example, scanned);
         const shown = steps.slice(0, data.index).filter(card => (card.check || "").startsWith("shown-experiment:")).pop();
         if (shown && Session.project.currentExperiment.name !== shown.check.slice("shown-experiment:".length)) {
             // The learner has clicked this experiment's row before, and the card on it has gone on.
