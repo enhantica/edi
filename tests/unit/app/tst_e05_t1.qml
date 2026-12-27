@@ -261,6 +261,24 @@ TestCase {
         Ui.click(test, Probe, appWindow, "appBar.button.redo");
         // The project keeps the iterations of its fit, not the trial steps beside them.
         tryVerify(() => String(project.fit.iterations).split(" ")[0] === String(expected.iterations), 10000, "Redo brings the fit and its result back");
+        if (!savedApart.includes(data.path))
+            checkReopened(expected, saveFit(expected));
+    }
+    // Too long for one data row of the CI (240 s): saved and opened again after a fit of its own.
+    readonly property var savedApart: ["docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"]
+    function test_longest_fit_is_saved_and_opened_again_data() {
+        const rows = FitOracle.cases().filter(row => savedApart.includes(row.path));
+        compare(rows.length, savedApart.length, "Every project saved apart is one of the reference");
+        return rows;
+    }
+    function test_longest_fit_is_saved_and_opened_again(data) {
+        const expected = FitOracle.expected(data.path);
+        open(data.path);
+        Ui.click(test, Probe, appWindow, "statusBar.fit.button");
+        tryVerify(() => Session.project.fit !== undefined && Session.project.fit.status !== "" && !Session.project.fit.running, 60000, "The fit ends");
+        tryVerify(() => fitPopup("fit.results") !== null, 5000, "The finished fit opens its results");
+        mouseClick(fitPopup("fit.results").standardButton(Dialog.Ok));
+        tryVerify(() => fitPopup("fit.results") === null, 3000, "The dialog of the fit has closed");
         checkReopened(expected, saveFit(expected));
     }
     function saveFit(expected) {
@@ -633,10 +651,11 @@ TestCase {
         Ui.scrollIntoView(table);
         verify(waitForPolish(appWindow, 2000), " scope 11 actual table layout settles before inspecting colors");
         const rows = Probe.rows(table.model);
+        const model = FitOracle.rawParameters(Session.project);
         let outside = 0, inside = 0;
         expected.forEach(reference => {
-            const actual = FitOracle.rawParameter(Session.project, reference.path);
-            verify(actual.value !== undefined && near(actual.value, reference.value), " scope 11 every fitted CLI value remains intact, including symmetry followers");
+            const actual = model[reference.path];
+            verify(actual !== undefined && near(actual.value, reference.value), " scope 11 every fitted CLI value remains intact, including symmetry followers");
             compare(actual.independent, reference.independent, " scope 11 actual parameter freedom equals the independent crysta symmetry map");
             const index = rows.findIndex(row => row.path === reference.path);
             if (!reference.independent) {
@@ -650,9 +669,10 @@ TestCase {
                 verify(rows.some(row => row.path !== reference.path && row.path.replace(/^[^.]*\./, "") === name && near(row.parameter.value, reference.value)), "The shared value has the row of its first dataset: " + reference.path);
                 return;
             }
-            if (FitOracle.extracting(Session.project) && reference.path.includes(".atom_sites[")) {
-                // ADR-0114: extracted intensities do not come from the atoms, whose values keep their flags in the file.
-                compare(index, -1, "The table leaves out the atoms of a structure whose intensities are extracted: " + reference.path);
+            if (reference.unused) {
+                // ADR-0114: extracted intensities come neither from the atoms nor from the scale, which keep their
+                // values and flags in the file.
+                compare(index, -1, "The table leaves out what an extracted structure does not use: " + reference.path);
                 return;
             }
             verify(index >= 0, " scope 11 every independent fitted CLI identity is present in the table: " + reference.path);

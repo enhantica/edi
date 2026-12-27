@@ -1,6 +1,8 @@
 //  test-only introspection and CLI fixture loading. Never linked into the app host.
 #include <crysta/analysis.hpp>
+#include <crysta/calc_method.hpp>
 #include <crysta/cell_symmetry.hpp>
+#include <crysta/tokens.hpp>
 #include <map>
 #include <set>
 #include <crysta/computed.hpp>
@@ -248,6 +250,16 @@ class FitOracle final : public QObject {
                         position.axis_is_basic(axis) && seen.insert(position.axis_basic_index(axis)).second;
             }
         }
+        // ADR-0114: the table leaves out what the method of a structure does not use: with Le Bail or Pawley its atoms
+        // and the scale of its links. Read from crysta's project, structure by structure.
+        std::set<std::string> extracted;
+        for (const auto& structure : external.structures)
+            if(crysta::extracts_intensities(crysta::calc_method_of(structure))) extracted.insert(structure.name.value());
+        const auto unused=[&](const auto& field) {
+            const QString path=QString::fromStdString(field.path);
+            if(path.contains(QStringLiteral(".atom_sites["))) return extracted.contains(field.block_name);
+            return path.contains(QStringLiteral(".linked_structures[")) && field.name=="scale" && extracted.contains(field.row_label);
+        };
         QVariantList rows;
         for(const auto& field:fields) {
             const auto at=std::find(ordered.begin(),ordered.end(),field.parameter);
@@ -262,17 +274,20 @@ class FitOracle final : public QObject {
             const auto found=independent.find(key);
             rows.append(QVariantMap{{"path",QString::fromStdString(field.path)},
                 {"value",value},{"outside",value<range.min || value>range.max},
+                {"unused",unused(field)},
                 {"independent",found==independent.end() || found->second}});
         }
         return rows;
     }
-    Q_INVOKABLE QVariantMap rawParameter(QObject* object,const QString& path) const {
+    // Every parameter of the fitted project at once: each call copies the whole project, seconds for one with several banks.
+    Q_INVOKABLE QVariantMap rawParameters(QObject* object) const {
         auto* vm=qobject_cast<edi_app::ProjectViewModel*>(object);if(!vm) return {};
         auto copy=edi::snapshot_for_work(vm->project()).project;
+        QVariantMap values;
         for(const auto& field:edi::parameter_entries(copy))
-            if(QString::fromStdString(field.path)==path)
-                return {{"value",field.parameter->value.get()},{"independent",field.refinable}};
-        return {};
+            values.insert(QString::fromStdString(field.path),
+                QVariantMap{{"value",field.parameter->value.get()},{"independent",field.refinable}});
+        return values;
     }
     Q_INVOKABLE QString bytes(QObject* object) const {
         auto* vm=qobject_cast<edi_app::ProjectViewModel*>(object); if(!vm) return {};
