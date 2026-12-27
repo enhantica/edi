@@ -221,6 +221,7 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
     )
     monkeypatch.setattr(cli.edi, 'summary_line', lambda _outcome, _variant: 'SUMMARY\n')
     monkeypatch.setattr(cli.edi, 'sample_broadening_summary', lambda _project: '')
+    monkeypatch.setattr(cli.edi._edi, '_fit_notes_text', lambda _project: 'NOTES\n')
     monkeypatch.setattr(cli.edi, 'parameter_table', lambda _outcome, _project: 'PARAMETERS\n')
     spy = _FlushSpy()
     monkeypatch.setattr(cli.sys, 'stdout', spy)
@@ -234,7 +235,9 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
     )
     assert cli.run_fit(args) == 0
     spy.flush()
-    assert spy.chunks == ['HEADER\n', 'ROW 1\n', 'ROW 2\n', 'SUMMARY\n']
+    assert spy.chunks == ['HEADER\n', 'ROW 1\n', 'ROW 2\n', 'SUMMARY\nNOTES\n'], (
+        'Each row is flushed as it comes, and the notes of the fit follow the summary'
+    )
     assert events == [
         'dry-run',
         'fit-enter',

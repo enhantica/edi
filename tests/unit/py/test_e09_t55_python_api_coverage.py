@@ -148,15 +148,21 @@ def test_cli_human_and_machine_channels_preserve_public_output_contract(
         return 'BROADENING\n'
 
     monkeypatch.setattr(cli.edi, 'sample_broadening_summary', broadening_summary)
+
+    def fit_notes(_project):
+        assert _project is project, 'The notes of the fit are read from the fitted project'
+        return 'NOTES\n'
+
+    monkeypatch.setattr(cli.edi._edi, '_fit_notes_text', fit_notes)
     monkeypatch.setattr(cli.edi, 'progress_report', lambda _record: 'PROGRESS\n')
     monkeypatch.setattr(cli.edi, 'machine_report', lambda _p, _o, _v: 'MACHINE\n')
 
     assert cli._run_human(project, edi.VerbosityEnum.FULL, 'demo') == 0, (
         'the full human channel must report successful completion'
     )
-    assert capsys.readouterr().out == 'HEADER demo\nITER 9.0\nSUMMARY\nBROADENING\nPARAMETERS\n', (
-        'The full human channel orders header, iteration, summary, broadening and parameter table'
-    )
+    assert capsys.readouterr().out == (
+        'HEADER demo\nITER 9.0\nSUMMARY\nBROADENING\nPARAMETERS\nNOTES\n'
+    ), 'The full human channel ends with the notes of the fit, after the parameter table'
     assert cli._run_human(project, edi.VerbosityEnum.OFF, 'demo') == 0, (
         'the off human channel must still complete the refinement'
     )
