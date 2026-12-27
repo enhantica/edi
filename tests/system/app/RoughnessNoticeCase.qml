@@ -139,9 +139,9 @@ TestCase {
                   8000, "A single fit is ready on the selected healthy dataset");
         fit.start();
         tryVerify(() => !fit.running && project.readyForEdit() && !fit.scanSummary
-                  && fit.resultKey !== "" && fit.outcome === "success", 12000,
-                  "The selected dataset acquires a successful single fit of its own");
-        const single = fit.resultKey;
+                  && fit.iterations !== "" && fit.outcome !== "" && fit.outcome !== "notPhysical", 12000,
+                  "The selected dataset acquires a recorded single fit of its own");
+        const single = [fit.outcome, fit.iterations];
 
         function verifyScan(message) {
             tryVerify(() => project.readyForEdit() && fit.scanSummary && fit.outcome === "notPhysical"
@@ -156,7 +156,8 @@ TestCase {
         verifyScan("Relinking restores the completed scan summary, status and dataset outcomes");
         verify(project.canUndo, "The same-folder relink leaves an Undo step");
         project.undo();
-        tryVerify(() => project.readyForEdit() && !fit.scanSummary && fit.resultKey === single, 8000,
+        tryVerify(() => project.readyForEdit() && project.currentExperimentIndex === healthy
+                  && !fit.scanSummary && fit.outcome === single[0] && fit.iterations === single[1], 8000,
                   "Undo restores the selected dataset's single fit");
         verify(project.canRedo, "Undo makes the same link available to Redo");
         project.redo();

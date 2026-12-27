@@ -733,7 +733,7 @@ def test_wholly_refused_fit_does_not_link_to_the_report_page(tmp_path):
     with shown_fit(tmp_path, project, PROFILE, show_actions=False) as actor:
         assert native.qml(
             actor,
-            "Session.project.fit.resultKey !== '' && "
+            "Session.project.fit.outcome !== '' && "
             'Session.project.fit.results.notes.some(note => note.text.includes("scale of phase"))',
         ), 'The desktop opens the previous fit with its own scale diagnostic'
         submit(actor)
