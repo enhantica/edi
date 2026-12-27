@@ -14,7 +14,9 @@ if (window.Plotly) {
   const original = window.Plotly.newPlot;
   window.Plotly.newPlot = function(figure, traces, layout, config) {
     window.__drawingRequests.push(JSON.parse(JSON.stringify({traces, layout, config})));
-    window.__drawingFontSizes.push(parseFloat(getComputedStyle(figure).fontSize));
+    const element = typeof figure === 'string' ? document.getElementById(figure) : figure;
+    const fontSize = element ? parseFloat(getComputedStyle(element).fontSize) : null;
+    window.__drawingFontSizes.push(fontSize);
     return original.apply(this, arguments);
   };
 }
