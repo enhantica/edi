@@ -168,27 +168,27 @@ def test_failed_staging_removal_preserves_outside_and_prior_project(
     if layout == 'single':
         item.write_bytes(b'carried source bytes\x00different\n')
     carried = item.read_bytes()
-    if action == 'save-as' and cleanup == 'clear':
-        # An unrelated destination file would refuse Save As before this witness reaches staging.
-        target = shutil.copytree(source, tmp_path / 'destination')
+    fresh_api_save = action == 'save-as' and caller == 'api'
+    target = source if action == 'save' else tmp_path / 'destination'
+    if action == 'save-as' and not fresh_api_save:
+        # An unrelated destination file would refuse replacement after staging.
+        shutil.copytree(source, target)
         (target / relative).unlink()
-    else:
-        target = source if action == 'save' else materialize(tmp_path / 'destination')
-        (target / 'prior-project-marker').write_bytes(b'prior published project\n')
-    stage = target.with_name(target.name + '.edi-save-staging')
-    retained = stage / relative
+    stage = target.with_name(f'.{target.name}.crysta-save-stopped')
+    retained = stage / 'staged' / relative
     retained.parent.mkdir(parents=True)
+    (stage / 'journal').write_text(f'crysta-folder-swap\nstaging\n{target.name}\n')
+    foreign = target.with_name(target.name + '.edi-save-staging')
+    foreign.mkdir()
     sentinel = tmp_path / 'outside'
     sentinel.write_bytes(b'independent outside sentinel\x00\xff\n')
     if alias == 'hard':
         os.link(sentinel, retained)
     else:
         retained.symlink_to(sentinel)
-    before_source, before_target, outside = (
-        inventory(source),
-        inventory(target),
-        sentinel.read_bytes(),
-    )
+    (foreign / relative.name).symlink_to(sentinel)
+    before_source, outside = inventory(source), sentinel.read_bytes()
+    before_stage, before_foreign = inventory(stage), inventory(foreign)
     if cleanup == 'blocked':
         retained.parent.chmod(0o555)
         assert not os.access(retained.parent, os.W_OK), (
@@ -202,25 +202,27 @@ def test_failed_staging_removal_preserves_outside_and_prior_project(
         assert sentinel.read_bytes() == outside, (
             'A failed or successful staging cleanup never overwrites an outside alias'
         )
-        if cleanup == 'blocked':
-            assert 'refused' in outcome, (
-                'A failed removal of an old staging subtree refuses before seeding it'
+        assert 'published' in outcome, (
+            'A valid destination with a stopped staging draft still accepts the save: ' + outcome
+        )
+        assert (target / relative).read_bytes() == carried, (
+            'A successful save carries ordinary and scan data bytes'
+        )
+        if fresh_api_save:
+            assert inventory(stage) == before_stage, (
+                'Python Save As leaves a draft beside its destination untouched'
             )
-            assert inventory(source) == before_source, (
-                'A refused save preserves all source bytes and links'
-            )
-            assert inventory(target) == before_target, 'A refused save preserves the prior project'
         else:
-            assert 'published' in outcome, (
-                'A stale staging alias does not prevent publishing a valid save: ' + outcome
+            assert not stage.exists(), (
+                'The next writer removes the entire journalled draft, even if it is protected'
             )
-            assert (target / relative).read_bytes() == carried, (
-                'A successful save carries ordinary and scan data bytes'
+        assert inventory(foreign) == before_foreign, (
+            'A folder with the old staging name and no journal is left untouched'
+        )
+        if action == 'save-as':
+            assert inventory(source) == before_source, (
+                'Publishing to a different project preserves every original source file'
             )
-            if action == 'save-as':
-                assert inventory(source) == before_source, (
-                    'Publishing to a different project preserves every original source file'
-                )
     finally:
         unlock(stage, target)
 
@@ -232,7 +234,9 @@ def test_link_copy_fallback_refuses_failed_cleanup_before_reusing_entries(
 ):
     source = phase_scan.materialize(tmp_path / 'source')
     selected = source / 'experiments/scan/01.xy'
-    target = materialize(tmp_path / 'destination')
+    target = tmp_path / 'destination'
+    if caller == 'core':
+        materialize(target)
     sentinel = tmp_path / 'outside'
     sentinel.write_bytes(b'outside fallback sentinel\x00retained\n')
     before_source, before_target, outside = (
@@ -240,7 +244,6 @@ def test_link_copy_fallback_refuses_failed_cleanup_before_reusing_entries(
         inventory(target),
         sentinel.read_bytes(),
     )
-    stage = target.with_name(target.name + '.edi-save-staging')
     receipt = tmp_path / 'reached'
     environment = dict(os.environ)
     environment['DYLD_INSERT_LIBRARIES' if sys.platform == 'darwin' else 'LD_PRELOAD'] = str(
@@ -268,8 +271,11 @@ def test_link_copy_fallback_refuses_failed_cleanup_before_reusing_entries(
         assert inventory(source) == before_source, (
             'A refused fallback preserves the source project'
         )
+        assert target.exists() == (caller == 'core'), (
+            'A refusal keeps an existing destination and does not publish an absent one'
+        )
         assert inventory(target) == before_target, (
             'A refused fallback preserves the prior destination'
         )
     finally:
-        unlock(stage, target)
+        unlock(tmp_path)
