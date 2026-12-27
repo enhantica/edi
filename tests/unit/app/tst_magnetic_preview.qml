@@ -854,11 +854,11 @@ TestCase {
         const combo = Render.descendants(row()).find(item => item.visible && typeof item.textAt === "function");
         verify(combo && combo.count === 3, "The Ho ion row offers three approximation choices");
         const entries = Array.from({length: combo.count}, (_, index) => combo.textAt(index));
-        const beyond = entries.findIndex(text => /beyond|j[6₆]/i.test(text));
-        const dipole = entries.findIndex((text, index) => index !== beyond && /dipole/i.test(text));
-        const j0 = entries.findIndex((text, index) => index !== beyond && index !== dipole && /j[0₀]/i.test(text));
-        verify(new Set([j0, dipole, beyond]).size === 3 && Math.min(j0, dipole, beyond) >= 0,
-               "The actual choices name j0, dipole and beyond dipole");
+        const j0 = entries.indexOf("Spin only: ⟨j₀⟩");
+        const dipole = entries.indexOf("Dipole: ⟨j₀⟩ + C₂⟨j₂⟩");
+        const beyond = entries.indexOf("Extended: ⟨j₀⟩ + C₂⟨j₂⟩ + C₄⟨j₄⟩ + C₆⟨j₆⟩");
+        verify(Math.min(j0, dipole, beyond) >= 0,
+               "The three choices use the approved names and subscripted sums");
         function press(control, button) {
             Ui.scrollIntoView(control);
             tryVerify(() => !Ui.moving(appWindow.contentItem) && Ui.exposed(control), 3000,
@@ -901,8 +901,9 @@ TestCase {
         verify(/land[eé]/i.test(tooltip) && /\bg\s*[:=≈]\s*1[.,]6(?:0+)?(?![\d.])/i.test(tooltip),
                "The C2 tooltip gives the matching Landé g of 1.6 from 2/(1+0.25)");
 
-        for (const [choice, expected] of [[j0, []], [dipole, [2]], [beyond, [2, 4, 6]]]) {
+        for (const [choice, title, expected] of [[j0, "Spin only", []], [dipole, "Dipole", [2]], [beyond, "Extended", [2, 4, 6]]]) {
             select(choice);
+            tryCompare(combo, "displayText", title, 2000, "The table displays the approximation name alone");
             tryVerify(() => JSON.stringify([...editableCoefficients().keys()].sort()) === JSON.stringify(expected),
                       3000, "Only the coefficients of the selected approximation can be edited: " + entries[choice]);
         }

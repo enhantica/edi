@@ -205,7 +205,7 @@ Item {
         }
         function naturalInk(cell) {
             let needed = 0;
-            if (cell.font && typeof cell.number === "number")
+            if (cell.font && typeof cell.number === "string")
                 needed = advance(cell.number, cell.font);
             for (const item of Render.texts(cell))
                 needed = Math.max(needed, advance(Probe.plainText(item.text), item.font));
@@ -960,13 +960,19 @@ Item {
                 "Returning to the first real row releases the later delegate under the same clock");
             compare(Render.cells(table.itemAtIndex(0))[1].width, before,
                 "Releasing the wider delegate leaves the whole-model width unchanged");
-            rows.setProperty(last, "id", "r" + last);
+            const longer = "longer.late.identifier.with.room.111";
+            rows.setProperty(last, "id", longer);
             table.forceLayout();
             settleGeometry(table);
-            compare(Render.cells(table.itemAtIndex(0))[1].width, before,
-                "Changing unseen model content leaves the declared width unchanged");
-            compare(rows.get(last).id, "r" + last, "Measurement preserves the independently changed source ID");
-            compare(table.count, last + 1, "Fixed column sizing preserves unseen model rows");
+            table.positionViewAtIndex(last, ListView.Contain);
+            table.forceLayout();
+            tryVerify(() => table.itemAtIndex(last) !== null && geometrySettled(table), 2000,
+                "The changed late row becomes visible after measuring its new identifier");
+            const changed = Render.cells(table.itemAtIndex(last))[1];
+            assertSuppliedTextFits(changed, longer, Session.label("background.id"));
+            verify(changed.width > before, "The text column uses spare row width when a later identifier needs it");
+            compare(rows.get(last).id, longer, "Measurement preserves the independently changed source ID");
+            compare(table.count, last + 1, "Fitting the changed text preserves all model rows");
         }
         function test_loop_table_boundaries_align_for_identical_identifiers() {
             const p = parameter();
