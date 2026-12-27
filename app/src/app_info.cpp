@@ -5135,7 +5135,7 @@ void ApplicationInfo::acceptExperimentDataFile() const {
     panelUsageContextWrite(f, "intent", consentNull());
     if (!editorLife(f, life) || !panelUsageContextRead(f, "intent").isNull() || original.isNull()
         || panelUsageRead(f, original, "experiment").isNull() || !pickerProject(f, original)) return;
-    const auto experiment = panelUsageRead(f, original, "experiment");
+    const auto experiment = assistantContextField(f, "dataDialog", "experiment");
     projectInvoke(f, "group", "loadDataFile", {experiment, file, panelUsageRead(f, original, "joining")});
 }
 void ApplicationInfo::formPickerDestroyed() const {

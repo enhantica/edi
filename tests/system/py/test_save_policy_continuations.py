@@ -221,6 +221,34 @@ def test_reordered_save_answers_complete_only_their_own_request(
     )
 
 
+@pytest.mark.parametrize('stale_choice', ['copy', 'cancel'])
+def test_old_save_reply_leaves_newer_staged_save_in_flight(
+    tutorial_observer, tmp_path, stale_choice
+):
+    row = observe(
+        tutorial_observer, tmp_path, 'save-continuation/new-first-pending/' + stale_choice
+    )
+    assert row['reachedPending'] and row['preservedWhilePending'], (
+        'ADR-0069: a stale reply preserves the staged bytes and the in-flight Save As'
+    )
+    assert row['questions'] == 2 and row['finished'] and not row['error'], (
+        'Only the current answer settles the two-question Save As as one success'
+    )
+    assert row['newPublished'] and row['newLocation'] and row['oldUnchanged'], (
+        'Save As reaches only its requested new destination and preserves the original files'
+    )
+    written = row['written']
+    assert written['description'] == 'Newer Save As while the older reply is pending', (
+        'The new destination reopens with the metadata from the newer request'
+    )
+    assert written['external'] and written['source'] == row['expectedSource'], (
+        'The saved project keeps the newer answer to link the original data'
+    )
+    assert written['hashes'] == row['expectedHashes'], (
+        'The new destination resolves the complete independent measured input unchanged'
+    )
+
+
 @pytest.mark.parametrize('route', ROUTES)
 @pytest.mark.parametrize('answer', ['copy', 'linked'])
 def test_each_ask_answer_controls_the_save_route_it_belongs_to(

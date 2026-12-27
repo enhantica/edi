@@ -3,7 +3,7 @@
 
     python3 tools/ci/run_report.py [--run ID] [--attempt N] [--summary FILE] [--advisory JOB ...]
                                    [--platform NAME] [--mode full|core]
-                                   [--ran STEP [--app] [--test-shards JSON]]
+                                   [--ran STEP [--app]] [--test-shards JSON]
                                    [--require-step STEP ...]
                                    [--outcomes DIR [--one-platform] [--previous F] [--save F]]
 
@@ -16,7 +16,8 @@ jobs (ADR-0121). The platform summary requires each planned stage and accepts sk
 jobs in core-only mode. With --ran the script checks that a test step ran green in at least
 one of the platform's jobs and red in none. A shard runs the step only when ci_shard.py gives
 it the step. An --app step may be skipped everywhere when the build job says no app input
-changed. --test-shards requires green in every planned test shard.
+changed. --test-shards names every planned test shard that must be present in a platform
+summary, or pass the named step with --ran.
 Repeat --require-step to require successful test-shard steps in the platform summary.
 --outcomes compares the tests each build job listed with what the parts recorded (ADR-0147).
 --one-platform leaves out the rule for skipped tests, which needs the other platforms.
@@ -484,9 +485,14 @@ def summarize(
     allowed_skips: set[str] | None,
     required_steps: list[str],
     summary: str,
+    test_shards: tuple[str, ...] = (),
 ) -> int:
-    """Write the job summary and require successful execution of the planned steps."""
+    """Write the job summary and require the planned jobs and their steps."""
     lines, reds, advised = report(found, advisory, allowed_skips=allowed_skips)
+    present = {job.get('name') for job in found}
+    reds.extend(
+        f'{name}: no job found for the planned part' for name in test_shards if name not in present
+    )
     test_jobs = [job for job in found if job.get('name', '').startswith('test · ')]
     required_failures = []
     for step in required_steps:
@@ -543,12 +549,11 @@ def main() -> int:
         parser.error('--require-step requires a platform summary')
     if args.test_shards is not None and not (
         args.platform
-        and args.ran
         and isinstance(args.test_shards, list)
         and args.test_shards
         and all(isinstance(name, str) for name in args.test_shards)
     ):
-        parser.error('--test-shards requires --platform, --ran and a nonempty JSON string list')
+        parser.error('--test-shards requires --platform and a nonempty JSON string list')
     repo = os.environ.get('GITHUB_REPOSITORY', '')
     token = os.environ.get('GITHUB_TOKEN', '')
     if not (repo and args.run and token):
@@ -559,8 +564,8 @@ def main() -> int:
         return report_outcomes(args, found, every_job(repo, args.run, token))
     if args.platform:
         found = [job for job in found if on_platform(job.get('name', ''), args.platform)]
+    shards = tuple(f'test · {args.platform} · {name}' for name in args.test_shards or [])
     if args.ran:
-        shards = tuple(f'test · {args.platform} · {name}' for name in args.test_shards or [])
         why = ran(found, args.ran, app=args.app, test_shards=shards)
         print(f'run-report: {why}' if why else f'run-report: {args.ran!r} ran green')
         return 1 if why else 0
@@ -575,6 +580,7 @@ def main() -> int:
         allowed_skips=allowed_skips,
         required_steps=args.require_step,
         summary=args.summary,
+        test_shards=shards,
     )
 
 

@@ -18,7 +18,6 @@ Item {
     // The size of the text the mark follows.
     property real pixelSize: EaStyle.Sizes.fontPixelSize
     readonly property string icon: badge !== null ? badge.icon : ""
-    readonly property var resolved: EaStyle.Fonts.icon(icon)
     // Named after its badge (`valueBadge.<kind>.glyph`): the demo run's badge check reads the drawn mark's rectangle.
     objectName: badge !== null && badge.shown ? badge.objectName + ".glyph" : ""
 
@@ -65,11 +64,12 @@ Item {
         // The drawn glyph's middle, from the label's top (none measured: its baseline).
         readonly property real inkMiddle: ink.tightBoundingRect.height > 0 ? baselineOffset + ink.tightBoundingRect.y + ink.tightBoundingRect.height / 2 : baselineOffset
 
-        font.family: mark.resolved.family
-        font.styleName: mark.resolved.style
+        // The cached icon record could be undefined here.
+        font.family: EaStyle.Fonts.icon(mark.icon).family
+        font.styleName: EaStyle.Fonts.icon(mark.icon).style
         font.pixelSize: EaStyle.Sizes.smallIconPixelSize
         color: mark.color
-        text: mark.icon === "" ? "" : mark.resolved.text
+        text: mark.icon === "" ? "" : EaStyle.Fonts.icon(mark.icon).text
         y: mark.centreY - inkMiddle
 
         TextMetrics {

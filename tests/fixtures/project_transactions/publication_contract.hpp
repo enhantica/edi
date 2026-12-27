@@ -278,10 +278,10 @@ void sealAfterCopy(const QString& target) {
             QJsonObject{{"boundary", "actual copy into user destination"}, {"entry", key}});
 }
 Image sealArchivePayload(const QByteArray&, const QString&);
-// What another program does just before a save moves a folder or a file; called with the moved path.
-std::function<void(const QString&)> beforeSaveMove;
+// A fixture can deliver an event before the real move publishes its destination.
+thread_local std::function<void(const QString&, const QString&)> beforeSaveMove;
 void sealBeforeRename(const QString& from, const QString& to) {
-    if (beforeSaveMove) beforeSaveMove(from);
+    if (beforeSaveMove) beforeSaveMove(from, to);
     if (!lateSaveDestination.isEmpty() && to == lateSaveDestination && !lateSaveArrived) {
         if (lateSaveArrival == "rename")
             makeLateSaveDirectory();
