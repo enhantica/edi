@@ -553,7 +553,9 @@ Popup {
         // An instrument file this run did not export is the tutorial files' copy (lesson 3.17).
         const stagedInstrument = name === "instrument-file" && !panel.savedInstruments[argument];
         if ((savingProject && panel.projectSaveFolder === "") || ((panel.needsFiles(name) || stagedInstrument) && panel.stagedFolder === "")) {
-            if (panel.afterStaging !== null)
+            // Files already asked for by this step in this project come by themselves; asked for in a project that has
+            // been replaced, they would be dropped, so they are asked for again.
+            if (panel.afterStaging !== null && panel.afterStaging.project === Session.project)
                 return;
             const waiting = {
                 run: panel.run,

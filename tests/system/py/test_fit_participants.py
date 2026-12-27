@@ -12,6 +12,7 @@ import pytest
 
 from tests.fixtures.multiphase import participants as case
 from tests.fixtures.multiphase import support
+from tools.checks.cli_projects import hold_wavelength
 
 
 def _cubic_s400_seed(cell_length):
@@ -263,15 +264,19 @@ def test_joint_fit_uses_mixed_beam_modes_and_radiation_probes(tmp_path):
     )
 
     case_dir = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab'
-    project = engine.Project.load(shutil.copytree(case_dir / 'project', tmp_path / 'project'))
-    result = project.analysis.fit()
+    # The example frees the neutron wavelength; FullProf's fit holds it at 1.91 Å.
+    copy = shutil.copytree(case_dir / 'project', tmp_path / 'project')
+    assert hold_wavelength(copy) == 1, 'The example frees exactly the neutron wavelength'
+    result = engine.Project.load(copy).analysis.fit()
     assert result.converged and {bank.name for bank in result.banks} == {'d1a', 'lab'}, (
         'The published joint PbSO4 fit must converge with both the D1A neutron and lab X-ray banks'
     )
     assert all(bank.n_points > 0 for bank in result.banks), (
         'Both measured beam families must contribute points to the joint result'
     )
-    reference = json.loads((case_dir / 'expected.json').read_text())['quantities']['rwp']
+    held = json.loads((case_dir / 'expected.json').read_text())['variants']['wavelength-held']
+    reference = held['quantities']['rwp']
+    assert reference['kind'] == 'reference', 'The compared residual comes from FullProf'
     assert result.rwp == pytest.approx(reference['value'], rel=reference['tol_rel'], abs=0), (
         'The combined fit must agree with the published FullProf weighted residual'
     )

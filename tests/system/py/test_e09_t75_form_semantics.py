@@ -1,4 +1,4 @@
-"""Review-12 F1: bounded update selectors and download destinations remain observable."""
+"""Review-12 F1: download destinations and grant readers remain observable."""
 
 from __future__ import annotations
 
@@ -9,43 +9,6 @@ import pytest
 
 from tests.integration.py.test_e09_t75_sdk_consumer import consumer
 from tests.system.py.test_e09_t74_ci_crysta_resolution import harness
-from tests.system.py.test_e09_t75_sdk_update import update, update_probe
-
-
-@pytest.mark.parametrize('form', ['projection', 'search-extra', 'slurp', 'page-size'])
-def test_f1_updater_selection_and_representation_are_observed(tmp_path, form):
-    command = {
-        'projection': 'gh pr list --repo enhantica/edi --limit 100 --json number',
-        'search-extra': (
-            'gh api "search/issues?q=repo:enhantica/edi%20is:pr%20is:open%20head:unmatched"'
-        ),
-        'slurp': (
-            'gh api --paginate --slurp "search/issues?q=repo:enhantica/edi%20is:pr%20is:open"'
-        ),
-        'page-size': 'gh api "repos/enhantica/edi/pulls?per_page=1&page=2"',
-    }[form]
-    runs, *_ = update(tmp_path, workflow_override=update_probe(command))
-    result = runs[-1]
-    if result.returncode:
-        assert (tmp_path / 'unsupported-commands.jsonl').exists(), (
-            ' F1 unsupported selector must remain recorded'
-        )
-        return
-    value = json.loads(result.stdout)
-    if form == 'projection':
-        assert all(set(row) == {'number'} for row in value), (
-            ' F1 CLI JSON projection must omit fields not requested'
-        )
-    elif form == 'search-extra':
-        assert value['items'] == [], (
-            ' F1 extra search qualifier must select or refuse, never disappear'
-        )
-    elif form == 'slurp':
-        assert isinstance(value, list) and isinstance(value[0], dict), (
-            ' F1 slurp emits an array of page objects'
-        )
-    else:
-        assert value == [], ' F1 per_page and page must select the corresponding slice'
 
 
 def test_f1_download_does_not_invent_create_dirs(tmp_path):

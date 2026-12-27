@@ -1881,6 +1881,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::shared_ptr<const edi::assistant::SelectedFile> source;
         bool consumed = false;
         EditOutcome outcome;
+        // The load popup's boxes for these data, off when the user names the points or regions (edi ADR-0126).
+        bool background = true, excluded_regions = true;
     };
     std::shared_ptr<WidgetFileInput> widget_file_input_;
     std::shared_ptr<WidgetFileInput> prepareWidgetStructureFile(const QUrl&, std::shared_ptr<const edi::assistant::SelectedFile>);

@@ -270,5 +270,469 @@
     ]
    ]
   ]
+ },
+ "d4548ded4111924ea1ac63149b1d8cfa0f8b5e77dde2ad91a9b4cbe7a8b05cae": {
+  "name": "docs/user/cli/pd-neut-cwl_cosio-d20/project/project.edi",
+  "before": "dbac5e7bf405a4de272cd51a6e7f4830c54f06c8303e8401bc49ac723a6902cf",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Olivine \u00b7 Neutron powder data \u00b7 Atom positions and site filling\"\n"
+    ]
+   ]
+  ]
+ },
+ "ee69a318c1488021fc189ff241c3a663106d1690d371c1b948b46df6b08ecaf7": {
+  "name": "docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/project.edi",
+  "before": "bcb55b853b1749afe382630a97f67448fc2b608cf84a300674ff46b054d8739d",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Olivine at 2.3 K \u00b7 Neutron powder data \u00b7 Magnetic structure fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "4ffcb8b586e53ed3248d837679d6ba73f446bad6338296f33af5b060c6dfd382": {
+  "name": "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/project.edi",
+  "before": "de91262dd92e4a4364d6d8df978572878d09e333572acedb325a477162f32b79",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Olivine \u00b7 213 cooling patterns \u00b7 Magnetic fit in sequence\"\n"
+    ]
+   ]
+  ]
+ },
+ "beadc7cd5392fb5920facadbb5291d5b2b382aee66914107e8fe3b91154a34cc": {
+  "name": "docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/project.edi",
+  "before": "ff88e79ac00473955c264e68a506138968ce9cd9b6afda586b64651fcb9ba0fe",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Neutron powder diffraction \u00b7 two arms of one propagation-vector star\"\n"
+    ]
+   ]
+  ]
+ },
+ "859887f506e3f3b7340fa76fe04b477c892491bcb57bcb6a4bf121158ad7f1da": {
+  "name": "docs/user/cli/pd-neut-cwl_hs-hrpt/project/project.edi",
+  "before": "60a11a456b12cb55c1f7e04c0c3f2feedf3b5ca91b11c403f376bc1cf6cc44dd",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Herbertsmithite \u00b7 Neutron powder data \u00b7 Peak asymmetry fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "093157d8a7ec42ca4222bb8816425ae203ea4d5173716cdaba2d30edd120ddee": {
+  "name": "docs/user/cli/pd-neut-cwl_lamn-3t2/project/project.edi",
+  "before": "6f83d6890c0012e73647d29f796f23e5d44c4fdc698b909c06e66a1765f4e2ee",
+  "edits": [
+   [
+    2,
+    3,
+    [
+     "_metadata.description \"Perovskite manganite \u00b7 Size and strain \u00b7 Stephens anisotropic strain\"\n"
+    ]
+   ]
+  ]
+ },
+ "ccddb148ea022d0ea5221bd9cce358675caf2e2900fbf9716f33d74b6ae15261": {
+  "name": "docs/user/cli/pd-neut-cwl_lbco-hrpt/project/project.edi",
+  "before": "385c90a23d21be5fd9123e4b09db2fc8997bdbcc81b2fec3a4c4fef0e87cd297",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"La and Ba share 1 site \u00b7 Neutron powder data \u00b7 Peak shape fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "5567aa53052137cd196aa61de13bb0be06523a78b28b2de6ccd3fc5761a326f7": {
+  "name": "docs/user/cli/pd-neut-cwl_lbco_simulation/project/project.edi",
+  "before": "18b231e10f4cb6b520d78202178d8e8e9a5367f89a9d077a206bd4002bca13e7",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Cubic perovskite \u00b7 No measured data \u00b7 Simulated neutron pattern\"\n"
+    ]
+   ]
+  ]
+ },
+ "44e2e108698c64f60af32adc4fe8cac5329a49618ab20b22688fb5ecce2ccf7e": {
+  "name": "docs/user/cli/pd-neut-cwl_lmo-echidna/project/project.edi",
+  "before": "38376b2e24dc4574dcb99780fb01b6076c7877d078abfb4bbdccad7f7cc15ecf",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Layered lithium nickel oxide \u00b7 Neutron data \u00b7 Li/Ni site mixing fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "9491bc3bc909161f04cef4dc4c093333538b66fe0565e12c9a568304c5f4c46b": {
+  "name": "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/project.edi",
+  "before": "0f2fce88f2dd8956903434153e8f60572b95c4e0be107155f1c70cc802882ff1",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Magnetic nickel oxide \u00b7 Simulated neutron data \u00b7 Magnetic moment fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "6af41c7883252e50a1ba6624f8d258c9f6fef69a26c5138c52560990ed7e998e": {
+  "name": "docs/user/cli/pd-neut-cwl_y2o3-spodi/project/project.edi",
+  "before": "e9c30037bbafe26ec6c7f0027fbd227050733ea1b3620bcf362baab6330f3f6a",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Yttrium oxide \u00b7 Neutron powder data \u00b7 Directional atom motion fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "5edcde0fe514a8502ff60da549a2c04a99abe489f40bf1e389ba7cb953a1c0ce": {
+  "name": "docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project/project.edi",
+  "before": "9be9d0edfdbbc5dd6e1f79c84ec65eb65785981c509f3a3f2e9b737f345f05a6",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"2 phases at 3 K \u00b7 Neutron powder data \u00b7 Shared peak shape fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "cf3b6c707edfdf99726ce2453dd9d470bb5cfd79ef3a112d4ac1e621d4b74aee": {
+  "name": "docs/user/cli/pd-neut-cwl_yap-spodi_3k/project/project.edi",
+  "before": "7f17ce13abc25e8c3465aebb779557c39e9da88d8a96b261a8c0c5df4d1bf2e3",
+  "edits": [
+   [
+    3,
+    4,
+    [
+     "_metadata.description \"2 phases at 3 K \u00b7 Neutron powder data \u00b7 Shared peak shape fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "0ddaef162b425f8104bc48f7ff988b57916898281d08f117c7c45216f34bf558": {
+  "name": "docs/user/cli/pd-neut-tof_cecoal-polaris/project/project.edi",
+  "before": "e892629e59a6159a51a73a066a1cc041dce4c888b7ec7e59aee7a9fc1fb0f389",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"CeCoAl\u2083 \u00b7 Neutron time-of-flight data \u00b7 Structure and background fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "9102c985b9491b04f651c9f6d6f5ff2e9285d694a9bc0dd54b39e4b069249de5": {
+  "name": "docs/user/cli/pd-neut-tof_ceo2-pearl/project/project.edi",
+  "before": "f8a1766369f8217dea77a1cda9d2faad3dc75865e1f4b94db4e9f818f00e303e",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Ceria standard \u00b7 Neutron time-of-flight data \u00b7 Instrument calibration\"\n"
+    ]
+   ]
+  ]
+ },
+ "e9a5a29b05baa10c4f55bdeb3a4b63bfcbebcfc0e44b187c85224e73a37b420d": {
+  "name": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/project.edi",
+  "before": "9de318a27323e0b4d6693bec10ad0e5f2f852edac8a28f7393676cbae552fcc9",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Duplex steel \u00b7 2 simulated neutron banks \u00b7 Joint calibration\"\n"
+    ]
+   ]
+  ]
+ },
+ "1ee636c59481ee2799ccae42acc094a1b499a4d2a3d5d1b84013494e9a1c1585": {
+  "name": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/project.edi",
+  "before": "ecc5e9772c25fa0fe878b1237a783e143465f5c6100df4a5a70e4abbaf8e78ef",
+  "edits": [
+   [
+    2,
+    3,
+    [
+     "_metadata.description      \"2 oxides \u00b7 4 neutron bank pairs \u00b7 Joint fit of moments and shifts\"\n"
+    ]
+   ]
+  ]
+ },
+ "08bc7e865257ed465340615b813da5b153e5bc9ae0981e726bd340df9ac64ade": {
+  "name": "docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project/structures/Ho2O3.edi",
+  "before": "74735a204681079c7788be9ba98479227ee322089683dea20e9e4418193a47aa",
+  "edits": [
+   [
+    7,
+    9,
+    [
+     "_cell.length_b 10.5767\n",
+     "_cell.length_c 10.5767\n"
+    ]
+   ]
+  ]
+ },
+ "ad330d64d057a26c3206d5196357e75eb121e161f0ae79004769bec9bcefaea3": {
+  "name": "docs/user/cli/pd-neut-tof_lbco-si-mcstas/project/project.edi",
+  "before": "6ac04514ccee48b1c375bf0dfb71821b83afd1ffe6a7e4451aa303d1dd4f4e89",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Perovskite and silicon \u00b7 Simulated time-of-flight data \u00b7 2-phase fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "11b5be369c419565c93caf1767961d0c9a30b6dadfe8a3d4f0c1a932698476ce": {
+  "name": "docs/user/cli/pd-neut-tof_ncaf-wish/project/project.edi",
+  "before": "b42bef463070b887922767fa12bfe932817a4694421f657e0d965340e809c001",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Fluoride powder \u00b7 5 neutron bank pairs \u00b7 Joint instrument calibration\"\n"
+    ]
+   ]
+  ]
+ },
+ "c391719470e7cc41caadcf1dcc39d60e5182af4ac86992c2633bd1ab29767c93": {
+  "name": "docs/user/cli/pd-neut-tof_si-sepd/project/project.edi",
+  "before": "68967cda69cae4501396860496efb73e0a79f7c039445746dff9ece9460e8d5a",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Silicon standard \u00b7 Neutron time-of-flight data \u00b7 Peak shape fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "996d9fbb0342f7c7105332beefff7c5406c7e5c2c91fea66ac8f8d36775db4ab": {
+  "name": "docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/project.edi",
+  "before": "aab69b5fb76ac98ff6cae59f81018928113497ad0a53562c30454ad972865b93",
+  "edits": [
+   [
+    2,
+    3,
+    [
+     "_metadata.description      \"Magnetic oxide \u00b7 32 temperatures \u00d7 4 banks \u00b7 Joint fits\"\n"
+    ]
+   ]
+  ]
+ },
+ "f26b1d769c121e881a48a446c65bf607c999c3993111fbb740c77e973c0ed408": {
+  "name": "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/expected.json",
+  "before": "6c65ab2795012dbcaaba3699507621b8ae8d8f4fa920d0273b3ba84cb60ad2d5",
+  "edits": [
+   [
+    9,
+    10,
+    [
+     "    \"engine\": \"FullProf 8.40 (references); edi (regression pins)\",\n"
+    ]
+   ],
+   [
+    21,
+    26,
+    []
+   ],
+   [
+    30,
+    32,
+    [
+     "      \"value\": 51.0,\n",
+     "      \"kind\": \"reference\",\n"
+    ]
+   ],
+   [
+    36,
+    38,
+    [
+     "      \"value\": 0.057573287660411,\n",
+     "      \"kind\": \"reference\",\n"
+    ]
+   ],
+   [
+    39,
+    40,
+    [
+     "      \"tol_rel\": 0.05\n"
+    ]
+   ],
+   [
+    42,
+    43,
+    [
+     "      \"value\": 11.0,\n"
+    ]
+   ],
+   [
+    48,
+    49,
+    [
+     "      \"value\": 3.915337712,\n"
+    ]
+   ],
+   [
+    55,
+    83,
+    []
+   ]
+  ]
+ },
+ "82987611e7f6248d7c702036268c0611bb202c8ec58d0a926b9ea0f0016c8719": {
+  "name": "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project/experiments/d1a.edi",
+  "before": "791a96a6e3ba1264dc2c5db42b902055fc7648975695b0d8f9c312cde308d251",
+  "edits": [
+   [
+    28,
+    29,
+    [
+     "_instrument.setup_wavelength 1.91\n"
+    ]
+   ]
+  ]
+ },
+ "f01f96605cb3c5435afbb063a65280b7d3bfd9d1a5d56173211790755db11b13": {
+  "name": "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project/project.edi",
+  "before": "34d7f42d395811f1435e7d3c36d3015db7ea9d71f3f78bd30970e6bc8ea33f87",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Lead sulfate \u00b7 Neutron and X-ray data \u00b7 Joint structure fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "3b86d43568ff7ea17ebbc418204cfdce56fc05ed820b6a1a0564583812c2a404": {
+  "name": "docs/user/cli/pd-xray-cwl_lam7o3-p021/project/project.edi",
+  "before": "2e74e190bad4e7edb9ee5ca9197988a3e1ef8f2ab18a01b1e7c8a6bdc26a577c",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"7 metals share 1 site \u00b7 Synchrotron X-rays \u00b7 Fit of atom positions\"\n"
+    ]
+   ]
+  ]
+ },
+ "121255fd088a51b3e8a62fa56283048d7138ffc1083b9e6603db70831c862ccd": {
+  "name": "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project/project.edi",
+  "before": "5193dca064acde09165a577d1db052447a845bbe498f5c6d5dded0cfea8011ba",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"3 phosphate phases \u00b7 73 X-ray patterns \u00b7 Linked atom motion fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "e6fa74ca244cd333f8edda3f13d5a8af9665ff2b6a93fac5b23768f10d868a76": {
+  "name": "docs/user/cli/sc-neut-cwl_cosio-heidi/project/project.edi",
+  "before": "ec92269ec1aa9a67ee5c78e3113970e489a619b56e457d040bcb1a732d4349d8",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Olivine crystal \u00b7 Neutron data at 3 temperatures \u00b7 Separate fits\"\n"
+    ]
+   ]
+  ]
+ },
+ "582f67d0d92b0342aaca1b900d0c201de2c5cdcf438cdc916193a9f2e2425a34": {
+  "name": "docs/user/cli/sc-neut-cwl_pr2nio4-5c2/project/project.edi",
+  "before": "da1c4395846bb89fcb102c01b0d92b0e67dd136b30090ffd8be707a826db8f43",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Layered nickelate crystal \u00b7 Neutron data \u00b7 Atom position fit\"\n"
+    ]
+   ]
+  ]
+ },
+ "7d4b33c97bb8000dd20716f6eb018bb8cbea751dd0c8f8bcd3f4be2cf84b817d": {
+  "name": "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project/project.edi",
+  "before": "524aaa88a54ab067118e75b3e9d584919017d00be4f3a08e084ea9a12226b91c",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Terbium titanate crystal \u00b7 Neutron data \u00b7 Atom motion and extinction\"\n"
+    ]
+   ]
+  ]
+ },
+ "edc7d65d29fcde128020a3ec7ac6943eece02245843fb642ac04c0878ccea215": {
+  "name": "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_simulation/project/project.edi",
+  "before": "90d31b729d7fc79d0340362e62f600dc0cf33d4cc022382f4edd630a301ce787",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Terbium titanate crystal \u00b7 No measured data \u00b7 Simulated reflections\"\n"
+    ]
+   ]
+  ]
+ },
+ "c7a39a702fd19b1b065ff5eb0d126a411698aa3e3c786dc5bbd71a7781e6d819": {
+  "name": "docs/user/cli/sc-neut-tof_taurine-senju/project/project.edi",
+  "before": "05e102b323bedeade0c275b33a72a0d860a3eb3746c3f5a60436d5ae4a94ddbc",
+  "edits": [
+   [
+    4,
+    5,
+    [
+     "_metadata.description \"Taurine crystal \u00b7 6 time-of-flight sets \u00b7 Joint atom motion fit\"\n"
+    ]
+   ]
+  ]
  }
 }
