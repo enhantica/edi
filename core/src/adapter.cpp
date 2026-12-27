@@ -806,6 +806,21 @@ bool same_relation_declarations(const Project& before, const Project& trial) {
     });
 }
 
+// Each structure's text as a save writes it, by the engine's names; empty where that is refused.
+std::map<std::string, std::string> structure_texts_as_saved(const Project& project);
+
+// Whether the structure's own text alone reopens with its modes. That takes a small part of a save, which is made only
+// where this says no.
+bool reopens_with_modes(const std::map<std::string, std::string>& texts, const Structure& structure) {
+    const auto found = texts.find(structure.name.value());
+    if (found == texts.end()) return false;
+    try {
+        return has_kept_modes(structure_from_edi_text(found->second));
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 std::string structure_mode_refusal(BlockTexts& texts, const Structure& structure) {
     try {
         // The writer derives amplitudes again from the moments as written (ADR-0078).
@@ -837,8 +852,9 @@ std::string mode_amplitude_refusal(const Project* project, const Project& trial)
         baseline.emplace(*project);
         if (apply_relations(*baseline)) before = &*baseline;
     }
-    const Project written = structures_as_written(trial);
-    BlockTexts trial_texts(written);
+    std::optional<Project> written;
+    std::optional<BlockTexts> trial_texts;
+    std::optional<std::map<std::string, std::string>> structure_texts;
     std::optional<Project> before_written;
     std::optional<BlockTexts> before_texts;
     for (const auto& structure : trial.structures) {
@@ -859,7 +875,11 @@ std::string mode_amplitude_refusal(const Project* project, const Project& trial)
         const bool same_inputs = previous != nullptr && has_kept_modes(*previous) &&
                                  same_mode_inputs(*previous, *structure);
         if (same_inputs && before->su_rule == trial.su_rule && same_relation_declarations(*before, trial)) continue;
-        const std::string refusal = structure_mode_refusal(trial_texts, *structure);
+        if (!written) written.emplace(structures_as_written(trial));
+        if (!structure_texts) structure_texts.emplace(structure_texts_as_saved(*written));
+        if (reopens_with_modes(*structure_texts, *structure)) continue;
+        if (!trial_texts) trial_texts.emplace(*written);
+        const std::string refusal = structure_mode_refusal(*trial_texts, *structure);
         if (!refusal.empty()) {
             // A new tie can change the file's precision at the same live value (ADR-0078).
             if (!same_inputs) return refusal;
@@ -10912,6 +10932,33 @@ std::string scan_file_text(const Project& model, const std::string& text, SavedS
     return text;
 }
 
+namespace {
+// A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
+// ADR-0078). Its symmetry was settled before, so only the written file changes.
+// Only a structure whose BNS number names its family drops the declaration: without one the declared
+// group is the only identity a reload could find again, so it stays written.
+void leave_out_declared_groups(crysta::Project& project) {
+    for (std::size_t at = 0; at < project.structures.size(); ++at) {
+        crysta::Structure& structure = project.structures[at];
+        if (!structure.magnetic_operations->empty() && !structure.magnetic_group->number_bns.empty()) {
+            structure.space_group.modify([](crysta::SpaceGroup& group) { group.declared = false; });
+        }
+    }
+}
+
+std::map<std::string, std::string> structure_texts_as_saved(const Project& project) {
+    std::map<std::string, std::string> texts;
+    try {
+        with_saved_project(
+            project, [&texts](const crysta::Project& engine) { texts = crysta::saved_structure_texts(engine); },
+            nullptr, leave_out_declared_groups);
+    } catch (const std::exception&) {
+        texts.clear();
+    }
+    return texts;
+}
+}  // namespace
+
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
                              std::vector<std::string>* migrated_results, SaveFor purpose) {
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
@@ -10934,18 +10981,7 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
             }
         },
         source,
-        [](crysta::Project& project) {
-            // A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
-            // ADR-0078). Its symmetry was settled before, so only the written file changes.
-            // Only a structure whose BNS number names its family drops the declaration: without one the declared
-            // group is the only identity a reload could find again, so it stays written.
-            for (std::size_t at = 0; at < project.structures.size(); ++at) {
-                crysta::Structure& structure = project.structures[at];
-                if (!structure.magnetic_operations->empty() && !structure.magnetic_group->number_bns.empty()) {
-                    structure.space_group.modify([](crysta::SpaceGroup& group) { group.declared = false; });
-                }
-            }
-        });
+        leave_out_declared_groups);
 }
 
 namespace online {
