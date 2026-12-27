@@ -164,6 +164,11 @@ Item {
                 verify(left >= -0.6 && left + ring.width <= cell.width + 0.6, "A fixed status column fits the whole independently drawn ring");
             }
         }
+        // The text of an identifier: the cell itself, or the list the cell holds.
+        function identityText(data, cell) {
+            return data.kinds[data.idColumn] !== "selector" ? cell
+                : Render.descendants(cell).find(item => typeof item.displayText === "string");
+        }
         function assertSuppliedTextFits(cell, supplied, title) {
             ink.font = Qt.font({
                 family: EaStyle.Fonts.fontFamily,
@@ -536,15 +541,15 @@ Item {
                 },
                 {
                     tag: "orientation",
-                    kinds: ["numbering", "text", "text", "text", "text", "number", "number", "icon"],
+                    kinds: ["numbering", "icon", "selector", "text", "text", "text", "number", "number", "icon"],
                     expectedPolicy: "content",
-                    actions: [7],
+                    actions: [8],
                     component: orientation,
                     table: "preferredOrientation.list",
-                    count: 8,
-                    flex: [2, 3, 4, 5, 6],
-                    idColumn: 1,
-                    icons: [7]
+                    count: 9,
+                    flex: [3, 4, 5, 6, 7],
+                    idColumn: 2,
+                    icons: [1, 8]
                 },
                 {
                     tag: "reflections",
@@ -591,6 +596,7 @@ Item {
                 start: 10,
                 end: 20,
                 structureId: "phase",
+                colorIndex: 0,
                 indexH: 1,
                 indexK: 0,
                 indexL: 0,
@@ -672,7 +678,7 @@ Item {
                     } else {
                         let natural = naturalCellNeed(data, column, body[column], head[column]);
                         if (column === data.idColumn)
-                            natural = Math.max(natural, suppliedIdentifierNeed(identifierInputs(data, seenIdentifiers), body[column].font)
+                            natural = Math.max(natural, suppliedIdentifierNeed(identifierInputs(data, seenIdentifiers), identityText(data, body[column]).font)
                                 + declaredChrome(data, column, "body"));
                         needs[column] = natural + margin;
                         naturalInkNeeds[column] = natural;
@@ -712,13 +718,13 @@ Item {
                     assertCellInkFits(head[data.idColumn]);
                     for (const authored of identifierInputs(data, seenIdentifiers))
                         assertSuppliedTextFits(body[data.idColumn], authored, identityTitle(data));
-                    compare(body[data.idColumn].horizontalAlignment, Text.AlignLeft, "Identifiers align left across the loop tables");
+                    compare(identityText(data, body[data.idColumn]).horizontalAlignment, Text.AlignLeft, "Identifiers align left across the loop tables");
                 }
                 if (data.tag.startsWith("background") || data.tag.startsWith("exclusions") || data.tag.startsWith("orientation")) {
                     const uid = data.tag.startsWith("background") ? "background.id"
                         : data.tag.startsWith("exclusions") ? "excluded_region.id" : "preferred_orientation.structure_id";
-                    compare(head[1].uid, uid, "Each stored identity keeps its actual source-declared semantic header");
-                    compare(head[1].text, Session.label(uid), "The declared ID or Structure heading remains visible");
+                    compare(head[data.idColumn].uid, uid, "Each stored identity keeps its actual source-declared semantic header");
+                    compare(head[data.idColumn].text, Session.label(uid), "The declared ID or Structure heading remains visible");
                 }
                 for (const column of data.flex) {
                     const alignment = sourceAlignment(data.kinds[column]);
@@ -971,6 +977,7 @@ Item {
                     start: 10,
                     end: 20,
                     structureId: "phase",
+                    colorIndex: 0,
                     indexH: 1,
                     indexK: 0,
                     indexL: 0,
