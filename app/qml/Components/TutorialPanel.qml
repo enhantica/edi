@@ -3279,7 +3279,7 @@ Popup {
     property bool yielded: false
     // It also lies over other rows of the target's table or over its dialog.
     property bool yieldedLast: false
-    // The step, the control's rectangle and the window the card was last placed for, and how much gave way to it.
+    // The step, the control's rectangle and the window the card was last placed for, and what it covered.
     property var standing: null
     property string inspectedControls: ""
     property string inspectedArrowClamp: ""
@@ -3509,7 +3509,7 @@ Popup {
         }
         // A card that points at its control moves only to a better place, never to another as good.
         const stands = item && !panel.introducing && panel.draggedStep !== panel.step ? panel.standingPlacement(r, keepClear, plots, controls) : null;
-        if (stands && (!position?.side || position.covered > 0 || stands.level < level || (stands.level === level && stands.tier <= position.tier))) {
+        if (stands && (!position?.side || position.covered > 0 || stands.level < level || (stands.level === level && panel.coversNoMore(stands, position)))) {
             position = stands;
             cardWidth = panel.placedWidth;
             level = stands.level;
@@ -3519,6 +3519,8 @@ Popup {
         panel.standing = position?.side && position.covered === 0 ? {
             step: panel.step,
             level,
+            tier: position.tier,
+            overControls: position.overControls,
             rect: r,
             window: Qt.size(width, height)
         } : null;
@@ -3561,6 +3563,10 @@ Popup {
         return controls.concat(keepClear.filter(entry => level > 0 && entry.yields || level > 2 && entry.yieldsToArrow).map(entry => entry.rect));
     }
 
+    function coversNoMore(a, b) {
+        return a.tier < b.tier || a.tier === b.tier && a.overControls <= b.overControls;
+    }
+
     // Where the card stands now, while it still points at the step's unmoved control and covers no more than it did;
     // else null.
     function standingPlacement(rect, keepClear, plots, controls) {
@@ -3579,7 +3585,8 @@ Popup {
             return null;
         if (keepClear.some(entry => !panel.yieldsAt(entry, was.level) && panel.intersects(entry.rect, outer)))
             return null;
-        return {
+        const over = panel.yieldingRects(keepClear, controls, was.level);
+        const stands = {
             side: panel.side,
             x: origin.x,
             y: origin.y,
@@ -3587,8 +3594,10 @@ Popup {
             anchor: panel.arrowAnchor,
             covered: 0,
             level: was.level,
-            tier: panel.coverTier(outer, panel.yieldingRects(keepClear, controls, was.level), plots, plots.map(plot => ItemLocator.visibleRect(plot)))
+            tier: panel.coverTier(outer, over, plots, plots.map(plot => ItemLocator.visibleRect(plot))),
+            overControls: over.filter(r => panel.intersects(r, outer)).length
         };
+        return panel.coversNoMore(stands, was) ? stands : null;
     }
 
     function betterPlacement(candidate, current) {
