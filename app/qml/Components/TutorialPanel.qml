@@ -1853,6 +1853,7 @@ Popup {
     function show() {
         panel.inspectionCardHidden = panel.inspectLayout;
         panel.closeLeftMenus();
+        panel.leaveEntryRow();
         panel.showFittedExperiment();
         panel.revealTries = 0;
         // What the step counts from, read as it becomes the step: Next may be pressed before its callout has faded in.
@@ -1894,6 +1895,17 @@ Popup {
         panel.revealed = null;
         panel.revealing = true;
         changePageLater.restart();
+    }
+    // A table row is applied when it is left (EntryRow): a step about something else leaves the one just filled in.
+    function leaveEntryRow() {
+        const cell = Overlay.overlay?.Window.activeFocusItem as TextCell;
+        if (!cell || cell.entryRow === null)
+            return;
+        for (let item = panel.locate(panel.current?.target ?? ""); item; item = item.parent) {
+            if (item === cell.entryRow)
+                return;
+        }
+        cell.entryRow.leave();
     }
     // Open the step's page and reveal its control when the layout is ready.
     function change() {

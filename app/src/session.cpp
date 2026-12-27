@@ -843,6 +843,7 @@ void Session::settleSave(bool saved) {
 }
 
 bool Session::save() {
+    if (project_ != nullptr) project_->leaveEntries();
     return follow([this] { return saveNow(); });
 }
 
@@ -1718,7 +1719,10 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
 }
 
 // Save project as and Save a copy write to a new name only (ADR-0052).
-bool Session::saveProjectAs(const QUrl& target, bool zip, bool copy) { return saveProjectAsFresh(target, zip, copy); }
+bool Session::saveProjectAs(const QUrl& target, bool zip, bool copy) {
+    if (project_ != nullptr) project_->leaveEntries();
+    return saveProjectAsFresh(target, zip, copy);
+}
 
 void Session::noteLocalProjectSaved(const QString& path) {
     const QString canonical = QFileInfo(path).canonicalFilePath();
@@ -3477,6 +3481,9 @@ void Session::connectOpenProject() {
         connect(project_, &ProjectViewModel::assistantRefused, this, [this](const QString& text) {
             warnings_->post(QStringLiteral("refusal:%1").arg(++project_messages_), text, QStringLiteral("error"));
             setLastError(text);
+        });
+        connect(project_, &ProjectViewModel::rowsLeftOut, this, [this] {
+            warnings_->post(QStringLiteral("entries.leftOut"), tr("A row typed into a table is not applied yet and is left out: it is red, with the reason below its table"), QStringLiteral("warning"));
         });
         connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
         connect(project_, &ProjectViewModel::fitChecked, this, &Session::syncFitMessages);

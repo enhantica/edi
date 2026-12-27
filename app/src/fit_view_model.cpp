@@ -1337,6 +1337,8 @@ void FitViewModel::start() {
         emit refused(tr("The assistant is working: wait for it to finish, or stop it, before you fit"));
         return;
     }
+    if (!native_completion_ && !running_ && !owner_.leaveEntries()) return;
+    if (!running_) owner_.forgetFreedMarks();
     noteShownExperiment();
     if (const QString missing = unfittable_shown_notice(project_); !native_completion_ && !running_ && !missing.isEmpty()) {
         emit refused(missing);
@@ -1461,6 +1463,8 @@ void FitViewModel::startAuto() {
         return;
     }
     if (native_completion_ || running_ || !auto_fit_offered_) return;
+    if (!owner_.leaveEntries()) return;
+    owner_.forgetFreedMarks();
     const QPointer<FitViewModel> self(this);
     try { startWithData(0, edi::FitSequenceOptions{}); }
     catch (...) {

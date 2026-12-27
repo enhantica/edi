@@ -96,9 +96,15 @@ def test_every_table_instantiates_the_one_row_type():
     rows = table_census()
     assert rows, 'The census must reach production table delegates, not an empty source glob'
     kinds = {kind for _, kind in rows}
-    assert kinds == {'TableRow'}, (
+    assert kinds == {'TableRow', 'EntryRow'}, (
         'Every actual table delegate uses the one shared TableRow: ' + repr(rows)
     )
+    root, _ = list(qml_objects((QML / 'Components/EntryRow.qml').read_text()))[-1]
+    assert root == 'TableRow', 'The row that waits until it is left is a shared TableRow itself'
+    assert sorted(Path(path).name for path, kind in rows if kind == 'EntryRow') == [
+        'ConstraintsGroup.qml',
+        'ExcludedRegionsGroup.qml',
+    ], 'Only the two tables applied row by row use the row that waits'
 
 
 def test_gui_component_pin_moves_with_all_listview_cell_kinds():

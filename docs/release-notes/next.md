@@ -97,6 +97,8 @@
 - A two-column data file with intensities below 1 gets the square roots of its intensities as uncertainties. Until 26.20 each such point got 1: fits differ. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - In an older project, load a data file again if its uncertainties are all the same, zero or tiny. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Anisotropic Larson extinction needs unmerged reflections: with Merge on, the app greys it, and a project that holds both opens but is not fitted. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A row of the Constraints and Excluded regions tables is checked and applied when it is complete and left, not while you type. One that cannot be applied keeps what you typed, turns red and says why below the table. `desktop` `web` <!-- interfaces: desktop,web -->
+- Before a constraint fixes a free parameter or changes its value, the app names the parameter and asks. Removing the constraint before the next fit makes the parameter free again. `desktop` `web` <!-- interfaces: desktop,web -->
 
 ## 🐞 Fixed
 
@@ -230,6 +232,7 @@
 - An assistant conversation keeps its project when you open another one: chosen again, it offers the project it was held with. `desktop` <!-- interfaces: desktop -->
 - Save report with PDF ticked no longer hangs now and then with its button grey, as in 26.20 and earlier. If a figure cannot be drawn, a message names it and no file is written. `desktop` `web` <!-- interfaces: desktop,web -->
 - A tutorial's card always points at its control and stays in place while it stands well there; Back and a jump to a step open the same tabs as Next. Eight lessons now ask you to open a closed group before they use what is in it. `desktop` `web` <!-- interfaces: desktop,web -->
+- Add constraint works when every parameter with an alias is free, and with a single alias. `desktop` `web` <!-- interfaces: desktop,web -->
 - In a project opened from an archive, Save image and Save data start in the folder of the archive, so the file stays when the project is closed. `desktop` <!-- interfaces: desktop -->
 - When an assistant conversation cannot be saved, the message says why in plain words. `desktop` <!-- interfaces: desktop -->
 - Measured data shows the step of uneven data whole. `desktop` `web` <!-- interfaces: desktop,web -->

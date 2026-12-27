@@ -196,6 +196,9 @@ std::string fixed_text(double value, int decimals);
 /// data do fix readable, such as the sum of two parameters they cannot tell apart.
 std::string undetermined_text(double value);
 
+/// A number inside a sentence or a suggested constraint: at most six significant digits, no zeros at the end.
+std::string sentence_text(double value);
+
 /// The exact fraction a value the space group fixes shows as (`1/3`), or nullopt.
 std::optional<std::string> exact_fraction(double value);
 
