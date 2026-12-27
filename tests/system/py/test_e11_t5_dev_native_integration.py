@@ -31,6 +31,8 @@ from urllib.parse import unquote, urlparse
 
 import pytest
 
+from tests.fixtures.assistant_sequence.sequence_rule_projects import excluded_regions
+
 ROOT = Path(__file__).resolve().parents[3]
 SUPPORT = ROOT / 'tests/integration/py/assistant_ui_probe'
 REFERENCE = json.loads((ROOT / 'tests/fixtures/background_estimate/reference.json').read_text())
@@ -338,7 +340,8 @@ class MainActor:
     def until(self, predicate, *, seconds=10, visible_progress=False):
         started = time.monotonic()
         deadline = started + seconds
-        outer = started + (120 if visible_progress else seconds)
+        # The longest shown set-up takes 140 s on an idle machine: about 40 steps of 2 to 7 s each.
+        outer = started + (200 if visible_progress else seconds)
         last_progress = None
         advances = 0
         while time.monotonic() < deadline and time.monotonic() < outer:
@@ -374,6 +377,9 @@ class MainActor:
                     advances += 1
                     last_progress = progress
                     deadline = time.monotonic() + seconds
+                # An answer takes the app about a second of its GUI thread, where the shown steps
+                # run too: asked without a pause, it hardly gets on with them.
+                time.sleep(3)
         if visible_progress:
             elapsed = time.monotonic() - started
             sequence = self.last['ui'].get('ui_sequence', [])
@@ -386,7 +392,7 @@ class MainActor:
                 if time.monotonic() >= outer
                 else 'no semantic progress',
                 'stall_seconds': seconds,
-                'outer_seconds': 120,
+                'outer_seconds': outer - started,
             }
             (self.folder / 'visible-observation-boundary.json').write_text(
                 json.dumps(receipt, indent=2) + '\n'
@@ -2224,12 +2230,93 @@ def set_up_from_cif(actor, data, points, regions):
     return actor.responses()[0]
 
 
+def left_by_set_up(actor, data, points, regions, destination):
+    """The background points, the excluded regions and the reported detected ones it leaves."""
+    answer = native_result(set_up_from_cif(actor, data, points, regions))
+    project = actor.last['ui']['project']
+    assert project['structures'] == 1 and len(project['backgrounds']) == 1, (
+        'The structure of the CIF and the experiment of the pattern are in the project'
+    )
+    assert actor.command('save_as', path=str(destination))['reply']['saved'], (
+        'The project of the set-up is saved'
+    )
+    reported = [
+        (region['first'], region['second'])
+        for row in objects(answer)
+        for region in row.get('detected_regions_left_in', [])
+    ]
+    held = project['backgrounds'][0]['points']
+    return (
+        [(row['position'], row['intensity']) for row in held],
+        list(excluded_regions((destination / 'experiments/pattern.edi').read_bytes())),
+        reported,
+    )
+
+
+def set_up_pattern(name, folder):
+    """The measured pattern of a case: HRPT's file, D20's from its example, or one made here."""
+    if name == 'hrpt':
+        return ROOT / 'tests/fixtures/background_estimate/meas-lbco-hrpt.xye'
+    data = folder / f'{name}.xye'
+    if name == 'd20':
+        example = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
+        rows = example.read_text(encoding='utf-8').partition('_data.intensity_meas_su\n')[2]
+        data.write_text(rows.partition('\n\n')[0] + '\n')
+        return data
+    rows = []
+    for step in range(1100):
+        x = 0.05 * (step + 1)
+        beam = 1200 * max(0, 1 - x / 3.2) + 130 * min(1, max(0, (x - 3.2) / 1.4))
+        peak = 700 * math.exp(-(((x - 28) / 0.3) ** 2))
+        rows.append(f'{x:.2f} {90 + beam + peak:.3f} 2')
+    data.write_text('\n'.join(rows) + '\n')
+    return data
+
+
+# HRPT measures from 10 to 164.85 degrees: both regions named for it reach over an end. The other
+# two patterns start in the direct beam, for which loading the data by hand proposes a region.
+@pytest.mark.parametrize(
+    ('pattern', 'points', 'regions', 'left_in'),
+    [
+        ('hrpt', [(10, 167), (60, 140), (164.85, 109)], [], []),
+        ('hrpt', [], [(0, 12), (162, 180)], []),
+        ('hrpt', [(20, 160), (150, 120)], [(0, 12), (162, 180)], []),
+        ('beam', [], [], [(0, 4.6)]),
+        ('beam', [(10, 220), (50, 90)], [], [(0, 4.6)]),
+        ('beam', [], [(0, 6)], []),
+        ('d20', [], [(80, 82)], [(0, 5.3953)]),
+    ],
+    ids=['points', 'regions', 'both', 'beam-none', 'beam-points', 'beam-covered', 'd20-region'],
+)
+def test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions(
+    main_actor, tmp_path, pattern, points, regions, left_in
+):
+    data = set_up_pattern(pattern, tmp_path)
+    left = {}
+    for show_actions in (False, True):
+        name = 'shown' if show_actions else 'hidden'
+        actor = main_actor([[]], show_actions=show_actions)
+        left[name] = left_by_set_up(actor, data, points, regions, tmp_path / f'saved-{name}')
+    for name, (held, excluded, reported) in left.items():
+        assert excluded == regions, f'{name}: the excluded regions are the named ones, or none'
+        # The made beam levels off at 4.6 degrees, give or take a few of its steps.
+        assert len(reported) == len(left_in) and all(
+            found == pytest.approx(expected, abs=0.25 if pattern == 'beam' else 1e-9)
+            for found, expected in zip(reported, left_in, strict=True)
+        ), f'{name}: the answer lists the detected regions that stay in: {reported}'
+        if points:
+            assert held == points, f'{name}: the background has the named points and no other'
+        else:
+            assert len(held) > 2, f'{name}: without named points the background is estimated'
+    assert left['shown'] == left['hidden'], 'Showing the actions changes nothing that is left'
+
+
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
 def test_set_up_whose_regions_leave_no_measured_point_is_refused_before_it_starts(
-    main_actor, show_actions
+    main_actor, tmp_path, show_actions
 ):
     actor = main_actor([[]], show_actions=show_actions)
-    data = ROOT / 'tests/fixtures/background_estimate/meas-lbco-hrpt.xye'
+    data = set_up_pattern('hrpt', tmp_path)
     result = set_up_from_cif(actor, data, [], [(0, 180)])['result']
     assert not result['success'] and 'leave no measured point' in str(result), (
         f'The refusal says that nothing measured is left: {result}'
