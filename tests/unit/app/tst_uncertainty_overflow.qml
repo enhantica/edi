@@ -122,8 +122,9 @@ TestCase {
         metrics.text = text;
         return metrics.advanceWidth;
     }
-    function ownWidth(cell, text) {
+    function ownWidth(cell, text, pixels = cell.font.pixelSize) {
         metrics.font = cell.font;
+        metrics.font.pixelSize = pixels;
         metrics.text = text;
         return metrics.advanceWidth;
     }
@@ -132,6 +133,47 @@ TestCase {
             (Math.abs(ref.value) < 0.001 || Math.abs(ref.value) >= 1000))
             return Ui.shorterThreeDigitNumber(ref.value);
         return Ui.shorterRoundedNumber(ref[column + "_text"], ref[column + "_scientific"]);
+    }
+    function columnPixelSize(column) {
+        return column === "value" ? Style.Sizes.fontPixelSize : Style.Sizes.textMinorPixelSize;
+    }
+    function ncafVisibleText(cell, ref, column) {
+        const text = chosen(ref, column);
+        const number = column === "value" ? ref.value : Ui.numericText(text);
+        metrics.font = cell.font;
+        metrics.font.pixelSize = columnPixelSize(column);
+        const fits = candidate => {
+            metrics.text = candidate;
+            return metrics.advanceWidth <= room(cell) + 0.01;
+        };
+        if (text === "" || number === 0 || fits(text))
+            return text;
+        if (text.includes("×")) {
+            const forms = narrowForms(number, text);
+            return forms.find(fits) ?? forms[forms.length - 1];
+        }
+
+        const digits = text.replace(/[^0-9]/g, "").replace(/^0+/, "").length;
+        if (digits === 0)
+            return text;
+        const integerDigits = text.split(".")[0].replace(/^[-+]?0*/, "").length;
+        const minimum = Math.min(digits, Math.max(2, integerDigits));
+        let decimal = text;
+        for (let kept = digits - 1; kept >= minimum; --kept) {
+            const [mantissa, power] = number.toExponential(kept - 1).split("e");
+            decimal = Number(mantissa + "e" + power).toFixed(Math.max(0, kept - 1 - Number(power)));
+            if (fits(decimal))
+                return decimal;
+        }
+        const scientific = Ui.scientificText(number.toExponential(1));
+        if (fits(scientific))
+            return scientific;
+        // A cell too narrow for every form clips the shorter of the minimum-precision forms.
+        const inkWidth = candidate => {
+            metrics.text = candidate;
+            return Math.max(metrics.advanceWidth, metrics.tightBoundingRect.width);
+        };
+        return inkWidth(scientific) < inkWidth(decimal) ? scientific : decimal;
     }
     function widths(kind) {
         const values = table.columns.slice();
@@ -148,22 +190,26 @@ TestCase {
         rows.forEach((row, index) => {
             const ref = reference(row.parameter, rule);
             const cell = cellAt(index, column);
-            const wanted = chosen(ref, column);
-            const exceeds = ordinaryWidth(cell, wanted) > room(cell) + 0.5;
+            const full = chosen(ref, column);
+            const expectedSize = columnPixelSize(column);
+            const exceeds = ownWidth(cell, full, expectedSize) > room(cell) + 0.01;
             if (exceeds)
                 overflow++;
-            else if (wanted !== "")
+            else if (full !== "")
                 fitting++;
+            const wanted = ncafVisibleText(cell, ref, column);
             if (cell.text !== wanted)
                 failures.push(ref.block + "/" + ref.name + ": " + cell.text + " expected " + wanted);
-            if (exceeds && cell.font.pixelSize >= Style.Sizes.fontPixelSize)
-                failures.push(ref.block + "/" + ref.name + ": the narrow token did not scale");
-            if (cell.truncated === true || /…|\.\./.test(cell.text) || cell.contentWidth > room(cell) + 0.5)
-                failures.push(ref.block + "/" + ref.name + ": numeric glyphs exceed their actual column");
+            if (cell.font.pixelSize !== expectedSize)
+                failures.push(ref.block + "/" + ref.name + ": the number left its column's font size");
+            if (cell.truncated === true || /…|\.\./.test(cell.text))
+                failures.push(ref.block + "/" + ref.name + ": the number lost characters to an ellipsis");
+            if (ownWidth(cell, wanted, expectedSize) <= room(cell) + 0.01 && cell.contentWidth > room(cell) + 0.5)
+                failures.push(ref.block + "/" + ref.name + ": numeric glyphs exceed their column although the expected form fits");
         });
         if (requireOverflow)
             verify(overflow > 0, "The narrow-column control reaches actual ordinary-text overflow rather than an identity layout");
-        compare(failures.length, 0, "Every numeric cell fits without elision, preserving all independent rule digits and keeping fitting text unchanged: " + failures.join("; "));
+        compare(failures.length, 0, "Every numeric cell shows the independently rounded form for its width at its column's font size: " + failures.join("; "));
         return {
             overflow: overflow,
             fitting: fitting
@@ -229,7 +275,7 @@ TestCase {
             const candidate = reference(rows[index].parameter, data.rule);
             const rendered = cellAt(index, data.column);
             const token = chosen(candidate, data.column);
-            if (token !== "" && ownWidth(rendered, token) > room(rendered)) {
+            if (token !== "" && ownWidth(rendered, token, columnPixelSize(data.column)) > room(rendered) + 0.01) {
                 cell = rendered;
                 ref = candidate;
                 break;
@@ -241,10 +287,12 @@ TestCase {
         appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "The numeric hover target reaches a settled rendered frame");
         const token = chosen(ref, data.column);
-        const expectedSize = data.column === "value" ? Style.Sizes.fontPixelSize : Style.Sizes.textMinorPixelSize;
+        const expectedSize = columnPixelSize(data.column);
         compare(cell.font.pixelSize, expectedSize, "The narrow NCAF cell keeps the font assigned to its column");
-        verify(ownWidth(cell, token) > room(cell) && !cell.text.includes("…"),
+        verify(ownWidth(cell, token, expectedSize) > room(cell) + 0.01 && !cell.text.includes("…"),
                "The ordinary token is too wide and the narrow cell avoids an ellipsis");
+        compare(cell.text, ncafVisibleText(cell, ref, data.column),
+                "The narrow NCAF cell displays the independently rounded digits for its available width");
         if (data.column === "value") {
             const popup = Ui.parameterPopup(test, cell);
             const editor = Ui.parameterValue(test, cell, popup);
