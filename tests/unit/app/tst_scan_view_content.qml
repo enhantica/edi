@@ -1687,9 +1687,19 @@ Rectangle {
             return receipt.exists ? SettingsProof.text(root, path).split(/\r?\n/)
                 .filter(line => line && !line.startsWith("#")) : [];
         }
-        function fitCompleteScan(root) {
-            const fit = Session.project.fit;
+        function fitCompleteScan(root, repeat = false) {
+            const project = Session.project;
+            const fit = project.fit;
+            const before = askedOneWay.count;
             fit.start();
+            if (repeat) {
+                tryCompare(askedOneWay, "count", before + 1, 5000,
+                    "Refitting every dataset asks before replacing its results (ADR-0149)");
+                const question = askedOneWay.signalArguments[before];
+                compare(question[1], "statusBar.fit.againDialog", "The question belongs to the repeated scan fit");
+                verify(!fit.running, "The repeated scan has not started before its answer");
+                project.answerOneWay(question[0], true);
+            }
             tryCompare(fit, "running", true, 5000,
                 "Start launches a real scan after the last edit settles, even when all points have results");
             tryVerify(() => !fit.running && fit.canReset && scanRows(root).length === 6, 15000,
@@ -1850,14 +1860,14 @@ Rectangle {
                     Session.project.undo();
                     compare(scanCell().value, rowValue, "Undo restores the row start before the solver runs");
                 }
-                fitCompleteScan(root);
+                fitCompleteScan(root, true);
                 actual.push(cellValue(root));
             }
             scanSaveWithPendingCount(root, 0);
             const expected = controls.map(control => {
                 Session.closeProject();
                 verify(Session.openProject(control), "A fresh control opens the same preceding result generation without a pending edit");
-                fitCompleteScan(control);
+                fitCompleteScan(control, true);
                 return cellValue(control);
             });
             verify(Math.abs(actual[0] - expected[0]) > 1e-4, "The first live edit changes the real fit relative to the row-only start");
