@@ -17,6 +17,7 @@ from tests.fixtures.auto_fit_cell.examples import (
 )
 from tests.fixtures.auto_fit_cell.projects import (
     CASES,
+    JOINT_GOOD,
     OFFSET_CASES,
     best,
     paths,
@@ -25,6 +26,9 @@ from tests.fixtures.auto_fit_cell.projects import (
 )
 
 NEUTRON_TIME = ['pd-neut-tof_cecoal-polaris', 'pd-neut-tof_si-sepd']
+GOOD_OFFSET = 'experiments[good].instrument.calib_twotheta_offset'
+TROUBLED_OFFSET = 'experiments[troubled].instrument.calib_twotheta_offset'
+GOOD_ADP = 'structures[fe].atom_sites[Fe].adp_iso'
 
 
 def load(folder, name):
@@ -140,6 +144,14 @@ def test_a_user_fixed_offset_keeps_its_value(tmp_path):
     assert not offset.free and offset.value == case.truth['zero'], (
         'The project keeps the fixed nonzero offset that made the pattern'
     )
+    assert [
+        (row['path'], row['rule'].rsplit(':', 1)[-1], row['value']) for row in report['held']
+    ] == [(zero, 'user_fixed', case.truth['zero'])], (
+        'The held list preserves the user instruction and starting offset'
+    )
+    assert '2θ offset (fixed by the user)' in report['steps'][0]['reason'], (
+        'The first step names the offset and says the user fixed it'
+    )
 
 
 def test_a_strongly_correlated_offset_is_held_with_its_reason(tmp_path):
@@ -157,13 +169,44 @@ def test_a_strongly_correlated_offset_is_held_with_its_reason(tmp_path):
     assert [(row['path'], row['rule'], row['value']) for row in report['held']] == [
         (zero, 'correlated', OFFSET_CASES[name].start['zero'])
     ], 'The report gives the starting offset and names the correlation as the reason for the hold'
-    assert any('2θ offset (strongly correlated)' in row['reason'] for row in report['steps']), (
-        'The steps name both the held offset and its correlation'
-    )
+    assert any(
+        f'correlated:{zero} {cell}' in row['reason'].split('; ') for row in report['stages']
+    ), 'The stage explaining the hold identifies both directions of the measured pair'
+    assert any(
+        '2θ offset (strongly correlated with a)' in row['reason'] for row in report['steps']
+    ), 'The steps name the held offset and the cell length it is correlated with'
     offset = project.experiments[0].instrument.calib_twotheta_offset
     assert not offset.free and offset.value == OFFSET_CASES[name].start['zero'], (
         'The accepted project holds the offset at its starting value'
     )
+
+
+def test_an_offset_without_uncertainty_is_undetermined_and_keeps_its_start(tmp_path):
+    name = 'angle-no-bragg'
+    project = load(tmp_path, name)
+    zero, level = (paths(name)[term] for term in ('zero', 'level'))
+    report = project.fit_sequence(givens={'subset': [zero, level]})
+    first = report['stages'][0]
+    assert set(first['tried']) == {zero, level} and first['pair'] is None, (
+        'The flat pattern gives no uncertainty for the offset and furnishes no correlation pair'
+    )
+    assert report['status'] == 'completed' and first['accepted'] == [level], (
+        'The background converges even though the offset of the absent peaks cannot be fitted'
+    )
+    assert [(row['path'], row['rule'], row['value']) for row in report['held']] == [
+        (zero, 'undetermined', OFFSET_CASES[name].start['zero'])
+    ], 'The held record attributes this offset to missing information in the data'
+    assert '2θ offset (not determined by the data)' in report['steps'][0]['reason'], (
+        'The step gives the reason for the missing uncertainty'
+    )
+    assert not any(
+        note['title'] == 'Held at 0' and zero in note['paths'] for note in report['notes']
+    ), 'An offset that starts at zero does not belong to the notes for terms held at zero'
+    assert not any(
+        'offset' in hint.lower()
+        for hint in report.get('hints', [])
+        if hint.startswith('Held at 0')
+    ), 'The text report also leaves the bank offset out of the terms held at zero'
 
 
 def test_an_offset_that_does_not_converge_is_held_and_the_step_says_why(tmp_path):
@@ -182,12 +225,95 @@ def test_an_offset_that_does_not_converge_is_held_and_the_step_says_why(tmp_path
     assert [(row['path'], row['value']) for row in report['held']] == [
         (zero, case.start['zero'])
     ], 'The failed direction is held at its authored starting value'
+    assert report['held'][0]['rule'] in {'max_iterations', 'too_many_iterations'}, (
+        'The held list preserves the iteration limit after a retry with nothing to fit'
+    )
     assert report['steps'][0]['reason'] == 'Stopped at the iteration limit', (
         'The step names why the offset fit was taken back'
     )
     assert not project.experiments[0].instrument.calib_twotheta_offset.free, (
         'The unfitted offset is fixed in the returned project'
     )
+
+
+def test_a_failed_joint_fit_retries_each_left_out_offset_alone(tmp_path):
+    project = load(tmp_path, 'joint-offset-retry')
+    offsets = {GOOD_OFFSET, TROUBLED_OFFSET}
+    report = project.fit_sequence(givens={'subset': [GOOD_ADP, *sorted(offsets)]})
+    first = report['stages'][0]
+    assert report['fitting_mode'] == 'joint' and (
+        first['status'],
+        first['reason'],
+        set(first['tried']),
+    ) == ('undone', 'not_converged:max_iterations', offsets | {GOOD_ADP}), (
+        'The joint attempt fits both offsets together and runs out of iterations'
+    )
+    retries = [
+        stage
+        for stage in report['stages']
+        if stage['name'] == 'weak_terms' and offsets.intersection(stage['tried'])
+    ]
+    assert sorted(sorted(offsets.intersection(stage['tried'])) for stage in retries) == [
+        [GOOD_OFFSET],
+        [TROUBLED_OFFSET],
+    ], 'At the close each offset gets exactly one retry without the other offset'
+    assert report['status'] == 'completed' and {row['path'] for row in report['parameters']} == {
+        GOOD_ADP,
+        GOOD_OFFSET,
+    }, 'The good bank retains its offset and the other bank holds the one it cannot fit'
+    offset = project.experiments['good'].instrument.calib_twotheta_offset
+    values, uncertainties, _ = JOINT_GOOD.best()
+    assert offset.free and offset.value == pytest.approx(
+        values['zero'], abs=0.5 * uncertainties['zero']
+    ), 'The recovered offset agrees with the independent fit of the good bank'
+    assert [(row['path'], row['value']) for row in report['held'] if row['path'] in offsets] == [
+        (TROUBLED_OFFSET, OFFSET_CASES['angle-not-ended'].start['zero'])
+    ], 'The offset whose own retry cannot converge stays at its starting value'
+
+
+def test_a_converged_joint_fit_needs_no_late_offset_attempt(tmp_path):
+    project = load(tmp_path, 'joint-convergent')
+    selected = {GOOD_ADP, GOOD_OFFSET, TROUBLED_OFFSET}
+    report = project.fit_sequence(givens={'subset': sorted(selected)})
+    assert (
+        report['status'] == 'completed'
+        and {row['path'] for row in report['parameters']} == selected
+        and not report['held']
+    ), 'The joint result retains both bank offsets'
+    assert [row['stage'] for row in report['fits']] == ['first_fit'], (
+        'An accepted joint fit with both offsets has no second solver attempt'
+    )
+
+
+def test_a_weak_shift_of_one_special_reflection_is_still_held(tmp_path):
+    name = 'time-special-shift'
+    case = OFFSET_CASES[name]
+    values, uncertainties, _ = case.best()
+    assert 0 < values['shift'] < 2 * uncertainties['shift'], (
+        'The independently made pattern has a nonzero reflection shift below two uncertainties'
+    )
+    project = load(tmp_path, name)
+    shift = 'experiment.special_reflections[1].calib_d_to_tof_offset'
+    level = 'experiment.background[1].coef'
+    report = project.fit_sequence(givens={'subset': [shift, level]})
+    assert report['status'] == 'completed' and [row['path'] for row in report['parameters']] == [
+        level
+    ], 'The weak shift drops out, leaving the measured background'
+    (held,) = report['held']
+    assert (held['path'], held['rule'], held['value']) == (
+        shift,
+        'undetermined',
+        case.start['shift'],
+    ), 'The per-reflection rule holds the explicitly selected shift at zero'
+    assert held['fitted'] == pytest.approx(values['shift'], abs=0.05 * uncertainties['shift']), (
+        'The trial before the hold gives the independently computed shift'
+    )
+    assert held['fitted_su'] == pytest.approx(uncertainties['shift'], rel=0.05), (
+        'The trial gives the expected uncertainty of that shift'
+    )
+    assert any(
+        note['title'] == 'Held at 0' and shift in note['paths'] for note in report['notes']
+    ), 'A weak special-reflection shift still belongs to the terms held at zero'
 
 
 def test_a_shape_term_below_two_uncertainties_is_still_held(tmp_path):
@@ -259,14 +385,16 @@ def test_a_wrong_width_is_fitted_and_not_put_back(tmp_path):
 
 @pytest.mark.parametrize('example', NEUTRON_TIME)
 def test_a_time_of_flight_example_fits_its_cell_and_profile(tmp_path, example):
+    shutil.copytree(EXAMPLES / example / 'project', tmp_path / 'plain')
+    plain = edi.Project.load(str(tmp_path / 'plain'))
+    assert plain.analysis.fit(verbosity='off').converged, 'The shipped ordinary fit converges'
     shutil.copytree(EXAMPLES / example / 'project', tmp_path / 'project')
     project = edi.Project.load(str(tmp_path / 'project'))
-    selected = cells_of(project)
     for parameter in project.free_parameters:
         parameter.free = False
     report = project.fit_sequence()
     assert report['status'] == 'completed', 'Auto fit has a result'
-    assert cells_of(project, fitted=True) & selected, 'Auto fit still determines a shipped cell'
+    assert cells_of(project) & cells_of(plain), 'Both fits determine a common cell length'
     terms = profile_terms(report)
     assert terms, 'Terms of the profile are fitted'
     assert without_use(terms) == [], 'No optional shape term below one uncertainty is fitted'

@@ -739,7 +739,7 @@ sites:
       - pd-neut-tof_si-sepd
     generated_projects: auto_fit_cell/projects.py
     why: Auto fit fits patterns with known cells and offsets, and checks the fitted cells and profile terms in two shipped examples.
-    assertion_feed: The authored cells, offsets and widths, their independent least-squares solutions, and the shipped selection of cell lengths.
+    assertion_feed: The authored cells, offsets and widths, their independent least-squares solutions, and the fitted cell lengths shared with the shipped ordinary fits.
   - file: tests/system/py/test_auto_fit_first_fit.py
     catalogue: true
     executing_projects:

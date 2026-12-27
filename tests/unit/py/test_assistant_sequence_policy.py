@@ -22,6 +22,21 @@ def test_shared_instructions_include_the_profile_rules_and_research_entry_point(
     )
 
 
+def test_shared_instructions_keep_small_bank_offsets_free():
+    text = (ASSISTANT / 'instructions.md').read_text(encoding='utf-8')
+    rules = next(line for line in text.splitlines() if line.startswith('Peak-profile rules'))
+    exception = next(
+        (sentence for sentence in rules.split('. ') if 'offset is the exception' in sentence), ''
+    )
+    assert 'time offset of a bank' in exception and 'stays fitted when it is small' in exception, (
+        'The shared instructions exempt bank offsets from the two-s.u. profile rule'
+    )
+    assert all(
+        condition in exception
+        for condition in ('user fixed it', 'above 0.99', 'has no s.u.', 'does not converge')
+    ), 'The shared instructions give the conditions that can hold an instrument offset'
+
+
 @pytest.mark.parametrize(
     ('provider', 'model'), [('chatgpt', 'gpt-6-luna'), ('copilot', 'gpt-6.2-sol')]
 )

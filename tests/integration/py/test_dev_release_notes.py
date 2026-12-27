@@ -19,6 +19,7 @@ NOTES = (
 )
 PLAIN_NOTES = NOTES.replace('\u2795 Added', 'Added').replace('🐞 Fixed', 'Fixed')
 PATH = Path('docs/release-notes/next.md')
+ROOT = Path(__file__).resolve().parents[3]
 TODAY = datetime.date(2026, 12, 2)
 
 
@@ -39,6 +40,23 @@ def git(root, *args):
         text=True,
         timeout=5,
     ).strip()
+
+
+def test_any_bank_offset_release_note_names_the_users_hold():
+    notes = (ROOT / PATH).read_text(encoding='utf-8').splitlines()
+    offset_notes = [line for line in notes if 'Auto fit always fits the 2θ zero' in line]
+    assert all('you fixed it' in line for line in offset_notes), (
+        'A release note promising bank offsets stays explicit about the user hold'
+    )
+
+
+def test_auto_fit_diagram_holds_an_offset_at_its_start_value():
+    adr = (ROOT / 'docs/dev/adrs/0171-auto-fit.md').read_text(encoding='utf-8')
+    end = adr.split('### The end of every run', 1)[1]
+    diagram = end.split('```mermaid', 1)[1].split('```', 1)[0]
+    assert 'Offsets: at the start value.' in diagram, (
+        'The closing diagram keeps a held bank offset at its starting value'
+    )
 
 
 @pytest.mark.parametrize(

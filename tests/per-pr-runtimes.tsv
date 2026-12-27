@@ -235468,6 +235468,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_datablock_rename.py::tes
 0.240	tests/integration/py/test_desk_build.py::test_unusable_login_is_irrelevant_to_a_qualified_local_sdk[failed]
 0.200	tests/integration/py/test_desk_build.py::test_unusable_login_is_irrelevant_to_a_qualified_local_sdk[missing]
 0.210	tests/integration/py/test_desk_build.py::test_unusable_login_is_irrelevant_to_a_qualified_local_sdk[timeout]
+0.010	tests/integration/py/test_dev_release_notes.py::test_any_bank_offset_release_note_names_the_users_hold
+0.000	tests/integration/py/test_dev_release_notes.py::test_auto_fit_diagram_holds_an_offset_at_its_start_value
 UNMEASURED:failed-in-this-run	tests/integration/py/test_dev_release_notes.py::test_dev_release_uses_only_valid_notes_from_the_landed_commit[approved-notes]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_dev_release_notes.py::test_dev_release_uses_only_valid_notes_from_the_landed_commit[empty]
 0.032	tests/integration/py/test_dev_release_notes.py::test_dev_release_uses_only_valid_notes_from_the_landed_commit[known-issues]
@@ -247772,7 +247774,9 @@ UNMEASURED:awaiting-ci	tests/system/py/test_assistant_undone_change_notice.py::t
 0.010	tests/system/py/test_atom_position_contract.py::test_random_atom_obeys_general_position_and_injected_stream[redraw-special-origin]
 UNMEASURED:failed-in-this-run	tests/system/py/test_atomic_displacement_count.py::test_atomic_displacement_count_equals_visible_site_rows[biso]
 UNMEASURED:failed-in-this-run	tests/system/py/test_atomic_displacement_count.py::test_atomic_displacement_count_equals_visible_site_rows[mixed]
+0.730	tests/system/py/test_auto_fit_cell.py::test_a_converged_joint_fit_needs_no_late_offset_attempt
 0.970	tests/system/py/test_auto_fit_cell.py::test_a_correlated_cell_needs_no_warning_or_extra_fit
+2.130	tests/system/py/test_auto_fit_cell.py::test_a_failed_joint_fit_retries_each_left_out_offset_alone
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_rise_the_pattern_needs_stays_fitted
 0.830	tests/system/py/test_auto_fit_cell.py::test_a_shape_term_below_two_uncertainties_is_still_held
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_start_value_that_makes_the_cell_wrong_is_not_put_back
@@ -247780,10 +247784,12 @@ UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_start_value
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_time_of_flight_example_fits_its_cell_and_profile[pd-neut-tof_cecoal-polaris]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_time_of_flight_example_fits_its_cell_and_profile[pd-neut-tof_si-sepd]
 0.600	tests/system/py/test_auto_fit_cell.py::test_a_user_fixed_offset_keeps_its_value
+0.960	tests/system/py/test_auto_fit_cell.py::test_a_weak_shift_of_one_special_reflection_is_still_held
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_wrong_width_is_fitted_and_not_put_back
 0.740	tests/system/py/test_auto_fit_cell.py::test_an_offset_below_two_uncertainties_stays_free[angle-weak-zero]
 0.810	tests/system/py/test_auto_fit_cell.py::test_an_offset_below_two_uncertainties_stays_free[time-weak-offset]
 0.630	tests/system/py/test_auto_fit_cell.py::test_an_offset_that_does_not_converge_is_held_and_the_step_says_why
+0.750	tests/system/py/test_auto_fit_cell.py::test_an_offset_without_uncertainty_is_undetermined_and_keeps_its_start
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_the_cell_is_that_of_the_best_fit_and_the_true_one[offset-above]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_the_cell_is_that_of_the_best_fit_and_the_true_one[offset-below]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_the_cell_is_that_of_the_best_fit_and_the_true_one[only-together]
@@ -352355,7 +352361,8 @@ UNMEASURED:awaiting-ci	tests/system/slow/test_auto_fit_negative_b_examples.py::t
 UNMEASURED:awaiting-ci	tests/system/slow/test_auto_fit_negative_b_examples.py::test_without_its_roughness_the_oxide_ends_with_both_b_at_zero
 UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_a_refused_fit_of_the_widths_costs_no_group
 127.170	tests/system/slow/test_fit_sequence_one_fit.py::test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters
-UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_no_dataset_of_a_joint_fit_pays_for_the_other
+UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_no_dataset_of_a_joint_fit_pays_for_the_other[fixed-wavelength]
+UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_no_dataset_of_a_joint_fit_pays_for_the_other[free-wavelength]
 UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_the_ceria_standard_is_fitted_through_after_a_plain_fit
 UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_the_diamond_example_ends_as_low_as_fullprof
 UNMEASURED:awaiting-ci	tests/system/slow/test_fit_sequence_one_fit.py::test_the_difference_pattern_of_ceb6_ends_no_higher_than_before
@@ -353385,6 +353392,7 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_zip_other_files.cpp::a zip
 0.000	tests/unit/py/test_assistant_sequence_policy.py::test_provider_defaults_are_explicit_and_keep_medium_effort[chatgpt-gpt-6-luna]
 0.000	tests/unit/py/test_assistant_sequence_policy.py::test_provider_defaults_are_explicit_and_keep_medium_effort[copilot-gpt-6.2-sol]
 UNMEASURED:failed-in-this-run	tests/unit/py/test_assistant_sequence_policy.py::test_shared_instructions_include_the_profile_rules_and_research_entry_point
+0.000	tests/unit/py/test_assistant_sequence_policy.py::test_shared_instructions_keep_small_bank_offsets_free
 0.000	tests/unit/py/test_assistant_sequence_weighting.py::test_weighted_objective_uses_declared_relative_and_absolute_weights
 0.030	tests/unit/py/test_assistant_skill_targets.py::test_bundled_targets_exist
 0.020	tests/unit/py/test_assistant_skill_targets.py::test_file_cell_route_is_rejected

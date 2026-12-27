@@ -8,13 +8,13 @@ PROFILE = ('instrument_profile.', 'peak_profile.')
 NEEDED = ('.broad_gauss_u', '.broad_gauss_v', '.broad_gauss_w', '.rise_alpha_1')
 
 
-def cells_of(project, *, fitted=False):
-    """Return selected cell lengths, requiring an uncertainty after fitting."""
+def cells_of(project):
+    """Return the fitted cell lengths with an uncertainty."""
     found = set()
     for structure in project.structures:
         length = {name: getattr(structure.cell, f'length_{name}') for name in 'abc'}
         for name, parameter in length.items():
-            if parameter.free and (not fitted or parameter.uncertainty):
+            if parameter.free and parameter.uncertainty:
                 found.add((structure.name, name))
     return found
 

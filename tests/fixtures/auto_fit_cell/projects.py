@@ -7,7 +7,7 @@ textbook formulas in tests/fixtures/auto_fit_rule/patterns.py.
 
 import functools
 import statistics
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -43,6 +43,8 @@ class Case:
     angles: np.ndarray = field(default_factory=lambda: ANGLES, repr=False, compare=False)
 
     def calculate(self, **values):
+        if self.kind == 'special':
+            return _with_one_shift(**values)
         if self.kind == 'time':
             return pulsed.calculate(**values)
         return groups.calculate(self.angles, **values)
@@ -164,8 +166,78 @@ OFFSET_CASES = {
         ('zero', 'x'),
         groups.ANGLES,
     ),
+    'angle-no-bragg': Case(
+        'angle',
+        groups.TRUTH | {'zero': 0.0, 'scale': 0.0, 'slope': 0.0},
+        groups.TRUTH | {'zero': 0.0, 'scale': 0.0, 'slope': 0.0, 'level': 18.0},
+        'zero',
+        None,
+        ('level',),
+        groups.ANGLES,
+    ),
+    'time-special-shift': Case(
+        'special',
+        pulsed.TRUTH | {'offset': 0.0, 'shift': 0.05},
+        pulsed.TRUTH | {'offset': 0.0, 'shift': 0.0, 'level': 18.0},
+        'shift',
+        None,
+        ('shift', 'level'),
+    ),
 }
 PROJECTS = CASES | OFFSET_CASES
+JOINT_GOOD = replace(
+    OFFSET_CASES['angle-weak'],
+    truth=groups.TRUTH | {'zero': 0.02},
+    start=groups.TRUTH | {'zero': 0.0, 'adp_iso': 0.55},
+    free=('zero', 'adp_iso'),
+)
+SPECIAL_ROW = b"""
+loop_
+_special_reflection.structure_id
+_special_reflection.index_h
+_special_reflection.index_k
+_special_reflection.index_l
+_special_reflection.calib_d_to_tof_offset
+fe 1 1 0 0
+"""
+
+
+def _with_one_shift(*, shift, **values):
+    """Shift the (110) family of body-centred iron by changing just its arrival time."""
+    spacing = values['a'] / 2**0.5
+    peak = [(spacing, 12 * patterns.intensity(spacing, values['adp_iso']))]
+    profile = {
+        'scale': values['scale'],
+        'rise': (values['rise_0'], values['rise_1']),
+        'decay': (values['decay_0'], values['decay_1']),
+        'sigma': (values['sigma_0'], values['sigma_1'], values['sigma_2']),
+    }
+    original = patterns.time_of_flight(pulsed.TIMES, peak, **profile)
+    shifted = patterns.time_of_flight(pulsed.TIMES - shift, peak, **profile)
+    return pulsed.calculate(**values) - original + shifted
+
+
+def _joint_files(name):
+    files = _angle_files(JOINT_GOOD, name)
+    ready = files.pop('experiments/bank.edi')
+    files['experiments/good.edi'] = ready.replace(b'data_bank', b'data_good', 1)
+    other = OFFSET_CASES['angle-not-ended']
+    if name == 'joint-convergent':
+        other = replace(other, start=other.start | {'zero': 0.0})
+    separate = _angle_files(other, 'troubled')
+    files['experiments/troubled.edi'] = (
+        separate['experiments/bank.edi']
+        .replace(b'data_bank', b'data_troubled', 1)
+        .replace(b'fe ', b'bad_fe ')
+    )
+    files['structures/bad_fe.edi'] = separate['structures/fe.edi'].replace(
+        b'data_fe', b'data_bad_fe', 1
+    )
+    files['analysis/analysis.edi'] = (
+        b'_edi.schema_version 3\n\n_fitting_mode.type joint\n\n'
+        b'loop_\n_joint_fit.experiment_id\n_joint_fit.weight\ngood 0.5\ntroubled 0.5\n'
+    )
+    return files
 
 
 @functools.cache
@@ -186,9 +258,18 @@ def paths(name):
 
 def project_files(name):
     """Return the project's files by their path; nothing in them is marked free."""
+    if name in {'joint-offset-retry', 'joint-convergent'}:
+        return _joint_files(name)
     case = PROJECTS[name]
-    if case.kind == 'time':
-        return pulsed.project_files(start=case.start, measured=case.observations())
+    if case.kind == 'angle':
+        return _angle_files(case, name)
+    files = pulsed.project_files(start=case.start, measured=case.observations())
+    if case.kind == 'special':
+        files['experiments/bank.edi'] += SPECIAL_ROW
+    return files
+
+
+def _angle_files(case, name):
     return groups.files_of(_Measured(start=case.start, angles=case.angles, source=case), name)
 
 

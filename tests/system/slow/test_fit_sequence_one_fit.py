@@ -298,33 +298,48 @@ def test_the_diamond_example_ends_as_low_as_fullprof(tmp_path):
     )
 
 
-def test_no_dataset_of_a_joint_fit_pays_for_the_other(tmp_path):
+@pytest.mark.parametrize(
+    'fixed_wavelength', [True, False], ids=['fixed-wavelength', 'free-wavelength']
+)
+def test_no_dataset_of_a_joint_fit_pays_for_the_other(tmp_path, fixed_wavelength):
     # PbSO4 fitted with more weight on the neutron pattern, then with even weights. The laboratory
     # pattern would gain more than the neutron pattern loses, but no dataset may lose 2 percent.
-    def hold_neutron_wavelength(project):
+    def prepare_neutron_wavelength(project):
         # The example's original fixed wavelength makes the two patterns compete.
         wavelength = project.experiments['d1a'].instrument.setup_wavelength
-        wavelength.value = 1.91
-        wavelength.free = False
+        if fixed_wavelength:
+            wavelength.value = 1.91
+            wavelength.free = False
+        else:
+            assert wavelength.free, 'The shipped comparison starts with the wavelength free'
 
     copied = tmp_path / 'project'
     shutil.copytree(EXAMPLES / 'pd-neut-xray-cwl_pbso4-d1a-lab' / 'project', copied)
     project = edi.Project.load(str(copied))
     neutron, laboratory = project.experiments
     neutron.dataset_weight, laboratory.dataset_weight = 0.6, 0.4
-    hold_neutron_wavelength(project)
+    prepare_neutron_wavelength(project)
     begun = {bank.name: bank.chi_square for bank in plain_fit(project, copied).banks}
     neutron.dataset_weight = laboratory.dataset_weight = 0.5
-    hold_neutron_wavelength(project)
+    prepare_neutron_wavelength(project)
     report = project.fit_sequence()
 
     shutil.copytree(EXAMPLES / 'pd-neut-xray-cwl_pbso4-d1a-lab' / 'project', tmp_path / 'even')
     even = edi.Project.load(str(tmp_path / 'even'))
-    hold_neutron_wavelength(even)
+    prepare_neutron_wavelength(even)
     evenly = {bank.name: bank.chi_square for bank in plain_fit(even, tmp_path / 'even').banks}
-    assert evenly['d1a'] > 1.02 * begun['d1a'] and sum(evenly.values()) < sum(begun.values()), (
-        'One fit with even weights lowers the sum, and the neutron pattern pays for it'
-    )
+    if fixed_wavelength:
+        assert evenly['d1a'] > 1.02 * begun['d1a'] and sum(evenly.values()) < sum(
+            begun.values()
+        ), 'One fit with even weights lowers the sum, and the neutron pattern pays for it'
+    else:
+        assert begun['d1a'] < evenly['d1a'] <= 1.02 * begun['d1a'] and (
+            sum(evenly.values()) < sum(begun.values())
+        ), 'With the wavelength free, the even fit improves the sum within the bank allowance'
+        assert any(
+            row['path'] == 'experiments[d1a].instrument.setup_wavelength'
+            for row in report['parameters']
+        ), 'The Auto fit comparison also varies the shipped free wavelength'
     ended = {bank['name']: bank['chi_square'] for bank in report['banks']}
     assert all(ended[name] <= 1.02 * begun[name] for name in begun), (
         'Neither pattern ends more than 2 percent above where it began'
