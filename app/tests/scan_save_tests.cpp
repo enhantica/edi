@@ -1208,7 +1208,7 @@ private slots:
         // short number never reaches it; a long one does.
         QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"1234567.8°\"; height: 20") << "1234567.8°"
                                  << QStringList{QStringLiteral("1234568°"), QStringLiteral("1.2×10⁶°")};
-        QTest::newRow("exponential text") << QByteArray("TextCell { readOnly: true; value: \"1.2346×10⁻⁶\"; height: 20") << "1.2346×10⁻⁶"
+        QTest::newRow("exponential text") << QByteArray("TextCell { readOnly: true; numberCell: true; value: \"1.2346×10⁻⁶\"; height: 20") << "1.2346×10⁻⁶"
                                           << QStringList{QStringLiteral("1.235×10⁻⁶"), QStringLiteral("1.23×10⁻⁶"), QStringLiteral("1.2×10⁻⁶")};
         QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString()
                                    << QStringList{};
