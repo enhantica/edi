@@ -2,7 +2,7 @@
 
 A powder pressed flat has a rough surface. In a Bragg-Brentano diffractometer the beam meets that surface at a small
 angle for low-angle peaks, and part of the intensity is lost there. A fit without a correction makes up for it with
-displacement parameters (B iso) that are too small, or even negative. The effect is strongest for samples that absorb
+displacement parameters (B<sub>iso</sub>) that are too small, or even negative. The effect is strongest for samples that absorb
 strongly.
 
 ## Choose a model
@@ -19,7 +19,7 @@ Both start at a = 0 and b = 0, which changes nothing. Free a and b to fit them.
 
 Choosing a model states that your sample is flat and was measured in symmetric reflection. The program cannot check
 that: do not use it for a capillary or for transmission data. [Auto fit](auto-fit.md) tries a roughness by itself when a
-B iso is clearly negative; switch it off again if your sample was not flat.
+B<sub>iso</sub> is clearly negative; switch it off again if your sample was not flat.
 
 The correction is for constant-wavelength X-ray powder data, which the models were made for. For neutron, time-of-flight,
 single-crystal and total-scattering data the group is not shown, nor beside a cylinder absorption: set
@@ -53,7 +53,7 @@ fit that did not converge, or with values outside the ranges, says nothing.
 
 ## Read the result with care
 
-- Roughness and B iso change the intensities in a similar way. Fit them together only when the pattern reaches low
+- Roughness and B<sub>iso</sub> change the intensities in a similar way. Fit them together only when the pattern reaches low
   angles, and look at their correlation and uncertainties.
 - For a weak loss, fit without roughness. The authors of the Pitschke model found 0.092(9) for b on a rough sample and
   0.019(160) on a smooth one: a value whose uncertainty is larger than itself.
@@ -67,7 +67,7 @@ fit that did not converge, or with values outside the ranges, says nothing.
 - A value outside a model's usual range is kept, and a message names it when the fit ends and when the project opens.
 - A fit that ends with a negative factor at a peak is **Not physical**: it did not succeed, however low its reduced χ².
   The values are kept and the peak is drawn downwards, but a and b do not describe a surface. Do not use the other
-  values of that fit either: the scale, B iso and the intensities of a Pawley fit were fitted together with a and b, and
+  values of that fit either: the scale, B<sub>iso</sub> and the intensities of a Pawley fit were fitted together with a and b, and
   an intensity beside such a peak can be far off. Set a and b back to 0 and fit as above, or fix one of them at another
   value.
 - While the factor is negative at a peak, the pattern cannot be saved as CSV, nor the structure of such a fit as
@@ -77,9 +77,9 @@ fit that did not converge, or with values outside the ranges, says nothing.
 
 ## An example
 
-[The CeO₂ round robin](../cli/pd-xray-cwl_ceo2-round-robin/index.md) frees a, b and B iso of its experiment **sample**. Without a
-roughness its B iso goes negative; with the Pitschke model it is positive and reduced χ² falls from 3.02 to 2.54. That
-holds for the full pattern, from 20°: fitted from 38°, without the two lowest peaks, B iso of Ce is −0.03(4) Å², which is not
+[The CeO₂ round robin](../cli/pd-xray-cwl_ceo2-round-robin/index.md) frees a, b and B<sub>iso</sub> of its experiment **sample**. Without a
+roughness its B<sub>iso</sub> goes negative; with the Pitschke model it is positive and reduced χ² falls from 3.02 to 2.54. That
+holds for the full pattern, from 20°: fitted from 38°, without the two lowest peaks, B<sub>iso</sub> of Ce is −0.03(4) Å², which is not
 different from 0.
 
 ## Sources

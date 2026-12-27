@@ -32,7 +32,7 @@ cR_{wp}=\sqrt{\frac{\sum_iw_i(y_{o,i}-y_{c,i})^2}{\sum_iw_i(y_{o,i}-b_i)^2}},$$
 
 $$cR_{\exp}=\sqrt{\frac{N-P}{\sum_iw_i(y_{o,i}-b_i)^2}}.$$
 
-Removing background from the denominator can change the apparent factor substantially. Do not compare a conventional profile Rwp directly with a background-subtracted value while calling them the same definition.
+Removing background from the denominator can change the apparent factor substantially. Do not compare a conventional profile R<sub>wp</sub> directly with a background-subtracted value while calling them the same definition.
 
 ## Bragg and F factors {#eq-bragg-factors}
 

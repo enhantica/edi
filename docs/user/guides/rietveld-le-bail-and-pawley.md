@@ -8,7 +8,7 @@ mix them: a Rietveld main phase beside a Le Bail impurity, for example.
 
 | Method | Needs | Gives | Use it to |
 |---|---|---|---|
-| **Rietveld**, the default | Cell, space group, atom sites with displacements (and moments), peak profile, background | The structure, phase scales, weight fractions and R Bragg | Fit the structure |
+| **Rietveld**, the default | Cell, space group, atom sites with displacements (and moments), peak profile, background | The structure, phase scales, weight fractions and R<sub>Bragg</sub> | Fit the structure |
 | **Le Bail** | Cell, space group, peak profile, background | The cell, profile and background, and one intensity per reflection, without an s.u. | Settle the cell and profile before Rietveld; test a space group or a propagation vector |
 | **Pawley** | The same as Le Bail | The same, with an s.u. for every fitted intensity (held ones have none) | Extract intensities with their uncertainties, for example for structure solution |
 
@@ -18,7 +18,7 @@ mix them: a Rietveld main phase beside a Le Bail impurity, for example.
   as for a FullProf phase with fixed relative intensities (see below), they all stay held and the structure's phase
   scale can be fitted instead, when its free mark is set. Fitted Pawley intensities give uncertainties, but it is slower and less stable where
   peaks overlap. No intensity goes below zero. Reflections that always sit at the same position share one value.
-- **Neither** gives a phase scale, weight fractions, R Bragg or R F. The scale of a Le Bail structure, or of a
+- **Neither** gives a phase scale, weight fractions, R<sub>Bragg</sub> or R<sub>F</sub>. The scale of a Le Bail structure, or of a
   Pawley structure whose intensities are fitted, cannot be fitted; a Pawley structure with all its intensities held
   fits its scale.
 
@@ -57,7 +57,7 @@ For a Le Bail or Pawley structure:
   fraction as "—".
 - In **Reflections**, on the Experiment page's **Info** tab for a powder experiment, the rows show **F² extracted**, and for Pawley its **s.u.**, in place of the calculated F, F²
   and |F_M⊥|². The values are in the units of F² calc, so they compare directly with a Rietveld F².
-- R Bragg, R F and the magnetic R show "—" in the **Least-squares fit results** window.
+- R<sub>Bragg</sub>, R<sub>F</sub> and the magnetic R show "—" in the **Least-squares fit results** window.
 - Le Bail and Pawley intensities have no rows on the Analysis page: they are fitted, or, for a Pawley structure
   with all of them held, kept at their values. The status bar counts
   the Analysis page's rows and names the intensities after them, for example "27 in this fit (25 free, 2 fixed) + 247

@@ -41,9 +41,9 @@ scales per magnetic cell and FullProf per cubic cell. The moments then come out 
 
 ## The result
 
-The amplitude fit reaches Rwp 3.95% and reduced χ² 2.39. The refined amplitudes are about
+The amplitude fit reaches R<sub>wp</sub> 3.95% and reduced χ² 2.39. The refined amplitudes are about
 −0.85 and −1.08 μB, giving My of about 0.30 μB on Ce_2 and 0.38 μB on Ce_1. FullProf's
-Fourier fit gives My of 0.302(4) and 0.383(4) μB on the same representatives, Rwp 3.97%
+Fourier fit gives My of 0.302(4) and 0.383(4) μB on the same representatives, R<sub>wp</sub> 3.97%
 and reduced χ² 2.41.
 
 ## Sources
