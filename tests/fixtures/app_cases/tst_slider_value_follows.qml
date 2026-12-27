@@ -132,5 +132,86 @@ Item {
             if (tied !== null && row.tag !== "share")
                 compare(tied.value, item.value);
         }
+
+        // Presses the slider with this parameter chosen.
+        function held(name) {
+            const item = Session.project.parameterNamed(name);
+            parameters.selected = item;
+            table.positionViewAtIndex(table.sourceModel.rowOf(item), ListView.Contain);
+            tryVerify(() => parameters.selected === item);
+            mousePress(slider, slider.leftPadding + slider.visualPosition * slider.availableWidth, slider.height / 2);
+            verify(Session.project.adjusting);
+            return item;
+        }
+        function openLbco() {
+            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            settled();
+        }
+        // La moves Ba, and Ba moves O: both follow each step.
+        function test_a_chain_of_constraints() {
+            openLbco();
+            const relations = Session.project.analysis;
+            relations.aliases.append();
+            const alias = relations.aliases.count - 1;
+            verify(relations.aliases.setText(alias, "id", "biso_O"));
+            verify(relations.aliases.setText(alias, "parameter", "lbco.atom_site.O.adp_iso"));
+            // A free value is not taken for a new constraint.
+            Session.project.parameterNamed("lbco.atom_site.O.adp_iso").free = false;
+            settled();
+            compare(relations.constraints.append(), "");
+            verify(relations.constraints.setText(relations.constraints.count - 1, "expression", "biso_O = 2*biso_Ba"));
+            settled();
+            compare(relations.constraints.count, 2);
+            const item = held("lbco.atom_site.La.adp_iso");
+            const from = slider.leftPadding + slider.visualPosition * slider.availableWidth;
+            let last = item.value;
+            for (const step of [30, 60]) {
+                mouseMove(slider, from + step, slider.height / 2);
+                verify(item.value !== last);
+                last = item.value;
+                compare(Session.project.parameterNamed("lbco.atom_site.Ba.adp_iso").value, last);
+                fuzzyCompare(Session.project.parameterNamed("lbco.atom_site.O.adp_iso").value, 2 * last, 1e-12);
+            }
+            mouseRelease(slider, from + 60, slider.height / 2);
+            settled();
+            compare(item.value, last);
+        }
+        // A step the project refuses leaves the last value it took, in the table and in the tip.
+        function test_a_refused_step() {
+            openLbco();
+            const item = held("lbco.cell.length_a");
+            const from = slider.leftPadding + slider.visualPosition * slider.availableWidth;
+            mouseMove(slider, from + 30, slider.height / 2);
+            const taken = item.value;
+            const text = shown("lbco.cell.length_a");
+            const tip = slider.toolTipText;
+            item.value = -1;
+            verify(item.lastError !== "");
+            compare(item.value, taken);
+            compare(shown("lbco.cell.length_a"), text);
+            compare(slider.toolTipText, tip);
+            mouseRelease(slider, from + 30, slider.height / 2);
+            settled();
+            compare(item.value, taken);
+        }
+        // A fit that starts during a drag ends it, from the value shown last.
+        function test_a_fit_ends_the_drag() {
+            openLbco();
+            const item = held("lbco.atom_site.O.adp_iso");
+            const from = slider.leftPadding + slider.visualPosition * slider.availableWidth;
+            mouseMove(slider, from + 60, slider.height / 2);
+            const taken = item.value;
+            tryVerify(() => !Session.project.calculating, 60000);
+            Session.project.fit.start();
+            tryVerify(() => Session.project.fit.running);
+            verify(!Session.project.adjusting);
+            compare(item.value, taken);
+            mouseMove(slider, from + 90, slider.height / 2);
+            compare(item.value, taken);
+            Session.project.fit.cancel();
+            tryVerify(() => !Session.project.fit.running, 60000);
+            mouseRelease(slider, from + 90, slider.height / 2);
+            settled();
+        }
     }
 }
