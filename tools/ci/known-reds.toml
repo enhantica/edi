@@ -18888,7 +18888,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:130"
+error = "AssertionError tests/system/py/test_operation_contracts.py:137"
 issue = "497"
 
 [[test]]
@@ -18906,7 +18906,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:130"
+error = "AssertionError tests/system/py/test_operation_contracts.py:137"
 issue = "497"
 
 [[test]]
@@ -18915,7 +18915,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:130"
+error = "AssertionError tests/system/py/test_operation_contracts.py:137"
 issue = "497"
 
 [[test]]
@@ -18933,7 +18933,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:130"
+error = "AssertionError tests/system/py/test_operation_contracts.py:137"
 issue = "497"
 
 [[test]]
@@ -21004,24 +21004,6 @@ error = "AssertionError tests/system/py/test_current_row_input.py:118"
 issue = "505"
 
 [[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable5-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:118"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable5-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:118"
-issue = "505"
-
-[[test]]
 nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[reflections.list-hover-dark]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -21240,7 +21222,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(636) (reflections-#) The rendered row has every declared column"
+error = "tests/unit/app/tst_table_geometry.qml(642) (reflections-#) The rendered row has every declared column"
 issue = "505"
 
 [[test]]
@@ -21249,7 +21231,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(862) (scan-with-extracts) Uncaught exception: Value is undefined and could not be converted to an object"
+error = "tests/unit/app/tst_table_geometry.qml(868) (scan-with-extracts) Uncaught exception: Value is undefined and could not be converted to an object"
 issue = "505"
 
 [[test]]
@@ -21258,7 +21240,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(959) () Changing unseen model content leaves the declared width unchanged"
+error = "tests/unit/app/tst_table_geometry.qml(965) () Changing unseen model content leaves the declared width unchanged"
 issue = "505"
 
 [[test]]
@@ -21267,7 +21249,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(192) () 'The actual live table and declared containing GroupBox expansion settle within the same geometry clock' returned FALSE. ()"
+error = "tests/unit/app/tst_table_geometry.qml(197) () 'The actual live table and declared containing GroupBox expansion settle within the same geometry clock' returned FALSE. ()"
 issue = "505"
 
 [[test]]
@@ -25187,7 +25169,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_width_work.qml(200) (preferred-orientation) preferredOrientation.list publishes one width pass per complete model change"
+error = "tests/unit/app/tst_table_width_work.qml(200) (parameters) parameters.list publishes one width pass per complete model change"
 issue = "508"
 
 [[test]]
