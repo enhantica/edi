@@ -89,6 +89,14 @@
           "check": "open:sideBar.tab.info"
         },
         {
+          "title": "Open Reflections",
+          "text": "Open **Reflections** on the Info tab.",
+          "page": "experiment",
+          "target": "group.refln",
+          "tab": "info",
+          "check": "open:group.refln"
+        },
+        {
           "title": "Read the extracted intensities",
           "text": "The **Reflections** table lists each hkl with the F² extracted from the pattern, the squared structure factor that sets its intensity: 1 1 1, at 39.466°, has 4.346 and 2 0 0, at 45.782°, has 6.270. There is no s.u. (standard uncertainty) column: Le Bail shares the intensities out of the data rather than fitting them. The table has 28 rows, the last at 157.078°. The fit counts 30 intensities: 3 3 3 and 5 1 1 lie at about 172°, past the last measured point at 164.85°, so the table has no row for them.",
           "page": "experiment",
@@ -161,6 +169,21 @@
           "check": "page:analysis"
         },
         {
+          "title": "Open the Extra tab",
+          "text": "Open the **Extra** tab of the sidebar. It holds the fitting mode.",
+          "page": "analysis",
+          "target": "sideBar.tab.extras",
+          "check": "open:sideBar.tab.extras"
+        },
+        {
+          "title": "Open Fitting mode",
+          "text": "On the **Extra** tab, open **Fitting mode**.",
+          "page": "analysis",
+          "target": "group.fitting_mode",
+          "tab": "extras",
+          "check": "open:group.fitting_mode"
+        },
+        {
           "title": "Fit the X-ray pattern alone",
           "text": "In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**. Fit then fits the shown pattern, **lab**, and leaves out the neutron one.",
           "page": "analysis",
@@ -202,6 +225,14 @@
           "page": "experiment",
           "target": "sideBar.tab.info",
           "check": "open:sideBar.tab.info"
+        },
+        {
+          "title": "Open Reflections",
+          "text": "Open **Reflections** on the Info tab.",
+          "page": "experiment",
+          "target": "group.refln",
+          "tab": "info",
+          "check": "open:group.refln"
         },
         {
           "title": "Read the Pawley intensities",

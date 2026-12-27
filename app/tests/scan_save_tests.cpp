@@ -2603,7 +2603,7 @@ private slots:
         int undone = 0, rejected = 0;
         while (!job.sequence_finished()) {
             const auto inputs = job.sequence_inputs();
-            QVERIFY(inputs.has_value());
+            if (!inputs) QFAIL("Every step of Auto fit has its inputs");
             ++fits[inputs->name];
             bool ended = false;
             QVERIFY(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>& outcomes) {

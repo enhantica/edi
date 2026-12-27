@@ -308,6 +308,17 @@ steps:
   - python
   - cli
   callouts:
+  - title: Open the Extra tab
+    text: Open the **Extra** tab of the sidebar. It holds the fitting mode.
+    page: analysis
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
+  - title: Open Fitting mode
+    text: On the **Extra** tab, open **Fitting mode**.
+    page: analysis
+    target: group.fitting_mode
+    tab: extras
+    check: open:group.fitting_mode
   - title: Read the fitting mode
     text: 'In this project **Mode** reads **Sequential: each from the previous**, so nothing is shared across points: each
       point is fitted on its own, starting from the one before. Within one point, the four banks share the structure through

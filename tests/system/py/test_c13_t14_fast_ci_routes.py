@@ -339,9 +339,10 @@ def test_nightly_only_observers_are_absent_from_actual_pr_shards_and_retained_ni
     assert required <= set(paths), 'Every assigned separate-build observer must be declared off PR'
     workflow = yaml.safe_load((root / '.github/workflows/ci.yml').read_text())
     if platform == 'macOS':
-        assert 'system-macos' not in workflow['jobs'], (
-            'The platform-filtered macOS route has no separate system shards'
-        )
+        condition = workflow['jobs']['system-macos']['if']
+        assert "github.event_name == 'workflow_dispatch'" in condition and (
+            "needs.changes.outputs.macos_only == 'true'" in condition and '||' not in condition
+        ), 'macOS runs the separate system parts in its own full run only'
         return
     for release in (False, True) if event == 'workflow_dispatch' and not core_only else (False,):
         arguments = shard_selection(

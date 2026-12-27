@@ -160,6 +160,12 @@ steps:
 
     grep -E ''^_instrument.setup_wavelength(_2)? '' lab/experiments/lab.edi'
   callouts:
+  - title: Open Instrument
+    text: On the **Main** tab, open **Instrument**.
+    page: experiment
+    target: group.instrument
+    tab: basic
+    check: open:group.instrument
   - title: Read wavelength 1
     text: On the **Main** tab, in the **Instrument** group, **λ₁**, 1.54056 Å, is the Kα₁ line of the copper tube.
     page: experiment
@@ -248,6 +254,17 @@ steps:
     page: experiment
     target: appBar.tab.analysis
     check: page:analysis
+  - title: Open the Extra tab
+    text: Open the **Extra** tab of the sidebar. It holds the fitting mode.
+    page: analysis
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
+  - title: Open Fitting mode
+    text: On the **Extra** tab, open **Fitting mode**.
+    page: analysis
+    target: group.fitting_mode
+    tab: extras
+    check: open:group.fitting_mode
   - title: Fit the X-ray pattern alone
     text: In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**. The example fits both
       patterns together; now Fit fits the shown one, **lab**, alone. Lesson 6.2 fits both.

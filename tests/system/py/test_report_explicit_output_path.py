@@ -1,7 +1,5 @@
 "Caller-selected HTML paths create missing parents without changing project bytes."
 
-from pathlib import Path
-
 import edi
 import pytest
 
@@ -20,7 +18,7 @@ def inventory(root):
 @pytest.mark.parametrize('spelling', ['relative', 'absolute'])
 @pytest.mark.parametrize('depth', [0, 1, 3], ids=['existing', 'one-missing', 'several-missing'])
 def test_explicit_html_path_creates_every_missing_parent(
-    tmp_path, monkeypatch, saved, spelling, depth
+    tmp_path, monkeypatch, capsys, saved, spelling, depth
 ):
     source = materialize(tmp_path / 'project')
     project = edi.Project.load(source) if saved else edi.Project(name='unsaved_report')
@@ -33,9 +31,13 @@ def test_explicit_html_path_creates_every_missing_parent(
     monkeypatch.chdir(tmp_path)
     argument = path if spelling == 'absolute' else path.relative_to(tmp_path)
     expected = project.report.as_html(offline=False)
-    written = project.report.save_html(argument, offline=False)
-    assert Path(written).absolute() == path, (
-        'Saving to an explicit HTML path returns that caller-selected path'
+    capsys.readouterr()
+    assert project.report.save_html(argument, offline=False) is None, (
+        'Saving returns nothing a notebook would echo'
+    )
+    said = capsys.readouterr().out
+    assert str(argument) in said or str(path) in said, (
+        'Saving to an explicit HTML path says that caller-selected path'
     )
     assert path.read_text() == expected and '<html' in expected, (
         'An explicit HTML path creates absent parents and writes the complete report'
