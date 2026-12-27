@@ -10,7 +10,6 @@ import ReportAcceptance 1.0
 import EasyApplication.Gui.Globals as Globals
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
-import "ApprovedPalette.js" as Approved
 import "UiInteraction.js" as Ui
 import "../../fixtures/scan_views/input.js" as Input
 import "../../system/app/RendererPath.js" as RendererPath
@@ -186,6 +185,11 @@ Item {
             tryVerify(() => !project.calculating && Probe.datasetReady(project), 10000, "The final Adaptive pattern finishes loading after the scan ends");
             settled(win.contentItem);
         }
+        function mainScanColours() {
+            const rows = SettingsProof.repoText("data/palettes/main.tsv").trim().split("\n").slice(1);
+            // ADR-0084 reserves positions 2–4 for structures before assigning the third dataset.
+            return [0, 1, 5].map(position => rows[position].split("\t")[2].toLowerCase());
+        }
         function test_placement_data() {
             return [1, 3, 324].map(n => ({
                         tag: String(n),
@@ -200,16 +204,17 @@ Item {
                 spacing.currentIndex = step;
                 spacing.activated(step);
                 settled(chart);
-                const share = step / 4, height = 1 - share + share / data.n;
+                const share = step / 4, margin = chart.em / (2 * layer.height);
+                const plotShare = 1 - 2 * margin, height = plotShare * (1 - share + share / data.n);
                 closeEnough(axes.axisY.min, 0, "The unzoomed Stacked axis starts at zero plot share");
                 closeEnough(axes.axisY.max, 1, "The unzoomed Stacked axis ends at one plot share");
                 for (let i = 0; i < data.n; ++i) {
-                    closeEnough(layer.rowOf(i), data.n === 1 ? 0 : i * (1 - height) / (data.n - 1), "Every baseline obeys the independent linear spacing rule");
+                    closeEnough(layer.rowOf(i), margin + i * share * plotShare / data.n, "Every baseline obeys the spacing rule with a half-em plot margin");
                     closeEnough(layer.peakOf(i) - layer.rowOf(i), height, "Each equal triangle has the independently specified spacing height");
                     if (step === 4 && i > 0)
                         verify(layer.peakOf(i - 1) <= layer.rowOf(i) + .00001, "Separate leaves adjacent traces nonoverlapping");
                 }
-                closeEnough(layer.peakOf(data.n - 1), 1, "Every spacing places the complete stack inside the plot");
+                closeEnough(layer.peakOf(data.n - 1), 1 - margin, "The complete stack leaves a half-em clear above its highest peak");
             }
         }
 
@@ -390,18 +395,26 @@ Item {
                 mouseClick(toggle, toggle.width / 2, toggle.height / 2);
                 tryCompare(Preferences, "chartHighlightSelected", true, 1000, "Real toolbar input restores highlighting for the overlap witness");
                 settled(chart);
-                const hex = Approved.colours(SettingsProof, "earth", "measured", 3, false)[1];
+                const hex = mainScanColours()[1];
                 const expected = [1, 3, 5].map(start => parseInt(hex.substr(start, 2), 16) / 255);
-                const x = (30 - axes.axisX.min) / (axes.axisX.max - axes.axisX.min) * layer.width;
-                const peak = layer.peakOf(1), base = layer.rowOf(1), value = base + (peak - base) * 2 / 3;
-                const y = (axes.axisY.max - value) / (axes.axisY.max - axes.axisY.min) * layer.height;
+                const peak = layer.peakOf(1), base = layer.rowOf(1);
                 const overlap = grabImage(surface);
-                let error = Infinity;
-                for (let dy = -3; dy <= 3; ++dy) {
-                    const pixel = sample(overlap, x, Math.max(1, Math.min(layer.height - 2, y + dy)));
-                    error = Math.min(error, Math.max(...["r", "g", "b"].map((channel, index) => Math.abs(pixel[channel] - expected[index]))));
+                let error = Infinity, nearest = null;
+                // Sample along the first side of the triangle so subpixel placement cannot hide the line's colour.
+                for (const angle of [24, 27, 30, 33, 36]) {
+                    const x = (angle - axes.axisX.min) / (axes.axisX.max - axes.axisX.min) * layer.width;
+                    const value = base + (peak - base) * (angle - 10) / 30;
+                    const y = (axes.axisY.max - value) / (axes.axisY.max - axes.axisY.min) * layer.height;
+                    for (let dy = -3; dy <= 3; ++dy) {
+                        const pixel = sample(overlap, x, Math.max(1, Math.min(layer.height - 2, y + dy)));
+                        const difference = Math.max(...["r", "g", "b"].map((channel, index) => Math.abs(pixel[channel] - expected[index])));
+                        if (difference < error) {
+                            nearest = pixel;
+                            error = difference;
+                        }
+                    }
                 }
-                verify(error <= 3 / 255, "With fully overlapping traces the selected middle dataset is drawn on top in its independently frozen palette colour");
+                verify(error <= 3 / 255, "The selected middle dataset is drawn on top in its palette colour: expected " + hex + ", nearest " + nearest);
                 mouseClick(toggle, toggle.width / 2, toggle.height / 2);
                 tryCompare(Preferences, "chartHighlightSelected", false, 1000, "The overlap witness restores equal-dataset rendering before row selection");
                 choose(named("toolbar.spacing"), "Separate");
@@ -414,9 +427,7 @@ Item {
             const label = labels[0];
             const segments = Array.from(label.segments).filter(segment => typeof segment.text === "string" && segment.text !== "" && segment.bold === true);
             verify(segments.length > 0, "The selected IconLine declares a nonempty bold text segment");
-            const selectedHex = Approved.colours(SettingsProof, "earth", "measured", 3, false, {
-                scan: true
-            })[1];
+            const selectedHex = mainScanColours()[1];
             const selectedColour = data.mode === "map" ? Style.Colors.themeAccent : Qt.rgba(parseInt(selectedHex.slice(1, 3), 16) / 255, parseInt(selectedHex.slice(3, 5), 16) / 255, parseInt(selectedHex.slice(5, 7), 16) / 255, 1);
             compare(label.textColor, selectedColour, "The selected IconLine uses its dataset colour on Stacked and the accent on Map");
             const bold = Render.texts(label).find(item => item.opacity > 0 && segments.some(segment => segment.text === item.text) && item.font.family === Style.Fonts.ptSansBold.name && item.font.styleName === "Bold");
@@ -472,9 +483,7 @@ Item {
                 compare(intensity.color, chart.colors.themeForeground, "The intensity line uses the common figure text colour");
                 compare(intensity.font.family, Style.Fonts.fontFamily, "The intensity line uses the application's shared text font");
                 verify(caption.segments.some(piece => piece.icon === "microscope"), "The first hover line retains the experiment icon beside its name");
-                const expected = Approved.colours(SettingsProof, "earth", "measured", 3, false, {
-                    scan: true
-                })[pose.row];
+                const expected = mainScanColours()[pose.row];
                 compare(String(caption.textColor).toLowerCase(), expected, "The hovered dataset name retains its independently recorded colour");
                 verify(intensity.visible && Math.abs(parseFloat(intensity.text.replace(/^meas:\s*/, "").replace(/,/g, "")) - 255 * share) <= 1, "The second hover line draws the independent triangular input intensity within one count of pointer quantization");
                 const background = tooltip;
