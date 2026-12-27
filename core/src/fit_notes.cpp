@@ -389,6 +389,23 @@ std::string FitWords::rule(std::string token) {
     return spaced(std::move(token));
 }
 
+std::string FitWords::held(const std::string& path, const std::string& reason, const std::string& otherwise) const {
+    if (!zero_offset_path(path)) return item(path);
+    std::string why = otherwise;
+    for (const auto& clause : split(reason, "; ")) {
+        const auto at = clause.find(":" + path.substr(0, path.find('[')));
+        if (at == std::string::npos) continue;
+        const std::string token = clause.substr(0, at);
+        const auto paths = split(std::string_view(clause).substr(at + 1), " ");
+        // Of two that cannot be told apart the offset, then the other one.
+        const bool pair = token.ends_with("correlated");
+        if (pair ? paths.front() != path : std::ranges::find(paths, path) == paths.end()) continue;
+        why = rule(token) + (pair && paths.size() > 1 ? " with " + item(paths[1]) : std::string());
+        break;
+    }
+    return why.empty() ? item(path) : item(path) + " (" + why + ")";
+}
+
 std::string FitWords::reason(const std::string& reason) const {
     std::vector<std::pair<std::string, std::vector<std::string>>> parts;
     for (const auto& clause : split(reason, "; ")) {
@@ -625,24 +642,12 @@ std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& 
             if (!stage->retry_removed.empty()) {
                 std::vector<std::string> names;
                 std::size_t points = 0;
-                // Why an offset is held: the step's own reason, else the one the report has.
-                const auto why = [&](const std::string& path) {
-                    for (const auto& clause : split(stage->reason, "; ")) {
-                        const auto at = clause.find(":" + path.substr(0, path.find('[')));
-                        if (at == std::string::npos || clause.find(path) == std::string::npos) continue;
-                        const std::string token = clause.substr(0, at);
-                        if (!token.ends_with("correlated")) return FitWords::rule(token);
-                        // The offset, then the one the fit cannot tell it from.
-                        const auto pair = split(std::string_view(clause).substr(at + 1), " ");
-                        if (pair.front() == path) return FitWords::rule(token) + (pair.size() > 1 ? " with " + words.item(pair[1]) : std::string());
-                    }
-                    const auto row = std::ranges::find(report.held, path, &FitSequenceHeld::path);
-                    return row == report.held.end() ? std::string() : FitWords::rule(row->rule);
-                };
                 for (const auto& path : stage->retry_removed)
                     if (words.term(path).category == "background") ++points;
-                    else if (const auto said = zero_offset_path(path) ? why(path) : std::string(); !said.empty()) add_once(names, words.item(path) + " (" + said + ")");
-                    else add_once(names, words.item(path));
+                    else {
+                        const auto row = std::ranges::find(report.held, path, &FitSequenceHeld::path);
+                        add_once(names, words.held(path, stage->reason, row == report.held.end() ? std::string() : FitWords::rule(row->rule)));
+                    }
                 if (points > 0) names.push_back(points == 1 ? std::string("1 background point") : std::to_string(points) + " background points");
                 step.reason = "Held: " + listed_short(names);
             }
