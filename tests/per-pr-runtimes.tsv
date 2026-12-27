@@ -247979,10 +247979,12 @@ UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_lower_end
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_near_start_takes_no_group
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_phase_that_is_not_there_is_named_and_costs_nothing
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_poor_start_ends_where_the_best_fit_is[all-poor]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_poor_start_ends_where_the_best_fit_is[broad]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_poor_start_ends_where_the_best_fit_is[cell-0.05]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_poor_start_ends_where_the_best_fit_is[cell-0.1]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_poor_start_ends_where_the_best_fit_is[cell-0.2]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_poor_start_ends_where_the_best_fit_is[far]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_poor_start_ends_where_the_best_fit_is[lower-refused]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_poor_start_ends_where_the_best_fit_is[narrow]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_poor_start_ends_where_the_best_fit_is[near]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_poor_start_ends_where_the_best_fit_is[wide]

@@ -33,6 +33,9 @@ from tests.fixtures.auto_fit_negative.projects import CASES as NEGATIVE
 
 ABSORBED = NEGATIVE['angle-corrected']
 POOR = ['cell-0.05', 'cell-0.1', 'cell-0.2', 'narrow', 'wide', 'all-poor']
+# Several things wrong at once: peaks up to twenty times too wide, a cell up to 5 percent off, the
+# atoms far from their places. A fit that takes a wrong turn ends at a chi-square of up to 200.
+VERY_POOR = ['broad', 'lower-refused']
 # What each group frees in these projects, written by hand from the workflow.
 CELL = {'scale', 'a', 'c', 'zero', 'level', 'slope', 'u', 'v', 'w'}
 GROUPS = [
@@ -153,7 +156,7 @@ def test_the_profile_takes_its_intensities_from_the_structure(tmp_path, name):
     )
 
 
-@pytest.mark.parametrize('name', ['near', 'far', *POOR])
+@pytest.mark.parametrize('name', ['near', 'far', *POOR, *VERY_POOR])
 def test_a_poor_start_ends_where_the_best_fit_is(tmp_path, name):
     project = load(tmp_path, name)
     report = project.fit_sequence()
