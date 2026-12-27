@@ -347,6 +347,13 @@ QJsonObject result_files(const std::string& path) {
 
 QJsonObject flow(const std::string& path) {
     auto view = load(path);
+    // The app asks before it removes or replaces results (ADR-0149): answered with yes, as its dialog does.
+    QJsonArray asked;
+    QObject::connect(view.get(), &edi_app::ProjectViewModel::oneWayAsked, view.get(),
+                     [&, model = view.get()](int question, const QString& name) {
+                         asked.append(name);
+                         model->answerOneWay(question, true);
+                     });
     const QJsonObject original = result_files(path);
     const QJsonObject fitted = state(*view);
     // Nothing brings cleared or replaced scan results back (ADR-0149).
@@ -429,6 +436,7 @@ QJsonObject flow(const std::string& path) {
             {"editResetFiles", edit_reset_files},
             {"editResetState", edit_reset_state},
             {"restart", restarted},
+            {"asked", asked},
             {"events", events}};
 }
 
