@@ -109,12 +109,12 @@ TestCase {
         verify(field !== null, "Cell display is checked through its real field");
         Ui.scrollIntoView(field);
         const written = FileSpelling.parameter(Session.project.currentStructure.text.text, "cell.length_a");
-        tryCompare(field, "text", written, 2000,
-                   "The rendered cell field, without an s.u., has the file's six significant digits");
+        compare(Number(written), 3.89092, "The file and the Text tab write six digits");
+        tryCompare(field, "text", "3.890915", 2000, "The field shows every digit of a value that fits it");
         compare(field.label, "Length a", "The field has the sidebar title of the owner's table (ADR-0139)");
         verify(field.ToolTip.text.includes("Cell length a"), "The field tooltip has the parameter's full name");
         field.forceActiveFocus();
-        tryCompare(field, "text", "3.890915", 2000, "The field being edited keeps every digit (ADR-0017 21)");
+        tryCompare(field, "text", "3.890915", 2000, "The field being edited keeps every digit");
         root.forceActiveFocus();
         compare(parameter.value, 3.890915, "Leaving an unchanged edit preserves the stored double");
         parameter.value = 3.8;
@@ -213,21 +213,19 @@ TestCase {
                 "MLZ single-crystal instruments exclude powder SPODI");
     }
 
-    // ADR-0017 21: a value without an s.u. has at most six significant digits, in a field too; a table cell has three
-    // outside 0.001 to 1000. The file writes six (Crysta ADR-0092).
-    function rounded(value, digits) {
-        return String(Number(value.toPrecision(digits)));
-    }
+    // What a row shows (the owner's digits table, 2026-12-10): a field the value with every digit where it fits, and
+    // fewer digits only where it does not; a table cell three digits outside 0.001 to 1000, and otherwise the text of
+    // the file, which has six digits.
     function test_category_data() {
         return [
-            {tag: "cell", page: "structure", tier: "basic", group: "cell", uid: "cell.length_a", value: 3.890915},
-            {tag: "fractional", table: true, page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.fract_x", value: 0.33333},
-            {tag: "occupancy", table: true, page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.occupancy", value: 0.5823456},
-            {tag: "instrument", page: "experiment", tier: "basic", group: "instrument", uid: "instrument.setup_wavelength", value: 1.49412345},
-            {tag: "peak", page: "experiment", tier: "basic", group: "peak_profile", uid: "instrument_profile.broad_gauss_u", value: 0.123456789},
-            {tag: "background", table: true, page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678},
-            {tag: "linked_structure", table: true, page: "experiment", tier: "basic", group: "linked_structure", uid: "linked_structure.scale", value: 1234567.8},
-            {tag: "absorption", page: "experiment", tier: "extras", group: "absorption", uid: "absorption.mu_r", value: 0.036123456},
+            {tag: "cell", page: "structure", tier: "basic", group: "cell", uid: "cell.length_a", value: 3.890915, shown: "3.890915"},
+            {tag: "fractional", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.fract_x", value: 0.33333},
+            {tag: "occupancy", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.occupancy", value: 0.5823456},
+            {tag: "instrument", page: "experiment", tier: "basic", group: "instrument", uid: "instrument.setup_wavelength", value: 1.49412345, shown: "1.49412345"},
+            {tag: "peak", page: "experiment", tier: "basic", group: "peak_profile", uid: "instrument_profile.broad_gauss_u", value: 0.123456789, shown: "0.12345679", tooWide: "0.123456789"},
+            {tag: "background", page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678, shown: "0.0000123"},
+            {tag: "linked_structure", page: "experiment", tier: "basic", group: "linked_structure", uid: "linked_structure.scale", value: 1234567.8, shown: "1230000"},
+            {tag: "absorption", page: "experiment", tier: "extras", group: "absorption", uid: "absorption.mu_r", value: 0.036123456, shown: "0.036123456"},
             {tag: "preferred_orientation", page: "experiment", tier: "extras", group: "preferred_orientation", uid: "preferred_orientation.march_r", value: 0.923456}
         ];
     }
@@ -250,15 +248,16 @@ TestCase {
         const field = candidates[0];
         Ui.scrollIntoView(field);
         field.item.value = data.value;
-        verify(!field.item.hasUncertainty, "A typed value has no s.u., so the six-digit rule applies to it");
+        verify(!field.item.hasUncertainty, "A typed value has no s.u.");
         const written = FileSpelling.parameter(FileSpelling.block(Session.project, field.item), data.uid);
-        compare(Number(written), Number(rounded(data.value, 6)), "The file/Text value has six significant digits");
-        const small = Math.abs(data.value) < 0.001 || Math.abs(data.value) >= 1000;
-        const expected = rounded(data.value, data.table && small ? 3 : 6);
+        compare(Number(written), Number(data.value.toPrecision(6)), "The file and the Text tab write six digits");
         tryVerify(() => Review.descendants(field).some(item =>
-            Displayed.problem(item, expected, false) === ""), 2000,
-            "A value without an s.u. is rendered with the digits of its place, a field or a table cell: " + expected + " " +
+            Displayed.problem(item, data.shown || written, false) === ""), 2000,
+            "Every value is drawn with the digits of its place: " + (data.shown || written) + ", not " +
             Review.descendants(field).filter(item => typeof item.text === "string" && item.text !== "").map(item => item.text));
+        if (data.tooWide)
+            verify(field.fullMetrics.advanceWidth(data.tooWide) > field.room,
+                   "A field drops a digit only where the whole value does not fit: " + field.room);
         compare(field.item.value, data.value, "The native rendered display preserves the input double");
     }
 
