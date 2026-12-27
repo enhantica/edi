@@ -1084,8 +1084,9 @@ TestCase {
         const steps = scripts().find(entry => entry.id === panel.tutorial.id).steps;
         const opener = steps.find(card => (card.check || "").split(";").includes("menu:" + step.target));
         if (opener) {
-            // The entry of a menu the step before opens.
-            press(discoverStepControl(opener).item, "The learner opens the menu of " + step.target);
+            // The entry of a menu the step before opens; the row before may have left it open.
+            if (requiredTargetItems(step.target).length === 0)
+                press(discoverStepControl(opener).item, "The learner opens the menu of " + step.target);
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);
                 OnboardingProbe.incubate(app);

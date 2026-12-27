@@ -169,5 +169,10 @@ TIME = {
         f'TutorialNavigation::test_tour_context_survives_page_and_tab_changes:{tour}-{way}': 400
         for tour in ('interface', 'tour-sidebar')
         for way in ('jump', 'back')
+    }
+    # Measured at 170, 159 and 211 s: the way to their first step is long.
+    | {
+        f'TutorialNavigation::test_back_never_replays_an_already_satisfied_action:lesson-3.2-{part}': 400
+        for part in (7, 8, 9)
     },
 }
