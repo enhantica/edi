@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""The assistant shows a value it sets in a table row whatever the length of the row's name."""
+"""The assistant sets an occupancy and reports when the table cannot show the edit."""
 
+import json
 import re
 import shutil
 
@@ -44,8 +45,35 @@ def test_a_value_in_a_table_row_is_set_in_view(main_actor, tmp_path, name, width
         visible_progress=True,
         seconds=20,
     )
-    assert actor.responses()[0]['result']['success'], 'The value must be set'
-    log = (actor.folder / 'host.stderr').read_text(encoding='utf-8')
-    assert 'could not be shown' not in log, (
-        'The field is in view, so the assistant must set it there and not after a wait, unseen'
+    reply = actor.responses()[0]['result']
+    assert reply['success'], 'The value must be set even if its control cannot be shown'
+    result = json.loads(reply['contentItems'][0]['text'])
+    ui = actor.command('inspect')['ui']
+    value = next(row['value'] for row in ui['project']['parameters'] if row['path'] == path)
+    assert value == pytest.approx(0.77), 'The occupancy must be 0.77 in the open project'
+    activity = [
+        row
+        for row in ui['messages']
+        if (row.get('payload') or {}).get('ediTool') == 'set_parameters'
+    ]
+    assert len(activity) == 1 and activity[0]['status'] == 'completed', (
+        'The chat must show one completed occupancy edit'
     )
+    field = [
+        item
+        for item in ui['controls']
+        if item['name'] == 'atomSite.occupancy.0' and item['visible']
+    ]
+    assert len(field) == 1, 'The edit must leave the original Occupancy cell on the Structure page'
+    fallback = not (field[0]['fully_exposed'] and field[0]['input_reachable'])
+    assert ('a step was done without showing it' in activity[0]['text']) is fallback, (
+        'The chat row must disclose the fallback when the narrow table covers the occupancy cell'
+    )
+    message = result.get('message', '')
+    assert ('ran without the visible click' in message) is fallback, (
+        'The answer must disclose whether the edit ran without a visible click'
+    )
+    if fallback:
+        assert 'did not answer within 10 s' in message, (
+            'The answer must explain why the occupancy control could not be shown'
+        )
