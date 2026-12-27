@@ -13777,6 +13777,46 @@ def test_actual_archived_notice_retires_original_pending_turn_start_without_resu
         release.touch()
 
 
+def _release_pending_archive_history(actor, release, original_history):
+    release.touch()
+    actor.command('refresh_usage')
+    actor.until(
+        lambda _value: any(
+            row.get('id') == original_history['id'] and 'result' in row
+            for row in map(
+                json.loads, actor.trace.with_suffix('.sent.jsonl').read_text().splitlines()
+            )
+        )
+    )
+
+
+def _archive_after_pending_history(actor, thread_id, release, original_history):
+    archives_before = _session_wire(actor, 'thread/archive')
+    assert qml(actor, 'Session.assistant.sessionsLoading'), (
+        'The original held history read keeps the Sessions browser busy'
+    )
+    qml(actor, 'Session.assistant.archiveSession(' + json.dumps(thread_id) + ')')
+    _release_pending_archive_history(actor, release, original_history)
+    _session_wait(actor)
+    assert _session_wire(actor, 'thread/archive') == archives_before, (
+        'Archive while the original history is loading neither sends nor queues a request'
+    )
+    dialog = control_expression('assistant.sessionsDialog')
+    if not qml(actor, f'({dialog})?.opened === true'):
+        actor.command('click', name='assistant.sessions')
+    _archive_original_row_input(actor, thread_id)
+    actor.until(
+        lambda _value: any(
+            row['params']['threadId'] == thread_id
+            for row in _session_wire(actor, 'thread/archive')[len(archives_before) :]
+        )
+    )
+    assert thread_id not in {row['id'] for row in _session_wait(actor)}, (
+        'The acknowledged Archive removes the exact idle session after the original read finishes'
+    )
+    qml(actor, f'({dialog})?.close()')
+
+
 @pytest.mark.parametrize('entrance', ['root_ack', 'actual_notice'])
 def test_archive_retires_original_inflight_history_before_later_same_current_read(
     main_actor, entrance
@@ -13808,13 +13848,7 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
     )
     try:
         if entrance == 'root_ack':
-            qml(actor, 'Session.assistant.archiveSession(' + json.dumps(original_thread) + ')')
-            actor.until(
-                lambda _value: any(
-                    row['params']['threadId'] == original_thread
-                    for row in _session_wire(actor, 'thread/archive')
-                )
-            )
+            _archive_after_pending_history(actor, original_thread, release, original_history)
         else:
             _session_configure(
                 actor,
@@ -13824,10 +13858,10 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
             )
             actor.command('refresh_usage')
         actor.until(lambda value: not value['ui']['can_cancel'] and value['ui']['connected'])
-        actor.request(
-            'A new explicit B conversation after original A was archived with history still '
-            'outstanding.'
-        )
+        prompt = 'A new explicit B conversation after original A was archived'
+        if entrance == 'actual_notice':
+            prompt += ' with history still outstanding'
+        actor.request(prompt + '.')
         actor.until(
             lambda value: (
                 value['ui']['state'] == 'idle' and len(_session_state(actor)['inputs']) == 2
@@ -13837,16 +13871,8 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
         assert current_thread != original_thread, (
             'The later history owner is a genuinely different actually submitted B thread'
         )
-        release.touch()
-        actor.command('refresh_usage')
-        actor.until(
-            lambda _value: any(
-                row.get('id') == original_history['id'] and 'result' in row
-                for row in map(
-                    json.loads, actor.trace.with_suffix('.sent.jsonl').read_text().splitlines()
-                )
-            )
-        )
+        if entrance == 'actual_notice':
+            _release_pending_archive_history(actor, release, original_history)
         actor.command('click', name='assistant.sessions')
         _session_wait(actor)
         boundary = len(_session_wire(actor, 'thread/read'))
