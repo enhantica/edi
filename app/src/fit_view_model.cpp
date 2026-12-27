@@ -1036,6 +1036,7 @@ QString staged_reason(QString rule) {
         {"extinction", QT_TRANSLATE_NOOP("FitViewModel", "extinction below zero")},
         {"cell", QT_TRANSLATE_NOOP("FitViewModel", "cell not possible")},
         {"width", QT_TRANSLATE_NOOP("FitViewModel", "peak width not above zero")},
+        {"width_gauss", QT_TRANSLATE_NOOP("FitViewModel", "peak width not above zero")},
         {"non_finite", QT_TRANSLATE_NOOP("FitViewModel", "not a number")},
         {"non_finite_objective", QT_TRANSLATE_NOOP("FitViewModel", "χ² is not a number")},
         {"component_degraded", QT_TRANSLATE_NOOP("FitViewModel", "this dataset fits worse")},

@@ -2760,8 +2760,7 @@ struct WouldBe {
     double before = std::numeric_limits<double>::quiet_NaN(), after = std::numeric_limits<double>::quiet_NaN();
 };
 
-struct KeptResult {
-    std::unique_ptr<Project> accepted;
+struct KeptTerms {
     std::map<std::string, std::string> hold_rule;  // a held parameter -> why
     std::map<std::string, WouldBe> would_be;       // the terms a fit named and held at zero, each from its latest such fit
     std::map<std::string, std::string> held_last;  // of those, what the last kept fit held itself
@@ -2795,6 +2794,10 @@ struct KeptResult {
     }
     // The phases among several that the data do not show.
     std::set<std::string> unseen;
+};
+
+struct KeptResult : KeptTerms {
+    std::unique_ptr<Project> accepted;
 };
 
 struct FitSequenceRun::State : KeptResult {
@@ -2984,10 +2987,10 @@ struct FitSequenceRun::State : KeptResult {
     Part<std::string> try_orientation(const TriedEffect& effect);
     void take_paths(Project& with, const std::vector<std::string>& paths);
     // The row of a kept fit that a later one took the place of.
-    static void not_taken(FitSequenceStageOutcome& row) {
+    static void not_taken(FitSequenceStageOutcome& row, const std::string& why = "higher_end") {
         row.status = "undone";
         // Why it held or refused something stays before it.
-        row.reason += row.reason.empty() ? "higher_end" : "; higher_end";
+        row.reason += (row.reason.empty() ? "" : "; ") + why;
         row.accepted.clear();
     }
     // Why an effect that was fitted does not stay; empty when it does. The row says what was compared.
@@ -3017,7 +3020,33 @@ struct FitSequenceRun::State : KeptResult {
         std::optional<Touching> touching{};
         std::optional<std::string> said{};   // the report's sentence, where it is not the usual one
         std::string what{};                  // the value as it is, in words; empty for the second term of a mixing
+        std::string dataset{};               // the block the term is in
     };
+    // Of a dataset its peak width, or its pseudo-Voigt mixing: what the holds of its terms are to bring inside its limits.
+    struct Shape {
+        std::string dataset;
+        bool width = false;
+        auto operator<=>(const Shape&) const = default;
+    };
+    static std::optional<Shape> shape_of(const Impossible& row);
+    // The run before the first hold for these shapes, to go back to where the holds do not bring them inside.
+    struct BeforeHolds {
+        std::set<Shape> shapes;
+        KeptResult kept;
+        std::map<std::string, Touching> touching;
+        std::set<std::string> not_touching, cannot_hold;
+        std::vector<Impossible> held_impossible;
+        std::map<std::string, double> physical_cost;
+        double chi_square_impossible = 0.0;
+        std::size_t rows = 0;  // of the report's stages
+    };
+    BeforeHolds before_holds() const;
+    std::unique_ptr<Project>* replaced = nullptr;  // takes the first project a kept fit replaces: a copy would have no pattern
+    // Holds what is outside until nothing is, or nothing more can be held.
+    Part<bool> hold_impossible(std::vector<BeforeHolds>& rounds);
+    // Undoes the holds that left their shape outside; false where there are none.
+    bool undo_holds(std::vector<BeforeHolds>& rounds);
+    std::map<Shape, bool> given_up;  // the shapes not asked any more, and whether holds of theirs were undone
     // The first kind that can still be held, as one hold can put the others right, with those before it that cannot; `every`: all
     // of them, a width without a term to hold among them, which has no path.
     std::vector<Impossible> impossible_values(bool every = false);
@@ -3879,24 +3908,38 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             if (still_impossible.empty()) report.hints.push_back("With only physical values the reduced chi-square is " + chi_square(accepted_result->reduced_chi_square) + ", without this limit " + chi_square(chi_square_impossible) + ".");
         }
         if (accepted_result && !still_impossible.empty()) {
-            std::string outside;
+            if (report.status == "completed") {
+                report.status = "not_physical";
+                report.reason = still_impossible.front().path.empty() ? "physical_check:width_gauss" : still_impossible.front().rule;
+            }
+            std::string outside, undone;
             for (const auto& row : still_impossible)
-                if (row.path.empty()) report.hints.push_back("A peak width of " + row.bank + " is not above zero, and no fitted term can be held at 0 for it.");
+                if (const auto shape = shape_of(row); shape && given_up.contains(*shape) && given_up.at(*shape)) {
+                    if (!row.what.empty()) undone += (undone.empty() ? "" : "; ") + row.what;
+                } else if (row.path.empty()) report.hints.push_back("A peak width of " + row.bank + " is not above zero, and no fitted term can be held at 0 for it.");
                 else if (!row.what.empty()) outside += (outside.empty() ? "" : "; ") + row.what;
             if (!outside.empty()) report.hints.push_back("Auto fit could not end with physical values only, as no fit could be made with these at their limits: " + outside + ".");
+            if (!undone.empty()) report.hints.push_back("Auto fit could not end with physical values only, as holding terms did not help here: " + undone + ".");
         }
         // A tensor the project brought along: a fit never ends with one it moved there.
         if (accepted_result) {
             std::map<std::pair<std::string, std::string>, std::pair<std::map<std::string, double>, std::set<std::string>>> tensors;
+            std::set<std::pair<std::string, std::string>> of_the_run;  // those with a term that the user does not hold
             for (const auto& entry : parameter_entries(*accepted)) {
                 if (!entry.parameter || entry.category != "atom_site_aniso") continue;
                 auto& [terms, zero] = tensors[{entry.block_name, entry.row_label}];
                 terms[entry.name] = entry.parameter->value.get();
                 if (entry.parameter->value.get() == 0 && !accepted_free.contains(entry.path)) zero.insert(entry.name);
+                if (judged.contains(entry.path)) of_the_run.emplace(entry.block_name, entry.row_label);
             }
             for (const auto& [atom, tensor] : tensors)
-                if (!tensor_positive(tensor.first, tensor.second))
+                if (!tensor_positive(tensor.first, tensor.second)) {
                     report.hints.push_back("The displacement tensor of " + atom.second + " in " + atom.first + " is not positive.");
+                    if (report.status == "completed" && of_the_run.contains(atom)) {
+                        report.status = "not_physical";
+                        report.reason = "physical_check:adp_tensor";
+                    }
+                }
         }
         for (const auto& row : report.stages) {
             if (row.status != "accepted") continue;
@@ -3983,6 +4026,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         take_banks(admitted_banks);
         accepted_result = std::move(fit.result);
         write_record = std::move(fit.write_record);
+        if (replaced && !*replaced) *replaced = std::move(accepted);
         accepted = std::move(candidate);
         any_accepted = true;
         trial_kept = true;
@@ -5142,6 +5186,7 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
                 if (given.path == entry.path && given.parameter) su = given.parameter->uncertainty.get().number();
         if (su && !(std::isfinite(*su) && *su > 0)) su.reset();
         found.push_back({entry.path, edi_name_of(entry), entry.parameter->value.get(), limit, su, isotropic_displacement(entry), {}, rule, std::move(because)});
+        found.back().dataset = entry.block_name;
         if (found.back().displacement)
             for (auto& warning : negative_displacements(*accepted, {entry.path}, false))
                 if (warning.path == entry.path) found.back().atoms = std::move(warning.atoms);
@@ -5174,6 +5219,7 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
                 if (entry.name == "mixing_eta_0") level = &entry;
             }
         const auto& [bank, mixing] = far;
+        if (!every && given_up.contains({bank, false})) continue;
         const auto shown = [](double share) { return display_text("peak_profile.mixing_eta_0", share); };
         const auto angle = [](double x) { return display_text("refln.two_theta", x) + "°"; };
         const auto outside = [](double share) { return std::max(-share, share - 1.0); };
@@ -5217,6 +5263,7 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
         const auto at = failure.find(" bank:"), end = failure.find(" phase:");
         if (!failure.starts_with("width_gauss:") || at == std::string::npos || end == std::string::npos) continue;
         const std::string bank = failure.substr(at + 6, end - at - 6);
+        if (!every && given_up.contains({bank, true})) continue;
         const ParameterEntry* least = nullptr;
         double known = std::numeric_limits<double>::infinity();
         for (const auto& [path, entry] : free) {
@@ -5233,16 +5280,70 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
             found.back().what = "a peak width of " + bank + " is not above zero";
         } else if (!least && every && std::ranges::none_of(found, [&](const auto& row) { return row.path.empty() && row.bank == bank; })) {
             found.emplace_back().bank = bank;
+            found.back().dataset = bank;
         }
     }
     return found;
 }
 
-Part<bool> FitSequenceRun::State::end_physical() {
-    // Values the fits had before are no reason not to ask again.
+std::optional<FitSequenceRun::State::Shape> FitSequenceRun::State::shape_of(const Impossible& row) {
+    if (row.rule == "mixing_outside") return Shape{row.dataset, false};
+    if (row.path.empty() || row.rule == "physical_check:width_gauss") return Shape{row.dataset, true};
+    return std::nullopt;
+}
+
+FitSequenceRun::State::BeforeHolds FitSequenceRun::State::before_holds() const {
+    return {.shapes = {}, .kept = {static_cast<const KeptTerms&>(*this), nullptr}, .touching = touching, .not_touching = not_touching,
+            .cannot_hold = cannot_hold, .held_impossible = held_impossible, .physical_cost = physical_cost, .chi_square_impossible = chi_square_impossible, .rows = report.stages.size()};
+}
+
+bool FitSequenceRun::State::undo_holds(std::vector<BeforeHolds>& rounds) {
+    std::set<Shape> outside;
+    for (const auto& row : impossible_values(true))
+        if (auto shape = shape_of(row)) outside.insert(*std::move(shape));
+    const auto left = [&](const Shape& shape) { return outside.contains(shape); };
+    const auto first = std::ranges::find_if(rounds, [&](const auto& round) { return std::ranges::any_of(round.shapes, left); });
+    if (first == rounds.end()) return false;
+    // The holds made since that did their work are made again: without a fit left for them they stay, and so do the others.
+    const bool others = std::any_of(held_impossible.begin() + static_cast<std::ptrdiff_t>(first->held_impossible.size()), held_impossible.end(), [&](const auto& row) {
+        const auto shape = shape_of(row);
+        return !shape || !left(*shape);
+    });
+    if (others && run_fits >= kRunFits) return false;
+    std::set<Shape> held;
+    for (auto round = first; round != rounds.end(); ++round) held.insert(round->shapes.begin(), round->shapes.end());
+    for (const auto& shape : outside) given_up[shape] = held.contains(shape);
+    for (std::size_t at = first->rows; at < report.stages.size(); ++at)
+        if (report.stages[at].status == "accepted" || report.stages[at].status == "reduced") not_taken(report.stages[at], "value_not_physical");
+    static_cast<KeptResult&>(*this) = std::move(first->kept);
+    touching = std::move(first->touching);
+    not_touching = std::move(first->not_touching);
+    cannot_hold = std::move(first->cannot_hold);
+    held_impossible = std::move(first->held_impossible);
+    physical_cost = std::move(first->physical_cost);
+    chi_square_impossible = first->chi_square_impossible;
+    rounds.erase(first, rounds.end());
+    trial_kept = false;
     made.clear();
+    return true;
+}
+
+// A hold that leaves its peak shape outside costs the fit and gives nothing for it: it is undone.
+Part<bool> FitSequenceRun::State::end_physical() {
     still_impossible.clear();
     cannot_hold.clear();
+    given_up.clear();
+    std::vector<BeforeHolds> rounds;
+    // Values the fits had before are no reason not to ask again.
+    made.clear();
+    do co_await hold_impossible(rounds);
+    while (!stopped && !cancelled() && undo_holds(rounds));
+    if (!stopped && !cancelled()) still_impossible = impossible_values(true);
+    for (auto& [bank, cost] : physical_cost) cost = std::max(cost, 0.0);
+    co_return !stopped;
+}
+
+Part<bool> FitSequenceRun::State::hold_impossible(std::vector<BeforeHolds>& rounds) {
     const auto sums = [this] {
         std::map<std::string, double> of{{std::string(), accepted_result ? accepted_wss : start_wss}};
         for (const auto& [bank, metric] : bank_state) of[bank] = metric.chi_square;
@@ -5278,6 +5379,10 @@ Part<bool> FitSequenceRun::State::end_physical() {
             else apart.push_back({row});
         }
         std::vector<Impossible> held;
+        std::optional<BeforeHolds> round;
+        if (std::ranges::any_of(wrong, [](const auto& row) { return shape_of(row).has_value(); })) round = before_holds();
+        const FinalAction no_more([this] { replaced = nullptr; });
+        if (round) replaced = &round->kept.accepted;
         const auto touched = touching;
         if ((co_await without(wrong)).failure.empty()) held = wrong;
         else {
@@ -5304,12 +5409,15 @@ Part<bool> FitSequenceRun::State::end_physical() {
             if (row.rule == "physical_check:width_gauss")
                 std::erase_if(cannot_hold, [&](const auto& path) { return path.find(".broad_gauss_") != std::string::npos && of(path) == of(row.path); });
         }
+        if (round) {
+            for (const auto& row : held)
+                if (auto shape = shape_of(row); shape && std::ranges::none_of(rounds, [&](const auto& other) { return other.shapes.contains(*shape); })) round->shapes.insert(*std::move(shape));
+            if (!round->shapes.empty()) rounds.push_back(*std::move(round));
+        }
         held_impossible.insert(held_impossible.end(), held.begin(), held.end());
         for (const auto& [bank, sum] : sums())
             if (const auto then = before.find(bank); then != before.end()) physical_cost[bank] += sum - then->second;
     }
-    if (!stopped && !cancelled()) still_impossible = impossible_values(true);
-    for (auto& [bank, cost] : physical_cost) cost = std::max(cost, 0.0);
     co_return !stopped;
 }
 

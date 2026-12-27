@@ -232,8 +232,8 @@ struct FitSequenceReport {
     std::optional<FitSequenceTrialAgreement> trial;
     /// Set when the end is higher than the start: with the project given back, why; else a note on the kept result.
     std::optional<FitSequenceRise> rise;
-    /// The displacements the kept result has below zero. A run that would be `completed` is
-    /// `not_physical` with one.
+    /// The displacements the kept result has below zero. A run that would be `completed` is `not_physical` with one, and with
+    /// any other value or peak width that stays outside its limits.
     std::vector<FitValueWarning> warnings;
 };
 
