@@ -7,6 +7,7 @@ compiled.
 """
 
 import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -91,10 +92,19 @@ def tree(tmp_path: Path) -> Path:
     return tree
 
 
+def _large_files_first(tree: Path) -> None:
+    """The real step that compiles the large files first, and the files it names."""
+    script = 'tools/ci/compile_large.py'
+    _write(tree / script, (ROOT / script).read_text(encoding='utf-8'))
+    for name in runpy.run_path(str(ROOT / script))['LARGE']:
+        _write(tree / name, '')
+
+
 @pytest.mark.skipif(sys.platform == 'win32', reason='a shell script for Linux and macOS')
 def test_tutorials_run_with_the_checkout_named(tree: Path, tmp_path: Path) -> None:
     script = 'tools/dev/notebooks-with-crysta.sh'
     _write(tree / script, (ROOT / script).read_text(encoding='utf-8'))
+    _large_files_first(tree)
     _write(tree / 'tools/dev/build-local-crysta.sh', BUILD_LOCAL)
     _write(tree / 'tools/data/build_collection.py', '')
     _write(tree / 'website/run_notebooks.py', RUN_NOTEBOOKS)
@@ -113,6 +123,7 @@ def test_tutorials_run_with_the_checkout_named(tree: Path, tmp_path: Path) -> No
 def test_thread_check_follows_a_moved_pin(tree: Path) -> None:
     script = 'tools/ci/tsan-worker.sh'
     _write(tree / script, (ROOT / script).read_text(encoding='utf-8'))
+    _large_files_first(tree)
     _write(tree / 'tools/ci/crysta_sdk.py', CRYSTA_SDK)
     _write(tree / 'tools/ci/crysta-compile.sh', 'echo key')
     _write(tree / 'tests/unit/cpp/e04_t9_tsan_probe.cpp', '')
