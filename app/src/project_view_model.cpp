@@ -11765,17 +11765,13 @@ void ProjectViewModel::endScanResults() {
     emit seriesPointCountChanged();
 }
 
-int ProjectViewModel::scanFileFitted(const edi::ScanFileRecord& record) {
+int ProjectViewModel::scanFileFitted(const edi::ScanFileRecord& record, QString& refusal) {
     if (scan_session_ == nullptr) {
         return -1;
     }
     // The event's own row: checked and indexed where the driver appended it, never read from the moving tail.
-    QString error;
-    const int index = scan_session_->addRow(*project_, record.cells, record.termination, error);
-    if (index < 0) {
-        setLastError(error);
-        return -1;
-    }
+    const int index = scan_session_->addRow(*project_, record.cells, record.termination, refusal);
+    if (index < 0) return -1;
     scan_session_->keepAgreement(index, record.factors);
     syncDataset(index);
     evolution_->addRow(index, record.cells);

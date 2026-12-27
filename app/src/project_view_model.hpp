@@ -1333,7 +1333,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The template a scan runs from: the stored one while a dataset is shown, else none (the model is the template).
     const edi::Project* scanTemplate() const { return scan_template_ ? &*scan_template_ : nullptr; }
     // The place of the file's dataset in the scan, or -1 when its row could not be indexed.
-    int scanFileFitted(const edi::ScanFileRecord& record);
+    int scanFileFitted(const edi::ScanFileRecord& record, QString& refusal);
     // Around the rows of one delivery of fitted files: a series' views are told once, at the end.
     void beginScanResults() { ++scan_results_batch_; }
     void endScanResults();

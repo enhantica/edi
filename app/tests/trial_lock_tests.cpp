@@ -2347,6 +2347,49 @@ private slots:
         fit.setAssistantBusy(false);
     }
 
+    // Files of a scan are taken several at a time. When the row of one is refused, the counts of the files before it
+    // are shown first and nothing after the refusal (ADR-0026).
+    void theFilesBeforeARefusedOneAreShownFirst() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        std::error_code copied;
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential",
+                              std::filesystem::path(root.path().toStdString()),
+                              std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing, copied);
+        QVERIFY2(!copied, copied.message().c_str());
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(root.path())), qPrintable(session.lastError()));
+        ProjectViewModel& project = *session.project();
+        FitViewModel& fit = *project.fit();
+        const auto settled = [&] { return !fit.running() && !project.calculating() && project.readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        fit.start();
+        QTRY_VERIFY_WITH_TIMEOUT(settled() && fit.scan_.processed() == 2, 60000);
+        QFile results(root.filePath("analysis/results.csv"));
+        QVERIFY(results.open(QIODevice::ReadOnly));
+        const auto lines = QString::fromUtf8(results.readAll()).split('\n', Qt::SkipEmptyParts);
+        QVERIFY(lines.size() >= 3 && !lines[1].contains('"'));
+        edi::ScanFileRecord good, bad;
+        for (const QString& cell : lines[1].trimmed().split(',')) good.cells.push_back(cell.toStdString());
+        good.file_name = "01.xy";
+        good.converged = true;
+        bad = good;
+        for (std::string& cell : bad.cells) cell = "none";
+
+        ScanSummary fresh;
+        fresh.files = 2;
+        fit.setScanCounts(fresh, {});
+        QStringList order;
+        connect(&fit, &FitViewModel::scanTextChanged, this, [&] { order << "counts"; });
+        connect(&project, &ProjectViewModel::lastErrorChanged, this, [&] { order << "reason"; });
+        connect(&fit, &FitViewModel::resultsUnreadable, this, [&] { order << "refused"; });
+        fit.filesCompleted({good, bad});
+        QCOMPARE(order, QStringList({"counts", "reason", "refused"}));
+        QCOMPARE(fit.scan_.ok, 1);
+        fit.filesCompleted({good});
+        QCOMPARE(order.size(), 3);
+    }
+
     // Requests that replace the project are one order: the newest wins whichever is read first. An example asked for
     // after a browser Open makes that Open's late read inert; a browser Open after an example makes the example's.
     void aNewerExampleOrOpenWinsInEitherOrder() {
