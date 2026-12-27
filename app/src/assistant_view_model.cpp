@@ -12467,6 +12467,7 @@ struct AssistantViewModel::State {
                         auto said = report;
                         auto sequence = std::make_shared<edi::FitSequenceReport>(*report.sequence);
                         sequence->project_restored = false;
+                        sequence->result.reset();  // nor is a fit of it kept
                         said.sequence = std::move(sequence);
                         told(said, presented);
                     });

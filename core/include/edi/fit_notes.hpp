@@ -72,8 +72,8 @@ struct FitNotes {
     std::size_t shown() const { return notes.size() <= kFitNoteLines ? notes.size() : kFitNoteLines - 1; }
     std::string more() const;    ///< "and 3 more", empty when all are shown
 };
-/// The notes of the fit `project` records, and of the Auto fit that made it. Nothing to say: none. An Auto fit that put the
-/// project back has none either, as the record is of an earlier fit.
+/// The notes of the fit `project` records, and of the Auto fit that made it. Nothing to say: none. An Auto fit that kept
+/// no result of a fit has none either, as the record is of an earlier one.
 FitNotes fit_notes(const Project& project, const FitSequenceReport* sequence = nullptr, const ShortName& short_name = {});
 /// The notes as lines of text, each with its title; empty for none.
 std::string fit_notes_text(const FitNotes& notes);
