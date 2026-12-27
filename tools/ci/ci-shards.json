@@ -71,7 +71,6 @@
     "browser_one_worker": {"when": "night", "seconds": {"WebAssembly": 800}}
   },
   "qt_function_limits": {
-    "tst_e04_t1_projects.qml": {"limit": 60, "functions": 7},
     "tst_tutorial_navigation.qml": {"limit": 30, "functions": 66}
   }
 }

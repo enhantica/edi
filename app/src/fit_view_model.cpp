@@ -249,6 +249,18 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
         column(tr("Excluded"));
         column(tr("Absent"));
         QList<Row> rows;
+        // The row of all datasets as for powder data, below: the reflections are counted for each dataset alone.
+        std::size_t datasets = 0;
+        for (std::size_t i = 0; i < project.experiments.size(); ++i) {
+            datasets += edi::recorded_share(project, i).held() ? 1U : 0U;
+        }
+        if (datasets > 1) {
+            QStringList values{percent("fit_result.prof_r_factor", result.prof_r_factor, form),
+                               percent("fit_result.prof_wr_factor", result.prof_wr_factor, form)};
+            while (values.size() < columns.size()) values << QString();
+            rows.append({reinterpret_cast<const void*>(static_cast<std::uintptr_t>(project.experiments.size() + 1)),
+                         {tr("All datasets"), -1, values}});
+        }
         for (std::size_t i = 0; i < project.experiments.size(); ++i) {
             const edi::ExperimentBase& experiment = *project.experiments[i];
             const edi::FitReading fit = edi::recorded_share(project, i);

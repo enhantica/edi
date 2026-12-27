@@ -27,8 +27,8 @@ The app gates click the production `fitting.start` control and observe
 its Qt standard OK button closes it. Displayed metrics are compared at their
 presentation precision (chi-square two decimals, Rwp four), while saved values
 and parameters retain the machine parity tolerance. The CLI capture trace reads
-parameters at the CLI's own `_fit` return boundary, before the writer rounds
-values; it invokes the normal CLI entry point and performs no additional fit.
+parameters when the CLI's own `_fit` hands the ended fit to the save, which rounds
+the values; `--refit` renews every record after an engine change. It invokes the normal CLI entry point and performs no additional fit.
 
 The codec input is independent: `_fit_result` names come from diffraction-lib
 `develop`, `src/easydiffraction/analysis/categories/fit_result/{base,lsq}.py`;
@@ -41,7 +41,7 @@ Legacy committed projects remain inputs, with no changed committed project bytes
 input edits create new projects under this fixture directory; no existing saved
 project bytes change. The range-color gate uses the untouched input's
 `ParameterSpec.range` with full-precision CLI fitted values, including the
-negative Co1 ADP, and inspects the actual rendered value-cell color.
+negative displacement of `pd-neut-cwl_yap-spodi_3k`, and inspects the actual rendered value-cell color.
 
 App timing captures owner-thread queued deliveries and animation timer work,
 including the synchronous UI work they cause. Reports preserve raw samples and

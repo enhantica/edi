@@ -1635,20 +1635,20 @@ struct AssistantViewModel::State {
     }
     // Only text is set here: the caller tells it. A left conversation that is open again tells its own failure.
     void read_left_archives() {
-        QSet<QString> failed;QStringList stages;
+        QSet<QString> failed;QStringList reasons;
         const auto open=history_archive?history_archive->view().path:QString();
         std::erase_if(left_archives,[&](const auto& left) {
             const auto view=left->view();
             if(view.failure_stage && !view.working && view.path!=open) {
                 failed.insert(view.path);
-                if(const auto stage=QString::fromLatin1(view.failure_stage);!stages.contains(stage))stages.append(stage);
+                if(const auto reason=history_failure_text(view.failure_stage);!reasons.contains(reason))reasons.append(reason);
             }
             return !view.pending && !view.failure_stage;
         });
         left_history_error=failed.isEmpty()?QString():failed.size()==1
-            ?QObject::tr("The previous conversation could not be saved to disk (%1). It is kept until you close edi; open it again to try once more.").arg(stages.join(", "))
+            ?QObject::tr("The previous conversation could not be saved to disk (%1). It is kept until you close edi; open it again to try once more.").arg(reasons.join(", "))
             :QObject::tr("%1 earlier conversations could not be saved to disk (%2). They are kept until you close edi; open each again to try once more.")
-                .arg(failed.size()).arg(stages.join(", "));
+                .arg(failed.size()).arg(reasons.join(", "));
     }
     void history_completed() noexcept {
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -1697,7 +1697,7 @@ struct AssistantViewModel::State {
                 history_unqueued=false;history_retry_revision=0;
             }
             if(view.failure_stage || history_unqueued)history_error=QObject::tr("The conversation is kept for now, but it could not be saved to disk (%1).").arg(
-                view.failure_stage?QString::fromLatin1(view.failure_stage):QStringLiteral("retain"));
+                history_failure_text(view.failure_stage?view.failure_stage:"retain"));
             else history_error.clear();
             const auto metadata=history_persistence();
             if(metadata!=history_seen_metadata) {history_seen_metadata=metadata;work_reports.changed();}
@@ -1782,7 +1782,7 @@ struct AssistantViewModel::State {
             for(const auto& target:cache_clear_targets) {
                 const auto view=target.view();if(view.durable>=target.revision())continue;
                 if(view.working)pending=true;
-                if(view.failure_stage)failure=QObject::tr("The chat cache could not be cleared (%1). Try again; your projects, reports and sign-in are unaffected.").arg(QLatin1StringView(view.failure_stage));
+                if(view.failure_stage)failure=QObject::tr("The chat cache could not be cleared (%1). Try again; your projects, reports and sign-in are unaffected.").arg(history_failure_text(view.failure_stage));
                 else if(!view.working)failure=QObject::tr("The original local cache clear could not be confirmed. You can retry without clearing newer messages.");
             }
             const bool changed=cache_clear_pending!=pending || cache_clear_error!=failure;

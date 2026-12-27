@@ -160,12 +160,46 @@ def regenerate_example_start_receipt():
     path.write_text(json.dumps(receipt, indent=2) + '\n')
 
 
+def refit_receipt(base):
+    """Keep the bytes every fitted capture had at `base`, before the whole reference was refit."""
+    path = HERE / 'later-schema9.json'
+    receipt = json.loads(path.read_text())
+    captures = (ROOT / 'tests/fixtures/e05_t1').glob('*.record')
+    names = {file.relative_to(ROOT).as_posix() for file in captures}
+    names |= {
+        WARNING_FILE,
+        *(f'tests/fixtures/e05_t1/{name}' for name in ('cli.hpp', 'stops.json')),
+    }
+    epoch = {'before_sha256': {}, 'after_sha256': {}}
+    payloads = {}
+    for name in sorted(names):
+        before = subprocess.check_output(['git', 'show', f'{base}:{name}'], cwd=ROOT)
+        after = (ROOT / name).read_bytes()
+        digest = hashlib.sha256(before).hexdigest()
+        if before == after:
+            continue  # Another generator's capture, such as a refused or stopped fit.
+        payloads[digest] = before
+        epoch['before_sha256'][name] = digest
+        epoch['after_sha256'][name] = hashlib.sha256(after).hexdigest()
+    with zipfile.ZipFile(HERE / 'later-schema9.zip', 'a', zipfile.ZIP_DEFLATED) as archive:
+        for digest, data in sorted(payloads.items()):
+            if digest not in archive.namelist():
+                info = zipfile.ZipInfo(digest, (1980, 1, 1, 0, 0, 0))
+                archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+    receipt['refit'] = epoch
+    path.write_text(json.dumps(receipt, indent=2) + '\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--refit', metavar='BASE')
     parser.add_argument('--append', nargs='+', metavar='CASE')
     parser.add_argument('--regenerated-ho2banio5', action='store_true')
     parser.add_argument('--example-starts', action='store_true')
     args = parser.parse_args()
+    if args.refit:
+        refit_receipt(args.refit)
+        return
     if args.example_starts:
         regenerate_example_start_receipt()
         return

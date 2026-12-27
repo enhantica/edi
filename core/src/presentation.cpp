@@ -782,6 +782,7 @@ PatternSource single_crystal_pattern(const Project& project, std::size_t experim
             source.phases.push_back(std::move(magnetic));
         }
     }
+    if (measured > 0) source.reflections = std::move(order);
     source.x = column(std::move(xs));
     source.resid = column(std::move(resid));
     source.meas = column(std::move(meas));

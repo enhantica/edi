@@ -7,7 +7,7 @@ import QtTest
 import edi.app
 
 // Every status bar item sets its text one status spacing after its icon, the fit area's too, whatever room its value
-// keeps for more digits (the owner, 2026-12-11).
+// keeps for more digits (the owner, 2026-12-11). It keeps that room only while a fit holds it (the owner, 2026-12-20).
 Item {
     id: root
 
@@ -29,6 +29,7 @@ Item {
 
         y: 60
         keyIcon: "ed:files-fitted"
+        holding: true
         reservedText: "000"
         valueText: "3"
         showKey: false
@@ -38,6 +39,18 @@ Item {
         id: timed
 
         y: 110
+        keyIcon: "ed:fit-time"
+        holding: true
+        reservedText: "000s"
+        valueText: "5s"
+        showKey: false
+    }
+
+    // The same item with no fit running.
+    FitStatusItem {
+        id: ended
+
+        y: 160
         keyIcon: "ed:fit-time"
         reservedText: "000s"
         valueText: "5s"
@@ -63,6 +76,7 @@ Item {
                 verify(value.implicitWidth < item.valueSlot, "the value keeps unused room");
                 compare(gap(item, value), spacing, item.keyIcon);
             }
+            compare(gap(ended, findChild(ended, "statusBar.fit.value")), spacing, "The spacing is the same without the room");
             compare(AppSizes.statusIconSpacing, spacing);
         }
 
@@ -72,6 +86,17 @@ Item {
             timed.valueText = "000s";
             compare(timed.implicitWidth, narrow);
             timed.valueText = "5s";
+        }
+
+        function test_an_ended_fit_keeps_no_room() {
+            const value = findChild(ended, "statusBar.fit.value");
+            compare(ended.valueSlot, value.implicitWidth, "Without a fit the item is no wider than its value");
+            verify(ended.implicitWidth < timed.implicitWidth, "The same text takes less width once the fit has ended");
+            const narrow = ended.implicitWidth;
+            ended.valueText = "000s";
+            tryVerify(() => ended.implicitWidth > narrow, 1000, "A longer value widens the item");
+            ended.valueText = "5s";
+            tryCompare(ended, "implicitWidth", narrow, 1000, "A shorter value gives the width back");
         }
     }
 }

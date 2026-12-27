@@ -651,24 +651,22 @@ QString SingleCrystalReflectionModel::hoverText(int row, bool squared) const {
                                                                project_.su_rule)) {
         lines.append(QString::fromStdString(line));
     }
-    // Why a reflection is left out, from the admission: an exclusion or an absence is named as such; only one below
-    // the fit's cutoff names the cutoff, and only when there is one.
-    if (at < used_.size() && !used_.at(at)) {
-        const std::string reason = index < reason_.size() ? reason_[index] : std::string("below_cutoff");
-        if (reason == "excluded_indices") {
-            lines.append(QStringLiteral("left out of the fit: excluded by its indices"));
-        } else if (reason == "excluded_range") {
-            lines.append(QStringLiteral("left out of the fit: in an excluded range"));
-        } else if (reason == "absent") {
-            lines.append(QStringLiteral("left out of the fit: a systematic absence"));
-        } else if (!std::isnan(fit_cutoff_)) {
-            lines.append(QStringLiteral("left out of the fit: F² at most %1 s.u.")
-                             .arg(QString::fromStdString(edi::shown_text("refine_ls.threshold_sigma", fit_cutoff_))));
-        } else {
-            lines.append(QStringLiteral("left out of the fit"));
-        }
-    }
+    if (const QString left_out = leftOutText(index); !left_out.isEmpty()) lines.append(left_out);
     return lines.join(QStringLiteral("<br>"));
+}
+
+// From the admission: an exclusion or an absence is named as such; only one below the fit's cutoff names the cutoff, and
+// only when there is one.
+QString SingleCrystalReflectionModel::leftOutText(std::size_t row) const {
+    const auto at = static_cast<qsizetype>(row);
+    if (at >= used_.size() || used_.at(at)) return {};
+    const std::string reason = row < reason_.size() ? reason_[row] : std::string("below_cutoff");
+    if (reason == "excluded_indices") return QStringLiteral("left out of the fit: excluded by its indices");
+    if (reason == "excluded_range") return QStringLiteral("left out of the fit: in an excluded range");
+    if (reason == "absent") return QStringLiteral("left out of the fit: a systematic absence");
+    if (std::isnan(fit_cutoff_)) return QStringLiteral("left out of the fit");
+    return QStringLiteral("left out of the fit: F² at most %1 s.u.")
+        .arg(QString::fromStdString(edi::shown_text("refine_ls.threshold_sigma", fit_cutoff_)));
 }
 
 void ExcludedRegionListModel::sync() {
