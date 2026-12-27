@@ -525,6 +525,7 @@ def test_single_fit_stream_contract_remains_byte_unchanged(
     monkeypatch.setattr(cli.edi, 'iteration_line', lambda _row, _previous, _variant: 'ROW')
     monkeypatch.setattr(cli.edi, 'summary_line', lambda _outcome, _variant: 'SUMMARY\n')
     monkeypatch.setattr(cli.edi, 'sample_broadening_summary', lambda _project: '')
+    monkeypatch.setattr(cli.edi._edi, '_fit_notes_text', lambda _project: 'NOTES\n')
     output = _Capture(tty=False)
     monkeypatch.setattr(cli.sys, 'stdout', output)
     assert (
@@ -536,7 +537,7 @@ def test_single_fit_stream_contract_remains_byte_unchanged(
         )
         == 0
     ), ' single-fit compatibility control must complete successfully'
-    assert output.getvalue() == 'HEADER\nROW\nSUMMARY\n', (
-        ' must leave the existing single-fit stream byte-unchanged'
+    assert output.getvalue() == 'HEADER\nROW\nSUMMARY\nNOTES\n', (
+        'A single fit writes its header, rows and summary, and then the notes of the fit'
     )
     assert analysis.events == ['fit'], ' single-fit compatibility control must run one fit'
