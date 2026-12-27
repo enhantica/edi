@@ -3050,7 +3050,7 @@ jobs:
   test-webassembly:
     name: test · WebAssembly · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-webassembly.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 60  # no green run yet with every browser check; the last part's two steps may take 50
+    timeout-minutes: 60  # 7 of set-up, and at most 50 for the steps of a part
     environment: crysta-source
     needs: [changes, build-webassembly]
     strategy:
@@ -3202,7 +3202,7 @@ jobs:
           case "${{ steps.shard.outputs.browser_timing }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_timing.' >&2; exit 1 ;; esac
           python3 tools/ci/outcomes.py run parallel-timing -- pixi run --skip-deps wasm-parallel-check --ci-timing-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Check the browser fit routes and science
-        timeout-minutes: 35
+        timeout-minutes: 50
         if: *wasm-nightly
         run: |
           case "${{ steps.shard.outputs.browser_fits }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_fits.' >&2; exit 1 ;; esac

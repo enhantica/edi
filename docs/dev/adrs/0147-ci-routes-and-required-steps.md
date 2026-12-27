@@ -115,8 +115,9 @@ run them. `Report` compares that list with what the parts recorded.
   and the limit goes back to 30. More parts now was rejected: without times they would be split by count again.
 - The browser checks run in three parts on a full route, side by side: the app's own checks, the fits on both routes,
   and the one-worker fits with the timing. In one part they were cut at 40 minutes (2026-12-27). A part has 60 minutes:
-  6 of set-up and the longest limits of its steps, 35 for the fits, and 30 and 20 in the last part. The NCAF fits have
-  not finished in a run yet, so those limits are not measured; the first green run gives the times.
+  up to 7 of set-up and at most 50 for its steps, which is 50 for the fits, and 30 and 20 in the last part. Measured
+  on 2026-12-27: the app's checks took 23 minutes, the one-worker fits 14, the timing 2, and the two LBCO routes of
+  the fits 6.5 and 6.8. Each NCAF route was cut at 8 and needs about 9, so the four routes take about 33.
 - A browser step has the same condition in every part. In a part that does not have the check it ends at once, and a
   check that no part has fails in every part. `report · WebAssembly` reads the steps only; the run's last job, `Report`,
   also fails when a listed browser check has no outcome. crysta's thread and SIMD observers run with crysta's own checks.
