@@ -21,28 +21,27 @@ squares, χ²ᵣ is χ² / (N − P).
 1. **Auto fit decides what the measured data can decide. What needs knowledge of the material, its physics or chemistry,
    stays with the user** (the owner). One function serves app, Python and assistant, by the
    experiment's diagram, then the last.
-2. Ticked Free boxes are the user's choice: exactly those are fitted, no effect is tried. All at once first. Then
-   once more from the start: the ticked scales alone, then all, with at most twice the iterations. The
-   lower end is kept. Ends over 1 % apart are named. When both fail, the terms are fitted in groups; a failed
-   group is asked again at the end.
+2. With Free boxes ticked exactly those are fitted, no effect is tried. All at once first. Then once more from the
+   start: the ticked scales alone, then all, with at most twice the iterations. The lower end is kept. Ends over 1 %
+   apart are named. When both fail, the terms are fitted in groups; a failed group is asked again at the end.
 3. The groups of all banks and datasets are fitted together. Independent ones are judged alone.
 4. With no box ticked, a loaded instrument file is not fitted. The zero offset is.
 5. Wavelength, DIFC, DIFA, polarisation and the Kα ratio are fitted only when ticked. Without an instrument file rise
-   and decay are fitted, and kept only when the fit is better.
+   and decay are fitted, and kept when better.
 6. A background the project has is the user's; more than one point for ten data points is held. A missing one is
    estimated, and fitted unless boxes are ticked.
 7. The cell of a phase is fitted once its scale is above 3 s.u. A phase whose scale goes below zero is held at 0 with its
    cell and atoms, named, and asked again at the end.
-8. Ties: atoms on one site share one isotropic B. S/L and D/L are one value; two different ones stay, or with
-   both ticked S/L is fitted. A magnetic-only phase has scale_mag = scale_nuc (V_nuc / V_mag)², from the phase of its
-   parent space group. User ties stay.
+8. Ties: atoms on one site share one isotropic B. S/L and D/L are one value; two different ones stay, or with both
+   ticked S/L is fitted. A magnetic-only phase has scale_mag = scale_nuc (V_nuc / V_mag)², from the phase of its parent
+   space group. User ties stay. When only the magnetic tie is left, the run completes without a fit.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above
      3 s.u. Reported as "extinction or another loss at the strongest reflections";
    - roughness, X-rays: tried when a B is over 3 plain s.u. below 0; kept when none is afterwards;
    - absorption, time of flight: in one bank at least 0.03 Å⁻¹ and above 3 s.u.
 10. Occupancies, a missing atom or phase, sample displacement and transparency are only hints. X-rays: the 2θ zero is
-    fitted, as edi has no cos θ shift.
+    fitted.
 11. Preferred orientation is a hint too: a senseless axis helps as much.
 12. A weak term is held at 0 where 0 means "no effect"; if that costs too much, at its start value; else it is fitted. Too
     much is F = (χ²_held / χ²_free − 1) (N − P) / n above 4 for n held terms. A tensor is held or freed as a whole. At the
@@ -61,9 +60,9 @@ squares, χ²ᵣ is χ² / (N − P).
     its lowest kept χ², the start included. When zeros made a group worse, its other terms are asked at the end.
 16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
     with the reason. So does Stop; one Undo reverts a run.
-17. The report names each held term, tried effect and refused lower end, with reason. A cell length made over 3
-    times less certain by profile and offset terms only gets a warning.
-18. A run takes about ten plain fits, never over 60 fits. A group has at most 100 iterations. One example takes longer.
+17. The report names each held term, tried effect and refused lower end, with reason, and where each dataset fits badly.
+    A cell length made over 3 times less certain by profile and offset terms only gets a warning.
+18. A run takes about ten plain fits, never over 60 fits. A group has at most 100 iterations.
 19. Before a release every shipped single example is run with and without its boxes, beside the plain fit and the last
     version.
 
