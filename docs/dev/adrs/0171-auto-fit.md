@@ -58,7 +58,7 @@ squares, χ²ᵣ is χ² / (N − P).
     0 first touches its limit there, by its constant term. A mixing over 0.25 outside replaces a physical end only below
     half its χ².
 15. A group is kept when its fit finished and χ², never χ²ᵣ, did not rise. In a joint fit no dataset may end 2 % above
-    its lowest kept χ², the start included. A group made worse by terms set to 0 is fitted once more without them.
+    its lowest kept χ², the start included. When zeros made a group worse, its other terms are asked at the end.
 16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
     with the reason. So does Stop; one Undo reverts a run.
 17. The report names each held term, tried effect and refused lower end, with reason. A cell length made over 3

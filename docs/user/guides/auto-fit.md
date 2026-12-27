@@ -25,7 +25,7 @@ A sequential or parametric scan has no Auto fit.
 A single crystal starts at group 2. Without a structure the intensities are fitted freely, as in a
 [Pawley fit](rietveld-le-bail-and-pawley.md), and the run ends after group 1. Banks and datasets of a joint fit go
 through the groups together. When a group fails, Auto fit goes back to the last good result and tries the group in two
-parts, or once more without the terms that were set to 0 in it.
+parts. If a group was worse only with some terms set to 0, its other terms are tried once more at the end.
 
 At the end the held parameters are asked once more. If some stay held, or the peak shape is not physical, everything is
 fitted once more from your own values. That end is kept when it is more than 1 % lower and passes the checks; when it
