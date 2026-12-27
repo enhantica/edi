@@ -237,7 +237,8 @@ class Collection:
     dict with ``id``, ``kind`` (``structure``, ``experiment``, ``data`` or ``project``, or
     ``tutorial`` in the tutorials index), ``name``, ``description``, ``formula``, ``elements``,
     ``space_group``, ``cell``, ``radiation``, ``technique``, ``instrument``, ``facility``,
-    ``source`` and ``files`` (each with ``path``, ``format``, ``sha256`` and ``bytes``).
+    ``source``, ``structures`` (the ids of an experiment's linked structures) and ``files`` (each
+    with ``path``, ``format``, ``sha256`` and ``bytes``).
     """
 
     def __init__(self, source: str | tuple[str, ...] | list[str], text: str) -> None:
