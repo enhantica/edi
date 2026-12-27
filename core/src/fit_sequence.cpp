@@ -3140,6 +3140,7 @@ struct FitSequenceRun::State : KeptResult {
     std::map<std::string, double> physical_cost;  // what these holds add to the sum of squares, of each dataset and, under "", of all
     double chi_square_impossible = std::numeric_limits<double>::quiet_NaN();  // the reduced chi-square before the first of them
     // Ties what shares one value in this fit: a mixed site's displacements, the two apertures, a magnetic phase's scale.
+    bool relation_alone();
     std::string tie_group(Project& candidate, const std::set<std::string>& free, std::vector<std::string>& ties, FitSequenceStageOutcome& outcome,
                           std::vector<std::string>& untied);
 
@@ -5854,8 +5855,32 @@ Part<bool> FitSequenceRun::State::begin_again() {
     co_return !stopped && !cancelled() && second_kept;
 }
 
+// Only the scale of a magnetic phase is left to do, and it follows the nuclear one the user holds: the relation is set and
+// there is nothing to fit.
+bool FitSequenceRun::State::relation_alone() {
+    std::set<std::string> asked;
+    for (const auto& stage : plan.stages) {
+        if (stage.paths.empty()) continue;
+        if (stage.name != "structure.scale") return false;
+        asked.insert(stage.paths.begin(), stage.paths.end());
+    }
+    if (asked.empty()) return false;
+    auto related = std::make_unique<Project>(*accepted);
+    set_free(*related, asked);
+    std::vector<std::string> ties, untied;
+    FitSequenceStageOutcome outcome;
+    if (!tie_group(*related, asked, ties, outcome, untied).empty() || ties.empty() || !independent_free(*related).empty()) return false;
+    report.relations_added = std::move(ties);
+    accepted = std::move(related);
+    return true;
+}
+
 Part<bool> FitSequenceRun::State::run_planned(std::size_t index) {
     stage_outcome = {};
+    if (index == 0 && relation_alone()) {
+        co_await finish("completed", "relation_only");
+        co_return true;
+    }
     // What the user ticked is fitted at once, as the Fit button does it. When that converges and passes every check it is
     // the result; otherwise the project is as before it and the ticked groups come one by one.
     if (index == 0 && plan.from_selection) {
