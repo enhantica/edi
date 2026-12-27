@@ -77,10 +77,8 @@ TestCase {
             if (!reference || typeof group.title !== "string") continue;
             compare(group.title, reference.loop ? reference.loop_title : reference.title,
                     "Every rendered category title follows its dictionary source");
-            const categoryName = new RegExp(reference.edi_name + "(?![\\w.])");
-            const tooltip = String(group.titleArea.ToolTip.text);
-            verify(categoryName.test(tooltip),
-                   "Every rendered category title has its category in its title-area tooltip: " + tooltip);
+            compare(String(group.titleArea.ToolTip.text), reference.description,
+                    "The tooltip of a category's title is the dictionary's sentence about it, without the category's name");
         }
         for (const field of shown.filter(item => item.item && typeof item.label === "string")) {
             const uid = String(field.item.category) + "." + String(field.item.name);
