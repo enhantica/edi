@@ -7097,24 +7097,6 @@ error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 issue = "493"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.8-16]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.8-17]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.8-1]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -27333,7 +27315,7 @@ owner = "slot A"
 reason = "The card's small header text has a contrast of 4.3 (light) and 3.8 (dark) in the colours ADR-0120 gives, below the 4.5 the test asks."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1480) (dark) 'Actual callout text retains the normal-text #.#:# readability contrast in both themes:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1503) (dark) 'Actual callout text retains the normal-text #.#:# readability contrast in both themes:"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_real_action_advances_without_next"
@@ -27342,7 +27324,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1542) (automatic-background) The user's input opens the actual background choices"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1565) (automatic-background) The user's input opens the actual background choices"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_explanation_waits_for_next"
@@ -27351,7 +27333,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1565) (lesson-#.#) 'Each scientific lesson has its independently identified explanation with no action check' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1588) (lesson-#.#) 'Each scientific lesson has its independently identified explanation with no action check' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_named_parameter_rows_survive_view_changes"
@@ -27376,7 +27358,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1703) () The written step resolves one currently visible control, including dialog fields"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1726) () The written step resolves one currently visible control, including dialog fields"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_status_strip_stays_fixed_and_drives_the_same_tutorial"
@@ -27393,7 +27375,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2233) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2256) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_table_lifecycle_emits_no_qml_runtime_errors"
@@ -27434,7 +27416,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2727) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2750) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_analysis_order_and_every_filter_control_are_explained"
@@ -27443,7 +27425,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2759) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2782) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_next_runs_fit_before_results_pattern_and_correlations"
@@ -27452,7 +27434,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1732) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1755) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_rightmost_strip_does_not_move_when_fit_status_appears"
@@ -27469,7 +27451,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2941) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2964) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_project_text_apply_is_explained_exactly_once"
@@ -27478,7 +27460,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3100) () The tour explains the text apply button exactly once across all pages"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3123) () The tour explains the text apply button exactly once across all pages"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_disabled_tabs_have_exact_text_and_enabled_tabs_are_specific"
@@ -27503,7 +27485,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(4032) (lesson-#.#) 'Every authored tutorial title and callout renders emphasis without literal Markdown markers: lesson-#.#' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(4062) (lesson-#.#) 'Every authored tutorial title and callout renders emphasis without literal Markdown markers: lesson-#.#' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_next_advances_after_each_stated_state"

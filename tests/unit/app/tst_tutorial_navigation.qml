@@ -963,7 +963,7 @@ TestCase {
         const checks = steps.slice(0, index + 1).map(step => step.check || "").join(";").split(";");
         const opened = checks.filter(check => check.startsWith("example:"));
         const shown = checks.some(check => check.startsWith("shown-experiment:"));
-        const measured = opened.length > 0 && /^(background\.intensity|singleCrystal)\./.test(steps[index].target);
+        const measured = opened.length > 0 && /^(background\.intensity|singleCrystal|instrument\.calib_d_to_tof_\w+$)/.test(steps[index].target);
         return opened.length > 1 || shown || measured ? opened[opened.length - 1].slice("example:".length) : "";
     }
     function preparePlacementTutorial(id, example = "") {
@@ -1285,6 +1285,19 @@ TestCase {
         verify(headerIndex >= 0, "Every grouped field has an earlier explicit open-group step; silent reveal cannot replace instruction: " + step.target + " in " + group.objectName);
         if (found.tab && found.tab !== "sideBar.tab.basic")
             verify(earlier.some(item => item.page === step.page && item.target === found.tab), "A field in another sidebar tab has an explicit preceding tab-switch step: " + step.target);
+        const asksToOpen = (earlier[headerIndex].check || "").split(";").includes("open:" + group.objectName);
+        if (!asksToOpen) {
+            // The step on the group only describes it: the app opens a step's folded group itself (ADR-0064).
+            for (const index of [headerIndex, data.index]) {
+                group.collapsed = true;
+                selectAuthoredStep(index);
+                panel.show();
+                settleTour();
+                verify(!group.collapsed, "The app opens the folded group of its step: " + steps[index].target);
+            }
+            verify(Ui.rendered(found.item), "The step's field is shown in its open group: " + step.target);
+            return;
+        }
         // Accident: a learner reaches a group that starts closed.
         group.collapsed = true;
         if (lamn) {
@@ -1412,6 +1425,16 @@ TestCase {
             OnboardingProbe.incubate(app);
             return panel.opened && !panel.settling && panel.shownStep === panel.firstStep + data.index && panel.opacity === 1 && Ui.rendered(panel.background);
         }, 2000, "The actual selected callout completes its fade and positional settling before pixel measurement");
+        // A table's columns and its scrolling may still move the field once the card has settled.
+        let still = 0, last = "";
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            const now = JSON.stringify([Geometry.rect(surface, app.contentItem), Geometry.rect(panel.background, app.contentItem)]);
+            still = now === last && !Ui.moving(app.contentItem) ? still + 1 : 0;
+            last = now;
+            return still >= 3;
+        }, 5000, "The input and the card stand still before geometry is measured");
         verify(waitForPolish(app), "The pointer and the actual input finish layout before geometry is measured");
         verify(Ui.rendered(surface), "The target input surface is actually visible");
         compare(authoredStep, data.index, "A placement census leaves the explicitly selected authored step unchanged");
@@ -3960,10 +3983,17 @@ TestCase {
             problems.push("unpaired body markers");
         reference.font = body.font;
         reference.width = body.width;
-        reference.text = step.text;
+        // Qt lays out the first Markdown of a new Text two pixels higher than the same text set again, and a card may
+        // show either.
+        const sizes = [];
+        for (let layout = 0; layout < 2; ++layout) {
+            reference.text = "";
+            reference.text = step.text;
+            sizes.push(Qt.size(reference.contentWidth, reference.contentHeight));
+        }
         if (body.textFormat !== Text.MarkdownText && body.textFormat !== Text.RichText)
             problems.push("body renderer does not interpret emphasis");
-        if (Math.abs(body.contentWidth - reference.contentWidth) > 1 || Math.abs(body.contentHeight - reference.contentHeight) > 1)
+        if (!sizes.some(size => Math.abs(body.contentWidth - size.width) <= 1 && Math.abs(body.contentHeight - size.height) <= 1))
             problems.push("rendered body differs from independent Qt Markdown emphasis");
         return problems;
     }
