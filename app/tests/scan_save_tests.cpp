@@ -1758,16 +1758,44 @@ private slots:
             QCOMPARE(magnetic->tried.size(), modes.size());
             QVERIFY2(magnetic->status == "accepted" || magnetic->status == "reduced", magnetic->reason.c_str());
             if (cosio) {
-                // Both Lorentzian terms are tried, and what a group holds is named by its reason or its pair.
+                // Both Lorentzian terms are tried, and what a group holds is named: by its reason, its pair or the report.
                 std::set<std::string> lorentzian;
                 for (const auto& stage : report.stages) {
                     qInfo("stage %s %s reason %s", stage.name.c_str(), stage.status.c_str(), stage.reason.c_str());
                     for (const auto& path : stage.tried)
                         if (path.find(".broad_lorentz_") != std::string::npos) lorentzian.insert(path);
-                    for (const auto& path : stage.retry_removed)
-                        QVERIFY2(stage.reason.find(path) != std::string::npos || stage.pair_first == path || stage.pair_second == path, path.c_str());
+                    // An accepted row has no reason to give: what the run then holds for good, the report's list has, and a
+                    // sentence at the end names it.
+                    for (const auto& path : stage.retry_removed) {
+                        const auto held = std::find_if(report.held.begin(), report.held.end(),
+                                                       [&](const auto& term) { return term.path == path; });
+                        QVERIFY2(stage.reason.find(path) != std::string::npos || stage.pair_first == path ||
+                                     stage.pair_second == path || (stage.status == "accepted" && held != report.held.end()),
+                                 path.c_str());
+                    }
                 }
                 QCOMPARE(lorentzian.size(), std::size_t(2));
+                // Co1's B would be below zero: held at 0, and the user reads which one it is.
+                const auto cobalt = std::find_if(report.held.begin(), report.held.end(), [](const auto& term) {
+                    return term.path == "structure.atom_sites[Co1_1].adp_iso";
+                });
+                QVERIFY(cobalt != report.held.end());
+                QCOMPARE(cobalt->value, 0.0);
+                QVERIFY(cobalt->fitted.value_or(0.0) < 0.0);
+                // Every term held because its fitted value cannot be is named in a sentence. A term that is only weak has
+                // its place in the list.
+                for (const auto& term : report.held) {
+                    if (!term.fitted) continue;
+                    const auto row = term.path.find('['), end = term.path.find(']');
+                    const std::string name = row == std::string::npos ? term.path.substr(term.path.rfind('.') + 1)
+                                                                      : term.path.substr(row + 1, end - row - 1);
+                    QVERIFY2(std::any_of(report.hints.begin(), report.hints.end(),
+                                         [&](const std::string& hint) {
+                                             return hint.find(name) != std::string::npos &&
+                                                    hint.find("eld at") != std::string::npos;
+                                         }),
+                             term.path.c_str());
+                }
             }
         } else {
             // The plain Fit fits exactly what is free, here the modes alone on the intake's nuclear model: they must
@@ -3079,8 +3107,17 @@ private slots:
         QCOMPARE(values(), before);
     }
 
-    // The Undo offered for a fit that was not kept leaves a value the user typed over the trial's.
+    // The Undo offered for a fit that was not kept leaves a value the user typed over the trial's. Every other value goes
+    // back: to the project's own when the next fit starts from them, else to the result kept so far. The run itself ends
+    // with the result, whatever an Undo in between showed.
+    void undoOfARejectedFitLeavesTheUsersValue_data() {
+        QTest::addColumn<QString>("ending");
+        QTest::newRow("the next fit starts from the entered values") << "entered";
+        QTest::newRow("no fit follows") << "kept";
+        QTest::newRow("nothing typed, to the end") << "finished";
+    }
     void undoOfARejectedFitLeavesTheUsersValue() {
+        QFETCH(QString, ending);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         // Its Lorentzian width is held at zero, and the fits that ask for it once more at the end are not kept.
@@ -3088,38 +3125,75 @@ private slots:
         live.path = project_dir.path().toStdString();
         live.metadata.path = live.path;
         for (auto* parameter : live.parameters()) parameter->free = false;
+        const auto values_of = [](edi::Project& project) {
+            std::map<std::string, double> out;
+            for (const auto& entry : edi::parameter_entries(project))
+                if (entry.parameter && entry.parameter->dependence == edi::Dependence::Independent) out[entry.path] = entry.parameter->value.get();
+            return out;
+        };
+        const auto entered = values_of(live);
+        // The result, from the same run on a copy with nothing shown and nothing to undo.
+        edi::Project fitted(live);
+        QCOMPARE(edi::run_fit_sequence(fitted, {}).status, std::string("completed"));
+        const auto result = values_of(fitted);
+        // A value the run ties to another one is not the fits' own: it is left out of both.
+        const auto values = [&] {
+            auto out = values_of(live);
+            std::erase_if(out, [&](const auto& row) { return !result.contains(row.first); });
+            return out;
+        };
+        auto expected = ending == "entered" ? entered : result;
+        std::erase_if(expected, [&](const auto& row) { return !result.contains(row.first); });
         QObject owner;
         edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
             QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
         });
-        edi::FitJob job(live, worker, {});
+        std::optional<edi::FitReport> done;
+        edi::FitJob::Hooks hooks;
+        hooks.finished = [&done](const edi::FitReport& report) { done = report; };
+        edi::FitJob job(live, worker, std::move(hooks));
         QVERIFY(job.begin_sequence({}));
-        const auto values = [&live] {
-            std::map<std::string, double> out;
-            for (const auto& entry : edi::parameter_entries(live))
-                if (entry.parameter && entry.parameter->dependence == edi::Dependence::Independent) out[entry.path] = entry.parameter->value.get();
-            return out;
+        const auto undo = [&] {
+            const auto back = job.sequence_back();
+            if (!back) return false;
+            const auto owned = job.sequence_owned();
+            edi::Edit::restore_relations(live, *back)();
+            job.sequence_wrote(owned);
+            return true;
         };
-        while (!job.sequence_finished() && job.sequence_trial() != edi::FitTrial::Rejected) {
+        int rejected = 0;
+        while (!job.sequence_finished()) {
             bool ended = false;
             QVERIFY(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>&) { ended = true; }));
             QTRY_VERIFY_WITH_TIMEOUT(ended, 120000);
-            if (job.sequence_trial() != edi::FitTrial::Rejected) QVERIFY(job.show_sequence_stage());
+            const bool kept = job.sequence_trial() != edi::FitTrial::Rejected;
+            QVERIFY(job.show_sequence_stage());
+            rejected += !kept;
+            if (!kept && ending != "finished" && (ending == "entered" || job.sequence_finished())) break;
+            const bool undone = undo();
+            QVERIFY(kept || undone);
+        }
+        QVERIFY(rejected > 0);
+        if (ending == "finished") {
+            QVERIFY(job.rebase_sequence({}, false));
+            QVERIFY(job.finish_sequence());
+            QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
+            QCOMPARE(present(done).status, edi::FitStatus::DONE);
+            QCOMPARE(values(), expected);
+            QVERIFY(values() != entered);
+            return;
         }
         QCOMPARE(job.sequence_trial(), edi::FitTrial::Rejected);
-        const auto kept = values();
-        QVERIFY(job.show_sequence_stage());
+        QCOMPARE(job.sequence_finished(), ending == "kept");
+        const auto trial = values();
         std::string path;
-        for (const auto& [name, value] : values())
-            if (kept.at(name) != value) path = name;
+        for (const auto& [name, value] : trial)
+            if (expected.at(name) != value) path = name;
         QVERIFY(!path.empty());
-        const double typed = 1.5 * kept.at(path) + 0.25;
+        const double typed = 1.5 * trial.at(path) + 0.25;
         for (const auto& entry : edi::parameter_entries(live))
             if (entry.parameter && entry.path == path) entry.parameter->value = typed;
-        const auto back = job.sequence_back();
-        QVERIFY(back.has_value());
-        edi::Edit::restore_relations(live, present(back))();
-        auto expected = kept;
+        QVERIFY(undo());
         expected[path] = typed;
         QCOMPARE(values(), expected);
         QVERIFY(job.abandon_sequence());
