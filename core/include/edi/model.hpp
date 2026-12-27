@@ -5883,6 +5883,24 @@ std::vector<std::string> absorption_file_tokens(BeamModeEnum mode);
 // range are left out: standing_warnings names those that still hold.
 void collect_engine_warnings();
 std::vector<std::string> take_engine_warnings();
+// Another project is open now, named by its Project::message_scope: the warnings of the projects before it go, and those
+// a calculation of theirs still gives are not kept.
+void start_engine_warnings(std::uint64_t scope);
+// While it lives, what crysta warns of on this thread is held here and not among the open project's: a project being
+// read. A read that fails leaves the open project's warnings as they were.
+class EngineWarningReading {
+public:
+    EngineWarningReading();
+    ~EngineWarningReading();
+    EngineWarningReading(const EngineWarningReading&) = delete;
+    EngineWarningReading& operator=(const EngineWarningReading&) = delete;
+    // The warnings so far; later ones on this thread go where they went before.
+    std::vector<std::string> take();
+
+private:
+    std::vector<std::string> held_;
+    std::vector<std::string>* outer_;
+};
 // The one message level for crysta's diagnostics and edi's own messages (owner record 2026-11-09):
 // "error", "warning" (the default), "info" or "debug". A message shows when its severity is at or above
 // the level; an error always shows. set_log_level refuses another word, and prints what crysta reports
