@@ -1663,12 +1663,22 @@ Rectangle {
         }
         // Reset asks first, for Undo cannot bring the results back (ADR-0149).
         function resetFit() {
-            const project = Session.project, before = askedOneWay.count;
+            const project = Session.project;
+            askedOneWay.clear();
             project.fit.reset();
-            compare(askedOneWay.count, before + 1, "ADR-0149: Reset asks before it removes the results");
-            const question = askedOneWay.signalArguments[before];
+            compare(askedOneWay.count, 1, "ADR-0149: Reset asks before it removes the results");
+            const question = askedOneWay.signalArguments[0];
             compare(question[1], "statusBar.fit.resetDialog", "The question is the one about Reset");
             verify(project.fit.canReset, "Nothing is removed before the answer");
+            project.answerOneWay(question[0], true);
+        }
+        function replaceMeasuredBank(project, load) {
+            askedOneWay.clear();
+            verify(!load(), "ADR-0149: replacing the banked measurements waits for confirmation");
+            compare(askedOneWay.count, 1, "The existing measurements give one replacement question");
+            const question = askedOneWay.signalArguments[0];
+            compare(question[1], "datasets.replaceData", "The question asks to replace the measured data of this bank");
+            compare(project.startedDataLoad(), 0, "The question precedes any numbered data load");
             project.answerOneWay(question[0], true);
         }
         function scanSelect(index) {
@@ -1690,12 +1700,13 @@ Rectangle {
         function fitCompleteScan(root, repeat = false) {
             const project = Session.project;
             const fit = project.fit;
-            const before = askedOneWay.count;
+            if (repeat)
+                askedOneWay.clear();
             fit.start();
             if (repeat) {
-                tryCompare(askedOneWay, "count", before + 1, 5000,
+                tryCompare(askedOneWay, "count", 1, 5000,
                     "Refitting every dataset asks before replacing its results (ADR-0149)");
-                const question = askedOneWay.signalArguments[before];
+                const question = askedOneWay.signalArguments[0];
                 compare(question[1], "statusBar.fit.againDialog", "The question belongs to the repeated scan fit");
                 verify(!fit.running, "The repeated scan has not started before its answer");
                 project.answerOneWay(question[0], true);
@@ -4181,8 +4192,7 @@ Rectangle {
             });
             seriesLoadSettled.target = project;
             seriesLoadSettled.clear();
-            verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true),
-                "The real banked Load data path accepts the constructed GSAS series");
+            replaceMeasuredBank(project, () => project.loadSeriesOfJointFits(project.currentExperiment, files, true));
             tryCompare(seriesLoadSettled, "count", 1, 8000, "The banked load publishes one settled receipt");
             compare(seriesLoadSettled.signalArguments[0][1], true,
                 "The replacement series was installed: " + project.lastError);
@@ -4265,16 +4275,14 @@ Rectangle {
                 const next = rows().find(row => row.x === 12011);
                 verify(dead !== undefined && next !== undefined, "The target and its measured neighbour reach the pattern at " + phase);
                 const regions = Probe.rows(project.currentExperiment.excludedRegions);
-                verify(regions.every(row => typeof row.unmeasured === "boolean"),
-                    "The region list identifies authored and unmeasured rows at " + phase);
-                const authored = regions.filter(row => row.unmeasured === false);
+                compare(regions.length, data.exclude ? 1 : 0,
+                    "Only the authored PCR exclusion is stored as a region at " + phase);
                 if (data.exclude)
-                    verify(authored.some(row => row.start <= 12010 && row.end >= 12010), "The authored PCR interval covers the held channel at " + phase);
-                else
-                    compare(authored.length, 0, "The input without a PCR interval has no authored exclusion at " + phase);
+                    verify(regions[0].start <= 12010 && regions[0].end >= 12010,
+                        "The stored PCR interval covers the held channel at " + phase);
+                const unmeasured = rows().filter(row => row.unmeasured).map(row => row.x);
                 held.push([phase, observations(), [dead.calcStatus, Number.isFinite(dead.intensityCalc), Number.isFinite(dead.residual)],
-                    [next.calcStatus, Number.isFinite(next.intensityCalc)], model(),
-                    regions.filter(row => row.unmeasured === true).map(row => [row.start, row.end])]);
+                    [next.calcStatus, Number.isFinite(next.intensityCalc)], model(), unmeasured]);
             }
             capture("FullProf import");
             compare(model(), [40, 210], "The first bank starts with the authored scale and manual background");
@@ -4291,7 +4299,7 @@ Rectangle {
             project.askDataLoadOptions = true;
             seriesLoadSettled.target = project;
             seriesLoadSettled.clear();
-            verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true), "The banked Load data path accepts the same-unit GSAS files");
+            replaceMeasuredBank(project, () => project.loadSeriesOfJointFits(project.currentExperiment, files, true));
             tryVerify(() => project.dataLoadQuestion.active || seriesLoadSettled.count > 0, 8000,
                 "The replacement settles or presents its optional estimates");
             if (project.dataLoadQuestion.active) {
@@ -4307,8 +4315,8 @@ Rectangle {
             compare(model(), before, "The same-unit replacement leaves scale and manual background unchanged");
             for (const [phase, measured, status, neighbour, savedModel, unmeasured] of held) {
                 compare(measured, expected, "The original counts and supplied uncertainties are preserved at " + phase);
-                compare(unmeasured, data.positive || data.exclude ? [] : [[12010, 12010]],
-                    "A supplied zero gets a read-only region where an authored region does not already cover it at " + phase);
+                compare(unmeasured, data.positive ? [] : [12010],
+                    "The supplied zero uncertainty marks the observed row unmeasured at " + phase);
                 compare(status, data.positive ? ["incl", true, true] : ["excl", false, false],
                     "Only a measured target publishes a calculation and residual at " + phase);
                 compare(neighbour, ["incl", true], "The measured neighbour remains in the fitted pattern at " + phase);
@@ -4482,8 +4490,7 @@ Rectangle {
                 project.askDataLoadOptions = true;
                 seriesLoadSettled.target = project;
                 seriesLoadSettled.clear();
-                verify(project.loadDataInto(project.currentExperiment, Qt.resolvedUrl(heldFolder + "/" + filename)),
-                    "Load data opens the authored duplicate as a normal bank replacement");
+                replaceMeasuredBank(project, () => project.loadDataInto(project.currentExperiment, Qt.resolvedUrl(heldFolder + "/" + filename)));
                 tryVerify(() => project.dataLoadQuestion.active, 8000, "Load data offers its ordinary Copy option");
                 keepLoadSettings();
                 tryCompare(seriesLoadSettled, "count", 1, 8000, "The held bank copy settles once");
@@ -4524,8 +4531,7 @@ Rectangle {
             compare(before, [40, 210], "The first WISH bank starts with its saved scale and manual background");
             seriesLoadSettled.target = project;
             seriesLoadSettled.clear();
-            verify(project.loadSeriesOfJointFits(project.currentExperiment, files, true),
-                "The ordinary banked load schedules the new GSAS series: " + project.lastError);
+            replaceMeasuredBank(project, () => project.loadSeriesOfJointFits(project.currentExperiment, files, true));
             tryVerify(() => seriesLoadSettled.count > 0 || project.dataLoadQuestion.active, 15000,
                 "The banked load reaches a terminal result or offers its optional estimates");
             if (project.dataLoadQuestion.active)
