@@ -652,7 +652,11 @@ def test_explicit_new_project_never_reuses_current_and_preserves_original_choice
             indent=2,
         )
     )
-    done = 'was saved in its own folder and closed' if old_choice == 'modified' else 'was closed'
+    done = (
+        'was saved and closed'
+        if old_choice == 'modified'
+        else 'had no unsaved changes and was closed'
+    )
     assert create_body['message'] == (
         f'The open project {old_name} {done}; the new project was created.'
     ), 'The answer names the project that was closed for the new one'

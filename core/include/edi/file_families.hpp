@@ -24,5 +24,7 @@ const std::vector<FileFamily>& measured_file_families(SampleFormEnum sample);
 const std::vector<FileFamily>& instrument_file_families();
 /// The family of `families` that lists the file's extension, in either case, or null.
 const FileFamily* file_family_of(const std::vector<FileFamily>& families, const std::string& name);
+/// Whether the text is edi's own instrument file, which holds an instrument and nothing else of an experiment.
+bool is_instrument_file_text(const std::string& text);
 
 }  // namespace edi

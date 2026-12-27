@@ -24,7 +24,7 @@ TestCase {
         verify(Session.openProject(Probe.referenceUrl("before")), Session.lastError);
         const experiment = Session.project.currentExperiment;
         const exports = {};
-        for (const suffix of ["cif", "irf"]) {
+        for (const suffix of ["edi", "irf"]) {
             const accepted = experiment.exportInstrument(DIRECTORY + "/exchange." + suffix);
             exports[suffix] = {accepted, diagnostic: experiment.lastError};
         }
@@ -151,7 +151,7 @@ def test_app_export_names_or_preserves_the_thermal_offset(tmp_path):
     (folder / 'actual.json').touch()
     run_app(folder, EXPORT.replace('DIRECTORY', json.dumps(str(folder))), 'instrument_export')
     result = json.loads((folder / 'actual.json').read_text())
-    for suffix in ('cif', 'irf'):
+    for suffix in ('edi', 'irf'):
         status = result['exports'][suffix]
         exchange = folder / f'exchange.{suffix}'
         if not status['accepted'] and suffix == 'irf':

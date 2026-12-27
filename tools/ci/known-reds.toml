@@ -2913,22 +2913,6 @@ expires = 2027-01-15
 issue = "531"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_explicit_new_project_never_reuses_current_and_preserves_original_choices_inputs_and_task[saved-off]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The open project is saved and closed as decided, but the assistant's answer does not name the closed project."
-expires = 2027-01-15
-issue = "531"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_explicit_new_project_never_reuses_current_and_preserves_original_choices_inputs_and_task[saved-on]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The open project is saved and closed as decided, but the assistant's answer does not name the closed project."
-expires = 2027-01-15
-issue = "531"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_assistant_create.py::test_ordinary_empty_to_created_transition_retains_original_task_and_approved_inputs[off]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -19303,23 +19287,7 @@ error = "Failed tests/system/py/test_c13_t12_compatibility.py:343"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[cif-off]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[cif-on]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[mapped-off]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
@@ -19355,14 +19323,6 @@ issue = "498"
 
 [[test]]
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_grouped_fixed_and_free_use_exact_full_membership_with_mixed_and_subset_controls[off]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_grouped_fixed_and_free_use_exact_full_membership_with_mixed_and_subset_controls[on]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
@@ -22637,7 +22597,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4788) (file-stacked-selection) Clicking each dataset's Map pixels or Stacked row selects that exact dataset"
+error = "tests/unit/app/tst_scan_view_content.qml(4795) (file-stacked-selection) Clicking each dataset's Map pixels or Stacked row selects that exact dataset"
 issue = "506"
 
 [[test]]
@@ -22817,7 +22777,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4638) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(4645) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -22862,7 +22822,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4604) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(4611) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -30039,24 +29999,6 @@ reason = "The setup stops on the public release upload check, which dev already 
 issue = "515"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e09_t75_round3_pins.py:34"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_native_clear_keeps_the_current_blocked_but_free_parameter_policy[off]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A native case misses its blocked free parameter or its final capture never settles."
-issue = "517"
-expires = 2027-01-15
-error = "StopIteration tests/system/py/test_e11_t5_dev_native_integration.py:2287"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_native_clear_keeps_the_current_blocked_but_free_parameter_policy[on]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A native case misses its blocked free parameter or its final capture never settles."
-issue = "517"
-expires = 2027-01-15
-error = "StopIteration tests/system/py/test_e11_t5_dev_native_integration.py:2287"
 
 [[test]]
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_busy_retired_scope_completion_retries_current_final_capture"

@@ -733,12 +733,17 @@ class ScanRefreshTests : public QObject {
             }
             return false;
         };
-        const std::string dead = file("dead.gsa", {{12000, 80, 0}, {12001, 0, 1}, {12002, 80, 0}, {12003, 80, 0}});
+        // Counts without any uncertainty take their square roots (ADR-0136). A detector's mask value is no count.
+        const std::string counts = file("counts.gsa", {{12000, 80, 0}, {12001, 0, 1}, {12002, 80, 0}, {12003, 80, 0}});
+        const auto counted = edi::experiment_with_plain_data(experiment, counts, false).experiment;
+        QCOMPARE(data_of(counted).intensity_meas.get(), (std::vector<double>{80, 80, 80}));
+        QCOMPARE(data_of(counted).intensity_meas_su.get(), (std::vector<double>(3, std::sqrt(80.))));
+        const std::string dead = file("dead.gsa", {{12000, 65535, 0}, {12001, 0, 1}, {12002, 65535, 0}, {12003, 65535, 0}});
         QVERIFY(refused([&] { edi::copy_gsas_point(dead, root); }));
         QVERIFY(refused([&] { edi::copy_scan_file(dead, root, edi::BeamModeEnum::TIME_OF_FLIGHT); }));
         QVERIFY(refused([&] { edi::experiment_with_plain_data(experiment, dead, false); }));
         QVERIFY(!std::filesystem::exists(root + "/dead.xye"));
-        std::ofstream(root + "/dead.dat") << "12000 80 0\n12001 0 1\n12002 80 0\n";
+        std::ofstream(root + "/dead.dat") << "12000 65535 0\n12001 0 1\n12002 65535 0\n";
         QVERIFY(refused([&] { edi::experiment_with_plain_data(experiment, root + "/dead.dat", false); }));
         // Beside one measured point the zeros stay zeros, in the first pattern's reader and in the fit's.
         const std::string copy =
@@ -819,6 +824,7 @@ class ScanRefreshTests : public QObject {
             }
             std::ofstream(root + "/run.pcr") << pcr.toStdString();
             std::ofstream out(root + "/run.dat");
+            for (int line = 1; line <= 6; ++line) out << "! heading\n";  // FullProf reads no point from the first six lines
             for (int x = 12000; x <= 12020; ++x) out << x << (x == 12010 ? " 19981 0\n" : zeros_only ? " 1 0\n" : " 1\n");
             out.close();
             return edi::import_project(root + "/run.pcr");

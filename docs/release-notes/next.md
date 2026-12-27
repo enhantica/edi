@@ -21,6 +21,7 @@
 
 ## 🔄 Changed
 
+- Edi's own instrument file now ends in `.edi` instead of `.cif`, with the same contents. Files saved as `.cif` still load. An instrument can also be loaded from the `.edi` file of a powder experiment in another project. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Auto fit works in groups, as you would by hand: first the profile, then the structure, then everything together. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - With nothing ticked, Auto fit also tries extinction, surface roughness and time-of-flight absorption, and keeps only what passes its test. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - With parameters ticked, the assistant and Python run Auto fit on exactly those. It fits them twice, the second time with the scales first, and keeps the better result. `desktop` `py` <!-- interfaces: desktop,python -->
@@ -206,3 +207,4 @@
 - The app says what became of feedback whose form was closed while it was being sent. `desktop` `web` <!-- interfaces: desktop,web -->
 - The browser asks before it deletes a recent project for good. `web` <!-- interfaces: web -->
 - Python no longer crashes when a script changes a parameter whose background point, atom or reflection a calculation, a fit or an edit has replaced; the change is refused with a message. `py` <!-- interfaces: python -->
+- An assistant conversation keeps its project when you open another one: chosen again, it offers the project it was held with. `desktop` <!-- interfaces: desktop -->

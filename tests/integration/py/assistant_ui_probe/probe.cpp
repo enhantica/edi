@@ -1749,6 +1749,11 @@ int main(int argc,char** argv) {
                 QElapsedTimer wait;wait.start();
                 while(kind=="example" && opened && original && observed->project()==original && wait.elapsed()<5000)drain(1);
                 QObject::disconnect(changed);QObject::disconnect(about_connection);drain(40);
+                // Its deletion waits for the event loop below this command, so it gets its turn here.
+                while(original && wait.elapsed()<5000) {
+                    QCoreApplication::sendPostedEvents(original,QEvent::DeferredDelete);
+                    drain(1);
+                }
                 const bool retired_destroyed=original.isNull();
                 const bool protected_while_live=reader->done.load()?reader->after:preserved();
                 reader->release=true;reader->cv.notify_all();
@@ -1801,6 +1806,7 @@ int main(int argc,char** argv) {
                 else if(key=="return")QTest::keyClick(window,Qt::Key_Return);
                 else if(key=="escape")QTest::keyClick(window,Qt::Key_Escape);
                 else if(key=="tab")QTest::keyClick(window,Qt::Key_Tab);
+                else if(key=="down")QTest::keyClick(window,Qt::Key_Down);
                 else throw std::invalid_argument("unsupported finite manual key");
             } else if(op=="manual_text") {
                 for(const QChar character:input["text"].toString()) {

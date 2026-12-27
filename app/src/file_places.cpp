@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QStringList>
 
+#include "edi/file_families.hpp"
 #include "edi/io.hpp"
 
 namespace edi_app {
@@ -25,6 +26,11 @@ QString measured_data(const QString& name, LoadPlace place, bool any_text) {
         .arg(name);
 }
 
+bool holds_only_an_instrument(const QString& file) {
+    QFile text(file);
+    return text.open(QIODevice::ReadOnly) && edi::is_instrument_file_text(text.readAll().toStdString());
+}
+
 // A .cif, .mcif or .edi file.
 QString model_file(const QString& file, const QString& name, const QString& suffix, LoadPlace place, FileAt at,
                    std::optional<edi::EdiTextKind> known) {
@@ -37,6 +43,10 @@ QString model_file(const QString& file, const QString& name, const QString& suff
                            : say("%1 holds a structure. On the Structure page, choose From file… under Load structure.").arg(name);
             case edi::EdiTextKind::Experiment:
                 if (place == LoadPlace::Experiments) return {};
+                if (holds_only_an_instrument(file))
+                    return say("%1 is an instrument file. On the Experiment page, choose From a file on this computer… under "
+                               "Instrument file.")
+                        .arg(name);
                 return (place == LoadPlace::Datasets
                             ? say("%1 holds an experiment. Load it with Load experiment under Experiments.")
                             : say("%1 holds an experiment. On the Experiment page, load it with Load experiment."))
