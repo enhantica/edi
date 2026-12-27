@@ -110,7 +110,8 @@ background and the scale belong to the loaded data, in the order regions, backgr
    default) is off; a missing essential value is asked whatever the switch says. A route that applies in the same
    call — the assistant's admitted input, a non-local file — applies the defaults without asking: the assistant asks
    essential values beforehand through its own question cards (ADR-0058), and its admitted file is one the user
-   already confirmed.
+   already confirmed. A project set-up with background points or excluded regions the user named loads its data
+   with that box off, so the project holds the user's own and nothing estimated beside them.
 
 3. **One transaction, one order, off the GUI thread.** Every route (Load data from a file, from the web,
    several files as separate experiments or a scan, a data file for a new experiment, a series of

@@ -4888,6 +4888,7 @@ struct AssistantViewModel::State {
         QVector<Input> inputs;
         std::vector<const edi::AtomSite*> setup_sites; // Pinned actual Create/append results, never guessed IDs.
         bool complete_setup = false, normal_project_only = false;
+        bool names_background = false, names_regions = false;  // what the set-up's recipe gives itself, not the load
         std::shared_ptr<const edi::assistant::SelectedFile> structure_source, measurement_source;
         std::shared_ptr<LocalInputSource> structure_origin, measurement_origin;
         QUrl measurement_path, measurement_reader_path;
@@ -15774,6 +15775,8 @@ struct AssistantViewModel::State {
                     if(run->project)run->project->finishWidgetFile(input);
                 });
                 run->file_input->bounded_result=!run->individual_tool.isEmpty();
+                run->file_input->background=!run->names_background;
+                run->file_input->excluded_regions=!run->names_regions;
                 run->file_input->source_current=[origin] { return origin->content_current(); };
                 run->file_input->reader_path=run->measurement_reader_path;
                 if(!runReceiver || runReceiver->state_.get()!=this)return;
@@ -16592,6 +16595,7 @@ struct AssistantViewModel::State {
             plan_visit(run->inputs,control_route(u"parameters."));
         };
         run->setup_sites.resize(structure.atom_sites.size(),nullptr);
+        run->names_background=!experiment.background.empty();run->names_regions=!experiment.excluded_regions.empty();
         for(const auto& file:creation->selected)
             if(QString::fromStdString(file.id)==generic_id(args.value("data_file_id")))data_name=file.relative_name;
         emit_plan();
