@@ -51,8 +51,8 @@ CASES = [
         f'each_step_shows_its_short_heading_and_tutorial_identity:{lesson}'
         for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
     ],
-    'back_never_replays_an_already_satisfied_action:lesson-2.1',
-    'back_never_replays_an_already_satisfied_action:lesson-3.2',
+    # A whole lesson and back again takes minutes, so a row goes back over some of the steps.
+    *[f'back_never_replays_an_already_satisfied_action:{p}' for p in step_windows.WAYS_BACK],
     'tour_next_runs_fit_before_results_pattern_and_correlations',
     'navigation_chevron_ink_is_centred:callout',
     'navigation_chevron_ink_is_centred:status',
@@ -172,7 +172,7 @@ CASES = [
     *[f'tour_preserves_the_set_aside_project:{e}' for e in ('stop', *range(1, 12))],
     'navigation_uses_icon_buttons_with_tooltips',
     'invisible_target_has_an_explained_panel_fallback',
-    'tour_visits_every_workflow_page',
+    *[f'tour_visits_every_workflow_page:part-{part}' for part in (1, 2, 3, 4)],
     'next_advances_after_each_stated_state:interface',
 ]
 

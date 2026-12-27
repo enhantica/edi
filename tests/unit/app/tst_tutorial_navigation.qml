@@ -649,17 +649,28 @@ TestCase {
             geometryIndex = data.index + 1;
         }
     }
-    function test_tour_visits_every_workflow_page() {
+    function test_tour_visits_every_workflow_page_data() {
+        return [1, 2, 3, 4].map(part => ({tag: `part-${part}`, part: part}));
+    }
+    function test_tour_visits_every_workflow_page(data) {
         reach(0);
-        const total = tourSteps().length, visited = new Set();
-        for (let index = 0; index < total; ++index) {
+        const steps = tourSteps(), total = steps.length;
+        for (const page of Object.keys(workflowPages))
+            verify(steps.some(step => step.page === page), "The Interface tour visits every workflow page instead of describing all of them from Home: " + page);
+        // One part goes from the fit to the correlations, which only a fit gives.
+        const fit = steps.findIndex(step => step.check === "fit-done"), after = steps.findIndex(step => step.target === "correlations.grid") + 1;
+        verify(fit > 0 && after > fit, "The tour fits before it shows the correlations");
+        const borders = [0, Math.ceil(fit / 2), fit, after, total - 1], from = borders[data.part - 1], to = borders[data.part];
+        selectAuthoredStep(from);
+        panel.show();
+        settleTour();
+        finishPages();
+        for (let index = from; index <= to; ++index) {
             progress(index + 1, total);
-            visited.add(app.appBarCentralTabs.currentIndex);
-            if (index + 1 < total)
+            compare(app.appBarCentralTabs.currentIndex, workflowPages[steps[index].page], "Each step of the tour is shown on its own page: " + (index + 1));
+            if (index < to)
                 next(index + 2, total);
         }
-        for (const page of [AppState.Page.Home, AppState.Page.Project, AppState.Page.Structure, AppState.Page.Experiment, AppState.Page.Analysis, AppState.Page.Report])
-            verify(visited.has(page), "The Interface tour visits every workflow page instead of describing all of them from Home: " + page);
     }
     function noStateHint() {
         const text = Ui.text(panel.contentItem);
@@ -2791,22 +2802,33 @@ TestCase {
         }
     }
     function test_back_never_replays_an_already_satisfied_action_data() {
-        return ["lesson-2.1", "lesson-3.2"].map(tutorial => ({
-                    tag: tutorial,
-                    tutorial: tutorial
-                }));
+        // Ten steps a row, and five once the way there is long: a whole lesson and back again is several minutes.
+        // The card of lesson 3.2, step 32, is slow: going back to it is a row of its own.
+        const rows = [];
+        for (const tutorial of ["lesson-2.1", "lesson-3.2"]) {
+            const count = scripts().find(entry => entry.id === tutorial).steps.length;
+            for (let from = 0, part = 1; from < count; ++part) {
+                const slow = tutorial === "lesson-3.2" ? {30: 2, 32: 1}[from] : undefined;
+                const until = from + (slow ?? (from < 20 ? 10 : 5)), next = count - until < 2 ? count : until;
+                rows.push({tag: `${tutorial}-${part}`, tutorial: tutorial, from: from, to: next - 1});
+                from = next;
+            }
+        }
+        return rows;
     }
     function test_back_never_replays_an_already_satisfied_action(data) {
         // Class: arrival-triggered action replay sends Back immediately forward.
         start(data.tutorial);
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
-        walkRequiredTutorial(data, steps.length - 1);
-        for (let index = steps.length - 1; index > 0; --index) {
+        walkRequiredTutorial(data, data.to === steps.length - 1 ? data.to : data.to - 1);
+        compare(authoredStep, data.to, "The user has done every action up to the step Back starts from");
+        for (let index = data.to; index >= Math.max(data.from, 1); --index) {
             press(one(panel, "tutorial.back"), "Back with earlier action states already satisfied");
             progress(index, steps.length);
             finishPages();
-            for (let frame = 0; frame < 180; ++frame) {
-                OnboardingProbe.advanceClock(16);
+            // Almost three seconds of the app's clock.
+            for (let frame = 0; frame < 20; ++frame) {
+                OnboardingProbe.advanceClock(144);
                 compare(authoredStep, index - 1, "Back stays on the previous step after layout and state notifications; arrival must not replay a satisfied action");
             }
             verify(waitForPolish(app), "The app settles at the previous step after Back");

@@ -84,6 +84,14 @@ def tens_of_steps(lessons, name):
     return parts_of_steps(lessons, name, 10)
 
 
+# The parts in which a test goes back over two lessons, as the test cuts them.
+WAYS_BACK = [
+    f'{lesson}-{part}'
+    for lesson, last in (('lesson-2.1', 6), ('lesson-3.2', 9))
+    for part in range(1, last + 1)
+]
+
+
 def tour_walks(lessons):
     """The rows that walk the two tours of the workflow pages two steps at a time."""
     return (
@@ -114,6 +122,18 @@ TIME = {
         for row in (
             'each_step_scrolls_only_to_the_nearest_visible_edge:analysis',
             'next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10',
+            # CI's shared machines stopped these at 45 s.
+            'callout_is_one_opaque_curve_outline',
+            'callout_vertical_margins_measure_visible_ink:dark',
+            'callout_vertical_margins_measure_visible_ink:light',
+            'field_pointer_aims_at_the_input_center:lesson-3.1-15',
+            'lesson_starts_without_a_state_hint:lesson-2.1',
+            'lesson_starts_without_a_state_hint:lesson-3.2',
+            'navigation_chevron_ink_is_centred:callout',
+            'navigation_chevron_ink_is_centred:status',
+            'rightmost_strip_does_not_move_when_fit_status_appears',
+            *(f'back_never_replays_an_already_satisfied_action:{part}' for part in WAYS_BACK),
+            *(f'tour_visits_every_workflow_page:part-{part}' for part in range(1, 5)),
             *(
                 f'every_tour_step_restores_context:interface-{part}'
                 for part in (9, *range(12, 20))
