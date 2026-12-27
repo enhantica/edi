@@ -728,6 +728,10 @@ sites:
     generated_projects: auto_fit_negative/projects.py
     why: Patterns of iron from textbook formulas, whose B fits below zero for a known reason, are fitted staged and at once.
     assertion_feed: The best fit, its uncertainties and the F ratio, computed by least squares on the formulas alone.
+  - file: tests/system/py/test_fit_result_notes.py
+    generated_projects: auto_fit_negative/projects.py
+    why: The lines below the fit results are compared between Python and both command lines after a fit.
+    assertion_feed: The best B and its uncertainty, computed by least squares on the formulas alone.
   - file: tests/system/py/test_auto_fit_cell.py
     catalogue: true
     executing_projects:

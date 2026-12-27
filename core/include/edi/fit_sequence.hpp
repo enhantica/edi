@@ -129,6 +129,8 @@ struct FitSequenceStageOutcome {
     /// says; empty otherwise.
     std::vector<std::string> added{};
     std::vector<std::vector<std::string>> subsets{};
+    /// Why a correction that was tried is off again although chi-square fell: uncertain, small or below_zero.
+    std::string effect_off{};
 };
 
 struct FitSequenceParameter {
@@ -248,6 +250,9 @@ struct FitSequenceCallbacks {
     IterationCallback on_iteration;
     CancelCallback should_cancel;
     std::function<void(const FitSequenceStageOutcome&)> on_stage;
+    /// After a step that is kept: the project as it stands then, with the pattern its fit left. Nothing is calculated for
+    /// it, and a step whose pattern is not current is not told.
+    std::function<void(const Project&)> on_kept;
     PreambleCallback on_start;  ///< once per run: the starting record of its first fit over the whole scope
     /// Before each fit over the whole scope: how many parameters it frees and holds.
     std::function<void(const FitSequenceCounts&)> on_counts;

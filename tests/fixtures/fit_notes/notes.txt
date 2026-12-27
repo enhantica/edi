@@ -1,0 +1,2 @@
+Not physical: B of Si is −1.08(19). Something may be missing: absorption, surface roughness, atom type.
+Not determined: the uncertainty of B of O is larger than its value.
