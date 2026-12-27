@@ -4905,7 +4905,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         // Terms at zero that make a group worse than it was undo the others too, which the end asks once more.
         const auto at_zero = [&](const std::string& path) {
             const auto held = held_here.find(path);
-            return held != held_here.end() && held->second == "negative" && places.at(path) == 0;
+            return held != held_here.end() && (held->second == "negative" || held->second == "undetermined") && places.at(path) == 0;
         };
         if (!ask.whole && (failure == "objective_rose" || failure.starts_with("check_failed:component_degraded")) && std::ranges::any_of(ask.paths, at_zero))
             std::ranges::copy_if(ask.paths, std::inserter(given_back, given_back.end()), [&](const auto& path) { return !at_zero(path); });
@@ -5213,12 +5213,12 @@ Part<bool> FitSequenceRun::State::judge_end() {
     std::string last;
     orientation_helps = false;
     if (!plan.from_selection) last = co_await try_effects();
-    const auto free_again = [&](std::vector<std::string> paths) {
-        return fit_group({.name = "weak_terms", .paths = std::move(paths), .with = accepted_free, .needed = kTold, .whole = true});
+    const auto free_again = [&](std::vector<std::string> paths, double needed = kTold) {
+        return fit_group({.name = "weak_terms", .paths = std::move(paths), .with = accepted_free, .needed = needed, .whole = true});
     };
     // All of them together, and in halves when they cannot be fitted together.
-    const auto ask_again = [&](const std::vector<std::string>& paths) -> Part<std::string> {
-        std::string why = paths.empty() ? last : (co_await free_again(paths)).failure;
+    const auto ask_again = [&](const std::vector<std::string>& paths, double needed = kTold) -> Part<std::string> {
+        std::string why = paths.empty() ? last : (co_await free_again(paths, needed)).failure;
         if (paths.size() < 2 || why.empty() || why == "not_lower") co_return why;
         auto middle = paths.begin() + static_cast<std::ptrdiff_t>(paths.size() / 2);
         // The terms of one tensor stay together.
@@ -5227,7 +5227,7 @@ Part<bool> FitSequenceRun::State::judge_end() {
         if (middle == paths.end())
             for (--middle; inside();) --middle;
         for (const auto& half : {std::vector<std::string>(paths.begin(), middle), std::vector<std::string>(middle, paths.end())})
-            if (!stopped && !half.empty()) why = (co_await free_again(half)).failure;
+            if (!stopped && !half.empty()) why = (co_await free_again(half, needed)).failure;
         co_return why;
     };
     last = co_await ask_again(weak);
@@ -5235,10 +5235,11 @@ Part<bool> FitSequenceRun::State::judge_end() {
         std::erase_if(*paths, [&](const auto& path) { return accepted_free.contains(path); });
         if (!stopped) last = co_await ask_again(*paths);
     }
-    // Those a group gave back only for the terms it held at zero.
+    // Those a group gave back only for the terms it held at zero. No fit spoke against them, so they need not lower the end:
+    // a term may start at its best value.
     std::vector<std::string> others;
     std::ranges::copy_if(given_back, std::back_inserter(others), [&](const auto& path) { return !accepted_free.contains(path) && !hold_rule.contains(path) && !waits(path); });
-    if (!others.empty() && !stopped) last = co_await ask_again(others);
+    if (!others.empty() && !stopped) last = co_await ask_again(others, 0);
     // What a question lowered may have been what the others were held for: every term still held is asked once more then,
     // those the last fit held itself too.
     if (!stopped && accepted_result->reduced_chi_square < before) {
