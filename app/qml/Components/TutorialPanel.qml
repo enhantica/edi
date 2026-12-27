@@ -2980,10 +2980,11 @@ Popup {
         return controls;
     }
 
-    // Where the target's own list opens below it, so that a card placed as a last resort need not move for it.
+    // Where the target's own list opens below it, so that a card placed as a last resort need not move for it. Also
+    // while it is open: as it starts to open it has no size yet.
     function listRoom(item) {
         const box = item as T.ComboBox;
-        if (!box?.popup || box.popup.visible)
+        if (!box?.popup)
             return [];
         const at = box.mapToItem(Overlay.overlay, box.popup.x, 0);
         return [
