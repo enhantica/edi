@@ -5,7 +5,8 @@
     python tools/comparison/run_edi.py <case>...
 
 Each case's committed project is fitted from its committed start, a scan on its template file
-only (FullProf's reference fits that file alone). The result goes to
+only (FullProf's reference fits that file alone), and a free wavelength is held at its start, as
+FullProf's fit holds it. The result goes to
 ``knowledge/comparison/<case>/edi/``: one ``<bank>.csv`` per experiment and ``reference.json``
 with the crysta SDK build it ran on. It names no edi commit, since a squash merge does not keep
 branch commits. An authoring command; no test runs it.
@@ -27,7 +28,10 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools' / 'checks'))
-from cli_projects import fit_template_only  # noqa: E402 - the record check's own template rule
+from cli_projects import (  # noqa: E402 - the record check's rules
+    fit_template_only,
+    hold_wavelength,
+)
 
 CLI_DIR = ROOT / 'docs' / 'user' / 'cli'
 OUT_DIR = ROOT / 'knowledge' / 'comparison'
@@ -79,6 +83,7 @@ def run(case: str) -> dict:
         analysis = (copy / 'analysis' / 'analysis.edi').read_text(encoding='utf-8')
         if re.search(r'(?m)^_fitting_mode\.type sequential$', analysis):
             fit_template_only(copy)
+        hold_wavelength(copy)
         project = edi.Project.load(copy)
         n_free = len(project.free_parameters)
         result = project.analysis.fit()

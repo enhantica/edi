@@ -197,7 +197,7 @@ PROJECT = """_edi.schema_version 3
 
 _metadata.name             {case}
 _metadata.title "Co₂SiO₄ [Pnma] at 300 K, 55 K and 2.5 K · HEiDi @ MLZ (FRM II)"
-_metadata.description "Olivine crystal · Neutron data at 3 temperatures · Separate fits"
+_metadata.description "Olivine · 3 temperatures side by side"
 _metadata.authors .
 _metadata.created          "{created}"
 _metadata.last_modified    "{created}"
