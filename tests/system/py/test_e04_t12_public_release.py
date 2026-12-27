@@ -824,7 +824,11 @@ def browser_artifact_programs(job):
 BROWSER_CHECKS = 'edi-webapp-checks-${{ steps.shard.outputs.k }}'
 WASM_ARTIFACTS = {
     'edi-webapp': {'build/wasm/site'},
-    BROWSER_CHECKS: {'${{ runner.temp }}/edi-webapp-checks'},
+    # Pictures, logs and reports, not the projects a check saved.
+    BROWSER_CHECKS: {
+        f'${{{{ runner.temp }}}}/edi-webapp-checks/**/*.{suffix}'
+        for suffix in ('png', 'json', 'log', 'txt', 'stderr')
+    },
     'edi-wasm-cli': {
         'build/wasm/multithread/crysta-prefix/bin/crysta*',
         'build/wasm/multithread/crysta-prefix/.edi-wasm-key',
@@ -896,6 +900,14 @@ def public_artifact_findings(documents):
                         )
                     )
                 )
+                if (
+                    name == 'test-webassembly'
+                    and 'edi-webapp-checks' in artifact + paths
+                    and not webapp
+                ):
+                    findings.append(
+                        filename + ':' + name + ':browser files beyond the listed ones'
+                    )
                 for path in paths.splitlines():
                     if path.startswith('!'):
                         continue
@@ -924,6 +936,10 @@ def public_artifact_findings(documents):
         'checks-any-name',
         'checks-no-part',
         'checks-wrong-number',
+        'checks-whole-folder',
+        'checks-every-file',
+        'checks-another-pattern',
+        'checks-one-pattern-less',
     ],
 )
 def test_webapp_artifact_allowance_refuses_native_object_escapes(defect):
@@ -965,6 +981,25 @@ def test_webapp_artifact_allowance_refuses_native_object_escapes(defect):
             'checks-any-name': 'edi-webapp-checks-${{ github.run_id }}',
             'checks-no-part': 'edi-webapp-checks',
         }[defect]
+    elif defect in {
+        'checks-whole-folder',
+        'checks-every-file',
+        'checks-another-pattern',
+        'checks-one-pattern-less',
+    }:
+        stored = next(
+            s for s in browser['steps'] if artifact_options(s).get('name') == BROWSER_CHECKS
+        )
+        folder = '${{ runner.temp }}/edi-webapp-checks'
+        listed = stored['with']['path']
+        stored['with']['path'] = {
+            'checks-whole-folder': folder,
+            'checks-every-file': f'{folder}/**/*',
+            # A suffix that other uploads may use, so only the exact list refuses it here.
+            'checks-another-pattern': f'{listed}{folder}/**/*.csv\n',
+            'checks-one-pattern-less': listed.replace(f'{folder}/**/*.stderr\n', ''),
+        }[defect]
+        assert stored['with']['path'] != listed, 'The control changes the stored files'
     elif defect == 'checks-wrong-number':
         shard = next(s for s in browser['steps'] if s.get('id') == 'shard')
         shard['run'] = shard['run'].replace('k=${SHARD%%/*}', 'k=1')
