@@ -28,12 +28,15 @@ const void* EntryTableModel::storedKey(int row) const {
 void EntryTableModel::showRows(const QList<Row>& rows) {
     stored_ = rows;
     // What was typed into a row that is no longer in the project goes with it.
+    bool unasked = false;
     std::erase_if(entries_, [&](const auto& entry) {
         const bool gone = entry->key != nullptr && std::ranges::none_of(stored_, [&](const Row& row) { return row.key == entry->key; });
-        if (gone && asking_ == entry.get()) asking_ = nullptr;
+        unasked = unasked || (gone && asking_ == entry.get());
         return gone;
     });
-    show();
+    const QPointer<EntryTableModel> self(this);
+    if (unasked) closeQuestion();
+    if (self) show();
 }
 
 void EntryTableModel::show() {
@@ -74,7 +77,10 @@ void EntryTableModel::enter(int row, const QString& role, const QString& text) {
         entries_.push_back(std::make_unique<Entry>(Entry{keyAt(row), stored_.at(row).values, false, {}}));
         entry = entries_.back().get();
     }
-    entry->values[column] = valueOf(role, text);
+    const QVariant value = valueOf(role, text);
+    // The question was about the row as it was.
+    if (asking_ == entry && entry->values.at(column) != value) closeQuestion();
+    entry->values[column] = value;
     entry->typed = true;
     entry->problem.clear();
     show();
@@ -94,13 +100,52 @@ bool EntryTableModel::dropRow(int row) {
 }
 
 void EntryTableModel::forget(const Entry* entry) {
-    if (asking_ == entry) asking_ = nullptr;
+    const bool unasked = asking_ == entry;
     std::erase_if(entries_, [&](const auto& one) { return one.get() == entry; });
+    if (unasked) closeQuestion();
 }
 
 bool EntryTableModel::suggested(int row) const {
     const Entry* entry = entryAt(row);
     return entry != nullptr && entry->key == nullptr && suggests();
+}
+
+int EntryTableModel::askingRow() const {
+    for (int row = 0; asking_ != nullptr && row < count(); ++row)
+        if (entryAt(row) == asking_) return row;
+    return -1;
+}
+
+QString EntryTableModel::questionRefusal() const { return asking() ? tr("Answer the question \"%1\" first").arg(question_) : QString(); }
+
+void EntryTableModel::raise(const Question& question) {
+    question_ = question.title;
+    emit questionChanged();
+    emit asked(question.title, question.text);
+}
+
+void EntryTableModel::closeQuestion() {
+    asking_ = nullptr;
+    if (question_.isEmpty()) return;
+    question_.clear();
+    emit questionChanged();
+}
+
+bool EntryTableModel::held(const Entry& entry) const {
+    return untouched(entry) && std::ranges::any_of(held_, [&](int row) { return entryAt(row) == &entry; });
+}
+
+void EntryTableModel::setHeldRows(const QList<int>& rows) {
+    if (rows == held_) return;
+    std::vector<const Entry*> kept;
+    for (const auto& entry : entries_)
+        if (held(*entry)) kept.push_back(entry.get());
+    held_ = rows;
+    std::erase_if(kept, [this](const Entry* entry) { return held(*entry); });
+    for (const Entry* entry : kept) forget(entry);
+    const QPointer<EntryTableModel> self(this);
+    if (!kept.empty()) show();
+    if (self) emit heldRowsChanged();
 }
 
 void EntryTableModel::leaveRow(int row) {
@@ -111,7 +156,7 @@ void EntryTableModel::leaveRow(int row) {
 }
 
 void EntryTableModel::settle(Entry* entry, bool confirmed) {
-    if (asking_ != nullptr) return;  // its question is open
+    if (asking() || held(*entry)) return;
     const auto same = std::ranges::find_if(stored_, [&](const Row& row) { return entry->key != nullptr && row.key == entry->key; });
     if ((entry->key == nullptr && !entry->typed && !suggests()) || (same != stored_.end() && same->values == entry->values)) {
         forget(entry);
@@ -120,8 +165,9 @@ void EntryTableModel::settle(Entry* entry, bool confirmed) {
     }
     if (!confirmed) {
         if (const Question ask = question(entry->key, entry->values, entry->typed); !ask.text.isEmpty()) {
+            if (unattended_) return;  // the row waits
             asking_ = entry;
-            emit asked(ask.title, ask.text);
+            raise(ask);
             return;
         }
     }
@@ -143,13 +189,22 @@ void EntryTableModel::settle(Entry* entry, bool confirmed) {
 
 void EntryTableModel::answer(bool yes) {
     const auto entry = std::ranges::find_if(entries_, [&](const auto& one) { return one.get() == asking_; });
-    asking_ = nullptr;
-    if (yes && entry != entries_.end()) settle(entry->get(), true);
+    Entry* const answered = entry == entries_.end() ? nullptr : entry->get();
+    const QPointer<EntryTableModel> self(this);
+    closeQuestion();
+    if (self && yes && answered != nullptr) settle(answered, true);
 }
 
 bool EntryTableModel::holdsTyped() const {
     return std::ranges::any_of(entries_, [](const auto& entry) { return entry->key != nullptr || entry->typed; });
 }
+
+void EntryTableModel::attend(bool here) {
+    notes_ += here ? 1 : -1;
+    unattended_ = notes_ <= 0;
+    if (unattended_ && asking()) answer(false);
+}
+
 bool EntryTableModel::leaveAll() {
     const QPointer<EntryTableModel> self(this);
     std::vector<const Entry*> left;
@@ -160,7 +215,7 @@ bool EntryTableModel::leaveAll() {
         if (entry != entries_.end() && (*entry)->problem.isEmpty()) settle(entry->get(), false);
         if (!self) return false;
     }
-    return entries_.empty();
+    return std::ranges::all_of(entries_, [this](const auto& entry) { return held(*entry); });
 }
 
 }  // namespace edi_app

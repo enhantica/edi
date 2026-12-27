@@ -16,6 +16,50 @@ EaElements.Label {
     property EntryTableModel entries: null
     // The table, to show and enter a new row.
     property DataTable table: null
+    // How the table's cells are named, "excludedRegion" of "excludedRegion.start.0". An empty new row stays while a
+    // tutorial's cards still point at its cells: they fill it one after another, and Next is a press outside it.
+    property string cells: ""
+    readonly property list<int> cardRows: {
+        const rows = [];
+        for (const name of AppState.tutorialFields) {
+            const parts = name.split(".");
+            const row = Number(parts[2]);
+            if (note.cells !== "" && parts.length === 3 && parts[0] === note.cells && Number.isInteger(row) && !rows.includes(row))
+                rows.push(row);
+        }
+        return rows;
+    }
+    // The table of another experiment holds nothing for the one before it.
+    property EntryTableModel holding: null
+    function hold() {
+        if (note.holding !== null && note.holding !== note.entries)
+            note.holding.heldRows = [];
+        note.holding = note.entries;
+        if (note.entries !== null)
+            note.entries.heldRows = note.cardRows;
+    }
+    onCardRowsChanged: Qt.callLater(note.hold)
+    onEntriesChanged: {
+        note.attend(note.entries);
+        Qt.callLater(note.hold);
+    }
+    Component.onDestruction: {
+        note.attend(null);
+        if (note.holding !== null)
+            note.holding.heldRows = [];
+    }
+    property AppDialog dialog: null
+    property EntryTableModel asker: null
+    // A question's window goes with the page or the table it is on, and nothing else could answer it.
+    function attend(table: EntryTableModel) {
+        if (note.asker !== null)
+            note.asker.attend(false);
+        note.asker = table;
+        if (table !== null)
+            table.attend(true);
+        if (note.dialog !== null)
+            note.dialog.close();
+    }
 
     visible: text !== ""
     width: EaStyle.Sizes.sideBarContentWidth
@@ -46,7 +90,13 @@ EaElements.Label {
                 title: title,
                 words: text
             }) as AppDialog;
+            note.dialog = dialog;
             dialog.open();
+        }
+        // The row it was about has changed or is gone.
+        function onQuestionChanged() {
+            if (note.entries.question === "" && note.dialog !== null && note.dialog.opened)
+                note.dialog.close();
         }
     }
     Component {

@@ -4032,7 +4032,8 @@ void ApplicationInfo::acceptProjectSavePicker(bool zip) const {
     const bool saved = panelUsageTruth(projectInvoke(frame, "window", "finishAssistantSaveAs", {selected, QJSValue(zip), copy}));
     // One that goes on says so when it ends (projectDeferredSaveSettled).
     if (!saved && panelUsageTruth(projectInvoke(frame, "Session", "saveGoesOn"))) return;
-    if (!saved) projectInvoke(frame, "saveError", "present");
+    if (!saved && !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{})))
+        projectInvoke(frame, "saveError", "present");
     projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(saved)});
 }
 namespace {

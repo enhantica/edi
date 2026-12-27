@@ -223,11 +223,18 @@
           "tab": "extras"
         },
         {
-          "title": "Enter the equation",
-          "text": "Enter `biso_Ba = biso_La` as the expression of constraint 1.",
+          "title": "Read the equation",
+          "text": "The app has filled in `biso_Ba = biso_La` as the expression of constraint 1. This is the tie you need.",
           "page": "analysis",
           "target": "constraint.expression.0",
-          "check": "field:constraint.expression.0=biso_Ba = biso_La",
+          "tab": "extras"
+        },
+        {
+          "title": "Confirm the constraint",
+          "text": "Click **OK** in **Add this constraint?**. Ba B iso takes the value of La B iso.",
+          "page": "analysis",
+          "target": "entry.question.ok",
+          "check": "constraint:biso_Ba:biso_Ba = biso_La",
           "tab": "extras"
         },
         {
