@@ -4070,6 +4070,24 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             refused = std::string("internal_error: ") + error.what();
         }
         if (!refused.empty()) co_return restore("refused", refused);
+        // Where the kept result misses each pattern, once for the run: on the row of the last fit it kept.
+        if (const auto row = std::ranges::find_if(report.stages.rbegin(), report.stages.rend(), [](const auto& stage) { return stage.status == "accepted" || stage.status == "reduced"; });
+            report.result && row != report.stages.rend()) {
+            row->residual_windows.clear();
+            try {
+                // The kept fit has its pattern, unless its values were put back later: then it is calculated once, on a copy.
+                std::optional<Project> copy;
+                if (std::ranges::any_of(accepted->experiments, [](const auto& bank) { return !bank->computed_current(); })) copy.emplace(*accepted).refresh_calculated_pattern(DueEstimates::Defer);
+                const Project& shown = copy ? *copy : *accepted;
+                for (const auto index : fit_context(shown)) {
+                    const auto& bank = *shown.experiments[index];
+                    if (bank.data && !bank.calculation_only)
+                        row->residual_windows.push_back(pattern_misfit_json(capture_pattern(shown, index), std::string(bank.name.value()), 8, 3, "stage_fit"));
+                }
+            } catch (const std::exception&) {  // the figures never undo the fit
+                row->residual_windows.clear();
+            }
+        }
         // Taken after the project has the result, so that the time covers everything the run did for it.
         if (report.result) {
             report.result->elapsed_ms =
