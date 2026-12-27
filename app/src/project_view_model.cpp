@@ -13180,7 +13180,7 @@ QString ProjectViewModel::apply_report_setting(const edi::Edit& change, bool dur
     auto extra = std::make_shared<StepExtra>();
     extra->report = true;
     StepRecorder step(*this, change.footprint(), std::move(extra));
-    const QString refusal = write_report_settings(change, false, during_fit);
+    QString refusal = write_report_settings(change, false, during_fit);
     if (retired_) return refusal;
     if (!refusal.isEmpty()) return refuse(refusal);
     step.written();
