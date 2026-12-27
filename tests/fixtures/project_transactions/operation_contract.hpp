@@ -383,7 +383,7 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
                 return job.action == "write" && !job.recovery;
             });
             const auto filesBefore =
-                image(QStandardPaths::writableLocation(QStandardPaths::TempLocation), true);
+                temporaryFiles(QStandardPaths::writableLocation(QStandardPaths::TempLocation));
             const auto repliesBefore = webReplies.size();
             const bool accepted = requestPolicySave(session, route, inner);
             innerRefused = !accepted && !session.lastError().isEmpty();
@@ -399,8 +399,8 @@ QJsonObject nestedOperationSave(const QString& source, const QStringList& spec) 
                        writesAfter > writesBefore;
             if (questions.count() == 1)
                 prepared = prepared || nativeSaveAttempts.load() != attempts ||
-                           image(QStandardPaths::writableLocation(QStandardPaths::TempLocation),
-                                 true) != filesBefore;
+                           temporaryFiles(QStandardPaths::writableLocation(
+                               QStandardPaths::TempLocation)) != filesBefore;
             if (questions.count() > 1) questions.answer(questions.request(), "cancel");
         },
         Qt::DirectConnection);

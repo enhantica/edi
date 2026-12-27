@@ -28,7 +28,11 @@ def data_loop(text):
             j += 1
         values = []
         while j < len(items) and not items[j].startswith(('_', 'loop_', 'data_')):
-            values.append(items[j])
+            value = items[j]
+            while value.startswith('[') and not value.endswith(']'):  # a list is one value
+                j += 1
+                value += ' ' + items[j]
+            values.append(value)
             j += 1
         assert len(values) % len(columns) == 0, 'Saved data loops must be rectangular CIF tables'
         return columns, [

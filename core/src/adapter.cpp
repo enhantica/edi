@@ -8075,10 +8075,14 @@ void check_scan_header(const Project& project, ScanResultIndex& index) {
 
 }  // namespace
 
-bool scan_results_name(const std::string& folder, const std::string& root, const std::string& data_dir) {
+std::optional<std::string> scan_results_folder(const std::string& folder) {
     const std::filesystem::path analysis = std::filesystem::path(folder) / "analysis";
     auto recorded = recorded_scan_folder(analysis, false);
-    if (!recorded) recorded = recorded_scan_folder(analysis, true);
+    return recorded ? recorded : recorded_scan_folder(analysis, true);
+}
+
+bool scan_results_name(const std::string& folder, const std::string& root, const std::string& data_dir) {
+    const auto recorded = scan_results_folder(folder);
     if (!recorded) return false;
     std::error_code error;
     if (std::filesystem::is_directory(root, error)) return same_scan_folder(root, *recorded, data_dir);

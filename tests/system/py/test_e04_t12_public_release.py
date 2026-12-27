@@ -820,9 +820,15 @@ def browser_artifact_programs(job):
     )
 
 
+# A complete run splits the browser checks, and each part stores its own files under its number.
+BROWSER_CHECKS = 'edi-webapp-checks-${{ steps.shard.outputs.k }}'
 WASM_ARTIFACTS = {
     'edi-webapp': {'build/wasm/site'},
-    'edi-webapp-checks': {'${{ runner.temp }}/edi-webapp-checks'},
+    # Pictures, logs and reports, not the projects a check saved.
+    BROWSER_CHECKS: {
+        f'${{{{ runner.temp }}}}/edi-webapp-checks/**/*.{suffix}'
+        for suffix in ('png', 'json', 'log', 'txt', 'stderr')
+    },
     'edi-wasm-cli': {
         'build/wasm/multithread/crysta-prefix/bin/crysta*',
         'build/wasm/multithread/crysta-prefix/.edi-wasm-key',
@@ -835,6 +841,23 @@ WASM_ARTIFACTS[BROWSER_BUNDLE] = WASM_ARTIFACTS['edi-wasm-cli'] | {
     'build/wasm/edi-webapp.zip',
     'build/wasm/browser-inputs.*',
 }
+
+
+def numbers_its_part(job):
+    """Whether the job's `k` is the number of the part that the matrix gives it."""
+    shard = [step for step in job['steps'] if step.get('id') == 'shard']
+    return (
+        job['strategy']['matrix'] == {'shard': PLANNED_PARTS}
+        and job['env'].get('SHARD') == '${{ matrix.shard }}'
+        and len(shard) == 1
+        and not {'if', 'continue-on-error'} & shard[0].keys()
+        and 'SHARD' not in shard[0].get('env', {})
+        and [line for line in shard[0]['run'].splitlines() if 'k=' in line]
+        == ['echo "k=${SHARD%%/*}" >> "$GITHUB_OUTPUT"']
+    )
+
+
+PLANNED_PARTS = '${{ fromJSON(needs.changes.outputs.shards_webassembly) }}'
 
 
 def public_artifact_findings(documents):
@@ -870,12 +893,21 @@ def public_artifact_findings(documents):
                         )
                         or (
                             name == 'test-webassembly'
-                            and artifact == 'edi-webapp-checks'
+                            and artifact == BROWSER_CHECKS
+                            and numbers_its_part(job)
                             and 'wasm-check' in required_programs
                             and 'e04_t11_wasm_delivery.py' in required_programs
                         )
                     )
                 )
+                if (
+                    name == 'test-webassembly'
+                    and 'edi-webapp-checks' in artifact + paths
+                    and not webapp
+                ):
+                    findings.append(
+                        filename + ':' + name + ':browser files beyond the listed ones'
+                    )
                 for path in paths.splitlines():
                     if path.startswith('!'):
                         continue
@@ -901,6 +933,13 @@ def public_artifact_findings(documents):
         'no-check',
         'disabled-check',
         'optional-check',
+        'checks-any-name',
+        'checks-no-part',
+        'checks-wrong-number',
+        'checks-whole-folder',
+        'checks-every-file',
+        'checks-another-pattern',
+        'checks-one-pattern-less',
     ],
 )
 def test_webapp_artifact_allowance_refuses_native_object_escapes(defect):
@@ -934,6 +973,36 @@ def test_webapp_artifact_allowance_refuses_native_object_escapes(defect):
                 check['if' if defect == 'disabled-check' else 'continue-on-error'] = (
                     defect != 'disabled-check'
                 )
+    elif defect in {'checks-any-name', 'checks-no-part'}:
+        stored = next(
+            s for s in browser['steps'] if artifact_options(s).get('name') == BROWSER_CHECKS
+        )
+        stored['with']['artifact'] = {
+            'checks-any-name': 'edi-webapp-checks-${{ github.run_id }}',
+            'checks-no-part': 'edi-webapp-checks',
+        }[defect]
+    elif defect in {
+        'checks-whole-folder',
+        'checks-every-file',
+        'checks-another-pattern',
+        'checks-one-pattern-less',
+    }:
+        stored = next(
+            s for s in browser['steps'] if artifact_options(s).get('name') == BROWSER_CHECKS
+        )
+        folder = '${{ runner.temp }}/edi-webapp-checks'
+        listed = stored['with']['path']
+        stored['with']['path'] = {
+            'checks-whole-folder': folder,
+            'checks-every-file': f'{folder}/**/*',
+            # A suffix that other uploads may use, so only the exact list refuses it here.
+            'checks-another-pattern': f'{listed}{folder}/**/*.csv\n',
+            'checks-one-pattern-less': listed.replace(f'{folder}/**/*.stderr\n', ''),
+        }[defect]
+        assert stored['with']['path'] != listed, 'The control changes the stored files'
+    elif defect == 'checks-wrong-number':
+        shard = next(s for s in browser['steps'] if s.get('id') == 'shard')
+        shard['run'] = shard['run'].replace('k=${SHARD%%/*}', 'k=1')
     elif defect == 'no-check':
         browser['steps'] = [s for s in browser['steps'] if 'wasm-check' not in s.get('run', '')]
     else:

@@ -94,7 +94,7 @@
     "ci.yml/system-macos": {"limit": 30, "why": "no green run yet since the tests were split into 30-minute parts"},
     "ci.yml/system-time": {"limit": 10, "why": "runs at night, after green system parts only"},
     "ci.yml/test-macos": {"limit": 90, "why": "no green run yet; all three parts reached their limit of 30 minutes on 26 December, inside the shared set-up of the project tests"},
-    "ci.yml/test-webassembly": {"limit": 40, "why": "the browser checks now run to their end and reached the limit of 23 minutes on 26 December, run 51949692878; 15.07 minutes before that"},
+    "ci.yml/test-webassembly": {"limit": 60, "why": "no green run yet with every browser check; one part reached 40 minutes on 27 December, run 52015132053, so a full run has three; set-up takes 6 minutes and the last part's two steps may take 50"},
     "coverage.yml/coverage": {"limit": 120, "why": "started by hand; no recent run"},
     "coverage.yml/pin": {"limit": 3, "why": "started by hand; no recent run"},
     "crysta.yml/asan": {"limit": 150, "why": "compiles two files at a time on Linux since 25 December, not measured since; 86.3 minutes with more"},

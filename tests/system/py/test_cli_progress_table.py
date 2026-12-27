@@ -380,10 +380,12 @@ def test_real_tty_hosts_resize_each_actual_completion_without_wrapping(host, tmp
     text = output.decode()
     writes = re.findall(r'[█░]{10}  [^\r\n\x1b]+', text)
     counts = [int(re.search(r'(\d+)/3', row)[1]) for row in writes]
-    assert boundaries == 3 and 2 <= len(writes) <= 3, (
+    assert boundaries == 3 and 2 <= len(writes) <= 4, (
         'Every engine boundary is acknowledged; terminal updates may coalesce at ten per second'
     )
-    assert counts[0] == 1 and counts[-1] == 3 and counts == sorted(set(counts)), (
+    # The closing row, with the last of the time, is drawn over the last file's row.
+    drawn = counts[:-1] if counts[-2] == counts[-1] else counts
+    assert counts[0] == 1 and counts[-1] == 3 and drawn == sorted(set(drawn)), (
         'Resizing preserves truthful ordered completions and always draws the final total'
     )
     for row, count in zip(writes, counts, strict=True):
