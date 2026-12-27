@@ -54,16 +54,16 @@ squares, χ²ᵣ is χ² / (N − P).
     rest fitted once more, until all are. The report gives the fitted value, both χ²ᵣ and what to look for. A hold that
     leaves a width or mixing outside is undone. What stays outside, or a tensor that is not positive definite, is
     named; the run is not physical.
-14. A width is judged only at reflections that reach a fitted point. A mixing outside 0 to 1 is held to touch the
-    limit there. Over 0.25 outside, it replaces a physical end only at less than half its χ².
+14. A width is judged where reflections reach a fitted point. A mixing outside 0 to 1 or a squared Gaussian width below
+    0 first touches its limit there, by its constant term. A mixing over 0.25 outside replaces a physical end only below
+    half its χ².
 15. A group is kept when its fit finished and χ², never χ²ᵣ, did not rise. In a joint fit no dataset may end 2 % above
     its lowest kept χ², the start included. A group made worse by terms set to 0 is fitted once more without them.
 16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
-    with the reason. So does Stop; one Undo takes back a run.
+    with the reason. So does Stop; one Undo reverts a run.
 17. The report names each held term, tried effect and refused lower end, with reason. A cell length made over 3
     times less certain by profile and offset terms only gets a warning.
-18. A run takes about ten plain fits at most, never more than 60 fits. A group has at most 100 iterations.
-    One example takes far longer (annex).
+18. A run takes about ten plain fits, never over 60 fits. A group has at most 100 iterations. One example takes longer.
 19. Before a release every shipped single example is run with and without its boxes, beside the plain fit and the last
     version.
 

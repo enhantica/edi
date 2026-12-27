@@ -76,12 +76,14 @@ says so: check them. If both fits fail, it fits the same parameters group by gro
 
 A negative B (or U) has no physical meaning. While Auto fit runs, a B may be negative: a correction that is tried later
 can still cure it. A B that is still negative after the last fit is held at 0, and everything else is fitted once more,
-even if χ² gets worse. The same goes for a Lorentzian term or a scale below zero, for a term that makes a peak width
-impossible, and for a pseudo-Voigt mixing outside 0 to 1, which is held so that it just reaches the limit at that end of
-the pattern. It makes no difference whether you ticked the boxes or not.
+even if χ² gets worse. The same goes for a Lorentzian term or a scale below zero. A pseudo-Voigt mixing outside 0 to 1
+is held so that it just reaches the limit at that end of the pattern. A Gaussian peak width that would fall below zero
+is held just above it where it is smallest: W or σ₀ then follows the other width terms, which stay free. Only if that
+does not work, one of them is held at 0. It makes no difference whether you ticked the boxes or not.
 
-The 0 is not a result. The report says what the value would have been with its uncertainty, for example −0.69(35), and
-gives the reduced χ² with and without the limit. A value far below zero is a sign that something is missing or wrong:
+Such a limit is not a result. The report says what the value would have been with its uncertainty, for example
+−0.69(35), and gives the reduced χ² with and without the limit. A value far below zero is a sign that something is
+missing or wrong:
 
 - **All B too low:** absorption, [surface roughness](surface-roughness.md) of a flat X-ray sample, or a background that
   is wrong at high angles or short times.
