@@ -2,6 +2,7 @@
 
 import json
 import re
+from copy import deepcopy
 
 import pytest
 from bs4 import BeautifulSoup
@@ -157,32 +158,38 @@ def test_bragg_structure_labels_have_the_app_structure_icon_and_colour(surface, 
     ), 'Gate 9: Bragg labels use the same app per-structure colour and glyph'
 
 
-def drawing_without_document_typography(value):
-    if isinstance(value, list):
-        return [drawing_without_document_typography(item) for item in value]
-    if not isinstance(value, dict):
-        return value
-    result = {}
-    for key, item in value.items():
-        if key.endswith('font') and isinstance(item, dict):
-            font = {
-                name: drawing_without_document_typography(field)
-                for name, field in item.items()
-                if name not in {'family', 'size', 'color', 'weight'}
-            }
-            if font:
-                result[key] = font
+def drawing_without_document_typography(request):
+    drawing = deepcopy(request)
+    layout = drawing['layout']
+    defaults = {
+        key: value for key, value in layout['font'].items() if key in {'family', 'size', 'color'}
+    }
+
+    def remove_document_font(owner, key='font'):
+        font = owner.get(key)
+        if isinstance(font, dict):
+            for property_name, default in defaults.items():
+                if font.get(property_name) == default:
+                    font.pop(property_name, None)
+            if not font:
+                del owner[key]
+
+    remove_document_font(layout)
+    for name in ('legend', 'hoverlabel'):
+        if name in layout:
+            remove_document_font(layout[name])
+    for annotation in layout.get('annotations', []):
+        remove_document_font(annotation)
+    for key, axis in layout.items():
+        if not re.fullmatch(r'[xy]axis\d*', key):
             continue
-        if re.fullmatch(r'[xy]axis\d*', key) and isinstance(item, dict):
-            title = item.get('title')
-            if isinstance(title, str):
-                result[key] = drawing_without_document_typography({
-                    **item,
-                    'title': {'text': title},
-                })
-                continue
-        result[key] = drawing_without_document_typography(item)
-    return result
+        remove_document_font(axis, 'tickfont')
+        title = axis.get('title')
+        if isinstance(title, str):
+            axis['title'] = {'text': title}
+        elif isinstance(title, dict):
+            remove_document_font(title)
+    return drawing
 
 
 def chart_spec_with_checked_pane_spacing(view, panes):
@@ -325,7 +332,13 @@ def test_each_delivered_pattern_hides_the_default_plotting_toolbar(surface, deli
 @pytest.mark.parametrize('damage', ['panel-domain', 'measured-intensity', 'tick-colour'])
 def test_document_typography_exception_preserves_all_chart_geometry_and_data(damage):
     original = {
-        'traces': [{'y': [13.25, 18.5], 'marker': {'color': '#c58a03'}}],
+        'traces': [
+            {
+                'y': [13.25, 18.5],
+                'marker': {'color': '#c58a03'},
+                'textfont': {'color': '#c58a03'},
+            },
+        ],
         'layout': {
             'yaxis': {'domain': [0.3, 1], 'title': 'Intensity'},
             'font': {'family': 'Print', 'size': 12},
@@ -343,6 +356,11 @@ def test_document_typography_exception_preserves_all_chart_geometry_and_data(dam
     elif damage == 'measured-intensity':
         changed['traces'][0]['y'][0] += 2.25
     else:
+        changed['traces'][0]['textfont']['color'] = '#8b9762'
+        assert drawing_without_document_typography(changed) != drawing_without_document_typography(
+            original
+        ), 'Gate 9: document typography cannot hide a change to the colour of trace labels'
+        changed['traces'][0]['textfont']['color'] = '#c58a03'
         changed['traces'][0]['marker']['color'] = '#8b9762'
     assert drawing_without_document_typography(changed) != drawing_without_document_typography(
         original
