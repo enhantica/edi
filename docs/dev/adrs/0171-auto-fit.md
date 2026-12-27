@@ -23,7 +23,7 @@ squares, χ²ᵣ is χ² / (N − P).
    experiment's diagram, then the last.
 2. Ticked Free boxes are the user's choice: exactly those are fitted, no effect is tried. All at once first. Then
    once more from the start: the ticked scales alone, then all, with at most twice the iterations. The
-   lower end is kept. Ends more than 1 % apart are named. When both fail, the terms are fitted in groups; a failed
+   lower end is kept. Ends over 1 % apart are named. When both fail, the terms are fitted in groups; a failed
    group is asked again at the end.
 3. The groups of all banks and datasets are fitted together. Independent ones are judged alone.
 4. With no box ticked, a loaded instrument file is not fitted. The zero offset is.
@@ -39,7 +39,7 @@ squares, χ²ᵣ is χ² / (N − P).
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above
      3 s.u. Reported as "extinction or another loss at the strongest reflections";
-   - roughness, X-rays: tried when a B is more than 3 plain s.u. below 0; kept when none is afterwards;
+   - roughness, X-rays: tried when a B is over 3 plain s.u. below 0; kept when none is afterwards;
    - absorption, time of flight: in one bank at least 0.03 Å⁻¹ and above 3 s.u.
 10. Occupancies, a missing atom or phase, sample displacement and transparency are only hints. X-rays: the 2θ zero is
     fitted, as edi has no cos θ shift.
@@ -47,21 +47,22 @@ squares, χ²ᵣ is χ² / (N − P).
 12. A weak term is held at 0 where 0 means "no effect"; if that costs too much, at its start value; else it is fitted. Too
     much is F = (χ²_held / χ²_free − 1) (N − P) / n above 4 for n held terms. A tensor is held or freed as a whole. At the
     end held terms are asked once more. If any stays held, everything is fitted once from the start; that end is
-    taken when more than 1 % lower. A Lorentzian term below zero is held at 0, an occupancy outside 0 to 1 at that
+    taken when over 1 % lower. A Lorentzian term below zero is held at 0, an occupancy outside 0 to 1 at that
     limit, a coordinate without usable s.u. where it was.
 13. **Physical values at the end.** In the run a B may be negative; rule 9 can cure it. A B, Lorentzian term, scale,
     mixing or Gaussian width not physical after the last fit is held at its limit, mostly 0, whatever F says, and the
-    rest fitted once more, until all are. The report gives the fitted value, its s.u., both χ²ᵣ and what to look for.
-    Where no such fit can be made, and for a tensor that is not positive definite, it only names the value.
+    rest fitted once more, until all are. The report gives the fitted value, both χ²ᵣ and what to look for. A hold that
+    leaves a width or mixing outside is undone. What stays outside, or a tensor that is not positive definite, is
+    named; the run is not physical.
 14. A width is judged only at reflections that reach a fitted point. A mixing outside 0 to 1 is held to touch the
-    limit there. More than 0.25 outside, it replaces a physical end only at less than half its χ².
+    limit there. Over 0.25 outside, it replaces a physical end only at less than half its χ².
 15. A group is kept when its fit finished and χ², never χ²ᵣ, did not rise. In a joint fit no dataset may end 2 % above
-    its own lowest kept χ², the start included. A group made worse by terms set to 0 is fitted once more without them.
-16. When χ² ends more than 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
+    its lowest kept χ², the start included. A group made worse by terms set to 0 is fitted once more without them.
+16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
     with the reason. So does Stop; one Undo takes back a run.
 17. The report names each held term, tried effect and refused lower end, with reason. A cell length made over 3
     times less certain by profile and offset terms only gets a warning.
-18. Auto fit takes about ten plain fits at most, never more than 60 fits. A group has at most 100 iterations.
+18. A run takes about ten plain fits at most, never more than 60 fits. A group has at most 100 iterations.
     One example takes far longer (annex).
 19. Before a release every shipped single example is run with and without its boxes, beside the plain fit and the last
     version.

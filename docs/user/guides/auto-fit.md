@@ -90,9 +90,11 @@ gives the reduced χ² with and without the limit. A value far below zero is a s
 
 Correct that, tick the B and fit again.
 
-Two things Auto fit can only name. When no fit is possible with a value at its limit, the value stays as it is, and a
-message says that Auto fit could not end with physical values only. And anisotropic displacements that were already
-impossible in your project are not changed: correct them, or make the atom isotropic.
+Auto fit cannot always get there. Sometimes no fit is possible with a value at its limit, or a peak width or the mixing
+stays impossible although terms were held for it. Then the fit from before these holds stays. Anisotropic displacements
+that were already impossible in your project are not changed either: correct them, or make the atom isotropic. In each
+case a message names the value, and the run is **Not physical**: look for the cause before you use the result. Values
+you keep fixed yourself are not judged.
 
 The ordinary **Fit** never holds a value for you: it shows what comes out, in red if it [cannot be
 true](which-values-a-fit-can-free.md#after-a-fit-red-values-and-marks).
