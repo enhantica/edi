@@ -6535,11 +6535,14 @@ private slots:
     // without the cache, and a file whose bytes differ from that list is not saved.
     void onlineScanCopiedWhileItsFilesDownload_data() {
         QTest::addColumn<bool>("differs");
-        QTest::newRow("unchanged") << false;
-        QTest::newRow("differs from the list") << true;
+        QTest::addColumn<bool>("fitted");
+        QTest::newRow("unchanged") << false << false;
+        QTest::newRow("differs from the list") << true << false;
+        QTest::newRow("fitted before the save") << false << true;
     }
     void onlineScanCopiedWhileItsFilesDownload() {
         QFETCH(bool, differs);
+        QFETCH(bool, fitted);
         QTemporaryDir cache;
         QTemporaryDir root;
         QVERIFY(cache.isValid() && root.isValid());
@@ -6595,7 +6598,7 @@ private slots:
         const QString& late = points.front();
         QStringList served;
         std::vector<std::function<void()>> waiting;
-        bool holding = true;
+        bool holding = !fitted;
         edi_app::Session session(nullptr);
         connect(&session, &edi_app::Session::projectChanged, &session, [&] {
             auto* project = session.project();
@@ -6621,7 +6624,13 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->experiments()->rowCount() == points.size() && !served.isEmpty() &&
                                      project->readyForEdit() && !project->calculating(),
                                  60000);
-        QVERIFY2(!served.contains(late), qPrintable(served.join(u',')));
+        QVERIFY2(fitted || !served.contains(late), qPrintable(served.join(u',')));
+        const int rows = fitted ? static_cast<int>(points.size()) : 0;
+        if (fitted) {
+            QTRY_VERIFY_WITH_TIMEOUT(project->fit()->available(), 60000);
+            project->fit()->start();
+            QTRY_VERIFY_WITH_TIMEOUT(!project->fit()->running() && project->fit()->scanFitted() == rows, 200000);
+        }
         project->setIncludeDataOnSave(QStringLiteral("all"));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         const QString copy = root.filePath(QStringLiteral("copy"));
@@ -6659,6 +6668,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit() && !session.project()->calculating(), 60000);
         QCOMPARE(session.project()->missingDataFolder(), QString());
         QCOMPARE(session.project()->experiments()->rowCount(), points.size());
+        // The fitted rows name the copies.
+        QCOMPARE(session.project()->fit()->scanFitted(), rows);
     }
 
     // A scan run and Reset fits have no way back: Undo takes the older edits back and leaves the result files as the
