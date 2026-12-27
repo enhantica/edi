@@ -89,6 +89,11 @@ Item {
 
         function test_auto_fit_says_what_it_held_and_lists_its_steps() {
             const fit = open("angle-absorbed");
+            // The same fixture starts with free parameters for the ordinary Fit witness.
+            for (const {parameter} of Probe.rows(Session.project.parameters)) {
+                if (parameter.free)
+                    parameter.free = false;
+            }
             tryVerify(() => fit.autoFitOffered, 10000, "Auto fit is offered for the project");
             fit.startAuto();
             finish(fit);
