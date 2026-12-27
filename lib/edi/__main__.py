@@ -461,7 +461,7 @@ def build_parser() -> argparse.ArgumentParser:
     actions = instrument.add_subparsers(dest='action', required=True, metavar='ACTION')
     for name, text in (
         ('load', "load an experiment's instrument and save the project"),
-        ('save', "write the experiment's instrument as an IRF, INSTPRM or CIF"),
+        ('save', "write the experiment's instrument as an IRF, INSTPRM or EDI file"),
     ):
         action = actions.add_parser(name, help=text)
         action.add_argument('project', help='project directory')
@@ -1161,6 +1161,8 @@ def run_instrument(args: argparse.Namespace) -> int:
         return 0
     experiment.load_instrument_file(args.file, args.bank)
     project.save()
+    if experiment.instrument_file_note:
+        print(experiment.instrument_file_note, file=sys.stderr)
     return 0
 
 

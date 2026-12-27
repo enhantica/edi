@@ -164,7 +164,7 @@ def test_schema_three_instrument_load_writes_schema_six(tmp_path):
     assert width.free is False, 'The schema 3 Gaussian width must arrive fixed.'
     width.free = True
     assert width.free is True, 'The imported Gaussian width must remain editable.'
-    current = tmp_path / 'current.cif'
+    current = tmp_path / 'current.edi'
     receiver.save_instrument_file(str(current))
     block = gemmi.cif.read_file(str(current)).sole_block()
     assert block.find_value('_edi.schema_version') == '6', (
