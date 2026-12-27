@@ -64,8 +64,9 @@ says so: check them. If both fits fail, it fits the same parameters group by gro
 
   The 2θ zero and the time offset are not held for a small value. They say how well the sample is placed, and that is
   never exactly 0. Auto fit holds one only if you keep it fixed, if the data cannot determine it or tell it apart from
-  another parameter, or if the fit does not end with it. The step says which. In a joint fit the offset of each bank that
-  was left out because a fit did not end is tried once more by itself. The time shift of a single special reflection is no
+  another parameter, if the fit does not end with it, or if it makes one dataset of a joint fit worse. The step says
+  which. In a joint fit the offset of each bank that was left out because a fit did not end is tried once more by itself.
+  With boxes ticked, an offset is fitted only if its box is ticked. The time shift of a single special reflection is no
   offset of the instrument: it is held when it is small, like other terms.
 - **Tried:** Auto fit switched an effect on and fitted everything again. It keeps the effect only when it passes a test:
   - extinction, for a single crystal, must be clearly above zero and improve the fit. A detector that loses counts at the
