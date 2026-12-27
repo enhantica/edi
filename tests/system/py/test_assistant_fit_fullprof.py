@@ -2,6 +2,7 @@
 """FullProf comparisons for unscoped standard fits."""
 
 import json
+import math
 
 import pytest
 
@@ -128,6 +129,12 @@ def check_holds(project, report, case, expected):
     assert {archived_path(project, name) for name in weak.keys() - widths} <= fitted, (
         'Any other ticked term stays fitted, also where the data hardly tell its value'
     )
+    rows = {row['path']: row for row in report['parameters']}
+    for name in weak.keys() - widths:
+        row, (value, su) = rows[archived_path(project, name)], weak[name]
+        assert abs(row['value'] - value) < 3 * math.hypot(row['su'], su), (
+            f'{name} agrees with FullProf within their uncertainties'
+        )
     return widths
 
 

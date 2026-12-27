@@ -87,7 +87,7 @@ digits. Eleven of them are held to `fit_bound.py`:
 
 The 1e-6 and the 1 % are chosen margins, not derived ones: they lie well above what was measured on these fits and well
 below what has to be refused. The 0.1 goes with the 1e-6: near the minimum a relative rise r of chi-square moves the
-parameters by up to sqrt(r * (points - free)) uncertainties, 0.04 to 0.09 for the first six cases below.
+parameters by up to sqrt(r * (points - free)) uncertainties, 0.04 to 0.09 for the first five cases below.
 
 | Case                                  | Chi-square, relative | Largest move, in s.u. | Largest change of an s.u. |
 | ------------------------------------- | -------------------- | --------------------- | ------------------------- |
@@ -96,12 +96,11 @@ parameters by up to sqrt(r * (points - free)) uncertainties, 0.04 to 0.09 for th
 | `pd-neut-tof_si-sepd`                 | +1.1e-7              | 0.010                 | 0.012 %                   |
 | `pd-neut-tof_si-sepd_ikeda-carpenter` | -2.8e-8              | 0.013                 | 0.013 %                   |
 | `pd-neut-xray-cwl_pbso4-d1a-lab`      | -3.6e-8              | 0.028                 | 0.085 %                   |
-| `pd-xray-cwl_pbso4-lab_pawley`        | 0                    | 0.00001               | 0.00001 %                 |
 | `pd-xray-cwl_sucrose-11bm`            | +2.6e-8              | 0.00004               | 0.00016 %                 |
 | `pd-neut-tof_ncaf-wish`               | -1e-10               | 0.002                 | 0.005 %                   |
 
-These eight keep their earlier numbers. The stored chi-square is that of an older crysta which gives the stored values
-back exactly: of 18 December for the first six, of 23 December for the last two. The table compares it with the crysta
+These seven keep their earlier numbers. The stored chi-square is that of an older crysta which gives the stored values
+back exactly: of 18 December for the first five, of 23 December for the last two. The table compares it with the crysta
 of 25 December 2026:
 
 | Case                       | Stored chi-square | On 25 December | Iterations, before and after |
@@ -112,6 +111,10 @@ of 25 December 2026:
 `pd-xray-cwl_pbso4-lab`, `pd-neut-cwl_cosio-d20_2k` and
 `pd-xray-cwl_ceo2-round-robin` are held to the same bound around the numbers recorded on 2026-12-25, so that the next
 harmless change of the path does not turn them red.
+
+`pd-xray-cwl_pbso4-lab_pawley` was recorded again on 2026-12-27. An intensity whose peak lies beyond the measured range
+is now held at the mean of the measured ones, where before it fell with every fit. Chi-square ends at 2.175013 instead
+of 2.223640. The example's PROVENANCE.md compares the new cell with FullProf's.
 
 `pd-neut-cwl_lbco-hrpt_le-bail` has no single end. It was recorded on 2026-12-25 as well: 1.410601981 before, 1.388969091
 once the Le Bail intensities follow the parameter step, 1.364917028 once an intensity that no cycle can update starts
@@ -137,8 +140,8 @@ each other there; the other nine values stay within 0.72. The test therefore hol
 It does not hold the two background points (`open_end`). The bound refuses the end recorded before.
 
 The two programs are compared with each other at 5e-9 for all twelve, two of them with the slow cases. `moved_fits.json`
-holds five fits that did end elsewhere on 25 December 2026, with the numbers before and after; the bound must refuse each
-of them. Made-up changes of one number at a time show that each part of the bound decides on its own.
+holds six fits that did end elsewhere, five on 25 December 2026 and the Pawley fit a day later, with the numbers before
+and after; the bound must refuse each of them. Made-up changes of one number at a time show that each part of the bound decides on its own.
 
 ## Scan rank and pending edits in Analysis
 

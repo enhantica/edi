@@ -3,6 +3,10 @@
 Above a correlation of 0.99 one of a pair is held, but only where a model may do without it and the
 fit stays as good: F of the fit without it is at most 4. A correlation that a limit of the model
 makes is not counted.
+
+A fit of the terms alone may end where a peak has no Gaussian width. Auto fit then goes on until
+each width is above zero, whatever that costs, so the end is compared with a fit without the held
+terms.
 """
 
 import edi
@@ -30,6 +34,32 @@ def check_as_good(report, plain):
     total = report['weighted_sum_of_squares']
     assert total <= plain.reduced_chi_square * free * (1 + 1e-6) + allowed, (
         'The end is as good as a plain fit of the same terms'
+    )
+
+
+def check_ends_above_zero(tmp_path, name, report, plain):
+    """All terms together fit as in a plain fit, and the end is the best without the held ones."""
+    assert report['status'] == 'completed', 'The run ends with a result'
+    assert report['fits'][0]['chi_square'] <= plain.reduced_chi_square * (1 + 1e-6), (
+        'With every term fitted, the fit is as good as a plain fit of the same terms'
+    )
+    held = [row['path'] for row in report['held']]
+    assert held and set(held) < set(WIDTHS), 'Some of the three terms are held, never all'
+    assert WIDTHS[2] not in held, 'The constant term is never the one held'
+    assert all(
+        (row['rule'], row['value']) == ('physical_check:width_gauss', 0) for row in report['held']
+    ), 'Each is held at 0 because a peak would have no width, not for its correlation'
+    folder = correlated_pattern(tmp_path / 'above-zero', name)
+    other = edi.Project.load(folder)
+    for path in held:
+        parameter_at(other, path).value = 0
+    free_only(other, [path for path in WIDTHS if path not in held])
+    best = plain_fit(other, folder)
+    assert smallest_variance(name, other.experiments[0].instrument_profile) > 0, (
+        'Without the held terms each peak has a width'
+    )
+    assert report['reduced_chi_square'] == pytest.approx(best.reduced_chi_square, rel=1e-4), (
+        'The end is the best fit without the held terms'
     )
 
 
@@ -79,16 +109,13 @@ def test_a_correlation_that_only_a_limit_makes_holds_nothing(tmp_path):
     plain = plain_fit(other, folder)
     project = edi.Project.load(correlated_pattern(tmp_path / 'auto', name))
     report = project.fit_sequence(givens={'subset': WIDTHS})
-    check_as_good(report, plain)
+    check_ends_above_zero(tmp_path, name, report, plain)
     pair, correlation = strongest_pair(report['stages'][0])
     assert pair < set(WIDTHS) and correlation > 0.99, 'The limit correlates two of the terms'
-    assert 'correlated' not in {row['rule'] for row in report['held']}, (
-        'Such a correlation says nothing about the data, so no term is held for it'
-    )
 
 
 @pytest.mark.parametrize('start', ['away', 'at-the-limit'])
-def test_a_fit_that_ends_at_a_limit_keeps_the_terms_it_needs(tmp_path, start):
+def test_a_fit_that_ends_at_a_limit_goes_on_to_a_width_above_zero(tmp_path, start):
     name = 'again-at-limit'
     folder = correlated_pattern(tmp_path / 'plain', name)
     other = edi.Project.load(folder)
@@ -100,13 +127,12 @@ def test_a_fit_that_ends_at_a_limit_keeps_the_terms_it_needs(tmp_path, start):
     if start == 'away':
         project = edi.Project.load(correlated_pattern(tmp_path / 'auto', name))
     report = project.fit_sequence(givens={'subset': WIDTHS})
-    check_as_good(report, plain)
+    check_ends_above_zero(tmp_path, name, report, plain)
     pair, correlation = strongest_pair(report['stages'][0])
     assert pair < set(WIDTHS) and correlation > 0.99, 'The limit correlates two of the terms'
-    assert not report['held'], 'Holding any of the three would make the fit clearly worse'
 
 
-def test_uncertain_terms_at_a_limit_cost_no_quality(tmp_path):
+def test_uncertain_terms_at_a_limit_end_with_a_width_above_zero(tmp_path):
     # The fit moves each term by less than three of its uncertainties (0.12, 0.26 and 0.14).
     name = 'loose-at-limit'
     folder = correlated_pattern(tmp_path / 'plain', name)
@@ -118,9 +144,6 @@ def test_uncertain_terms_at_a_limit_cost_no_quality(tmp_path):
     )
     project = edi.Project.load(correlated_pattern(tmp_path / 'auto', name))
     report = project.fit_sequence(givens={'subset': WIDTHS})
-    check_as_good(report, plain)
+    check_ends_above_zero(tmp_path, name, report, plain)
     pair, correlation = strongest_pair(report['stages'][0])
     assert pair < set(WIDTHS) and correlation > 0.99, 'The limit correlates two of the terms'
-    assert {row['rule'] for row in report['held']} <= {'correlated', 'undetermined'}, (
-        'A held term is held for its correlation, or because the data do not tell it'
-    )

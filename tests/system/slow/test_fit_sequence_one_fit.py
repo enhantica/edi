@@ -125,12 +125,20 @@ def test_the_joint_ceria_example_ends_no_higher_than_without_the_limits(tmp_path
     held = {row['path']: row['rule'] for row in report['held']}
     widths = {path: rule for path, rule in held.items() if '.broad_lorentz_' in path}
     assert not widths, 'No Lorentzian term is given up for a correlation that a limit causes'
-    assert report['reduced_chi_square'] <= without_limits, (
+    # With U of the standard fitted its last line has a squared Gaussian width below zero. That fit
+    # is the one to compare. The run ends with U at 0.
+    (row,) = [row for row in report['held'] if row['path'].endswith('.broad_gauss_u')]
+    assert (row['rule'], row['value']) == ('physical_check:width_gauss', 0), (
+        'U is at 0 because a line would have no width with it'
+    )
+    assert row['chi_square_fitted'] <= without_limits, (
         'The limits of the model may not make the joint sequence end higher than without them'
     )
-    # Regression pin, recorded on 25 December 2026: another path through the stages may end up to
-    # 0.1 % away.
-    assert report['reduced_chi_square'] == pytest.approx(3.5975, rel=1e-3), (
+    assert row['chi_square_held'] == report['reduced_chi_square'], 'It gives the end of the run'
+    # Regression pins, recorded on 25 and 27 December 2026: another path through the stages may
+    # end up to 0.1 % away.
+    pins = {'chi_square_fitted': 3.5975, 'chi_square_held': 3.6412}
+    assert {name: row[name] for name in pins} == pytest.approx(pins, rel=1e-3), (
         'The joint sequence ends where it did when this was recorded'
     )
 
@@ -204,10 +212,16 @@ def test_the_ceria_standard_is_fitted_through_after_a_plain_fit(tmp_path):
     )
     # The sums are compared: the sequence ends with fewer free parameters than the plain fit.
     plain_sum = plain.reduced_chi_square * (report['n_points'] - n_free)
-    assert report['weighted_sum_of_squares'] <= plain_sum * (1 + 1e-6), (
-        'The sequence ends no higher than the plain fit'
+    # With U fitted a line has a squared Gaussian width below zero. The run ends with U at 0.
+    (row,) = [row for row in report['held'] if row['path'].endswith('.broad_gauss_u')]
+    assert (row['rule'], row['value']) == ('physical_check:width_gauss', 0), (
+        'U is at 0 because a line would have no width with it'
     )
-    assert report['rwp'] <= plain.rwp * (1 + 1e-6), 'Rwp does not rise either'
+    with_it = row['chi_square_fitted'] * (report['n_points'] - report['n_free'] - 1)
+    assert with_it <= plain_sum * (1 + 1e-6), 'The sequence gets no higher than the plain fit'
+    assert report['weighted_sum_of_squares'] <= 1.02 * with_it, (
+        'A width above zero costs no more than two percent'
+    )
 
 
 def test_the_joint_steel_example_is_fitted_through_after_a_plain_fit(tmp_path):

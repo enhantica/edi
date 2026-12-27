@@ -246752,7 +246752,7 @@ UNMEASURED:awaiting-ci	tests/system/app/test_create_load_questions_narrow.py::te
 UNMEASURED:awaiting-ci	tests/system/app/test_create_load_questions_narrow.py::test_create_load_question_fits_a_narrow_window[tof-cancel]
 UNMEASURED:awaiting-ci	tests/system/app/test_create_load_questions_narrow.py::test_create_load_question_fits_a_narrow_window[tof-escape]
 UNMEASURED:awaiting-ci	tests/system/app/test_create_load_questions_narrow.py::test_create_load_question_fits_a_narrow_window[tof-ok]
-UNMEASURED:failed-in-this-run	tests/system/app/test_determined_stage_playback.py::test_lorentzian_directions_are_first_released_on_separate_fit_clicks
+UNMEASURED:awaiting-ci	tests/system/app/test_determined_stage_playback.py::test_both_lorentzian_directions_are_first_released_in_one_fit_click
 UNMEASURED:failed-in-this-run	tests/system/app/test_determined_stage_playback.py::test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted
 0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
 UNMEASURED:awaiting-ci	tests/system/app/test_edit_history.py::test_an_edit_after_undo_and_redo_is_saved[atom]
@@ -247424,10 +247424,10 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_stability_feedback.py
 3.460	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:other-success-code]
 3.890	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:rate-limit]
 4.010	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:server]
-UNMEASURED:failed-in-this-run	tests/system/app/test_staged_fit_finish_rules.py::test_optional_broadening_starts_at_zero_on_its_first_visible_release[extra-asymmetry]
-UNMEASURED:failed-in-this-run	tests/system/app/test_staged_fit_finish_rules.py::test_optional_broadening_starts_at_zero_on_its_first_visible_release[lorentz-x]
-UNMEASURED:failed-in-this-run	tests/system/app/test_staged_fit_finish_rules.py::test_optional_broadening_starts_at_zero_on_its_first_visible_release[lorentz-y]
-UNMEASURED:failed-in-this-run	tests/system/app/test_staged_fit_finish_rules.py::test_optional_broadening_starts_at_zero_on_its_first_visible_release[microstrain]
+UNMEASURED:awaiting-ci	tests/system/app/test_staged_fit_finish_rules.py::test_optional_broadening_starts_at_the_value_of_the_project[extra-asymmetry]
+UNMEASURED:awaiting-ci	tests/system/app/test_staged_fit_finish_rules.py::test_optional_broadening_starts_at_the_value_of_the_project[lorentz-x]
+UNMEASURED:awaiting-ci	tests/system/app/test_staged_fit_finish_rules.py::test_optional_broadening_starts_at_the_value_of_the_project[lorentz-y]
+UNMEASURED:awaiting-ci	tests/system/app/test_staged_fit_finish_rules.py::test_optional_broadening_starts_at_the_value_of_the_project[microstrain]
 UNMEASURED:failed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_notices_the_fitted_and_reopened_coefficient
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_reads_the_reopened_physical_scan_result
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_signed_calculation_and_fit_exports_are_refused
@@ -340375,11 +340375,11 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_iteration_budget.py::test_stage_report_counts_the_iterations_observed_at_the_fit_boundary
 0.000	tests/system/py/test_fit_sequence_iteration_budget.py::test_stages_over_twenty_are_reported_and_do_not_stop_the_sequence
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_correlation_that_only_a_limit_makes_holds_nothing
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_fit_that_ends_at_a_limit_keeps_the_terms_it_needs[at-the-limit]
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_fit_that_ends_at_a_limit_keeps_the_terms_it_needs[away]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_fit_that_ends_at_a_limit_goes_on_to_a_width_above_zero[at-the-limit]
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_fit_that_ends_at_a_limit_goes_on_to_a_width_above_zero[away]
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_pair_the_data_correlates_costs_no_quality[data-at-limit]
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_a_pair_the_data_correlates_costs_no_quality[data]
-UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_uncertain_terms_at_a_limit_cost_no_quality
+UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_limit_correlation.py::test_uncertain_terms_at_a_limit_end_with_a_width_above_zero
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_owner_rules.py::test_an_aperture_at_its_best_value_stays_there
 UNMEASURED:failed-in-this-run	tests/system/py/test_fit_sequence_owner_rules.py::test_full_pattern_ties_the_separate_magnetic_cell_to_the_nuclear_scale
 UNMEASURED:awaiting-ci	tests/system/py/test_fit_sequence_owner_rules.py::test_measured_standard_keeps_its_lorentzian_term_and_fits_its_aperture
@@ -345806,6 +345806,7 @@ UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_t
 UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_the_fit_bound_refuses_a_catalogue_fit_that_moved[pd-neut-cwl_lbco-hrpt_le-bail]
 UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_the_fit_bound_refuses_a_catalogue_fit_that_moved[pd-xray-cwl_ceo2-round-robin]
 UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_the_fit_bound_refuses_a_catalogue_fit_that_moved[pd-xray-cwl_pbso4-lab]
+UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_the_fit_bound_refuses_a_catalogue_fit_that_moved[pd-xray-cwl_pbso4-lab_pawley]
 UNMEASURED:awaiting-ci	tests/system/py/test_rank_catalogue_regression.py::test_the_fit_bound_refuses_a_catalogue_fit_that_moved[sc-neut-tof_taurine-senju]
 0.000	tests/system/py/test_rank_deficiency_result.py::test_degenerate_fit_exposes_undetermined_uncertainties[exact]
 0.000	tests/system/py/test_rank_deficiency_result.py::test_degenerate_fit_exposes_undetermined_uncertainties[near]

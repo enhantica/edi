@@ -145,7 +145,7 @@ def compare_both_programs(case, tmp_path):
 def test_the_fit_bound_refuses_a_catalogue_fit_that_moved(name):
     stored, moved = MOVED[name]['stored'], MOVED[name]['moved']
     assert departures(stored, stored) == [], 'A fit that ends where it did is accepted'
-    assert departures(stored, moved), 'A fit that ended elsewhere on 25 December 2026 is refused'
+    assert departures(stored, moved), 'A fit that ended elsewhere is refused'
     change = float(moved['reduced_chi_square']) / float(stored['reduced_chi_square']) - 1
     assert ('reduced_chi_square' in departures(stored, moved)) == (
         change > 1e-6 or change < -1e-4

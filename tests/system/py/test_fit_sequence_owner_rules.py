@@ -108,8 +108,18 @@ def test_measured_standard_keeps_its_lorentzian_term_and_fits_its_aperture(tmp_p
     assert aperture.free and aperture.value == pytest.approx(0.02, abs=0.0005), (
         'The fitted S/L stays close to the measured aperture that the project supplies'
     )
-    assert report['reduced_chi_square'] <= STANDARD_WITHOUT_LIMITS, (
+    # With U fitted the last line, at 141.5 degrees, has a squared Gaussian width below zero. That
+    # fit is the one to compare. The run ends with U at 0.
+    (row,) = [row for row in report['held'] if row['path'].endswith('.broad_gauss_u')]
+    assert (row['rule'], row['value']) == ('physical_check:width_gauss', 0), (
+        'U is at 0 because a line would have no width with it'
+    )
+    assert row['chi_square_fitted'] <= STANDARD_WITHOUT_LIMITS, (
         'The limits of the model may not make the sequence end higher than without them'
+    )
+    assert row['chi_square_held'] == report['reduced_chi_square'], 'It gives the end of the run'
+    assert row['chi_square_held'] <= 1.02 * row['chi_square_fitted'], (
+        'A width above zero costs no more than two percent'
     )
 
 

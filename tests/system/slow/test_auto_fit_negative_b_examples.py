@@ -54,9 +54,14 @@ def test_a_b_of_the_impurity_that_is_not_determined_is_held_at_zero(tmp_path):
     project = opened(tmp_path / 'auto', MIXED)
     report = project.fit_sequence()
     assert displacements(project)['Al2O3', 'Al1'][0] == 0, 'The undetermined B is 0'
-    assert [row for row in report['held'] if row['path'] == WEAK] == [
-        {'path': WEAK, 'rule': 'undetermined', 'value': 0}
-    ], 'The report lists the B as not determined'
+    (row,) = [row for row in report['held'] if row['path'] == WEAK]
+    assert (row['rule'], row['value']) == ('undetermined', 0), (
+        'The report lists the B as not determined'
+    )
+    assert row['fitted'] == pytest.approx(value, abs=uncertainty / 10), (
+        'The row gives the B of the plain fit'
+    )
+    assert row['fitted_su'] == pytest.approx(uncertainty, rel=0.05), 'It gives its uncertainty'
     fewer = 1 + AS_GOOD / (report['n_points'] - report['n_free'])
     assert report['reduced_chi_square'] <= chi_square * fewer * (1 + REPEAT), (
         'The run ends as good as the plain fit'

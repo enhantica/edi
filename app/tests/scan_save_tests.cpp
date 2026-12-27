@@ -2158,7 +2158,10 @@ private slots:
             const double su = row.su.value_or(0);
             fitted.insert(row.path);
             QVERIFY2(su > 0, row.path.c_str());
-            QVERIFY2(std::abs(row.value) >= 2 * su || told.contains(row.path), row.path.c_str());
+            // A moment stays fitted however weak: the model has no value of its own for it. The report names it.
+            const bool weak_moment = row.path.find(".atom_site_moment[") != std::string::npos && std::abs(row.value) < 2 * su;
+            QCOMPARE(std::count(report.undetermined.begin(), report.undetermined.end(), row.path), weak_moment ? 1 : 0);
+            QVERIFY2(std::abs(row.value) >= 2 * su || weak_moment || told.contains(row.path), row.path.c_str());
             if (row.path.find(".broad_lorentz_") != std::string::npos) QVERIFY2(row.value > 0, row.path.c_str());
         }
         std::set<std::string> lorentzian;

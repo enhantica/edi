@@ -11,8 +11,10 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import edi
 import numpy as np
@@ -21,6 +23,7 @@ import pytest
 from tests.fixtures.assistant_sequence.sequence_rule_projects import write_files
 from tests.fixtures.auto_fit_negative.projects import CASES, project_files
 
+ROOT = Path(__file__).resolve().parents[3]
 ADP = 'structure.atom_sites[Fe].adp_iso'
 UNFINISHED = [name for name in CASES if name.endswith('-unfinished')]
 ZERO = [name for name in CASES if name.endswith('-zero')]
@@ -137,7 +140,7 @@ def test_a_b_that_is_negative_only_on_the_way_ends_at_its_true_value(tmp_path, n
 
 @pytest.mark.parametrize('name', ZERO)
 def test_a_b_within_two_uncertainties_below_zero_is_held_at_zero(tmp_path, name):
-    values, uncertainties, _ = CASES[name].best()
+    values, uncertainties, best = CASES[name].best()
     assert -2 < values['adp_iso'] / uncertainties['adp_iso'] < -0.5, (
         'The best fit has a B below zero, within two uncertainties'
     )
@@ -145,9 +148,21 @@ def test_a_b_within_two_uncertainties_below_zero_is_held_at_zero(tmp_path, name)
     report = project.fit_sequence()
     assert parameter_of(project, 'adp_iso').value == 0, 'The undetermined B is 0'
     held = [row for row in report['held'] if row['path'] == ADP]
-    assert held == [{'path': ADP, 'rule': 'undetermined', 'value': 0}], (
+    assert [(row['rule'], row['value']) for row in held] == [('undetermined', 0)], (
         'The report lists the B as not determined'
     )
+    row, su = held[0], uncertainties['adp_iso']
+    assert row['fitted'] == pytest.approx(values['adp_iso'], abs=su / 10), (
+        'The row gives the B of the best fit'
+    )
+    assert row['fitted_su'] == pytest.approx(su, rel=0.05), 'It gives its uncertainty'
+    end = report['reduced_chi_square']
+    assert row['chi_square_held'] == pytest.approx(end, rel=1e-6), 'It gives the end of the run'
+    freedom = report['n_points'] - report['n_free'] - 1
+    assert row['chi_square_fitted'] == pytest.approx(best / freedom, rel=1e-4), (
+        'It gives the end with the B fitted'
+    )
+    assert row['look_at'] == [], 'A B that is not determined asks for nothing to look at'
     assert CASES[name].f_at(end_of(project, name), 1) <= AS_GOOD, 'The fit stays as good'
     assert report['warnings'] == [], 'A B that is not determined is not warned about'
     assert report['status'] == 'completed', 'The run is a good one'
@@ -293,8 +308,16 @@ def test_a_plain_fit_warns_only_of_a_clearly_negative_b(tmp_path, name):
 @pytest.mark.parametrize('name', ['angle-absorbed', 'time-corrected', 'crystal-zero'])
 def test_edi_fit_prints_the_warning_on_the_error_stream(tmp_path, program, name):
     write_files(tmp_path / name, project_files(name))
+    candidates = [
+        os.environ.get('EDI_CLI_EXECUTABLE'),
+        ROOT / 'build/ci-consumer/cli/easydiffraction',
+        ROOT / 'build/ci/cli/easydiffraction',
+        shutil.which('edi'),
+    ]
+    built = next((str(path) for path in candidates if path and Path(path).is_file()), None)
+    assert built or program == 'python', 'The command line program is built'
     command = {
-        'native': [os.environ.get('EDI_CLI_EXECUTABLE', 'edi')],
+        'native': [built],
         'python': [sys.executable, '-m', 'edi'],
     }[program]
     done = subprocess.run(

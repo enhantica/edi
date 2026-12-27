@@ -49,14 +49,18 @@ def test_a_fitted_width_that_a_stage_cannot_improve_keeps_its_value(tmp_path):
     )
     report = project.fit_sequence(givens={'subset': [SCALE, GAUSS_W, X, Y]})
     trials = [row for row in report['stages'] if Y in row['tried']]
-    assert trials and not any(Y in row['accepted'] for row in trials), (
+    beside = [row for row in trials if X in row['tried']]
+    assert beside and not any(Y in row['accepted'] for row in beside), (
         'The width is tried, and no trial beside X finds a better one'
     )
-    assert held_rows(report)[Y]['rule'] == 'objective_rose', (
-        'It is held because the chi-square rose in the trial'
+    assert any(row['accepted'] == [Y] for row in trials), 'It is fitted once more without X'
+    width = profile.broad_lorentz_y
+    assert width.free and Y not in held_rows(report), 'The width the pattern shows stays fitted'
+    assert abs(width.value - fitted) < 1e-3 * width.uncertainty, (
+        'The width stays where the plain fit put it, because nothing else fits better'
     )
-    assert held_rows(report)[Y]['value'] == profile.broad_lorentz_y.value == fitted, (
-        'The width stays where the plain fit put it, because the kept result has that value'
+    assert report['reduced_chi_square'] == pytest.approx(plain.reduced_chi_square, rel=1e-6), (
+        'The run ends where the plain fit did'
     )
     assert held_rows(report)[X]['value'] == profile.broad_lorentz_x.value == 0, (
         'A width term without a fitted value stays at zero'
