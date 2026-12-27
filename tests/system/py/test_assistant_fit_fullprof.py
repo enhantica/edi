@@ -56,9 +56,11 @@ FULLPROF_HOLDS = {
     ),
 }
 
-# A ticked term below two standard uncertainties stays fitted, but the extra width of a single
-# reflection is held at 0, which means no extra width (ADR-0171). Each value and its uncertainty is
-# the one FullProf printed for the same parameter, never one read from the report.
+# FullProf leaves these terms below two standard uncertainties. edi holds the extra width of a
+# single reflection at 0, and a weak zero offset or asymmetry only if its own fit stays as good
+# without it (ADR-0171). In these examples its fit does not, so they stay fitted: that part is
+# edi's result and FullProf does not predict it. Each value and its uncertainty is the one FullProf
+# printed for the same parameter, never one read from the report.
 FULLPROF_UNDETERMINED = {
     # ECH0030684_LaB6_1p622A.sum:101, the coefficient of order 3.
     'pd-neut-cwl_lab6-11b-echidna_tch-fcj': {'echidna.background.4.coef': (-3.4942, 15.570)},

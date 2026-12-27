@@ -373,9 +373,10 @@ TestCase {
                 "A folder scan reaches the ordinary live fit bar");
             const progress = findChild(appWindow, "statusBar.fit.progress");
             const download = EaStyle.Fonts.icon("ed:download").text;
-            verify(progress && progress.visible && !progress.indeterminate && /\d+%/.test(progress.text) &&
-                   !progress.text.includes(download),
-                   "An all-local scan uses the ordinary determinate fit bar without a download counter");
+            // The bar says "Preparing" for a moment before the count; the held scan then stays at it.
+            tryVerify(() => progress && progress.visible && !progress.indeterminate && /\d+%/.test(progress.text) &&
+                      !progress.text.includes(download), 5000,
+                      "An all-local scan uses the ordinary determinate fit bar without a download counter");
         } finally {
             project.fit.cancel();
             SettingsProof.releaseScanStop();
@@ -808,11 +809,17 @@ TestCase {
         verify(slider.mapToItem(appWindow.contentItem, 0, slider.height).y <= appWindow.contentItem.height, "The value slider remains within the resized application viewport");
         const rows = View.descendants(table).filter(item => /^parameters.row.[0-9]+$/.test(item.objectName));
         verify(rows.length > 2, "The table-height witness contains enough independently authored parameters for clipping");
-        const fractional = rows.some(row => {
-            let top = row.mapToItem(table, 0, 0).y, bottom = top + row.height;
-            return top >= 0 && top < table.height && bottom > table.height && (table.height - top) / row.height >= .3 && (table.height - top) / row.height <= .7;
-        });
-        verify(fractional, "About half of the next parameter row remains visible at the table's lower edge");
+        // ADR-0017: the table takes the free height to the pixel, and its last row is cut where the height ends.
+        const column = table.roomColumn;
+        verify(column !== null && column.groups.length === 1, "The parameter table's group is the only one of its sidebar column");
+        verify(table.height < table.fullHeight, "The table has more rows than the resized sidebar shows");
+        const parameters = column.groups[0];
+        fuzzyCompare(parameters.mapToItem(column, 0, parameters.height).y, column.height, 0.5, "Nothing is empty between the table's group and the end of the sidebar");
+        fuzzyCompare(table.height - initial, 160, 0.5, "The table takes all the height the window gained");
+        verify(rows.some(row => {
+            const top = row.mapToItem(table, 0, 0).y;
+            return top < table.height && top + row.height >= table.height;
+        }), "The rows reach the table's lower edge, the last one cut there");
     }
     function test_preference_default_and_user_store() {
         open("single");
