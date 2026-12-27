@@ -607,6 +607,7 @@
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
     "core/src/data_load.cpp",
+    "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/gsas_export.cpp",
     "core/src/io.cpp",
@@ -627,6 +628,7 @@
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
     "core/src/data_load.cpp",
+    "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/gsas_export.cpp",
     "core/src/io.cpp",
@@ -647,7 +649,6 @@
    "code": "U+00D7",
    "font": "Edi Sans",
    "sites": [
-    "app/examples/metadata.json",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",

@@ -19,7 +19,7 @@ import pytest
 
 from tests.fixtures.assistant_sequence.after_first_fit import check_what_follows
 from tests.fixtures.assistant_sequence.sequence_rule_projects import write_files
-from tests.fixtures.auto_fit_groups import pulsed
+from tests.fixtures.auto_fit_groups import mixing, pulsed
 from tests.fixtures.auto_fit_groups.projects import (
     CASES,
     PATHS,
@@ -33,6 +33,9 @@ from tests.fixtures.auto_fit_negative.projects import CASES as NEGATIVE
 
 ABSORBED = NEGATIVE['angle-corrected']
 POOR = ['cell-0.05', 'cell-0.1', 'cell-0.2', 'narrow', 'wide', 'all-poor']
+# Several things wrong at once: peaks up to twenty times too wide, a cell up to 5 percent off, the
+# atoms far from their places. A fit that takes a wrong turn ends at a chi-square of up to 200.
+VERY_POOR = ['broad', 'lower-refused']
 # What each group frees in these projects, written by hand from the workflow.
 CELL = {'scale', 'a', 'c', 'zero', 'level', 'slope', 'u', 'v', 'w'}
 GROUPS = [
@@ -153,7 +156,7 @@ def test_the_profile_takes_its_intensities_from_the_structure(tmp_path, name):
     )
 
 
-@pytest.mark.parametrize('name', ['near', 'far', *POOR])
+@pytest.mark.parametrize('name', ['near', 'far', *POOR, *VERY_POOR])
 def test_a_poor_start_ends_where_the_best_fit_is(tmp_path, name):
     project = load(tmp_path, name)
     report = project.fit_sequence()
@@ -251,6 +254,35 @@ def test_a_run_never_repeats_a_fit_and_ends_by_itself(tmp_path, name):
         assert len(fits) <= most, 'The number of fits of a group is limited by its terms'
 
 
+@pytest.mark.parametrize('ticked', [False, True], ids=['nothing-ticked', 'ticked'])
+def test_a_tensor_that_is_no_displacement_is_not_fitted(tmp_path, ticked):
+    # The fit would give a displacement that is negative along one axis.
+    case = CASES['tensor']
+    values, uncertainties, _ = case.best()
+    assert values['b33'] < -3 * uncertainties['b33'], 'The best tensor has a negative length'
+    kept = {term: case.start[term] for term in TENSOR}
+    assert min(kept.values()) > 0, 'The tensor of the project is a possible one'
+    _, _, total = case.best(**kept)
+
+    project = load(tmp_path, 'tensor', case.terms if ticked else ())
+    report = project.fit_sequence()
+    assert {term: parameter_of(project, term).value for term in TENSOR} == kept, (
+        'The tensor is that of the project'
+    )
+    held = {row['path']: row for row in report['held']}
+    for term, value in kept.items():
+        row = held[TENSOR[term]]
+        assert (row['rule'], row['value']) == ('physical_check:adp_tensor', value), (
+            'The report names each of its terms, with the reason'
+        )
+    assert report['weighted_sum_of_squares'] <= ONE_PERCENT * total, (
+        'Everything else is fitted with that tensor'
+    )
+    assert (report['status'], report['warnings']) == ('completed', []), (
+        'Nothing in the result is impossible'
+    )
+
+
 @pytest.mark.parametrize('name', ['wrong-atoms', 'wrong'])
 def test_a_structure_far_wrong_ends_by_itself_and_stop_gives_it_back(tmp_path, name):
     project = load(tmp_path / 'whole', name)
@@ -262,7 +294,7 @@ def test_a_structure_far_wrong_ends_by_itself_and_stop_gives_it_back(tmp_path, n
         return len(asked) > ENDLESS
 
     report = project.fit_sequence(on_iteration=seen.append, should_cancel=stop)
-    assert report['status'] in {'completed', 'not_physical'}, 'The run ends by itself'
+    assert report['status'] == 'completed', 'The run ends by itself'
     assert sum_of(project, name) < start, 'The project ends below its start'
     counted = sum(fit['iterations'] for fit in report['fits'])
     assert len(seen) == counted > 0, 'Every iteration of every fit is shown'
@@ -570,7 +602,7 @@ def test_a_roughness_the_pattern_hardly_shows_is_not_kept(tmp_path):
     assert not kept or any(abs(one.value) >= 3 * one.uncertainty for one in kept), (
         'A roughness stays only with a term at least 3 s.u. from 0'
     )
-    assert report['status'] in {'completed', 'not_physical'}, 'The run gives a result'
+    assert report['status'] == 'completed', 'The run gives a result'
 
 
 def test_a_term_without_a_neutral_value_is_held_at_that_of_the_project(tmp_path):
@@ -590,7 +622,7 @@ def test_a_term_without_a_neutral_value_is_held_at_that_of_the_project(tmp_path)
     )
 
 
-def test_a_far_lower_end_is_kept_although_its_mixing_is_impossible(tmp_path):
+def test_a_far_lower_end_is_kept_and_its_mixing_brought_to_its_limit(tmp_path):
     # The other end has a possible mixing and more than four times the chi-square: a wrong minimum.
     project = load(tmp_path, 'long-tails')
     for term in TERMS:
@@ -601,14 +633,18 @@ def test_a_far_lower_end_is_kept_although_its_mixing_is_impossible(tmp_path):
     report = project.fit_sequence()
     (second,) = [row for row in rows_of(report, 'first_fit') if row.get('part')]
     assert second['status'] in {'accepted', 'reduced'}, 'The far lower end is kept'
-    # The pattern is one sigma off at each point, so the true model has a chi-square near one.
-    assert report['reduced_chi_square'] < 1.05, 'It is the best fit'
-    assert share.free and share.value > 1, 'Its mixing is that of the pattern'
-    assert (report['status'], report['reason']) == ('not_physical', 'mixing_outside'), (
-        'The report judges the end that is kept'
+    assert (share.value, share.free) == (1, False), 'The mixing is held at its limit'
+    assert (report['status'], report['warnings']) == ('completed', []), (
+        'Nothing in the result is impossible'
     )
-    assert [row['kind'] for row in report['warnings']] == ['mixing_outside'], (
-        'The user is warned about the peak shape'
+    (row,) = [row for row in report['held'] if row['path'].endswith('.mixing_eta_0')]
+    assert row['fitted'] == pytest.approx(mixing.MIXING, abs=0.05), (
+        'The report says what the mixing would have been: that of the pattern'
+    )
+    # The pattern is one sigma off at each point, so the true model has a chi-square near one.
+    assert row['chi_square_fitted'] < 1.05, 'With the mixing fitted it is the best fit'
+    assert row['chi_square_held'] == pytest.approx(report['reduced_chi_square'], rel=1e-3), (
+        'The report gives what the limit costs'
     )
 
 

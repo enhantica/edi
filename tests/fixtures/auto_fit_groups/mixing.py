@@ -19,8 +19,11 @@ START = {'z': 0.25, 'a': 2.95 * 1.022, 'c': 4.18 * 0.978} | {
 }
 
 
-def calculate(angles, mixing, **v):
-    """Return the pattern at the measured angles, for the values named in projects.TRUTH."""
+def calculate(angles, mixing, along_angle=0.0, **v):
+    """Return the pattern at the measured angles, for the values named in projects.TRUTH.
+
+    The mixing at a peak is `mixing` plus `along_angle` times its angle in degrees.
+    """
     part = 2 * (angles - angles[0]) / (angles[-1] - angles[0]) - 1
     total = v['level'] + v['slope'] * part
     for (_, along), (d, count) in projects._families(v['a'], v['c']):
@@ -33,11 +36,12 @@ def calculate(angles, mixing, **v):
         wave = math.cos(2 * math.pi * math.sqrt(along) * v['z']) ** 2
         area = v['scale'] * count * patterns.intensity(d, v['adp_iso']) * wave
         area /= 2 * math.sin(theta) ** 2 * math.cos(theta)
-        total += area / width * (mixing * lorentzian + (1 - mixing) * gaussian)
+        share = mixing + along_angle * 2 * math.degrees(theta)
+        total += area / width * (share * lorentzian + (1 - share) * gaussian)
     return total
 
 
-def project_files(mixing=MIXING, noise=1, truth=(), start=()):
+def project_files(mixing=MIXING, noise=1, truth=(), start=(), along_angle=0.0):
     """Return the files of the project at its poor start, with eta 0.5.
 
     Noise multiplies the uncertainties and the scatter; truth and start replace single values.
@@ -48,7 +52,7 @@ def project_files(mixing=MIXING, noise=1, truth=(), start=()):
         files = {path: raw.decode() for path, raw in projects.project_files('long-tails').items()}
     finally:
         del projects.CASES['long-tails']
-    pure = calculate(case.angles, mixing, **projects.TRUTH | dict(truth))
+    pure = calculate(case.angles, mixing, along_angle, **projects.TRUTH | dict(truth))
     sigma = noise * np.sqrt(pure)
     observed = pure + sigma * np.where(np.arange(len(pure)) % 2, -1.0, 1.0)
 

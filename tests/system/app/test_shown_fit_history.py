@@ -4,11 +4,11 @@ import json
 import re
 import shutil
 
-import edi
 import gemmi
 import pytest
 
-from tests.fixtures.assistant_sequence.finish_rule_projects import finish_rule_project
+from tests.fixtures.assistant_sequence.sequence_rule_projects import write_files
+from tests.fixtures.auto_fit_groups.written import project_files
 from tests.fixtures.project_save.completion import apply_declared, tree
 from tests.fixtures.project_save.reference import declared_rule, saved_triplet
 from tests.system.app import test_visible_staged_fit as shown
@@ -213,19 +213,14 @@ def check_older_steps(actor, titles):
 
 
 def hand_back_project(folder):
-    """The project whose magnetic stage reaches its limit, with its estimated background free.
+    """Return a project whose run ends before everything is fitted, with its last fit kept.
 
-    The example is in auto mode without a recorded estimate, so opening it replaces its free
-    background points with fixed ones, and the sequence then settles. With the estimate recorded,
-    opening it keeps the points free.
+    Its five datasets start poorly and are fitted each by itself. They need more fits than the 60
+    one run makes.
     """
-    project = edi.Project.load(str(finish_rule_project(folder, 'stage-ceiling')))
-    project.calculate()
-    for point in project.experiments['d20'].background:
-        point.intensity.free = True
-    prepared = folder / 'hand-back'
-    project.save_as(str(prepared))
-    return prepared
+    project = folder / 'five-datasets'
+    write_files(project, project_files('five-datasets'))
+    return project
 
 
 @pytest.mark.parametrize('modified', [False, True], ids=['clean', 'modified'])

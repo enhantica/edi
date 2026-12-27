@@ -1156,6 +1156,16 @@ std::optional<std::string> check_mode_family(Structure& structure) {
     return check_saved_mode_basis(structure, true);
 }
 
+std::optional<std::string> modes_refuse(const Structure& structure) {
+    if (structure.magnetic->kept_iso.empty() || structure.magnetic->mode_family_refused) return std::nullopt;
+    try {
+        crysta::Structure built = to_crysta_structure(structure, StructureModes::None);
+        return crysta::type_kept_symmetry_mode_family(built, false);
+    } catch (const std::invalid_argument& why) {
+        return why.what();
+    }
+}
+
 // The fields crysta's completion owns (coordinates, letters, moments and their forms, tensors), copied from a completed
 // crysta structure: the one route by which a completion reaches the host after an edit.
 void adopt_completed_structure(Structure& structure, const crysta::Structure& engine);
@@ -14382,6 +14392,8 @@ void print_engine_diagnostics() {
         [](const std::string& severity, const std::string& code, const std::string& message) {
             note_start_adjustment(code, message);
             if (!log_shows(severity)) return;
+            // A relation Auto fit sets for one fit, which the user does not have.
+            if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
             const std::lock_guard<std::mutex> lock(printed_mutex);
             if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
                 std::cerr << severity << ' ' << code << ": " << message << '\n';

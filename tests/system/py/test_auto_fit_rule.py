@@ -126,27 +126,35 @@ def test_two_correlated_terms_are_not_both_given_up(tmp_path, name):
     assert cost(project, report, name) < AS_GOOD, 'The fit with one of them held is as good'
 
 
-def test_a_term_whose_zero_would_cost_far_more_stays_where_it_was(tmp_path):
-    # From the best fit, holding the negative term at zero costs more than 2 percent.
+def test_a_term_below_zero_ends_at_zero_whatever_that_costs(tmp_path):
+    # From the best fit, holding the negative term at zero costs more than 2 percent. That limit is
+    # for fits that went wrong, not for the price of a possible value.
     name = 'angle-negative'
     case = CASES[name]
-    best = case.best()[2]
-    assert case.best(x=0.0)[2] > 1.02 * best, 'Zero for the negative term costs over 2 percent'
+    values, uncertainties, best = case.best()
+    held, _, total = case.best(x=0.0)
+    assert total > 1.02 * best, 'Zero for the negative term costs over 2 percent'
     project = load(tmp_path, name)
     fit_once(project, tmp_path, name)
-    before = {term: parameter_of(project, term).value for term in case.free}
     report = project.fit_sequence()
-    after = {term: parameter_of(project, term).value for term in case.free}
-    assert after == before and end_of(project, name) <= best * (1 + 1e-6), (
-        'The project keeps the better fit it had'
+    assert parameter_of(project, 'x').value == 0, 'A Lorentzian term below zero is held at zero'
+    assert parameter_of(project, 'scale').value == pytest.approx(held['scale'], rel=1e-4), (
+        'The scale is fitted once more'
     )
-    held = {row['path'] for row in report['held']}
-    assert PATHS['x'] in held and 'x' not in fitted_terms(report), (
-        'The report names the negative term: it is held where it was'
+    assert end_of(project, name) == pytest.approx(total, rel=1e-6), (
+        'The end is the best fit with the term at zero'
     )
-    assert report['weighted_sum_of_squares'] == pytest.approx(best, rel=1e-6), (
-        'Its sum of squares is that of the fit the project had'
+    assert report['status'] == 'completed' and not report['project_restored'], 'It is a result'
+    (row,) = [row for row in report['held'] if row['path'] == PATHS['x']]
+    assert (row['rule'], row['value']) == ('negative', 0), 'The report names the term'
+    assert row['fitted'] == pytest.approx(values['x'], abs=uncertainties['x'] / 10), (
+        'It says what the term would have been'
     )
+    assert row['fitted_su'] == pytest.approx(uncertainties['x'], rel=0.05), 'With its uncertainty'
+    points = len(case.observations()[0])
+    assert [row['chi_square_fitted'], row['chi_square_held']] == pytest.approx(
+        [best / (points - 1), total / (points - 1)], rel=1e-4
+    ), 'It gives the chi-square before and after, both with only the scale fitted'
 
 
 def test_a_fit_that_ends_one_percent_higher_says_so(tmp_path):
@@ -304,39 +312,65 @@ def _two_datasets(tmp_path, name):
     return project, best
 
 
-def test_an_independent_dataset_that_would_end_too_high_gives_back_only_itself(tmp_path):
+@pytest.mark.parametrize('off', [0, 1], ids=['at-its-best', 'scale-off'])
+def test_each_independent_dataset_ends_with_its_negative_term_at_zero(tmp_path, off):
     # As above, zero for the negative term of the first dataset costs more than 2 percent.
     name = 'angle-negative'
     project, best = _two_datasets(tmp_path, name)
+    held, uncertainties, _ = CASES[name].best(x=0.0)
+    scale = parameter_of(project, 'scale')
+    scale.value = best['scale'] + off * uncertainties['scale']
     report = project.fit_sequence()
     assert report['status'] == 'completed' and not report['project_restored'], (
-        'The other dataset has a result, so the project is not given back'
+        'Both datasets have a result'
     )
-    assert {term: parameter_of(project, term).value for term in best} == best, (
-        'The first dataset keeps the better fit it had'
-    )
-    scale = project.experiments['second'].linked_structures['other'].scale
-    expected = CASES[name].best(x=0.0)[0]['scale']
-    assert scale.free and abs(scale.value - expected) < 3 * scale.uncertainty, (
-        'The second dataset ends at its own best fit'
-    )
-
-
-def test_an_independent_dataset_whose_first_fit_fails_gets_its_groups(tmp_path):
-    # The first dataset has its best fit but for a scale that is off by its uncertainty. Its fit
-    # of all ticked terms is given back, for zero costs the negative term more than 2 percent.
-    name = 'angle-negative'
-    project, best = _two_datasets(tmp_path, name)
-    scale = parameter_of(project, 'scale')
-    step = CASES[name].best()[1]['scale']
-    scale.value = best['scale'] + step
-    report = project.fit_sequence()
-    assert report['status'] == 'completed', 'The second dataset has a result'
-    assert abs(scale.value - best['scale']) < 0.1 * step, (
-        'The first dataset is fitted in groups, it does not stay at its start'
-    )
-    assert parameter_of(project, 'x').value == best['x'], 'Its negative term stays where it was'
+    assert parameter_of(project, 'x').value == 0, 'The term of the first dataset is at zero'
     second = project.experiments['second'].linked_structures['other'].scale
-    assert abs(second.value - CASES[name].best(x=0.0)[0]['scale']) < 3 * second.uncertainty, (
-        'The second dataset keeps its own best fit'
+    for found in (scale, second):
+        assert found.free and found.value == pytest.approx(held['scale'], rel=1e-3), (
+            'Each scale is that of the best fit with the term at zero'
+        )
+
+
+def test_a_lorentz_width_at_zero_is_given_with_its_fitted_value_and_its_cost(tmp_path):
+    name = 'angle-negative'
+    case = CASES[name]
+    values, uncertainties, fitted = case.best()
+    _, _, limited = case.best(x=0.0)
+    report = load(tmp_path, name).fit_sequence()
+    (row,) = [row for row in report['held'] if row['path'] == PATHS['x']]
+    assert row['value'] == 0, 'The width below zero is held at zero'
+    assert row.get('fitted') == pytest.approx(values['x'], abs=uncertainties['x'] / 2), (
+        'The report says what the fit gave for it'
     )
+    assert row['fitted_su'] == pytest.approx(uncertainties['x'], rel=0.1), (
+        'It gives the uncertainty of that'
+    )
+    freedom = report['n_points'] - len(case.free)
+    assert row['chi_square_fitted'] == pytest.approx(fitted / freedom, rel=0.01), (
+        'It gives the chi-square without the limit'
+    )
+    assert row['chi_square_held'] == pytest.approx(limited / (freedom + 1), rel=0.01), (
+        'And the one with it'
+    )
+    said = [text for text in report['hints'] if 'broad_lorentz_x' in text]
+    assert said and all(text in report['table'] for text in said), 'A sentence says so too'
+
+
+def test_a_lorentz_width_a_group_puts_to_zero_is_given_with_its_cost_too(tmp_path):
+    name = 'angle-negative'
+    project = load(tmp_path, name)
+    for parameter in project.free_parameters:
+        parameter.free = False
+    report = project.fit_sequence()
+    (row,) = [row for row in report['held'] if row['path'] == PATHS['x']]
+    assert row['value'] == 0, 'The width below zero is held at zero'
+    assert row.get('fitted') is not None, 'The report says what the fit gave for it'
+    assert row['fitted'] < 0 < row['fitted_su'], 'That is below zero and has an uncertainty'
+    # A reduced chi-square may fall with one parameter fewer; the sum of squares may not.
+    freedom = report['n_points'] - report['n_free']
+    with_it, at_zero = row['chi_square_fitted'] * (freedom - 1), row['chi_square_held'] * freedom
+    assert with_it < at_zero, 'It says what the limit costs'
+    assert row['chi_square_held'] == report['reduced_chi_square'], 'The fit at zero is the end'
+    said = [text for text in report['hints'] if 'broad_lorentz_x' in text]
+    assert said and all(text in report['table'] for text in said), 'A sentence says so too'
