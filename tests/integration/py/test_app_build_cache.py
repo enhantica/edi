@@ -209,6 +209,7 @@ def test_real_app_fixtures_build_once_per_owner_and_backend(namespace, monkeypat
         monkeypatch.setattr(harness, 'crysta_reference_source', lambda: source)
         monkeypatch.setattr(harness, 'prepare_browser_toolchain', lambda _env: None)
         monkeypatch.setattr(harness, 'pinned_browser', lambda _toolchain: toolchain / 'chrome')
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
     for name in ('EDI_THREAD_SELECTOR_', 'EDI_SCAN_SCREEN_'):
         for backend in ('DESKTOP', 'BROWSER'):
             monkeypatch.delenv(name + backend + '_RECEIPT', raising=False)

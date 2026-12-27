@@ -116,6 +116,8 @@ def dispatch(namespace, monkeypatch):  # noqa: F811 - shared pytest fixture
     monkeypatch.setattr(selector, 'HERE', fixture)
     monkeypatch.setattr(screen, 'capture', capture)
     monkeypatch.setattr(subprocess, 'run', prepare)
+    # The fixture exercises local preparation with a stubbed build and no delivered receipt.
+    monkeypatch.delenv('GITHUB_ACTIONS', raising=False)
     for prefix in ('EDI_THREAD_SELECTOR_', 'EDI_SCAN_SCREEN_'):
         for backend in ('DESKTOP', 'BROWSER'):
             monkeypatch.delenv(prefix + backend + '_RECEIPT', raising=False)
