@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[3]
 QML = ROOT / 'app/qml'
 DEFERRED = json.loads((ROOT / 'tests/fixtures/shared_ui/deferred.json').read_text())
 SHARED_TOOLTIP = 'app/qml/Base/Gui/Elements/ToolTip.qml'
+SLIDER = 'app/qml/Base/Gui/Elements/Slider.qml'
+CHART_READINGS = {'app/qml/Components/CorrelationChart.qml', 'app/qml/Components/KVectorPopup.qml'}
 PINNED_GUIDE = 'base/Gui/Components/GuideWindow.qml'
 
 
@@ -187,26 +189,40 @@ def test_census_rejects_visibility_bypasses():
     assert tooltip_violations(valid.replace('ToolTip.delay: Policy.Vars.toolTipDelay;', '')), (
         'Attached tooltips must use the shared delay as well as the level decision'
     )
-    mixed = prefix + (
-        'T.ToolTip { visible: requested && (data || Policy.Vars.toolTipAllowed(false, false)); '
-        'delay: data ? 0 : Policy.Vars.toolTipDelay }'
-    )
-    assert not tooltip_violations(mixed, path=SHARED_TOOLTIP), (
-        'ADR-0076 only the shared renderer gates help while rendering requested data immediately'
-    )
-    for changed in (
-        mixed.replace('data ||', 'true ||'),
-        mixed.replace('false, false))', 'false, false) || true)'),
-        mixed.replace('data ? 0', 'data ? 1000'),
-        mixed.replace(
-            'data ? 0 : Policy.Vars.toolTipDelay', 'data ? Policy.Vars.toolTipDelay : 0'
-        ),
+    for path, kind, exception in (
+        (SHARED_TOOLTIP, 'T.ToolTip', 'reading'),
+        (SLIDER, 'EaElements.ToolTip', 'dragged'),
     ):
-        assert tooltip_violations(changed, path=SHARED_TOOLTIP), (
-            'The data route cannot bypass the level for help or give help a frozen delay'
+        mixed = prefix + (
+            f'{kind} {{ visible: requested && ({exception} || '
+            'Policy.Vars.toolTipAllowed(false, false)); '
+            f'delay: {exception} ? 0 : Policy.Vars.toolTipDelay }}'
         )
-    assert tooltip_violations(mixed, path='app/qml/Caller.qml'), (
-        'A caller cannot install its own data and help policy'
+        assert not tooltip_violations(mixed, path=path), (
+            'ADR-0076: chart readings and values being dragged keep their immediate display'
+        )
+        for changed in (
+            mixed.replace(f'{exception} ||', 'true ||'),
+            mixed.replace('false, false))', 'false, false) || true)'),
+            mixed.replace(f'{exception} ? 0', f'{exception} ? 1000'),
+            mixed.replace(
+                f'{exception} ? 0 : Policy.Vars.toolTipDelay',
+                f'{exception} ? Policy.Vars.toolTipDelay : 0',
+            ),
+            mixed.replace(exception, 'data'),
+        ):
+            assert tooltip_violations(changed, path=path), (
+                'ADR-0076: hover text must pass the level decision and use the selected delay'
+            )
+        assert tooltip_violations(mixed, path='app/qml/Caller.qml'), (
+            'Only the named renderer or slider may supply its display exception'
+        )
+    reading = prefix + 'ToolTip { reading: true; requested: hovered }'
+    assert all(not tooltip_violations(reading, path=path) for path in CHART_READINGS), (
+        'The correlation and reflection charts may request the immediate reading'
+    )
+    assert tooltip_violations(reading, path='app/qml/Components/SideBarGroup.qml'), (
+        'An icon title must follow the level and delay like other hover text'
     )
     guide = prefix + 'ToolTip { delay: 0; requested: pageOpen }'
     assert not tooltip_violations(guide, path=PINNED_GUIDE), (
@@ -227,11 +243,21 @@ def tooltip_violations(source, *, path=None):
         visible = 'visible' if explicit else 'ToolTip.visible'
         delay_name = 'delay' if explicit else 'ToolTip.delay'
         props = dict(properties(body))
-        shared_renderer = path == SHARED_TOOLTIP and kind == 'T.ToolTip'
+        exception = {
+            (SHARED_TOOLTIP, 'T.ToolTip'): 'reading',
+            (SLIDER, 'EaElements.ToolTip'): 'dragged',
+        }.get((path, kind))
+        if (
+            explicit
+            and 'reading' in props
+            and exception != 'reading'
+            and path not in CHART_READINGS
+        ):
+            failures.append('only chart readings may request immediate display')
         allowed_delays = [[alias + '.Vars.toolTipDelay'] for alias in aliases]
-        if shared_renderer:
+        if exception:
             allowed_delays.extend(
-                ['data', '?', '0', ':', alias + '.Vars.toolTipDelay'] for alias in aliases
+                [exception, '?', '0', ':', alias + '.Vars.toolTipDelay'] for alias in aliases
             )
         if path == PINNED_GUIDE and explicit and 'requested' in props and visible not in props:
             allowed_delays.append(['0'])
@@ -240,10 +266,10 @@ def tooltip_violations(source, *, path=None):
         if visible not in props:
             continue
         request = binding(body, visible)
-        if shared_renderer and request[-1:] == [')']:
-            data_branch = ['(', 'data', '|', '|']
+        if exception and request[-1:] == [')']:
+            exception_branch = ['(', exception, '|', '|']
             for index in range(len(request) - 3):
-                if request[index : index + 4] == data_branch:
+                if request[index : index + 4] == exception_branch:
                     request = [*request[:index], *request[index + 4 : -1]]
                     break
         if not any(requires_decision(request, name) for name in decisions):

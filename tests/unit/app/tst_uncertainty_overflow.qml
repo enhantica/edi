@@ -18,6 +18,7 @@ TestCase {
     property var location
     property var table
     property var originalTheme
+    property string originalTooltipLevel
     Component {
         id: application
         Main {}
@@ -29,6 +30,7 @@ TestCase {
 
     function init() {
         originalTheme = Style.Colors.theme;
+        originalTooltipLevel = Preferences.toolTipLevel;
         Session.closeProject();
         expected = JSON.parse(Probe.readFile("tests/fixtures/uncertainty_display/expected.json"));
         appWindow = application.createObject(null);
@@ -41,6 +43,7 @@ TestCase {
         table = null;
         Session.closeProject();
         Style.Colors.theme = originalTheme;
+        Preferences.toolTipLevel = originalTooltipLevel;
         appWindow.destroy();
         appWindow = null;
         Probe.releaseScratchProjects();
@@ -226,7 +229,7 @@ TestCase {
             const candidate = reference(rows[index].parameter, data.rule);
             const rendered = cellAt(index, data.column);
             const token = chosen(candidate, data.column);
-            if (token !== "" && ordinaryWidth(rendered, token) > room(rendered)) {
+            if (token !== "" && ownWidth(rendered, token) > room(rendered)) {
                 cell = rendered;
                 ref = candidate;
                 break;
@@ -237,14 +240,27 @@ TestCase {
         verify(waitForPolish(appWindow.contentItem), "The scrolled numeric hover target completes its actual layout");
         appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "The numeric hover target reaches a settled rendered frame");
-        compare(cell.text, chosen(ref, data.column), "The narrow NCAF cell keeps its independently rounded token");
-        verify(cell.font.pixelSize < Style.Sizes.fontPixelSize, "The NCAF hover control draws its token at a reduced font size");
+        const token = chosen(ref, data.column);
+        const expectedSize = data.column === "value" ? Style.Sizes.fontPixelSize : Style.Sizes.textMinorPixelSize;
+        compare(cell.font.pixelSize, expectedSize, "The narrow NCAF cell keeps the font assigned to its column");
+        verify(ownWidth(cell, token) > room(cell) && !cell.text.includes("…"),
+               "The ordinary token is too wide and the narrow cell avoids an ellipsis");
+        if (data.column === "value") {
+            const popup = Ui.parameterPopup(test, cell);
+            const editor = Ui.parameterValue(test, cell, popup);
+            Ui.focusParameter(test, editor);
+            tryVerify(() => Ui.numericText(editor.text) === ref.value, 2000,
+                      "Clicking the narrowed editable cell gives its complete saved value");
+            popup.close();
+            return;
+        }
+        Preferences.toolTipLevel = "All";
         const point = Ui.clickPoint(cell);
         verify(point !== null, "The actual narrow numeric cell exposes a real hover target");
         mouseMove(cell, point.x, point.y);
         tryCompare(cell, "hovered", true, 2000, "Real pointer input reaches the numeric cell before observing its tooltip");
-        const raw = String(data.column === "value" ? ref.value : ref.su);
-        tryVerify(() => tooltipShows(cell, raw), 3000, "Hovering a compact numeric cell actually shows its complete plain value or standard uncertainty");
+        const raw = String(ref.su);
+        tryVerify(() => tooltipShows(cell, raw), 3000, "Hovering the read-only uncertainty shows its complete plain value");
         mouseMove(appWindow.contentItem, 1, 1);
         tryVerify(() => !tooltipShows(cell, raw), 2000, "Leaving the numeric cell removes its rendered full-value tooltip");
     }
@@ -399,14 +415,17 @@ TestCase {
     }
     function test_latp_full_hover(data) {
         openLatp(data.rule);
+        Preferences.toolTipLevel = "All";
         const rows = Probe.rows(table.sourceModel);
         for (let index = 0; index < rows.length; ++index) {
             const ref = latpReference(rows[index].parameter, data.rule);
             const cell = cellAt(index, "su");
             const wanted = chosen(ref, "su");
             const binding = narrowLatpCell(cell, wanted);
-            compare(cell.text, wanted, "The narrow LATP cell keeps its independently rounded uncertainty token");
-            verify(cell.font.pixelSize < Style.Sizes.fontPixelSize, "The LATP hover control displays the complete token at a reduced font size");
+            const forms = narrowForms(ref.su, wanted);
+            const best = forms.find(text => ownWidth(cell, text) <= room(cell) + 0.01) ?? forms[forms.length - 1];
+            compare(cell.text, best, "The narrow LATP cell uses the longest uncertainty form its column can show");
+            compare(cell.font.pixelSize, Style.Sizes.textMinorPixelSize, "The narrow LATP uncertainty keeps its column's font size");
             Ui.scrollIntoView(cell);
             verify(waitForPolish(appWindow.contentItem), "The scrolled LATP uncertainty target completes its actual layout");
             appWindow.update();
