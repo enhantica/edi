@@ -22252,7 +22252,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_structure_type.qml(893) () 'The rendered application opens the authored structure-only reference' returned FALSE. ()"
+error = "tests/unit/app/tst_magnetic_structure_type.qml(896) () 'The rendered application opens the authored structure-only reference' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -22432,7 +22432,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(226) () I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(238) () I#/I#: real input selects the requested tab: appBar.tab.structure"
 issue = "508"
 
 [[test]]
@@ -22441,7 +22441,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(226) (independent) I#/I#: real input selects the requested tab: appBar.tab.analysis"
+error = "tests/unit/app/UiInteraction.js(238) (independent) I#/I#: real input selects the requested tab: appBar.tab.analysis"
 issue = "508"
 
 [[test]]
@@ -22450,7 +22450,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(226) () I#/I#: real input selects the requested tab: appBar.tab.experiment"
+error = "tests/unit/app/UiInteraction.js(238) () I#/I#: real input selects the requested tab: appBar.tab.experiment"
 issue = "508"
 
 [[test]]
@@ -25872,7 +25872,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(226) (structure) I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(238) (structure) I#/I#: real input selects the requested tab: appBar.tab.structure"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_interactions.qml::TableInteractions::test_recent_open_missing_and_remove_use_real_input"
@@ -26407,7 +26407,7 @@ owner = "slot A"
 reason = "The edit of a relation leaves nothing to undo, so the Undo button stays disabled; the test expects one step."
 issue = "498"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(203) (constraint-duplicate) 'I#/I#: real input target is enabled and inside the visible viewport: appBar.button.undo' returned FALSE. ()"
+error = "tests/unit/app/UiInteraction.js(218) (constraint-duplicate) 'I#/I#: real input target is enabled and inside the visible viewport: appBar.button.undo' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_c34_t26_equal_gui_writes.qml::C34T26EqualGuiWrites::test_equal_gui_write"
@@ -26478,7 +26478,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(223) (magcif) I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(238) (magcif) I#/I#: real input selects the requested tab: appBar.tab.structure"
 
 [[test]]
 nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_start_below_cancellation_cutoff"
