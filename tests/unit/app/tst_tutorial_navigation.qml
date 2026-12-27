@@ -1264,6 +1264,11 @@ TestCase {
         if (!group || !group.collapsible)
             return; // This step describes a page/tab, not a field in a closed group.
         const earlier = steps.slice(0, data.index);
+        // These three are open at the start and fold when another group on their tab opens (ADR-0017 §3), so until then
+        // no step asks to open them (ADR-0064).
+        if (["group.getStarted", "group.structures", "group.experiments"].includes(group.objectName)
+                && !earlier.some(item => item.page === step.page && item.target.startsWith("group.") && (item.tab ?? "basic") === "basic"))
+            return;
         const headerIndex = earlier.findIndex(item => item.page === step.page && item.target === group.objectName);
         verify(headerIndex >= 0, "Every grouped field has an earlier explicit open-group step; silent reveal cannot replace instruction: " + step.target + " in " + group.objectName);
         if (found.tab && found.tab !== "sideBar.tab.basic")
