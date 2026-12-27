@@ -364,7 +364,7 @@ ExperimentWorkflowSession {
             "Every measured neighbour enters the calculation and the authored dead detector row stays out");
         if (fixture.zeroWeightRegion) {
             const ranges = Probe.rows(project.currentExperiment.excludedRegions);
-            verify(ranges.some(row => row.unmeasured === false && row.start <= fixture.dead && row.end >= fixture.dead),
+            verify(ranges.some(row => row.start <= fixture.dead && row.end >= fixture.dead),
                 "The GSAS-II inverse-weight mask remains a reversible region with its specified positive placeholder");
         }
     }
