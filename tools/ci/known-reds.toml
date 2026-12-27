@@ -29,9 +29,9 @@ issue = "533"
 nodeid = "tests/system/app/test_ui_responsiveness.py::test_hidden_views_catch_up_once_and_deliver_newest_snapshots"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The native trace fails the responsiveness event or state checks; moved to the task after 26.19 by the owner's decision of 2026-12-11."
+reason = "Five views of a scan are drawn more than once, or never count as finished, when they are first shown after the fit. For 26.22."
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/app/test_ui_responsiveness.py:43"
+error = "AssertionError tests/system/app/test_ui_responsiveness.py:128"
 issue = "533"
 
 
@@ -625,9 +625,9 @@ issue = "529"
 nodeid = "tests/system/py/test_c09_t9_output_contract_and_cli.py::test_c09_t9_crysta_and_edi_machine_records_conform_like_for_like[full]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
+reason = "After an unfinished fit the saved pattern has a chi-square 8e-9 away from the last step of the fit, more than the 5e-9 allowed; the finished fit agrees. For 26.22."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:567"
+error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:576"
 issue = "529"
 
 [[test]]

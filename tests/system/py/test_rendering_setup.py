@@ -40,7 +40,7 @@ def renderer_states(request, tmp_path_factory):
     }
     root = tmp_path_factory.mktemp('renderer-machines')
     for choice in sorted(choices):
-        store = root / choice / 'EasyScience/EasyDiffraction.ini'
+        store = root / choice / 'EasyDiffraction/EasyDiffraction.ini'
         store.parent.mkdir(parents=True)
         env = dict(
             os.environ, EDI_RENDER_ACCEPTANCE_STORE=str(store), EDI_RENDER_ACCEPTANCE_CHOICE=choice
