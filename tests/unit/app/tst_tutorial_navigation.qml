@@ -1104,8 +1104,10 @@ TestCase {
         Ui.scrollIntoView(Ui.target(group));
     }
     function discoverStepControl(step, findFolded = false) {
-        const steps = scripts().find(entry => entry.id === panel.tutorial.id).steps;
-        const opener = steps.find(card => (card.check || "").split(";").includes("menu:" + step.target));
+        const opener = panel.tutorial
+            ? scripts().find(entry => entry.id === panel.tutorial.id).steps
+                .find(card => (card.check || "").split(";").includes("menu:" + step.target))
+            : undefined;
         if (opener) {
             // The entry of a menu the step before opens; the row before may have left it open.
             if (requiredTargetItems(step.target).length === 0)
