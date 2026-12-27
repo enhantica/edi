@@ -5,6 +5,8 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "../../unit/app/MeasuredLoad.js" as MeasuredLoad
+import "../../unit/app/UiInteraction.js" as Ui
 
 TestCase {
     id: test
@@ -61,7 +63,9 @@ TestCase {
     function startSeries(data) {
         const source = Probe.repoUrl("tests/fixtures/online_links/" + data.source + ".h5");
         const project = Session.project;
-        project.loadDatasets(project.currentExperiment, [source], true, data.copy);
+        verify(!project.loadDatasets(project.currentExperiment, [source], true, data.copy),
+               "A series waits for confirmation before replacing measured data (ADR-0149)");
+        MeasuredLoad.answerOneWay(test, Ui.experimentDialog(test, app, "datasets.replaceData"), true);
         return project;
     }
 
