@@ -70,13 +70,15 @@ QJsonObject native_cwl_recipe_schema(bool include_profiles) {
     background["items"] = background_point;
     auto projectName=shortText;
     projectName["description"]="Fresh creation uses the original normal Name validator: 2–31 ASCII characters, a letter first, then letters/digits/underscore/hyphen. Preserve supplied text; no automatic renaming. Completing an existing owned partial project preserves its actual current name/metadata instead.";
+    auto exclusions = pairs("first", "second", 0);
+    exclusions["description"] = "Exactly the regions to exclude, [] for none: setup adds no detected region. The result's detected_regions_left_in lists what the detector finds and these do not cover; tell the user about them.";
     return shape({{"project_name", projectName}, {"description", Object{{"type", "string"}}},
         {"experiment_name", shortText}, {"sample_form", Object{{"type", "string"}, {"enum", Array{"powder"}}}},
         {"beam_mode", Object{{"type", "string"}, {"enum", Array{"constant wavelength"}}}},
         {"radiation_probe", Object{{"type", "string"}, {"enum", Array{"neutron"}}}},
         {"scattering_type", Object{{"type", "string"}, {"enum", Array{"bragg"}}}},
         {"peak_profile", profile}, {"wavelength", num}, {"zero_offset", num}, {"phase_scale", num},
-        {"background", background}, {"exclusions", pairs("first", "second", 0)},
+        {"background", background}, {"exclusions", exclusions},
         {"initial_parameters", Object{{"type", "array"}, {"minItems", 0},
             {"items", shape({{"path", shortText}, {"value", num}}, {"path", "value"})}}}},
         {"project_name", "description", "experiment_name", "sample_form", "beam_mode", "radiation_probe", "scattering_type",
@@ -335,6 +337,14 @@ NativeCwlCandidate prepare_native_cwl_project(const std::string& cif, const std:
     candidate.points = measured.points; candidate.skipped = measured.skipped;
     candidate.nonpositive = measured.nonpositive; candidate.duplicates = measured.duplicates;
     candidate.reordered = measured.reordered; candidate.derived_sigma = measured.derived;
+    const auto excluded = [&recipe](double first, double last) {
+        return std::ranges::any_of(recipe.exclusions, [&](const auto& range) { return range.first <= first && last <= range.second; });
+    };
+    if (measured.experiment.data && !measured.experiment.data->axis().empty() &&
+        std::ranges::all_of(measured.experiment.data->axis(), [&](double x) { return excluded(x, x); }))
+        throw edi::IoError("The exclusions leave no measured point");
+    for (const auto& found : edi::detect_excluded_regions(measured.experiment))
+        if (!found.unmeasured && !excluded(found.start, found.end)) candidate.detected_left_in.emplace_back(found.start, found.end);
     edi::Edit::create_experiment(candidate.project, std::move(measured.experiment))();
     if (!recipe.initial_parameters.empty())
         edi::assistant::detail::prepare_parameter_edit(candidate.project, recipe.initial_parameters)();

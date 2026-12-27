@@ -4888,6 +4888,8 @@ struct AssistantViewModel::State {
         QVector<Input> inputs;
         std::vector<const edi::AtomSite*> setup_sites; // Pinned actual Create/append results, never guessed IDs.
         bool complete_setup = false, normal_project_only = false;
+        bool names_background = false, names_regions = false;  // what the set-up's recipe gives itself, not the load
+        std::vector<std::pair<double, double>> detected_left_in;
         std::shared_ptr<const edi::assistant::SelectedFile> structure_source, measurement_source;
         std::shared_ptr<LocalInputSource> structure_origin, measurement_origin;
         QUrl measurement_path, measurement_reader_path;
@@ -13369,11 +13371,19 @@ struct AssistantViewModel::State {
             (creation->completing_existing ? creation->completion_project && project == creation->completion_project && session->project() == project &&
                 edi::empty_for_population(*project->assistantProject()) : !project && session->emptyAssistantOwner(creation->epoch));
     }
+    // The detected regions a set-up leaves in, for its answer; nothing when there are none.
+    static void report_detected_regions(Object& outcome, const std::vector<std::pair<double, double>>& regions) {
+        QJsonArray rows;
+        for (const auto& [first, second] : regions) rows.append(Object{{"first", first}, {"second", second}});
+        if (!rows.isEmpty()) outcome["detected_regions_left_in"] = rows;
+    }
     static Object native_creation_outcome(const NativeCwlCandidate& candidate, bool presented = false) {
-        return {{"status", "created"}, {"adopted", true}, {"presentation_complete", presented}, {"calculation_pending", true},
+        Object outcome{{"status", "created"}, {"adopted", true}, {"presentation_complete", presented}, {"calculation_pending", true},
             {"points", static_cast<double>(candidate.points)}, {"skipped", static_cast<double>(candidate.skipped)},
             {"nonpositive", static_cast<double>(candidate.nonpositive)}, {"duplicates", static_cast<double>(candidate.duplicates)},
             {"reordered", static_cast<double>(candidate.reordered)}, {"derived_sigma", static_cast<double>(candidate.derived_sigma)}};
+        report_detected_regions(outcome, candidate.detected_left_in);
+        return outcome;
     }
     template<class Scope>
     void native_creation_settle(const Scope& completion_scope) {
@@ -15409,6 +15419,7 @@ struct AssistantViewModel::State {
             run->reader_facts={{"points",static_cast<double>(input->points)},{"skipped",static_cast<double>(input->skipped)},
                 {"nonpositive",static_cast<double>(input->nonpositive)},{"duplicates",static_cast<double>(input->duplicates)},
                 {"reordered",static_cast<double>(input->reordered)},{"derived_sigma",static_cast<double>(input->derived)}};
+        if (!run->reader_facts.isEmpty())report_detected_regions(run->reader_facts,run->detected_left_in);
     }
     // Closes the Create experiment window these steps opened and did not get past.
     static void close_new_experiment(const std::shared_ptr<NativeCreateWidget>& run) {
@@ -15774,6 +15785,8 @@ struct AssistantViewModel::State {
                     if(run->project)run->project->finishWidgetFile(input);
                 });
                 run->file_input->bounded_result=!run->individual_tool.isEmpty();
+                run->file_input->background=!run->names_background;
+                run->file_input->excluded_regions=!run->names_regions;
                 run->file_input->source_current=[origin] { return origin->content_current(); };
                 run->file_input->reader_path=run->measurement_reader_path;
                 if(!runReceiver || runReceiver->state_.get()!=this)return;
@@ -16531,7 +16544,7 @@ struct AssistantViewModel::State {
             if(mapped) {
                 add(Kind::FileLoadCue,"structures.create",{},-1,Action::Kind::StructureAppend);
                 add(Kind::FileLoadCue,"structures.name.0",QString::fromStdString(structure.name.value()),-1,Action::Kind::StructureName);
-            } else add(Kind::Navigate,"structures.load");
+            } else {add(Kind::Navigate,"structures.load");add(Kind::Navigate,"structures.load.file");}
             for(const auto tier:{CategoryListModel::Basic,CategoryListModel::Extras})for(const auto* category:structure_order) {
                 if(category_presentation(QString::fromStdString(category->id)).tier!=tier)continue;
                 if(category->id=="space_group" && mapped) {
@@ -16580,8 +16593,9 @@ struct AssistantViewModel::State {
                     for(std::size_t i=0;i<experiment.excluded_regions.size();++i) {
                         add(Kind::Navigate,"excludedRegions.append");
                         const auto& region=*experiment.excluded_regions[i];
-                        add(Kind::Text,QString("excludedRegion.start.%1").arg(i),number(region.first.get()));
+                        // A new row starts at the end of the pattern: a low start typed first would exclude every point.
                         add(Kind::Text,QString("excludedRegion.end.%1").arg(i),number(region.second.get()));
+                        add(Kind::Text,QString("excludedRegion.start.%1").arg(i),number(region.first.get()));
                     }
                 } else {
                     if(category->id=="peak_profile")add(Kind::Choose,"peak_profile.function",QString::fromStdString(edi::effective_peak_type(experiment)));
@@ -16592,6 +16606,8 @@ struct AssistantViewModel::State {
             plan_visit(run->inputs,control_route(u"parameters."));
         };
         run->setup_sites.resize(structure.atom_sites.size(),nullptr);
+        run->names_background=recipe.contains("background");run->names_regions=recipe.contains("exclusions");
+        run->detected_left_in=creation->candidate->detected_left_in;
         for(const auto& file:creation->selected)
             if(QString::fromStdString(file.id)==generic_id(args.value("data_file_id")))data_name=file.relative_name;
         emit_plan();
