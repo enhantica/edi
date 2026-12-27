@@ -24,6 +24,8 @@ NativeCwlRecipe parse_native_cwl_recipe(const QJsonObject& recipe);
 struct NativeCwlCandidate {
     edi::Project project;
     std::size_t points = 0, skipped = 0, nonpositive = 0, duplicates = 0, reordered = 0, derived_sigma = 0;
+    // The regions the detector finds that no exclusion of the recipe covers: left in, and reported.
+    std::vector<std::pair<double, double>> detected_left_in;
 };
 // Prepares a new owned candidate only. No app adoption, fit, original mutation,
 // save, provider action or permission expansion occurs here.

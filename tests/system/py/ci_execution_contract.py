@@ -346,7 +346,8 @@ def job_contexts(
         counts = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text(encoding='utf-8'))
         bindings.update({
             f'needs.changes.outputs.static_{platform.lower()}': str(counts['shards'][platform])
-            for platform in counts['static']
+            for platform in counts['shards']
+            if 'static_' + platform.lower() in workflow['jobs']['changes']['outputs']
         })
     for key, declared_job in workflow['jobs'].items():
         job = declared_job
@@ -371,6 +372,7 @@ def job_contexts(
                 'github.event_name': event,
                 'github.job': key,
                 'github.repository': 'enhantica/edi',
+                'vars.CRYSTA_SOURCE': '',
                 'github.workflow': workflow.get('name', ''),
                 'github.ref': (
                     'refs/pull/' + ('79' if branch == 'slot-a' else '80') + '/merge'
@@ -497,6 +499,7 @@ def producer_receipt_bindings(workflow):
             'app_attempt': '2',
             'attempt': '2',
             'moc_artifact': 'trace-only-moc-artifact',
+            'artifact': 'trace-only-moc-artifact',
         }.items()
         if output in producer.get('outputs', {})
     }
