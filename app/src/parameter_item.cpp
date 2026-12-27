@@ -526,18 +526,48 @@ void ParameterItem::setShared(bool shared) {
     setLastError(editor_.assign_parameter_shared(*parameter, shared));
 }
 
-int ParameterItem::publish(bool formatted) {
+int ParameterItem::readNumbers() {
     int changed = 0;
-    const bool was_outside = outsideRange();
     if (parameter_->value != value_) {
         value_ = parameter_->value;
         changed |= ValueField;
     }
-    const bool had_uncertainty = uncertainty_.has_value();
     if (parameter_->uncertainty != uncertainty_) {
         uncertainty_ = parameter_->uncertainty;
         changed |= UncertaintyField;
     }
+    return changed;
+}
+
+void ParameterItem::announceNumbers(int changed, bool was_outside, bool had_uncertainty) {
+    if ((changed & ValueField) != 0) {
+        emit valueChanged();
+        emit sliderStepChanged();
+        if (outsideRange() != was_outside) {
+            emit outsideRangeChanged();
+        }
+    }
+    if ((changed & UncertaintyField) != 0) {
+        emit uncertaintyChanged();
+        if (had_uncertainty != uncertainty_.has_value()) {
+            emit hasUncertaintyChanged();
+        }
+    }
+}
+
+void ParameterItem::publishValue() {
+    const bool was_outside = outsideRange();
+    const bool had_uncertainty = uncertainty_.has_value();
+    const int changed = readNumbers();
+    if (changed == 0) return;
+    announceNumbers(changed, was_outside, had_uncertainty);
+    refreshFileText();
+}
+
+int ParameterItem::publish() {
+    const bool was_outside = outsideRange();
+    const bool had_uncertainty = uncertainty_.has_value();
+    int changed = readNumbers();
     if (parameter_->free != free_) {
         free_ = parameter_->free;
         changed |= FreeField;
@@ -560,19 +590,7 @@ int ParameterItem::publish(bool formatted) {
         share_reason_ = reason;
         changed |= SharedField;
     }
-    if ((changed & ValueField) != 0) {
-        emit valueChanged();
-        emit sliderStepChanged();
-        if (outsideRange() != was_outside) {
-            emit outsideRangeChanged();
-        }
-    }
-    if ((changed & UncertaintyField) != 0) {
-        emit uncertaintyChanged();
-        if (had_uncertainty != uncertainty_.has_value()) {
-            emit hasUncertaintyChanged();
-        }
-    }
+    announceNumbers(changed, was_outside, had_uncertainty);
     if ((changed & FreeField) != 0) {
         emit freeChanged();
     }
@@ -583,7 +601,7 @@ int ParameterItem::publish(bool formatted) {
         emit sharedFollowerChanged();
     }
     // A symmetry change alters how a value is written without changing it, so the text is read again each time.
-    if (formatted) refreshFileText();
+    refreshFileText();
     refreshStart();
     return changed;
 }
