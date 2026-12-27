@@ -35,9 +35,12 @@ result and explains a hand-back. `run_fit` and `undo_fit` remain for an explicit
 sequence.
 
 For a project with a scan, the tool uses the app's Fit entry to run the declared scan from its template, in the mode the
-project has: Sequential, Independent or Joint. It passes the same checks as the button: the user is asked before earlier
-results are replaced, which no Undo brings back, and where the button would ask about many pattern files (ADR-0145) the
-fit does not start and the reply says what the user has to choose.
+project has: Sequential, Independent or Joint. The button and the tool share one rule for
+when a fit would save too many pattern files (ADR-0145), and answer it differently. The button asks first whether earlier
+results may be replaced, then whether to save the files, to fit without saving them, or to cancel. The tool checks the
+size first: above the limit it does not start the fit, and its reply tells the user to press Fit and choose there, or to
+clear Save patterns. Below it, the user is asked before earlier results are replaced. Linked data that must be downloaded
+first are counted after the download, by both.
 The reply gives the published file counts. Scope and givens belong to staged single, joint and independent
 refinements; in independent mode (ADR-0081) every stage fit runs each experiment alone with its own structures and
 the pooled result is the stage's objective. The start and every iteration the sequence reports are pooled the same way,
