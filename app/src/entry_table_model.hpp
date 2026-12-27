@@ -16,7 +16,8 @@ namespace edi_app {
 // are `waiting` and `refused`.
 class EntryTableModel : public RowTableModel {
     Q_OBJECT
-    QML_ANONYMOUS
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a project")
     // Why the first red row was not applied, for below the table; empty when none is red.
     Q_PROPERTY(QString problem READ problem NOTIFY entriesChanged)
 
