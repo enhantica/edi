@@ -39,12 +39,13 @@ def profile_playbacks(tmp_path_factory):
             )
             trace = native.qml(actor, LOG)
             work = json.loads(native.qml(actor, 'Session.assistant.workReportDocument()'))
-        playbacks[kind] = trace['clicks'], work['observations']['ui']
+        playbacks[kind] = trace, work['observations']['ui']
     return playbacks
 
 
 def test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted(profile_playbacks):
-    clicks, ui = profile_playbacks['zero']
+    trace, ui = profile_playbacks['zero']
+    clicks = trace['clicks']
     trial = next((i for i, row in enumerate(clicks) if X in row['free']), None)
     assert trial is not None and trial + 1 < len(clicks), (
         'The Lorentzian X trial needs an actual next Fit click with its weak term held'
@@ -62,6 +63,9 @@ def test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted(pro
     ]), 'The follow-up Fit needs its visible delivered attempt and completion'
     gap = ui[events[2 * trial + 1] + 1 : events[2 * trial + 2]]
     undo = [row for row in gap if control_name(row) == UNDO_CONTROL]
+    assert [row for row in trace['undoClicks'] if row['afterFits'] == trial + 1] == [
+        {'afterFits': trial + 1, 'pointer': True}
+    ], 'The armed Undo button receives one real pointer click between the trial and the retry'
     assert visible_selection_after_undo(gap, undo), (
         'Undo must complete before the visible Free edit that holds X for its refit'
     )
@@ -69,7 +73,8 @@ def test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted(pro
 
 def test_both_lorentzian_directions_are_first_released_in_one_fit_click(profile_playbacks):
     # What is ticked is fitted together first. A term is fitted alone only where that fails.
-    clicks, _ = profile_playbacks['release']
+    trace, _ = profile_playbacks['release']
+    clicks = trace['clicks']
     first_release = {
         path: next((index for index, row in enumerate(clicks) if path in row['free']), None)
         for path in (X, Y)

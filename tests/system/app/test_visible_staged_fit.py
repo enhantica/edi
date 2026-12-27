@@ -43,13 +43,12 @@ from tests.system.py import test_e11_t5_dev_native_integration as native
 
 SCALE = 'experiment.linked_structures[lbco].scale'
 BACKGROUND = 'experiment.background[3].intensity'
-# The positive scale stays free when the background joins it. The heading names the addition.
-TWO_STAGE_NAMES = [
-    (1, ('scale',)),
-    (2, ('background',)),
-    (3, ('all kept parameters',)),
-    (4, ('all parameters at once',)),
-]
+# ADR-0171 §2 replaces separate scale/background and plateau/one-fit stages
+# with all selected parameters, then a second attempt starting with the scale.
+TWO_STAGE_LABELS = {
+    'first_fit': ('all selected parameters at once',),
+    'structure.scale': ('scale',),
+}
 CLOSING_NAMES = {
     'plateau': 'All kept parameters',
     'one_fit': 'All parameters at once',
@@ -72,6 +71,7 @@ WATCH = """
     const project = Session.project;
     const named = name => testAppObjects.snapshot().find(o => o.objectName === name);
     const button = named('statusBar.fit.button');
+    const undo = named('appBar.button.undo');
     const status = named('statusBar.fit.values');
     const progress = named('statusBar.fit.progress');
     const table = project.parameters;
@@ -80,7 +80,7 @@ WATCH = """
         'import QtQml; QtObject { property var log; property var snapshot }',
         button, 'fitSequenceObserver');
     watch.objectName = 'fitSequenceObserver';
-    watch.log = {clicks: [], results: {}, statusStages: []};
+    watch.log = {clicks: [], undoClicks: [], results: {}, statusStages: []};
     function recordStageLabel() {
         if (!progress.visible || !progress.text.startsWith('Step '))
             return;
@@ -139,13 +139,25 @@ WATCH = """
     let position = null;
     let pressed = null;
     Session.assistant.actionPointerMoved.connect(point => { position = point; });
-    Session.assistant.actionPointerPressed.connect(() => { pressed = position; });
+    let armedUndo = false;
+    function inside(control, scenePoint) {
+        const point = scenePoint ? control.mapFromItem(null, scenePoint.x, scenePoint.y) : null;
+        return point !== null && point.x >= 0 && point.x < control.width
+            && point.y >= 0 && point.y < control.height;
+    }
+    Session.assistant.actionPointerPressed.connect(() => {
+        pressed = position;
+        armedUndo = undo.visible && undo.enabled && inside(undo, pressed);
+    });
+    undo.clicked.connect(() => {
+        watch.log.undoClicks.push({afterFits: watch.log.clicks.length, pointer: armedUndo});
+        armedUndo = false;
+        pressed = null;
+    });
     button.clicked.connect(() => {
         const click = snapshot();
         click.stageLabel = progress.visible ? progress.text : '';
-        const point = pressed ? button.mapFromItem(null, pressed.x, pressed.y) : null;
-        click.pointer = point !== null && point.x >= 0 && point.x < button.width
-                        && point.y >= 0 && point.y < button.height;
+        click.pointer = inside(button, pressed);
         watch.log.clicks.push(click);
         pressed = null;
     });
@@ -290,23 +302,6 @@ CHAT_STAGE_DETAILS = r"""
     }
     return lines;
 })
-"""
-
-CHAT_DOCUMENT_TEXT = """
-(function () {
-    const chat = testAppObjects.snapshot().find(o => o.objectName === 'assistant.messages');
-    const items = [chat.contentItem], documents = [];
-    for (let i = 0; i < items.length; ++i) {
-        const row = items[i];
-        if (!row.visible)
-            continue;
-        items.push(...row.children);
-        if (typeof row.getText !== 'function' || !row.length || !row.textDocument)
-            continue;
-        documents.push(row.getText(0, row.length));
-    }
-    return documents;
-})()
 """
 
 OPEN_STANDARD_FIT_STEP = """
@@ -473,7 +468,7 @@ def observe_two_stages(tmp_path):
         report = fit_report(outcome)
         actor.until(lambda row: not row['ui']['project']['calculating'])
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
-        trace = closing_trace(actor, outcome)
+        trace = closing_trace(actor)
         collect_stage_labels(actor, tmp_path, trace, report['fits'])
         current = actor.command('inspect')
         fitted = current['ui']['project']
@@ -518,50 +513,48 @@ def observed(observations, name):
     return result
 
 
+def selected_stage_labels(fits):
+    return list(
+        dict.fromkeys(
+            (number, TWO_STAGE_LABELS[fit['stage']])
+            for number, fit in zip(fit_stage_numbers(fits), fits, strict=True)
+        )
+    )
+
+
 def test_each_stage_clicks_fit_once_with_just_its_own_free_boxes(two_stage_playback):
     report, trace, _, _, _ = two_stage_playback
-    assert report['status'] == 'completed', (
-        f'Both observable groups must reach fit settlement. Reply reason {report.get("reason")}'
+    assert report['status'] == 'completed' and report['reason'] == 'first_fit', (
+        'ADR-0171 keeps a successful all-selected attempt without falling back to groups'
     )
     clicks = trace['clicks']
     fitted = sorted([SCALE, BACKGROUND])
-    expected_stages = ['scale', 'background', 'plateau', 'one_fit']
-    assert [fit['stage'] for fit in report['fits']] == expected_stages, (
-        'The two-stage witness runs exactly both planned fits, the plateau and one fit'
+    stages = [fit['stage'] for fit in report['fits']]
+    assert stages[:2] == ['first_fit', 'structure.scale'] and stages[2:] in (
+        ['first_fit'],
+        ['first_fit', 'first_fit'],
+    ), 'The first fit varies both terms and the second attempt starts with scale alone'
+    assert len(clicks) == len(stages), 'Every reported fit has one real Fit click'
+    assert all(click['visible'] and click['pointer'] for click in clicks), (
+        'Every reported fit reaches the visible Fit button with the assistant pointer'
     )
-    expected_clicks = len(expected_stages)
-    assert len(clicks) == expected_clicks, (
-        f'Expected exactly {expected_clicks} visible Fit clicks. Observed {len(clicks)}'
-    )
-    assert all(row['visible'] and row['pointer'] for row in clicks), (
-        'Every reported fit, including plateau and closing, reaches the visible Fit button '
-        'with the assistant pointer'
-    )
-    fit_positions = [
-        i for i, event in enumerate(trace['ui']) if control_name(event) == FIT_CONTROL
-    ]
-    fit_events = [trace['ui'][i] for i in fit_positions]
-    assert len(fit_events) == 2 * expected_clicks and all(
-        visible_pair(fit_events[i : i + 2]) for i in range(0, len(fit_events), 2)
-    ), 'Each reported fit has exactly one delivered Fit attempt and completion'
-    scale, background = clicks[:2]
-    assert [stage['tried'] for stage in report['stages'] if stage['tried']] == [
-        [SCALE],
-        [BACKGROUND],
-    ], 'Each planned stage reports only the new direction it added'
+    events = [event for event in trace['ui'] if control_name(event) == FIT_CONTROL]
+    assert len(events) == 2 * len(stages) and all(
+        visible_pair(events[i : i + 2]) for i in range(0, len(events), 2)
+    ), 'Every Fit click has exactly one delivered attempt and completion'
+    selections = [fitted, [SCALE], *[fitted for _ in stages[2:]]]
     assert (
-        [scale['marked'], background['marked']]
-        == [scale['free'], background['free']]
-        == [
-            [SCALE],
-            fitted,
-        ]
-    ), 'The background stage keeps the accepted scale visibly free while adding background'
-    assert (
-        all(click['marked'] == click['free'] == fitted for click in clicks[2:4])
-        and sorted(report['one_fit']['tried']) == fitted
-    ), 'Plateau and one fit must show both fitted directions checked at their own Fit clicks'
-    check_undo_only_ending(report, trace, {SCALE, BACKGROUND})
+        [click['free'] for click in clicks] == [click['marked'] for click in clicks] == selections
+    ), 'The visible boxes match the all-selected, scale-first and full second-attempt fits'
+    assert all(
+        set(stage['tried']) == ({SCALE} if stage['name'] == 'structure.scale' else set(fitted))
+        for stage in (
+            report['stages'][index] for index in {fit['stage_index'] for fit in report['fits']}
+        )
+    ), 'Each fitted report stage names exactly the terms varied at its visible click'
+    assert trace['final']['independent'] == fitted, (
+        'The comparison leaves both independently fitted terms selected'
+    )
 
 
 def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
@@ -569,20 +562,17 @@ def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
     chat = trace['chat']
     assert chat is not None, 'Read the displayed assistant conversation after the fit'
     stages = [shown_stage(caption) for caption in chat if caption.casefold().startswith('step ')]
-    assert sorted_stage_terms(stages) == TWO_STAGE_NAMES, (
-        f'The chat must name the stage additions and both closing comparisons. Read {chat}'
+    assert stages == selected_stage_labels(report['fits']), (
+        f'The chat names each all-selected and scale-first stage in order. Read {chat}'
     )
     check_stage_labels(trace, report['fits'])
-    assert NO_ELIGIBLE_CHANGE.search(trace['chat_text']), (
-        'The chat must say that no other eligible selection could be tried'
-    )
 
 
 def test_each_stage_updates_chi_square_and_the_pattern_before_the_next(two_stage_playback):
-    _, trace, _, _, _ = two_stage_playback
+    report, trace, _, _, _ = two_stage_playback
     status_stages = [shown_stage(label) for label in trace['statusStages']]
-    assert sorted_stage_terms(status_stages) == TWO_STAGE_NAMES, (
-        'The visible status bar must name the same stage additions as the chat'
+    assert status_stages == selected_stage_labels(report['fits']), (
+        'The visible status bar must name the same all-selected and scale-first stages as the chat'
     )
     shown = [trace['results'].get(str(stage)) for stage in (1, 2)]
     assert all(
@@ -590,30 +580,23 @@ def test_each_stage_updates_chi_square_and_the_pattern_before_the_next(two_stage
     ), 'Each fit shows its before-to-after chi-square alongside the pattern chart'
     comparisons = [re.search(r'(\d+(?:\.\d+)?)\s*→\s*(\d+(?:\.\d+)?)', x['chi']) for x in shown]
     assert all(match and float(match[1]) > float(match[2]) for match in comparisons), (
-        'Both accepted stages lower the reduced chi-square displayed in the status bar'
+        'The first selected fit and the scale-first fit each lower their own displayed chi-square'
     )
     assert float(comparisons[0][2]) != float(comparisons[1][2]), (
-        'The two different accepted fits each publish their own final reduced chi-square'
+        'The two fits each publish their own final reduced chi-square'
     )
-    first, second = [row['curve'] for row in shown]
-    original = trace['before']['curve']
-    distinct = {tuple(original), tuple(first), tuple(second)}
+    curves = [trace['before']['curve'], *(row['curve'] for row in shown)]
+    assert all(curve and all(value is not None for value in curve) for curve in curves), (
+        'The fitted experiment exposes calculated values on its chart at each sample'
+    )
+    assert len({tuple(curve) for curve in curves}) == 3, (
+        'The initial, all-selected and scale-first calculations each appear on the chart'
+    )
     assert all(
-        curve and all(value is not None for value in curve)
-        for curve in (
-            original,
-            first,
-            second,
-        )
-    ), 'The fitted experiment must expose calculated values on its chart at each sample'
-    assert len(distinct) == 3 and trace['clicks'][1]['curve'] == first, (
-        'Each accepted stage replaces the visible calculated series before the next stage begins'
-    )
-    assert shown[0]['values'][SCALE] != trace['before']['values'][SCALE], (
-        'The accepted scale is already visible at the end of the first stage'
-    )
-    assert shown[1]['values'][BACKGROUND] != shown[0]['values'][BACKGROUND], (
-        'The background edit becomes visible when its own fit ends'
+        shown[0]['values'][path] != trace['before']['values'][path] for path in (SCALE, BACKGROUND)
+    ), 'The first fit updates both selected values before the deliberate restart from the input'
+    assert trace['clicks'][1]['values'][BACKGROUND] == trace['before']['values'][BACKGROUND], (
+        'The scale-first comparison starts with the original background under ADR-0171'
     )
 
 
@@ -718,9 +701,11 @@ def test_undetermined_profile_preserves_an_accepted_visible_background_fit(
     )
     held = {row['path']: row for row in report['held']}
     assert all(
-        held.get(path, {}).get('rule') == 'undetermined' and after[path] == (0, False)
+        held.get(path, {}).get('rule') == 'physical_check:width_lorentz'
+        and held[path]['value'] == 0
+        and after[path] == (0, False)
         for path in PROFILE
-    ), 'Both unobservable Lorentzian widths must be named and held at neutral zero'
+    ), 'ADR-0171 holds both widths at neutral zero when the combined fit fails the width check'
 
 
 def test_wholly_refused_fit_does_not_link_to_the_report_page(tmp_path):
@@ -1070,22 +1055,13 @@ SELECTION_CONTROL = re.compile(
     r'|alias\.(?:id|parameter|remove)\.\d+$'
     r'|constraint\.(?:id|expression|enabled|remove)\.\d+$'
 )
-NO_ELIGIBLE_CHANGE = re.compile(
-    r'nothing (?:else|new|different) (?:could|can|could have) (?:be|been) tried'
-    r'|no (?:(?:other|different|changed|new) (?:eligible |independent )?|eligible )'
-    r'(?:selection|change|parameters?|directions?|free boxes|fit)\b',
-    re.IGNORECASE,
-)
 
 
-def closing_trace(actor, outcome):
+def closing_trace(actor):
     trace = native.qml(actor, LOG)
     trace['final'] = native.qml(actor, FINAL_SNAPSHOT)
     work = json.loads(native.qml(actor, 'Session.assistant.workReportDocument()'))
     trace['ui'] = work['observations']['ui']
-    trace['report_text'] = outcome.get('report_table', '')
-    documents = native.qml(actor, CHAT_DOCUMENT_TEXT)
-    trace['chat_text'] = ' '.join(' '.join(documents).split())
     return trace
 
 
@@ -1123,10 +1099,6 @@ def collect_stage_labels(actor, folder, trace, fits):
     trace['stage_tables'] = report_tables(documents)
 
 
-def sorted_stage_terms(stages):
-    return [(number, tuple(sorted(terms))) for number, terms in stages]
-
-
 def check_stage_labels(trace, fits):
     status = [stage_presentation(click['stageLabel']) for click in trace['clicks']]
     chat = [stage_presentation(caption) for caption in trace['chat_attempts']]
@@ -1155,13 +1127,13 @@ def control_name(event):
     return event.get('control', {}).get('name', {}).get('value') or ''
 
 
-def visible_pair(events):
+def visible_pair(events, *, enabled_at_start=True):
+    facts = (
+        ('visible', 'enabled', 'same_window') if enabled_at_start else ('visible', 'same_window')
+    )
     return (
         [event['phase'] for event in events] == ['control_attempt', 'control_completion']
-        and all(
-            events[0]['control'][fact].get('value') is True
-            for fact in ('visible', 'enabled', 'same_window')
-        )
+        and all(events[0]['control'][fact].get('value') is True for fact in facts)
         and events[1].get('helper_delivered', {}).get('value') is True
     )
 
@@ -1170,7 +1142,13 @@ def visible_selection_after_undo(gap, undo):
     edits = [
         (i, event) for i, event in enumerate(gap) if SELECTION_CONTROL.match(control_name(event))
     ]
-    if not visible_pair(undo) or not edits or edits[0][0] <= gap.index(undo[1]):
+    # Undo stays disabled during pointer travel. Playback arms it at the press,
+    # after the work report captured the attempt. The caller observes that press.
+    if (
+        not visible_pair(undo, enabled_at_start=False)
+        or not edits
+        or edits[0][0] <= gap.index(undo[1])
+    ):
         return False
     return any(
         control_name(first) == control_name(second) and visible_pair([first, second])
@@ -1178,158 +1156,31 @@ def visible_selection_after_undo(gap, undo):
     )
 
 
-def closing_checkpoints(report, trace, kept_selection, trial_selection):
-    names = [fit['stage'] for fit in report['fits']]
-    assert names.count('plateau') == names.count('one_fit') == 1, (
-        'The closing witness must have one plateau checkpoint and one comparison attempt'
-    )
-    plateau, comparison = names.index('plateau'), names.index('one_fit')
-    assert plateau < comparison and report['one_fit']['status'] == 'rejected', (
-        'The comparison must be rejected after the kept plateau checkpoint'
-    )
-    kept = trace['results'].get(str(plateau + 1))
-    assert kept is not None and comparison < len(trace['clicks']), (
-        'Observe the actual settled checkpoint and selection at the comparison click'
-    )
-    trial = trace['clicks'][comparison]
-    assert (
-        set(kept['independent']) == kept_selection
-        and set(trial['independent']) == trial_selection
-        and kept['relations'] == trial['relations']
-    ), 'Classify recovery from the live independent boxes and active relations at both fits'
-    return comparison, kept
-
-
-def check_undo_only_ending(report, trace, selection):
-    comparison, kept = closing_checkpoints(report, trace, selection, selection)
-    assert comparison + 1 == len(report['fits']) == len(trace['clicks']), (
-        'The same-selection rejection must finish without another Fit'
-    )
-    refits = [row for row in report['terminal_trials'] if row['name'] == 'refit']
-    assert (
-        len(refits) == 1
-        and (refits[0]['status'], refits[0]['reason']) == ('skipped', 'same_selection')
-        and refits[0]['iterations'] == 0
-    ), 'The recovery row records the same-selection skip without claiming a solver attempt'
-    ui = trace['ui']
-    last_fit = max(i for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL)
-    gap = ui[last_fit + 1 :]
-    undo = [event for event in gap if control_name(event) == UNDO_CONTROL]
-    assert visible_pair(undo) and not any(
-        SELECTION_CONTROL.match(control_name(event)) for event in gap
-    ), 'The rejected same-selection comparison must end with one delivered Undo'
-    final = trace['final']
-    assert (
-        final['independent'] == kept['independent']
-        and final['relations'] == kept['relations']
-        and final['values'] == pytest.approx(kept['values'], rel=1e-12, abs=1e-12)
-        and final['curve'] == pytest.approx(kept['curve'], rel=1e-9, abs=1e-10)
-    ), 'The final project and its calculated pattern must retain the accepted checkpoint'
-    assert NO_ELIGIBLE_CHANGE.search(' '.join(trace['report_text'].split())), (
-        'The fit report must say that no other eligible selection could be tried'
-    )
-    return comparison
-
-
-def playback_gaps(fits, live, ui, *, undo_only=None):
-    names = [fit['stage'] for fit in fits]
-    before_relation = names.index('adp')
-    missing = []
-    fit_events = [(i, event) for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL]
-    if len(fit_events) != 2 * len(fits) or not all(
-        visible_pair([event for _, event in fit_events[i : i + 2]])
-        for i in range(0, len(fit_events), 2)
-    ):
-        missing.append(
-            f'The reported {names} and any refit after the final rejection require '
-            f'{len(fits)} Fit attempt/completion pairs '
-            f'but the work report records {[event["phase"] for _, event in fit_events]}'
-        )
-    live_fits = [event for event in live if event not in {'undo_attempt', 'undo_click'}]
-    if live_fits != (
-        ['attempt', 'click'] * before_relation
-        + ['visible_relation']
-        + ['attempt', 'click'] * (len(fits) - before_relation)
-    ):
-        missing.append(
-            f'Fit pointer moves and clicks must straddle the visible relation. Read {live}'
-        )
-    live_clicks = [i for i, event in enumerate(live) if event == 'click']
-    live_attempts = [i for i, event in enumerate(live) if event == 'attempt']
-    for i, fit in enumerate(fits):
-        if i == undo_only or not fit['reason'] or fit['reason'].startswith('not_converged:'):
-            continue
-        next_fit = 2 * i + 2 < len(fit_events)
-        if 2 * i + 1 < len(fit_events):
-            begin = fit_events[2 * i + 1][0]
-            end = fit_events[2 * i + 2][0] if next_fit else len(ui)
-            gap = ui[begin + 1 : end]
-        else:
-            gap = []
-        undo = [event for event in gap if control_name(event) == UNDO_CONTROL]
-        live_undo = []
-        if i < len(live_clicks) and i + 1 < len(live_attempts):
-            live_undo = [
-                event
-                for event in live[live_clicks[i] + 1 : live_attempts[i + 1]]
-                if event in {'undo_attempt', 'undo_click'}
-            ]
-        if (
-            not next_fit
-            or live_undo != ['undo_attempt', 'undo_click']
-            or not visible_selection_after_undo(gap, undo)
-        ):
-            controls = [
-                (event['phase'], control)
-                for event in gap
-                if (control := control_name(event)) == UNDO_CONTROL
-                or SELECTION_CONTROL.match(control)
-            ]
-            missing.append(
-                f'{fit["stage"]}:{fit["kind"]} needs a delivered Undo, then a visible edit, '
-                f'then Fit. Read {controls}'
-            )
-    return missing
-
-
 def check_mixed_site_playback(report, live, trace, clicks):
-    assert any('Ba' in tie and 'La' in tie for tie in report.get('relations_added', ())), (
-        'The LBCO fit must acquire the mixed-site Ba and La relation during the sequence'
+    assert any('Ba' in tie and 'La' in tie for tie in report['relations_added']), (
+        'The LBCO fit adds the mixed-site Ba and La displacement relation'
     )
-    profile = [row for row in report['stages'] if row['name'] == 'profile']
-    assert any(
-        row['tried'] == [PROFILE[0]] and row['accepted'] == [PROFILE[0]] for row in profile
-    ), 'The X-only profile stage keeps X before the separate Y trial'
-    assert any(row['tried'] == [PROFILE[1]] for row in profile), (
-        'Optional Lorentz-Y is tried in its own stage and must not be added to the X stage'
-    )
+    # ADR-0171 fits the chosen widths and displacement together. ADR-0124 puts
+    # the relation onto the project before the Fit that uses it.
     fits = report['fits']
-    names = [fit['stage'] for fit in fits]
-    assert 'adp' in names and names[names.index('plateau') :] == [
-        'plateau',
-        'reintroduction',
-        'one_fit',
-    ], f'The held width is tried once more between the plateau and the one fit. Read {fits}'
-    late = [row for row in report['terminal_trials'] if row['name'] == 'reintroduction']
-    assert [(row['tried'], row['status']) for row in late] == [([PROFILE[1]], 'rejected')] and (
-        late[0]['reason'].endswith(f'negative:{PROFILE[1]}')
-    ), f'The late trial frees only Lorentz-Y and rejects its negative value again. Read {late}'
+    assert set(clicks[0]['free']) == {*PROFILE, LA_ADP}, (
+        'The first visible click fits X and Y together with the independent La displacement'
+    )
+    live_fits = [event for event in live if event not in {'undo_attempt', 'undo_click'}]
+    assert live_fits == ['visible_relation', *(['attempt', 'click'] * len(fits))], (
+        'The Constraints table shows the new relation before the real Fit pointer attempts'
+    )
     assert len(clicks) == len(fits), 'Every mixed-site fit has exactly one observed Fit click'
     assert any('Ba' in tie and 'La' in tie for tie in trace['final']['relations']['enabled']), (
-        'The published mixed-site checkpoint must keep the active Ba and La tie'
+        'The published mixed-site result keeps the Ba and La tie active'
     )
-    comparison = check_undo_only_ending(report, trace, {PROFILE[0], LA_ADP})
-    missing = playback_gaps(fits, live, trace['ui'], undo_only=comparison)
-    assert not missing, (
-        'Every reported fit needs its own visible Fit click and every rejection needs visible '
-        f'Undo and re-selection before refitting. {missing}'
+    assert [fit['stage'] for fit in fits[:2]] == ['first_fit', 'first_fit'], (
+        'The nonphysical member is held on the retry of the combined trial'
     )
-    assert live[-2:] == ['undo_attempt', 'undo_click'], (
-        'The closing Undo must move the pointer and click the real toolbar button'
-    )
-    assert NO_ELIGIBLE_CHANGE.search(trace['chat_text']), (
-        'The mixed-site chat must explain why the same-selection comparison ends on Undo'
-    )
+    events = [event for event in trace['ui'] if control_name(event) == FIT_CONTROL]
+    assert len(events) == 2 * len(fits) and all(
+        visible_pair(events[i : i + 2]) for i in range(0, len(events), 2)
+    ), 'Every mixed-site fit has exactly one delivered Fit attempt and completion'
 
 
 def mixed_site_project(tmp_path):
@@ -1375,7 +1226,7 @@ def observe_all_fit_clicks(tmp_path):
             actor,
             "testAppObjects.snapshot().find(o => o.objectName === 'fitButtonObserver').events",
         )
-        trace = closing_trace(actor, outcome)
+        trace = closing_trace(actor)
         collect_stage_labels(actor, tmp_path, trace, report['fits'])
         clicks = native.qml(
             actor,
@@ -1399,51 +1250,41 @@ def correlated_background_playback(tmp_path_factory):
         outcome = settle(actor)
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
         report = fit_report(outcome)
-        trace = closing_trace(actor, outcome)
+        trace = closing_trace(actor)
         collect_stage_labels(actor, folder, trace, report['fits'])
         return report, trace
 
 
 def test_rejected_one_fit_with_a_changed_selection_visibly_refits(correlated_background_playback):
     report, trace = correlated_background_playback
-    kept = {BACKGROUND_A}
     both = {BACKGROUND_A, BACKGROUND_B}
-    comparison, _ = closing_checkpoints(report, trace, kept, both)
-    one_fit = report['one_fit']
-    # The fixture has nine points at x = 80 + 0.4*i, with columns 1 and x/40 - 1.
-    # Their normal matrix fixes the covariance correlation before fitting any values.
+    # ADR-0171 keeps a successful all-selected fit. These background terms are
+    # determined even though their authored 1 and x/40 - 1 columns correlate.
+    stages = report['stages']
+    assert [(stage['name'], stage['status']) for stage in stages] == [('first_fit', 'accepted')], (
+        'A determined background pair is fitted together with no plateau or recovery fit'
+    )
+    pair = stages[0]['pair']
     variance = math.fsum((i / 100) ** 2 for i in range(-4, 5)) / 9
-    assert (
-        one_fit['reason'] == 'correlation'
-        and {one_fit['pair']['first'], one_fit['pair']['second']} == both
-        and one_fit['pair']['r'] == pytest.approx(-1 / math.sqrt(1 + variance), abs=1e-8)
-    ), 'The closing trial must reject the independently known correlated pair'
+    assert {pair['first'], pair['second']} == both and pair['r'] == pytest.approx(
+        -1 / math.sqrt(1 + variance), abs=1e-8
+    ), 'The first fit reports the correlation fixed by the independent normal matrix'
     fits = report['fits']
-    assert [fit['stage'] for fit in fits[comparison:]] == ['one_fit', 'refit'], (
-        'The differing independent selection makes the recovery Fit mandatory'
+    assert [(fit['stage'], fit['reason']) for fit in fits] == [('first_fit', '')], (
+        'The accepted background fit records exactly one successful native attempt'
     )
-    refits = [row for row in report['terminal_trials'] if row['name'] == 'refit']
-    assert len(refits) == 1 and refits[0]['status'] == 'accepted', (
-        'The changed-selection recovery reports its adopted refit rather than a skipped row'
+    assert len(trace['clicks']) == 1 and trace['clicks'][0]['independent'] == sorted(both), (
+        'The visible first fit must vary both independently determined background terms'
     )
-    assert len(trace['clicks']) == len(fits) and trace['clicks'][-1]['independent'] == sorted(
-        kept
-    ), 'The recovery must visibly select only the retained independent background term'
-    ui = trace['ui']
-    positions = [i for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL]
-    assert len(positions) == 2 * len(fits) and all(
-        visible_pair([ui[i] for i in positions[j : j + 2]]) for j in range(0, len(positions), 2)
-    ), 'Every real Fit, including recovery, has one visible attempt and completion'
-    gap = ui[positions[-3] + 1 : positions[-2]]
-    undo = [event for event in gap if control_name(event) == UNDO_CONTROL]
-    assert visible_selection_after_undo(gap, undo), (
-        'Recovery must visibly Undo the comparison, change selection, and then click Fit'
-    )
-    assert trace['final']['values'][BACKGROUND_A] == pytest.approx(180), (
-        'The retained constant equals the mean of the independently authored intensities'
-    )
-    assert not NO_ELIGIBLE_CHANGE.search(' '.join(trace['report_text'].split())), (
-        'A report with an eligible recovery must explain the real fit it tried'
+    events = [event for event in trace['ui'] if control_name(event) in {FIT_CONTROL, UNDO_CONTROL}]
+    assert (
+        len(events) == 2
+        and all(control_name(event) == FIT_CONTROL for event in events)
+        and visible_pair(events)
+    ), 'The accepted fit has one visible attempt and completion and needs no recovery Undo'
+    values = trace['final']['values']
+    assert (values[BACKGROUND_A], values[BACKGROUND_B]) == pytest.approx((100, 80)), (
+        'The fitted background keeps the authored intercept and slope despite their correlation'
     )
     check_stage_labels(trace, fits)
 
@@ -1491,86 +1332,64 @@ def lbco_report_chat(tmp_path_factory):
     return observe_lbco_report_chat(tmp_path_factory.mktemp('lbco-fit-report-chat'))
 
 
-def lorentz_y_rejection(report):
-    stages = [
-        row
-        for row in report['stages']
-        if row['name'] == 'profile' and row['tried'] == [PROFILE[1]]
-    ]
-    reason = f'negative:{PROFILE[1]}'
-    assert len(stages) == 1 and stages[0]['reason'].removeprefix('check_failed:') == reason, (
-        f'The LBCO witness must reject negative Lorentz-Y in its own profile stage. Read {stages}'
-    )
-    return reason
-
-
 def test_refits_the_rejected_profile_stage_with_lorentz_y_held(mixed_site_playback):
-    report, _, trace, clicks = mixed_site_playback
-    ui = trace['ui']
-    reason = lorentz_y_rejection(report)
+    report, live, trace, clicks = mixed_site_playback
     fits = report['fits']
-    trial = next(
-        (
-            i
-            for i, fit in enumerate(fits)
-            if fit['stage'] == 'profile' and fit['reason'].removeprefix('check_failed:') == reason
-        ),
-        None,
+    x, y = PROFILE
+    assert (fits[0]['stage'], fits[0]['reason']) == ('first_fit', f'check_failed:negative:{y}'), (
+        'The all-selected trial reports the negative Lorentz-Y rather than a separate Y stage'
     )
-    assert trial is not None and trial + 1 < len(fits), (
-        'The rejected Lorentz-Y profile stage must report a physical trial and its held refit'
-    )
-    retry = trial + 1
-    assert (
-        fits[retry]['stage'] == 'profile'
-        and fits[retry]['kind'] == 'retry'
-        and PROFILE[1] in fits[retry]['held']
-    ), 'The next fit in the report is the retry with the rejected Lorentz-Y direction removed'
-    assert len(clicks) > retry and PROFILE[1] in clicks[trial]['free'], (
-        'The rejected trial clicks Fit with Lorentz-Y free before the held retry'
+    retry = fits[1]
+    assert (retry['stage'], retry['kind'], retry['held']) == ('first_fit', 'retry', [y]), (
+        'The next reported fit retries the selected group with Lorentz-Y held'
     )
     assert (
-        clicks[retry]['visible']
-        and clicks[retry]['free']
-        and (PROFILE[1] not in clicks[retry]['free'])
-    ), 'The real refit must leave Lorentz-Y held while another direction is still fitted'
+        y in clicks[0]['free'] and clicks[1]['visible'] and set(clicks[1]['free']) == {x, LA_ADP}
+    ), 'The visible retry keeps X and the independent displacement free with Y held'
+    assert live[live.index('click') + 1 : live.index('attempt', live.index('click') + 1)] == [
+        'undo_attempt',
+        'undo_click',
+    ], 'The pointer clicks the real Undo button before the first retry'
+    ui = trace['ui']
     fit_events = [i for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL]
-    assert len(fit_events) >= 2 * (retry + 1) and visible_pair([
-        ui[fit_events[2 * retry]],
-        ui[fit_events[2 * retry + 1]],
-    ]), 'The retry must have a delivered attempt and completion on the visible Fit control'
-    gap = ui[fit_events[2 * trial + 1] + 1 : fit_events[2 * retry]]
+    assert len(fit_events) >= 4 and visible_pair([ui[i] for i in fit_events[2:4]]), (
+        'The held retry has one delivered attempt and completion on the visible Fit control'
+    )
+    gap = ui[fit_events[1] + 1 : fit_events[2]]
     undo = [event for event in gap if control_name(event) == UNDO_CONTROL]
     assert visible_selection_after_undo(gap, undo), (
-        'The rejected width trial must visibly Undo and re-select before its Fit refit'
+        'The rejected width trial visibly undoes and reselects before the retry'
     )
     labels = check_stage_labels(trace, fits)
-    title, note = labels[retry]
-    assert labels[trial][0] == title and re.fullmatch(
-        r'Step \d+: Peak broadening(?: Y)?', title
-    ), 'The rejected Y trial and its retry must share the same Peak broadening heading'
-    assert all(
-        re.fullmatch(r'Step \d+: Peak broadening(?: [XY])?', label)
-        for fit, (label, _) in zip(fits, labels, strict=True)
-        if fit['stage'] == 'profile'
-    ), 'Every profile click must name the Peak broadening group'
+    title, note = labels[1]
+    assert labels[0][0] == title and shown_stage(title)[1] == TWO_STAGE_LABELS['first_fit'], (
+        'The rejected fit and its retry share the All selected parameters heading'
+    )
     assert re.search(r'\bY\b', note, re.IGNORECASE) and re.search(
         r'\b(?:held|holding|hold)\b', note, re.IGNORECASE
-    ), 'The retry note must identify the held Lorentz-Y direction observed at the retry click'
+    ), 'The retry note names the held Lorentz-Y direction seen at the retry click'
 
 
 def test_closing_fit_does_not_release_the_physically_rejected_lorentz_y(mixed_site_playback):
-    report, _, _, clicks = mixed_site_playback
-    lorentz_y_rejection(report)
-    closing = report.get('one_fit') or {}
-    assert closing.get('tried') and PROFILE[1] not in closing['tried'], (
-        f'The one-fit comparison must hold the width direction rejected earlier. Read {closing}'
+    report, _, trace, clicks = mixed_site_playback
+    x, y = PROFILE
+    # ADR-0171 §12 asks held terms again at the end and retains a physical result.
+    # The old one_fit assertion assumed the closing comparison could never free Y.
+    late = next((i for i, fit in enumerate(report['fits']) if fit['stage'] == 'weak_terms'), None)
+    assert late is not None and y in clicks[late]['free'], (
+        'The closing check visibly tries the held Lorentz-Y once more'
     )
-    fits = report['fits']
-    first = next((i for i, fit in enumerate(fits) if fit['stage'] == 'one_fit'), len(fits))
-    assert first < len(clicks) and PROFILE[1] not in clicks[first]['free'], (
-        'The closing comparison must also leave Lorentz-Y held at the real Fit click'
+    trial = report['fits'][late]
+    assert trial['reason'] == f'check_failed:negative:{y}', (
+        'Releasing Lorentz-Y again must report the same physical failure'
     )
+    held = {row['path']: row for row in report['held']}
+    assert held[y]['rule'] == 'negative' and held[y]['value'] == 0 and held[y]['fitted'] < 0, (
+        'The result distinguishes the rejected negative coefficient from its physical limit'
+    )
+    assert (
+        trace['final']['independent'] == sorted([x, LA_ADP]) and trace['final']['values'][y] == 0
+    ), 'The published fit keeps its independent terms free and Lorentz-Y held at zero'
 
 
 @pytest.mark.parametrize('witness', ['cosio_fit', 'lbco_report_chat'])
@@ -1600,9 +1419,11 @@ def test_fit_report_lists_stages_and_parameters_as_chat_tables(lbco_report_chat,
     if surface == 'closing':
         assert report_opened, 'Activating the closing fit report link must open the Report page'
     stages = assert_report_tables(documents, fit_report(outcome))
-    assert sorted_stage_terms(stages) == TWO_STAGE_NAMES, (
-        f'The {surface} fit report must name the same numbered stages as the fit playback'
-    )
+    fits = fit_report(outcome)['fits']
+    assert stages == [
+        (number, TWO_STAGE_LABELS[fit['stage']])
+        for number, fit in zip(fit_stage_numbers(fits), fits, strict=True)
+    ], f'The {surface} fit report must name the same numbered stages as the fit playback'
 
 
 def test_saved_fit_card_still_opens_the_report_page_after_reopen(tmp_path, monkeypatch):
