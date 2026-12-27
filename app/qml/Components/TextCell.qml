@@ -205,7 +205,7 @@ EaComponents.ListViewTextInput {
             entryRow.enter(entryRole, text);
     }
     onAccepted: if (entryRow !== null)
-        entryRow.finish()
+        entryRow.finish(cell)
     Loader {
         anchors.fill: parent
         active: cell.prompt !== "" && cell.text === "" && !cell.activeFocus

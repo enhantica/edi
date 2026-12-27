@@ -24,9 +24,15 @@ TableRow {
     function enter(role: string, text: string) {
         entries.enter(index, role, text);
     }
-    function finish() {
+    function finish(cell: TextCell) {
         if (!waiting)
             return;
+        // A suggested row is complete from the start: Enter in its ID goes on to what it suggests.
+        const next = fields.indexOf(cell) + 1;
+        if (next > 0 && next < fields.length && entries.suggested(index)) {
+            fields[next].forceActiveFocus();
+            return;
+        }
         if (entries.complete(index)) {
             entries.leaveRow(index);
             return;

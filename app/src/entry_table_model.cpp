@@ -98,6 +98,11 @@ void EntryTableModel::forget(const Entry* entry) {
     std::erase_if(entries_, [&](const auto& one) { return one.get() == entry; });
 }
 
+bool EntryTableModel::suggested(int row) const {
+    const Entry* entry = entryAt(row);
+    return entry != nullptr && entry->key == nullptr && suggests();
+}
+
 void EntryTableModel::leaveRow(int row) {
     if (Entry* entry = entryAt(row)) settle(entry, false);
 }
