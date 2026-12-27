@@ -1,8 +1,9 @@
 """Check what Auto fit and a plain fit do with a B that fits below zero (ADR-0124).
 
 A negative B has no physical meaning. Auto fit judges it once, from its last fit: within two
-standard uncertainties of zero, with F at most 4, it is held at 0; clearly below zero it stays,
-with a warning, and the run is not called good. The patterns, their best fits and F come from
+standard uncertainties of zero it is not determined and held at 0. Clearly below zero it is held at
+0 as well, whatever that costs, and the report says what it would have been. A plain fit shows the
+negative value, with a warning. The patterns, their best fits and F come from
 textbook formulas (tests/fixtures/auto_fit_negative).
 """
 
@@ -10,8 +11,10 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import edi
 import numpy as np
@@ -20,6 +23,7 @@ import pytest
 from tests.fixtures.assistant_sequence.sequence_rule_projects import write_files
 from tests.fixtures.auto_fit_negative.projects import CASES, project_files
 
+ROOT = Path(__file__).resolve().parents[3]
 ADP = 'structure.atom_sites[Fe].adp_iso'
 UNFINISHED = [name for name in CASES if name.endswith('-unfinished')]
 ZERO = [name for name in CASES if name.endswith('-zero')]
@@ -136,7 +140,7 @@ def test_a_b_that_is_negative_only_on_the_way_ends_at_its_true_value(tmp_path, n
 
 @pytest.mark.parametrize('name', ZERO)
 def test_a_b_within_two_uncertainties_below_zero_is_held_at_zero(tmp_path, name):
-    values, uncertainties, _ = CASES[name].best()
+    values, uncertainties, best = CASES[name].best()
     assert -2 < values['adp_iso'] / uncertainties['adp_iso'] < -0.5, (
         'The best fit has a B below zero, within two uncertainties'
     )
@@ -144,45 +148,90 @@ def test_a_b_within_two_uncertainties_below_zero_is_held_at_zero(tmp_path, name)
     report = project.fit_sequence()
     assert parameter_of(project, 'adp_iso').value == 0, 'The undetermined B is 0'
     held = [row for row in report['held'] if row['path'] == ADP]
-    assert held == [{'path': ADP, 'rule': 'undetermined', 'value': 0}], (
+    assert [(row['rule'], row['value']) for row in held] == [('undetermined', 0)], (
         'The report lists the B as not determined'
     )
+    row, su = held[0], uncertainties['adp_iso']
+    assert row['fitted'] == pytest.approx(values['adp_iso'], abs=su / 10), (
+        'The row gives the B of the best fit'
+    )
+    assert row['fitted_su'] == pytest.approx(su, rel=0.05), 'It gives its uncertainty'
+    end = report['reduced_chi_square']
+    assert row['chi_square_held'] == pytest.approx(end, rel=1e-6), 'It gives the end of the run'
+    freedom = report['n_points'] - report['n_free'] - 1
+    assert row['chi_square_fitted'] == pytest.approx(best / freedom, rel=1e-4), (
+        'It gives the end with the B fitted'
+    )
+    assert row['look_at'] == [], 'A B that is not determined asks for nothing to look at'
     assert CASES[name].f_at(end_of(project, name), 1) <= AS_GOOD, 'The fit stays as good'
     assert report['warnings'] == [], 'A B that is not determined is not warned about'
     assert report['status'] == 'completed', 'The run is a good one'
 
 
+def told_at_zero(report, name, *, in_u=1.0, atoms=('Fe',)):
+    """Check the row and the text about a B held at 0; return the row."""
+    values, uncertainties, _ = CASES[name].best()
+    value, su = values['adp_iso'] / in_u, uncertainties['adp_iso'] / in_u
+    rows = [row for row in report['held'] if row['path'] == ADP]
+    assert len(rows) == 1 and rows[0]['value'] == 0, 'The report names the B that is held at 0'
+    row = rows[0]
+    assert row['fitted'] == pytest.approx(value, abs=su / 10), 'It gives the B of the best fit'
+    assert row['fitted_su'] == pytest.approx(su, rel=0.05), 'It gives its uncertainty'
+    assert list(row['look_at']) == LOOK_AT, 'It lists what to look at'
+    # The steps and the relations of the text name atoms anyway: these stand beside the value.
+    near = [
+        (line, pair)
+        for line in report['table'].splitlines()
+        for pair in re.findall(r'(-[0-9]+\.[0-9]+)\(([0-9]+)\)', line)
+        if abs(float(pair[0]) - row['fitted']) < row['fitted_su'] / 2
+    ]
+    assert near, 'The text gives the value with its uncertainty in brackets'
+    line, (value_told, su_told) = near[0]
+    check_number({'value': value_told, 'su': su_told}, row['fitted'], row['fitted_su'])
+    for atom in atoms:
+        assert re.search(rf'\b{atom}\b', line), f'The text names {atom} beside the value'
+    return row
+
+
 @pytest.mark.parametrize('name', CLEAR)
-def test_a_clearly_negative_b_stays_and_the_run_is_not_called_good(tmp_path, name):
+def test_a_clearly_negative_b_ends_at_zero_and_the_report_says_so(tmp_path, name):
     values, uncertainties, best = CASES[name].best()
     assert values['adp_iso'] < -3 * uncertainties['adp_iso'], 'The best B is clearly negative'
     project = load(tmp_path, name)
     report = project.fit_sequence()
-    assert parameter_of(project, 'adp_iso').value == pytest.approx(
-        values['adp_iso'], abs=uncertainties['adp_iso'] / 10
-    ), 'The fitted value stays'
-    assert end_of(project, name) <= best * 1.0001, 'The run ends as good as the best fit'
-    row = check_warning(report['warnings'], name)
-    assert row['path'] == ADP, 'The warning names the parameter'
-    assert (report['status'], report['reason']) == ('not_physical', 'negative_adp_iso'), (
-        'The outcome says that the values describe no specimen'
+    assert parameter_of(project, 'adp_iso').value == 0, 'No specimen has the fitted value'
+    held, _, total = CASES[name].best(adp_iso=0.0)
+    assert end_of(project, name) <= total * 1.0001, 'The rest is the best fit with B at 0'
+    assert parameter_of(project, 'scale').value == pytest.approx(held['scale'], rel=1e-3), (
+        'The scale is fitted once more'
     )
-    assert report['project_restored'] is False, 'The result is kept'
-    assert ADP not in [held['path'] for held in report['held']], 'The B is not held'
-    json.dumps(report['warnings'])
+    in_u = 8 * np.pi**2 if CASES[name].form == 'Uiso' else 1.0
+    row = told_at_zero(report, name, in_u=in_u)
+    points = len(CASES[name].observations()[0])
+    for key, sum_of_squares, fitted in (
+        ('chi_square_fitted', best, 2),
+        ('chi_square_held', total, 1),
+    ):
+        assert row[key] == pytest.approx(sum_of_squares / (points - fitted), rel=1e-3), (
+            'The report gives the chi-square with B fitted and with B at 0'
+        )
+    assert (report['status'], report['warnings']) == ('completed', []), (
+        'Nothing in the result is impossible'
+    )
+    assert report['project_restored'] is False, 'The result is kept, although it is a worse fit'
+    json.dumps(report['held'])
 
 
 @pytest.mark.parametrize('name', CLEAR)
-def test_the_text_of_auto_fit_warns_of_a_clearly_negative_b(tmp_path, name):
-    project = load(tmp_path, name)
-    text = project.fit_sequence()['table']
-    values, uncertainties, _ = CASES[name].best()
-    sentence = told(text)
-    assert sentence['atoms'].split()[-1] == 'Fe', 'The text names the atom'
-    assert float(sentence['value']) == pytest.approx(
-        values['adp_iso'], abs=uncertainties['adp_iso']
-    ), 'The text gives the fitted value'
-    assert 'completed' not in text.splitlines()[0], 'The first line does not call the run good'
+def test_the_text_of_auto_fit_calls_the_run_with_b_at_zero_good(tmp_path, name):
+    text = load(tmp_path, name).fit_sequence()['table']
+    assert 'completed' in text.splitlines()[0], 'The first line calls the run good'
+    said = ' '.join(text.split())
+    looked = ('absorption', 'surface roughness', 'background', 'occupancy', 'atom type')
+    assert all(word in said for word in (*looked, 'preferred orientation')), (
+        'The text says everything there is to look at'
+    )
+    assert not SENTENCE.search(' '.join(text.split())), 'It does not say that B is negative'
 
 
 @pytest.mark.parametrize('name', CORRECTED)
@@ -201,24 +250,21 @@ def test_with_the_missing_term_the_b_is_positive_and_nothing_is_warned_of(tmp_pa
     assert report['status'] == 'completed', 'The run is a good one'
 
 
-def test_atoms_that_share_a_site_are_named_in_one_warning(tmp_path):
-    report = load(tmp_path, 'angle-shared').fit_sequence()
-    row = check_warning(report['warnings'], 'angle-shared', ('Fe', 'Cr'))
-    atoms = told(row['message'])['atoms']
-    assert re.findall(r'\b(?:Fe|Cr)\b', atoms) == ['Fe', 'Cr'], 'The sentence names both atoms'
+def test_atoms_that_share_a_site_are_held_at_zero_together(tmp_path):
+    project = load(tmp_path, 'angle-shared')
+    report = project.fit_sequence()
+    atoms = project.structure.atom_sites
+    assert [atoms[name].adp_iso.value for name in ('Fe', 'Cr')] == [0, 0], 'Both are at 0'
+    told_at_zero(report, 'angle-shared', atoms=('Fe', 'Cr'))
 
 
-def test_a_displacement_given_as_u_is_named_as_u(tmp_path):
-    values, uncertainties, _ = CASES['crystal-negative-u'].best()
-    in_u = 8 * np.pi**2
-    rows = load(tmp_path, 'crystal-negative-u').fit_sequence()['warnings']
-    assert len(rows) == 1, 'The negative U gives one warning'
-    assert rows[0]['value'] == pytest.approx(
-        values['adp_iso'] / in_u, abs=uncertainties['adp_iso'] / in_u / 10
-    ), 'The value is U, B divided by 8 pi squared'
-    sentence = told(rows[0]['message'])
-    assert sentence['letter'] == 'U', 'The sentence calls the value what the project calls it'
-    check_number(sentence, rows[0]['value'], rows[0]['su'])
+def test_a_displacement_given_as_u_is_told_as_u(tmp_path):
+    project = load(tmp_path, 'crystal-negative-u')
+    report = project.fit_sequence()
+    assert parameter_of(project, 'adp_iso').value == 0, 'U is held at 0'
+    row = told_at_zero(report, 'crystal-negative-u', in_u=8 * np.pi**2)
+    assert re.search(r'\bU\b', report['table']), 'The text calls it what the project calls it'
+    assert row['fitted'] > -0.01, 'The value is U, B divided by 8 pi squared'
 
 
 @pytest.mark.parametrize('name', ['angle-fixed', 'crystal-fixed'])
@@ -262,8 +308,16 @@ def test_a_plain_fit_warns_only_of_a_clearly_negative_b(tmp_path, name):
 @pytest.mark.parametrize('name', ['angle-absorbed', 'time-corrected', 'crystal-zero'])
 def test_edi_fit_prints_the_warning_on_the_error_stream(tmp_path, program, name):
     write_files(tmp_path / name, project_files(name))
+    candidates = [
+        os.environ.get('EDI_CLI_EXECUTABLE'),
+        ROOT / 'build/ci-consumer/cli/easydiffraction',
+        ROOT / 'build/ci/cli/easydiffraction',
+        shutil.which('edi'),
+    ]
+    built = next((str(path) for path in candidates if path and Path(path).is_file()), None)
+    assert built or program == 'python', 'The command line program is built'
     command = {
-        'native': [os.environ.get('EDI_CLI_EXECUTABLE', 'edi')],
+        'native': [built],
         'python': [sys.executable, '-m', 'edi'],
     }[program]
     done = subprocess.run(

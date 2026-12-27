@@ -87,7 +87,10 @@ def test_real_fit_emits_every_pinned_single_or_template_correlation_row(
         'The same-fit numerical snapshot must contain no duplicate parameter pairs'
     )
     actual = loop_bytes((destination / 'analysis/analysis.edi').read_bytes())
+    # The file is from when the profile was called peak. The names of its terms are the same.
     expected = (HERE / (case + '-correlations.edi')).read_bytes()
+    assert b'.instrument_profile.' not in expected, 'It has the old name only'
+    expected = expected.replace(b'.peak.', b'.instrument_profile.')
     actual_rows = [row.split() for row in actual.decode().splitlines() if ' deterministic ' in row]
     expected_rows = [
         row.split() for row in expected.decode().splitlines() if ' deterministic ' in row

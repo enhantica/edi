@@ -25,7 +25,7 @@ A sequential or parametric scan has no Auto fit.
 A single crystal starts at group 2. Without a structure the intensities are fitted freely, as in a
 [Pawley fit](rietveld-le-bail-and-pawley.md), and the run ends after group 1. Banks and datasets of a joint fit go
 through the groups together. When a group fails, Auto fit goes back to the last good result and tries the group in two
-parts.
+parts. If a group was worse only with some terms set to 0, its other terms are tried once more at the end.
 
 At the end the held parameters are asked once more. If some stay held, or the peak shape is not physical, everything is
 fitted once more from your own values. That end is kept when it is more than 1 % lower and passes the checks; when it
@@ -39,6 +39,8 @@ far stays, and the parameters it did not reach are listed.
   through its [size and strain](crystallite-size-and-strain.md), if you chose such a model.
 - Your constraints, and the positions of your background points. A missing background is estimated.
 - A background with more than one point for ten data points. A message says so; tick it to fit it.
+- Background points without data in the fitted range, in an excluded region for example. A message names them. They keep
+  their value, also when you tick them.
 - Occupancies, unless you tick them.
 
 A phase with magnetic peaks alone takes its scale from its nuclear phase, the one with the parent space group. When edi
@@ -56,7 +58,9 @@ says so: check them. If both fits fail, it fits the same parameters group by gro
 
 - **Held:** the data do not determine this parameter. Its value is less than twice its uncertainty, or it cannot be told
   apart from another one (a correlation above 0.99). It is held at 0 where 0 means "no effect", else at its value,
-  and only if the fit stays as good. This is not an error; do not read a result from it.
+  and only if the fit stays as good. A value that [cannot be true](#a-negative-b-and-other-values-that-cannot-be-true)
+  is held in any case. This is not an error; do not read a result from it. For a term held at 0 the report gives the
+  fitted value where it knows it.
 - **Tried:** Auto fit switched an effect on and fitted everything again. It keeps the effect only when it passes a test:
   - extinction, for a single crystal, must be clearly above zero and improve the fit. A detector that loses counts at the
     strongest reflections looks the same;
@@ -70,24 +74,53 @@ says so: check them. If both fits fail, it fits the same parameters group by gro
   occupancies, a missing atom or phase. If you have a reason to expect it, set it up, tick its box and fit again. A
   better fit alone is no reason: preferred orientation often improves a fit when the grains are not oriented at all.
 
-## A negative B
+## A negative B and other values that cannot be true
 
-A negative B (or U) has no physical meaning. Within twice its uncertainty of zero it is held at 0, if the fit stays as
-good. A clearly negative one stays, in red, with a message, and the run is **Not physical**. Do not set it to 0: that
-only hides the cause. Look for what is missing:
+A negative B (or U) has no physical meaning. While Auto fit runs, a B may be negative: a correction that is tried later
+can still cure it. A B that is still negative after the last fit is held at 0, and everything else is fitted once more,
+even if χ² gets worse. The same goes for a Lorentzian term or a scale below zero. A pseudo-Voigt mixing outside 0 to 1
+is held so that it just reaches the limit at that end of the pattern. A Gaussian peak width that would fall below zero
+is held just above it where it is smallest: W or σ₀ then follows the other width terms, which stay free. Only if that
+does not work, one of them is held at 0. It makes no difference whether you ticked the boxes or not.
+
+Such a limit is not a result. The report says what the value would have been with its uncertainty, for example
+−0.69(35), and gives the reduced χ² with and without the limit. A value far below zero is a sign that something is
+missing or wrong:
 
 - **All B too low:** absorption, [surface roughness](surface-roughness.md) of a flat X-ray sample, or a background that
   is wrong at high angles or short times.
 - **One B too low:** the wrong atom type, or an occupancy that is too low.
 - **No clear pattern:** preferred orientation, or a phase that is missing.
 
-Correct that, then fit again.
+Correct that, tick the B and fit again.
+
+Auto fit cannot always get there. Sometimes no fit is possible with a value at its limit, or a peak width or the mixing
+stays impossible although terms were held for it. Then the fit from before these holds stays. Anisotropic displacements
+that were already impossible in your project are not changed either: correct them, or make the atom isotropic. In each
+case a message names the value, and the run is **Not physical**: look for the cause before you use the result. Values
+you keep fixed yourself are not judged.
+
+The ordinary **Fit** never holds a value for you: it shows what comes out, in red if it [cannot be
+true](which-values-a-fit-can-free.md#after-a-fit-red-values-and-marks).
+
+## "The cell is uncertain"
+
+Some peak shape terms and the 2θ zero or time offset move the peaks much as the cell does. When they make a cell length
+more than three times less certain, a message says so and names them. Your result does not change. Where it helps, the
+message also gives the length you get with these terms at the values you started from.
+
+If you know these terms, from an instrument file or a measured standard, set them, keep them fixed and fit again. If you
+do not, use the cell with its larger uncertainty. Good agreement of the two lengths does not prove that the start values
+were right.
 
 ## The end of a run
 
 The result lists each step, what was held or tried, and why. Strong correlations are named. If the fit ends more than
 2 % worse than it began, your project comes back unchanged, with the reason. Otherwise the **Free** boxes show what the
 last fit varied, so the next **Fit** is an ordinary fit of these. One **Undo** takes back the whole run.
+
+Most runs take seconds or a few minutes. Time-of-flight data with several banks can take much longer: about half an hour
+for the four banks of the Ho₂BaCuO₅ example with nothing ticked. **Stop** gives your project back unchanged.
 
 A finished run is not always the right one. From a poor start a fit can stop at a wrong end without a sign. Look at the
 difference curve, and if it is bad, correct the cell or the peak widths and fit again.

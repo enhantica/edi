@@ -63,11 +63,12 @@ def finished_case(playbacks, case):
     ],
     ids=['lorentz-x', 'lorentz-y', 'microstrain', 'extra-asymmetry'],
 )
-def test_optional_broadening_starts_at_zero_on_its_first_visible_release(
+def test_optional_broadening_starts_at_the_value_of_the_project(
     finish_rule_playbacks, case, direction
 ):
     trace = finished_case(finish_rule_playbacks, case)
     start = trace['before']['values'].get(direction)
+    # Everything ticked is fitted together first, from where the user left it.
     assert start is not None and start != 0, (
         f'The witness supplies a nonzero starting value before the assistant releases {direction}'
     )
@@ -75,6 +76,7 @@ def test_optional_broadening_starts_at_zero_on_its_first_visible_release(
     assert first and first['visible'] and first['pointer'], (
         f'The optional broadening direction {direction} must reach a real first Fit click'
     )
-    assert first['values'][direction] == 0, (
-        f'The first visible release of {direction} must start at zero'
+    assert first is trace['clicks'][0], f'The first Fit click already releases {direction}'
+    assert first['values'][direction] == start, (
+        f'The first visible release of {direction} starts at the value the project has'
     )

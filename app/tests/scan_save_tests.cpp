@@ -1505,17 +1505,60 @@ private slots:
         project.metadata.path = project.path;
         bool kept = false;
         const auto before = project.aliases.size();
-        const auto banks = project.experiments.size();
         edi::FitSequenceCallbacks callbacks;
         callbacks.should_cancel = [&] { return kept; };
         callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) {
             if (kept || (stage.status != "accepted" && stage.status != "reduced")) return;
             kept = true;
-            QCOMPARE(stage.residual_windows.size(), banks);
         };
         const auto report = edi::run_fit_sequence(project, byStages(project), callbacks);
         QVERIFY2(kept, report.reason.c_str());
         QCOMPARE(project.aliases.size(), before);
+        // A stopped run has no result, so it says of no dataset where the result fits badly.
+        for (const auto* row : report.in_order()) QVERIFY2(row->residual_windows.empty(), row->name.c_str());
+    }
+
+    // Where each pattern fits badly is said once, of the result the project has: beside the last step that was kept, not
+    // the last one tried.
+    void jointSequenceSaysWhereItsResultFitsBadly() {
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        project.path = project_dir.path().toStdString();
+        project.metadata.path = project.path;
+        const auto report = edi::run_fit_sequence(project, {});
+        QVERIFY2(report.status == "completed", (report.status + ": " + report.reason).c_str());
+        const edi::FitSequenceStageOutcome* last = nullptr;
+        for (const auto& row : report.stages)
+            if (row.status == "accepted" || row.status == "reduced") last = &row;
+        QVERIFY(last);
+        QVERIFY2(last != &report.stages.back(), "The example ends with a step that is not kept");
+        for (const auto& row : report.stages)
+            if (&row != last) QVERIFY2(row.residual_windows.empty(), row.name.c_str());
+        QCOMPARE(project.experiments.size(), std::size_t{2});
+        QCOMPARE(last->residual_windows.size(), project.experiments.size());
+        // The figures are those of the patterns the project ends with, summed here.
+        project.calculate();
+        for (std::size_t bank = 0; bank < project.experiments.size(); ++bank) {
+            const auto told = QJsonDocument::fromJson(QByteArray::fromStdString(last->residual_windows.at(bank))).object();
+            QCOMPARE(told.value("dataset_id").toString().toStdString(), std::string(project.experiments[bank]->name.value()));
+            const auto pattern = edi::capture_pattern(project, bank);
+            QVERIFY(pattern.x && pattern.meas && pattern.su && pattern.calc);
+            double sum = 0;
+            int points = 0;
+            for (std::size_t i = 0; i < pattern.x->size(); ++i) {
+                const double x = (*pattern.x)[i];
+                const double residual = ((*pattern.meas)[i] - (*pattern.calc)[i]) / (*pattern.su)[i];
+                if (!std::isfinite(residual) || std::any_of(pattern.excluded.begin(), pattern.excluded.end(),
+                                                            [&](const auto& band) { return x >= band.x_min && x <= band.x_max; })) continue;
+                sum += residual * residual;
+                ++points;
+            }
+            QVERIFY(points > 0);
+            QCOMPARE(told.value("points").toInt(), points);
+            const double rms = std::sqrt(sum / points), said = told.value("weighted_rms").toDouble();
+            QVERIFY2(std::abs(said - rms) < 1e-6 * rms, qPrintable(QStringLiteral("%1 vs %2").arg(said).arg(rms)));
+        }
     }
 
     // A dataset shown as its own fit left it, after another dataset's stored fit was shown, takes that fit's whole
@@ -1937,18 +1980,21 @@ private slots:
                 return row.rule == "profile.shape:user_apertures" && row.path.ends_with("asym_fcj_dl") && row.value == 0.05;
             }));
         }
-        // D/L set apart from S/L: the user's, held; the group fits S/L alone.
+        // D/L set apart from S/L with neither ticked: both are the user's and stay as they are.
         dl->value = 0.05;
         {
             const auto plan = edi::plan_fit_sequence(project, {});
-            const auto left = apertures(plan);
-            QCOMPARE(left.size(), std::size_t{1});
-            QVERIFY2(left.front().ends_with("asym_fcj_sl"), left.front().c_str());
-            const auto held = std::find_if(plan.held.begin(), plan.held.end(),
-                                           [](const auto& row) { return row.rule == "profile.shape:user_apertures"; });
-            QVERIFY(held != plan.held.end());
-            QVERIFY2(held->path.ends_with("asym_fcj_dl"), held->path.c_str());
-            QCOMPARE(held->value, 0.05);
+            QVERIFY(apertures(plan).empty());
+            std::map<std::string, double> held;
+            for (const auto& row : plan.held)
+                if (row.rule == "profile.shape:user_apertures") held[row.path.substr(row.path.rfind('.') + 1)] = row.value;
+            QCOMPARE(held.size(), std::size_t{2});
+            QCOMPARE(held.at("asym_fcj_dl"), 0.05);
+            const auto entries = edi::parameter_entries(project);
+            const auto sl = std::ranges::find_if(entries, [](const auto& entry) { return entry.parameter && entry.name == "asym_fcj_sl"; });
+            QVERIFY(sl != entries.end());
+            QVERIFY(sl->parameter->value.get() != 0.05);
+            QCOMPARE(held.at("asym_fcj_sl"), sl->parameter->value.get());
         }
     }
 
@@ -2044,7 +2090,7 @@ private slots:
         }
         edi::FitSequenceRun run(project, byStages(project, options));
         const auto outcome = run.run_stage(project, 0);
-        QCOMPARE(outcome.name, std::string("first_fit"));
+        QCOMPARE(outcome.name, std::string("structure.scale"));  // the only group with something to fit
         QVERIFY2(outcome.status == "accepted" || outcome.status == "reduced", (outcome.status + ": " + outcome.reason).c_str());
         const auto& rules = run.accepted().constraints;
         const auto tie = std::find_if(rules.begin(), rules.end(), [](const auto& rule) { return rule->id.value() == "scale_d20_ceb6_55_360"; });
@@ -2158,7 +2204,10 @@ private slots:
             const double su = row.su.value_or(0);
             fitted.insert(row.path);
             QVERIFY2(su > 0, row.path.c_str());
-            QVERIFY2(std::abs(row.value) >= 2 * su || told.contains(row.path), row.path.c_str());
+            // A moment stays fitted however weak: the model has no value of its own for it. The report names it.
+            const bool weak_moment = row.path.find(".atom_site_moment[") != std::string::npos && std::abs(row.value) < 2 * su;
+            QCOMPARE(std::count(report.undetermined.begin(), report.undetermined.end(), row.path), weak_moment ? 1 : 0);
+            QVERIFY2(std::abs(row.value) >= 2 * su || weak_moment || told.contains(row.path), row.path.c_str());
             if (row.path.find(".broad_lorentz_") != std::string::npos) QVERIFY2(row.value > 0, row.path.c_str());
         }
         std::set<std::string> lorentzian;
@@ -2346,14 +2395,14 @@ private slots:
     }
 
     // An automatic background term first stands in for a width entered too wide, then neither can be told from nothing.
-    // The term goes back to its entered value, on a dataset with nothing left to fit, or with its scale: the sequence's
-    // own move, never read as an edit by hand.
-    void independentAutomaticBackgroundIsPutBack_data() {
+    // The width goes to zero. The pattern always has a background, so its term stays fitted, however little the data tell
+    // it, alone on its dataset or with the scale: the sequence's own move, never read as an edit by hand.
+    void independentAutomaticBackgroundStaysFitted_data() {
         QTest::addColumn<bool>("scale_too");
-        QTest::newRow("nothing left to fit") << false;
+        QTest::newRow("nothing else left to fit") << false;
         QTest::newRow("its scale still fitted") << true;
     }
-    void independentAutomaticBackgroundIsPutBack() {
+    void independentAutomaticBackgroundStaysFitted() {
         QFETCH(bool, scale_too);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
@@ -2400,9 +2449,12 @@ private slots:
             QVERIFY2(row->reason.find("check_unavailable") == std::string::npos && row->reason.find("engine_refusal") == std::string::npos,
                      row->reason.c_str());
         QVERIFY2(report.status == "completed", (report.status + ": " + report.reason).c_str());
-        QCOMPARE(term->value.get(), entered);
         QCOMPARE(width->value.get(), 0.0);
-        QVERIFY(std::ranges::any_of(report.held, [&](const auto& item) { return item.path == term_path; }));
+        QVERIFY(std::ranges::none_of(report.held, [&](const auto& item) { return item.path == term_path; }));
+        QVERIFY(term->free.get());
+        const double spread = term->uncertainty.get().number().value_or(0.0);
+        QVERIFY2(spread > 0 && std::abs(term->value.get() - entered) < 2 * spread, qPrintable(QStringLiteral("%1 with s.u. %2").arg(term->value.get()).arg(spread)));
+        QVERIFY(std::abs(term->value.get()) < 2 * spread);  // so little that a term a model may do without would be held
     }
 
     // Datasets fitted one by one: one's only direction turns out to be nothing, so it is held at zero and that dataset
@@ -2652,7 +2704,7 @@ private slots:
             QVERIFY(row.status == "skipped" || !rows[i]->fits.empty());
             if (rows[i]->status == "accepted" || rows[i]->status == "reduced") QCOMPARE(rows[i]->fits.back().reason, std::string());
             if (!rows[i]->fits.empty()) listed[row.name] += int(rows[i]->fits.size());
-            retried = retried || (row.undone && rows[i]->fits.size() > 1);
+            retried = retried || rows[i]->fits.size() > 1;
         }
         // Each click on Fit is one fit of the report, and the other way round.
         QCOMPARE(listed, fits);
@@ -2661,14 +2713,14 @@ private slots:
         QVERIFY(fits["everything"] > 0);
     }
 
-    // The fits of a group share 100 iterations. With stop rules that let the magnetic tail run on, a stage uses them up:
-    // the sequence ends at the last accepted stage, with no fit after it, and says which rule ended it.
-    void sequenceStopsWhenAStageUsesItsIterations_data() {
+    // The fits of a group share 100 iterations. With stop rules that let the magnetic tail run on, a fit of everything uses
+    // them up: it is undone, says which rule ended it, and the groups follow.
+    void sequenceGoesOnWhenAStageUsesItsIterations_data() {
         QTest::addColumn<int>("limit");
         QTest::newRow("project limit 1") << 1;
         QTest::newRow("project limit 1000") << 1000;
     }
-    void sequenceStopsWhenAStageUsesItsIterations() {
+    void sequenceGoesOnWhenAStageUsesItsIterations() {
         QFETCH(int, limit);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
@@ -2693,12 +2745,19 @@ private slots:
             QVERIFY(most > 100);
             return;
         }
-        QCOMPARE(report.status, std::string("handed_back"));
-        QCOMPARE(report.reason, std::string("not_converged:max_iterations"));
+        // Both fits of everything end there and are undone. The groups, with a budget each, bring the run to its end.
+        QCOMPARE(report.status, std::string("completed"));
+        QCOMPARE(report.reason, std::string("ticked_groups"));
         QCOMPARE(most, 100);
-        const auto* last = report.in_order().back();
-        QCOMPARE(last->iterations, 100);
-        QVERIFY(last->reason.ends_with(report.reason));
+        int stopped = 0;
+        for (const auto* row : report.in_order()) {
+            if (row->iterations < 100) continue;
+            ++stopped;
+            QCOMPARE(row->name, std::string("first_fit"));
+            QCOMPARE(row->status, std::string("undone"));
+            QVERIFY2(row->reason.ends_with("not_converged:max_iterations"), row->reason.c_str());
+        }
+        QCOMPARE(stopped, 2);
     }
 
     // A Stop may come after a fit ran and before its result was shown. The report then gives none of that fit's numbers,
@@ -3024,7 +3083,8 @@ private slots:
     void undoOfARejectedFitLeavesTheUsersValue() {
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
-        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        // Its Lorentzian width is held at zero, and the fits that ask for it once more at the end are not kept.
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-11b-echidna_tch-fcj/project");
         live.path = project_dir.path().toStdString();
         live.metadata.path = live.path;
         for (auto* parameter : live.parameters()) parameter->free = false;

@@ -38,6 +38,15 @@ _PATTERNS = {
     'again-at-limit': ((9, 12, 14, 16), 1.25, 1e-4, 0.103, 0.0),
     'loose-at-limit': ((8, 12, 14, 16), 1.25, 1e-4, 0.12, 0.0),
 }
+# The lowest weighted sum of squares with a Gaussian width above zero at every angle, and the terms
+# that fit ends at: U, V, and in the last pattern the zero shift, the cell length and the aperture.
+# From tied_widths.py, a fit without Auto fit.
+TIED_SUMS = {
+    'new-at-limit': 5254.0984,  # 0.1083255, -0.2535575
+    'again-at-limit': 19.240448,  # 0.1993152, -0.4952211
+    'loose-at-limit': 491.62202,  # 0.1110062, -0.2769301
+    'data-at-limit': 6.9121874,  # 0.1993093, -0.4948595, -0.4627502, 4.1566952, 0.0644744
+}
 _WIDTHS_ONLY = {'new-at-limit', 'again-at-limit', 'loose-at-limit'}
 
 

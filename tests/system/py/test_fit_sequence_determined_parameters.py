@@ -282,8 +282,10 @@ def test_a_background_point_inside_an_excluded_region_is_held(tmp_path, ticked):
 
     path = f'experiment.background[{middle.id}].intensity'
     assert report['status'] == 'completed', 'The rest is fitted'
-    held = {row['path']: row['rule'] for row in report['held']}
-    assert held.get(path) == 'undetermined', 'The report names the point and says why it is held'
+    held = {row['path']: row['rule'].rpartition(':')[2] for row in report['held']}
+    assert held.get(path) == 'no_data', 'The report names the point and says why it is held'
+    (told,) = [text for text in report['hints'] if 'no data in the fitted range' in text]
+    assert told.endswith(f': {middle.id} of {experiment.name}.'), 'The user is told which it is'
     assert (middle.intensity.value, middle.intensity.uncertainty) == (start, None), (
         'It keeps its value, without an uncertainty'
     )

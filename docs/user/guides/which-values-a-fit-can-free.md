@@ -51,7 +51,8 @@ ones that cannot be fitted. The Parameters entry in the status bar counts the va
 
 ## After a fit: red values and marks
 
-A fit writes the values it ends at, whatever they are. The table and the pages mark what needs a second look:
+A fit writes the values it ends at, whatever they are; only [Auto fit](auto-fit.md#a-negative-b-and-other-values-that-cannot-be-true)
+holds a value that cannot be true at its limit. The table and the pages mark what needs a second look:
 
 - **A red value** is not physical, or lies outside its documented range: an occupancy outside 0 to 1, a negative
   displacement or extinction, a scale that is not positive, a peak width that turns negative. The tip of the cell

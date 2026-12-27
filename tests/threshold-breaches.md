@@ -42,7 +42,7 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **157** | — | 21.630 s | 0 |
 | `system` | 77 | 5.0 s | **23** | — | 131.830 s | 0 |
-| **total** | **342** | | **181** | | | **0** |
+| **total** | **342** | | **180** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -311,11 +311,10 @@ Runs pinned CLI fit variants of the example projects. Measured serially by `pixi
 - 30.660 s — `tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_y2cugamn4o12-wish_scan-32p-0]`
 - 16.910 s — `tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-xray-cwl_sucrose-11bm-0]`
 
-### `tests/system/slow/test_fit_sequence_one_fit.py` — 2 breach(es), system tier
+### `tests/system/slow/test_fit_sequence_one_fit.py` — 1 breach(es), system tier
 
 Runs a complete fit sequence in full CI. Measured serially by `pixi run per-pr-measure` at edi dev `c7538e82b` (slot D, 2026-12-19); the full timing log was not kept, only these breaches.
 
-- 131.830 s — `tests/system/slow/test_fit_sequence_one_fit.py::test_a_stage_whose_refit_fails_is_undone_and_the_sequence_goes_on`
 - 127.170 s — `tests/system/slow/test_fit_sequence_one_fit.py::test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters`
 
 ### `tests/system/slow/test_fullprof_magnetic_phase.py` — 2 breach(es), system tier
@@ -337,11 +336,16 @@ Saves and compares complete projects. Timed by CI run 50517602281 on Linux (setu
 
 - 6.968 s — `tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project]`
 
-### `tests/test_undo_sequence_restores_replaced_rows.py` — 2 breach(es), system tier
+### `tests/test_shipped_examples_open_quietly.py` — 1 breach(es), system tier
 
-Each case makes several fits of the lead sulfate pattern around one Undo. Measured in a focused serial run on 2026-12-18, as `tests/per-pr-runtimes.tsv` records.
+It opens every shipped example once, so it grows with their number. The time is that of `tests/per-pr-runtimes.tsv`.
 
-- 8.260 s — `tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_kept_stage_result_restores_the_rows_before_the_sequence`
+- 8.500 s — `tests/test_shipped_examples_open_quietly.py::test_no_shipped_example_warns_about_what_a_save_does_not_keep`
+
+### `tests/test_undo_sequence_restores_replaced_rows.py` — 1 breach(es), system tier
+
+It makes several fits of the lead sulfate pattern around one Undo. Measured in a focused serial run on 2026-12-18, as `tests/per-pr-runtimes.tsv` records.
+
 - 5.350 s — `tests/test_undo_sequence_restores_replaced_rows.py::test_undo_after_a_replacement_following_a_prior_fit_stops_at_that_fit`
 
 ### `tests/unit/cpp/test_report_model_json.cpp` — 1 breach(es), unit/cpp tier
