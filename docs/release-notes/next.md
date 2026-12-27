@@ -212,6 +212,7 @@
 - A read-only project shows its scan results when its data folder lies outside the project. `desktop` <!-- interfaces: desktop -->
 - A scan keeps its results when a save copies its linked data files into the project. `desktop` <!-- interfaces: desktop -->
 - After another data folder is chosen and saved, the results of the old one are never shown for the new files. `desktop` <!-- interfaces: desktop -->
+- Under Python's `edi fit`, the progress row of a scan ends before the next line is printed. `cli-py` <!-- interfaces: cli-python -->
 - New scan files never take the folder name that old results still hold, so the old results are not shown for them. `desktop` <!-- interfaces: desktop -->
 - When a scan stops because a result row cannot be read, the counts of the files before it are shown first. `desktop` `web` <!-- interfaces: desktop,web -->
 - When New session leaves a conversation that could not be saved to disk, the assistant says so and keeps it until edi closes. `desktop` <!-- interfaces: desktop -->

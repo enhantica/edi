@@ -772,6 +772,42 @@ def _terminal_columns(*, tty: bool) -> int:
         return 80
 
 
+class _OpenRow:
+    """The progress row a terminal shows in place, without a line end.
+
+    Its last form, the count reached with every column filled and no time left, ends it once,
+    whatever the throttle kept back, before anything else is printed: at the latest with the
+    fit, also a refused or stopped one.
+    """
+
+    def __init__(self, last) -> None:
+        self.last = last
+        self.open = False
+
+    def __enter__(self) -> None:
+        pass
+
+    def __exit__(self, *_: object) -> None:
+        self.end()
+
+    def end(self) -> None:
+        if self.open:
+            self.open = False
+            sys.stdout.write(self.last() + '\n')
+            sys.stdout.flush()
+
+    def ended_before(self, keep):
+        """`keep`, which may print, with the row ended first."""
+        if keep is None:
+            return None
+
+        def keep_below_row(outcome: edi.FitResultBase) -> None:
+            self.end()
+            keep(outcome)
+
+        return keep_below_row
+
+
 def human_fit(
     project: edi.Project,
     verbosity,
@@ -901,7 +937,12 @@ def human_fit(
             tally.add(record)
             state['measured'] += 1
             state['elapsed'] = clock() - started
+            row.open = tty
             _emit_progress(_row(record.reduced_chi_square, record.file_name, state['measured']))
+
+        row = _OpenRow(
+            lambda: _row(tally.last_chi2, tally.last_file, state['measured'], final_row=True)
+        )
 
         def on_scan_iteration(record: object) -> None:
             sys.stdout.write(edi.iteration_line(record, previous[0], variant) + '\n')
@@ -911,31 +952,20 @@ def human_fit(
         # The terminal FitResultBase serves only the exit status here: the scan summary below is
         # the whole scan's report, while summary_line / parameter_table describe ONE fit's
         # terminal state, which a scan does not have.
-        if stream_iterations:
+        with row:
             outcome = _fit(
                 project,
-                keep=keep,
+                keep=row.ended_before(keep),
                 **_cancel(cancel),
                 on_scan_start=on_scan_start,
                 on_file_complete=on_file_complete,
-                on_iteration=on_scan_iteration,
+                **({'on_iteration': on_scan_iteration} if stream_iterations else {}),
             )
-        else:
-            outcome = _fit(
-                project,
-                keep=keep,
-                **_cancel(cancel),
-                on_scan_start=on_scan_start,
-                on_file_complete=on_file_complete,
-            )
-        # The last row is the scan's summary at the count it reached, every column filled and
-        # no time left (the core owns its format): a run that fitted no new file prints it once
-        # from what the earlier runs left; on a terminal it replaces the in-place row whatever
-        # the throttle kept back (a partial or cancelled scan included). Its time is the one
-        # read at the last completed file, so the count and the time describe the same moment.
-        if state['measured'] == 0 or tty:
-            final = _row(tally.last_chi2, tally.last_file, state['measured'], final_row=True)
-            put(final + '\n')
+        # The last row is the scan's summary (the core owns its format): a run that fitted no new
+        # file prints it once from what the earlier runs left. Its time is the one read at the
+        # last completed file, so the count and the time describe the same moment.
+        if state['measured'] == 0:
+            put(row.last() + '\n')
         put(edi._edi._scan_outcome_line(outcome))
         for line in (_skipped_line(project), *_pattern_lines(outcome)):
             put(line + '\n' if line else '')
