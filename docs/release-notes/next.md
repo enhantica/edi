@@ -247,3 +247,6 @@
 - The assistant fits a scan in Joint and Independent mode too. Before, it answered that the fit was unavailable. `desktop` <!-- interfaces: desktop -->
 - In Python, an experiment of the online collection names its linked structures, under `structures`. `py` <!-- interfaces: python -->
 - In a tutorial, Next loads the step's file at the first press after you replaced the project while the file was still on its way. `desktop` `web` <!-- interfaces: desktop,web -->
+- A structure, experiment or other name that reads as a number, such as 2104226 or 1e5, is shown as it is written in every table. Before, it could turn into a power of ten in a narrow column. `desktop` `web` <!-- interfaces: desktop,web -->
+- In the Atom type window, the title of the b_c column says on hover which publication the scattering lengths come from and where to change it. Fit result names the profile, the background and what ended the fit in words. `desktop` `web` <!-- interfaces: desktop,web -->
+- The tables Magnetic moments and Magnetic form factors head their columns with the symbol alone (Mx, |M|, θ, C₂), with the full name on hover. `desktop` `web` <!-- interfaces: desktop,web -->

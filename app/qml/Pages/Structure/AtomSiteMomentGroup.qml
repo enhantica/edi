@@ -81,6 +81,8 @@ Column {
     function suReason(parts, su) {
         return typeof su === "number" && !isFinite(su) && parts[10] ? NumberText.noDerivedUncertainty : "";
     }
+    readonly property string momentUnit: qsTr("Bohr magnetons")
+    readonly property string angleUnit: qsTr("degrees")
     // The spherical form's items; the Cartesian one has none. An item's full name, as its crystal-axis component's.
     readonly property var sphericalItems: ["spherical_modulus", "spherical_polar", "spherical_azimuthal"]
     function itemName(component, item) {
@@ -204,28 +206,36 @@ Column {
             }
             HeaderLabel {
                 horizontalAlignment: Text.AlignHCenter
+                objectName: "atomSiteMoments.header.crystalaxis_x"
                 uid: "atom_site_moment.crystalaxis_x"
+                unitName: group.momentUnit
             }
             HeaderLabel {
                 horizontalAlignment: Text.AlignHCenter
                 uid: "atom_site_moment.crystalaxis_y"
+                unitName: group.momentUnit
             }
             HeaderLabel {
                 horizontalAlignment: Text.AlignHCenter
                 uid: "atom_site_moment.crystalaxis_z"
+                unitName: group.momentUnit
             }
             HeaderLabel {
                 horizontalAlignment: Text.AlignRight
                 uid: "atom_site_moment.spherical_modulus"
+                unitName: group.momentUnit
             }
             // The angles without units, which the cells show, so the title is never cut (the owner, 2026-11-23).
             HeaderLabel {
                 horizontalAlignment: Text.AlignRight
+                objectName: "atomSiteMoments.header.spherical_polar"
                 uid: "atom_site_moment.spherical_polar"
+                unitName: group.angleUnit
             }
             HeaderLabel {
                 horizontalAlignment: Text.AlignRight
                 uid: "atom_site_moment.spherical_azimuthal"
+                unitName: group.angleUnit
             }
             HeaderLabel {
                 horizontalAlignment: Text.AlignRight
@@ -414,6 +424,7 @@ Column {
                 id: formTitle0
                 horizontalAlignment: Text.AlignHCenter
                 uid: converted.spherical ? "atom_site_moment." + group.sphericalItems[0] : ""
+                unitName: group.momentUnit
                 withUnits: false
                 longText: formTitle0.uid !== "" ? (formTitle0.parameterTitle || formTitle0.registryLong) + formTitle0.unitsText : converted.titles[0]
                 shortText: formTitle0.uid !== "" && formTitle0.registryShort !== "" ? formTitle0.registryShort + formTitle0.unitsText : ""
@@ -422,6 +433,7 @@ Column {
                 id: formTitle1
                 horizontalAlignment: Text.AlignHCenter
                 uid: converted.spherical ? "atom_site_moment." + group.sphericalItems[1] : ""
+                unitName: group.angleUnit
                 withUnits: true
                 longText: formTitle1.uid !== "" ? (formTitle1.parameterTitle || formTitle1.registryLong) + formTitle1.unitsText : converted.titles[1]
                 shortText: formTitle1.uid !== "" && formTitle1.registryShort !== "" ? formTitle1.registryShort + formTitle1.unitsText : ""
@@ -430,6 +442,7 @@ Column {
                 id: formTitle2
                 horizontalAlignment: Text.AlignHCenter
                 uid: converted.spherical ? "atom_site_moment." + group.sphericalItems[2] : ""
+                unitName: group.angleUnit
                 withUnits: true
                 longText: formTitle2.uid !== "" ? (formTitle2.parameterTitle || formTitle2.registryLong) + formTitle2.unitsText : converted.titles[2]
                 shortText: formTitle2.uid !== "" && formTitle2.registryShort !== "" ? formTitle2.registryShort + formTitle2.unitsText : ""
