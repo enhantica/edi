@@ -723,6 +723,7 @@ def build(  # noqa: PLR0915 - the build's steps in order, each one call
         f'-DEDI_BUNDLED_COLLECTION={collection.resolve().as_posix() if collection else ""}',
     ])
     run(['cmake', '-S', ROOT, '-B', app, *common, *options])
+    run([sys.executable, ROOT / 'tools/ci/compile_large.py', app, 'edi_app'])
     run(['cmake', '--build', app, '--target', 'edi_app', '--parallel', '4'])
     run([
         'cmake',
