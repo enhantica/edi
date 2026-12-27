@@ -5,6 +5,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -52,6 +53,22 @@ Aliases aliases_of(const Project& project) {
     return found;
 }
 
+// Values that may be set equal to one another: the lengths of a cell, its angles, coordinates, occupancies, B values, U
+// values; otherwise the same item. Empty for a parameter the project does not have.
+std::string kind_of(const Project& project, const Parameter* parameter) {
+    if (!parameter || !parameter->spec) return {};
+    const std::string category = parameter->spec->category, name = parameter->spec->name;
+    const std::string group = name.substr(0, name.rfind('_'));
+    if (category == "cell" || group == "fract" || group == "crystalaxis") return category + "." + group;
+    if (category == "atom_site_aniso" && group == "adp" && name.size() == 6)
+        return category + (name[4] == name[5] ? ".adp_diagonal" : ".adp_mixed");
+    if (category == "atom_site")
+        for (const auto& structure : project.structures)
+            for (const auto& site : structure->atom_sites)
+                if (&site->adp_iso == parameter) return category + "." + name + " " + std::string(site->adp_type.value());
+    return category + "." + name;
+}
+
 }  // namespace
 
 bool constraint_possible(const Project& project, std::string* reason) {
@@ -65,7 +82,11 @@ std::string suggested_constraint(const Project& project) {
     if (aliases.open.empty()) return {};
     Project candidate = project;
     std::map<std::string, double> values;
-    for (const NamedSlot& named : named_slots(candidate)) values.emplace(named.unique_name, named.parameter->value.get());
+    std::map<std::string, std::string> kinds;
+    for (const NamedSlot& named : named_slots(candidate)) {
+        values.emplace(named.unique_name, named.parameter->value.get());
+        kinds.emplace(named.unique_name, kind_of(candidate, named.parameter));
+    }
     std::set<std::string> taken;
     for (const auto& row : candidate.constraints) taken.insert(row->id.value());
     auto row = std::make_shared<ParameterConstraint>();
@@ -85,11 +106,20 @@ std::string suggested_constraint(const Project& project) {
             return false;
         }
     };
-    for (const auto* alias : aliases.open)
-        for (const auto* source : aliases.shown) {
-            if (source->parameter_unique_name.value() == alias->parameter_unique_name.value()) continue;
-            if (const std::string link = alias->id.value() + " = " + source->id.value(); holds(link)) return link;
-        }
+    const auto kind = [&](const ParameterAlias* alias) {
+        const auto found = kinds.find(alias->parameter_unique_name.value());
+        return found == kinds.end() ? std::string() : found->second;
+    };
+    // The first two of one kind, the later set by the earlier; then of one kind either way; then any two.
+    enum class Pair : std::uint8_t { InOrder, SameKind, Any };
+    for (const Pair pair : {Pair::InOrder, Pair::SameKind, Pair::Any})
+        for (const auto* alias : aliases.open)
+            for (const auto* source : aliases.shown) {
+                if (source == alias && pair == Pair::InOrder) break;  // only those before it
+                if (source->parameter_unique_name.value() == alias->parameter_unique_name.value()) continue;
+                if (pair != Pair::Any && (kind(alias).empty() || kind(alias) != kind(source))) continue;
+                if (const std::string link = alias->id.value() + " = " + source->id.value(); holds(link)) return link;
+            }
     for (const auto* alias : aliases.open) {
         const auto own = values.find(alias->parameter_unique_name.value());
         if (own == values.end()) continue;

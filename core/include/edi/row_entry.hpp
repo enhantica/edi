@@ -17,8 +17,8 @@ namespace edi {
 
 /// Whether Add has an alias to write: one of a shown phase that no constraint sets yet. `reason` says why not.
 bool constraint_possible(const Project& project, std::string* reason = nullptr);
-/// The expression Add starts with: a link of two aliases, the second one first and the first one last, never one that
-/// is refused, such as a circle. With one alias, or no link that holds, an alias equal to its own value in six digits.
+/// The expression Add starts with: a link of the first two aliases of one kind, such as two B values or two lengths of a
+/// cell, else of any two, the second one first and the first one last; never one that is refused, such as a circle. With one alias, or no link that holds, an alias equal to its own value in six digits.
 /// Empty when nothing holds.
 std::string suggested_constraint(const Project& project);
 
