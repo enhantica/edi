@@ -115,6 +115,54 @@ TestCase {
         compare(signedWarnings(), warnings, "The failed load keeps the current project's roughness warnings");
     }
 
+    function checkCompletedScanRelink(project, input) {
+        const fit = project.fit;
+        const outcomes = () => Probe.rows(project.datasets).map(row => [row.name, row.fitOutcome]);
+        const summary = () => Probe.rows(fit.results).filter(row => row.metric !== "Fitting time")
+            .map(row => [row.metric, row.value, row.outcome]);
+        AppState.open(AppState.Page.Analysis);
+        const status = findChild(window, "statusBar.fit.outcome");
+        tryVerify(() => status && status.visible && status.outcome === "notPhysical", 5000,
+                  "The completed scan displays its physical failure in the status bar");
+        const before = outcomes();
+        const scanSummary = summary();
+        const scanStatus = status.valueText;
+        const ledger = SettingsProof.text(input.location, "analysis/results.csv");
+        verify(before.every(row => row[1] !== "") && ledger.length > 0,
+               "Both completed scan rows are visible and recorded");
+
+        const healthy = before.findIndex(row => row[1] !== "notPhysical");
+        verify(healthy >= 0, "One completed dataset has a physical fit");
+        project.currentExperimentIndex = healthy;
+        project.analysis.fittingMode = "single";
+        tryVerify(() => project.currentExperimentIndex === healthy && project.readyForEdit() && fit.available,
+                  8000, "A single fit is ready on the selected healthy dataset");
+        fit.start();
+        tryVerify(() => !fit.running && project.readyForEdit() && !fit.scanSummary
+                  && fit.resultKey !== "" && fit.outcome === "success", 12000,
+                  "The selected dataset acquires a successful single fit of its own");
+        const single = fit.resultKey;
+
+        function verifyScan(message) {
+            tryVerify(() => project.readyForEdit() && fit.scanSummary && fit.outcome === "notPhysical"
+                      && status.visible && status.valueText === scanStatus
+                      && JSON.stringify(summary()) === JSON.stringify(scanSummary)
+                      && JSON.stringify(outcomes()) === JSON.stringify(before), 8000, message);
+            compare(SettingsProof.text(input.location, "analysis/results.csv"), ledger,
+                    "The stored scan rows survive byte for byte");
+        }
+
+        verify(project.setDataFolder(input.relinkFolder), "The same folder is linked again after the single fit");
+        verifyScan("Relinking restores the completed scan summary, status and dataset outcomes");
+        verify(project.canUndo, "The same-folder relink leaves an Undo step");
+        project.undo();
+        tryVerify(() => project.readyForEdit() && !fit.scanSummary && fit.resultKey === single, 8000,
+                  "Undo restores the selected dataset's single fit");
+        verify(project.canRedo, "Undo makes the same link available to Redo");
+        project.redo();
+        verifyScan("Redo restores the completed scan summary, status and dataset outcomes");
+    }
+
     function test_read_opposite_scan_outcomes() {
         for (const input of inputs.scans) {
             Session.closeProject();
@@ -135,19 +183,8 @@ TestCase {
             for (let index = 0; index < 2; ++index)
                 fuzzyCompare(bounds[index], input.quality[index], 0.006,
                              "The reopened summary retains the corresponding quality bound");
-            if (input.relinkFolder !== undefined) {
-                const outcomes = () => Probe.rows(project.datasets).map(row => [row.name, row.fitOutcome]);
-                const before = outcomes();
-                verify(before.every(row => row[1] !== ""), "Both stored scan rows are visible");
-                const ledger = SettingsProof.text(input.location, "analysis/results.csv");
-                verify(ledger.length > 0, "The finished scan rows are stored before relinking");
-                verify(project.setDataFolder(input.relinkFolder), "The same folder is linked again after a scan");
-                tryVerify(() => project.readyForEdit() && project.fit.outcome === "notPhysical"
-                          && JSON.stringify(outcomes()) === JSON.stringify(before), 8000,
-                          "Relinking redraws the finished scan's stored summary and outcomes");
-                compare(SettingsProof.text(input.location, "analysis/results.csv"), ledger,
-                        "Relinking preserves the finished scan rows byte for byte");
-            }
+            if (input.relinkFolder !== undefined)
+                checkCompletedScanRelink(project, input);
             for (let point = 0; point < 2; ++point) {
                 project.currentExperimentIndex = point;
                 tryVerify(() => {

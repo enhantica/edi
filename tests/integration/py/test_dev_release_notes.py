@@ -47,12 +47,16 @@ def test_any_bank_offset_release_note_names_the_users_hold():
     offset_notes = [
         line
         for line in notes
-        if 'Auto fit' in line and '2θ zero' in line and 'time offset' in line
+        if 'With nothing ticked' in line and '2θ zero' in line and 'time offset' in line
     ]
     assert offset_notes, 'The release notes must include the Auto fit bank-offset change'
     assert all('you fixed it' in line for line in offset_notes), (
         'A release note promising bank offsets stays explicit about the user hold'
     )
+    instrument_notes = [line for line in notes if 'Auto fit' in line and 'instrument file' in line]
+    assert len(instrument_notes) == 1 and (
+        'except the 2θ zero or the time offset of each bank' in instrument_notes[0]
+    ), 'The instrument-file guidance gives the same bank-offset exception'
 
 
 def test_auto_fit_diagram_holds_an_offset_at_its_start_value():

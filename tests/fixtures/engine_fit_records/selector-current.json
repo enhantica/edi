@@ -1,5 +1,5 @@
 {
-  "claim": "Regression pins of the current program, equal to those of the engine program; the engine corpus is not changed",
+  "claim": "Regression pins from the engine and CLI identified below, except the Ladder stopping value from standalone crysta 2f5fbbb26 as recorded with that value. The engine corpus is unchanged.",
   "engine_sha": "8af633fd099ea5fd7bd353e275c876ef5db9d578",
   "engine_cli_sha256": "da05183dbcd85b78737761059a682cc2eda340262d336eb2f333d6f1a145f6a3",
   "corpus_expected_sha256": "e3c163e07ce73f669a2624bfc5fc115003ddb331ecac50ca4338b05fcf969850",

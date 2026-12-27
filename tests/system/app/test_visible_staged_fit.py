@@ -9,6 +9,7 @@ import shutil
 import time
 from contextlib import contextmanager
 
+import edi
 import pytest
 
 from tests.fixtures.assistant_sequence.determined_terms import (
@@ -132,8 +133,11 @@ WATCH = """
         const enabled = Array.from({length: constraints.count}, (_, i) => i)
             .filter(i => constraints.text(i, 'enabled') === 'true')
             .map(i => constraints.text(i, 'expression')).sort();
+        const ties = Array.from({length: constraints.count}, (_, i) =>
+            [constraints.text(i, 'id'), constraints.text(i, 'expression'),
+             constraints.text(i, 'enabled')]);
         return {free: free.sort(), independent: independent.sort(),
-                relations: {aliases: bindings.sort(), enabled},
+                relations: {aliases: bindings.sort(), enabled, constraints: ties.sort()},
                 values, curve, chi: status.text, chart,
                 marked: Array.from(marked).sort(),
                 visible: button.visible && status.visible};
@@ -602,6 +606,9 @@ def test_each_stage_updates_chi_square_and_the_pattern_before_the_next(two_stage
     assert trace['clicks'][1]['values'][BACKGROUND] == trace['before']['values'][BACKGROUND], (
         'The scale-first comparison starts with the original background under ADR-0171'
     )
+    assert trace['clicks'][1]['curve'] == pytest.approx(curves[0], rel=1e-9, abs=1e-10), (
+        'The scale-first Fit click sees the calculated curve of the restored input'
+    )
 
 
 def fit_status_geometry(actor):
@@ -715,15 +722,33 @@ def test_undetermined_profile_preserves_an_accepted_visible_background_fit(
 def test_wholly_refused_fit_does_not_link_to_the_report_page(tmp_path):
     project = tmp_path / 'project'
     shutil.copytree(ROOT / 'tests/fixtures/fit_quality/uncertainty', project)
+    bank = project / 'experiments/bank.edi'
+    bank.write_text(
+        bank.read_text(encoding='utf-8').replace('phase 0\n', 'phase -2\n'), encoding='utf-8'
+    )
+    earlier = edi.Project.load(project)
+    earlier.analysis.fit()
+    earlier.save()
     # This measured window identifies neither width. Do not free its measurable background.
     with shown_fit(tmp_path, project, PROFILE, show_actions=False) as actor:
+        assert native.qml(
+            actor,
+            "Session.project.fit.resultKey !== '' && "
+            'Session.project.fit.results.notes.some(note => note.text.includes("scale of phase"))',
+        ), 'The desktop opens the previous fit with its own scale diagnostic'
         submit(actor)
         outcome = settle(actor)
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
         documents = report_documents(actor, tmp_path / 'refused-chat', CHAT_ROOTS)
     report = fit_report(outcome)
-    assert not outcome.get('adopted') and report.get('fits') and report['status'] != 'completed', (
-        'The width-only witness must run a real trial without adopting any fit result'
+    assert (
+        not outcome.get('adopted')
+        and report.get('fits')
+        and report['status'] != 'completed'
+        and report['project_restored']
+    ), 'The width-only witness must run a real trial and restore the project'
+    assert report['notes'] == [] and report['steps'], (
+        'The assistant receives the refused trial steps without the previously recorded fit notes'
     )
     assert report_tables(documents), 'The refused trial must be witnessed on its rendered card'
     assert not any(report_anchors(doc) for doc in documents), (
@@ -1101,6 +1126,7 @@ def collect_stage_labels(actor, folder, trace, fits):
     trace['chat_attempts'] = captions
     documents = report_documents(actor, folder / 'stage-report', CHAT_ROOTS)
     trace['stage_tables'] = report_tables(documents)
+    trace['chat_text'] = ' '.join(' '.join(text_content(doc) for doc in documents).split())
 
 
 def check_stage_labels(trace, fits):
@@ -1226,12 +1252,14 @@ def observe_all_fit_clicks(tmp_path):
         outcome = settle(actor)
         report = fit_report(outcome)
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
+        actor.until(lambda row: not row['ui']['project']['calculating'])
         events = native.qml(
             actor,
             "testAppObjects.snapshot().find(o => o.objectName === 'fitButtonObserver').events",
         )
         trace = closing_trace(actor)
         collect_stage_labels(actor, tmp_path, trace, report['fits'])
+        trace['report_text'] = outcome['report_table']
         clicks = native.qml(
             actor,
             "testAppObjects.snapshot().find(o => o.objectName === 'fitButtonObserver').clicks",
@@ -1256,6 +1284,7 @@ def correlated_background_playback(tmp_path_factory):
         report = fit_report(outcome)
         trace = closing_trace(actor)
         collect_stage_labels(actor, folder, trace, report['fits'])
+        trace['report_text'] = outcome['report_table']
         return report, trace
 
 
@@ -1289,6 +1318,9 @@ def test_rejected_one_fit_with_a_changed_selection_visibly_refits(correlated_bac
     values = trace['final']['values']
     assert (values[BACKGROUND_A], values[BACKGROUND_B]) == pytest.approx((100, 80)), (
         'The fitted background keeps the authored intercept and slope despite their correlation'
+    )
+    assert 'the result before it stands' not in trace['report_text'], (
+        'An accepted first fit must not be described as a rejected closing trial'
     )
     check_stage_labels(trace, fits)
 
@@ -1374,26 +1406,83 @@ def test_refits_the_rejected_profile_stage_with_lorentz_y_held(mixed_site_playba
     ), 'The retry note names the held Lorentz-Y direction seen at the retry click'
 
 
+def check_closing_rollbacks(live, trace, late, fit_count):
+    live_clicks = [i for i, event in enumerate(live) if event == 'click']
+    assert len(live_clicks) == fit_count, 'Every trial reaches the visible Fit button'
+    assert live[live_clicks[late] + 1 :] == [
+        'undo_attempt',
+        'undo_click',
+        'attempt',
+        'click',
+        'undo_attempt',
+        'undo_click',
+    ], 'Both closing rejections press the armed Undo button and deliver its real click'
+    ui = trace['ui']
+    fit_events = [i for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL]
+    assert len(fit_events) == 2 * fit_count, 'The work report records each actual Fit'
+    gap = ui[fit_events[-3] + 1 : fit_events[-2]]
+    undo = [event for event in gap if control_name(event) == UNDO_CONTROL]
+    assert visible_selection_after_undo(gap, undo), (
+        'The closing trial visibly undoes and reselects before the held retry'
+    )
+    tail = ui[fit_events[-1] + 1 :]
+    undo = [event for event in tail if control_name(event) == UNDO_CONTROL]
+    assert visible_pair(undo, enabled_at_start=False) and not any(
+        SELECTION_CONTROL.match(control_name(event)) for event in tail
+    ), 'The closing retry delivers Undo to the toolbar with no further selection edit'
+
+
 def test_closing_fit_does_not_release_the_physically_rejected_lorentz_y(mixed_site_playback):
-    report, _, trace, clicks = mixed_site_playback
+    report, live, trace, clicks = mixed_site_playback
     x, y = PROFILE
+    fits = report['fits']
     # ADR-0171 §12 asks held terms again at the end and retains a physical result.
-    # The old one_fit assertion assumed the closing comparison could never free Y.
-    late = next((i for i, fit in enumerate(report['fits']) if fit['stage'] == 'weak_terms'), None)
-    assert late is not None and y in clicks[late]['free'], (
-        'The closing check visibly tries the held Lorentz-Y once more'
+    late = next((i for i, fit in enumerate(fits) if fit['stage'] == 'weak_terms'), None)
+    assert late is not None and late > 0 and not fits[late - 1]['reason'], (
+        'The closing check follows an accepted visible fit'
     )
-    trial = report['fits'][late]
-    assert trial['reason'] == f'check_failed:negative:{y}', (
-        'Releasing Lorentz-Y again must report the same physical failure'
+    assert [(fit['kind'], fit['reason']) for fit in fits[late:]] == [
+        ('first', f'check_failed:negative:{y}'),
+        ('retry', 'not_lower'),
+    ], 'The closing trial rejects negative Y and its one held retry keeps no new result'
+    assert [set(click['free']) for click in clicks[late:]] == [{x, y, LA_ADP}, {x, LA_ADP}], (
+        'The closing trial and its retry use the intended visible Free boxes'
     )
+    check_closing_rollbacks(live, trace, late, len(fits))
+    kept = trace['results'].get(str(late))
+    assert kept and kept['curve'] and all(math.isfinite(value) for value in kept['curve']), (
+        'The accepted checkpoint publishes a calculated curve before the closing trial'
+    )
+    final = trace['final']
     held = {row['path']: row for row in report['held']}
     assert held[y]['rule'] == 'negative' and held[y]['value'] == 0 and held[y]['fitted'] < 0, (
         'The result distinguishes the rejected negative coefficient from its physical limit'
     )
-    assert (
-        trace['final']['independent'] == sorted([x, LA_ADP]) and trace['final']['values'][y] == 0
-    ), 'The published fit keeps its independent terms free and Lorentz-Y held at zero'
+    assert final['independent'] == kept['independent'] == sorted([x, LA_ADP]), (
+        'The published fit restores the accepted independent selection'
+    )
+    assert final['relations'] == kept['relations'] and all(
+        click['relations'] == kept['relations'] for click in trace['clicks'][late:]
+    ), 'Both closing trials leave the accepted aliases and exact constraints intact'
+    assert final['values'][y] == 0 and final['values'] == pytest.approx(
+        kept['values'], rel=1e-12, abs=1e-12
+    ), 'Undo restores all the kept values, including Lorentz-Y at zero'
+    assert final['curve'] == pytest.approx(kept['curve'], rel=1e-9, abs=1e-10), (
+        'The displayed calculation after Undo is the curve of the kept fit'
+    )
+    closing = report['stages'][-1]
+    assert (closing['name'], closing['status'], closing['reason'], closing['iterations']) == (
+        'weak_terms',
+        'skipped',
+        'same_selection',
+        0,
+    ), 'The same-selection close records zero additional solver iterations'
+    assert 'the result before it stands' in trace['report_text'], (
+        'The report explains that the kept result survived the last trial'
+    )
+    assert 'nothing else could be tried: the last kept result stands' in trace['chat_text'], (
+        'The chat explains why the final Undo leaves the last kept result in place'
+    )
 
 
 @pytest.mark.parametrize('witness', ['cosio_fit', 'lbco_report_chat'])
