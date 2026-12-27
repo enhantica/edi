@@ -1,5 +1,6 @@
 """The real app keeps dictionary displays and the instrument description selectors."""
 
+import csv
 import json
 import os
 import subprocess
@@ -28,6 +29,7 @@ def run_actor(tmp_path, function):
         'items': {row['uid']: row for row in rows},
         'categories': {row['id']: row for row in source['categories']},
         'tokens': [],
+        'names': {},
     }
     expected['tokens'] = [
         option['token']
@@ -35,6 +37,11 @@ def run_actor(tmp_path, function):
         for option in row.get('options', [])
         if option['token'] != option['display_name']
     ]
+    # The owner's names of the fittable parameters (ADR-0139); a key may end in its variant.
+    with (ROOT / 'app/data/parameter_names.tsv').open(encoding='utf-8', newline='') as table:
+        for row in csv.DictReader(table, delimiter='\t'):
+            names = expected['names'].setdefault(row['uid'].partition('@')[0], [])
+            names.append({'title': row['sidebar'], 'full': row['full']})
     (tmp_path / 'dictionary.json').write_text(json.dumps(expected))
     group_source = Path(
         os.environ.get(

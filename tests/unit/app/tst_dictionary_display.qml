@@ -37,6 +37,11 @@ TestCase {
         Session.closeProject();
         if (appWindow) appWindow.destroy();
     }
+    // Whether `text` is a name of the owner's table, whose %1 stands for the part of a variant or basis (ADR-0139).
+    function named(name, text) {
+        const parts = name.split("%1").map(part => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        return new RegExp("^" + parts.join(".+") + "$").test(text);
+    }
     function test_page_data() {
         return [{tag: "structure", page: "structure"},
                 {tag: "experiment", page: "experiment"},
@@ -81,17 +86,21 @@ TestCase {
             const uid = String(field.item.category) + "." + String(field.item.name);
             const reference = expected.items[uid];
             if (!reference) continue;
+            const names = expected.names[uid] || [];
             const labels = [reference.display_name];
             for (const token in (reference.variants || {})) {
                 const variant = reference.variants[token];
                 if (variant && variant.display_name) labels.push(variant.display_name);
             }
-            verify(labels.includes(field.label),
-                   "Every rendered parameter field uses its dictionary label or declared type variant");
+            verify(names.length > 0 ? names.some(row => test.named(row.title, field.label)) : labels.includes(field.label),
+                   "Every rendered parameter field uses its sidebar title (ADR-0139), or its dictionary label without one: " +
+                   uid + " " + field.label);
             const tag = reference.edi_names ? reference.edi_names[0] : reference.cif_tag;
             verify([field].concat(Review.descendants(field)).some(item =>
-                       typeof item.mapToItem === "function" && item.ToolTip && item.ToolTip.text.includes(tag)),
-                   "Every rendered parameter label has its actual file item in a tooltip");
+                       typeof item.mapToItem === "function" && item.ToolTip &&
+                       (names.length > 0 ? names.some(row => test.named(row.full, item.ToolTip.text.split("\n")[0]))
+                                         : item.ToolTip.text.includes(tag))),
+                   "Every rendered parameter has its full name in a tooltip, or its file item without one: " + uid);
         }
         if (data.page !== "structure") return;
         const parameter = Session.project.currentStructure.cell.lengthA;
@@ -103,10 +112,8 @@ TestCase {
         const written = FileSpelling.parameter(Session.project.currentStructure.text.text, "cell.length_a");
         tryCompare(field, "text", written, 2000,
                    "The rendered cell field, without an s.u., has the file's six significant digits");
-        compare(field.label, expected.items["cell.length_a"].display_name,
-                "The field label is read from the independently loaded dictionary file");
-        verify(field.ToolTip.text.includes("_cell.length_a"),
-               "The field tooltip identifies the EDI item it labels");
+        compare(field.label, "Length a", "The field has the sidebar title of the owner's table (ADR-0139)");
+        verify(field.ToolTip.text.includes("Cell length a"), "The field tooltip has the parameter's full name");
         field.forceActiveFocus();
         tryCompare(field, "text", "3.890915", 2000, "The field being edited keeps every digit (ADR-0017 21)");
         root.forceActiveFocus();
