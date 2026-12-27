@@ -95,30 +95,6 @@ expires = 2027-01-15
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_continue_keeps_old_generation_marks_through_save_reopen_and_reset_undo[free]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_continue_keeps_old_generation_marks_through_save_reopen_and_reset_undo[setting]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_continue_keeps_old_generation_marks_through_save_reopen_and_reset_undo[value]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_accident_paths.py::test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start[csv]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -176,14 +152,6 @@ issue = "529"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_accident_paths.py::test_new_worker_rows_preserve_the_users_effective_evolution_zoom"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_one_reset_undo_restores_the_whole_prior_fit_state"
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
@@ -8589,14 +8557,6 @@ expires = 2027-01-15
 issue = "494"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[data-empty-reset-undo]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[data-empty-save-as]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -8614,14 +8574,6 @@ issue = "494"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[data-grow-reopen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[data-grow-reset-undo]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
@@ -8653,14 +8605,6 @@ expires = 2027-01-15
 issue = "494"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[data-same-reset-undo]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[data-same-save-as]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -8678,14 +8622,6 @@ issue = "494"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[data-shrink-reopen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[data-shrink-reset-undo]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
@@ -8717,14 +8653,6 @@ expires = 2027-01-15
 issue = "494"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[get-empty-reset-undo]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[get-empty-save-as]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -8742,14 +8670,6 @@ issue = "494"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[get-grow-reopen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[get-grow-reset-undo]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
@@ -8781,14 +8701,6 @@ expires = 2027-01-15
 issue = "494"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[get-same-reset-undo]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[get-same-save-as]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -8806,14 +8718,6 @@ issue = "494"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[get-shrink-reopen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_relisted_scan_rows_remain_readable_during_notifications[get-shrink-reset-undo]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
@@ -8869,23 +8773,7 @@ expires = 2027-01-15
 issue = "494"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_storage_failure_and_failed_rollback_cannot_lose_a_prior_output[csv-undo]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_accident_paths.py::test_storage_failure_and_failed_rollback_cannot_lose_a_prior_output[provenance-reset]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_storage_failure_and_failed_rollback_cannot_lose_a_prior_output[provenance-undo]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
@@ -9022,14 +8910,6 @@ issue = "494"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_app_execution.py::test_continue_starts_at_first_unfitted_and_skips_later_fitted_datasets[sequential]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_app_execution.py::test_continued_scan_only_creates_fit_undo_for_a_new_pass"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
@@ -13277,14 +13157,6 @@ expires = 2027-01-15
 issue = "494"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_app_execution.py::test_single_fit_persists_template_tag_and_selection"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_app_execution.py::test_start_dispatches_the_real_162_file_worker[independent]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -13294,14 +13166,6 @@ issue = "494"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_app_execution.py::test_start_dispatches_the_real_162_file_worker[sequential]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_app_execution.py::test_template_tag_is_blue_in_the_actual_table_and_selector"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
@@ -18520,15 +18384,6 @@ error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:
 issue = "500"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_command_line_workflows.py::test_visible_command_line_edits_and_fits_match_python_stages_and_final_pin[pd-xray-cwl_pbso4-lab]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
-issue = "500"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_command_line_workflows.py::test_visible_command_line_edits_and_fits_match_python_stages_and_final_pin[sc-neut-cwl_cosio-heidi]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -20948,7 +20803,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1493) (map-scan) Every included-range toggle uses the sidebar's eraser icon"
+error = "tests/unit/app/tst_scan_view_content.qml(1491) (map-scan) Every included-range toggle uses the sidebar's eraser icon"
 issue = "506"
 
 [[test]]
@@ -20957,7 +20812,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1447) (evolution-dark) 'Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame"
+error = "tests/unit/app/tst_scan_view_content.qml(1445) (evolution-dark) 'Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame"
 issue = "506"
 
 [[test]]
@@ -20975,7 +20830,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1250) (map) 'The wrapped button line shares the chart and dataset selector's horizontal centre"
+error = "tests/unit/app/tst_scan_view_content.qml(1248) (map) 'The wrapped button line shares the chart and dataset selector's horizontal centre"
 issue = "506"
 
 [[test]]
@@ -20984,7 +20839,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1287) (map) 'Real pointer zoom selects a known interior measured-data interval' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(1285) (map) 'Real pointer zoom selects a known interior measured-data interval' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -20993,7 +20848,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2253) () 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(2242) () 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -21002,7 +20857,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2253) (dark) 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(2242) (dark) 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -21854,15 +21709,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "tests/unit/app/tst_calculation_only_fitting.qml(293) () 'The editable calculation-only pattern retains a real OpenGL capture' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_chart_controls.qml::ChartControls::test_common_pool_and_earth_reservation"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_chart_controls.qml(259) (Colour-blind safe) The actual assignment sees exactly five figure palettes"
 issue = "508"
 
 [[test]]
@@ -25569,18 +25415,18 @@ nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_nav
 platforms = ["Linux"]
 owner = "slot A"
 reason = "The row opens this step alone, without the experiment an earlier step makes: Every written lesson target resolves in its actual project."
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 issue = "493"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-9]"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "The row opens this step alone, without the experiment an earlier step makes: Every written lesson target resolves in its actual project."
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 issue = "493"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-17]"
@@ -26767,7 +26613,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_calculation_only_fitting.qml(361) () 'Measured data anywhere in the project enables fitting even when the selected experiment is calculation-only' returned FALSE. ()"
+error = "tests/unit/app/tst_calculation_only_fitting.qml(358) () 'Measured data anywhere in the project enables fitting even when the selected experiment is calculation-only' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_calculation_only_fitting.qml::CalculationOnlyFitting::test_single_crystal_measured_load_and_one_undo"
@@ -26776,7 +26622,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_calculation_only_fitting.qml(561) () 'The actual single-crystal data loader reaches the common-factor trigger' returned FALSE. ()"
+error = "tests/unit/app/tst_calculation_only_fitting.qml(558) () 'The actual single-crystal data loader reaches the common-factor trigger' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-receipt-screen]"
@@ -27158,7 +27004,7 @@ owner = "slot A"
 reason = "The edit of a relation leaves nothing to undo, so the Undo button stays disabled; the test expects one step."
 issue = "498"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(206) (constraint-duplicate) 'I#/I#: real input target is enabled and inside the visible viewport: appBar.button.undo' returned FALSE. ()"
+error = "tests/unit/app/UiInteraction.js(203) (constraint-duplicate) 'I#/I#: real input target is enabled and inside the visible viewport: appBar.button.undo' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_c34_t26_equal_gui_writes.qml::C34T26EqualGuiWrites::test_equal_gui_write"
@@ -27238,7 +27084,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_operator_workflow.qml(2557) () 'The independently constructed ratio below one trillionth shows the note' returned FALSE. ()"
+error = "tests/unit/app/tst_magnetic_operator_workflow.qml(2535) () 'The independently constructed ratio below one trillionth shows the note' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_datablock_rename.qml::DatablockRename::test_rename"
@@ -27289,15 +27135,6 @@ owner = "slot C"
 reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
 issue = "509"
 expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-xray-cwl_ceo2-round-robin_sample]"
-platforms = ["Linux", "macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-setup_error = "Failed tests/integration/app/test_e04_t1_projects.py:42"
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-xray-cwl_latp-bm01_scan]"
@@ -27717,7 +27554,6 @@ owner = "slot B"
 reason = "A native case misses its blocked free parameter or its final capture never settles."
 issue = "517"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:399"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows[ahead-stale]"
@@ -28214,14 +28050,6 @@ issue = "509"
 expires = 2027-01-15
 
 [[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-xray-cwl_pbso4-lab]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-xray-cwl_pbso4-d1a-lab]"
 platforms = ["macOS"]
 owner = "slot C"
@@ -28577,87 +28405,6 @@ owner = "slot C"
 reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
 issue = "509"
 expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_preferences_strip_uses_shared_project_colours]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Earth]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Classic]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Soft]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Natural]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_common_pool_and_earth_reservation:Colour-blind safe]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_saved_html_and_pdf_are_light:Classic]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_saved_html_and_pdf_are_light:Soft]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_saved_html_and_pdf_are_light:Natural]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
 
 [[test]]
 nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_saved_html_and_pdf_are_light:Colour-blind safe]"
