@@ -2772,6 +2772,18 @@ TestCase {
     function beginWalkAt(id, index) {
         const entry = scripts().find(tutorial => tutorial.id === id);
         verify(entry, "The isolated walk names a shipped tutorial: " + id);
+        const first = entry.steps[index];
+        if (first.target.includes(".tab.") && first.check === "open:" + first.target) {
+            const page = workflowPages[first.page];
+            AppState.open(page);
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(150);
+                OnboardingProbe.incubate(app);
+                const tab = Ui.control(Probe, app, first.target);
+                return app.appBarCentralTabs.currentIndex === page && Ui.page(app)?.item &&
+                    tab && tab.enabled;
+            }, 5000, "The preceding card sees its own ready tab before tracking the learner's action");
+        }
         panel.begin(entry, false);
         // Select the isolated card before the initial Home reveal can queue another page.
         selectAuthoredStep(index);
@@ -2781,6 +2793,7 @@ TestCase {
             return panel.opened;
         }, 2000, "The original callout opens on its isolated step");
         settleCard(true);
+        compare(authoredStep, index, "The isolated fixture leaves the authored card waiting for the actual input");
         return entry.steps;
     }
     function walkNext(number, total) {
