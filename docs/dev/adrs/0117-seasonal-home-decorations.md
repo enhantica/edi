@@ -36,7 +36,7 @@ without a separate code path per holiday.
 
 ### December
 
-December 1 through 31 is the first season.
+The first season runs from December 1 through January 10, every year.
 
 - **Intro: Snowy Cuff Long.** The rolling mark wears a hat, with the Gentle Give roll, squash and recoil. The
   desktop intro and the browser start page share the roll and hat geometry in `DecemberIntro.js`; the browser draws
