@@ -280,7 +280,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       excluded_regions_(new ExcludedRegionListModel(experiment_, editor, this)),
       reflections_(new ReflectionListModel(experiment_, this)),
       single_crystal_reflections_(new SingleCrystalReflectionModel(experiment_, project, this)),
-      preferred_orientation_(new PrefOrientListModel(experiment_, editor, registry, this)),
+      preferred_orientation_(new PrefOrientListModel(project, experiment_, editor, registry, this)),
       linked_structures_(new LinkedStructureListModel(project, experiment_, editor, registry, this)),
       magnetic_reflections_(new MagneticReflectionListModel(project, experiment_, editor, this)),
       scattering_source_(new ScatteringSourceViewModel(experiment_, editor, this)),
