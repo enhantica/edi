@@ -566,6 +566,14 @@ EaElements.StatusBar {
                 keyIcon: "ed:eraser"
                 valueText: qsTr("Reset")
                 ToolTip.text: qsTr("Clear every dataset's fit result")
+                // The question it asks gives the focus back when nothing is left to clear. The buttons' row takes it: a
+                // second press starts nothing there, and Tab goes on to the next button.
+                function passFocusOn() {
+                    if (activeFocus && !clickable)
+                        fitButtons.forceActiveFocus();
+                }
+                onActiveFocusChanged: Qt.callLater(passFocusOn)
+                onClickableChanged: Qt.callLater(passFocusOn)
                 onClicked: bar.fit.reset()
             }
             StatusBarButton {

@@ -225,3 +225,9 @@
 - An assistant conversation keeps its project when you open another one: chosen again, it offers the project it was held with. `desktop` <!-- interfaces: desktop -->
 - Save report with PDF ticked no longer hangs now and then with its button grey, as in 26.20 and earlier. If a figure cannot be drawn, a message names it and no file is written. `desktop` `web` <!-- interfaces: desktop,web -->
 - A tutorial's card always points at its control and stays in place while it stands well there; Back and a jump to a step open the same tabs as Next. Eight lessons now ask you to open a closed group before they use what is in it. `desktop` `web` <!-- interfaces: desktop,web -->
+- In a project opened from an archive, Save image and Save data start in the folder of the archive, so the file stays when the project is closed. `desktop` <!-- interfaces: desktop -->
+- When an assistant conversation cannot be saved, the message says why in plain words. `desktop` <!-- interfaces: desktop -->
+- Measured data shows the step of uneven data whole. `desktop` `web` <!-- interfaces: desktop,web -->
+- A chart's values at the pointer no longer lie over its toolbar. `desktop` `web` <!-- interfaces: desktop,web -->
+- The Pattern tab of a single crystal says why a reflection is left out of the fit. `desktop` `web` <!-- interfaces: desktop,web -->
+- After Reset the keyboard focus no longer stays on the unavailable button: Tab goes on to the next one. `desktop` `web` <!-- interfaces: desktop,web -->

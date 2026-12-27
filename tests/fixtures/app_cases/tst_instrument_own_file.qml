@@ -93,11 +93,11 @@ TestCase {
         verify(Session.openProject(TestFiles.url(folder)), Session.lastError);
         tryVerify(() => !Session.project.calculating, 60000);
         const group = createTemporaryObject(experiments, test);
-        const own = group.projectFolder().toString();
+        const own = DialogFolders.projectFolder().toString();
         const opened = dialog(group, "Save the instrument resolution").currentFolder.toString();
         verify(Session.createProject("unplaced", ""), Session.lastError);
         verify(Session.needsSaveAs);
-        const unnamed = group.projectFolder().toString();
+        const unnamed = DialogFolders.projectFolder().toString();
         DialogFolders.store.setValue("saveInstrument", before);
         compare(own, TestFiles.url(folder).toString());
         compare(opened, own);

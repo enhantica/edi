@@ -40,9 +40,19 @@ Column {
 
     spacing: AppSizes.groupContentSpacing
 
-    EaElements.GroupRow {
-        spacing: AppSizes.inputSpacing
+    // One row where the step, a range for uneven data, fits its field whole; else even rows (edi ADR-0103).
+    Grid {
+        id: summary
+
+        readonly property bool hasUnmeasured: group.range !== null && group.range.unmeasured > 0
+        readonly property real fieldWidth: (EaStyle.Sizes.sideBarContentWidth - (columns - 1) * columnSpacing) / columns
+
+        columns: AppSizes.fieldColumnsOf(hasUnmeasured ? 5 : 4, 5, EaStyle.Sizes.sideBarContentWidth, columnSpacing, AppSizes.fieldWidthFor(step.value, step.unit))
+        columnSpacing: AppSizes.inputSpacing
+        rowSpacing: AppSizes.groupContentSpacing
+
         ValueField {
+            width: summary.fieldWidth
             objectName: "range.minimum"
             editable: group.editable
             onCommitted: text => group.experiment.setRange(Number(text), group.range.maximum, group.range.step)
@@ -51,6 +61,7 @@ Column {
             fieldValue: group.range ? group.range.minimum : ""
         }
         ValueField {
+            width: summary.fieldWidth
             objectName: "range.maximum"
             editable: group.editable
             onCommitted: text => group.experiment.setRange(group.range.minimum, Number(text), group.range.step)
@@ -59,6 +70,9 @@ Column {
             fieldValue: group.range ? group.range.maximum : ""
         }
         ValueField {
+            id: step
+
+            width: summary.fieldWidth
             objectName: "range.step"
             editable: group.editable
             onCommitted: text => group.experiment.setRange(group.range.minimum, group.range.maximum, Number(text))
@@ -67,6 +81,7 @@ Column {
             fieldValue: group.increment(group.range)
         }
         ValueField {
+            width: summary.fieldWidth
             objectName: "range.points"
             editable: false
             accepts: "integer"
@@ -76,8 +91,9 @@ Column {
         // Points with an uncertainty of zero, which no fit takes; shown only where the data hold some. The load's message
         // counts them without the empty bins.
         ValueField {
+            width: summary.fieldWidth
             objectName: "range.unmeasured"
-            visible: group.range !== null && group.range.unmeasured > 0
+            visible: summary.hasUnmeasured
             editable: false
             accepts: "integer"
             label: qsTr("Not measured")

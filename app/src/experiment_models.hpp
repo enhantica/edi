@@ -257,6 +257,8 @@ class SingleCrystalReflectionModel : public RowTableModel {
     // The hover read-out of one reflection: h k l, the measured value with its su by the project's IUCr rule and the
     // calculated value to the same decimals, in F² or F; rich text, one line each.
     Q_INVOKABLE QString hoverText(int row, bool squared) const;
+    // Why the fit leaves the measured reflection `row` out, as a read-out's line; empty for one it uses.
+    QString leftOutText(std::size_t row) const;
     QList<double> calculatedF() const { return calculated_f_; }
     QList<double> measuredF() const { return measured_f_; }
     QList<double> measuredFSu() const { return measured_f_su_; }

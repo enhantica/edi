@@ -416,7 +416,7 @@ before the experiment exists. `tools/checks/load_menus.py` refuses a type list, 
 **inc** shows one value when every step between neighbouring points reads the same at the field's display
 precision (the base's three significant digits, `Utils.toDefaultPrecision`), and otherwise the smallest and
 largest step as `min–max` (TOF data, merged scans; idea 16). The steps come from `RangeViewModel.stepMinimum`
-and `stepMaximum`.
+and `stepMaximum`. The step is shown whole: where one row would cut it, the fields stand in even rows (ADR-0103).
 
 ### 7. The block selector and the Text tab
 
@@ -867,7 +867,8 @@ area's last drawing when the area was hidden or removed). The Report page's char
 shows without its toolbar: a chart's toolbar band is cut off the top, and the structure view's floating toolbar is
 hidden for the grab (the owner, 2026-11-10). The desktop's dialog starts in one folder every Save image shares and
 remembers, `Preferences.imageFolder`, the folder the last image went to; before the first, the open project's
-`reports/` folder (made when missing), or the pictures folder for a project without a place of its own. A saved report
+`reports/` folder (made when missing), the folder that holds the archive for a project opened from one (its working
+copy goes when it closes), or the pictures folder for a project without a place of its own. A saved report
 says so in the window's short notice, with the files and their folder. The image has a transparent background by
 default; Preferences' "Saved image background" (`Preferences.imageBackground`) keeps the chart's colour instead (the
 owner, 2026-11-01). Each view that can be saved drops its own background, and the structure view's 3D clear colour,
@@ -980,9 +981,10 @@ code (`QtCharts1dTab.qml` and the base's `QtCharts1dBase.qml`; the owner, 2026-1
   other chart that zooms (Meas vs calc, Stacked, Map, Evolution, single crystal) moves the same way through the same `RangeAnimation`: a zoom,
   a scroll or a reset moves, a pan and new data jump (the owner, 2026-11-21). With
   hover coordinates on, the pointer shows diffraction-lib's read-out of a point within plotly's default hover distance, 20 px (a Bragg tick by its
-  x alone), beside that point, and nothing elsewhere (the owner, 2026-10-02): over the data or the residual, `x`, `meas`, `bkg`, `calc` and
+  x alone), beside that point, below it where it would lie over the toolbar, and nothing elsewhere (the owner, 2026-10-02): over the data or the residual, `x`, `meas`, `bkg`, `calc` and
   `meas − calc` at that row, each value in its series' colour, `meas − calc` named and coloured as the residual pane's title (the owner, 2026-10-21); over a Bragg tick, the structure's name, `x` and `Miller indices: (h k l)`, the Miller
   indices alone in the tick's colour (the owner, 2026-10-03). Numbers take their items' display formats with a comma between thousands (`edi::hover_readout`, ADR-0051).
+  A reflection the fit leaves out says why, on a single crystal's Pattern tab as on Meas vs calc.
 - **Y scales.** Square root and log are display mappings (ADR-0021 §5), and the y-scale box lists linear,
   square root and log. On each the main y axis labels original values. A square-root axis has its ticks at round
   display values, so its labels are their squares (0, 2 500, 10 000, 22 500). A log axis has its ticks at whole

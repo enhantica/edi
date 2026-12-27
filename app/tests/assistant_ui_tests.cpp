@@ -64,6 +64,7 @@
 #include "edi/symmetry.hpp"
 #include "fit_view_model.hpp"
 #include <QtQml/qqmlextensionplugin.h>
+#include "assistant_history.hpp"
 #include "assistant_view_model.hpp"
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
@@ -5037,6 +5038,16 @@ private slots:
     // Reset project resets the project only (the owner, 2026-12-14): the conversation keeps its history, the next
     // message continues the same thread and tells the model the project was reset, and New session starts over. A
     // project started after the Reset, at once or after more messages, does not take that conversation.
+    // The same words stand where a conversation was not saved and where the chat cache was not cleared: they name no
+    // save, and no name of a stage inside the program is shown.
+    void historyFailuresReadPlainly() {
+        const QString start = "writing to the disk could not start", file = "the file could not be written";
+        const std::vector<std::pair<const char*, QString>> wanted = {
+            {"directory", "the folder could not be made"}, {"launch", start}, {"retain", start},
+            {"load_or_worker", "writing to the disk stopped early"}, {"open", file}, {"permissions", file},
+            {"write", file}, {"commit", file}, {"encode_or_write", file}};
+        for (const auto& [stage, words] : wanted) QCOMPARE(edi_app::history_failure_text(stage), words);
+    }
     void resetProjectKeepsTheConversation_data() {
         QTest::addColumn<QString>("flow");
         QTest::newRow("reset-continues") << "reset-continues";
@@ -5227,8 +5238,17 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(says("The conversation is kept for now, but it could not be saved to disk"), qPrintable(assistant->lastError()), 10000);
             QVERIFY2(says("The previous conversation could not be saved to disk"), qPrintable(assistant->lastError()));
             assistant->clearHistory();
-            // Each reason is named once, beside the new conversation's own failure.
-            QTRY_VERIFY2_WITH_TIMEOUT(says("2 earlier conversations could not be saved to disk (open, directory)"),
+            // Each reason is named, in plain words.
+            QTRY_VERIFY2_WITH_TIMEOUT(says("2 earlier conversations could not be saved to disk (the file could not be written, the folder could not be made)"),
+                                      qPrintable(assistant->lastError()), 10000);
+            // The third fails for the second's reason, which is still named once.
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 3, 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QVERIFY2(!assistant->submitDraft("And again.").isEmpty(), qPrintable(assistant->lastError()));
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".results").size(), 3, 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            assistant->clearHistory();
+            QTRY_VERIFY2_WITH_TIMEOUT(says("3 earlier conversations could not be saved to disk (the file could not be written, the folder could not be made)"),
                                       qPrintable(assistant->lastError()), 10000);
             QVERIFY(QFile::remove(history) && QDir().rename(history + ".away", history));
             return;
