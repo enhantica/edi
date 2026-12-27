@@ -583,8 +583,9 @@ void add_not_determined(Notes& at, const ShortName& short_name) {
 }  // namespace
 
 FitNotes fit_notes(const Project& project, const FitSequenceReport* sequence, const ShortName& short_name) {
-    // A run that put the project back left the record of an earlier fit: what it tells itself is in its report and steps.
-    if (sequence && sequence->project_restored) return {};
+    // A run that kept no fit, as it only added a tie or was undone, left the record of an earlier one: what it tells itself is
+    // in its report and steps.
+    if (sequence && (sequence->project_restored || !sequence->result)) return {};
     // A scan's values here are its start values, and each dataset has its own.
     if (recorded_fit(project).of != FitReading::Of::own_values) return {};
     Project& read = const_cast<Project&>(project);  // only read
