@@ -294,6 +294,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(QString path READ path NOTIFY pathChanged)
     // True after any edit since the project was opened or last saved (edi ADR-0017 §13).
     Q_PROPERTY(bool modified READ modified NOTIFY modifiedChanged)
+    // A row typed into a table waits or is red: it would be lost with the project, and Save applies it when it can.
+    Q_PROPERTY(bool rowsWaiting READ rowsWaiting NOTIFY rowsWaitingChanged)
     Q_PROPERTY(bool saving READ saving NOTIFY savingChanged)
     Q_PROPERTY(QString lastModified READ lastModified NOTIFY lastModifiedChanged)
     Q_PROPERTY(edi_app::StructureListModel* structures READ structures CONSTANT)
@@ -568,6 +570,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The finished fit's values that are not physical, in plain words, one line each (edi ADR-0152).
     QStringList fitMessages() const { return fit_messages_ + refusal_messages_; }
     AnalysisViewModel* analysis() const { return analysis_; }
+    // Save and a fit leave every row typed into a table, as a click elsewhere does. False when one waits for the answer
+    // to its question; one that cannot be applied stays out, and `rowsLeftOut` says so.
+    bool leaveEntries();
+    bool rowsWaiting() const;
+    void forgetFreedMarks();
     FitViewModel* fit() const { return fit_; }
     BlockText* metadataText() const { return metadata_text_; }
     CategoryListModel* categories() const { return categories_; }
@@ -1276,6 +1283,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         return input && !input->consumed && input->expected.kind == ProjectEditor::RelationAction::Kind::ConstraintAppend
                    ? &input->expected : nullptr;
     }
+    bool control_prepared() const override {
+        return (widget_relation_input_ && !widget_relation_input_->consumed) || (widget_creation_input_ && !widget_creation_input_->consumed);
+    }
+    void rows_waiting_changed() override { emit rowsWaitingChanged(); }
+    QString last_refusal() const override { return last_error_; }
     QString rename_structure(edi::Structure& structure, const std::string& name) override;
     QString apply_calc_method(edi::Structure& structure, const std::string& token) override;
     QString rename_experiment(edi::Project& project, edi::ExperimentBase& experiment, const std::string& name) override;
@@ -1412,6 +1424,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const edi::Project& scanTemplateOrModel() const { return scan_template_ ? *scan_template_ : *project_; }
 
    signals:
+    // A row typed into a table could not be applied: Save or the fit goes on without it.
+    void rowsLeftOut();
+    void rowsWaitingChanged();
     void nameChanged();
     void projectEdited();
     void titleChanged();

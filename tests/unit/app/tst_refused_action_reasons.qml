@@ -284,9 +284,7 @@ TestCase {
             experiment("remove a background term", isotopes, "basic", "background", "background.removeTerm.0"),
             experiment("name of a background term", isotopes, "basic", "background", "background.termId.0", {text: "first"}),
             experiment("order of a background term", isotopes, "basic", "background", "background.order.0", {text: "9"}),
-            experiment("add an excluded region", powder, "basic", "excluded_region", "excludedRegions.append"),
             experiment("remove an excluded region", powder, "basic", "excluded_region", "excludedRegion.remove.0"),
-            experiment("start of an excluded region", powder, "basic", "excluded_region", "excludedRegion.start.0", {text: "1"}),
             experiment("axis of an excluded region", crystal, "basic", "excluded_region", "excludedRegion.axis.0", {pick: true}),
             experiment("add a linked structure", phases, "basic", "linked_structure", "linkedStructure.append", {first: "linkedStructure.remove.1"}),
             experiment("remove a linked structure", phases, "basic", "linked_structure", "linkedStructure.remove.0"),
@@ -390,6 +388,57 @@ TestCase {
         tryVerify(() => said(data).length > 0, 2000, "The reason is shown");
         compare(said(data).length, 1, "The user reads one reason");
         verify(!said(data)[0].includes(older), "The reason is not that of an older edit");
+    }
+
+    // A row of the regions takes text at any time and is refused when it is applied: it is red, with the reason below the
+    // table and in no window. Add makes such a row, so it is not refused.
+    function test_region_typed_during_a_fit() {
+        const data = {example: powder, page: AppState.Page.Experiment, tab: "basic", group: "group.excluded_region", control: "excludedRegion.start.0"};
+        show(data);
+        startHeldFit();
+        opened = "";
+        untouched = state();
+        const table = control("excludedRegions.list");
+        const count = table.count;
+        press(control("excludedRegions.append"));
+        tryCompare(table, "count", count + 1, 2000, "Add makes a waiting row");
+        SettingsProof.key(table, Qt.Key_Escape);
+        tryCompare(table, "count", count, 2000, "Escape takes it away again");
+        type(control(data.control), "1", Qt.Key_Return);
+        tryVerify(() => control("excludedRegions.problem") !== null, 2000, "The reason is shown below the table");
+        compare(control("excludedRegions.problem").text, "Not applied: " + reason + ".", "The user reads the project's own reason");
+        verify(table.itemAtIndex(0).refused, "The row is marked");
+        compare(Number(control(data.control).text), 1, "The row keeps the typed start");
+        compare(windows().filter(dialog => dialog.visible).length, 0, "The reason is given once, with no window");
+        compare(state(), untouched, "The refused row leaves the project as it was");
+        verify(project.fit.running, "The fit still runs after the edit");
+    }
+
+    // A constraint too: it may ask first, whether the parameter shall lose its free state.
+    function test_constraint_typed_during_a_fit() {
+        const data = {example: powder, page: AppState.Page.Analysis, tab: "extras", group: "group.constraint", control: "constraints.append"};
+        const question = () => Ui.find(Ui.windowRoot(app), "entry.question.ok");
+        show(data);
+        startHeldFit();
+        opened = "";
+        untouched = state();
+        const table = control("constraints.list");
+        const count = table.count;
+        press(control(data.control));
+        tryCompare(table, "count", count + 1, 2000, "Add makes a waiting row");
+        compare(said(data).length, 0, "A waiting row is not refused");
+        const field = control("constraint.expression." + count);
+        tryCompare(field, "activeFocus", true, 2000, "The cursor is in the new row");
+        SettingsProof.key(field, Qt.Key_Return);
+        tryVerify(() => question() !== null || control("constraints.problem") !== null, 2000, "The row is answered when Enter leaves it");
+        if (question())
+            mouseClick(question());
+        tryVerify(() => control("constraints.problem") !== null, 2000, "The reason is shown below the table");
+        compare(control("constraints.problem").text, "Not applied: " + reason + ".", "The user reads the project's own reason");
+        verify(table.itemAtIndex(count).refused, "The row is marked");
+        compare(windows().filter(dialog => dialog.visible).length, 0, "The reason is given once, with no window");
+        compare(state(), untouched, "The refused row leaves the project as it was");
+        verify(project.fit.running, "The fit still runs after the edit");
     }
 
     // A long description typed while a fit runs is the user's work: it stays, and is written once the project takes edits.

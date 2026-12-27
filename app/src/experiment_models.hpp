@@ -14,6 +14,7 @@
 #include "edi/model.hpp"
 #include "option_list_model.hpp"
 #include "parameter_item.hpp"
+#include "entry_table_model.hpp"
 #include "row_table_model.hpp"
 
 namespace edi { struct BackgroundPointInput; }
@@ -336,7 +337,7 @@ class SingleCrystalReflectionModel : public RowTableModel {
 
 // The experiment's excluded regions: `start`, `end` pairs, editable, with append and remove. Points that were not measured
 // are none of them (ADR-0126): the Measured range group counts them.
-class ExcludedRegionListModel : public RowTableModel {
+class ExcludedRegionListModel : public EntryTableModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to an experiment")
@@ -364,6 +365,12 @@ class ExcludedRegionListModel : public RowTableModel {
                : role == QLatin1String("axis") ? setAxis(row, value.toString())
                                               : false;
     }
+    bool direct() const override;
+    void addNow() override { append(); }
+    QList<QVariant> newRow() override;
+    bool filled(const QList<QVariant>& values) const override;
+    QVariant valueOf(const QString& role, const QString& text) const override;
+    QString applyRow(const void* key, const QList<QVariant>& values) override;
 
    private:
     // Whether a row is one of the experiment's own regions.

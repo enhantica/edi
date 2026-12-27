@@ -94,7 +94,15 @@ def test_a_narrow_add_button_names_its_object_in_the_tooltip(page, full, tooltip
     [button] = buttons
     assert any(
         contains(button, f'ToolTip.text: {condition} qsTr("{tooltip}")')
-        for condition in ('buttons.wholeLabels ? "" :', 'enabled ?')
+        for condition in (
+            'buttons.wholeLabels ? "" :',
+            'enabled ?',
+            # Why nothing can be added comes first.
+            (
+                'group.constraints && group.constraints.addBlocked !== "" '
+                '? group.constraints.addBlocked : buttons.wholeLabels ? "" :'
+            ),
+        )
     ), 'The narrow button says in its tooltip what it adds'
 
 

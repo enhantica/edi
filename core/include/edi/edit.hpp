@@ -1505,6 +1505,20 @@ class Edit {
             project.aliases.erase_at(index);
         });
     }
+    // The free marks a constraint ended, back after it no longer sets them; one still set by a relation loses its mark
+    // again when the relations are applied.
+    static void free_again(Project& project, const std::vector<std::string>& names) {
+        if (names.empty()) return;
+        for (const NamedSlot& slot : named_slots(project))
+            if (std::ranges::find(names, slot.unique_name) != names.end()) slot.parameter->free = true;
+    }
+    static Edit erase_constraint(Project& project, std::size_t index, std::vector<std::string> freed) {
+        return Edit(Footprint::relations(), [&project, index, freed = std::move(freed)] {
+            check_relation_change(project, [&](Project& candidate) { candidate.constraints.erase_at(index); });
+            project.constraints.erase_at(index);
+            free_again(project, freed);
+        });
+    }
     static Edit erase_constraint(Project& project, std::size_t index) {
         return Edit(Footprint::relations(), [&project, index] {
             check_relation_change(project, [&](Project& candidate) { candidate.constraints.erase_at(index); });
@@ -1723,6 +1737,19 @@ class Edit {
         ExcludedRegion region(start, end);
         region.axis = check_excluded_region_axis(experiment, axis);
         return appending(experiment.excluded_regions, region);
+    }
+    // A whole row as it was entered, one edit and so one Undo step: at `row`, or added after the last one.
+    static Edit excluded_region_row(ExperimentBase& experiment, std::optional<std::size_t> row, ExcludedRegion entered) {
+        if (experiment.reflections || !entered.axis.value().empty()) entered.axis = check_excluded_region_axis(experiment, entered.axis.value());
+        if (!row) return appending(experiment.excluded_regions, entered);
+        return Edit(Footprint::experiment(experiment), [&experiment, at = *row, id = entered.id.value(), first = entered.first.get(), second = entered.second.get(), axis = entered.axis.value()] {
+            require_region(experiment, at);
+            auto& region = *experiment.excluded_regions[at];
+            if (region.id.value() != id) region.id = id;  // the one part that can be refused
+            region.first = first;
+            region.second = second;
+            if (!axis.empty()) region.axis = axis;
+        });
     }
     static Edit excluded_region_axis(ExperimentBase& experiment, std::size_t row, std::string axis) {
         return Edit(Footprint::experiment(experiment), [&experiment, row, axis = std::move(axis)] {
@@ -3121,8 +3148,28 @@ class Edit {
             member.expression = text;
         });
     }
-    static Edit constraint_enabled(Project& project, ParameterConstraint& member, bool enabled) {
-        return Edit(Footprint::relations(), [&project, &member, enabled] {
+    // Its id and its text together, as the row was entered.
+    static Edit constraint_row(Project& project, ParameterConstraint& member, std::string id, std::string text, std::vector<std::string> freed = {}) {
+        return Edit(Footprint::relations(), [&project, &member, id = std::move(id), text = std::move(text), freed = std::move(freed)] {
+            std::size_t at = 0;
+            while (at < project.constraints.size() && project.constraints[at].get() != &member) ++at;
+            if (at == project.constraints.size()) throw std::invalid_argument("The constraint is no longer in this project");
+            {
+                Project candidate = project;
+                if (candidate.constraints[at]->id.value() != id) candidate.constraints[at]->id = id;
+                candidate.constraints[at]->expression = text;
+                if (candidate.constraints[at]->enabled.get() && candidate.structures.empty())
+                    throw std::invalid_argument("An active constraint requires a structure");
+                complete_relations(candidate);
+                readmit_shared(project, candidate);
+            }
+            if (member.id.value() != id) member.id = id;
+            member.expression = text;
+            free_again(project, freed);
+        });
+    }
+    static Edit constraint_enabled(Project& project, ParameterConstraint& member, bool enabled, std::vector<std::string> freed = {}) {
+        return Edit(Footprint::relations(), [&project, &member, enabled, freed = std::move(freed)] {
             std::size_t at = 0;
             while (at < project.constraints.size() && project.constraints[at].get() != &member) ++at;
             if (at == project.constraints.size()) throw std::invalid_argument("The constraint is no longer in this project");
@@ -3135,6 +3182,7 @@ class Edit {
                 readmit_shared(project, candidate);
             }
             member.enabled = enabled;
+            free_again(project, freed);
         });
     }
 
