@@ -17,6 +17,7 @@ Item {
     property var report: null
     property string location: ""
     property var order: []
+    property int repeats: 0
     property string failure: ""
     property bool ended: false
 
@@ -87,7 +88,6 @@ Item {
         property int looks: 0
         property int rest: 0
         property int seen: -1
-        property int tries: 0
         interval: 50
         repeat: true
         running: surface.Window.window !== null && surface.Window.window.visible
@@ -119,8 +119,9 @@ Item {
                 looks = 0;
                 step = 3;
             } else if (step === 3 && !surface.group.saving) {
-                // A project just opened may bring its report up to date once more: the app then asks to save again.
-                if (/changed while its figures were taken/.test(surface.failure) && ++tries < 4) {
+                // The app may ask once to save again after a project was opened; a second time fails the test.
+                if (/changed while its figures were taken/.test(surface.failure) && surface.repeats < 1) {
+                    ++surface.repeats;
                     test.findChild(surface.page, "report.saveError").close();
                     surface.failure = "";
                     surface.order = [];
@@ -147,6 +148,7 @@ Item {
             Session.closeProject();
         }
         function test_figures_ready_one_after_the_other_are_all_saved() {
+            console.info("REPORT_SAVE_REPEATS " + surface.repeats);
             verify(surface.group !== null, "The page has offered its save");
             // The fixture has one structure, one experiment and seven evolution charts.
             compare(surface.order.length, 9, "Every figure has answered: " + surface.order.join(","));

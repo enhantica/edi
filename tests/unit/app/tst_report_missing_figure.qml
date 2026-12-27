@@ -5,6 +5,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 
 // Save report when a figure of the PDF does not come: no file, a message that names the figure, and a button that can be
 // used again.
@@ -122,9 +123,10 @@ Item {
             tryCompare(dialog, "visible", false, 2000, "The message closes");
         }
         // A save with every figure. A project just opened may bring its report up to date once more: the app then asks to
-        // save again.
+        // save again, once at most.
         function saveWhole() {
-            for (let tries = 0; tries < 4 && saved.count === 0; ++tries) {
+            let repeats = 0;
+            for (; repeats < 2 && saved.count === 0; ++repeats) {
                 const failures = failed.count;
                 findChild(page, "report.save").clicked();
                 tryVerify(() => saved.count > 0 || failed.count > failures, 10000, "The save ends");
@@ -135,6 +137,7 @@ Item {
                     settle();
                 }
             }
+            console.info("REPORT_SAVE_REPEATS " + (repeats - 1));
             compare(saved.count, 1, "The save succeeds");
         }
         function test_a_figure_without_a_picture_ends_the_save_data() {
@@ -255,6 +258,32 @@ Item {
             settle();
             saveWhole();
             compare(Session.project.report.lastSavedFigures.join(","), "pattern-0,structure-0", "The PDF has the single crystal's chart");
+        }
+        function click(item) {
+            Ui.scrollIntoView(item);
+            settle();
+            tryVerify(() => Ui.clickPoint(item) !== null, 2000, "The control can be clicked");
+            const point = Ui.clickPoint(item);
+            mouseClick(item, point.x, point.y);
+            settle();
+        }
+        function test_the_other_files_are_saved_after_pdf_is_unticked() {
+            open(true);
+            save("pattern-0", () => false, []);
+            refused("bank");
+            settle();
+            const box = findChild(page, "report.writesPdf");
+            verify(box.checked, "PDF is ticked");
+            const group = findChild(page, "group.reportExport");
+            if (group.collapsed)
+                click(group.titleArea);
+            click(Ui.target(box));
+            tryVerify(() => !Session.project.report.writesPdf, 2000, "The click unticks PDF");
+            settle();
+            findChild(page, "report.save").clicked();
+            tryCompare(saved, "count", 1, 10000, "The other files are saved");
+            compare(failed.count, 1, "The save has no further failure");
+            verify(written("html") && !written("pdf"), "Every ticked file but the PDF is written");
         }
         function test_a_save_without_a_pdf_takes_no_figures() {
             open(false);
