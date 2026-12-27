@@ -14,6 +14,10 @@
 
 namespace edi_app {
 
+// Whether the 2θ offset puts a measured angle outside 0° to 180°: such a point takes no part in the calculation or the
+// fit (the owner, 2026-11-19).
+bool outside_two_theta(const edi::ExperimentBase& experiment, double angle);
+
 // A measured point's position as its file writes it, trailing zeros included. One no text file gives (converted, generated,
 // or read from a binary file) has twelve digits, and as many more as keep it apart from the points beside it.
 QString position_text(const edi::PdDataBase& data, std::size_t row);
@@ -92,7 +96,7 @@ class PatternModel : public QAbstractListModel {
    public:
     enum AxisKind { TwoTheta, TimeOfFlight };
     Q_ENUM(AxisKind)
-    enum Role { XRole = Qt::UserRole + 1, IntensityMeasRole, IntensityMeasSuRole, IntensityCalcRole, DSpacingRole, IntensityBkgRole, CalcStatusRole, ResidualRole, ComponentIntensitiesRole, PositionTextRole, UnmeasuredRole };
+    enum Role { XRole = Qt::UserRole + 1, IntensityMeasRole, IntensityMeasSuRole, IntensityCalcRole, DSpacingRole, IntensityBkgRole, CalcStatusRole, ResidualRole, ComponentIntensitiesRole, PositionTextRole, UnmeasuredRole, OutsideAxisRole };
 
     PatternModel(const edi::ExperimentBase& experiment, QObject* parent);
     int count() const { return count_; }

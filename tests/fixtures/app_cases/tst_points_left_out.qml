@@ -65,6 +65,19 @@ Item {
             tryVerify(() => status(0) !== null);
             compare(status(0).toolTip, "Not measured" + gone, "a point that is both");
         }
+        // The offset moves the first point, a measured one, to -1°.
+        function test_a_point_the_offset_moves_off_the_axis() {
+            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            settled();
+            const status = row => findChild(measured, `data.status.${row}`);
+            tryVerify(() => status(0) !== null && status(0).status === "incl", 30000);
+            const offset = root.experiment.instrument.parameterNamed("calib_twotheta_offset");
+            offset.value = root.experiment.measuredRange.minimum + 1;
+            compare(offset.lastError, "");
+            settled();
+            tryCompare(status(0), "status", "excl", 30000);
+            compare(status(0).toolTip, "Outside 0° to 180° with the 2θ offset applied" + gone);
+        }
         function cleanup() {
             Session.closeProject();
         }

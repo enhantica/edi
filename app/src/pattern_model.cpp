@@ -89,6 +89,13 @@ void RangeViewModel::sync() {
     update(longest_uncertainty_, longest_uncertainty, &RangeViewModel::longestUncertaintyChanged);
 }
 
+bool outside_two_theta(const edi::ExperimentBase& experiment, double angle) {
+    if (experiment.effective_beam_mode() != edi::BeamModeEnum::CONSTANT_WAVELENGTH) return false;
+    const auto& offset = experiment.instrument.calib_twotheta_offset;
+    const double corrected = angle - (offset ? offset->value.get() : 0.0);
+    return !(corrected > 0.0 && corrected < 180.0);
+}
+
 // ---- PatternModel -------------------------------------------------------------------------------
 
 PatternModel::PatternModel(const edi::ExperimentBase& experiment, QObject* parent)
@@ -160,6 +167,9 @@ QVariant PatternModel::data(const QModelIndex& index, int role) const {
         case UnmeasuredRole:
             return static_cast<std::size_t>(index.row()) < exclusions_.size() &&
                    exclusions_[static_cast<std::size_t>(index.row())].unmeasured;
+        case OutsideAxisRole:
+            return static_cast<std::size_t>(index.row()) < data.axis().size() &&
+                   outside_two_theta(experiment_, data.axis()[static_cast<std::size_t>(index.row())]);
         default: return {};
     }
 }
@@ -174,6 +184,7 @@ QHash<int, QByteArray> PatternModel::roleNames() const {
             {IntensityBkgRole, "intensityBkg"},
             {CalcStatusRole, "calcStatus"},
             {UnmeasuredRole, "unmeasured"},
+            {OutsideAxisRole, "outsideAxis"},
             {ResidualRole, "residual"},
             {ComponentIntensitiesRole, "componentIntensities"}};
 }
@@ -243,7 +254,7 @@ void PatternModel::calculated(const QString& error) {
         // a table keeps its place.
         emit dataChanged(index(0), index(count_ - 1));
     } else if (count_ > 0 && (calc_changed || fields_changed)) {
-        emit dataChanged(index(0), index(count_ - 1), {IntensityCalcRole, DSpacingRole, IntensityBkgRole, CalcStatusRole, ResidualRole, ComponentIntensitiesRole});
+        emit dataChanged(index(0), index(count_ - 1), {IntensityCalcRole, DSpacingRole, IntensityBkgRole, CalcStatusRole, ResidualRole, ComponentIntensitiesRole, OutsideAxisRole});
     }
     if (names_changed) {
         emit componentNamesChanged();
