@@ -641,12 +641,6 @@ private:
         for (const auto& phase : phases_)
             if (&phase != main_ && !same_crystal(*main_, phase) && main_->strength < kMainPhase * phase.strength)
                 return result.reason = "main_phase_unclear", false;
-        // The norms of symmetry modes from a file belong to its cell.
-        if (detail::has_magnetic_mode_families(project_) &&
-            std::any_of(phases_.begin(), phases_.end(), [this](const Phase& phase) {
-                return structure_magnetic(*phase.structure) && (&phase == main_ || same_crystal(*main_, phase));
-            }))
-            return result.reason = "modes_need_the_cell", false;
         return true;
     }
 
