@@ -69,7 +69,7 @@ class TestFiles : public QObject {
     // A link at a new path in a scratch folder, leading to `target`; its path, or empty when it could not be made.
     Q_INVOKABLE QString linkTo(const QString& target) {
         auto scratch = std::make_unique<QTemporaryDir>();
-        const QString link = scratch->filePath(QStringLiteral("link"));
+        QString link = scratch->filePath(QStringLiteral("link"));
         if (!scratch->isValid() || !QFile::link(target.isEmpty() ? link : target, link)) return {};
         scratch_.push_back(std::move(scratch));
         return link;

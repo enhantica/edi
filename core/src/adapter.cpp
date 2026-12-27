@@ -3584,8 +3584,8 @@ void follow_suspended_modes(const Structure& structure, const std::string& from,
             if (change == crysta::ModeReferenceChange::Basis) continue;
             std::string next = crysta::mode_reference_signature(after, family.native);
             if (change == crysta::ModeReferenceChange::Uncertainty) {
-                next =
-                    next.substr(0, next.find(':')) + held->second.substr(held->second.find(':'));
+                next.resize(std::min(next.size(), next.find(':')));
+                next.append(held->second, held->second.find(':'));
             }
             held->second = std::move(next);
         }
@@ -7072,8 +7072,8 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
                             const std::vector<std::string>& x_text = {}) {
     using crysta::SuppliedUncertainty;
     struct Row {
-        double x, y, sigma;
-        bool derived, replaced;
+        double x = 0.0, y = 0.0, sigma = 0.0;
+        bool derived = false, replaced = false;
         std::size_t line = 0;
     };
     PlainDataRows out;

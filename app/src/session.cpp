@@ -3532,7 +3532,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     if (project_ != nullptr) {
         const QPointer<Session> open(this);
         const QPointer<ProjectViewModel> leaving(project_);
-        leaving->forgetNewExperiment();
+        project_->forgetNewExperiment();
         if (!open) return false;
         if (!leaving || project_ != leaving) {
             aside_next_ = false;

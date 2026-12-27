@@ -1012,8 +1012,8 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
     detail::check_related_value_writes(project, writes);
     struct PreviousValue {
         Parameter* parameter;
-        double value;
-        bool placeholder;
+        double value = 0.0;
+        bool placeholder = false;
         crysta::Uncertainty uncertainty;
     };
     std::vector<PreviousValue> before;

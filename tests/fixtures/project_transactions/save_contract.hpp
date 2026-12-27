@@ -286,9 +286,62 @@ QJsonObject savePolicy(const QString& source, const QStringList& spec) {
             {"written", written},
             {"error", session.lastError()}};
 }
+constexpr auto pendingSaveDescription = "Newer Save As while the older reply is pending";
+
+QJsonObject answerWhileNewSaveIsStaged(SavePolicyInput& input, PolicyQuestions& questions,
+                                      const QVariant& oldRequest, const QString& staleChoice,
+                                      const QString& oldDestination, const QString& newer) {
+    Session& session = input.session;
+    const QPointer<ProjectViewModel> owner(session.project());
+    const QString origin = QFileInfo(input.input).canonicalFilePath();
+    const QString requested = QFileInfo(input.temp.path()).canonicalFilePath() + "/new-destination";
+    const auto original = image(input.input, true);
+    QSignalSpy settled(&session, &Session::deferredSaveSettled);
+    QSignalSpy published(&session, &Session::localProjectSaved);
+    const auto stillPending = [&] {
+        return owner && session.project() == owner.data() && owner->saving() &&
+               QFileInfo(session.projectLocation()).canonicalFilePath() == origin &&
+               !QFileInfo::exists(newer) && settled.isEmpty() && published.isEmpty();
+    };
+    int moves = 0;
+    bool reached = false, stable = false;
+    beforeSaveMove = [&](const QString& stage, const QString& destination) {
+        if (destination != requested || ++moves != 1) return;
+        reached = QFileInfo(stage + "/project.edi").isFile() && stillPending();
+        if (!reached) return;
+        // ADR-0069: the real save is stopped at the move of its completed stage.
+        const auto staged = image(stage, true);
+        const auto error = session.lastError();
+        questions.answer(oldRequest, staleChoice);
+        turn();
+        stable = stillPending() && session.lastError() == error &&
+                 !QFileInfo::exists(oldDestination) && image(input.input, true) == original &&
+                 image(stage, true) == staged;
+    };
+    const auto stopObserving = qScopeGuard([] { beforeSaveMove = nullptr; });
+    questions.answer(questions.request(), "linked");
+    turn();
+    const bool newPublished = QFileInfo(newer + "/project.edi").isFile();
+    const bool current = owner && session.project() == owner.data() && !owner->saving() &&
+                         QFileInfo(session.projectLocation()).canonicalFilePath() == requested;
+    return {{"reachedPending", reached},
+            {"preservedWhilePending", stable},
+            {"newPublished", newPublished},
+            {"finished", settled.size() == 1 && settled.first().first().toBool() && moves == 1},
+            {"newLocation", current && published.size() == 1 &&
+                                published.first().first().toString() == requested},
+            {"oldUnchanged", !QFileInfo::exists(oldDestination) && image(input.input, true) == original},
+            {"questions", questions.count()},
+            {"written", newPublished ? savePolicyRecord(newer) : QJsonObject{}},
+            {"expectedSource", QFileInfo(input.data).canonicalFilePath()},
+            {"expectedHashes", input.hashes},
+            {"error", session.lastError()}};
+}
+
 QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
-    need(spec.size() == 2, "A save continuation declares its owner-lifetime accident");
-    const QString accident = spec[1];
+    const QString accident = spec.value(1);
+    const bool overlap = accident == "new-first-pending";
+    need(spec.size() == (overlap ? 3 : 2), "A save continuation declares its owner-lifetime accident");
     SavePolicyInput input(source, "linked");
     Session& session = input.session;
     session.project()->setIncludeDataOnSave("ask");
@@ -307,9 +360,22 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
                 {"questions", questions.count()}};
     }
     const auto oldRequest = questions.request();
-    if (accident == "old-first" || accident == "new-first") {
+    if (accident == "old-first" || accident == "new-first" || overlap) {
         const QString newer = input.temp.filePath("new-destination");
+        if (overlap) {
+            session.project()->setDescription(pendingSaveDescription);
+            settle(session);
+        }
         const bool newerAccepted = session.saveProjectAs(QUrl::fromLocalFile(newer), false, false);
+        if (overlap) {
+            need(questions.count() == 2 && questions.tagged() && oldRequest != questions.request(),
+                 "The overlap requires two separately identified save questions");
+            const QString staleChoice = spec[2];
+            need(staleChoice == "copy" || staleChoice == "cancel",
+                 "The stale reply is a Copy or a Cancel answer");
+            return answerWhileNewSaveIsStaged(input, questions, oldRequest, staleChoice,
+                                             destination, newer);
+        }
         if (questions.count() == 1) {
             const bool refused = !newerAccepted && image(newer).isEmpty();
             questions.answer(oldRequest, "linked");
@@ -332,13 +398,25 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
                     {"oldUnchanged", image(destination).isEmpty()}};
         }
         questions.answer(questions.request(), "linked");
-        turn();
+        pumpUntil([&] {
+            const auto* project = session.project();
+            return project && !project->saving() && !project->calculating() &&
+                   project->viewSettled() && QFileInfo(newer + "/project.edi").isFile() &&
+                   QFileInfo(session.projectLocation()).canonicalFilePath() ==
+                       QFileInfo(newer).canonicalFilePath();
+        }, "The newer Save As publishes and settles its adopted project before the old reply");
+        const QPointer<ProjectViewModel> afterNewOwner(session.project());
         const auto afterNew = state(session);
         const auto newBytes = image(newer);
+        const auto afterNewError = session.lastError();
         questions.answer(oldRequest, "copy");
         turn();
+        const bool sameOwner = afterNewOwner && session.project() == afterNewOwner.data();
+        const bool unchanged = sameOwner && !afterNewOwner->saving() && !afterNewOwner->calculating() &&
+                               afterNewOwner->viewSettled() && session.lastError() == afterNewError &&
+                               state(session) == afterNew && image(newer) == newBytes;
         return {{"serialized", false},
-                {"preserved", state(session) == afterNew && image(newer) == newBytes},
+                {"preserved", unchanged},
                 {"newPublished", QFileInfo(newer + "/project.edi").isFile()},
                 {"oldUnchanged", image(destination).isEmpty()}};
     }

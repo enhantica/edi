@@ -350,8 +350,9 @@ def test_auth_retry_is_bounded_and_exhaustion_never_substitutes_a_sibling(
     assert outcome.returncode != 0 and f'git {operation} exited 128' in outcome.stderr, (
         'The source fetch propagates a refusal even when a sibling could supply the pin'
     )
-    assert lines(tmp_path / 'attempts') == [operation], (
-        'Each source lookup or fetch attempts just its addressed remote operation'
+    attempts = 2 if operation == 'fetch' else 1
+    assert lines(tmp_path / 'attempts') == [operation] * attempts, (
+        'A fetch retries its exact addressed operation once, and a lookup never retries'
     )
     assert 'fixture-token-not-a-secret' not in outcome.stderr + outcome.stdout, (
         'The remote failure must never expose its credential'

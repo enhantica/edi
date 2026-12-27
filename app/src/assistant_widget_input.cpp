@@ -634,7 +634,7 @@ bool AssistantWidgetInput::mouse(QEvent::Type type, Qt::MouseButton button, QQui
     const bool old = injecting_; injecting_ = true;
     const auto release = qScopeGuard([self, old] { if (self) self->injecting_ = old; });
     const auto buttons = type == QEvent::MouseButtonRelease ? Qt::NoButton : button;
-    QMouseEvent event(type, center_, window->mapToGlobal(center_), button, buttons, Qt::NoModifier, &mouse_owner_->device);
+    QMouseEvent event(type, center_, window_->mapToGlobal(center_), button, buttons, Qt::NoModifier, &mouse_owner_->device);
     if (type == QEvent::MouseButtonPress) mouse_owner_->held_button = button;
     // cppcheck-suppress nullPointerRedundantCheck ; checked on entry; the later check is for re-entry
     event.setTimestamp(mouse_owner_->eventStamp(type));

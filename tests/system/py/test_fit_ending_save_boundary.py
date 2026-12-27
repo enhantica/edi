@@ -21,25 +21,23 @@ def assert_refused_during_write(row):
     assert not row['duringWriteStarted'], 'A refused save writes nothing'
 
 
-def test_a_save_is_asked_while_the_result_files_are_written(tutorial_observer, tmp_path):
-    # Whether a run is still writing its files when the save is asked depends on the machine, so
-    # one of three runs is enough here.
-    rows = []
+def test_save_refuses_while_the_fit_record_is_queued(tutorial_observer, tmp_path):
     for entry in ('ordinary', 'native', 'visible-native'):
         folder = tmp_path / entry
         folder.mkdir()
-        rows.append(
-            operations.operation(
-                tutorial_observer,
-                folder,
-                f'fit-ending/{entry}/running-false/success/save',
-                'powder',
-            )
+        row = operations.operation(
+            tutorial_observer, folder, f'fit-ending/{entry}/record-write/success/save', 'powder'
         )
-    asked = [row for row in rows if row['duringWrite']]
-    assert asked, 'At least one save is asked while the result files are being written'
-    for row in asked:
+        assert row['success'] and row['polls'] >= 1 and row['duringWrite'], (
+            f'{entry} reaches a real successful fit and asks Save with its record write pending'
+        )
         assert_refused_during_write(row)
+        assert row['retry'] and row['final'] == row['durable'] and not row['modified'], (
+            f'{entry} saves the fitted values after the record completion callback'
+        )
+        assert row['durableDescription'] == 'Independently authored fit-ending save state', (
+            f'{entry} retains the pending project metadata through refusal and retry'
+        )
 
 
 @pytest.mark.parametrize(('entry', 'moment'), ENTRIES)

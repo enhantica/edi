@@ -506,6 +506,54 @@ QJsonObject result_boundary(const std::string& path) {
             {"state", scientific_state(*view)}};
 }
 
+QJsonObject analysis_files(const std::string& path) {
+    QJsonObject files;
+    const QDir analysis(QString::fromStdString(path) + "/analysis");
+    const auto entries = analysis.entryInfoList(QDir::Files | QDir::Hidden | QDir::System);
+    for (const auto& entry : entries) {
+        QFile file(entry.filePath());
+        if (!file.open(QIODevice::ReadOnly))
+            throw std::runtime_error("The retained analysis files must be readable");
+        const auto bytes = file.readAll();
+        if (file.error() != QFileDevice::NoError)
+            throw std::runtime_error("The retained analysis files must be read whole");
+        files[entry.fileName()] = QString::fromLatin1(bytes.toBase64());
+    }
+    return files;
+}
+
+QJsonObject result_path_boundary(const std::string& path, bool start) {
+    const auto before = start ? analysis_files(path) : QJsonObject{};
+    QJsonArray questions;
+    bool entered = false;
+    auto view = load(path);
+    auto* fit = view->fit();
+    QJsonObject observed{{"lastError", view->lastError()},
+                         {"unavailableReason", fit->unavailableReason()},
+                         {"refused", fit->scanRefused()},
+                         {"fitted", fit->scanFitted()}};
+    if (!start) return observed;
+    observed["datasets"] = view->datasets()->count();
+    observed["outcome"] = fit->outcome();
+    observed["unchangedOnOpen"] = analysis_files(path) == before;
+
+    QObject::connect(view.get(), &edi_app::ProjectViewModel::oneWayAsked, view.get(),
+                     [&](int, const QString& name) { questions.append(name); });
+    QObject::connect(fit, &edi_app::FitViewModel::runningChanged, view.get(),
+                     [&] { entered = entered || fit->running(); });
+    fit->start();
+    until([&] { return !questions.isEmpty() || entered; }, 5000);
+    QCoreApplication::processEvents();
+    observed["unchangedWhileAsked"] = analysis_files(path) == before;
+    if (entered) {
+        fit->cancel();
+        until([&] { return !fit->running(); });
+    }
+    observed["questions"] = questions;
+    observed["entered"] = entered;
+    return observed;
+}
+
 QJsonObject outcome_settings(const std::string& path) {
     auto view = load(path);
     const auto before = table(view->experiments());

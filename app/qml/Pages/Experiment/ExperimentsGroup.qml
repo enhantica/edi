@@ -924,7 +924,8 @@ SideBarGroup {
         // What the choice is for, new for each opening, so every supported type comes first each time.
         property var intent: null
         onIntentChanged: selectedNameFilter.index = 0
-        property var experiment: null
+        // Typed, so that it is null once the experiment is removed and the load says so.
+        property ExperimentViewModel experiment: null
         property var project: null
         title: dataDialog.experiment && dataDialog.experiment.sampleForm === ExperimentViewModel.SingleCrystal ? qsTr("Load measured reflections from FullProf's .int or a plain h k l F² su file (.hkl, .dat or any other)") : qsTr("Load measured data")
         nameFilters: group.typeFilters(families)

@@ -371,12 +371,13 @@ def test_edi_every_platform_has_its_own_report(tmp_path):
         )
 
 
-def _run_report(step, row, environment, jobs, summary, monkeypatch):
+def _run_report(step, row, environment, jobs, summary, monkeypatch, *, linux_parts):
     # Bash assembles the actual arguments, including the cadence-specific checks.
     command = 'python3() { printf "%s\\0" "$@"; }\n' + _render(step['run'], row)
     bindings = {
         '${{ needs.changes.outputs.mode }}': 'full',
         '${{ needs.changes.outputs.test_cadence }}': 'night',
+        '${{ needs.changes.outputs.shards_linux }}': json.dumps(linux_parts),
         '${{ github.token }}': 'offline-report-fixture',
     }
     env = {key: bindings.get(value, value) for key, value in environment.items()}
@@ -475,10 +476,19 @@ def test_edi_reports_receive_every_shard_and_static_failure(platform, tmp_path, 
         {'name': name, 'run_attempt': 3, 'conclusion': 'success', 'steps': []} for name in names
     )
     summary = tmp_path / f'{platform}.md'
-    environment = report.get('env', {}) | step.get('env', {})
-    assert _run_report(step, row, environment, api_jobs, summary, monkeypatch) == 1, (
-        f'{platform} report must fail when its test or static checks fail'
+    linux_parts = (
+        [part['shard'] for _, _, _, part in roles['tests']] if platform == 'Linux' else []
     )
+    report_status = _run_report(
+        step,
+        row,
+        report.get('env', {}) | step.get('env', {}),
+        api_jobs,
+        summary,
+        monkeypatch,
+        linux_parts=linux_parts,
+    )
+    assert report_status == 1, f'{platform} report must fail when its test or static checks fail'
     contents = summary.read_text(encoding='utf-8')
     assert foreign not in contents, f'{platform} report must stay within its own platform'
     for index, name in enumerate(names):

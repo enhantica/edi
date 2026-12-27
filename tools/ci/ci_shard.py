@@ -2,6 +2,8 @@
 """Which test steps each CI shard of a platform runs (ADR-0121).
 
     ci_shard.py matrix PLATFORM [CADENCE]   the shard names, ["1/4", ..., "4/4"]
+    ci_shard.py app-matrix PLATFORM CADENCE  part names that run the app test tiers
+    ci_shard.py unit-matrix PLATFORM CADENCE UNIT  part names that run the named unit
     ci_shard.py static PLATFORM             its static part count, 0 without static checks
     ci_shard.py static-matrix PLATFORM [apart]  the static part names, and `apart` if asked
     ci_shard.py crysta PLATFORM GROUP...    the full Crysta Python shard matrix
@@ -9,13 +11,14 @@
     ci_shard.py plan PLATFORM CADENCE       every shard's steps and seconds
 
 tools/ci/ci-shards.json holds the shard count of each platform, a larger one where the full runs
-need it (`full_shards`), and the measured seconds of each test unit (one or more workflow steps).
+need it (`full_shards` or `night_shards`), and the measured seconds of each test unit.
 Every shard runs its slice of the core tests (pytest-split over the committed runtime bank), so
 each starts loaded with an equal share of their time. The units then go longest first, each to the
 shard whose load after taking it is least, the lowest shard on a tie. An app unit selects a shard
 that restores the producer's executable set. On a pull request a platform may run one unit in the
 last part alone (`pr_apart`): that part runs no core tests, which split over the other parts.
-On push and night, Linux and macOS also give each shard a slice of the app Python group.
+On push and night the remaining Linux and macOS parts also share the app Python group.
+Night-only dedicated units have their own parts with no core, Python app or Qt Quick slice.
 
 CADENCE is pr, push or night: a unit declared for push runs on push and night, one declared for
 night only at night, so the plan balances the units that actually run. The release candidate gives
@@ -25,6 +28,7 @@ macOS the push cadence, every other full run gives night (ADR-0147).
 from __future__ import annotations
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -50,6 +54,8 @@ def count(data: dict, platform: str, cadence: str = 'pr') -> int:
         raise SystemExit(f'ci_shard: no shard count for {platform} in {TABLE.name}')
     if cadence == PLATFORM:
         return int(data['platform_shards'][platform])
+    if cadence == 'night' and platform in data.get('night_shards', {}):
+        return int(data['night_shards'][platform])
     if cadence != 'pr':
         return int(data.get('full_shards', {}).get(platform, shards[platform]))
     return int(shards[platform])
@@ -93,28 +99,30 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
     if cadence not in CADENCES:
         raise SystemExit(f'ci_shard: cadence {cadence!r} is not one of {", ".join(CADENCES)}')
     n = count(data, platform, cadence)
-    apart = data.get('pr_apart', {}).get(platform) if cadence == 'pr' else None
-    if apart and (n < 2 or platform not in data['units'].get(apart, {}).get('seconds', {})):
-        raise SystemExit(f'ci_shard: {platform} cannot run {apart!r} in a part of its own')
-    cores = n - 1 if apart else n
+    apart = dedicated_units(data, platform, cadence)
+    cores = n - len(apart)
+    if cores < 1 or any(
+        platform not in data['units'].get(unit, {}).get('seconds', {}) for unit in apart
+    ):
+        raise SystemExit(f'ci_shard: {platform} cannot run {apart!r} in dedicated parts')
     core = float(data.get('core_tests', {}).get(platform, 0)) / cores
-    app_seconds = data.get('app_python', {}).get(platform, 0) if cadence != 'pr' else 0
+    app_seconds = app_total(data, platform, cadence)
     app_python = bool(app_seconds)
     shards = [
         {
             'units': [],
             'app': app_python,
             'app_python': app_python,
-            'seconds': core + app_seconds / n,
+            'seconds': core + app_seconds / cores,
             'core_shard': f'{k}/{cores}',
         }
         for k in range(1, cores + 1)
     ]
-    if apart:
-        unit = data['units'][apart]
+    for name in apart:
+        unit = data['units'][name]
         seconds = float(unit_seconds(unit, cadence)[platform])
         shards.append({
-            'units': [apart],
+            'units': [name],
             'app': bool(unit.get('app')),
             'app_python': False,
             'seconds': seconds,
@@ -123,7 +131,7 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
     units = [
         (float(unit_seconds(unit, cadence)[platform]), name, unit)
         for name, unit in data['units'].items()
-        if platform in unit['seconds'] and runs(unit, cadence) and name != apart
+        if platform in unit['seconds'] and runs(unit, cadence) and name not in apart
     ]
     for seconds, name, unit in sorted(units, key=lambda item: (-item[0], item[1])):
         best = min(range(cores), key=lambda i: (shards[i]['seconds'], i))
@@ -133,10 +141,46 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
     # The units go first: the Qt Quick pieces then fill the parts with the least, so a part
     # with a long unit takes fewer of them.
     if qt and cadence != 'pr' and app_python:
-        start = [shard['seconds'] for shard in shards]
+        start = app_tier_loads(shards)
         for shard, seconds in zip(shards, qt_loads(platform, n, start), strict=True):
             shard['seconds'] += seconds
     return shards
+
+
+def dedicated_units(data: dict, platform: str, cadence: str) -> tuple[str, ...]:
+    if cadence == 'night':
+        return tuple(data.get('night_apart', {}).get(platform, ()))
+    if cadence == 'pr' and (unit := data.get('pr_apart', {}).get(platform)):
+        return (unit,)
+    return ()
+
+
+def app_total(data: dict, platform: str, cadence: str) -> float:
+    if cadence == 'pr':
+        return 0
+    normal = data.get('app_python', {}).get(platform, 0)
+    return data.get('night_app_python', {}).get(platform, normal) if cadence == 'night' else normal
+
+
+def app_tier_loads(shards: list[dict]) -> list[float]:
+    """A dedicated unit cannot receive an app-tier test."""
+    return [shard['seconds'] if shard['app_python'] else math.inf for shard in shards]
+
+
+def app_parts(seconds: list[float], start: list[float], *, seed_parts: bool = False) -> list[int]:
+    """Place the ordered units on the lightest eligible parts, seeding night app jobs."""
+    loads = list(start)
+    eligible = [index for index in range(len(loads)) if math.isfinite(loads[index])]
+    seed_parts = seed_parts or len(eligible) != len(loads)
+    unassigned = iter(sorted(eligible, key=loads.__getitem__) if seed_parts else ())
+    parts = []
+    for took in seconds:
+        index = next(unassigned, None)
+        if index is None:
+            index = min(eligible, key=loads.__getitem__)
+        loads[index] += took
+        parts.append(index)
+    return parts
 
 
 def unit_loads(platform: str, cadence: str, n: int) -> list[float] | None:
@@ -146,7 +190,9 @@ def unit_loads(platform: str, cadence: str, n: int) -> list[float] | None:
         return None
     if count(data, platform, cadence) != n:
         return None
-    return [shard['seconds'] for shard in plan(data, platform, cadence, qt=False)]
+    if not data.get('app_python', {}).get(platform) or cadence == 'pr':
+        return None
+    return app_tier_loads(plan(data, platform, cadence, qt=False))
 
 
 def platform_plan(data: dict, platform: str) -> list[dict]:
@@ -200,6 +246,16 @@ def main(argv: list[str]) -> int:
     ):
         n = count(data, *argv[1:])
         print(json.dumps([f'{k}/{n}' for k in range(1, n + 1)]))
+    elif (len(argv) == 3 and argv[0] == 'app-matrix') or (
+        len(argv) == 4 and argv[0] == 'unit-matrix'
+    ):
+        shards = plan(data, *argv[1:3], qt=False)
+        parts = [
+            f'{i}/{len(shards)}'
+            for i, shard in enumerate(shards, 1)
+            if (argv[3] in shard['units'] if argv[0] == 'unit-matrix' else shard['app_python'])
+        ]
+        print(json.dumps(parts))
     elif len(argv) >= 3 and argv[0] == 'crysta':
         print(json.dumps(crysta_matrix(data, argv[1], argv[2:])))
     elif len(argv) == 2 and argv[0] == 'static':

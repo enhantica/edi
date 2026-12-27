@@ -103,7 +103,7 @@ struct Line {
     std::string text;
     std::string comment;
     std::string original_comment;
-    std::size_t number = 0;
+    std::size_t number{};
 };
 
 struct PCR {
@@ -4942,7 +4942,7 @@ void neutron_scattering_tables(const PCR& pcr, Project& project, const std::vect
 
 struct TubeLine {
     std::string_view name;
-    double wavelength;
+    double wavelength = 0.0;
 };
 
 // The Kα1 line whose f' and f'' FullProf takes for X-rays of any wavelength, unless the PCR gives them: the longest

@@ -65,19 +65,24 @@ unequal time, since a few files hold most of the run time.
   transaction observer when built. Compiler and timing caches remain independent of this handoff.
 - The app's Python group runs in the app environment for its Qt and headless display tools. It
   imports the default environment's core build. CI uses the builds retained by the producer.
-  On pushes, nightlies and release dispatches, every Linux and macOS test shard runs a disjoint
-  slice of the group. Files stay whole so their tests share the same fixtures and run in
-  collection order. The weights use the logged setup, call and teardown times from
-  [run 47481655802](https://github.com/enhantica/edi/actions/runs/47481655802) first, then the
-  runtime bank for other tests. The platform report requires each slice to pass. The Qt Quick Test
-  files are split the same way. The image comparison still runs once per platform. ADR-0147 says
-  which route runs them on macOS.
-- Every desktop shard runs its pytest-split slice of the core suite. `tools/ci/core_durations.py`
-  projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
-  selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.
-  `tools/ci/ci_shard.py` balances the remaining steps using the platform timings in `tools/ci/ci-shards.json`.
-  On a pull request, Linux runs the CLI projects and lessons in a part of their own, without core tests, since
-  they alone take as long as a core slice.
+  On pushes, nightlies and release dispatches, the shared Linux and macOS parts each run a
+  disjoint slice of the Python and Qt Quick groups. Short Python files share their module
+  fixtures in collection order. Each part keeps collection order within a long file. Linux
+  night cadence splits long files by case times and uses logged setup, call and teardown times
+  where they exceed the earlier timing bank. These updates affect only the split. The platform report checks
+  every shared Python slice named by the planner. The image comparison runs once per platform.
+  ADR-0147 says which route runs the app checks on macOS.
+  [Run 52139206374 timing source](https://github.com/enhantica/edi/actions/runs/52139206374)
+- Shared desktop parts run disjoint pytest-split slices of the core suite.
+  `tools/ci/core_durations.py` projects measured Python seconds from the committed
+  `tests/per-pr-runtimes.tsv` through the same selectors the shard passes to pytest. It spreads
+  module setup over that module's measured nodes. `tools/ci/ci_shard.py` balances the remaining
+  steps using the platform timings in `tools/ci/ci-shards.json`. On a pull request, Linux runs
+  the CLI projects and lessons in a dedicated part. On night cadence, the walkthrough plans,
+  built-in lesson results, assistant UI suite and TSan have separate parts without core or app
+  slices, so the shared parts can complete their work within the job budget. The local walkthrough
+  replay took 278.11 seconds. The built-in lessons took 996.12 seconds, including their existing
+  failures and timeout paths, so the planner rounds that workload to 1,000 seconds.
 - `static · <platform> · k/N` starts after its platform's build on a desktop platform, and takes the native
   artifact and the moc sources that build made. The parts verify the generated sources against their app configuration
   before analyzing them (ADR-0093). Windows uses the MSVC packaging configuration.
