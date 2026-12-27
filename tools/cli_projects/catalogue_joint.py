@@ -132,7 +132,7 @@ def pd_neut_xray_cwl_pbso4_d1a_lab() -> dict[str, str]:
         'project.edi': project_record(
             'pd-neut-xray-cwl_pbso4-d1a-lab',
             'PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray',
-            'Lead sulfate · Neutron and X-ray data · Joint structure fit',
+            'Lead sulfate · Neutrons and X-rays fitted together',
             instrument='D1A',
             facility='ILL',
             neutron=False,
