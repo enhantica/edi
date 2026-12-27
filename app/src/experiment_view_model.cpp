@@ -280,7 +280,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       excluded_regions_(new ExcludedRegionListModel(experiment_, editor, this)),
       reflections_(new ReflectionListModel(experiment_, this)),
       single_crystal_reflections_(new SingleCrystalReflectionModel(experiment_, project, this)),
-      preferred_orientation_(new PrefOrientListModel(experiment_, editor, registry, this)),
+      preferred_orientation_(new PrefOrientListModel(project, experiment_, editor, registry, this)),
       linked_structures_(new LinkedStructureListModel(project, experiment_, editor, registry, this)),
       magnetic_reflections_(new MagneticReflectionListModel(project, experiment_, editor, this)),
       scattering_source_(new ScatteringSourceViewModel(experiment_, editor, this)),
@@ -1738,7 +1738,7 @@ bool ExperimentViewModel::exportInstrument(const QString& path) {
     if (download) QDir().mkpath(memory);
     try {
         const std::optional<edi::InstrumentFormat> format = edi::instrument_format_for(target.toStdString());
-        if (!format || !format->write) throw edi::IoError(path.toStdString() + " is not an instrument file edi writes");
+        if (!format) throw edi::IoError(path.toStdString() + " is not an instrument file edi writes");
         edi::write_instrument_file(experiment_, target.toStdString(), format->key);
         if (download) {
             // Exported once the browser's save chooser has the file: a cancelled chooser exports nothing.

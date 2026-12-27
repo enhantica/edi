@@ -652,27 +652,27 @@ issue = "529"
 nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-162f-0]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The iteration counts differ from those frozen in November and the reduced chi-square by 1e-7 to 3e-5 relative."
+reason = "The fit takes 3 iterations where the pin has 1, and its reduced chi-square is 1e-7 higher, relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:300"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:323"
 issue = "529"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-213f-0]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The iteration counts differ from those frozen in November and the reduced chi-square by 1e-7 to 3e-5 relative."
+reason = "The end of this fit depends on the rounding of the machine: 4 iterations on the hosted runners, 9 where the pin was made, and a reduced chi-square 8e-5 higher, relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:300"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:323"
 issue = "529"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_scan-324f-0]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The iteration counts differ from those frozen in November and the reduced chi-square by 1e-7 to 3e-5 relative."
+reason = "The fit takes 3 iterations where the pin has 1."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:300"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:323"
 issue = "529"
 
 [[test]]
@@ -1407,29 +1407,12 @@ error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:300"
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_y2cugamn4o12-wish_scan-32p-0]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The iteration counts differ from those frozen in November and the reduced chi-square by 1e-7 to 3e-5 relative."
-expires = 2027-01-15
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-xray-cwl_latp-bm01_scan-0]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The iteration counts differ from those frozen in November and the reduced chi-square by 1e-7 to 3e-5 relative."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:300"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-xray-cwl_latp-bm01_scan-1]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The iteration counts differ from those frozen in November and the reduced chi-square by 1e-7 to 3e-5 relative."
+reason = "Without asymmetry the fit takes 17 iterations where the pin of November has 18, and its reduced chi-square is 1.5e-4 higher, relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:300"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:323"
 issue = "529"
 
 [[test]]
@@ -2079,57 +2062,30 @@ expires = 2027-01-15
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_2k]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
 nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_scan-213f]"
 platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+owner = "slot D"
+reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:178"
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_hs-hrpt]"
+nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[cli-pd-neut-cwl_cosio-d20_scan-213f]"
 platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+owner = "slot D"
+reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:178"
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_lbco-hrpt]"
+nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[python-pd-neut-cwl_cosio-d20_scan-213f]"
 platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
+owner = "slot D"
+reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_lbco_simulation]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
+error = "AssertionError tests/system/py/test_case_regression_pins.py:178"
 issue = "532"
 
 [[test]]
@@ -2864,36 +2820,36 @@ issue = "533"
 nodeid = "tests/system/py/test_scan_driver_resume.py::test_callback_runs_after_each_result_is_committed"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
+reason = "The test looks for a line of crysta's scan driver that has since been written otherwise, so its set-up stops."
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_driver_resume.py:90"
+setup_error = "AssertionError tests/system/py/test_scan_driver_resume.py:82"
 issue = "533"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_driver_resume.py::test_resume_gate_rejects_real_duplicate_work_with_unchanged_csv_and_events"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
+reason = "The test looks for a line of crysta's scan driver that has since been written otherwise, so its set-up stops."
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_driver_resume.py:90"
+setup_error = "AssertionError tests/system/py/test_scan_driver_resume.py:82"
 issue = "533"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_driver_resume.py::test_resumed_facade_csv_is_cell_identical_to_native_driver_consistency"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
+reason = "The test looks for a line of crysta's scan driver that has since been written otherwise, so its set-up stops."
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_driver_resume.py:90"
+setup_error = "AssertionError tests/system/py/test_scan_driver_resume.py:82"
 issue = "533"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_driver_resume.py::test_stop_retains_committed_rows_and_continue_visits_only_remaining_files"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
+reason = "The test looks for a line of crysta's scan driver that has since been written otherwise, so its set-up stops."
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_driver_resume.py:90"
+setup_error = "AssertionError tests/system/py/test_scan_driver_resume.py:82"
 issue = "533"
 
 [[test]]
@@ -18932,7 +18888,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:130"
+error = "AssertionError tests/system/py/test_operation_contracts.py:137"
 issue = "497"
 
 [[test]]
@@ -18941,7 +18897,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:130"
+error = "AssertionError tests/system/py/test_operation_contracts.py:137"
 issue = "497"
 
 [[test]]
@@ -18950,7 +18906,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:130"
+error = "AssertionError tests/system/py/test_operation_contracts.py:137"
 issue = "497"
 
 [[test]]
@@ -18959,7 +18915,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:130"
+error = "AssertionError tests/system/py/test_operation_contracts.py:137"
 issue = "497"
 
 [[test]]
@@ -18968,7 +18924,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:130"
+error = "AssertionError tests/system/py/test_operation_contracts.py:137"
 issue = "497"
 
 [[test]]
@@ -18977,7 +18933,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:130"
+error = "AssertionError tests/system/py/test_operation_contracts.py:137"
 issue = "497"
 
 [[test]]
@@ -21048,24 +21004,6 @@ error = "AssertionError tests/system/py/test_current_row_input.py:118"
 issue = "505"
 
 [[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable5-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:118"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[preferredOrientation.list-editable5-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:118"
-issue = "505"
-
-[[test]]
 nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[reflections.list-hover-dark]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -21284,7 +21222,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(636) (reflections-#) The rendered row has every declared column"
+error = "tests/unit/app/tst_table_geometry.qml(643) (reflections-#) The rendered row has every declared column"
 issue = "505"
 
 [[test]]
@@ -21293,7 +21231,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(862) (scan-with-extracts) Uncaught exception: Value is undefined and could not be converted to an object"
+error = "tests/unit/app/tst_table_geometry.qml(869) (scan-with-extracts) Uncaught exception: Value is undefined and could not be converted to an object"
 issue = "505"
 
 [[test]]
@@ -21302,7 +21240,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(959) () Changing unseen model content leaves the declared width unchanged"
+error = "tests/unit/app/tst_table_geometry.qml(966) () Changing unseen model content leaves the declared width unchanged"
 issue = "505"
 
 [[test]]
@@ -21311,7 +21249,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(192) () 'The actual live table and declared containing GroupBox expansion settle within the same geometry clock' returned FALSE. ()"
+error = "tests/unit/app/tst_table_geometry.qml(1024) () Common numbering/ID starts agree"
 issue = "505"
 
 [[test]]
@@ -22823,87 +22761,6 @@ owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
 error = "tests/unit/app/tst_scan_view_content.qml(4611) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_accessible_scan_controls"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(635) (independent) Keyboard Reset clears the real result set before the style witness restarts"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_button_style"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(543) (dark) 'The enabled Fit caption is pure white in light mode and pure black in dark mode' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_disabled_style"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(716) (dark) Keyboard Reset clears the same completed scan results as pointer input"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_local_scan_uses_normal_fit_bar"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(379) () 'An all-local scan uses the ordinary determinate fit bar without a download counter' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_outdated_outcome"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(928) (independent) 'Every completed scan stores its required result and provenance file: analysis/results-provenance.csv' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_outdated_results_banner"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(928) (independent) 'Every completed scan stores its required result and provenance file: analysis/results-provenance.csv' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_preference_default_and_user_store"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(238) () 'Fit results preferences live on the actual Prompts tab' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_refit_and_undo"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(928) (independent) 'Every completed scan stores its required result and provenance file: analysis/results-provenance.csv' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_results_preference"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(238) (scan-off) 'Fit results preferences live on the actual Prompts tab' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -24791,7 +24648,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(223) (independent) I#/I#: real input selects the requested tab: appBar.tab.analysis"
+error = "tests/unit/app/UiInteraction.js(226) (independent) I#/I#: real input selects the requested tab: appBar.tab.analysis"
 issue = "508"
 
 [[test]]
@@ -25312,7 +25169,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_width_work.qml(200) (preferred-orientation) preferredOrientation.list publishes one width pass per complete model change"
+error = "tests/unit/app/tst_table_width_work.qml(200) (parameters) parameters.list publishes one width pass per complete model change"
 issue = "508"
 
 [[test]]
@@ -26957,159 +26814,6 @@ reason = "Tutorial and lesson pages: command-line lessons, display tables, filte
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_notebook_pipeline.py:101"
 issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-sc-neut-cwl_tb2ti2o7-heidi_simulation]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_lmo-echidna]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_y2o3-spodi]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_yalo3-al2o3-spodi]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-tof_si-sepd]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-tof_cecoal-polaris]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-tof_ceo2-pearl]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-tof_lbco-si-mcstas]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-tof_ncaf-wish]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-tof_ferrite-austenite-beer]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-xray-cwl_lam7o3-p021]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-xray-cwl_pbso4-d1a-lab]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-xray-cwl_latp-bm01_scan]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-sc-neut-cwl_tb2ti2o7-heidi]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-sc-neut-cwl_pr2nio4-5c2]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-sc-neut-tof_taurine-senju]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-sc-neut-cwl_cosio-heidi]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Fails in the warm run of 2026-12-18 on code this task did not change (its only product changes are the path separator fix and the app test host's first Qt Graphs theme); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_regression_pins.py:93"
-issue = "532"
 
 [[test]]
 nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_owner_selection_rejects_coordinated_consumer_changes[deletion]"
@@ -29431,15 +29135,6 @@ reason = "Scan view cases fail their ownership, layout, redraw or status checks.
 issue = "506"
 expires = 2027-01-15
 error = "tests/unit/app/tst_fast_chart_redraws.qml(570) (analysis-map-#) 'Every whole toolbar control stays inside the chart' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_fit_controls.qml::StatusFitControls::test_scan_controls"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_fit_controls.qml(635) (independent) Keyboard Reset clears the real result set before the style witness restarts"
 
 [[test]]
 nodeid = "tests/unit/app/tst_constraint_undo.qml::ConstraintUndo::test_each_relation_edit"

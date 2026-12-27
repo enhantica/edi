@@ -216,7 +216,7 @@ QString BackgroundTermListModel::remove(int row) {
 
 ExcludedRegionListModel::ExcludedRegionListModel(edi::ExperimentBase& experiment, ProjectEditor& editor,
                                                  QObject* parent)
-    : RowTableModel({"id", "start", "end", "axis", "unmeasured", "note"}, parent), experiment_(experiment), editor_(editor) {
+    : RowTableModel({"id", "start", "end", "axis"}, parent), experiment_(experiment), editor_(editor) {
     sync();
 }
 
@@ -675,14 +675,8 @@ void ExcludedRegionListModel::sync() {
     QList<Row> rows;
     for (const auto& region : experiment_.excluded_regions) {
         rows.append({region.get(), {QString::fromStdString(region->id.value()), region->first.get(), region->second.get(),
-                                    QString::fromStdString(region->axis.value()), false, QString()}});
+                                    QString::fromStdString(region->axis.value())}});
     }
-    // The points that were not measured, after the user's regions: worked out from the data, so read only.
-    const auto lines = edi::unmeasured_lines(experiment_, edi::excluded_region_ranges(experiment_.excluded_regions));
-    while (unmeasured_keys_.size() < lines.size()) unmeasured_keys_.push_back('\0');
-    for (std::size_t i = 0; i < lines.size(); ++i)
-        rows.append({&unmeasured_keys_[i], {tr("not measured"), lines[i].start, lines[i].end, QString(), true,
-                                            QString::fromStdString(lines[i].count_text())}});
     setTableRows(rows);
 }
 
@@ -733,7 +727,7 @@ QString ExcludedRegionListModel::estimate() {
     // The detected regions not already held, appended together as one edit: one publication and one Undo step.
     std::vector<std::pair<double, double>> fresh;
     for (const edi::DetectedRegion& region : found) {
-        bool held = region.unmeasured;  // left out as it is, and listed
+        bool held = region.unmeasured;  // left out as it is
         for (const auto& existing : experiment.excluded_regions)
             held = held || (existing->first.get() == region.start && existing->second.get() == region.end);
         if (!held) fresh.emplace_back(region.start, region.end);
@@ -1062,9 +1056,10 @@ void LinkedStructureListModel::remove(int row) {
 
 // ---- PrefOrientListModel -------------------------------------------------------------------------
 
-PrefOrientListModel::PrefOrientListModel(edi::ExperimentBase& experiment, ProjectEditor& editor,
-                                         ParameterRegistry& registry, QObject* parent)
-    : RowTableModel({"structureId", "indexH", "indexK", "indexL", "marchR", "marchRandomFract"}, parent),
+PrefOrientListModel::PrefOrientListModel(const edi::Project& project, edi::ExperimentBase& experiment,
+                                         ProjectEditor& editor, ParameterRegistry& registry, QObject* parent)
+    : RowTableModel({"structureId", "colorIndex", "indexH", "indexK", "indexL", "marchR", "marchRandomFract"}, parent),
+      project_(project),
       experiment_(experiment),
       editor_(editor),
       registry_(registry) {
@@ -1072,20 +1067,33 @@ PrefOrientListModel::PrefOrientListModel(edi::ExperimentBase& experiment, Projec
 }
 
 void PrefOrientListModel::sync() {
+    const QStringList structures = structure_keys(project_);
+    QStringList textured, names, refusals;
     QList<Row> rows;
     for (const auto& row : experiment_.preferred_orientation) {
+        const QString id = QString::fromStdString(row->structure_id);
+        textured.append(id);
         rows.append({row.get(),
-                     {QString::fromStdString(row->structure_id), row->index_h.get(), row->index_k.get(),
-                      row->index_l.get(),
+                     {id, static_cast<int>(structures.indexOf(id)), row->index_h.get(), row->index_k.get(), row->index_l.get(),
                       parameter_role(registry_, &row->march_r), parameter_role(registry_, &row->march_random_fract)}});
+    }
+    for (const auto& link : experiment_.linked_structures) {
+        const QString id = QString::fromStdString(link->structure_id.value());
+        names.append(id);
+        refusals.append(textured.contains(id) ? tr("'%1' has a preferred orientation already").arg(id) : QString());
+    }
+    // Before the rows, whose selectors read them.
+    if (names != structure_names_) {
+        structure_names_ = names;
+        emit structureNamesChanged();
+    }
+    if (refusals != structure_refusals_) {
+        structure_refusals_ = refusals;
+        emit structureRefusalsChanged();
     }
     setTableRows(rows);
     // A row can be added while a linked structure has none.
-    const bool can_append = std::any_of(
-        experiment_.linked_structures.begin(), experiment_.linked_structures.end(), [this](const auto& link) {
-            return std::none_of(experiment_.preferred_orientation.begin(), experiment_.preferred_orientation.end(),
-                                [&](const auto& row) { return row->structure_id.value() == link->structure_id.value(); });
-        });
+    const bool can_append = refusals.contains(QString());
     if (can_append != can_append_) {
         can_append_ = can_append;
         emit canAppendChanged();

@@ -14,8 +14,8 @@
 
 namespace edi {
 
-// An instrument file (ADR-0129): the instrument resolution of one or more banks, read from another program's file or a
-// CIF with an instrument block (a user with the standard's `.edi` loads it as an experiment instead). A bank is held as
+// An instrument file (ADR-0129): the instrument resolution of one or more banks, read from another program's file, from
+// edi's own `.edi` (an instrument file or a project's powder experiment) or from a CIF with an instrument block. A bank is held as
 // an experiment carrying only its instrument part: the beam mode, probe and peak type, the width laws, the instrument
 // items and the resolution table.
 // What loading one bank sets on an experiment (edi ADR-0129 item 7), worked out once when the bank is read and checked

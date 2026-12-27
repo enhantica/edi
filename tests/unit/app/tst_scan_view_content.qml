@@ -47,6 +47,7 @@ Rectangle {
         property var applicationWindow
         property var preferencesDialog
         property var preferencesSelector
+        SignalSpy { id: askedOneWay; target: Session.project; signalName: "oneWayAsked" }
         SignalSpy { id: deferredScanSave; target: Session; signalName: "deferredSaveSettled" }
         SignalSpy { id: seriesLoadSettled; signalName: "dataLoadSettled" }
         SignalSpy { id: seriesRecalculated; signalName: "recalculated" }
@@ -1660,6 +1661,16 @@ Rectangle {
             verify(row !== undefined, "The real project exposes the scan cell parameter");
             return row.parameter;
         }
+        // Reset asks first, for Undo cannot bring the results back (ADR-0149).
+        function resetFit() {
+            const project = Session.project, before = askedOneWay.count;
+            project.fit.reset();
+            compare(askedOneWay.count, before + 1, "ADR-0149: Reset asks before it removes the results");
+            const question = askedOneWay.signalArguments[before];
+            compare(question[1], "statusBar.fit.resetDialog", "The question is the one about Reset");
+            verify(project.fit.canReset, "Nothing is removed before the answer");
+            project.answerOneWay(question[0], true);
+        }
         function scanSelect(index) {
             Session.project.currentExperimentIndex = index;
             tryVerify(() => Session.project.currentExperimentIndex === index &&
@@ -1787,7 +1798,7 @@ Rectangle {
             scanCell().value = 4.217;
             tryVerify(() => !Session.project.calculating && Session.project.readyForEdit(), 5000,
                 "The staged edit has finished calculating before Reset clears its results");
-            Session.project.fit.reset();
+            resetFit();
             tryVerify(() => !Session.project.fit.canReset && scanRows(root).length === 0, 5000,
                 "Reset removes the fitted results");
             scanSaveWithPendingCount(root, 0);
@@ -1964,7 +1975,7 @@ Rectangle {
                 "The first fit publishes one header and every point");
             const first = rows();
             Ui.saveProject(this, Session, "The app saves the project with results before Reset");
-            fit.reset();
+            resetFit();
             tryVerify(() => !fit.canReset && rows().length === 0, 5000,
                 "The real Reset discards the completed result generation");
             fit.start();

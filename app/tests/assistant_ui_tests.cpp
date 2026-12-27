@@ -243,6 +243,12 @@ static int assistantToolPeer() {
                 if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return 1;
                 file.write((params.value("baseInstructions").toString() + params.value("developerInstructions").toString()).toUtf8());
             }
+            // And what each conversation taken up again was sent, one line of JSON each.
+            if (qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS") && method == "thread/resume") {
+                QFile resumed(receipt + ".resumed");
+                if (!resumed.open(QIODevice::Append)) return 1;
+                resumed.write(QJsonDocument(params).toJson(QJsonDocument::Compact) + '\n');
+            }
             const auto effort = params.value("config").toObject().value("model_reasoning_effort");
             const auto tools = params.value("dynamicTools").toArray();
             QJsonArray advertised;
@@ -4968,6 +4974,21 @@ private slots:
             if (step == "saveas") QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(session->projectLocation()).fileName(), QString("copy"), 30000);
             if (QTest::currentTestFailed()) return;
         }
+        // Taking the conversation up again sends its id, the model, the settings and the fixed instructions, and
+        // nothing of the project: that waits for the user's consent and message.
+        const auto resumedWithoutProject = [&] {
+            const auto sent = lines(".resumed");
+            QVERIFY(!sent.isEmpty());
+            const QSet<QString> settings{"threadId", "excludeTurns", "cwd", "sandbox", "approvalPolicy", "approvalsReviewer",
+                                         "modelProvider", "model", "config", "baseInstructions", "developerInstructions"};
+            for (const auto& line : sent) {
+                const auto params = QJsonDocument::fromJson(line.toUtf8()).object();
+                QCOMPARE(params.value("threadId").toString(), QString("load-thread"));
+                for (const auto& key : params.keys()) QVERIFY2(settings.contains(key), qPrintable(key));
+                for (const QString& part : {folder.path(), QString("lbco"), QString("hrpt")})
+                    QVERIFY2(!line.contains(part, Qt::CaseInsensitive), qPrintable(part));
+            }
+        };
         const QString location = expected.isEmpty() ? QString() : expected == "created" ? created : folder.filePath(expected);
         const auto same = [&](const QString& path) { return QFileInfo(path).canonicalFilePath() == QFileInfo(location).canonicalFilePath(); };
         QVERIFY2(same(recorded()), qPrintable("recorded: " + recorded()));
@@ -4981,6 +5002,7 @@ private slots:
             QCOMPARE(session->project() != nullptr, !steps.contains("reset"));
             if (session->project()) QVERIFY(same(session->projectLocation()));
             QVERIFY2(same(recorded()), qPrintable("recorded: " + recorded()));
+            resumedWithoutProject();
             assistant->clearHistory();
             return;
         }

@@ -1623,6 +1623,65 @@ private slots:
         }
     }
 
+    // A recovery copy opens in another place than it was kept in: the rows of a fitted scan, whose data files lie
+    // outside the project, still belong to it there. A name that Windows does not allow does not stop it.
+    void aRecoveredScanKeepsItsResults() {
+        QTemporaryDir data, places;
+        QVERIFY(data.isValid() && places.isValid());
+        const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
+        const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
+        qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
+        const std::filesystem::path example(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project");
+        const std::filesystem::path place = places.path().toStdString();
+        std::filesystem::copy(example, place / "project", std::filesystem::copy_options::recursive);
+        std::filesystem::rename(place / "project/experiments/d20_scan", place / "data");
+        QFile analysis(places.filePath(QStringLiteral("project/analysis/analysis.edi")));
+        QVERIFY(analysis.open(QIODevice::ReadWrite));
+        QByteArray text = analysis.readAll();
+        text.replace("_sequential_fit.data_dir experiments/d20_scan", "_sequential_fit.data_dir ../data");
+        QVERIFY(text.contains("../data") && analysis.seek(0) && analysis.write(text) == text.size() && analysis.resize(text.size()));
+        analysis.close();
+
+        auto session = std::make_unique<Session>(nullptr);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(places.filePath(QStringLiteral("project")))),
+                 qPrintable(session->lastError()));
+        const auto settled = [&] {
+            const auto* project = session->project();
+            return !project->fit()->running() && !project->calculating() && project->readyForEdit();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(settled() && session->project()->fit()->available(), 60000);
+        session->project()->fit()->start();
+        QTRY_VERIFY_WITH_TIMEOUT(settled() && session->project()->fit()->scanFitted() == 3, 120000);
+        session->project()->setIncludeDataOnSave(QStringLiteral("linked"));
+        // As deep in a folder as the recovery copy will be, so its links lead to the data from there.
+        const QString fitted = data.filePath(QStringLiteral("made/scan/project"));
+        QVERIFY(QDir().mkpath(QFileInfo(fitted).path()));
+        QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(fitted), false, true), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        session = std::make_unique<Session>(nullptr);
+        QVERIFY(session->startUntitledProject());
+        session->project()->setTitle(QStringLiteral("Kept 4714"));
+        QTRY_VERIFY_WITH_TIMEOUT(session->recovery_ && session->recovery_->idle() &&
+                                     QFileInfo::exists(session->recovery_->project() + QStringLiteral("/project.edi")),
+                                 30000);
+        const QString id = session->recovery_->id();
+        const QString kept = session->recovery_->project();
+        session.reset();
+
+        QVERIFY(QDir(kept).removeRecursively() && QDir().rename(fitted, kept));
+#ifndef Q_OS_WIN
+        QFile odd(kept + QStringLiteral("/run_12:30.txt"));
+        QVERIFY(odd.open(QIODevice::WriteOnly) && odd.write("notes") == 5);
+        odd.close();
+#endif
+        session = std::make_unique<Session>(nullptr);
+        QCOMPARE(session->recoveryOffers().size(), 1);
+        QVERIFY2(session->openRecovery(id), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+        QVERIFY(session->project()->path() != kept);
+        QCOMPARE(session->project()->fit()->scanFitted(), 3);
+    }
+
     // A browser chooser asked for after the user's click has passed, as at the end of a save or a calculation, waits
     // for a click of its own: the window is asked, its OK opens the chooser inside that click, one waiting chooser at
     // a time, and Cancel answers as the chooser's own cancel would. While the click is live it opens at once.
@@ -3443,10 +3502,14 @@ private slots:
     void viewSettingsRefusedDuringTrial() {
         ProjectViewModel project(model(), nullptr);
         candidate(project);
-        const auto before = project.assistantProject()->structures[0]->view.get();
-        project.structureViewOptions()->setShowLabels(!project.structureViewOptions()->showLabels());
-        QCOMPARE(project.assistantProject()->structures[0]->view.get(), before);
-        QVERIFY(!project.lastError().isEmpty());
+        const auto before = project.assistantProject()->structure_view.get();
+        const bool labels = project.structureViewOptions()->showLabels();
+        QSignalSpy refused(&project, &ProjectViewModel::refused);
+        project.structureViewOptions()->setShowLabels(!labels);
+        QCOMPARE(project.assistantProject()->structure_view.get(), before);
+        QCOMPARE(project.structureViewOptions()->showLabels(), labels);
+        QCOMPARE(refused.size(), 1);
+        QVERIFY(refused.front().front().toString().startsWith("The assistant is trying a change."));
     }
     void reportRefusedBeforeWriting() {
         ProjectViewModel project(model(), nullptr);

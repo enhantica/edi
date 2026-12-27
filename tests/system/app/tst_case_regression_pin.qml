@@ -21,14 +21,24 @@ TestCase {
         Session.closeProject();
         appWindow.destroy();
     }
-    function test_real_app_example_result() {
+    function finishExample(templateOnly) {
         const identity = CasePinProof.identity();
         verify(identity.length > 0, "Gate 2: the runner declares one concrete case");
         Session.openExample(identity);
         tryVerify(() => Session.hasProject && Session.openedExample === identity, 10000, "Gate 2: the actual app bundle supplies the requested case");
         tryVerify(() => !Session.project.calculating && CasePinProof.ready(Session.project), 30000, "Gate 2: the actual app finishes its initial calculation before fitting or observing it");
+        // One bank only: a scan of several banks would need "joint" here, as in Python.
+        if (templateOnly)
+            Session.project.analysis.fittingMode = "single";
         verify(CasePinProof.start(Session.project), "Gate 2: the actual app worker accepts the example operation");
         tryCompare(CasePinProof, "completed", true, 3500000, "Gate 2: the real app worker must finish the entire example");
         verify(CasePinProof.writeReceipt(), "Gate 2: the real app result is captured before any rounded Save");
+    }
+    function test_real_app_example_result() {
+        finishExample(false);
+    }
+    // The pins of some scans are those of their template file fitted alone.
+    function test_real_app_template_result() {
+        finishExample(true);
     }
 }

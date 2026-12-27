@@ -5880,7 +5880,7 @@ NB_MODULE(_edi, m) {
                 if (!format) throw edi::IoError(path + " is not an instrument file edi writes");
                 edi::write_instrument_file(self, path, format->key);
             },
-            "path"_a, "Write the instrument part in the format of the file's suffix (.irf or .instprm).")
+            "path"_a, "Write the instrument part in the format of the file's suffix (.irf, .instprm or .edi).")
         .def_prop_ro(
             "instrument_file",
             [](const edi::ExperimentBase& self) -> std::optional<std::string> {
@@ -5894,7 +5894,8 @@ NB_MODULE(_edi, m) {
                 if (self.instrument_file_note.empty()) return std::nullopt;
                 return self.instrument_file_note;
             },
-            "What reading the instrument file converted (a MAUD asymmetry to S/L, D/L), or None.")
+            "What to know about the loaded instrument file, such as a converted asymmetry or widths that include a sample's "
+            "broadening, or None.")
         .def_prop_ro(
             "unmeasured_points", &edi::unmeasured_points,
             "How many points of the measured powder data were never measured (an uncertainty of zero beside positive "

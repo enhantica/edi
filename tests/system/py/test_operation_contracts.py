@@ -137,8 +137,9 @@ def test_held_value_has_no_change_listeners_until_one_release(
         assert step['project'] == 0, (
             'Only calculation lifecycle signals may invoke project listeners during a held step'
         )
-        assert step['fields'] == 0, (
-            'No parameter change signal invokes any listener while its value is held'
+        assert step['fields'] == 0, 'Beside its value, no parameter announces a change while held'
+        assert step['values'] == index + 1, (
+            'The held value is announced once for each step (ADR-0070)'
         )
         assert step['general'] == 0, (
             'A chart-only held calculation never emits the general recalculated signal'
@@ -155,8 +156,8 @@ def test_held_value_has_no_change_listeners_until_one_release(
         assert row['steps'][-1]['busy'], (
             'The busy-release witness releases before its actual calculation completes'
         )
-    assert row['releaseChanges'] == 1, (
-        'The selected value publishes one change after the complete held operation'
+    assert row['releaseChanges'] == len(row['steps']), (
+        'The release does not announce the value of the last step again'
     )
     assert row['releaseGeneral'] == 1, (
         'The settled or busy release has one deferred general publication'

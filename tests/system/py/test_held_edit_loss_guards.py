@@ -22,7 +22,8 @@ def test_held_edit_stays_visible_to_every_native_guard_query(
     assert row['heldDirty'], (
         'An initially clean project reports its real unsaved held edit before release'
     )
-    assert (row['heldFields'], row['heldModified'], row['heldEdited']) == (0, 0, 0), (
+    assert row['heldFields'] == 1, 'The field shows the held value at once (ADR-0070)'
+    assert (row['heldModified'], row['heldEdited']) == (0, 0), (
         'Reading truthful held dirty state never restores per-step change notifications'
     )
     assert row['preserved'], (

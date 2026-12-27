@@ -12053,9 +12053,6 @@ void ApplicationInfo::scientificSelectorChanged(const QJSValue& index, int kind,
         if (!panelUsageTruth(taken)) reportProjectRefusal(f);
     } else if (kind == 2 || kind == 3) {
         const auto spaceGroup = assistantContextField(f, "row", "spaceGroup"); writeReported(f, spaceGroup, kind == 2 ? "nameHM" : "coordSystemCode", panelUsageGlobalCall(f, "textAt", {index}));
-    } else {
-        const auto rows = assistantContextField(f, "group", "rows"), row = assistantContextField(f, "row", "index");
-        const auto value = textIndex(f, panelUsageRead(f, assistantContextField(f, "group", "rows"), "structureNames"), index); panelUsageMemberCall(f, rows, "setStructureId", {row, value});
     }
     projectCall(f, restoreBinding);
 }
