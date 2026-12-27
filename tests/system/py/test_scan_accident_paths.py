@@ -473,7 +473,12 @@ def test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start(ac
     if damage == 'csv':
         csv.write_text(csv.read_text().replace('10.126', 'XX.XXX'))
     elif damage == 'foreign-path':
-        csv.write_text(csv.read_text().replace('experiments/d20_scan/', '/foreign/d20_scan/'))
+        filename = files(target)[1].name
+        csv.write_text(
+            csv.read_text().replace(
+                f'experiments/d20_scan/{filename}', f'/foreign/d20_scan/{filename}', 1
+            )
+        )
     elif damage == 'sidecar-json':
         (target / 'analysis/scan-run.json').write_text('{"template":')
     else:
@@ -483,7 +488,7 @@ def test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start(ac
     observed = harness.invoke('result-boundary', target)
     before = observed['before']
     assert before['lastError'] or before['unavailableReason'], (
-        'Damaged results: opening a corrupt index/provenance or foreign dataset identity names '
+        'Damaged results: opening a corrupt index/provenance or a mixed-folder result names '
         'its refusal instead of assuming a current legacy run'
     )
     assert not observed['run']['entered'] and observed['unchanged'], (
