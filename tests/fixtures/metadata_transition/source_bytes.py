@@ -13,6 +13,7 @@ from tests.fixtures.c06_t8 import seed_updates
 from tests.fixtures.metadata_transition import (
     d20_background,
     example_comments,
+    example_constraints,
     example_starts,
     fast_descent_pins,
     microstructure_inputs,
@@ -51,6 +52,7 @@ def example_descriptions():
 
 def previous_example_description(data):
     """Recover the exact prior project bytes for the historical source checks."""
+    data = example_constraints.previous_content(data)
     row = example_descriptions().get(hashlib.sha256(data).hexdigest())
     if row is None:
         return data

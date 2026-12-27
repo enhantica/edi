@@ -288,8 +288,31 @@ def loaded_settings(project_dir: str | Path) -> dict[str, dict[str, dict]]:
 _ASYMMETRY = re.compile(r'(?m)^(_instrument_profile\.asym_(?:bb_[ab][01]|fcj_(?:sl|dl))) .*$')
 
 
+_FREE_WAVELENGTH = re.compile(r'(?m)^(_instrument\.setup_wavelength \S+?)\([^)\n]*\)$')
+
+
+def hold_wavelength(project: Path) -> int:
+    """Hold every free wavelength of the project copy at its start, as FullProf's fits do."""
+    changed = 0
+    for path in sorted((project / 'experiments').glob('*.edi')):
+        text, count = _FREE_WAVELENGTH.subn(r'\1', path.read_text(encoding='utf-8'))
+        changed += count
+        path.write_text(text, encoding='utf-8')
+    return changed
+
+
+def wavelength_held(project: Path) -> None:
+    """The project copy with its free wavelength held; it must have one."""
+    if not hold_wavelength(project):
+        raise ValueError('wavelength-held: the project frees no wavelength')
+
+
 def fix_asymmetry_off(project: Path) -> None:
-    """Fix every Bérar-Baldinozzi or FCJ asymmetry coefficient of the project copy at 0."""
+    """Fix every Bérar-Baldinozzi or FCJ asymmetry coefficient of the project copy at 0.
+
+    A free wavelength is held too, as in the FullProf fit this copy is compared with.
+    """
+    hold_wavelength(project)
     changed = 0
     for path in sorted((project / 'experiments').glob('*.edi')):
         text, count = _ASYMMETRY.subn(r'\1 0', path.read_text(encoding='utf-8'))
@@ -374,7 +397,11 @@ def form_factor_j0(project: Path) -> None:
 
 
 # A variant names a registered descent, or one of these changes to the project copy.
-PROJECT_VARIANTS = {'asymmetry-off': fix_asymmetry_off, 'form-factor-j0': form_factor_j0}
+PROJECT_VARIANTS = {
+    'asymmetry-off': fix_asymmetry_off,
+    'form-factor-j0': form_factor_j0,
+    'wavelength-held': wavelength_held,
+}
 
 Unit = tuple[str, dict[str, str], dict, Callable[[Path], None] | None, str]
 

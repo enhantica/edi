@@ -2,5 +2,5 @@ _edi.schema_version 3
 
 _metadata.name pd-neut-cwl_nio-d20_synthetic
 _metadata.title "NiO [C_c2/c] · D20 @ ILL, simulated"
-_metadata.description "Magnetic nickel oxide · Simulated neutron data · Magnetic moment fit"
+_metadata.description "Nickel oxide · Antiferromagnetic order"
 _metadata.authors .
