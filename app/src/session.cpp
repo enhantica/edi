@@ -3219,6 +3219,28 @@ QUrl Session::suggestedSaveTarget(bool zip) const {
     return QUrl::fromLocalFile(QDir(folder).filePath(zip ? name + QStringLiteral(".zip") : name));
 }
 
+namespace {
+// The open project's warnings not shown yet, set aside while another project loads so that they do not count as its
+// own, and put back when that one does not replace it.
+class HeldWarnings {
+   public:
+    explicit HeldWarnings(std::shared_ptr<bool> replaced) : replaced_(std::move(replaced)), held_(edi::take_engine_warnings()) {}
+    HeldWarnings(const HeldWarnings&) = delete;
+    HeldWarnings& operator=(const HeldWarnings&) = delete;
+    ~HeldWarnings() {
+        if (*replaced_) return;
+        try {
+            (void)edi::take_engine_warnings();  // of the project that did not open
+            edi::return_engine_warnings(std::move(held_));
+        } catch (...) {}
+    }
+
+   private:
+    std::shared_ptr<bool> replaced_;
+    std::vector<std::string> held_;
+};
+}  // namespace
+
 bool Session::open(const QString& directory,const QString& example,const std::function<bool()>& afterOpen,
                    const std::function<bool(const QString&)>& beforeAdoption) {
     const PendingOpenSource pending(*this,directory);
@@ -3229,8 +3251,8 @@ bool Session::open(const QString& directory,const QString& example,const std::fu
     QStringList sources;  // each loader warning's project file, so a later Text-tab edit of that file can settle it
     QPointer<ProjectViewModel> opened;
     auto adopted=std::make_shared<bool>(false);
+    const HeldWarnings held(adopted);
     try {
-        (void)edi::take_engine_warnings();  // of the project before: the ones taken below are this load's
         edi::Project project = edi::load_project(directory.toStdString(), edi::ProjectLoadMode::Construction,
                                                  edi::SourcedWarningSink([&warnings, &sources](const std::string& file, const std::string& message) {
             warnings.append(QString::fromStdString(message));
@@ -3312,7 +3334,6 @@ QString linked_scan_directory(const edi::Project& project) {
 }  // namespace
 
 QPointer<ProjectViewModel> Session::loadCopy(const QString& source,const QString& target,bool recovery,QStringList& warnings,QStringList& sources) {
-    (void)edi::take_engine_warnings();  // of the project before, as in open()
     edi::Project project = edi::load_project(source.toStdString(), edi::ProjectLoadMode::Construction,
                                              edi::SourcedWarningSink([&warnings, &sources](const std::string& file, const std::string& message) {
         warnings.append(QString::fromStdString(message));
@@ -3353,6 +3374,7 @@ bool Session::openCopy(const QString& source,const QString& target,const QString
     QStringList sources;  // each loader warning's project file, so a later Text-tab edit of that file can settle it
     QPointer<ProjectViewModel> opened;
     auto adopted=std::make_shared<bool>(false);
+    const HeldWarnings held(adopted);
     try {
         opened = loadCopy(source, target, recovery != nullptr, warnings, sources);
     } catch (const std::exception& refusal) {
@@ -3627,6 +3649,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     // Before anything can read the next project: work queued for the replaced one sees a new generation.
     ++project_generation_;
     project_ = target;
+    (void)edi::take_engine_warnings();  // of the project replaced; its own load's are in `warnings`
     if (recovered) {
         recovery_ = recovered;
         recovery_offers_.erase(std::remove(recovery_offers_.begin(), recovery_offers_.end(), recovered),
