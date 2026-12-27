@@ -720,6 +720,10 @@ def compile_objects(build: Path, alone: Alone, outputs: list[str]) -> list[str]:
         return []
     # One target of the build file, as Windows limits a command line's length.
     alone.write([f'build portable_changed: phony {" ".join(outputs)}'])
+    large = ROOT / 'tools/ci/compile_large.py'
+    if large.is_file():  # this script's own test copies it alone into an empty project
+        first = [sys.executable, str(large), str(build), 'portable_changed', '--keep-going']
+        subprocess.run(first, check=True)
     if subprocess.run(ninja(build, 'portable_changed'), check=False).returncode:
         return ['the changed C++ does not compile']
     return []
