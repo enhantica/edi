@@ -57,6 +57,55 @@ TestCase {
         compare(told.count, 1);
         verify(told.signalArguments[0][0].startsWith("The widths in d20.edi may include its sample's broadening"));
     }
+    Component {
+        id: experiments
+
+        ExperimentsGroup {}
+    }
+    // The file dialog of `title` among everything `holder` declares.
+    function dialog(holder, title) {
+        for (const each of [...(holder.data ?? holder.contentData ?? [])]) {
+            const found = each.title === title && each.currentFolder !== undefined ? each : dialog(each, title);
+            if (found)
+                return found;
+        }
+        return null;
+    }
+    // A save beside another project's experiments would add one to it, so it does not open where the last load was.
+    function test_a_save_does_not_follow_a_load() {
+        open("pd-neut-cwl_lbco-hrpt");
+        const loaded = Qt.resolvedUrl(examples + "pd-neut-cwl_cosio-d20/project/experiments/d20.edi");
+        DialogFolders.remember("loadInstrument", loaded);
+        const group = createTemporaryObject(experiments, test);
+        const folder = ApplicationInfo.folderOf(loaded).toString();
+        const load = dialog(group, "Load an instrument file");
+        const save = dialog(group, "Save the instrument resolution");
+        verify(load !== null && save !== null);
+        compare(load.currentFolder.toString(), folder);
+        verify(save.currentFolder.toString() !== folder, save.currentFolder.toString());
+    }
+    // The word about combined widths goes on with the experiment that took them.
+    function test_the_note_goes_on() {
+        const note = file => `The widths in ${file} may include its sample's broadening, which makes the size and strain broadening ` +
+              "fitted with this instrument too small.";
+        const folder = TestFiles.copyFolder(local("pd-neut-cwl_lbco-hrpt/project"));
+        verify(folder !== "");
+        verify(Session.openProject(TestFiles.url(folder)), Session.lastError);
+        tryVerify(() => !Session.project.calculating, 60000);
+        const load = file => {
+            const block = Session.project.currentExperimentIndex;
+            const plan = Session.project.planInstrumentLoad(file, [block]);
+            verify(!plan.error, plan.error);
+            told.clear();
+            verify(Session.project.loadInstrumentBanks(file, [block], [plan.sources[0].bank]), Session.project.lastError);
+            compare(told.count, 1);
+            return told.signalArguments[0][0];
+        };
+        compare(load(local("pd-neut-cwl_cosio-d20/project/experiments/d20.edi")), note("d20.edi"));
+        tryVerify(() => Session.save(), 30000, Session.lastError);
+        open("pd-neut-cwl_lbco-hrpt");
+        compare(load(folder + "/experiments/hrpt.edi"), note("d20.edi"));
+    }
     function test_banks_of_another_project() {
         open("pd-neut-tof_ncaf-wish");
         const blocks = Session.project.instrumentBlocks(Session.project.currentExperimentGroup);

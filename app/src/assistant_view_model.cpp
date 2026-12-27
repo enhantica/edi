@@ -1625,9 +1625,36 @@ struct AssistantViewModel::State {
             {"failure_stage",view.failure_stage?work_report_observed(QLatin1StringView(view.failure_stage)):history_unqueued?work_report_observed("retain"):missing},
             {"initial_loaded",view.loaded},{"recovered_original",view.recovered}};
     }
+    // Conversations left for another one before they were on disk: a failed save of one is still told.
+    std::vector<std::unique_ptr<AssistantHistoryArchive>> left_archives;
+    QString left_history_error;
+    void keep_left_archive(std::unique_ptr<AssistantHistoryArchive> left) {
+        if(!left || history_archive_thread.isEmpty())return;
+        const auto view=left->view();
+        if(view.pending || view.failure_stage)left_archives.push_back(std::move(left));
+    }
+    // Only text is set here: the caller tells it. A left conversation that is open again tells its own failure.
+    void read_left_archives() {
+        QSet<QString> failed;QString stage;
+        const auto open=history_archive?history_archive->view().path:QString();
+        std::erase_if(left_archives,[&](const auto& left) {
+            const auto view=left->view();
+            if(view.failure_stage && !view.working && view.path!=open) {failed.insert(view.path);stage=QString::fromLatin1(view.failure_stage);}
+            return !view.pending && !view.failure_stage;
+        });
+        left_history_error=failed.isEmpty()?QString():failed.size()==1
+            ?QObject::tr("The previous conversation could not be saved to disk (%1). It is kept until you close edi; open it again to try once more.").arg(stage)
+            :QObject::tr("%1 earlier conversations could not be saved to disk (%2). They are kept until you close edi; open each again to try once more.")
+                .arg(failed.size()).arg(stage);
+    }
     void history_completed() noexcept {
         const QPointer<AssistantViewModel> receiver(&owner);
         try {
+            if(const auto before=left_history_error;publishing) {
+                read_left_archives();
+                if(left_history_error!=before)emit owner.lastErrorChanged();
+                if(!receiver || receiver->state_.get()!=this)return;
+            }
             if(!publishing || !history_archive || history_archive_thread!=history_session)return;
             bool mergedLegacy=false;
             if(history_legacy_archive) {
@@ -1695,6 +1722,7 @@ struct AssistantViewModel::State {
         if(history_archive && history_archive_thread.isEmpty() && !history_base_included &&
             history_archive->view().path.endsWith("/assistant/history.json") && !history_legacy_archive)
             history_legacy_archive=std::move(history_archive);
+        keep_left_archive(std::move(history_archive));
         history_archive=std::move(prepared);history_path=path;history_archive_thread=original;
         if(adoptInitial) {
             if(original.isEmpty())history=view.latest_rows;
@@ -22901,7 +22929,8 @@ QString AssistantViewModel::lastError() const {
     if (!state_->preference_save_error.isEmpty()) return state_->preference_save_error;
     if (!state_->preference_error.isEmpty()) return state_->preference_error;
     if (!state_->saved_choice_warning.isEmpty()) return state_->saved_choice_warning;
-    return state_->history_error;
+    if (state_->history_error.isEmpty() || state_->left_history_error.isEmpty()) return state_->history_error + state_->left_history_error;
+    return state_->history_error + ' ' + state_->left_history_error;
 }
 QVariantMap AssistantViewModel::usage() const {
     QVariantMap result{{"available",false},{"stale",false},{"buckets",QVariantList{}},

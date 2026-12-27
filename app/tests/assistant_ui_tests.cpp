@@ -5055,6 +5055,8 @@ private slots:
         QTest::newRow("add-send-handoff-reset") << "add-send-handoff-reset";
         QTest::newRow("reset-file-moved") << "reset-file-moved";
         QTest::newRow("unsent-file-moved") << "unsent-file-moved";
+        QTest::newRow("unsaved-then-new") << "unsaved-then-new";
+        QTest::newRow("two-unsaved") << "two-unsaved";
     }
     void resetProjectKeepsTheConversation() {
         QFETCH(QString, flow);
@@ -5067,7 +5069,10 @@ private slots:
         QVERIFY2(!copied, copied.message().c_str());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         qputenv("EDI_UI_OWNED_THREADS", "1");
-        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); qunsetenv("EDI_UI_OWNED_THREADS"); });
+        if (flow == "unsaved-then-new") qputenv("EDI_UI_RESUMABLE", "1");
+        const auto unset = qScopeGuard([] {
+            for (const char* name : {"EDI_UI_RECORD_RESULTS", "EDI_UI_OWNED_THREADS", "EDI_UI_RESUMABLE"}) qunsetenv(name);
+        });
         const QString receipt = folder.filePath("peer");
         const auto restore = offlinePeer({QJsonObject{{"tool", "inspect_project"}, {"arguments", QJsonObject{}}}}, receipt);
         QQmlApplicationEngine engine;
@@ -5191,6 +5196,54 @@ private slots:
             QTest::qWait(500);
             QCOMPARE(lines(".threads").size(), 2);
             assistant->clearHistory();
+            return;
+        }
+        if (flow == "two-unsaved") {
+            // The open conversation's own failure stands beside the word about the one left before it, and two left
+            // conversations are counted.
+            const auto refuse = [&](const QByteArray& thread) {  // an open conversation: a folder takes its file's name
+                const QString file = edi_app::app_local_data_location() + "/assistant/history/" +
+                    QString::fromLatin1(QCryptographicHash::hash(thread, QCryptographicHash::Sha256).toHex()) + ".json";
+                QTRY_VERIFY_WITH_TIMEOUT(QFileInfo(file).isFile(), 10000);
+                QVERIFY(QFile::remove(file) && QDir().mkpath(file));
+            };
+            const auto says = [&](const QString& text) { return assistant->lastError().contains(text); };
+            refuse("load-thread");
+            if (QTest::currentTestFailed()) return;
+            assistant->clearHistory();
+            QTRY_VERIFY2_WITH_TIMEOUT(says("The previous conversation could not be saved to disk"), qPrintable(assistant->lastError()), 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);  // a message sent while it connects is not sent
+            refuse("load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            QVERIFY2(!assistant->submitDraft("Read it again.").isEmpty(), qPrintable(assistant->lastError()));
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".results").size(), 2, 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QTRY_VERIFY2_WITH_TIMEOUT(says("The conversation is kept for now, but it could not be saved to disk"), qPrintable(assistant->lastError()), 10000);
+            QVERIFY2(says("The previous conversation could not be saved to disk"), qPrintable(assistant->lastError()));
+            assistant->clearHistory();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().startsWith("2 earlier conversations could not be saved to disk"),
+                                      qPrintable(assistant->lastError()), 10000);
+            return;
+        }
+        if (flow == "unsaved-then-new") {
+            // The conversation cannot be written when New session leaves it: the user is told, and once it can be
+            // written it is saved when it is opened again.
+            const QString file = edi_app::app_local_data_location() + "/assistant/history/" +
+                QString::fromLatin1(QCryptographicHash::hash("load-thread", QCryptographicHash::Sha256).toHex()) + ".json";
+            QTRY_VERIFY_WITH_TIMEOUT(fileText(file).contains("Read this project."), 10000);
+            QVERIFY(QFile::remove(file) && QDir().mkpath(file));  // a folder of its name refuses the write
+            assistant->clearHistory();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().startsWith("The previous conversation could not be saved to disk"),
+                                      qPrintable(assistant->lastError()), 10000);
+            QVERIFY(!shown("Read this project."));
+            QVERIFY(QDir().rmdir(file));
+            // The choice is taken once the new conversation is ready.
+            QTRY_VERIFY2_WITH_TIMEOUT((assistant->selectSession("load-thread"), assistant->sessionsLoading()),
+                                      qPrintable("not taken: " + assistant->state() + " " + assistant->sessionsError()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(fileText(file).contains("Read this project."),
+                                      qPrintable(assistant->state() + " " + assistant->lastError() + " " + assistant->sessionsError()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().isEmpty(), qPrintable(assistant->lastError()), 10000);
             return;
         }
         if (flow.startsWith("send-after-archive")) {

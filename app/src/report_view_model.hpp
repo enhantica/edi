@@ -225,6 +225,9 @@ class ReportViewModel : public QObject {
     // One of the preview's figures for the next save's PDF, by its name in the static text (structure-0, pattern-1,
     // ...); a null image is left out.
     Q_INVOKABLE void setFigure(const QString& name, const QImage& image);
+    // A save whose figures of these names (as setFigure's) could not be drawn: it writes nothing, and saveFailed names
+    // them by their structure, experiment or parameter.
+    Q_INVOKABLE void refuseMissingFigures(const QStringList& names);
     // Builds the model again from the project; the project calls it once per coalesced change, and when the Analysis
     // page's correlation level changes.
     void refresh();
