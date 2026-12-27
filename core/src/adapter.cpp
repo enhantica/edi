@@ -14447,13 +14447,6 @@ std::vector<std::string> take_engine_warnings() {
     return taken;
 }
 
-void return_engine_warnings(std::vector<std::string> warnings) {
-    const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
-    for (std::string& later : engine_warnings)
-        if (std::find(warnings.begin(), warnings.end(), later) == warnings.end()) warnings.push_back(std::move(later));
-    engine_warnings = std::move(warnings);
-}
-
 std::vector<std::string> surface_roughness_tokens() {
     return crysta::file_tokens(crysta::TokenField::SurfaceRoughnessType, crysta::BeamModeEnum::ConstantWavelength);
 }

@@ -5883,8 +5883,6 @@ std::vector<std::string> absorption_file_tokens(BeamModeEnum mode);
 // range are left out: standing_warnings names those that still hold.
 void collect_engine_warnings();
 std::vector<std::string> take_engine_warnings();
-// Puts warnings taken but not shown back, before those held since.
-void return_engine_warnings(std::vector<std::string> warnings);
 // The one message level for crysta's diagnostics and edi's own messages (owner record 2026-11-09):
 // "error", "warning" (the default), "info" or "debug". A message shows when its severity is at or above
 // the level; an error always shows. set_log_level refuses another word, and prints what crysta reports
