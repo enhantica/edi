@@ -407,7 +407,10 @@ ExperimentWorkflowSession {
         loadWithoutAdjusting(project, () => {
             project.loadDataInto(project.currentExperiment, gsasInput.replacement);
             const asked = () => Probe.objectsNamed(app, "datasets.replaceData").find(question => question.opened);
-            tryVerify(() => asked() !== undefined, 5000, "ADR-0149: loading over measured data asks first");
+            tryVerify(() => {
+                settle();
+                return asked() !== undefined;
+            }, 5000, "ADR-0149: loading over measured data asks first");
             MeasuredLoad.answerOneWay(this, asked(), true);
         });
         const witness = {

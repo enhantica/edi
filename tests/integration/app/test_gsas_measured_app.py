@@ -262,7 +262,11 @@ def test_large_selection_checks_files_off_the_window_thread(tmp_path, kind):
             assert json.loads(heartbeat) == expected, (
                 'The window processes a queued event while the file check waits for bytes'
             )
-            os.write(descriptor, b'\0' * 4096)
+            # The seek back to the start fails on a FIFO, so each format probe needs its own bytes.
+            release = b'\0' * (2 * 4096)
+            assert os.write(descriptor, release) == len(release), (
+                'The held pipe supplies a complete block to both measured-file format probes'
+            )
             receipt, output = host.receive('ONLINE_RESULT ')
             host.failed = json.loads(receipt) != {'id': host.sequence, 'passed': True}
             assert not host.failed, (
