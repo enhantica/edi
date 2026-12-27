@@ -596,8 +596,10 @@ ExperimentWorkflowSession {
         verify(project.loadDataInto(project.currentExperiment, fixture.path),
                "The normal data-load route schedules the constructed powder pattern");
         const panel = options();
-        compare(panel.question.hasRegions, fixture.intervals.length > 0,
-                "The dialog reports proposals exactly when there are unmeasured points");
+        compare(panel.question.hasUnmeasured, fixture.intervals.length > 0,
+                "The dialog reports when there are unmeasured points");
+        compare(panel.question.onlyUnmeasured, fixture.intervals.length > 0 && !fixture.legacyReason,
+                "The dialog distinguishes unmeasured points from proposals for measured points");
         for (const field of panel.essentials) {
             const value = field.item.endsWith("setup_wavelength") ? "1.54" :
                 field.item.endsWith("calib_d_to_tof_linear") ? "4000" : "0";
@@ -618,16 +620,11 @@ ExperimentWorkflowSession {
                     "The load reports the one nonpositive row with positive uncertainty when present");
         }
         const intervals = Probe.rows(experiment.excludedRegions).sort((a, b) => a.start - b.start);
-        const proposed = fixture.legacyReason ? intervals.filter(region =>
-            region.start === fixture.intervals[0][0] && region.end === fixture.intervals[0][1]) : intervals;
+        if (!fixture.legacyReason)
+            compare(intervals.length, 0,
+                    "Unmeasured points do not create stored regions or retain a replaced region");
         const listed = fixture.count
             ? [[fixture.intervals[0][0], fixture.intervals[fixture.intervals.length - 1][1]]] : fixture.intervals;
-        compare(proposed.map(region => [region.start, region.end]), listed,
-                "The sidebar lists up to five unmeasured places one by one and more in one row from first to last");
-        const count = fixture.count ? fixture.count.points + " points in " + fixture.count.places + " places" : "";
-        if (!fixture.legacyReason)
-            compare(proposed.map(region => region.note), listed.map(() => count),
-                    "Only a row that stands for many places counts its points and places");
         const messages = loadInformation.signalArguments.map(args => String(args[0]));
         const notMeasured = messages.filter(message => /\bnot measured\b/i.test(message));
         // Reading the file tells how many points have counts and no uncertainty (ADR-0126), apart from the places.
@@ -639,26 +636,24 @@ ExperimentWorkflowSession {
             compare(Number(fileMessages[0].match(/(\d+) of \d+ points/)?.[1]), fixture.countedWithoutUncertainty,
                     "The message on the uncertainties gives the number of these points: " + fileMessages[0]);
         compare(deadMessages.length, listed.length,
-                "Messages gives the reason not measured in one line for each row of the sidebar");
-        if (fixture.count) {
-            const numbers = (deadMessages[0].replace(/,(?=\d{3}\b)/g, "").match(/\d+(?:\.\d+)?/g) || []).map(Number);
-            for (const expected of [fixture.count.points, fixture.count.places, ...listed[0]])
-                verify(numbers.includes(expected), "The one line names " + expected + ": " + deadMessages[0]);
+                "Messages names each unmeasured place up to five, or groups the remaining cases into one line");
+        for (const [index, [first, last]] of listed.entries()) {
+            const message = deadMessages[index];
+            const numbers = (message.replace(/,(?=\d{3}\b)/g, "").match(/\d+(?:\.\d+)?/g) || []).map(Number);
+            compare(numbers.slice(-((first === last) ? 1 : 2)), first === last ? [first] : [first, last],
+                    "The not-measured message names the authored bounds: " + message);
+            if (fixture.count)
+                verify(message.includes(fixture.count.points + " points in " + fixture.count.places + " places"),
+                       "The grouped message counts the unmeasured points and places: " + message);
         }
-        if (data.tag.endsWith("-singleton")) {
-            const [first, last] = fixture.intervals[0];
-            const matching = deadMessages.filter(message => {
-                const bounds = (message.replace(/,(?=\d{3}\b)/g, "")
-                                       .match(/\d+(?:\.\d+)?/g) || []).map(Number);
-                return bounds.includes(first) && bounds.includes(last);
-            });
-            compare(matching.length, 1, "The not-measured message names both authored bounds");
-        }
+        if (data.replace)
+            compare(messages.filter(message => /1 excluded region.*removed/i.test(message)).length, 1,
+                    "The load reports removing the stored region separately from the unmeasured points");
         for (const message of deadMessages)
             verify(!/\b(?:added|replaced)\b/i.test(message),
                    "A derived not-measured interval is reported without an authored region edit");
         if (fixture.legacyReason) {
-            const legacy = intervals.filter(region => region !== proposed[0]);
+            const legacy = intervals;
             if (fixture.beamMode === "time-of-flight")
                 verifyWishRegions(legacy);
             else {
