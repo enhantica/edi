@@ -948,8 +948,8 @@ void ReportViewModel::refuseMissingFigures(const QStringList& names) {
             shown.append(tr("the evolution of %1").arg(known ? QString::fromStdString((*report_.evolution)[index].name) : name));
         }
     }
-    emit saveFailed(shown.size() == 1 ? tr("The figure of %1 could not be drawn. Save the report again.").arg(shown.front())
-                                      : tr("These figures could not be drawn: %1. Save the report again.").arg(shown.join(QStringLiteral(", "))));
+    emit saveFailed(shown.size() == 1 ? tr("The figure of %1 could not be drawn, so no file was saved. Try again, or untick PDF to save the other files.").arg(shown.front())
+                                      : tr("These figures could not be drawn, so no file was saved: %1. Try again, or untick PDF to save the other files.").arg(shown.join(QStringLiteral(", "))));
 }
 
 QHash<QString, QImage> ReportViewModel::takeFigures() {

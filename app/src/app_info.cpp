@@ -9660,10 +9660,11 @@ void reportCaptureEnd(const PanelUsageFrame& f) {
                figures = assistantContextField(f, "printFigures", "figures");
     projectWrite(f, "printFigures", "jobs", controlEmptyArray(f)); projectWrite(f, "printFigures", "copies", controlEmptyArray(f));
     projectWrite(f, "printFigures", "done", consentNull()); projectWrite(f, "printFigures", "figures", consentNull());
+    // `done` ends the save, so it is called whatever the removal does.
+    EditorFinally answer{f, [&] { projectCall(f, done, {figures}); }};
     panelUsageEach(f, copies, [&](const QJSValue& job) {
         panelUsageMemberCall(f, panelUsageRead(f, job, "item"), "destroy"); return panelUsageReady(f);
     });
-    projectCall(f, done, {figures});
 }
 QJSValue reportProcedureCallback(const PanelUsageFrame& f, uint operation,
     const std::function<QJSValue(uint)>& saved, const std::function<QJSValue(uint)>& arg,
@@ -9828,14 +9829,14 @@ void ApplicationInfo::reportGrabFigures(const QJSValue& done) const {
         for (int i = 0; panelUsageReady(f) && assistantRelation(f, QJSValue(double(i)), panelUsageRead(f, records, "count"), 0); ++i) {
             const auto record = panelUsageMemberCall(f, records, "itemAt", {QJSValue(double(i))}); QJSValue shown = consentNull();
             if (panelUsageTruth(record)) shown = kind.strictlyEquals(QJSValue(QStringLiteral("evolution"))) ? record : panelUsageRead(f, record, "figureItem");
-            // An evolution record without its series would print an empty chart: left out, so a save that has none says
-            // so (a missing figure) rather than writing a blank one.
+            // An evolution record without its series would print an empty chart: not drawn, so the save names it as
+            // missing.
             if (kind.strictlyEquals(QJSValue(QStringLiteral("evolution"))) && panelUsageTruth(record) &&
                 !panelUsageTruth(panelUsageRead(f, record, "reportSeries")))
                 shown = consentNull();
             const auto name = panelUsageAdd(f, panelUsageAdd(f, reportTemplateString(f, kind), QJSValue(QStringLiteral("-"))),
                                             reportTemplateString(f, QJSValue(double(i))));
-            if (panelUsageTruth(shown) || (panelUsageTruth(charts) && !kind.strictlyEquals(QJSValue(QStringLiteral("evolution")))))
+            if (panelUsageTruth(shown) || panelUsageTruth(charts) || kind.strictlyEquals(QJSValue(QStringLiteral("evolution"))))
                 textIndexWrite(f, figures, name, consentNull());
             if (!panelUsageTruth(shown) || assistantRelation(f, panelUsageRead(f, shown, "width"), QJSValue(0), 3)
                 || assistantRelation(f, panelUsageRead(f, shown, "height"), QJSValue(0), 3)) continue;
