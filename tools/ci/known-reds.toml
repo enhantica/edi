@@ -4830,6 +4830,15 @@ error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 issue = "493"
 
 [[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.11-17]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The lesson has no earlier step asking to open the group of this step (ADR-0064), so the row's group rule fails."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+issue = "493"
+
+[[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.11-2]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -8070,10 +8079,28 @@ error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 issue = "493"
 
 [[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.6-17]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The dataset agreement table exists only after the lesson's fit, which this row does not run."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+issue = "493"
+
+[[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.6-23]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+issue = "493"
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-5.6-24]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The lesson has no earlier step asking to open the group of this step (ADR-0064), so the row's group rule fails."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 issue = "493"
@@ -8244,7 +8271,7 @@ issue = "493"
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.1-7]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+reason = "The lesson has no earlier step asking to open the group of this step (ADR-0064), so the row's group rule fails."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 issue = "493"
@@ -8272,6 +8299,15 @@ nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_nav
 platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+issue = "493"
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.2-10]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The lesson has no earlier step asking to open the group of this step (ADR-0064), so the row's group rule fails."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 issue = "493"
@@ -25637,6 +25673,15 @@ error = "StopIteration tests/system/py/test_catalogue_check_escapes.py:309"
 issue = "529"
 
 [[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.5-20]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "The evolution chart needs the lesson's fitted scan, whose data files are not in the repository."
+issue = "493"
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+
+[[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.6-2]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -26085,6 +26130,15 @@ nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_nav
 platforms = ["Linux"]
 owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+issue = "493"
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-6.5-20]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "The evolution chart needs the lesson's fitted scan, whose data files are not in the repository."
 issue = "493"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
