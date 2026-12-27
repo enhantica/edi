@@ -185,6 +185,21 @@ def test_a_rise_the_pattern_needs_stays_fitted(tmp_path):
     assert report['weighted_sum_of_squares'] <= 1.01 * total, 'The end is the best fit'
 
 
+def test_a_start_value_that_makes_the_cell_wrong_is_not_put_back(tmp_path):
+    name = 'rise-lower'
+    case = CASES[name]
+    values, uncertainties, total = best(name)
+    wrong, wrong_su, held = best(name, case.term)
+    assert held < 1.02 * total, 'The start value makes the fit less than 2 percent worse'
+    assert abs(wrong['a'] - case.truth['a']) > 10 * wrong_su['a'], 'The cell is far wrong with it'
+    away = abs(values[case.term] - case.start[case.term]) / uncertainties[case.term]
+    assert away > 4, 'The best fit is clearly away from the start value'
+    report = fitted(tmp_path, name)
+    cell, su = value_of(report, name, 'a')
+    assert abs(cell - case.truth['a']) < 3 * su, 'The cell is the true one'
+    assert report['weighted_sum_of_squares'] <= 1.001 * total, 'The end is the best fit'
+
+
 def test_a_wrong_width_is_fitted_and_not_put_back(tmp_path):
     name = 'rise-known-wide'
     case = CASES[name]

@@ -251,6 +251,35 @@ def test_a_run_never_repeats_a_fit_and_ends_by_itself(tmp_path, name):
         assert len(fits) <= most, 'The number of fits of a group is limited by its terms'
 
 
+@pytest.mark.parametrize('ticked', [False, True], ids=['nothing-ticked', 'ticked'])
+def test_a_tensor_that_is_no_displacement_is_not_fitted(tmp_path, ticked):
+    # The fit would give a displacement that is negative along one axis.
+    case = CASES['tensor']
+    values, uncertainties, _ = case.best()
+    assert values['b33'] < -3 * uncertainties['b33'], 'The best tensor has a negative length'
+    kept = {term: case.start[term] for term in TENSOR}
+    assert min(kept.values()) > 0, 'The tensor of the project is a possible one'
+    _, _, total = case.best(**kept)
+
+    project = load(tmp_path, 'tensor', case.terms if ticked else ())
+    report = project.fit_sequence()
+    assert {term: parameter_of(project, term).value for term in TENSOR} == kept, (
+        'The tensor is that of the project'
+    )
+    held = {row['path']: row for row in report['held']}
+    for term, value in kept.items():
+        row = held[TENSOR[term]]
+        assert (row['rule'], row['value']) == ('physical_check:adp_tensor', value), (
+            'The report names each of its terms, with the reason'
+        )
+    assert report['weighted_sum_of_squares'] <= ONE_PERCENT * total, (
+        'Everything else is fitted with that tensor'
+    )
+    assert (report['status'], report['warnings']) == ('completed', []), (
+        'Nothing in the result is impossible'
+    )
+
+
 @pytest.mark.parametrize('name', ['wrong-atoms', 'wrong'])
 def test_a_structure_far_wrong_ends_by_itself_and_stop_gives_it_back(tmp_path, name):
     project = load(tmp_path / 'whole', name)

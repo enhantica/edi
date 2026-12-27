@@ -247912,6 +247912,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_atomic_displacement_count.py:
 UNMEASURED:failed-in-this-run	tests/system/py/test_atomic_displacement_count.py::test_atomic_displacement_count_equals_visible_site_rows[mixed]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_certain_cell_has_no_warning
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_rise_the_pattern_needs_stays_fitted
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_start_value_that_makes_the_cell_wrong_is_not_put_back
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_wrong_width_is_fitted_and_not_put_back
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_an_example_warns_where_its_cell_is_uncertain[pd-neut-tof_cecoal-polaris]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_an_example_warns_where_its_cell_is_uncertain[pd-neut-tof_si-sepd]
@@ -247998,6 +247999,8 @@ UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_second_pr
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_smooth_surface_gets_no_roughness
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_structure_far_wrong_ends_by_itself_and_stop_gives_it_back[wrong-atoms]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_structure_far_wrong_ends_by_itself_and_stop_gives_it_back[wrong]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_tensor_that_is_no_displacement_is_not_fitted[nothing-ticked]
+UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_tensor_that_is_no_displacement_is_not_fitted[ticked]
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_term_without_a_neutral_value_is_held_at_that_of_the_project
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_ticked_absorption_is_fitted_at_constant_wavelength
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_groups.py::test_a_ticked_scale_of_an_absent_phase_is_asked_in_both_attempts
