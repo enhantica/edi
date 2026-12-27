@@ -92,7 +92,6 @@ const std::map<std::string, const char*, std::less<>>& stage_ids() {
         {"structure.effects", "Corrections"},
         {"structure.displacements", "Atomic displacements"},
         {"everything", "All parameters at once"},
-        {"effect.preferred_orientation", "Preferred orientation"},
         {"weak_terms", "Weakly determined parameters"},
         {"physical_values", "Physical values only"},
     };

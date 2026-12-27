@@ -97,7 +97,7 @@ AppDialog {
                 horizontalAlignment: Text.AlignRight
                 rightPadding: dialog.em * 0.5 + dialog.scrollRoom
                 color: EaStyle.Colors.themeForegroundMinor
-                text: "χ²"
+                text: Session.label("fit_result_bank.chi_square")
             }
         }
         Flickable {
