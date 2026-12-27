@@ -4159,6 +4159,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         report.stages.push_back(outcome);
         ended.push_back(outcome);
         if (callbacks->on_stage) callbacks->on_stage(outcome);
+        if (!callbacks->on_kept || (outcome.status != "accepted" && outcome.status != "reduced")) return;
+        if (std::ranges::all_of(fit_context(*accepted), [this](const auto index) { return accepted->experiments[index]->computed_current(); }))
+            callbacks->on_kept(*accepted);
     };
     adopt = [this](std::unique_ptr<Project> candidate, StageFit fit, Covariance covariance,
                            const std::vector<std::string>& released, const std::string& stage) {
@@ -4225,7 +4228,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             begin_from(fit_once(untouched, {}, mode, kIterationCeiling, {}, true).result);
             return;
         }
-        begin_from(fit_once(untouched, {{}, [] { return true; }, {}, {}, {}}, mode, kIterationCeiling).result);
+        begin_from(fit_once(untouched, {{}, [] { return true; }, {}, {}, {}, {}}, mode, kIterationCeiling).result);
     };
 }
 
