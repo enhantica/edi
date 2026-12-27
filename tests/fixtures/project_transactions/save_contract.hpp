@@ -332,7 +332,11 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
                     {"oldUnchanged", image(destination).isEmpty()}};
         }
         questions.answer(questions.request(), "linked");
-        turn();
+        pumpUntil([&] { return !session.saveGoesOn(); },
+                  "The newer save finishes before the obsolete answer arrives");
+        need(QFileInfo(newer + "/project.edi").isFile(),
+             "The matching newer answer publishes its own destination before the stale reply");
+        settle(session);
         const auto afterNew = state(session);
         const auto newBytes = image(newer);
         questions.answer(oldRequest, "copy");
