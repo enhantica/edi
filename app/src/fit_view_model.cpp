@@ -2400,36 +2400,45 @@ void FitViewModel::filesCompleted(const std::vector<edi::ScanFileRecord>& record
     // them (counts, progress, the followed file) once, for the last.
     ScanSummary counts = scan_;
     const edi::ScanFileRecord* last = nullptr;
+    QString refusal;
+    bool refused = false;
     owner_.beginScanResults();
     for (const edi::ScanFileRecord& record : records) {
-        if (!takeFile(record, counts)) break;
+        refused = !takeFile(record, counts, refusal);
+        if (refused) break;
         time_left_.fitted(sinceScanBegan(record.completed_at));
         last = &record;
     }
     owner_.endScanResults();
-    if (last == nullptr) return;
-    if (!parametric_ && counts.processed() >= counts.files) startFitStep(FitStep::Finishing);
-    if (!owner_.retired_) showFileTaken(*last, counts);
+    if (last != nullptr) {
+        if (!parametric_ && counts.processed() >= counts.files) startFitStep(FitStep::Finishing);
+        if (!owner_.retired_) showFileTaken(*last, counts);
+    }
+    // After the files before it: nothing is published once a refusal is shown (ADR-0026).
+    if (refused && !owner_.retired_) refuseScanIndex(refusal);
 }
 
-bool FitViewModel::takeFile(const edi::ScanFileRecord& record, ScanSummary& counts) {
+void FitViewModel::refuseScanIndex(const QString& refusal) {
+    // The index refused what the run wrote: nothing more is published until a full read succeeds (the settle
+    // when the run returns), and the refusal is shown once.
+    if (!refusal.isEmpty()) owner_.setLastError(refusal);
+    if (scan_index_refused_ || owner_.retired_) return;
+    scan_index_refused_ = true;
+    // Nothing the run writes after this can be shown, so it stops here; its end shows the refusal.
+    if (job_ && job_->running()) job_->cancel();
+    const ScanSession* session = owner_.scanSession();
+    emit resultsUnreadable(session == nullptr || session->index().error.empty()
+                               ? tr("The row just written could not be indexed")
+                               : QString::fromStdString(session->index().error));
+}
+
+bool FitViewModel::takeFile(const edi::ScanFileRecord& record, ScanSummary& counts, QString& refusal) {
     // The index holds this file's row and the notes of the files skipped before it (a skipped file sends no event
     // of its own), retained rows of an earlier run included: fitted and skipped are its counts.
     (void)owner_.runChangedFiles(true);
-    const int dataset = owner_.scanFileFitted(record);
+    const int dataset = owner_.scanFileFitted(record, refusal);
     const ScanSession* session = owner_.scanSession();
-    if (session != nullptr && (dataset < 0 || !session->index().error.empty())) {
-        // The index refused what the run wrote: nothing more is published until a full read succeeds (the settle
-        // when the run returns), and the refusal is shown once.
-        if (!scan_index_refused_) {
-            scan_index_refused_ = true;
-            // Nothing the run writes after this can be shown, so it stops here; its end shows the refusal.
-            if (job_ && job_->running()) job_->cancel();
-            emit resultsUnreadable(session->index().error.empty() ? tr("The row just written could not be indexed")
-                                                                   : QString::fromStdString(session->index().error));
-        }
-        return false;
-    }
+    if (session != nullptr && (dataset < 0 || !session->index().error.empty())) return false;
     ++(record.converged ? counts.ok : counts.failed);
     if (session != nullptr) {
         counts.fitted = static_cast<int>(session->index().fitted);

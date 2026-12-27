@@ -198,35 +198,36 @@ steps:
   - cli
   callouts:
   - title: Run the fit
-    text: Press **Fit** in the status bar. The example comes with its parameters already free.
+    text: Press **Fit** in the status bar. The example comes with its parameters already free. The neutron wavelength
+      is one of them, because the X-ray wavelength is known well and sets the scale of the cell.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    text: Find **Success** in **Overall status**. The joint reduced χ² is about 3.92, down from 485.45. Press **OK** to close
+    text: Find **Success** in **Overall status**. The joint reduced χ² is about 3.18, down from 485.51. Press **OK** to close
       the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
 - id: step-06
   action: Read the neutron result.
-  explain: 'The reduced χ², about 3.92, and the total Rwp, about 5.8 %, describe the whole joint fit. Both start from the
+  explain: 'The reduced χ², about 3.18, and the total Rwp, about 5.2 %, describe the whole joint fit. Both start from the
     same weighted χ² sum: over the points of both patterns, Σ w (y meas − y calc)² / σ², where w is the joint-fit weight of
     the point''s experiment and σ the s.u. of y meas. The pooled reduced χ² divides that sum by the degrees of freedom, all
     the points less the free parameters. The pooled Rwp divides it by the weighted sum of the squared measured intensities,
     Σ w y meas² / σ², and takes the square root. Each experiment also has its own Rwp and χ², worked out from its points alone,
     without its weight.'
-  python: "# The whole fit: reduced χ² about 3.92, Rwp about 5.8 %\nprint('joint fit: reduced χ²', round(result.reduced_chi_square,\
-    \ 2), 'Rwp', round(result.rwp * 100, 2), '%')\n# The neutron data alone: Rwp about 4.5 %, then the χ² sum of its points\n\
+  python: "# The whole fit: reduced χ² about 3.18, Rwp about 5.2 %\nprint('joint fit: reduced χ²', round(result.reduced_chi_square,\
+    \ 2), 'Rwp', round(result.rwp * 100, 2), '%')\n# The neutron data alone: Rwp about 3.6 %, then the χ² sum of its points\n\
     for bank in result.banks:\n    if bank.name == 'd1a':\n        print(bank.name, bank.n_points, 'points, Rwp', round(bank.rwp\
     \ * 100, 2), '%, χ²', round(bank.chi_square))\nproject.display.pattern('d1a')"
-  cli: '# the whole fit: reduced χ² about 3.92, Rwp about 0.058 (5.8 %)
+  cli: '# the whole fit: reduced χ² about 3.18, Rwp about 0.052 (5.2 %)
 
     grep ''^_fit_result.reduced_chi_square\|^_fit_result.prof_wr_factor'' pbso4/analysis/analysis.edi
 
     # one row per experiment: experiment, points, Rwp as a fraction, the χ² sum of its points,
 
-    # Rp, Rexp, ...: the d1a row is the neutron data alone, Rwp 0.045 (4.5 %)
+    # Rp, Rexp, ...: the d1a row is the neutron data alone, Rwp 0.036 (3.6 %)
 
     sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' pbso4/analysis/analysis.edi | grep ''^d1a ''
 
@@ -250,16 +251,16 @@ steps:
     target: group.reportContents
     tab: basic
   - title: Read the neutron R values
-    text: The **d1a** pattern has an Rwp of 4.50 %, the weighted misfit for the neutron data alone. The joint reduced χ² of
-      3.92 refers to both patterns.
+    text: The **d1a** pattern has an Rwp of 3.57 %, the weighted misfit for the neutron data alone. The joint reduced χ² of
+      3.18 refers to both patterns.
     page: report
     target: report.pattern.0
 - id: step-07
   action: Read the X-ray result.
-  python: "# The X-ray data: Rwp about 8.7 %, higher than the neutron one\nfor bank in result.banks:\n    if bank.name ==\
+  python: "# The X-ray data: Rwp about 8.6 %, higher than the neutron one\nfor bank in result.banks:\n    if bank.name ==\
     \ 'lab':\n        print(bank.name, bank.n_points, 'points, Rwp', round(bank.rwp * 100, 2), '%, χ²', round(bank.chi_square))\n\
     project.display.pattern('lab')"
-  cli: '# the lab row is the X-ray data: Rwp 0.087 (8.7 %), higher than the neutron one
+  cli: '# the lab row is the X-ray data: Rwp 0.086 (8.6 %), higher than the neutron one
 
     sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' pbso4/analysis/analysis.edi | grep ''^lab '''
   interfaces:
@@ -268,17 +269,17 @@ steps:
   - cli
   callouts:
   - title: Read the X-ray R values
-    text: 'The **lab** pattern has an Rwp of 8.71 %, the weighted misfit for the X-ray data alone. The joint reduced χ² of
-      3.92 is the same on both charts. Next: lesson 6.3, Several detector banks.'
+    text: 'The **lab** pattern has an Rwp of 8.57 %, the weighted misfit for the X-ray data alone. The joint reduced χ² of
+      3.18 is the same on both charts. Next: lesson 6.3, Several detector banks.'
     page: report
     target: report.pattern.1
 results:
-- 'The whole joint fit: reduced χ² about 3.92 and Rwp about 5.8 %.'
+- 'The whole joint fit: reduced χ² about 3.18 and Rwp about 5.2 %.'
 - 'Each experiment''s row: the experiment, its points, its Rwp as a fraction, then the χ² sum of its points.'
-- '`d1a 2910 0.044974 15457.6 …` from saved `pbso4/analysis/analysis.edi`: the neutron data, Rwp 4.5 %.'
-- '`lab 5799 0.0871064 18442.7 …` from saved `pbso4/analysis/analysis.edi`: the X-ray data, Rwp 8.7 %.'
-- Compare your numbers within 0.1 %. Python prints the χ² of **d1a** as 15456 straight after its fit; the saved command-line
-  row gives 15457.6, 0.01 % apart. The reduced χ² and each Rwp agree to the digits shown.
+- '`d1a 2910 0.0356597 9717.96 …` from saved `pbso4/analysis/analysis.edi`: the neutron data, Rwp 3.6 %.'
+- '`lab 5799 0.0856527 17832.3 …` from saved `pbso4/analysis/analysis.edi`: the X-ray data, Rwp 8.6 %.'
+- Compare your numbers within 0.1 %. Python prints the χ² of **d1a** as 9718 straight after its fit; the saved command-line
+  row gives 9717.96. The reduced χ² and each Rwp agree to the digits shown.
 data:
 - Catalogue project `pd-neut-xray-cwl_pbso4-d1a-lab` → `projects/pd-neut-xray-cwl_pbso4-d1a-lab.zip`. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).

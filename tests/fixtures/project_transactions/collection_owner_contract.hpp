@@ -130,7 +130,11 @@ QJsonObject collectionOwner(Session& session, VM* model, const QString& root,
                     receipt->wanted.push_back(*found);
                 }
             receipts.push_back(receipt);
-            const bool wasBusy = !pending.empty();
+            // The app checks its cache on another thread before it asks for a file: an earlier
+            // request is under way from the call on, not only once a file was asked for.
+            const bool wasBusy =
+                !pending.empty() || std::any_of(receipts.begin(), receipts.end() - 1,
+                                                [](const auto& each) { return each->calls == 0; });
             const auto admitting = std::make_shared<bool>(true);
             model->fetchCollectionData(
                 [&, receipt, wasBusy, admitting, witnessAlive](const QString& error) {
@@ -203,8 +207,21 @@ QJsonObject collectionOwner(Session& session, VM* model, const QString& root,
             stopped = true;
             fit->cancel();
         }
+        const auto everyoneTold = [&] {
+            return retired || std::all_of(receipts.begin(), receipts.end(),
+                                          [](const auto& each) { return each->calls > 0; });
+        };
+        QElapsedTimer waiting;
+        waiting.start();
+        const auto nextRequest = [&](std::size_t at) {
+            while (at >= pending.size() && !everyoneTold() && waiting.elapsed() < 10000) {
+                turn();
+                QThread::msleep(1);
+            }
+            return at < pending.size();
+        };
         std::size_t completed = 0;
-        for (; completed < pending.size() && completed < 64; ++completed) {
+        for (; completed < 64 && nextRequest(completed); ++completed) {
             const auto id = pending[completed].id;
             auto done = std::move(pending[completed].done);
             if (!done) continue;
@@ -215,6 +232,8 @@ QJsonObject collectionOwner(Session& session, VM* model, const QString& root,
                  fail ? "Independent transport refusal for " + id : QString());
             turn();
         }
+        // An answer that comes after the project was closed or replaced would come now.
+        for (waiting.restart(); retired && waiting.elapsed() < 50; turn()) QThread::msleep(1);
         QJsonArray reports;
         for (const auto& receipt : receipts) {
             QJsonArray wanted;

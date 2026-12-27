@@ -652,7 +652,6 @@
    "code": "U+00D7",
    "font": "Edi Sans",
    "sites": [
-    "app/examples/metadata.json",
     "app/qml/Globals/NumberText.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",

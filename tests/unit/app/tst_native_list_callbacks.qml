@@ -154,19 +154,27 @@ Item {
                 },
                 destroy: () => ++destroyed
             };
+            const jobs = [{name: "first", item: picture}, {name: "second", item: picture}];
             const figures = {
-                jobs: [{name: "first", item: picture}, {name: "second", item: picture}],
+                jobs: jobs,
+                copies: jobs,
+                figures: {first: null, second: null},
                 done: images => handed.push(images)
             };
-            asking({printFigures: figures}).captureAll();
+            const made = asking({printFigures: figures});
+            made.captureAll();
             compare(answers.length, 2);
             answers[0]({image: "one"});
             compare(handed.length, 0, "The second grab is still awaited");
             answers[1]({image: "two"});
             compare(handed.length, 1);
-            compare(handed[0].first, "one");
-            compare(handed[0].second, "two");
+            // Each grab itself is handed on: its picture is read only when the report is written.
+            compare(handed[0].first.image, "one");
+            compare(handed[0].second.image, "two");
             compare(destroyed, 2);
+            compare(made.printFigures.figures, null, "The capture is over");
+            answers[1]({image: "late"});
+            compare(handed.length, 1, "A later answer hands nothing on");
         }
     }
 }

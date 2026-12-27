@@ -24,7 +24,10 @@ def test_committed_examples_do_not_claim_excluded_zero_calculations():
         for row in rows:
             if row.get('_data.calc_status') != 'excl':
                 continue
-            invalid = row.get('_data.d_spacing') in {None, '.', '?', '0', '0.'}
+            # The one point without a d-spacing is 2theta = 0, where Bragg's law gives none.
+            straight = float(row.get('_data.two_theta', 'nan')) == 0
+            missing = {None, '?', '0', '0.'} if straight else {None, '.', '?', '0', '0.'}
+            invalid = row.get('_data.d_spacing') in missing
             invalid |= any(
                 row.get('_data.' + column, '.') != '.'
                 for column in ('intensity_calc', 'intensity_bkg', 'intensity_diff')

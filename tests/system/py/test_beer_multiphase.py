@@ -7,6 +7,7 @@ import edi as engine
 import numpy as np
 
 from tests.fixtures.multiphase import beer, support
+from tests.fixtures.project_save.reference import six_digits
 from tests.fixtures.saved_spelling.fit_state import (
     assert_written_parameters,
     parameter_state,
@@ -15,6 +16,8 @@ from tests.fixtures.saved_spelling.fit_state import (
 from tests.fixtures.saved_spelling.reference import saved_pair
 
 ROOT = Path(__file__).resolve().parents[3]
+# A project file has two digits of an uncertainty and six of a value without one.
+SAVED = {'rule': 'iucr_99', 'round_plain': True}
 
 
 def test_beer_two_phases_and_independent_bank_scales_survive_two_save_cycles(tmp_path):
@@ -33,10 +36,13 @@ def test_beer_two_phases_and_independent_bank_scales_survive_two_save_cycles(tmp
     support.links(project.experiments['expt_n2'])['ferrite'].scale.value *= 1.17
     support.links(project.experiments['expt_s2'])['austenite'].scale.value *= 0.81
     scales = {
-        (experiment.name, phase): support.links(experiment)[phase].scale.value
+        (experiment.name, phase): six_digits(support.links(experiment)[phase].scale.value)
         for experiment in project.experiments
         for phase in ('ferrite', 'austenite')
     }
+    # The first save writes six digits of each value; from there a save changes nothing.
+    project.save_as(tmp_path / 'written')
+    project = engine.Project.load(tmp_path / 'written')
     before = {}
     for experiment in project.experiments:
         assert list(support.links(experiment).keys()) == ['ferrite', 'austenite'], (
@@ -124,18 +130,19 @@ def test_beer_joint_fit_preserves_both_phases_and_independent_bank_scales(tmp_pa
         (experiment.name, phase): saved_pair(
             support.links(experiment)[phase].scale.value,
             support.links(experiment)[phase].scale.uncertainty,
+            SAVED['rule'],
         )
         for experiment in project.experiments
         for phase in ('ferrite', 'austenite')
     }
-    predicted = predicted_patterns(engine.Project.load(tmp_path / 'fit'), state, before)
+    predicted = predicted_patterns(engine.Project.load(tmp_path / 'fit'), state, before, **SAVED)
     saved = tmp_path / 'fitted-saved'
     project.save_as(saved)
     reopened = engine.Project.load(saved)
     assert len(reopened.free_parameters) == expected_count, (
         'Saving a fitted BEER project must retain its complete free-parameter set'
     )
-    assert_written_parameters(reopened, state)
+    assert_written_parameters(reopened, state, **SAVED)
     reopened.analysis.calculate()
     for experiment in reopened.experiments:
         for phase in ('ferrite', 'austenite'):

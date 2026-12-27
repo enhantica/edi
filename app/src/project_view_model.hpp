@@ -1333,7 +1333,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The template a scan runs from: the stored one while a dataset is shown, else none (the model is the template).
     const edi::Project* scanTemplate() const { return scan_template_ ? &*scan_template_ : nullptr; }
     // The place of the file's dataset in the scan, or -1 when its row could not be indexed.
-    int scanFileFitted(const edi::ScanFileRecord& record);
+    int scanFileFitted(const edi::ScanFileRecord& record, QString& refusal);
     // Around the rows of one delivery of fitted files: a series' views are told once, at the end.
     void beginScanResults() { ++scan_results_batch_; }
     void endScanResults();
@@ -1703,7 +1703,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // refusal, or empty. The second wavelength's 0 stays allowed.
     QString wavelengthRefusal(const edi::Parameter& parameter, double value) const;
     void publishCalculating();
-    void setLastError(const QString& error) override;
+    void setLastError(const QString& error) final;
     /// The project's structure of this name, or null.
     const edi::Structure* heldStructure(const std::string& name) const;
     /// Whether the project holds the structure `file` describes, under its name and with the same content.
@@ -1866,6 +1866,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::shared_ptr<const edi::assistant::SelectedFile> source;
         bool consumed = false;
         EditOutcome outcome;
+        // The load popup's boxes for these data, off when the user names the points or regions (edi ADR-0126).
+        bool background = true, excluded_regions = true;
     };
     std::shared_ptr<WidgetFileInput> widget_file_input_;
     std::shared_ptr<WidgetFileInput> prepareWidgetStructureFile(const QUrl&, std::shared_ptr<const edi::assistant::SelectedFile>);

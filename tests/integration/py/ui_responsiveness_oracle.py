@@ -138,13 +138,15 @@ def hidden_refreshes(trace, kinds):
                 end['refreshes'] > start['refreshes'] and end['uploads'] > start['uploads'],
                 'positive visible observations reject disabled counters: ' + key,
             )
+    # A view this project gives no tab for is never shown.
+    hidden = {key for key in hidden if census[key].get('reachable', True) is not False}
     shown_before, shown_after = (
         indexed(events(trace, 'shown-before')),
         indexed(events(trace, 'shown-after')),
     )
     require(
         shown_before.keys() == shown_after.keys() == hidden,
-        'each retained hidden instance is subsequently shown',
+        'each hidden instance with a tab is subsequently shown',
     )
     for key in hidden:
         start, end = shown_before[key], shown_after[key]

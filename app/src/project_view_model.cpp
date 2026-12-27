@@ -3057,12 +3057,36 @@ void restore_links(edi::Project& written, const std::vector<Embedded>& embedded,
     }
 }
 
+// A free folder for a scan named `name` in the project at `root`: scans/<name>, else scans/<name>_2, _3 and so on. A name
+// that fitted rows still hold is not free, though its folder is gone: they would count as the new data's. `taken` is such
+// a name of rows that are not at `root` yet. Windows and macOS take names that differ only in capitals for one folder, so
+// such a name is not free either.
+QString free_scan_folder(const QDir& root, const QString& name, const QString& taken = {}) {
+    const std::string place = root.absolutePath().toStdString();
+    const auto folded = [&](const QString& folder) {
+        return QDir::cleanPath(root.absoluteFilePath(folder)).normalized(QString::NormalizationForm_C).toCaseFolded();
+    };
+    QSet<QString> held;
+    const QString scans = QStringLiteral("scans/");
+    for (const QString& entry : QDir(root.filePath(scans)).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot))
+        held.insert(folded(scans + entry));
+    if (!taken.isEmpty()) held.insert(folded(taken));
+    if (const auto recorded = edi::scan_results_folder(place)) held.insert(folded(QString::fromStdString(*recorded)));
+    const auto used = [&](const QString& folder) {
+        return root.exists(folder) || held.contains(folded(folder)) || edi::scan_results_name(place, place, folder.toStdString());
+    };
+    QString folder = scans + name;
+    for (int n = 2; used(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    return folder;
+}
+
 // An HDF5 series linked online or to a file outside the project: the file is copied into scans/<name>/ and
 // the series reads it there, the member kept. The copy must match the saved digest (or, for a local file, the
 // file it was copied from) before the link is dropped. A series already inside the project keeps its file.
 // The link goes into `embedded` and the copy into `series_copies`. None, or why the save cannot include it.
 std::optional<QString> copy_linked_series(edi::Project& written, std::size_t i, const QString& directory,
-                                          std::vector<Embedded>& embedded, QStringList& series_copies) {
+                                          const QString& taken, std::vector<Embedded>& embedded,
+                                          QStringList& series_copies) {
     edi::BraggPdExperiment& experiment = *written.experiments[i];
     const std::string where = directory.toStdString();
     const bool online = !experiment.collection_id.empty() || !experiment.data_url.empty();
@@ -3092,8 +3116,7 @@ std::optional<QString> copy_linked_series(edi::Project& written, std::size_t i, 
     }
     const QDir root(directory);
     const QString name = QString::fromStdString(experiment.name.value());
-    QString folder = QStringLiteral("scans/") + name;
-    for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    const QString folder = free_scan_folder(root, name, taken);
     std::string leaf = QFileInfo(file).fileName().toStdString();
     // The file keeps its own name, which names a DanMAX series' points (the template's and the fitted rows').
     if (!edi::admitted_name(leaf, false, edi::NameRule::project)) leaf = experiment.name.value() + ".h5";
@@ -3133,9 +3156,7 @@ std::optional<QString> copy_scan_files(edi::Project& written, const QString& dir
     const QDir root(directory);
     const QString name =
         QString::fromStdString(written.experiments.empty() ? std::string("scan") : written.experiment().name.value());
-    QString folder = QStringLiteral("scans/") + name;
-    // Nor a name that the rows of other data still hold (`taken`): they would count as this data's.
-    for (int n = 2; root.exists(folder) || folder == taken; ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    const QString folder = free_scan_folder(root, name, taken);
     if (!root.mkpath(folder)) {
         return ProjectViewModel::tr("The folder %1 could not be made in the saved project").arg(folder);
     }
@@ -3196,6 +3217,10 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
     // written into the experiment instead of the path.
     std::vector<Embedded> embedded;
     QStringList series_copies;  // a series file copied in, removed again if the save fails
+    // The folder that rows of other data still name: no copy takes it.
+    const QString taken = scan_ && scan_session_ != nullptr
+                              ? QString::fromStdString(scan_session_->index().other_folder)
+                              : QString();
     const auto restore = [&] { restore_links(written, embedded, series_copies); };
     for (std::size_t i = 0; i < written.experiments.size(); ++i) {
         edi::BraggPdExperiment& experiment = *written.experiments[i];
@@ -3208,7 +3233,7 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
         }
         // An HDF5 series linked online or to a file outside the project is copied into it.
         if (!experiment.data_member.empty()) {
-            if (const auto refusal = copy_linked_series(written, i, directory, embedded, series_copies)) {
+            if (const auto refusal = copy_linked_series(written, i, directory, taken, embedded, series_copies)) {
                 restore();  // nothing included so far stays half done
                 return *refusal;
             }
@@ -3238,7 +3263,7 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
     QString target;
     if (!source.isEmpty() && scan_session_ != nullptr) {  // a source is only set from the scan session
         if (const auto refusal = copy_scan_files(written, directory, source, scan_session_->datasets(), embedded, frames,
-                                                 QString::fromStdString(scan_session_->index().other_folder), target)) {
+                                                 taken, target)) {
             restore();
             return *refusal;
         }
@@ -4633,8 +4658,7 @@ bool ProjectViewModel::copySeriesFiles(SeriesJob& job, const std::shared_ptr<con
     }
     const QDir root(directory);
     const QString name = QStringLiteral("series");
-    QString relative = QStringLiteral("scans/") + name;
-    for (int n = 2; root.exists(relative); ++n) relative = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    const QString relative = free_scan_folder(root, name);
     target = root.filePath(relative);
     if (!root.mkpath(relative)) {
         error = tr("The folder %1 could not be made in the project").arg(relative);
@@ -5034,13 +5058,6 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
 }
 
 namespace {
-// A folder for a scan named `name` that `root` does not hold yet: scans/<name>, else scans/<name>_2, _3 and so on.
-QString free_scan_folder(const QDir& root, const QString& name) {
-    QString folder = QStringLiteral("scans/") + name;
-    for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
-    return folder;
-}
-
 // Makes `next` a scan of the files `pattern` finds in `data_dir`, with `first`, the data of `template_file`, as its one
 // experiment.
 void make_scan_of(edi::Project& next, edi::BraggPdExperiment&& first, const std::string& data_dir,
@@ -5596,8 +5613,8 @@ bool ProjectViewModel::copyFilesAsScan(const DatasetsLoad& run) {
     }
     if (!QFileInfo(directory).isDir()) return refuse(tr("The project's data folder is unavailable"));
     const QDir root(directory);
-    QString folder = prepared ? prepared->folder : QStringLiteral("scans/") + QString::fromStdString(source.name.value());
-    for (int n = 2; !prepared && root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
+    const QString folder =
+        prepared ? prepared->folder : free_scan_folder(root, QString::fromStdString(source.name.value()));
     const QString target = root.filePath(folder);
     // A copy made here is this load's (stageCopied); one the first phase's job made is held by the pending load.
     ScanCopy held;
@@ -6922,8 +6939,7 @@ std::optional<ProjectViewModel::PreparedScan> ProjectViewModel::makeScanFolder(c
     }
     const QDir root(scan.directory);
     const QString name = QString::fromStdString(project.experiments.front()->name.value());
-    scan.folder = QStringLiteral("scans/") + name;
-    for (int n = 2; root.exists(scan.folder); ++n) scan.folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+    scan.folder = free_scan_folder(root, name);
     if (!QFileInfo(scan.directory).isDir() || !root.mkpath(scan.folder)) {
         if (!scan.fresh_root.isEmpty()) edi::remove_archive_directory(scan.fresh_root.toStdString());
         return std::nullopt;
@@ -7563,7 +7579,12 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
         for (const std::size_t at : plan.produced) {
             if (at >= plan.next->experiments.size()) continue;
             const edi::BraggPdExperiment& bank = *plan.next->experiments[at];
-            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, edi::default_load_options(bank)));
+            edi::DataLoadOptions options = edi::default_load_options(bank);
+            if (widget_file_input_) {
+                options.background = widget_file_input_->background;
+                options.excluded_regions = widget_file_input_->excluded_regions;
+            }
+            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, options));
         }
     } catch (const std::exception& refusal) {
         if (self && !retired_) {
@@ -11759,17 +11780,13 @@ void ProjectViewModel::endScanResults() {
     emit seriesPointCountChanged();
 }
 
-int ProjectViewModel::scanFileFitted(const edi::ScanFileRecord& record) {
+int ProjectViewModel::scanFileFitted(const edi::ScanFileRecord& record, QString& refusal) {
     if (scan_session_ == nullptr) {
         return -1;
     }
     // The event's own row: checked and indexed where the driver appended it, never read from the moving tail.
-    QString error;
-    const int index = scan_session_->addRow(*project_, record.cells, record.termination, error);
-    if (index < 0) {
-        setLastError(error);
-        return -1;
-    }
+    const int index = scan_session_->addRow(*project_, record.cells, record.termination, refusal);
+    if (index < 0) return -1;
     scan_session_->keepAgreement(index, record.factors);
     syncDataset(index);
     evolution_->addRow(index, record.cells);
@@ -13168,7 +13185,7 @@ QString ProjectViewModel::apply_report_setting(const edi::Edit& change, bool dur
     auto extra = std::make_shared<StepExtra>();
     extra->report = true;
     StepRecorder step(*this, change.footprint(), std::move(extra));
-    const QString refusal = write_report_settings(change, false, during_fit);
+    QString refusal = write_report_settings(change, false, during_fit);
     if (retired_) return refusal;
     if (!refusal.isEmpty()) return refuse(refusal);
     step.written();

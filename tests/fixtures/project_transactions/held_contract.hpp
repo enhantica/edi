@@ -48,13 +48,17 @@ QJsonObject heldPublication(const QString& source, const QStringList& spec) {
     const double before = item->value();
     const double last = before * 1.003;
     project->setAdjusting(true);
+    // The first step records the Undo step of the whole drag (ADR-0070, 3), so Undo gets its state and its name there.
+    QSignalSpy undoState(project, &ProjectViewModel::canUndoChanged);
+    QSignalSpy undoName(project, &ProjectViewModel::undoLabelChanged);
     std::vector<std::unique_ptr<QSignalSpy>> projectSignals;
     const auto* meta = project->metaObject();
     for (int at = meta->methodOffset(); at < meta->methodCount(); ++at) {
         const auto method = meta->method(at);
         const auto name = method.name();
         if (method.methodType() == QMetaMethod::Signal && name != "calculatingChanged" &&
-            name != "calculationStarted" && name != "calculationFinished")
+            name != "calculationStarted" && name != "calculationFinished" && name != "canUndoChanged" &&
+            name != "undoLabelChanged")
             projectSignals.push_back(std::make_unique<QSignalSpy>(project, method));
     }
     const auto projectCount = [&] {
@@ -69,6 +73,7 @@ QJsonObject heldPublication(const QString& source, const QStringList& spec) {
         if (order != "release-busy" || factor != 1.003) settle(session);
         steps.append(
             QJsonObject{{"project", projectCount()},
+                        {"undo", QJsonArray{int(undoState.size()), int(undoName.size())}},
                         {"fields", fieldCount()},
                         {"values", int(selected.size())},
                         {"general", int(changed.size())},

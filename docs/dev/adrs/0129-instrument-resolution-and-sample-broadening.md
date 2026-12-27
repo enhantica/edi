@@ -267,8 +267,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    its numbers may carry the uncertainty as a project keeps it, `0.231(0.0078)`. An `.edi` of a single crystal, a
    structure or a project's settings has no instrument to load, and the refusal says so. Where that experiment's widths
    are combined ([ADR-0143](0143-peak-width-model.md)), its sample's broadening comes along as
-   instrument width, and the load's note says so. The record names the format
-   `edi`, or `cif`.
+   instrument width, and the load's note says so. An experiment that has such a note from its own instrument file
+   passes it on. The record names the format `edi`, or `cif`.
    A standalone instrument export writes a calibration snapshot in IRF, INSTPRM or EDI. Where a correction and
    the source law use the same basis, the snapshot includes their sum. Export names a correction the format
    cannot express, including a width correction on a lookup table or on a different angular basis.

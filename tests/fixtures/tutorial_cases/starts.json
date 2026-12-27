@@ -1,96 +1,116 @@
 {
   "starts": {
     "pd-neut-cwl_lbco_simulation": {
-      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
-      "reason": "The profile widths have their new names (instrument_profile, peak_profile), the unused stop rule is gone, and the description is new; no value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile widths have their new names (instrument_profile, peak_profile), the unused stop rule is gone, and the description is new; no value changed. In December the description was written anew once more."
     },
     "sc-neut-cwl_tb2ti2o7-heidi_simulation": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "The unused stop rule is gone and the description is new; no value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The unused stop rule is gone and the description is new; no value changed. In December the description was written anew once more."
     },
     "pd-neut-cwl_lbco-hrpt": {
-      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
-      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-cwl_hs-hrpt": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-cwl_cosio-d20": {
-      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
-      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-cwl_cosio-d20_2k": {
-      "commit": "5b2599f6c7817d7685ba6543bbbe1a2c073f1c0d",
-      "reason": "The profile terms have their new names, the magnetic and parent space groups are written in full, the background mode is named, the comment lines are gone and the description is new."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile terms have their new names, the magnetic and parent space groups are written in full, the background mode is named, the comment lines are gone and the description is new. In December the description was written anew once more."
     },
     "pd-neut-cwl_lmo-echidna": {
-      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
-      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-cwl_y2o3-spodi": {
-      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
-      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-cwl_yalo3-al2o3-spodi": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-tof_si-sepd": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-tof_cecoal-polaris": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-tof_ceo2-pearl": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-tof_lbco-si-mcstas": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-tof_ncaf-wish": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile terms have their new names, the microstructure terms are written with their zero values, the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-tof_ferrite-austenite-beer": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "The scales both banks share are named as shared parameters instead of by constraints, the profile terms have their new names and the description is new."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The scales both banks share are named as shared parameters instead of by constraints, the profile terms have their new names and the description is new. In December the description was written anew once more."
     },
     "pd-xray-cwl_lam7o3-p021": {
-      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
-      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed. In December the description was written anew once more."
     },
     "pd-neut-xray-cwl_pbso4-d1a-lab": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile widths and asymmetry have their new names (instrument_profile, peak_profile), the minimizer has no iteration limit of its own, and the description is new; no starting value changed. The neutron wavelength is free now, from the same 1.91 Å, and the description is new."
     },
     "pd-neut-cwl_cosio-d20_scan-213f": {
-      "commit": "5b2599f6c7817d7685ba6543bbbe1a2c073f1c0d",
-      "reason": "The profile terms have their new names, the magnetic and parent space groups are written in full, the comment lines are gone and the description is new."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The profile terms have their new names, the magnetic and parent space groups are written in full, the comment lines are gone and the description is new. In December the description was written anew once more."
     },
     "pd-xray-cwl_latp-bm01_scan": {
-      "commit": "07fb53050971ff368de780ec22a602903ed90b0f",
-      "reason": "The scan reads its patterns from the collection instead of from the project, the profile terms have their new names and the description is new."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The scan reads its patterns from the collection instead of from the project, the profile terms have their new names and the description is new. In December the description was written anew once more."
     },
     "sc-neut-cwl_tb2ti2o7-heidi": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "Only the description is new."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "Only the description is new. In December the description was written anew once more."
     },
     "sc-neut-cwl_pr2nio4-5c2": {
-      "commit": "126ad0a4914f6ed3a18fd0bd28cca574bc448633",
-      "reason": "Only the description is new."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "Only the description is new. In December the description was written anew once more."
     },
     "sc-neut-tof_taurine-senju": {
-      "commit": "a6edc4cd05c23210e9c8918b8a3460d6fb6b544b",
-      "reason": "The extinction all six datasets share is named as shared parameters instead of by constraints, the fit uses the Combined descent, and the description is new."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The extinction all six datasets share is named as shared parameters instead of by constraints, the fit uses the Combined descent, and the description is new. In December the description was written anew once more."
     },
     "sc-neut-cwl_cosio-heidi": {
-      "commit": "5b2599f6c7817d7685ba6543bbbe1a2c073f1c0d",
-      "reason": "The datasets are listed in their order, the magnetic and parent space groups and the full cell contents are written, and the description is new."
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The datasets are listed in their order, the magnetic and parent space groups and the full cell contents are written, and the description is new. In December the description was written anew once more."
+    },
+    "pd-neut-cwl_ho2banio5-d1b": {
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The description is new; no value changed."
+    },
+    "pd-neut-cwl_lamn-3t2": {
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The description is new; no value changed."
+    },
+    "pd-neut-cwl_nio-d20_synthetic": {
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The description is new; no value changed."
+    },
+    "pd-neut-tof_ho2bacuo5-wish": {
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The cubic Ho2O3 starts with one cell length, 10.545 Å in place of 10.5767 Å for b and c, and the description is new."
+    },
+    "pd-neut-tof_y2cugamn4o12-wish_scan-32p": {
+      "commit": "fd8e9c2df6a2bc1684f2765324dc15a960b260ab",
+      "reason": "The description is new; no value changed."
     }
   },
   "renewals": {
