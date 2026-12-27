@@ -5,6 +5,7 @@ import sys
 import pytest
 
 from tests.integration.app import native_actor
+from tools.ci.known_reds import timed_out
 
 HOST = """#!{python}
 import sys, time
@@ -22,6 +23,8 @@ with log.open('w') as out:
             time.sleep(0.002)
         if 'late' in row:
             time.sleep(60)
+        if 'long' in row:
+            time.sleep(0.9)
         if 'ends' in row:
             sys.exit(3)
         suite, _, function = row.partition('::')
@@ -41,19 +44,22 @@ def test_a_late_row_and_a_dead_host_fail_alone(tmp_path, monkeypatch):
     runner.chmod(0o755)
     monkeypatch.setenv('EDI_APP_TEST_RUNNER', str(runner))
     monkeypatch.setattr(native_actor, 'require_pointer_driver', lambda _runner: None)
-    names = ['one', 'late', 'two', 'ends', 'wrong', 'three', 'ends_too', 'four']
+    names = ['one', 'late', 'two', 'ends', 'wrong', 'three', 'ends_too', 'long']
     rows = ['Rows::test_' + name for name in names]
-    actor = native_actor.NativeActor(tmp_path, 'rows.qml', rows, timeout=0.6)
-    passed = []
+    actor = native_actor.NativeActor(tmp_path, 'rows.qml', rows, timeout=0.6, limits={rows[-1]: 5})
+    passed, late = [], []
     try:
         for row in rows:
             try:
                 actor.run(row)
-            except AssertionError:
+            except AssertionError as error:
+                if timed_out(type(error).__name__):
+                    late.append(row.removeprefix('Rows::test_'))
                 continue
             passed.append(row.removeprefix('Rows::test_'))
     finally:
         actor.close()
-    assert passed == ['one', 'two', 'three', 'four'], (
+    assert passed == ['one', 'two', 'three', 'long'], (
         'Only the late, the wrong and the ended rows fail'
     )
+    assert late == ['late'], 'Only the late row fails by its time limit, which is no known red'

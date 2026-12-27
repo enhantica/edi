@@ -167,6 +167,17 @@ steps:
   - python
   - cli
   callouts:
+  - title: Open the Extra tab
+    text: Open the **Extra** tab of the sidebar. It holds the fitting mode.
+    page: analysis
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
+  - title: Open Fitting mode
+    text: On the **Extra** tab, open **Fitting mode**.
+    page: analysis
+    target: group.fitting_mode
+    tab: extras
+    check: open:group.fitting_mode
   - title: Choose the single-experiment mode
     text: 'In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**: the template alone is fitted.'
     page: analysis
@@ -268,6 +279,11 @@ steps:
   - python
   - cli
   callouts:
+  - title: Open the Extra tab again
+    text: Open the **Extra** tab again.
+    page: analysis
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
   - title: Choose the sequential mode
     text: 'Choose **Sequential: each from the previous** as the **Mode**: each file starts from the fit of the file before
       it, from 2.3 K up.'

@@ -25,7 +25,9 @@ async function runCase(fitCase, name) {
   const workers = name === 'oneworker' ? '1' : 'auto';
   const dir = join(output, fitCase, name);
   // The standalone one-worker workflow also opens and calculates projects during file routing.
-  const timeout = !timingOnly && name === 'oneworker' ? 1_200_000 : 480_000;
+  // On CI's runner LBCO took 6.5 and 6.8 minutes a route. NCAF was nine tenths through after 8:
+  // its fit, its saves and its opening take 12 to 15 seconds longer each, for it has more data.
+  const timeout = !timingOnly && name === 'oneworker' ? 1_200_000 : fitCase === 'ncaf' ? 900_000 : 480_000;
   const args = ['--experimental-websocket', driver, resolve(site), mode, dir, chrome,
     `--fit-case=${fitCase}`, `--engine-workers=${workers}`, timingOnly ? '--ci-timing-only' : reference];
   const run = spawnSync(process.execPath, args, {stdio:'inherit',timeout});
