@@ -164,7 +164,7 @@ def test_crysta_job_group_receives_subject_and_reports_it_in_each_job():
     _check_full_pin_performance_baseline(jobs)
 
 
-def test_skip_input_covers_files_the_edi_verification_reads():
+def test_skip_input_covers_files_the_edi_verification_reads(tmp_path):
     jobs = _workflow('crysta-pin.yml')['jobs']
     qualification = jobs['qualification']
     assert set(qualification['needs']) == {'pin', 'crysta-sdk', 'crysta'}, (
@@ -192,17 +192,44 @@ def test_skip_input_covers_files_the_edi_verification_reads():
         for step in qualification['steps']
         if step.get('name') == ('Every archive was built and every job passed')
     )
-    for sdk, suite in (('success', 'success'), ('failure', 'success'), ('success', 'skipped')):
-        checked = subprocess.run(
-            ['bash', '-e', '-c', proof['run']],
-            env={'SDK': sdk, 'SUITE': suite},
-            capture_output=True,
-            check=False,
-            timeout=3,
-        )
-        assert (checked.returncode == 0) is (sdk == suite == 'success'), (
-            'A failed build or missing test execution cannot qualify a pin'
-        )
+    tool = tmp_path / 'tools/ci/crysta_parts.py'
+    tool.parent.mkdir(parents=True)
+    receipt = tmp_path / 'parts-call.json'
+    tool.write_text(
+        'import json, sys\n'
+        'from pathlib import Path\n'
+        'Path("parts-call.json").write_text(json.dumps(sys.argv[1:]))\n'
+    )
+    for scope in ('linux', 'full'):
+        for sdk, suite in (('success', 'success'), ('failure', 'success'), ('success', 'skipped')):
+            receipt.unlink(missing_ok=True)
+            checked = subprocess.run(
+                ['bash', '-e', '-c', proof['run']],
+                cwd=tmp_path,
+                env={
+                    'PATH': os.environ['PATH'],
+                    'SDK': sdk,
+                    'SUITE': suite,
+                    'SET': scope,
+                    'RUNNER_TEMP': str(tmp_path),
+                },
+                capture_output=True,
+                check=False,
+                timeout=3,
+            )
+            allowed = sdk == 'success' and (scope == 'linux' or suite == 'success')
+            assert (checked.returncode == 0) is allowed, (
+                'Archives are required for every set; only the Linux set may defer a suite failure'
+            )
+            if allowed:
+                assert json.loads(receipt.read_text()) == [
+                    '--set',
+                    scope,
+                    '--out',
+                    str(tmp_path / 'parts'),
+                ], 'An eligible run must hand its scope and output to the parts checker'
+            else:
+                assert not receipt.exists(), 'An ineligible run stops before checking the parts'
 
 
 def test_diagnostic_dispatch_is_a_distinct_non_pin_workflow():
@@ -223,13 +250,16 @@ def test_diagnostic_dispatch_is_a_distinct_non_pin_workflow():
         assert expression_value(
             sdk['with']['linux-only'], 'workflow_dispatch', bindings=bindings
         ) is (scope == 'linux'), 'Only a Linux qualification chooses the limited archive set'
-        observed = {
-            option: expression_value(value, 'workflow_dispatch', bindings=bindings)
-            for option, value in suite['with'].items()
-            if option != 'crysta-sha'
-        }
-        assert observed == {
-            'linux': scope != 'wheels',
-            'macos': scope == 'full',
-            'wheels': scope == 'wheels',
-        }, 'Each dispatch selects its exact test scope'
+        for existing in ('false', 'true'):
+            suite_bindings = {**bindings, 'needs.pin.outputs.existing': existing}
+            observed = {
+                option: expression_value(value, 'workflow_dispatch', bindings=suite_bindings)
+                for option, value in suite['with'].items()
+                if option != 'crysta-sha'
+            }
+            assert observed == {
+                'existing': existing == 'true',
+                'linux': scope != 'wheels',
+                'macos': scope == 'full',
+                'wheels': scope == 'wheels',
+            }, 'Each dispatch selects its scope and whether to reuse the existing Crysta run'
