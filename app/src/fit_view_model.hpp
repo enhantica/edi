@@ -27,6 +27,7 @@
 
 #include "edi/background_estimate.hpp"
 #include "edi/fit_job.hpp"
+#include "edi/fit_notes.hpp"
 #include "edi/fit_reading.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/history.hpp"
@@ -118,12 +119,56 @@ class FitAgreementModel : public RowTableModel {
     QList<AgreementColumn> columns_;
 };
 
+// A note below the tables: its title ("Not physical"), what follows, and whether it is red (`serious`) or amber.
+struct FitNoteRow {
+    Q_GADGET
+    QML_VALUE_TYPE(fitNoteRow)
+    Q_PROPERTY(QString title MEMBER title CONSTANT)
+    Q_PROPERTY(QString text MEMBER text CONSTANT)
+    Q_PROPERTY(bool serious MEMBER serious CONSTANT)
+    // Both for a label with styled text, whose colour the page gives: a character such as "<" stays itself.
+    Q_PROPERTY(QString styledTitle READ styled_title CONSTANT)
+    Q_PROPERTY(QString styledText READ styled_text CONSTANT)
+
+   public:
+    QString title;
+    QString text;
+    bool serious = false;
+    QString styled_title() const { return title.toHtmlEscaped(); }
+    QString styled_text() const { return text.toHtmlEscaped(); }
+    bool operator==(const FitNoteRow&) const = default;
+};
+
+// A step of Auto fit: its number, its mark (`kept`, `taken_back` or `held`), what it did, χ² after it and why.
+struct FitStepRow {
+    Q_GADGET
+    QML_VALUE_TYPE(fitStepRow)
+    Q_PROPERTY(int number MEMBER number CONSTANT)
+    Q_PROPERTY(QString mark MEMBER mark CONSTANT)
+    Q_PROPERTY(QString text MEMBER text CONSTANT)
+    Q_PROPERTY(QString chiSquare MEMBER chi_square CONSTANT)
+    Q_PROPERTY(QString reason MEMBER reason CONSTANT)
+
+   public:
+    int number = 0;
+    QString mark;
+    QString text;
+    QString chi_square;
+    QString reason;
+    bool operator==(const FitStepRow&) const = default;
+};
+
 class FitResultListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to the fit")
     // The second table of the fit results: the agreement factors (empty for a scan's summary).
     Q_PROPERTY(edi_app::FitAgreementModel* agreement READ agreement CONSTANT)
+    // The notes below the tables, at most a few lines, and "and N more" for the rest (edi::fit_notes).
+    Q_PROPERTY(QList<edi_app::FitNoteRow> notes READ notes NOTIFY notesChanged)
+    Q_PROPERTY(QString moreNotes READ moreNotes NOTIFY notesChanged)
+    // What Auto fit did, step by step; empty after another fit.
+    Q_PROPERTY(QList<edi_app::FitStepRow> steps READ steps NOTIFY stepsChanged)
 
    public:
     explicit FitResultListModel(QObject* parent);
@@ -131,15 +176,33 @@ class FitResultListModel : public RowTableModel {
     // The rows of the result the project records (`_fit_result`): after a fit and after a project that holds
     // one is opened alike. A staged fit that handed back passes its own outcome key and words for the Overall status
     // row: the result recorded is the last stage it kept, which may have ended well.
+    // The report of the Auto fit that made the result comes with it; while the project records that same result, as
+    // after a save or Undo and Redo, its notes and steps stay.
     void setRecord(const edi::Project& project, const QString& sequence_outcome = QString(),
-                   const QString& sequence_status = QString());
+                   const QString& sequence_status = QString(),
+                   std::shared_ptr<const edi::FitSequenceReport> sequence = nullptr);
+    QList<FitNoteRow> notes() const { return notes_; }
+    QString moreNotes() const { return more_notes_; }
+    QList<FitStepRow> steps() const { return steps_; }
     // A scan's summary instead (edi ADR-0017 §19): its outcome, the files fitted, the ok and fail counts and the χ²
     // range, from `analysis/results.csv`.
     void setScan(const ScanSummary& summary);
     void clear();
 
+   signals:
+    void notesChanged();
+    void stepsChanged();
+
    private:
+    void setWords(QList<FitNoteRow> notes, QString more, QList<FitStepRow> steps);
+
     FitAgreementModel* agreement_;
+    QList<FitNoteRow> notes_;
+    QString more_notes_;
+    QList<FitStepRow> steps_;
+    // The last Auto fit's report and the result it was of.
+    std::shared_ptr<const edi::FitSequenceReport> sequence_;
+    edi::FitReading sequence_fit_;
 };
 
 // Start fitting (edi ADR-0020 §9): the fit of the open project runs on its worker (edi::FitJob); its

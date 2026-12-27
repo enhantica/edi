@@ -56,7 +56,7 @@ holds a value that cannot be true at its limit. The table and the pages mark wha
 
 - **A red value** is not physical, or lies outside its documented range: an occupancy outside 0 to 1, a negative
   displacement or extinction, a scale that is not positive, a peak width that turns negative. The tip of the cell
-  gives the reason, and **Messages** in the status bar names each such value ("After the fit, …"). When the fit
+  gives the reason, and a line below the tables of the fit results names each such value ("Not physical"). When the fit
   ends at values that describe no specimen, its outcome in the status bar reads **Not physical**: the values are
   kept, and the fit counts as not successful.
 - **A red uncertainty** belongs to a parameter that is poorly determined (its s.u. is larger than the value) or

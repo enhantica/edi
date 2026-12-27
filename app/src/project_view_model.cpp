@@ -15970,6 +15970,9 @@ void ProjectViewModel::showFitWarnings() {
 ProjectViewModel::FitJudgement ProjectViewModel::judgeFit(const std::set<std::string>& varied, bool refused) {
     FitJudgement judged;
     auto& [warnings, messages] = judged;
+    // The results window says a finished fit's findings below its tables (edi ADR-0045), so Messages does not repeat
+    // them. A refused fit has no such window, and a scan's window sums up its files.
+    const bool noted = !refused && scan_session_ == nullptr && edi::recorded_fit(*project_).of == edi::FitReading::Of::own_values;
     const auto item_of = [this](const std::string& path) -> const ParameterItem* {
         const QString wanted = QString::fromStdString(path);
         for (const ParameterItem* item : registry_->items())
@@ -15984,6 +15987,7 @@ ProjectViewModel::FitJudgement ProjectViewModel::judgeFit(const std::set<std::st
     };
     const auto warn = [&](const std::string& path, const QString& message) {
         const ParameterItem* item = mark(path, message);
+        if (noted) return;
         messages.append(tr("After the fit, %1: %2.").arg(item != nullptr ? item->fullName() : QString::fromStdString(path), message));
     };
     try {
@@ -16001,7 +16005,7 @@ ProjectViewModel::FitJudgement ProjectViewModel::judgeFit(const std::set<std::st
                 if (std::ranges::none_of(rows, [&](const auto& other) { return std::ranges::find(other.paths, row.path) != other.paths.end(); }))
                     rows.push_back(std::move(row));
             for (const edi::FitValueWarning& row : rows) {
-                messages.append(tr("After the fit, %1").arg(QString::fromStdString(row.message)));
+                if (!noted) messages.append(tr("After the fit, %1").arg(QString::fromStdString(row.message)));
                 told.insert(row.paths.begin(), row.paths.end());
             }
         }
@@ -16047,6 +16051,7 @@ ProjectViewModel::FitJudgement ProjectViewModel::judgeFit(const std::set<std::st
                 warnings[item->path()] = {item->parameter()->value.get(), reason};
                 names.append(item->fullName());
             }
+            if (noted) continue;
             const QString terms = names.join(QStringLiteral(", "));
             if (!names.isEmpty())
                 messages.append(phase.isEmpty() ? tr("After the fit, %1: %2.").arg(terms, reason)

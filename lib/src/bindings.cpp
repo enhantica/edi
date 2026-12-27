@@ -55,6 +55,7 @@
 #include "edi/edits.hpp"
 #include "edi/fit_reading.hpp"
 #include "edi/fittability.hpp"
+#include "edi/fit_notes.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/bruker_data.hpp"
 #include "edi/instrument_data.hpp"
@@ -793,6 +794,20 @@ static void call_host(CancelState& cancel, Call&& call) {
         }
         cancel.requested = true;  // `error` releases the exception here, GIL still held
     }
+}
+
+// The lines below a fit's result tables (edi ADR-0045), as dictionaries.
+static nb::list fit_note_rows(const edi::FitNotes& notes) {
+    nb::list rows;
+    for (const auto& note : notes.notes) {
+        nb::dict row;
+        row["title"] = note.title;
+        row["text"] = note.text;
+        row["serious"] = note.serious;
+        row["paths"] = note.paths;
+        rows.append(row);
+    }
+    return rows;
 }
 
 static edi::IterationCallback iteration_trampoline(std::shared_ptr<nb::callable> anchor,
@@ -6666,6 +6681,7 @@ NB_MODULE(_edi, m) {
     m.def("sample_broadening_summary", &edi::sample_broadening_summary, "project"_a,
           "Per experiment and phase with a size or strain model: the models and a shape's LVol and LArea per axis.");
     m.def("_scan_outcome_line", &edi::scan_outcome_line, "outcome"_a);
+    m.def("_fit_notes_text", [](const edi::Project& project) { return edi::fit_notes_text(edi::fit_notes(project)); }, "project"_a);
     m.def("summary_line", &edi::summary_line, "outcome"_a, "variant"_a = "",
           "The trailing `done · …` summary line.");
     m.def("_metric_variant", &edi::metric_variant, "project"_a,
@@ -7943,6 +7959,18 @@ NB_MODULE(_edi, m) {
                 }
                 nb::object result = json.attr("loads")(edi::fit_sequence_report_json(report));
                 result["table"] = edi::fit_sequence_report_text(report);
+                result["notes"] = fit_note_rows(edi::fit_notes(self, &report));
+                nb::list steps;
+                for (const auto& step : edi::fit_steps(self, report)) {
+                    nb::dict row;
+                    row["number"] = step.number;
+                    row["mark"] = step.mark;
+                    row["text"] = step.text;
+                    row["chi_square"] = step.chi_square;
+                    row["reason"] = step.reason;
+                    steps.append(row);
+                }
+                result["steps"] = steps;
                 return result;
             },
             "scope"_a = nb::none(), "givens"_a = nb::none(), "on_iteration"_a = nb::none(),
@@ -7953,7 +7981,8 @@ NB_MODULE(_edi, m) {
             "need. A term the data do not tell is held. `scope` is "
             "{'experiments': [...]}; `givens` is {'fixed': [...], 'subset': [...], 'anchors': [...], "
             "'keep_distinct_adp': bool}, parameter paths as fit results name them. Returns the report as a dict, "
-            "with its plain-text table under 'table'. A completed run or a hand-back leaves the last accepted "
+            "with its plain-text table under 'table', the lines the app shows below its result tables under 'notes' and "
+            "the steps in plain words under 'steps'. A completed run or a hand-back leaves the last accepted "
             "state on the project; a cancellation or a refusal leaves it unchanged. Raises ValueError for an unknown "
             "scope member or given.")
         .def(

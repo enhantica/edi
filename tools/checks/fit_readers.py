@@ -37,7 +37,7 @@ FIELDS = re.compile(
 OWN = 'core/src/fit_reading.cpp'
 ALLOWED = {
     'app/src/demo_driver.cpp': (1, 'the demo waits for a held fit'),
-    'app/src/fit_view_model.cpp': (2, 'the undetermined parameters, and the id of a held result'),
+    'app/src/fit_view_model.cpp': (1, 'the undetermined parameters, and the id of a held result'),
     'app/src/fit_view_model.hpp': (1, 'the id of a held result'),
     'app/src/project_view_model.cpp': (2, "a scan's correlations by file"),
     'app/src/tab_content_observer.cpp': (1, 'the correlations by file'),

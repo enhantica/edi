@@ -18,7 +18,10 @@ a negative width looked like a good one (the owner, 2026-12-18).
 ## Decision
 
 The staged fit judges a negative isotropic displacement only at the end of its run since 2026-12-26 (ADR-0171); a plain
-fit is judged here as before, and its line in Messages now also says what to look at.
+fit is judged here as before. Since the same day the lines of a finished single or joint fit stand below the tables of
+its results window ([ADR-0045](0045-fit-results-tables-and-agreement-factors.md) rule 7) and no longer in Messages; the
+cells stay red. Messages keeps the lines of a refused fit, of a scan's points, of widths that could not be checked and of
+a value outside its documented range.
 
 1. **The same checks, after every plain fit.** When a fit's result is taken, the project is judged as a stage is: every
    value in scope through `edi::fit_value_failures` and the widths over each fitted range through

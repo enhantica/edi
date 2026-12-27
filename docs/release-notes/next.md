@@ -13,7 +13,10 @@
 - The type of an atom is picked in a periodic table, which lists the isotopes with their abundances, scattering lengths and cross sections. `desktop` `web` <!-- interfaces: desktop,web -->
 - An atom type can be an isotope, such as 11B or 7Li: 275 isotopes have their neutron scattering lengths and cross sections. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - After a crash, the app offers the last copy of a project that was never saved. A copy is kept from 3 seconds after an edit. `desktop` <!-- interfaces: desktop -->
-- After a fit, a value that is not physical, such as an occupancy above 1 or a negative peak width, is red in its cell, and Messages names it with the reason. `desktop` `web` <!-- interfaces: desktop,web -->
+- After a fit, a value that is not physical, such as an occupancy above 1 or a negative peak width, is red in its cell, and a line below the fit results names it and says what may be missing. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- The fit results also say which values Auto fit held, with the value each would have had, and which the data do not determine. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- After Auto fit, Show steps in the fit results lists every step, what was kept or taken back, and why. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- During Auto fit the chart follows each step that is kept. `desktop` `web` <!-- interfaces: desktop,web -->
 - Save data as CSV writes the measured and calculated pattern of one dataset, or of all datasets of a scan. `desktop` `web` <!-- interfaces: desktop,web -->
 - Save structure as CIF writes the shown structure. `desktop` `web` <!-- interfaces: desktop,web -->
 - A scan can save each pattern as it is fitted. `desktop` `web` <!-- interfaces: desktop,web -->
