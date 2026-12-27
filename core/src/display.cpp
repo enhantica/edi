@@ -153,6 +153,30 @@ std::string shown_option_label(std::string_view uid, std::string_view token) {
     return uid == "magnetic_form_factor.approximation" ? form_factor_label(token) : with_index(name);
 }
 
+std::string stopping_rule_text(std::string_view rule) {
+    for (const DisplayOption& known : stopping_rules()) {
+        if (known.token == rule) return known.label;
+    }
+    return std::string(rule);
+}
+
+const std::vector<DisplayOption>& stopping_rules() {
+    static const std::vector<DisplayOption> rules{
+        {"chi_square_change", "χ² change", {}},
+        {"shift_su", "Shift/s.u.", {}},
+        {"max_iterations", "iteration limit (not converged)", {}},
+        {"no_accepted_step", "no step lowered χ² (not converged)", {}},
+        {"cancelled", "cancelled", {}},
+        {"negative_surface_roughness", "negative surface roughness factor (not successful)", {}},
+        {"polish_resumes", "the final polish kept lowering χ² (not converged)", {}},
+        {"best_state", "Le Bail cycles raised χ², lowest state kept (not converged)", {}},
+        {"rounding_floor", "χ² at rounding level", {}},
+        {"stationary", "stationary point", {}},
+        {"parameter_tolerance", "parameter step below tolerance", {}},
+    };
+    return rules;
+}
+
 std::string option_tooltip(std::string_view uid, std::string_view token) {
     return item(uid).edi_tag + " " + std::string(token);
 }

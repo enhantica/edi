@@ -178,8 +178,12 @@ struct ResultWord {
 // minimizer's settings and the fit's outcome name them (FitOutcomes).
 std::vector<ResultWord> result_words(const std::string& uid) {
     const auto outcome = [](const char* word) { return QCoreApplication::translate("FitOutcomes", word).toStdString(); };
-    if (uid == "fit_result.stopping_rule")
-        return {{"chi_square_change", "χ² change"}, {"shift_su", "Shift/s.u."}, {"best_state", outcome("Best state kept")}};
+    if (uid == "fit_result.stopping_rule") {
+        // In the report's words.
+        std::vector<ResultWord> words;
+        for (const edi::DisplayOption& rule : edi::stopping_rules()) words.push_back({rule.token, rule.label});
+        return words;
+    }
     if (uid == "fit_result.objective_name") return {{"chi_square", edi::label("fit_result_bank.chi_square")}};
     if (uid == "fit_result.exit_reason" || uid == "fit_result_bank.exit_reason")
         return {{"done", outcome("Success")},           {"max_iter", outcome("Max iterations")},

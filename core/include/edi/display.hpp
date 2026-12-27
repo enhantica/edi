@@ -68,6 +68,10 @@ std::vector<DisplayOption> options(std::string_view uid);
 std::string option_label(std::string_view uid, std::string_view token);
 /// The same as the screens show it: the approximations of a magnetic form factor in words, each with its sum.
 std::string shown_option_label(std::string_view uid, std::string_view token);
+/// Every token `_fit_result.stopping_rule` takes with the words for it, the one source of the Report page, the written
+/// reports and the Fit result; the words for one of them, or the token itself for one not listed.
+const std::vector<DisplayOption>& stopping_rules();
+std::string stopping_rule_text(std::string_view rule);
 /// The tooltip of a selector: its `.edi` name and the current token, `_peak_profile.function cwl_gaussian`.
 std::string option_tooltip(std::string_view uid, std::string_view token);
 
