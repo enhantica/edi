@@ -1,6 +1,12 @@
 """Stable native case identities for portable cadence snapshots."""
 
 import hashlib
+import re
+
+CASE = re.compile(
+    r'(?:TEST_CASE|SCENARIO|TEST_CASE_METHOD|TEST_CASE_TEMPLATE)\s*\(\s*(?:\w+\s*,\s*)?'
+    r'((?:"(?:[^"\\]|\\.)*"\s*)+)'
+)
 
 
 def identity(node):
@@ -20,3 +26,13 @@ def runtime_table(source):
             line = seconds + '\t' + identity(node.removesuffix('\n')) + ending
         lines.append(line)
     return ''.join(lines)
+
+
+def cpp_cases(path, source):
+    """Name the cases a C++ test file declares, for the files whose cases no table lists."""
+    return {
+        identity(
+            path + '::' + ''.join(re.findall(r'"((?:[^"\\]|\\.)*)"', match[1])).replace('\\"', '"')
+        )
+        for match in CASE.finditer(source)
+    }

@@ -251276,6 +251276,7 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 0.000	tests/system/py/test_ci_actions_semantics.py::test_actions_value_contract_preserves_comparisons_and_selected_operands[value-7]
 0.000	tests/system/py/test_ci_actions_semantics.py::test_actions_value_contract_preserves_comparisons_and_selected_operands[value-8]
 0.000	tests/system/py/test_ci_actions_semantics.py::test_actions_value_contract_preserves_comparisons_and_selected_operands[value-9]
+UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_a_named_script_change_admits_no_other_line
 0.020	tests/system/py/test_ci_cadence.py::test_acquisition_children_preserve_proven_ownership_and_release[foreign-lock-False-build-crysta.sh]
 0.020	tests/system/py/test_ci_cadence.py::test_acquisition_children_preserve_proven_ownership_and_release[foreign-lock-False-crysta-src.sh]
 0.020	tests/system/py/test_ci_cadence.py::test_acquisition_children_preserve_proven_ownership_and_release[foreign-lock-True-build-crysta.sh]
@@ -251513,6 +251514,11 @@ UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_no_successor_nam
 0.000	tests/system/py/test_ci_cadence.py::test_skip_reason_normalization_preserves_argument_shape_and_module_flags[keyword-flag]
 0.000	tests/system/py/test_ci_cadence.py::test_skip_reason_normalization_preserves_argument_shape_and_module_flags[missing-reason]
 0.000	tests/system/py/test_ci_cadence.py::test_skip_reason_normalization_preserves_argument_shape_and_module_flags[positional-flag]
+UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_comparison_notices_each_unnamed_change[command]
+UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_comparison_notices_each_unnamed_change[condition]
+UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_comparison_notices_each_unnamed_change[missing]
+UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_comparison_notices_each_unnamed_change[setting]
+UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_comparison_notices_each_unnamed_change[undone-change]
 0.000	tests/system/py/test_ci_cadence.py::test_workspace_platforms_use_unnamed_subdir_version_floors
 0.000	tests/system/py/test_ci_context_boundaries.py::test_absent_pr_fields_reach_non_pr_concurrency_boundaries[head.repo.fork-push-cancel-job]
 0.000	tests/system/py/test_ci_context_boundaries.py::test_absent_pr_fields_reach_non_pr_concurrency_boundaries[head.repo.fork-push-cancel-workflow]

@@ -1,0 +1,274 @@
+# 210 accepted test names that release 26.20 (e5a3178b2) no longer has.
+# Written by generate-shipped-policy.py.
+
+tests/integration/py/test_bundled_display_fonts.py: the test is there with other parameters (5)
+  test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Noto Sans Light]
+  test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Noto Sans Mono]
+  test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[Noto Sans]
+  test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[PT Mono]
+  test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[PT Sans]
+
+tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py: the test is there with other parameters (3)
+  test_c11_t40_loader_refuses_unsupported_schema_epoch[1]
+  test_c11_t40_loader_refuses_unsupported_schema_epoch[5]
+  test_c34_t26_loader_accepts_computed_column_schema_epoch
+
+tests/integration/py/test_c34_t28_artifact_addressing.py: the file is gone (27)
+  test_artifact_transport_never_aliases_another_address[host-artifacts]
+  test_artifact_transport_never_aliases_another_address[host-jobs]
+  test_artifact_transport_never_aliases_another_address[host-release]
+  test_artifact_transport_never_aliases_another_address[host-runs]
+  test_artifact_transport_never_aliases_another_address[host-zip]
+  test_artifact_transport_never_aliases_another_address[operation-artifacts]
+  test_artifact_transport_never_aliases_another_address[operation-jobs]
+  test_artifact_transport_never_aliases_another_address[operation-release]
+  test_artifact_transport_never_aliases_another_address[operation-runs]
+  test_artifact_transport_never_aliases_another_address[operation-zip]
+  test_artifact_transport_never_aliases_another_address[owner-artifacts]
+  test_artifact_transport_never_aliases_another_address[owner-jobs]
+  test_artifact_transport_never_aliases_another_address[owner-release]
+  test_artifact_transport_never_aliases_another_address[owner-runs]
+  test_artifact_transport_never_aliases_another_address[owner-zip]
+  test_artifact_transport_never_aliases_another_address[representation-artifacts]
+  test_artifact_transport_never_aliases_another_address[representation-jobs]
+  test_artifact_transport_never_aliases_another_address[representation-release]
+  test_artifact_transport_never_aliases_another_address[representation-runs]
+  test_artifact_transport_never_aliases_another_address[representation-zip]
+  test_artifact_transport_never_aliases_another_address[resource-artifacts]
+  test_artifact_transport_never_aliases_another_address[resource-jobs]
+  test_artifact_transport_never_aliases_another_address[resource-release]
+  test_artifact_transport_never_aliases_another_address[resource-runs]
+  test_artifact_transport_never_aliases_another_address[resource-zip]
+  test_history_selectors_are_required_to_receive_complete_records[event]
+  test_history_selectors_are_required_to_receive_complete_records[filter]
+
+tests/integration/py/test_c34_t28_intermediate_pin.py: the test is gone from its file (12)
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[available-pull_request-linux-64]
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[available-pull_request-osx-arm64]
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[available-workflow_dispatch-linux-64]
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[available-workflow_dispatch-osx-arm64]
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[expired-pull_request-linux-64]
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[expired-pull_request-osx-arm64]
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[expired-workflow_dispatch-linux-64]
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[expired-workflow_dispatch-osx-arm64]
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[missing-pull_request-linux-64]
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[missing-pull_request-osx-arm64]
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[missing-workflow_dispatch-linux-64]
+  test_intermediate_stale_pin_builds_the_current_branch_artifact[missing-workflow_dispatch-osx-arm64]
+
+tests/integration/py/test_c34_t28_paired_cache.py: the test is gone from its file (24)
+  test_selected_head_warm_cache_reproves_the_addressed_producer[expired-pull_request-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[expired-pull_request-osx-arm64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[expired-workflow_dispatch-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[expired-workflow_dispatch-osx-arm64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[failed-later-run-pull_request-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[failed-later-run-pull_request-osx-arm64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[failed-later-run-workflow_dispatch-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[failed-later-run-workflow_dispatch-osx-arm64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[failed-rerun-pull_request-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[failed-rerun-pull_request-osx-arm64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[failed-rerun-workflow_dispatch-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[failed-rerun-workflow_dispatch-osx-arm64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[missing-pull_request-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[missing-pull_request-osx-arm64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[missing-workflow_dispatch-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[missing-workflow_dispatch-osx-arm64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[superseded-pull_request-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[superseded-pull_request-osx-arm64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[superseded-workflow_dispatch-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[superseded-workflow_dispatch-osx-arm64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[unchanged-pull_request-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[unchanged-pull_request-osx-arm64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[unchanged-workflow_dispatch-linux-64]
+  test_selected_head_warm_cache_reproves_the_addressed_producer[unchanged-workflow_dispatch-osx-arm64]
+
+tests/integration/py/test_c34_t28_pin_ship.py: the test is gone from its file (30)
+  test_artifact_pin_is_committed_then_consumed_without_publication[linux-64]
+  test_artifact_pin_is_committed_then_consumed_without_publication[osx-arm64]
+  test_pin_listings_require_every_distinct_record_on_every_page[None-artifacts]
+  test_pin_listings_require_every_distinct_record_on_every_page[None-jobs]
+  test_pin_listings_require_every_distinct_record_on_every_page[None-runs]
+  test_pin_listings_require_every_distinct_record_on_every_page[changing-artifacts]
+  test_pin_listings_require_every_distinct_record_on_every_page[changing-jobs]
+  test_pin_listings_require_every_distinct_record_on_every_page[changing-runs]
+  test_pin_listings_require_every_distinct_record_on_every_page[repeat-artifacts]
+  test_pin_listings_require_every_distinct_record_on_every_page[repeat-jobs]
+  test_pin_listings_require_every_distinct_record_on_every_page[repeat-runs]
+  test_pin_listings_require_every_distinct_record_on_every_page[short-artifacts]
+  test_pin_listings_require_every_distinct_record_on_every_page[short-jobs]
+  test_pin_listings_require_every_distinct_record_on_every_page[short-runs]
+  test_pin_listings_require_every_distinct_record_on_every_page[unreadable-artifacts]
+  test_pin_listings_require_every_distinct_record_on_every_page[unreadable-jobs]
+  test_pin_listings_require_every_distinct_record_on_every_page[unreadable-runs]
+  test_pin_listings_require_every_distinct_record_on_every_page[untotalled-artifacts]
+  test_pin_listings_require_every_distinct_record_on_every_page[untotalled-jobs]
+  test_pin_listings_require_every_distinct_record_on_every_page[untotalled-runs]
+  test_ship_check_compares_every_released_archive_and_never_rewrites_pin[None-None]
+  test_ship_check_compares_every_released_archive_and_never_rewrites_pin[absent-None]
+  test_ship_check_compares_every_released_archive_and_never_rewrites_pin[different-linux-64]
+  test_ship_check_compares_every_released_archive_and_never_rewrites_pin[different-osx-arm64]
+  test_ship_check_compares_every_released_archive_and_never_rewrites_pin[incomplete-linux-64]
+  test_ship_check_compares_every_released_archive_and_never_rewrites_pin[incomplete-osx-arm64]
+  test_unavailable_selected_artifact_never_borrows_an_available_decoy[fetch-expired]
+  test_unavailable_selected_artifact_never_borrows_an_available_decoy[fetch-missing]
+  test_unavailable_selected_artifact_never_borrows_an_available_decoy[pin-expired]
+  test_unavailable_selected_artifact_never_borrows_an_available_decoy[pin-missing]
+
+tests/integration/py/test_c34_t28_pr_artifact.py: the test is gone from its file (19)
+  test_artifact_substitutions_refuse_after_the_matching_control[abi]
+  test_artifact_substitutions_refuse_after_the_matching_control[artifact-head]
+  test_artifact_substitutions_refuse_after_the_matching_control[artifact-run]
+  test_artifact_substitutions_refuse_after_the_matching_control[earlier-attempt]
+  test_artifact_substitutions_refuse_after_the_matching_control[expired]
+  test_artifact_substitutions_refuse_after_the_matching_control[failed-job]
+  test_artifact_substitutions_refuse_after_the_matching_control[manifest-attempt]
+  test_artifact_substitutions_refuse_after_the_matching_control[manifest-job]
+  test_artifact_substitutions_refuse_after_the_matching_control[manifest-run]
+  test_artifact_substitutions_refuse_after_the_matching_control[manifest-sha]
+  test_artifact_substitutions_refuse_after_the_matching_control[missing]
+  test_artifact_substitutions_refuse_after_the_matching_control[pin-digest]
+  test_artifact_substitutions_refuse_after_the_matching_control[run-event]
+  test_artifact_substitutions_refuse_after_the_matching_control[run-head]
+  test_artifact_substitutions_refuse_after_the_matching_control[run-workflow]
+  test_artifact_substitutions_refuse_after_the_matching_control[sidecar]
+  test_artifact_substitutions_refuse_after_the_matching_control[tested-file]
+  test_matching_pr_artifact_is_usable_before_the_whole_run_finishes[linux-64]
+  test_matching_pr_artifact_is_usable_before_the_whole_run_finishes[osx-arm64]
+
+tests/integration/py/test_correlation_app_contract.py: the test is gone from its file (1)
+  test_supported_only_selectors_are_disabled_and_explain_the_reason
+
+tests/integration/py/test_desk_build.py: the test is gone from its file (7)
+  test_missing_desktop_login_refuses_without_disclosing_output[empty]
+  test_missing_desktop_login_refuses_without_disclosing_output[failed]
+  test_missing_desktop_login_refuses_without_disclosing_output[missing]
+  test_missing_desktop_login_refuses_without_disclosing_output[timeout]
+  test_sdk_uses_cli_login_when_no_token_was_exported[GH_TOKEN]
+  test_sdk_uses_cli_login_when_no_token_was_exported[GITHUB_TOKEN]
+  test_sdk_uses_cli_login_when_no_token_was_exported[None]
+
+tests/integration/py/test_e04_t12_public_content.py: the test is gone from its file (35)
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-aws-id]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-aws-secret]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-github-fine]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-github]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-google]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-private-key]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[body-slack]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-aws-id]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-aws-secret]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-github-fine]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-github]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-google]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-private-key]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-pr-slack]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-aws-id]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-aws-secret]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-github-fine]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-github]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-google]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-private-key]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-push-slack]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-aws-id]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-aws-secret]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-github-fine]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-github]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-google]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-private-key]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[commit-root-slack]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-aws-id]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-aws-secret]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-github-fine]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-github]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-google]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-private-key]
+  test_e04_t12_credentials_are_refused_and_redacted_in_metadata[title-slack]
+
+tests/integration/py/test_phase_scan.py: the test is gone from its file (5)
+  test_joint_mode_over_declared_scan_refuses_before_outputs
+  test_negative_points_and_zero_files_preserve_successful_scan[independent]
+  test_negative_points_and_zero_files_preserve_successful_scan[sequential]
+  test_phase_scan_equals_single_fits_and_recovers_linear_coefficients[independent]
+  test_phase_scan_equals_single_fits_and_recovers_linear_coefficients[sequential]
+
+tests/integration/py/test_phase_scan_class_boundaries.py: the test is gone from its file (2)
+  test_refused_terminal_returns_same_state_as_completed_resume[independent]
+  test_refused_terminal_returns_same_state_as_completed_resume[sequential]
+
+tests/integration/py/test_reset_and_required.py: the test is gone from its file (1)
+  test_reset_closes_the_project_and_lands_on_project
+
+tests/integration/py/test_reset_and_required.py: the test is there with other parameters (1)
+  test_reset_observer_detects_wrong_destination_and_unclosed_project[home]
+
+tests/integration/py/test_scan_app_contract.py: the test is there with other parameters (3)
+  test_explorer_observer_rejects_untaken_mapping_branches[icon-"times-circle"]
+  test_explorer_observer_rejects_untaken_mapping_branches[iconColor-"red"]
+  test_explorer_observer_rejects_untaken_mapping_branches[toolTip-"Failed"]
+
+tests/integration/py/test_table_display.py: the test is gone from its file (2)
+  test_display_precision_is_independent_of_cell_clip_width
+  test_scientific_thresholds_and_signed_four_digit_values
+
+tests/system/py/test_c11_t35_descent_end_to_end.py: the test is gone from its file (1)
+  test_omitted_descent_preserves_the_default_record_bytes_regression_pin
+
+tests/system/py/test_c34_t24_cli_variants.py: the test is there with other parameters (9)
+  test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-1-2]
+  test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-1-3]
+  test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-4-3]
+  test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_cosio-d20_start-4-4]
+  test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_lbco-hrpt_start-4-3]
+  test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_lbco-hrpt_start-4-4]
+  test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_ncaf-wish-2bank_start-3-1]
+  test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_si-sepd_start-5-3]
+  test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_si-sepd_start-5-4]
+
+tests/system/py/test_e04_t11_wasm_delivery.py: the test is there with other parameters (1)
+  test_each_build_has_browser_runtime_assets[singlethread]
+
+tests/system/py/test_e04_t11_wasm_fit.py: the test is there with other parameters (1)
+  test_wasm_cli_fit_matches_the_native_cli[singlethread]
+
+tests/system/py/test_e04_t12_public_release.py: the test is there with other parameters (3)
+  test_pages_publication_rejects_missing_or_bypassed_real_app[disabled-placement]
+  test_pages_publication_rejects_missing_or_bypassed_real_app[missing-build]
+  test_pages_publication_rejects_missing_or_bypassed_real_app[upload-first]
+
+tests/system/py/test_e05_t1_cli_fit_save.py: the test is there with other parameters (1)
+  test_cli_fit_save_reopen_and_undo[pd-neut-cwl_lbco-hrpt_start-2]
+
+tests/system/py/test_e05_t1_cli_joint_fit_save.py: the test is there with other parameters (1)
+  test_cli_joint_fit_save_reopen_and_undo
+
+tests/system/py/test_scan_app_execution.py: the test is gone from its file (1)
+  test_joint_mode_cannot_be_selected_in_a_scan_project
+
+tests/unit/cpp/test_c13_t12_ownership.cpp: the case is gone (5)
+  C13-T12 native atom sites admission and lifetime
+  C13-T12 native experiments admission and lifetime
+  C13-T12 native extract rules admission and lifetime
+  C13-T12 native preferred orientation admission and lifetime
+  C13-T12 native structures admission and lifetime
+
+tests/unit/cpp/test_c34_t28_foreign_rows.cpp: the case is gone (2)
+  C34-T28 F19 duplicate background survivors remain stored after every replacement
+  C34-T28 F19 every foreign background admission route observes its cells
+
+tests/unit/cpp/test_simulation_edits.cpp: the case is gone (1)
+  measured experiments refuse type range and simulation creation atomically
+
+tests/unit/py/test_c11_t4_cw_selection.py: the test is gone from its file (1)
+  test_c11_t4_beam_mode_matrix_defaults_and_quoted_round_trip
+
+tests/unit/py/test_c11_t51_cli_vocabulary.py: the test is there with other parameters (1)
+  test_descent_listing_checker_rejects_non_byte_equal_output
+
+tests/unit/py/test_c34_t1a_tutorial_exclusions.py: the test is gone from its file (4)
+  test_c34_t1a_exclusion_declaration_is_exact_and_each_notebook_names_its_unblocker
+  test_c34_t1a_exclusion_gate_rehearses_each_local_red_and_a_clean_checkout
+  test_c34_t1a_notebooks_are_stripped_and_execution_disabled
+  test_c34_t1a_ports_replace_deferred_switches_and_delete_only_max_workers
+
+tests/unit/py/test_constraint_app_structure.py: the test is gone from its file (1)
+  test_cwl_width_row_combines_uvw_xy_and_keeps_tof_lorentzian_separate

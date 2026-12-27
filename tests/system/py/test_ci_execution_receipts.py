@@ -95,10 +95,12 @@ def test_shipped_driver_executes_exact_selection_and_preserves_exit(tmp_path, mo
         'paths'
     ]
     approved = json.loads((ROOT / 'tests/fixtures/joint_series/cadence.json').read_text())
-    assert set(frozen) <= set(approved['inherited_paths']), (
-        'The independent pre-feature policy must retain every shipped nightly deferral'
-    )
     deferred = approved['inherited_paths'] + approved['nightly_additions'] + approved['slow_paths']
+    # Before: a picture from October 2026, whose night files were all inherited ones. After:
+    # release 26.20, which has four files of the slow cadence as well.
+    assert set(approved['inherited_paths']) <= set(frozen) <= set(deferred), (
+        'Every file that release 26.20 leaves for the night is an approved one'
+    )
     ignored = [arg for arg in args if arg.startswith('--ignore=')]
     expected_ignored = (
         ['--ignore=' + path for path in deferred] if skip and mode != 'nightly' else []

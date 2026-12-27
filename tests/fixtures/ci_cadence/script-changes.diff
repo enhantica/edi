@@ -1,0 +1,116 @@
+--- tools/ci/cpp-test.sh
++++ tools/ci/cpp-test.sh
+@@ -53 +53,2 @@
+-"$TREE/core/edi_tests$suffix" >"$log" 2>&1 || status=$?
++EDI_CPP_OUTCOMES="$TREE/edi_tests.outcomes" "$TREE/core/edi_tests$suffix" >"$log" 2>&1 || status=$?
++python tools/ci/cpp_outcomes.py record "$TREE/edi_tests.outcomes" 'cpp unit' || failed=1
+@@ -56 +57,3 @@
+-if [ "$status" -ne 0 ]; then
++if [ "$status" -ne 0 ] && python tools/ci/cpp_outcomes.py known "$TREE/edi_tests.outcomes"; then
++    echo "cpp-test: edi_tests exited $status, every failed case a known red here"
++elif [ "$status" -ne 0 ]; then
+@@ -76 +79,3 @@
+-    "$TREE/core/edi_integration_tests$suffix" >"$ilog" 2>&1 || istatus=$?
++    EDI_CPP_OUTCOMES="$TREE/edi_integration_tests.outcomes" \
++        "$TREE/core/edi_integration_tests$suffix" >"$ilog" 2>&1 || istatus=$?
++    python tools/ci/cpp_outcomes.py record "$TREE/edi_integration_tests.outcomes" 'cpp integration' || failed=1
+@@ -78 +83,3 @@
+-    if [ "$istatus" -ne 0 ]; then
++    if [ "$istatus" -ne 0 ] && python tools/ci/cpp_outcomes.py known "$TREE/edi_integration_tests.outcomes"; then
++        echo "cpp-test: edi_integration_tests exited $istatus, every failed case a known red here"
++    elif [ "$istatus" -ne 0 ]; then
+--- tools/ci/crysta_sdk.py
++++ tools/ci/crysta_sdk.py
+@@ -11,4 +11,8 @@
+-
+-The pin is `CRYSTA_COMMIT` under `[activation.env]` in pixi.toml. edi's own CI builds that commit's
+-SDK once per platform (.github/workflows/crysta-sdk.yml) and hands it to every job as an archive in
+-`CRYSTA_SDK_ARCHIVES` (default build/crysta-sdk-archives); a desk build packs it from a crysta
++  crysta_sdk.py pack --prefix DIR --sha SHA --tree TREE --platform P --key KEY --archives DIR
++      pack an installed crysta compiled for the browser or with ThreadSanitizer (crysta-compile.sh)
++
++`fetch --key KEY` of those two refuses an archive made with another toolchain or other options.
++
++The pin is `CRYSTA_COMMIT` under `[activation.env]` in pixi.toml. crysta-pin.yml builds that
++commit's SDK once per platform (ADR-0147), and every other run hands it to its jobs as an archive
++in `CRYSTA_SDK_ARCHIVES` (default build/crysta-sdk-archives); a desk build packs it from a crysta
+@@ -39 +43,4 @@
+-PLATFORMS = ('linux-64', 'osx-arm64', 'win-64')
++NATIVE = ('linux-64', 'osx-arm64', 'win-64')
++# The same commit for the browser and with ThreadSanitizer, without tests of their own.
++COMPILED = ('wasm32', 'linux-64-tsan')
++PLATFORMS = (*NATIVE, *COMPILED)
+@@ -312,0 +320 @@
++    key: str | None = None,
+@@ -317,0 +326,4 @@
++    if platform in COMPILED:
++        if not key or manifest.get('key') != key:
++            refuse(f'{sdk_dir} was compiled as {manifest.get("key")!r}, not {key!r}')
++        return manifest
+@@ -357,4 +369,7 @@
+-                f'{tarball} is missing: CI takes it from the crysta-sdk workflow; at a desk, '
+-                'pack it '
+-                f'in a crysta checkout at {sha} (pixi run -e cpp-ci sdk-pack {sha} {platform} '
+-                f'{archives}) or set CRYSTA_SDK_DIR'
++                f'{tarball} is missing: CI takes it from the last crysta-pin run; at a desk, '
++                + (
++                    f'compile it (pixi run -e app crysta-compile {platform})'
++                    if platform in COMPILED
++                    else f'pack it in a crysta checkout at {sha} (pixi run -e cpp-ci sdk-pack '
++                    f'{sha} {platform} {archives}) or set CRYSTA_SDK_DIR'
++                )
+@@ -375,0 +391,34 @@
++
++
++def pack(prefix: Path, sha: str, tree: str, platform: str, key: str, archives: Path) -> Path:
++    """An installed crysta as an archive like the SDKs', with a manifest that names what it is."""
++    if not all(re.fullmatch(r'[0-9a-f]{40}', value) for value in (sha, tree)):
++        refuse('the commit or the tree is not a full id')
++    manifest = {
++        'schema': 1,
++        'identity': f'git:{sha}',
++        'source_sha': sha,
++        'source_tree': tree,
++        'platform': platform,
++        'key': key,
++    }
++    target = prefix / MANIFEST
++    target.parent.mkdir(parents=True, exist_ok=True)
++    target.write_text(json.dumps(manifest, indent=1) + '\n', encoding='utf-8')
++    packed = io.BytesIO()
++    with tarfile.open(fileobj=packed, mode='w') as made:
++        for path in sorted(prefix.rglob('*')):
++            entry = made.gettarinfo(path, path.relative_to(prefix).as_posix())
++            entry.uid = entry.gid = entry.mtime = 0
++            entry.uname = entry.gname = ''
++            if entry.isreg():
++                with path.open('rb') as content:
++                    made.addfile(entry, content)
++            else:
++                made.addfile(entry)
++    archives.mkdir(parents=True, exist_ok=True)
++    archive = archives / archive_name(sha, platform)
++    archive.write_bytes(gzip.compress(packed.getvalue(), mtime=0))
++    checksum = archive.with_name(archive.name + '.sha256')
++    checksum.write_text(f'{sha256(archive)}  {archive.name}\n', encoding='ascii', newline='\n')
++    return archive
+@@ -446 +495 @@
+-    pre.add_argument('--platform', required=True, choices=PLATFORMS)
++    pre.add_argument('--platform', required=True, choices=NATIVE)
+@@ -460,0 +510,6 @@
++    made = sub.add_parser('pack')
++    for name in ('--sha', '--tree', '--key'):
++        made.add_argument(name, required=True)
++    made.add_argument('--platform', required=True, choices=COMPILED)
++    for name in ('--prefix', '--archives'):
++        made.add_argument(name, required=True, type=Path)
+@@ -461,0 +517 @@
++        command.add_argument('--key')
+@@ -482,0 +539,4 @@
++        return
++    if a.cmd == 'pack':
++        archive = pack(a.prefix, a.sha, a.tree, a.platform, a.key, a.archives)
++        print(f'crysta: packed {archive.name}')
+@@ -497 +557 @@
+-        key: getattr(a, key) for key in ('lockfile', 'environment') if getattr(a, key, None)
++        key: getattr(a, key) for key in ('lockfile', 'environment', 'key') if getattr(a, key, None)

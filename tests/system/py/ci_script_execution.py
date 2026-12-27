@@ -149,7 +149,9 @@ def _observe(path, source, scenario, failure=''):
             'PIXI_PLATFORM': 'linux-64',
             'PIXI_ENVIRONMENT_NAME': 'default',
         }
-        if path.endswith('/crysta-src.sh') and 'crysta_source_export.py' in source:
+        # core-build.sh runs the accepted crysta-src.sh, which exports from the same checkout.
+        exporting = source if path.endswith('/crysta-src.sh') else FROZEN['tools/ci/crysta-src.sh']
+        if 'crysta_source_export.py' in exporting:
             env.update(CRYSTA_SRC=str(root / 'input'), OBJECT_PRESENT='1')
         if scenario == 'consumer':
             env.update(CRYSTA_SDK_DIR=str(consumer), EDI_USE_CONSUMER_BUILD='1')
@@ -260,16 +262,6 @@ def platform_source(path, source):
     return ast.dump(tree, include_attributes=False)
 
 
-def accepted_remote_source(baseline, actual):
-    accepted = json.loads(
-        (
-            Path(__file__).resolve().parents[3]
-            / 'tests/fixtures/ci_cadence/accepted-remote-streams.json'
-        ).read_text()
-    )
-    return baseline == accepted['before'] and actual == accepted['after']
-
-
 def retains_work(path, baseline, actual):
     if baseline == actual or path in {
         'tools/ci/crysta-source.sh',
@@ -278,9 +270,8 @@ def retains_work(path, baseline, actual):
     }:
         try:
             return baseline == actual or (
-                accepted_remote_source(baseline, actual)
-                if path == 'tools/ci/crysta-source.sh'
-                else platform_source(path, baseline) == platform_source(path, actual)
+                path != 'tools/ci/crysta-source.sh'
+                and platform_source(path, baseline) == platform_source(path, actual)
             )
         except (SyntaxError, StopIteration, TypeError, ValueError):
             return False
@@ -316,9 +307,11 @@ def retains_work(path, baseline, actual):
         cases.extend(
             ('fresh', failure)
             for failure in (
-                ' fetch -q --depth 1 https://example.invalid/crysta ' + SHA,
-                ' checkout ',
-                ' clean ',
+                # Before: fetch, checkout and clean, which the script no longer does (ADR-0083).
+                '/crysta_source_export.py',
+                '/crysta_source_tree.py',
+                '/crysta_source_receipt.py',
+                ' cat-file ',
             )
         )
     try:

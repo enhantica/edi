@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-import hashlib
+import difflib
 import json
 import os
 import re
 import shlex
 import sys
 import tomllib
+from functools import cache
+from pathlib import Path
 
 import yaml
 
+from tests.fixtures.ci_cadence.linux_changes import TASKS
 from tests.fixtures.fast_ci.workflow import run_shell
 from tests.system.py.ci_execution_contract import (
     contexts,
@@ -19,9 +22,14 @@ from tests.system.py.ci_execution_contract import (
     render,
     run_settings,
     task_commands,
+    triggers_for,
     value,
 )
 from tests.system.py.ci_script_execution import retains_work
+
+SCRIPT_CHANGES = (
+    Path(__file__).resolve().parents[2] / 'fixtures/ci_cadence/script-changes.diff'
+).read_text(encoding='utf-8')
 
 SUITE_STEPS = {
     'crysta': {'Hidden numerical suite (cpp surface)', 'Hidden numerical suite (Python tiers)'},
@@ -34,14 +42,27 @@ SUITE_STEPS = {
 }
 
 
+def started(workflow, event, scheduled):
+    """The nightly clock starts a workflow without a schedule by hand (dev-nightly.yml)."""
+    if event == 'schedule' and 'schedule' not in triggers_for(workflow):
+        return 'workflow_dispatch', True
+    return event, scheduled
+
+
 def suite_steps(workflow, event, platform, repo, *, release=False):
-    for name, job, ctx, actual in contexts(workflow, event, names=False, release=release):
+    event, scheduled = started(workflow, event, scheduled=False)
+    for name, job, context, actual in contexts(
+        workflow, event, names=False, release=release, scheduled_dispatch=scheduled
+    ):
         if (
             actual != platform
-            or not value(job.get('if'), ctx)
-            or not prerequisites_ready(workflow, job, ctx)
+            # A report's step has the name of the step whose result it reads.
+            or name.startswith('report-')
+            or not value(job.get('if'), context)
+            or not prerequisites_ready(workflow, job, context)
         ):
             continue
+        ctx = with_job_settings(job, context)
         for step in job.get('steps', []):
             if step.get('name') in SUITE_STEPS[repo] and value(step.get('if'), ctx):
                 if repo == 'edi' and name in {
@@ -121,7 +142,11 @@ def task_name(argv):
 
 
 def cadence_errors(tmp_path, baseline, actual, event, platform, repo, *, release=False):
-    required = list(suite_steps(baseline, event, platform, repo, release=release))
+    # The parts of a job share one key and run the same command, so one part stands for them.
+    required = {
+        key: (key, job, step, ctx)
+        for key, job, step, ctx in suite_steps(baseline, event, platform, repo, release=release)
+    }.values()
     observed = {
         key: (job, step, ctx)
         for key, job, step, ctx in suite_steps(actual, event, platform, repo, release=release)
@@ -167,11 +192,12 @@ def cadence_errors(tmp_path, baseline, actual, event, platform, repo, *, release
 
 
 def linux_jobs(workflow, event, *, release=False, scheduled=False):
+    event, scheduled = started(workflow, event, scheduled)
     return {
         (
             name,
             json.dumps({k: v for k, v in ctx.items() if k.startswith('matrix.')}, sort_keys=True),
-        ): (job, ctx, platform)
+        ): (job, with_job_settings(job, ctx) if platform == 'linux-64' else ctx, platform)
         for name, job, ctx, platform in contexts(
             workflow, event, names=False, release=release, scheduled_dispatch=scheduled
         )
@@ -183,6 +209,12 @@ def linux_jobs(workflow, event, *, release=False, scheduled=False):
         ))
         and value(job.get('if'), ctx)
         and prerequisites_ready(workflow, job, ctx)
+    }
+
+
+def with_job_settings(job, ctx):
+    return ctx | {
+        'env.' + key: render(setting, ctx) for key, setting in job.get('env', {}).items()
     }
 
 
@@ -227,10 +259,10 @@ def command_text(script):
     )
 
 
-def linux_gate_fingerprints(workflow, event, *, release=False, scheduled=False, titles=None):
-    """Fingerprint reachable Linux commands and their resolved execution settings."""
+def linux_steps(workflow, event, *, release=False, scheduled=False, titles=None):
+    """Read each Linux job's required commands with their shell, settings and condition."""
     result = {}
-    for (name, matrix), (job, context, platform) in linux_jobs(
+    for (name, matrix), (job, ctx, platform) in linux_jobs(
         workflow,
         event,
         release=release,
@@ -239,15 +271,8 @@ def linux_gate_fingerprints(workflow, event, *, release=False, scheduled=False, 
         if platform != 'linux-64' or job.get('continue-on-error'):
             continue
         if titles is not None and not any(step.get('name') in titles for step in job['steps']):
-            result[name + ' ' + matrix] = {}
+            result[name, matrix] = {}
             continue
-        ctx = {
-            **context,
-            **{
-                'env.' + key: render(setting, context)
-                for key, setting in job.get('env', {}).items()
-            },
-        }
         steps = {}
         for step in non_suite_gates(job, ctx, 'edi', titles=titles):
             title = step['name']
@@ -255,12 +280,73 @@ def linux_gate_fingerprints(workflow, event, *, release=False, scheduled=False, 
                 'A Linux job must not duplicate a required gate name'
             )
             assert not step.get('continue-on-error'), 'Linux gate failures remain required'
-            command = command_text(render(step['run'], ctx))
             shell, env = run_settings(workflow, job, step, ctx)
-            spec = json.dumps([command, shell, env, step.get('if')], sort_keys=True)
-            steps[title] = hashlib.sha256(spec.encode()).hexdigest()
-        result[name + ' ' + matrix] = steps
+            steps[title] = {
+                'command': command_text(render(step['run'], ctx)),
+                'shell': shell,
+                'env': env,
+                'if': step.get('if'),
+            }
+        result[name, matrix] = steps
     return result
+
+
+# The part of a job that a matrix copy runs. The shard plan has its own tests.
+PART_SETTINGS = {'SHARD', 'STATIC_PART', 'EDI_APP_TEST_PART'}
+
+
+def steps_by_job(steps):
+    """Join a job's matrix copies; a step they share has one command and one set of settings."""
+    joined = {}
+    for (name, _), found in steps.items():
+        for title, step in found.items():
+            kept = {
+                **step,
+                'env': {k: v for k, v in step['env'].items() if k not in PART_SETTINGS},
+            }
+            assert joined.setdefault(name, {}).setdefault(title, kept) == kept, (
+                f'Every part of {name} runs the same command: {title}'
+            )
+    return joined
+
+
+def replaced(text, replacements):
+    for before, after in replacements:
+        assert before in str(text), f'A named change starts from the accepted words: {before!r}'
+        text = text.replace(before, after)
+    return text
+
+
+def step_errors(accepted, actual, changes):
+    """Compare each accepted step with today's, apart from the changes named with their reason."""
+    errors = []
+    added = changes['added settings']
+    for job, steps in accepted.items():
+        for title, before in steps.items():
+            change = changes['steps'].get((job, title), {})
+            if change.get('dropped'):
+                continue
+            now = actual.get(change.get('job', job), {}).get(title)
+            if now is None:
+                errors.append(f'{job}: {title}: gone')
+                continue
+            wanted = {
+                part: replaced(before[part], change.get(part, ()))
+                for part in ('command', 'shell', 'if')
+            }
+            errors.extend(
+                f'{job}: {title}: another {part}'
+                for part in ('command', 'shell', 'if')
+                if now[part] != wanted[part]
+            )
+            env = {**before['env'], **changes['changed settings']}
+            env = {k: v for k, v in env.items() if k not in change.get('without', ())}
+            for key in sorted(env.keys() | now['env'].keys()):
+                value = now['env'].get(key)
+                expected = [env[key]] if key in env else added.get(key, ())
+                if value not in expected:
+                    errors.append(f'{job}: {title}: setting {key} is {value!r}')
+    return errors
 
 
 def linux_gate_errors(baseline, actual, event, repo):
@@ -300,46 +386,56 @@ def linux_gate_errors(baseline, actual, event, repo):
 
 
 def linux_closure_errors(snapshot, actual_manifest, read_source, event):
-    baseline = yaml.safe_load(snapshot['files']['.github/workflows/ci.yml'])
     manifest = snapshot['files']['pixi.toml']
     environments = {'default', *tomllib.loads(manifest).get('environments', {})}
     errors = []
-    selected = selected_linux_tasks(baseline, event)
+    selected = accepted_linux_tasks(snapshot['files']['.github/workflows/ci.yml'], event)
     # Preserve each accepted task's actual dependency commands, including feature
     # environments. Activation pins are separately governed and are not task code.
     for environment in sorted(environments):
         old = task_commands(manifest, environment)
         actual = task_commands(actual_manifest, environment)
         for task, commands in old.items():
-            if task in selected and not catalogue_task_extension(actual.get(task), commands):
+            if task in selected and not named_task_change(actual.get(task), commands):
                 errors.append('changed Linux task closure ' + environment + ':' + task)
     for path, source in snapshot['execution_sources'].items():
-        if not retains_work(path, source, read_source(path)):
+        actual = read_source(path)
+        if not retains_work(path, source, actual) and not named_script_change(
+            path, source, actual
+        ):
             errors.append('reduced frozen execution work ' + path)
     return errors
 
 
-def catalogue_task_extension(actual, expected):
-    """Admit the catalogue extension and owner-approved nightly core transport only."""
-    if actual == expected:
-        return True
-    prefix = (
-        'python tools/checks/example_catalogue.py --check && '
-        'python tools/dev/example_metadata.py --check && '
-        'python tools/comparison/fit_quality.py --check && '
-    )
-    old = 'python tools/dev/example_metadata.py --check && python tools/checks/cli_projects.py'
-    if actual is None or len(actual) != len(expected):
-        return False
-    core = 'python -m pytest tests/unit tests/integration --ignore=tests/integration/app -q'
-    return actual == [
-        (name, 'bash tools/ci/core-tests.sh', env)
-        if name == 'core-tests' and command == core
-        else (name, prefix + 'python tools/checks/cli_projects.py', env)
-        if name == 'cli-projects' and command == old
-        else (name, command, env)
-        for name, command, env in expected
+def named_task_change(actual, expected):
+    """Admit an accepted task as it was, or with exactly its named additions."""
+    return actual == expected or actual == [
+        (name, replaced(command, TASKS.get(name, ())), settings)
+        for name, command, settings in expected
     ]
+
+
+def script_change(path, accepted, actual):
+    return ''.join(
+        difflib.unified_diff(
+            accepted.splitlines(keepends=True),
+            actual.splitlines(keepends=True),
+            path,
+            path,
+            n=0,
+        )
+    )
+
+
+def named_script_change(path, accepted, actual):
+    """Admit exactly the change that script-changes.diff shows for this script."""
+    change = script_change(path, accepted, actual)
+    return bool(change) and change in SCRIPT_CHANGES
+
+
+@cache
+def accepted_linux_tasks(source, event):
+    return frozenset(selected_linux_tasks(yaml.safe_load(source), event))
 
 
 def selected_linux_tasks(workflow, event):

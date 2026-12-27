@@ -9,6 +9,7 @@ import json
 import re
 import tomllib
 from collections import Counter
+from functools import cache
 from operator import itemgetter
 from pathlib import Path
 
@@ -23,7 +24,14 @@ from tests.fixtures.ci_cadence.identity_migrations import (
     SCAN_DELIVERY_NODES,
     SDK_SCRATCH_MIGRATIONS,
 )
-from tests.fixtures.ci_cadence.inventory import identity
+from tests.fixtures.ci_cadence.inventory import cpp_cases, identity
+from tests.fixtures.ci_cadence.linux_changes import (
+    APP_BUILD,
+    CHANGES,
+    FAST_BUILD_STEPS,
+    FAST_JOBS,
+    OWN_STEPS,
+)
 from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.system.py.ci_execution_contract import (
@@ -31,16 +39,20 @@ from tests.system.py.ci_execution_contract import (
     prerequisites_ready,
     render,
     run_settings,
+    task_commands,
     value,
 )
 from tests.system.py.ci_script_execution import observe, retains_work
 from tests.system.py.ci_shipped_cadence import (
     cadence_errors,
-    catalogue_task_extension,
     invoke_step,
     linux_closure_errors,
     linux_gate_errors,
-    linux_gate_fingerprints,
+    linux_steps,
+    named_script_change,
+    named_task_change,
+    step_errors,
+    steps_by_job,
     suite_steps,
 )
 
@@ -54,12 +66,27 @@ def document(path):
     return yaml.safe_load(path.read_text())
 
 
-def nodes():
-    return [
+SHIPPED = json.loads((ROOT / 'tests/fixtures/ci_cadence/shipped-policy.json').read_text())
+
+
+@cache
+def collected():
+    # Before: the runtime table alone. The C++ cases left it on 16 November 2026 but stayed in
+    # their files, so the files of the accepted C++ cases are read as well.
+    listed = [
         identity(line.split('\t', 1)[1])
         for line in (ROOT / 'tests/per-pr-runtimes.tsv').read_text().splitlines()
         if line and not line.startswith('#')
     ]
+    declared = set()
+    for path in {node.split('::')[0] for node in SHIPPED['nodes'] if '.cpp::' in node}:
+        if (ROOT / path).is_file():
+            declared |= cpp_cases(path, (ROOT / path).read_text(encoding='utf-8'))
+    return tuple(listed + sorted(declared - set(listed)))
+
+
+def nodes():
+    return list(collected())
 
 
 def expand(group, inventory):
@@ -325,7 +352,10 @@ def test_moved_tests_gain_no_skip_or_xfail(paths):
     for path in paths:
         sources = {path}
         if not (ROOT / path).is_file():
+            # Before: each name needed a successor. After: a name that release 26.20 had already
+            # dropped is listed in names-gone-in-26.20.txt instead.
             original = {node for node in BASE['nodes'] if node.startswith(path + '::')}
+            original -= set(SHIPPED['gone'])
             assert original <= MIGRATIONS.keys(), (
                 f'CI policy: every case in an absent test source needs a successor: {path}'
             )
@@ -550,9 +580,6 @@ def test_scale_semantics_gate_rejects_weakened_bodies_and_limits(damage):
     )
 
 
-SHIPPED = json.loads((ROOT / 'tests/fixtures/ci_cadence/shipped-policy.json').read_text())
-
-
 def migrated_inventory(inventory):
     return [successor for node in inventory for successor in MIGRATIONS.get(node, [node])]
 
@@ -644,9 +671,10 @@ def test_no_successor_named_after_release_26_20_can_be_dropped():
 def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
     # All retired aliases share this contract, proven above. Exercise each distinct
     # missing-successor class once instead of repeating identical inventory walks.
-    inventory = nodes()
     groups = json.loads(POLICY.read_text())['groups']
     required = PUBLIC_BOOTSTRAP_REPLACEMENTS
+    assert set(required) <= set(collected()), 'Every replacement is a collected test'
+    inventory = list(dict.fromkeys(required))
     missing = next(node for node in required if node.endswith('[' + tool + ']'))
     for group in ('quick', 'full'):
         selected = expand(groups[group], inventory) + expand(groups['app'], inventory)
@@ -697,9 +725,12 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
     ],
 )
 def test_inventory_migration_refuses_every_dropped_successor(retired):
-    inventory = nodes()
+    # Before: walks over the whole inventory. After: over the successors alone, because a group
+    # takes each name by its own path.
     groups = json.loads(POLICY.read_text())['groups']
     required = migrated_inventory([retired])
+    assert set(required) <= set(collected()), 'Every successor is a collected test'
+    inventory = list(dict.fromkeys(required))
     for group in ('quick', 'full'):
         selected = expand(groups[group], inventory) + expand(groups['app'], inventory)
         assert not selection_errors({'nodes': selected}, inventory, required), (
@@ -937,6 +968,19 @@ def check_system_invocation(tmp_path, workflow, job, bindings, count, tier):
     )
 
 
+@pytest.fixture(scope='module')
+def accepted_cadence_errors(tmp_path_factory):
+    baseline = yaml.safe_load(SHIPPED['files']['.github/workflows/ci.yml'])
+    return cadence_errors(
+        tmp_path_factory.mktemp('accepted'),
+        baseline,
+        baseline,
+        'schedule',
+        'linux-64',
+        BASE['repo'],
+    )
+
+
 @pytest.mark.parametrize(
     'damage',
     [
@@ -951,11 +995,13 @@ def check_system_invocation(tmp_path, workflow, job, bindings, count, tier):
         'omit-cohort',
     ],
 )
-def test_shipped_cadence_gate_reaches_each_execution_escape(tmp_path, damage):
+def test_shipped_cadence_gate_reaches_each_execution_escape(
+    tmp_path, accepted_cadence_errors, damage
+):
     baseline = yaml.safe_load(SHIPPED['files']['.github/workflows/ci.yml'])
-    assert not cadence_errors(
-        tmp_path, baseline, baseline, 'schedule', 'linux-64', BASE['repo']
-    ), 'cadence mutation controls begin at independently accepted executable main policy'
+    assert not accepted_cadence_errors, (
+        'cadence mutation controls begin at independently accepted executable main policy'
+    )
     bad = copy.deepcopy(baseline)
     _, job, step, _ = next(suite_steps(bad, 'schedule', 'linux-64', BASE['repo']))
     if damage == 'drop-step':
@@ -1029,70 +1075,94 @@ def test_shipped_nightly_has_clock_and_manual_triggers_separate_from_pr_requests
     )
 
 
+ACCEPTED_LINUX = json.loads(
+    (ROOT / 'tests/fixtures/ci_cadence/edi-cutover-linux.json').read_text(encoding='utf-8')
+)['jobs']
+FULL_ROUTES = {
+    'schedule': [{'scheduled': True}],
+    'workflow_dispatch': [{}, {'release': True}],
+}
+
+
+def fast_steps():
+    """Pick the accepted steps that ADR-0147 keeps on the fast route."""
+    return {
+        job: {
+            title: dict(step)
+            for title, step in steps.items()
+            if job in FAST_JOBS or title in FAST_BUILD_STEPS
+        }
+        for job, steps in ACCEPTED_LINUX.items()
+        if job in FAST_JOBS | {'build-linux'}
+    }
+
+
+def linux_errors(workflow, event, accepted, route=None):
+    titles = {title for steps in accepted.values() for title in steps}
+    event = 'workflow_dispatch' if event == 'schedule' else event
+    now = linux_steps(workflow, event, titles=titles, **(route or {}))
+    return step_errors(accepted, steps_by_job(now), CHANGES)
+
+
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 def test_linux_keeps_frozen_groups_and_gate_commands(event):
+    # Before: hashes of a workflow from October 2026. After: the readable steps of release 26.20,
+    # with each later change named in linux_changes.py.
     workflow = document(ROOT / '.github/workflows/ci.yml')
-    reference = json.loads((ROOT / 'tests/fixtures/ci_cadence/edi-cutover-linux.json').read_text())
-    for release in (False, True) if event == 'workflow_dispatch' else (False,):
-        route = 'release' if release else event
-        accepted = reference['routes'][route]
-        pinned = reference['platform_routes'][route]
-        titles = {title for commands in accepted.values() for title in commands} | pinned.keys()
-        actual = linux_gate_fingerprints(
-            workflow,
-            'workflow_dispatch' if event == 'schedule' else event,
-            release=release,
-            scheduled=event == 'schedule',
-            titles=titles,
+    if event not in FULL_ROUTES:
+        accepted = fast_steps()
+        build = accepted['build-linux'][APP_BUILD]
+        build['env'] = {**build['env'], 'FAST': 'true'}
+        assert {title for steps in accepted.values() for title in steps} >= FAST_BUILD_STEPS, (
+            'Every named build step of the fast route is an accepted step'
         )
-        relocated = {
-            key
-            for key in accepted
-            if key.split()[0]
-            in {
-                'app',
-                'cli-python',
-                'core',
-                'native',
-                'static-linux',
-                'static-linux-join',
-                'static-macos-join',
-            }
-        }
-        kept = accepted.keys() - relocated
-        assert kept <= actual.keys(), (
-            'Each unaffected accepted Linux job remains required on '
-            f'{route}: {sorted(kept - actual.keys())}'
+        assert not linux_errors(workflow, event, accepted), (
+            'ADR-0147: a pull request and a push to dev keep the build and lint steps'
         )
-        for name in kept:
-            missing = accepted[name].items() - actual[name].items()
-            assert not missing, (
-                f'Linux job {name} lost accepted commands or execution settings: '
-                f'{sorted(title for title, _ in missing)}'
+        return
+    for route in FULL_ROUTES[event]:
+        assert not linux_errors(workflow, event, ACCEPTED_LINUX, route), (
+            'A full route keeps every accepted Linux step, apart from the named changes'
+        )
+    for file, job, title, command in OWN_STEPS:
+        steps = document(ROOT / '.github/workflows' / file)['jobs'][job]['steps']
+        found = [step for step in steps if step.get('name') == title]
+        assert [step['run'] for step in found] == [command], (
+            f'The work that left an accepted step runs in one of its own: {title}'
+        )
+        assert not found[0].get('continue-on-error'), f'It stays required: {title}'
+
+
+@pytest.mark.parametrize('damage', ['command', 'condition', 'setting', 'missing', 'undone-change'])
+def test_the_linux_step_comparison_notices_each_unnamed_change(damage):
+    steps = {
+        job: {title: copy.deepcopy(step) for title, step in found.items()}
+        for job, found in steps_by_job(
+            linux_steps(
+                document(ROOT / '.github/workflows/ci.yml'),
+                'workflow_dispatch',
+                scheduled=True,
+                titles={title for found in ACCEPTED_LINUX.values() for title in found},
             )
-        required_titles = {title for name in relocated for title in accepted[name]}
-        native_build = 'Build the native code once (core-build, then edi_tests in the same tree)'
-        app_build = 'Build the app host, the test runner and the image comparator'
-        for retired, retained in {
-            'Build the native code': native_build,
-            "Configure the app's build tree": app_build,
-            "Restore this run's native build": native_build,
-        }.items():
-            required_titles.remove(retired)
-            required_titles.add(retained)
-        assert required_titles <= pinned.keys(), (
-            'Every former platform operation has a named successor in the retained Linux cohort'
-        )
-        platform = {
-            title
-            for name, commands in actual.items()
-            if name.split()[0] in {'build-linux', 'test-linux', 'static-linux', 'report-linux'}
-            for title in commands
-        }
-        assert required_titles <= platform, (
-            f'The Linux build and parallel checks retain every required operation on {route}: '
-            f'{sorted(required_titles - platform)}'
-        )
+        ).items()
+    }
+    assert not step_errors(ACCEPTED_LINUX, steps, CHANGES), 'The comparison starts without errors'
+    title = 'cppcheck (zero findings)'
+    step = steps['static-linux'][title]
+    if damage == 'command':
+        step['command'] = 'true'
+    elif damage == 'condition':
+        step['if'] = "hashFiles('absent') != ''"
+    elif damage == 'setting':
+        step['env']['PYTEST_ADDOPTS'] = '-k nothing'
+    elif damage == 'missing':
+        del steps['static-linux'][title]
+    else:
+        title = 'Seeded series (slow cadence)'
+        steps['system'][title]['command'] = ACCEPTED_LINUX['system'][title]['command']
+    errors = step_errors(ACCEPTED_LINUX, steps, CHANGES)
+    assert errors, f'The comparison notices the damage: {damage}'
+    assert all(title in error for error in errors), 'It names the damaged step and no other'
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
@@ -1126,11 +1196,7 @@ def test_linux_non_suite_guard_refuses_each_same_named_execution_escape(event, d
         'non-suite controls begin at independently accepted required execution'
     )
     damaged = copy.deepcopy(baseline)
-    title = (
-        'cppcheck'
-        if BASE['repo'] == 'crysta'
-        else 'Static policy checks (weakref, tutorial exclusions, generated regions)'
-    )
+    title = 'cppcheck' if BASE['repo'] == 'crysta' else 'Release policy checks offline'
     job = next(
         job
         for job in damaged['jobs'].values()
@@ -1169,7 +1235,8 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
     assert not linux_closure_errors(SHIPPED, manifest, sources.__getitem__, event), (
         'task/source controls begin at the accepted executable closure'
     )
-    task = 'cpp-cppcheck' if BASE['repo'] == 'crysta' else 'weakref-policy'
+    # The lint job calls the weakref check without a task now, so a selected task stands in.
+    task = 'cpp-cppcheck' if BASE['repo'] == 'crysta' else 'label-registry-check'
     if damage == 'task-no-op':
         manifest, count = re.subn(
             r'^' + task + r' = .*$', task + ' = "true"', manifest, count=1, flags=re.MULTILINE
@@ -1183,15 +1250,10 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
         sources['tools/ci/cpp-test.sh'] = '#!/bin/bash\ntrue\n'
         for path, fragments in {
             'tools/ci/crysta-source.sh': (
-                'CRYSTA_REMOTE_OUT="$(git ',
-                'CRYSTA_REMOTE_ERR="$(cat ',
-                'rm -f "$err"',
-                'case "$CRYSTA_REMOTE_ERR" in',
-                '[ "$attempt" -lt 3 ]',
-                'lines="$CRYSTA_REMOTE_OUT"',
-                '[ "${BASH_REMATCH[2]}" = "$want"',
-                '[ "$count" -gt 1 ]',
-                'text="${text//${GITHUB_TOKEN}/***}"',
+                # Before: the fetch from crysta's repository. After: the pin alone (ADR-0083).
+                'crysta_sdk.py" pins',
+                'echo "$SHA"',
+                '>>"$GITHUB_OUTPUT"',
             ),
             'tools/ci/core-build.sh': (
                 'bash tools/ci/build-crysta.sh',
@@ -1205,10 +1267,11 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
             ),
             'tools/ci/crysta-src.sh': (
                 '. "$ROOT/tools/ci/producer-lock.sh";',
-                'crysta_remote "fetch"',
-                '[ -d "$SRC/.git" ] || git init',
-                'git -C "$SRC" checkout',
-                'git -C "$SRC" clean',
+                'cat-file -e',
+                'crysta_source_export.py',
+                'crysta_source_receipt.py',
+                'crysta_source_tree.py',
+                'is_sdk_tree && return 0',
                 'printf \'%s\\n\' "$SHA"',
             ),
         }.items():
@@ -1683,28 +1746,40 @@ def test_retired_aliases_do_not_exempt_canonical_sdk_or_qualification_work(path,
 
 
 def test_catalogue_task_additions_cannot_replace_or_reorder_existing_work():
-    old = 'python tools/dev/example_metadata.py --check && python tools/checks/cli_projects.py'
-    new = (
-        'python tools/checks/example_catalogue.py --check && '
-        'python tools/dev/example_metadata.py --check && '
-        'python tools/comparison/fit_quality.py --check && python tools/checks/cli_projects.py'
+    # Before: the additions to a task of October 2026. After: those to the task of release 26.20.
+    expected = task_commands(SHIPPED['files']['pixi.toml'], 'default')['cli-projects']
+    actual = task_commands((ROOT / 'pixi.toml').read_text(encoding='utf-8'), 'default')[
+        'cli-projects'
+    ]
+    assert expected != actual and named_task_change(actual, expected), (
+        'The task has its named additions and keeps every original check'
     )
-    expected = [('core-build', 'build-core', {}), ('cli-projects', old, {})]
-    actual = [('core-build', 'build-core', {}), ('cli-projects', new, {})]
-    assert catalogue_task_extension(actual, expected), (
-        'The catalogue task adds its two checks while retaining every original dependency'
-    )
+    *before, (name, command, settings) = actual
     damaged = [
-        actual[1:],
-        actual[::-1],
-        actual + [('extra', 'true', {})],
-        [actual[0], ('cli-projects', new.replace('cli_projects.py', 'true'), {})],
-        [actual[0], ('cli-projects', new.replace('fit_quality.py --check && ', ''), {})],
-        [actual[0], ('cli-projects', new + ' || true', {})],
-        [('core-build', 'true', {}), actual[1]],
-        [actual[0], ('cli-projects', new, {'SKIP': '1'})],
+        [*actual, ('extra', 'true', {})],
+        [('extra', 'true', {}), *actual],
+        [*before, (name, command.replace('tools/checks/cli_projects.py', 'true'), settings)],
+        [*before, (name, command.replace('fit_quality.py --check && ', ''), settings)],
+        [*before, (name, command.replace('python-reference.py --check && ', ''), settings)],
+        [*before, (name, command + ' || true', settings)],
+        [*before, (name, command, {'SKIP': '1'})],
+        before,
     ]
     for candidate in damaged:
-        assert not catalogue_task_extension(candidate, expected), (
-            'The catalogue extension cannot hide removed, reordered, swallowed or replaced work'
+        assert not named_task_change(candidate, expected), (
+            'An addition cannot hide removed, reordered, swallowed or replaced work'
         )
+
+
+def test_a_named_script_change_admits_no_other_line():
+    for path in ('tools/ci/cpp-test.sh', 'tools/ci/crysta_sdk.py'):
+        accepted = SHIPPED['execution_sources'][path]
+        actual = (ROOT / path).read_text(encoding='utf-8')
+        assert named_script_change(path, accepted, actual), (
+            f'The script differs from release 26.20 as script-changes.diff shows: {path}'
+        )
+        last = actual.rstrip('\n').rsplit('\n', 1)[0]
+        for damaged in ('', last, actual + 'true\n', accepted):
+            assert not named_script_change(path, accepted, damaged), (
+                f'Any other change to the script is noticed: {path}'
+            )
