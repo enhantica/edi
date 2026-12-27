@@ -3813,6 +3813,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     starts = values_of(*accepted);  // the report's Start column: the values before the sequence
     origin = std::make_unique<Project>(*accepted);
 
+    // cppcheck-suppress passedByValue ; a coroutine keeps its own copy: a reference would outlive the caller's text
     finish = [this](std::string given_status, std::string given_reason) -> Part<FitSequenceReport> {
         if (any_accepted && given_status == "completed" && !cancelled()) {
             co_await judge_end();

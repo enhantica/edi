@@ -3584,8 +3584,8 @@ void follow_suspended_modes(const Structure& structure, const std::string& from,
             if (change == crysta::ModeReferenceChange::Basis) continue;
             std::string next = crysta::mode_reference_signature(after, family.native);
             if (change == crysta::ModeReferenceChange::Uncertainty) {
-                next =
-                    next.substr(0, next.find(':')) + held->second.substr(held->second.find(':'));
+                next.resize(std::min(next.size(), next.find(':')));
+                next.append(held->second, held->second.find(':'));
             }
             held->second = std::move(next);
         }

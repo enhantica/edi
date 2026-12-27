@@ -65,6 +65,7 @@ class Pickler {
             // The fewest little-endian two's-complement bytes that keep the sign, as Python writes a long.
             int bytes = 8;
             while (bytes > 1) {
+                // cppcheck-suppress shiftNegativeLHS ; a right shift keeps the sign, by the standard since C++20
                 const std::int64_t shifted = n >> (8 * (bytes - 1) - 1);
                 if (shifted != 0 && shifted != -1) break;
                 --bytes;
