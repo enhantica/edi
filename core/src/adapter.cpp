@@ -14392,6 +14392,8 @@ void print_engine_diagnostics() {
         [](const std::string& severity, const std::string& code, const std::string& message) {
             note_start_adjustment(code, message);
             if (!log_shows(severity)) return;
+            // A relation Auto fit sets for one fit, which the user does not have.
+            if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
             const std::lock_guard<std::mutex> lock(printed_mutex);
             if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
                 std::cerr << severity << ' ' << code << ": " << message << '\n';

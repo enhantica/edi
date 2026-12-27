@@ -1438,10 +1438,37 @@ std::string without_su(Project& fitted, const std::set<std::string>& population,
     return undetermined(fitted, {}, missing, true);
 }
 
-// A pseudo-Voigt share that touches its limit at one end of the fitted range: the constant term follows the slope.
+// A peak shape that touches its limit at one place of the fitted range: the constant term follows the others there. A
+// pseudo-Voigt share does so at one end, a squared Gaussian width where it is smallest.
 struct Touching {
     std::string bank, level, slope;  // the dataset and the paths of the two terms
-    double two_theta = 0.0, limit = 0.0;
+    double two_theta = 0.0, limit = 0.0;  // the place, of a width as a d-spacing
+    bool width = false;
+    double start = 0.0;  // the constant term of a width where its fit begins
+    std::map<std::string, double> more{};  // the other terms of a width, each with what one of it adds to the width there
+    bool second = false;  // the term that follows with the constant one where a width is tied at two places
+    static std::string width_key(const std::string& bank) { return bank + " width"; }
+    [[nodiscard]] std::string key() const { return width ? width_key(bank) + (second ? " second" : "") : bank; }
+};
+
+// Where the squared Gaussian width of a dataset is smallest over the fitted range, as the fit judges it.
+struct Narrowest {
+    std::string phase;
+    std::array<int, 3> hkl{};
+    double d = 0.0, x = 0.0, gauss = std::numeric_limits<double>::infinity(), widest = 0.0;
+    bool second = false;  // the second line of a doublet
+    [[nodiscard]] bool same(const Narrowest& other) const { return phase == other.phase && hkl == other.hkl && second == other.second; }
+};
+// The smallest width a tied constant term leaves, of the largest one squared.
+constexpr double kNarrowest = 1e-6;
+// A dataset's width is tied this many times at most, as another place can be the smallest after a fit.
+constexpr int kWidthTies = 10;
+// After this many swings between two places both are tied, whatever lies between them.
+constexpr std::size_t kSwings = 4;
+// A fit with a tied width: its terms, where it was tied and where the smallest width was after it.
+struct WidthEnd {
+    std::map<std::string, double> terms;
+    double tied = 0.0, smallest = 0.0;
 };
 
 // A fitted value with its s.u., or with the word that the fit gave none.
@@ -1507,7 +1534,7 @@ std::function<void()> touch(Project& copy, const std::map<std::string, Touching>
     const auto entries = parameter_entries(copy);
     const auto id_of = [&](const std::string& path) {
         const auto entry = std::ranges::find(entries, path, &ParameterEntry::path);
-        if (entry == entries.end()) throw std::invalid_argument("a mixing term is not in the project");
+        if (entry == entries.end()) throw std::invalid_argument("a peak shape term is not in the project");
         const auto name = edi_name_of(*entry);
         for (const auto& row : copy.aliases)
             if (row->parameter_unique_name.value() == name) return std::string(row->id.value());
@@ -1516,9 +1543,13 @@ std::function<void()> touch(Project& copy, const std::map<std::string, Touching>
         return id;
     };
     for (const auto& [bank, row] : touching) {
-        const auto level = id_of(row.level), slope = id_of(row.slope);
+        if (row.width && row.more.empty()) continue;  // the constant term alone is held where it is
+        const auto level = id_of(row.level), slope = row.width ? std::string() : id_of(row.slope);
         std::string line = level;
-        line.append(" = ").append(detail::relation_number(row.limit)).append(" - ").append(detail::relation_number(row.two_theta)).append(" * ").append(slope);
+        line.append(" = ").append(detail::relation_number(row.limit));
+        if (row.width)
+            for (const auto& [path, factor] : row.more) line.append(factor > 0 ? " - " : " + ").append(detail::relation_number(std::abs(factor))).append(" * ").append(id_of(path));
+        else line.append(" - ").append(detail::relation_number(row.two_theta)).append(" * ").append(slope);
         constraints.push_back({level, line, true});
     }
     auto rows = copy.aliases;
@@ -1640,7 +1671,7 @@ bool tensor_positive(const std::map<std::string, double>& tensor, const std::set
 // `varied` names what the judged fit varied; without it, the candidate's own fit's list says so, and before any fit
 // what is free.
 std::vector<std::string> physical_failures(Project& accepted, Project& candidate, bool every, bool widths_only, bool first_only,
-                                           const std::set<std::string>* varied = nullptr) {
+                                           const std::set<std::string>* varied = nullptr, std::map<std::string, Narrowest>* narrowest = nullptr) {
     const auto before = values_of(accepted);
     const auto experiments = fitted_experiments(candidate);
     const auto entries = parameter_entries(candidate);
@@ -1868,6 +1899,13 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
             if (lorentz_failed) add(width_failure("broad_lorentz", structure_id, orbit));
             if (!gauss_failed && !lorentz_failed && !valid) add("width:" + where.substr(1) + structure_id);
         };
+        const auto note = [&](double gauss, const std::string& structure_id, const std::array<int, 3>& hkl, double d, double x, bool second) {
+            if (!narrowest || !std::isfinite(gauss)) return;
+            auto& at = (*narrowest)[name];
+            const double widest = std::max(at.widest, gauss);
+            if (gauss < at.gauss) at = {structure_id, hkl, d, x, gauss, 0.0, second};
+            at.widest = widest;
+        };
         // Each phase's widths over the range, every failure kept: the plain fit reports them all, the staged fit
         // stops at the first (`first_only`).
         const auto phase_widths = [&](const std::string& structure_id, const std::vector<std::size_t>& rows) {
@@ -1900,11 +1938,13 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
                     if (inside) {
                         any = true;
                         judge(widths[i].gauss, widths[i].lorentz, widths[i].valid, structure_id, orbits[i]);
+                        note(widths[i].gauss, structure_id, hkl[i], d[i], refln.position[chosen[i]], false);
                     }
                     // A CW doublet's second line at its own wavelength, where it falls in the range.
                     if (widths[i].second && fitted(refln.position[chosen[i]] + widths[i].second_shift)) {
                         any = true;
                         judge(widths[i].second_gauss, widths[i].second_lorentz, widths[i].second_valid, structure_id, orbits[i]);
+                        note(widths[i].second_gauss, structure_id, hkl[i], d[i], refln.position[chosen[i]] + widths[i].second_shift, true);
                     }
                 }
             }
@@ -1924,7 +1964,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
             const auto position = [&](std::size_t row) { return refln.position[row]; };
             std::ranges::sort(rows, {}, position);
             std::vector<std::array<int, 3>> hkl;
-            std::vector<double> d;
+            std::vector<double> d, at;
             for (std::size_t point = 0; point < spacing.size(); ++point) {
                 const double x = (*source.x)[point];
                 if (!fitted(x) || !std::isfinite(spacing[point]) || spacing[point] <= 0) continue;
@@ -1932,11 +1972,15 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
                 if (near == rows.end() || (near != rows.begin() && x - position(*std::prev(near)) < position(*near) - x)) --near;
                 hkl.push_back({refln.index_h[*near], refln.index_k[*near], refln.index_l[*near]});
                 d.push_back(spacing[point]);
+                at.push_back(x);
             }
             try {
                 const auto widths = reflection_widths(ordinary ? *ordinary : candidate, ordinary ? *ordinary->experiments[index] : bank,
                                                       structure_id, hkl, d);
-                for (std::size_t i = 0; i < widths.size(); ++i) judge(widths[i].gauss, widths[i].lorentz, true, structure_id, std::nullopt);
+                for (std::size_t i = 0; i < widths.size(); ++i) {
+                    judge(widths[i].gauss, widths[i].lorentz, true, structure_id, std::nullopt);
+                    note(widths[i].gauss, structure_id, hkl[i], d[i], at[i], false);
+                }
             } catch (const std::exception&) {
                 return;  // the reflections, judged already, say what crysta cannot evaluate
             }
@@ -3055,6 +3099,18 @@ struct FitSequenceRun::State : KeptResult {
     Part<bool> hold_impossible(std::vector<BeforeHolds>& rounds);
     // Undoes the holds that left their shape outside; false where there are none.
     bool undo_holds(std::vector<BeforeHolds>& rounds);
+    // The constant width term of a dataset as it follows the others so that no width goes below zero; none where it is not
+    // fitted, or where no such fit was left to make.
+    // The constant term tied so that the width is just above zero at one place, and with it a second term for two places.
+    std::vector<Touching> width_tie(Project& from, const std::string& bank, const std::map<std::string, ParameterEntry>& free, const std::vector<Narrowest>& places) const;
+    // The next tie of a dataset whose smallest width is at `at`. Where the place went past the one it was tied at and back
+    // again, it is tied at the smallest place between those two fits, or at both places where no other is between them.
+    std::vector<Touching> next_width_tie(const std::string& bank, const std::map<std::string, ParameterEntry>& free, const std::set<std::string>& varied, const Narrowest& at);
+    std::map<std::string, std::vector<Narrowest>> width_places;  // where each dataset's width is tied
+    std::map<std::string, std::vector<WidthEnd>> width_ends;  // of each dataset's tied fits
+    std::map<std::string, int> width_ties;                    // and how many there were
+    std::unique_ptr<Project> tie_start;                       // where they begin, if not at the kept result
+    std::set<std::string> not_tied;         // the datasets where that did not bring the widths above zero
     std::map<Shape, bool> given_up;  // the shapes not asked any more, and whether holds of theirs were undone
     // The first kind that can still be held, as one hold can put the others right, with those before it that cannot; `every`: all
     // of them, a width without a term to hold among them, which has no path.
@@ -3732,11 +3788,11 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 std::string stage;
                 for (const auto* outcome : report.in_order())
                     if (outcome->status == "accepted" || outcome->status == "reduced") stage = outcome->name;
-                StageFit given_up;
-                given_up.result = *accepted_result;
-                given_up.wss = accepted_wss;
+                StageFit no_fit;
+                no_fit.result = *accepted_result;
+                no_fit.wss = accepted_wss;
                 last_trial.reset();
-                note_trial(stage, given_up, *accepted);
+                note_trial(stage, no_fit, *accepted);
                 report.trial = last_trial;
                 for (auto& row : report.held)
                     if (const auto start = starts.find(row.path); start != starts.end()) row.value = start->second;
@@ -5272,13 +5328,42 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
         }
     }
     if (to_hold()) return found;
-    // Of a Gaussian width that is not above zero the term the fit knows least goes, the constant one never; of two alike the first. Where no
-    // fit can be made without it the next one goes.
-    for (const auto& failure : fit_width_check(*accepted, varied)) {
+    // Where a Gaussian width is not above zero, the constant term follows the others so that the smallest just is. Where no such
+    // fit can be made the term the fit knows least goes, the constant one never; of two alike the first, and without a fit
+    // for that the next one.
+    std::map<std::string, Narrowest> narrowest;
+    const auto cannot_hold_constant = [&](const std::string& bank) {
+        return std::ranges::any_of(entries, [&](const auto& entry) {
+            return entry.block_name == bank && (entry.name == "broad_gauss_w" || entry.name == "broad_gauss_sigma_0") && cannot_hold.contains(entry.path);
+        });
+    };
+    if (!every) tie_start.reset();
+    for (const auto& failure : physical_failures(*accepted, *accepted, true, true, false, &varied, &narrowest)) {
         const auto at = failure.find(" bank:"), end = failure.find(" phase:");
         if (!failure.starts_with("width_gauss:") || at == std::string::npos || end == std::string::npos) continue;
         const std::string bank = failure.substr(at + 6, end - at - 6);
         if (!every && given_up.contains({bank, true})) continue;
+        if (!every && !not_tied.contains(bank)) {
+            if (std::ranges::any_of(found, [&](const auto& row) { return row.touching && row.touching->width && row.touching->bank == bank; })) continue;
+            const bool tied = touching.contains(Touching::width_key(bank));
+            const auto smallest = narrowest.find(bank);
+            const auto ties = smallest == narrowest.end() || width_ties[bank] >= kWidthTies || cannot_hold_constant(bank) ? std::vector<Touching>{} : next_width_tie(bank, free, varied, smallest->second);
+            if (!ties.empty()) {
+                for (const auto& tie : ties) {
+                    const auto entry = std::ranges::find(entries, tie.level, &ParameterEntry::path);
+                    add(*entry, tie.start, "physical_check:width_gauss");
+                    auto& row = found.back();
+                    row.what = tie.second ? "" : "a peak width of " + bank + " is not above zero";
+                    row.said = "The smallest peak width of " + bank + " is held just above zero, " +
+                               "at a d-spacing of " + display_text("refln.d_spacing", tie.two_theta) +
+                               " Å: fitted, its square would be below zero there. " + short_name(row.name, accepted->experiments.size() > 1) + " follows the other terms for that.";
+                    row.touching = tie;
+                }
+                continue;
+            }
+            // Tied before and outside again: it goes back to where it was, then the terms are asked one by one.
+            if (tied) continue;
+        }
         const ParameterEntry* least = nullptr;
         double known = std::numeric_limits<double>::infinity();
         for (const auto& [path, entry] : free) {
@@ -5299,6 +5384,114 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
         }
     }
     return found;
+}
+
+std::vector<Touching> FitSequenceRun::State::next_width_tie(const std::string& bank, const std::map<std::string, ParameterEntry>& free, const std::set<std::string>& varied, const Narrowest& at) {
+    auto& places = width_places[bank];
+    const auto tied = touching.find(Touching::width_key(bank));
+    if (tied == touching.end() || places.empty()) return width_tie(*accepted, bank, free, places = {at});
+    if (places.size() > 1) {
+        // Tied at two places and smaller at a third: that one and the nearer of the two.
+        const bool first = std::abs(places.front().d - at.d) < std::abs(places.back().d - at.d);
+        return width_tie(*accepted, bank, free, places = {first ? places.front() : places.back(), at});
+    }
+    auto& ends = width_ends[bank];
+    WidthEnd last{.terms = {}, .tied = places.front().d, .smallest = at.d};
+    for (const auto& [path, factor] : tied->second.more)
+        if (const auto entry = free.find(path); entry != free.end()) last.terms[path] = entry->second.parameter->value.get();
+    const auto past = [](const WidthEnd& end) { return end.smallest - end.tied; };
+    const auto other = std::find_if(ends.rbegin(), ends.rend(), [&](const auto& end) { return past(end) * past(last) < 0 && end.terms.size() == last.terms.size(); });
+    std::vector<Narrowest> to_tie{at};
+    if (other != ends.rend()) {
+        const double share = std::abs(past(last)) / (std::abs(past(last)) + std::abs(past(*other)));
+        if (!tie_start) tie_start = std::make_unique<Project>(*accepted);
+        for (auto& entry : parameter_entries(*tie_start))
+            if (const auto now = last.terms.find(entry.path); entry.parameter && now != last.terms.end())
+                if (const auto then = other->terms.find(entry.path); then != other->terms.end()) entry.parameter->value = now->second + share * (then->second - now->second);
+        complete_relations(*tie_start);
+        std::map<std::string, Narrowest> narrowest;
+        (void)physical_failures(*tie_start, *tie_start, true, true, false, &varied, &narrowest);
+        const auto between = narrowest.find(bank);
+        if (between != narrowest.end() && ends.size() < kSwings && !between->second.same(at) && !between->second.same(places.front())) to_tie = {between->second};
+        else to_tie = {places.front(), at};
+    }
+    ends.push_back(std::move(last));
+    places = std::move(to_tie);
+    auto ties = width_tie(tie_start ? *tie_start : *accepted, bank, free, places);
+    if (ties.empty() && places.size() > 1) ties = width_tie(*accepted, bank, free, places = {at});
+    return ties;
+}
+
+std::vector<Touching> FitSequenceRun::State::width_tie(Project& from, const std::string& bank, const std::map<std::string, ParameterEntry>& free, const std::vector<Narrowest>& places) const {
+    // The squared width is linear in its terms: what one of each adds there is read from the model itself, whatever its units.
+    Project copy(from);
+    const auto terms = parameter_entries(copy);
+    const auto constant = std::ranges::find_if(terms, [&](const auto& entry) {
+        return entry.parameter && entry.block_name == bank && (entry.name == "broad_gauss_w" || entry.name == "broad_gauss_sigma_0") && !entry.parameter->fit_method_idle &&
+               entry.parameter->dependence == Dependence::Independent && !contains(options.fixed, entry.path) &&
+               (free.contains(entry.path) || hold_rule.contains(entry.path) || left_by_stage.contains(entry.path));
+    });
+    const auto experiment = std::ranges::find_if(copy.experiments, [&](const auto& item) { return item->name.value() == bank; });
+    if (constant == terms.end() || experiment == copy.experiments.end()) return {};
+    const auto followed = touching.find(Touching{.bank = bank, .level = {}, .slope = {}, .width = true, .second = true}.key());
+    try {
+        std::vector<Touching> ties;
+        for (const auto& at : places) {
+            if (!(at.widest > 0)) return {};
+            const auto width = [&] {
+                const auto widths = reflection_widths(copy, **experiment, at.phase, {at.hkl}, {at.d});
+                return widths.empty() ? std::numeric_limits<double>::quiet_NaN() : at.second ? widths.front().second_gauss : widths.front().gauss;
+            };
+            const double here = width();
+            const auto adds = [&](Parameter& parameter) {
+                const double was = parameter.value.get(), by = std::max(std::abs(was), 1e-3);
+                parameter.value = was + by;
+                complete_relations(copy);
+                const double there = width();
+                parameter.value = was;
+                complete_relations(copy);
+                return (there - here) / by;
+            };
+            const double level = adds(*constant->parameter);
+            if (!(std::isfinite(here) && level > 0)) return {};
+            const double start = constant->parameter->value.get() + (kNarrowest * at.widest - here) / level;
+            Touching tie{.bank = bank, .level = constant->path, .slope = {}, .two_theta = at.d, .limit = start, .width = true, .start = start};
+            for (const auto& entry : terms) {
+                const bool is_tied = followed != touching.end() && followed->second.level == entry.path;
+                if (!entry.parameter || (!free.contains(entry.path) && !is_tied) || entry.path == constant->path || entry.block_name != bank || !entry.name.starts_with("broad_gauss_")) continue;
+                const double factor = adds(*entry.parameter) / level;
+                if (!std::isfinite(factor)) return {};
+                if (factor == 0) continue;
+                tie.more[entry.path] = factor;
+                tie.limit += factor * entry.parameter->value.get();
+            }
+            ties.push_back(std::move(tie));
+        }
+        if (ties.size() < 2) return ties;
+        // Both hold where the second term makes up for the difference of the two; the constant one follows it.
+        const auto& one = ties.front();
+        const auto apart = [&](const std::string& path) {
+            const auto of = [&](const Touching& tie) { const auto at = tie.more.find(path); return at == tie.more.end() ? 0.0 : at->second; };
+            return of(one) - of(ties.back());
+        };
+        const ParameterEntry* term = nullptr;
+        for (const auto& entry : terms)
+            if (one.more.contains(entry.path) && apart(entry.path) != 0 && (!term || entry.name == "broad_gauss_v" || entry.name == "broad_gauss_sigma_1")) term = &entry;
+        if (!term) return {};
+        const double by = apart(term->path);
+        Touching two{.bank = bank, .level = term->path, .slope = {}, .two_theta = ties.back().two_theta, .limit = (one.limit - ties.back().limit) / by, .width = true, .second = true};
+        two.start = two.limit;
+        for (const auto& entry : terms) {
+            if (!one.more.contains(entry.path) || entry.path == term->path || apart(entry.path) == 0) continue;
+            two.more[entry.path] = apart(entry.path) / by;
+            two.start -= two.more[entry.path] * entry.parameter->value.get();
+        }
+        ties.front().start -= one.more.at(term->path) * (two.start - term->parameter->value.get());
+        ties.back() = std::move(two);
+        return ties;
+    } catch (const std::exception&) {
+        return {};  // no width there to start from
+    }
 }
 
 std::optional<FitSequenceRun::State::Shape> FitSequenceRun::State::shape_of(const Impossible& row) {
@@ -5327,7 +5520,9 @@ bool FitSequenceRun::State::undo_holds(std::vector<BeforeHolds>& rounds) {
     if (others && run_fits >= kRunFits) return false;
     std::set<Shape> held;
     for (auto round = first; round != rounds.end(); ++round) held.insert(round->shapes.begin(), round->shapes.end());
-    for (const auto& shape : outside) given_up[shape] = held.contains(shape);
+    for (const auto& shape : outside)
+        if (shape.width && held.contains(shape) && !not_tied.contains(shape.dataset) && touching.contains(Touching::width_key(shape.dataset))) not_tied.insert(shape.dataset);
+        else given_up[shape] = held.contains(shape);
     for (std::size_t at = first->rows; at < report.stages.size(); ++at)
         if (report.stages[at].status == "accepted" || report.stages[at].status == "reduced") not_taken(report.stages[at], "value_not_physical");
     static_cast<KeptResult&>(*this) = std::move(first->kept);
@@ -5348,6 +5543,11 @@ Part<bool> FitSequenceRun::State::end_physical() {
     still_impossible.clear();
     cannot_hold.clear();
     given_up.clear();
+    width_ties.clear();
+    width_ends.clear();
+    width_places.clear();
+    tie_start.reset();
+    not_tied.clear();
     std::vector<BeforeHolds> rounds;
     // Values the fits had before are no reason not to ask again.
     made.clear();
@@ -5382,8 +5582,9 @@ Part<bool> FitSequenceRun::State::hold_impossible(std::vector<BeforeHolds>& roun
             GroupAsk ask{.name = "physical_values", .with = free_at_end(), .whole = true};
             ask.physical = true;
             for (const auto& row : rows) {
+                if (row.touching && row.touching->width) ask.begins = tie_start.get();
                 ask.holding[row.path] = {row.rule, row.limit};
-                if (row.touching) touching[row.bank] = *row.touching;
+                if (row.touching) touching[row.touching->key()] = *row.touching;
                 else if (!row.bank.empty()) touching.erase(row.bank);
             }
             return fit_group(std::move(ask));
@@ -5392,13 +5593,32 @@ Part<bool> FitSequenceRun::State::hold_impossible(std::vector<BeforeHolds>& roun
         const auto failed = [&](const std::vector<Impossible>& rows) {
             const auto asked_before = not_touching;
             for (const auto& row : rows) {
+                if (row.touching && row.touching->second) continue;  // it is asked by itself next
                 if (row.bank.empty() || asked_before.contains(row.bank)) cannot_hold.insert(row.path);
                 else not_touching.insert(row.bank);
             }
         };
+        for (const auto& row : wrong)
+            if (row.touching && row.touching->width && !row.touching->second) ++width_ties[row.touching->bank];
+        // Without a width term no peak may be left with a width: no fit can begin there, which one pattern tells.
+        const auto no_pattern = [&](const std::vector<Impossible>& rows) {
+            if (!accepted_result || std::ranges::none_of(rows, [](const auto& row) { return row.rule == "physical_check:width_gauss"; })) return false;
+            Project held(tie_start ? *tie_start : *accepted);
+            for (auto& entry : parameter_entries(held))
+                for (const auto& row : rows)
+                    if (entry.parameter && entry.path == row.path) entry.parameter->value = row.limit;
+            try {
+                complete_relations(held);
+                held.calculate();
+                return false;
+            } catch (const std::exception&) {
+                return true;
+            }
+        };
         std::vector<std::vector<Impossible>> apart;
         for (const auto& row : wrong) {
-            if (!row.bank.empty() && !apart.empty() && apart.back().front().bank == row.bank) apart.back().push_back(row);
+            const bool second = row.touching && row.touching->second;
+            if (second || (!row.bank.empty() && !apart.empty() && apart.back().front().bank == row.bank)) apart.back().push_back(row);
             else apart.push_back({row});
         }
         std::vector<Impossible> held;
@@ -5407,7 +5627,7 @@ Part<bool> FitSequenceRun::State::hold_impossible(std::vector<BeforeHolds>& roun
         const FinalAction no_more([this] { replaced = nullptr; });
         if (round) replaced = &round->kept.accepted;
         const auto touched = touching;
-        if ((co_await without(wrong)).failure.empty()) held = wrong;
+        if (!no_pattern(wrong) && (co_await without(wrong)).failure.empty()) held = wrong;
         else {
             touching = touched;
             if (apart.size() == 1) failed(wrong);
@@ -5415,7 +5635,7 @@ Part<bool> FitSequenceRun::State::hold_impossible(std::vector<BeforeHolds>& roun
                 for (const auto& rows : apart) {
                     if (stopped || cancelled()) break;
                     const auto then = touching;
-                    if ((co_await without(rows)).failure.empty()) held.insert(held.end(), rows.begin(), rows.end());
+                    if (!no_pattern(rows) && (co_await without(rows)).failure.empty()) held.insert(held.end(), rows.begin(), rows.end());
                     else {
                         touching = then;
                         failed(rows);
@@ -5436,6 +5656,15 @@ Part<bool> FitSequenceRun::State::hold_impossible(std::vector<BeforeHolds>& roun
             for (const auto& row : held)
                 if (auto shape = shape_of(row); shape && std::ranges::none_of(rounds, [&](const auto& other) { return other.shapes.contains(*shape); })) round->shapes.insert(*std::move(shape));
             if (!round->shapes.empty()) rounds.push_back(*std::move(round));
+        }
+        // A width tied again at another place has the value it had before the first tie.
+        for (auto& row : held) {
+            const auto earlier = std::ranges::find_if(held_impossible, [&](const auto& other) { return other.path == row.path && row.touching && row.touching->width; });
+            if (earlier == held_impossible.end()) continue;
+            row.value = earlier->value;
+            row.su = earlier->su;
+            row.before = earlier->before;
+            held_impossible.erase(earlier);
         }
         held_impossible.insert(held_impossible.end(), held.begin(), held.end());
         for (const auto& [bank, sum] : sums())
