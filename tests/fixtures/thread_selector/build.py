@@ -27,6 +27,8 @@ from tests.fixtures.scan_screen.build import browser_configuration, compile_jobs
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+# What the page loads. The build folder also holds generated sources, which nothing serves.
+SERVED = ('edi_app.html', 'edi_app.js', 'edi_app.wasm', 'qtloader.js', 'qtlogo.svg')
 ESCAPES = ('ignored-setter', 'thread-local', 'ignored-persistence', 'serial-fill')
 
 
@@ -252,6 +254,17 @@ def write_receipt(root, output, sdk, engine_source, receipt):
     (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
 
 
+def served_site(output):
+    """A fresh folder with the browser app's served files alone, and its module."""
+    site = output / 'site'
+    if site.exists():
+        shutil.rmtree(site)
+    site.mkdir()
+    for name in SERVED:
+        shutil.copy2(output / 'cmake/app' / name, site / name)
+    return site / 'edi_app.wasm'
+
+
 def build(root, output, sdk, engine_source, backend, escape=None, *, receipt_only=False):
     receipt = observed_sources(root, output, sdk, engine_source, escape)
     app_source, engine = output / 'source', output / 'engine-source'
@@ -311,7 +324,7 @@ def build(root, output, sdk, engine_source, backend, escape=None, *, receipt_onl
         ['cmake', '--build', output / 'cmake', '--target', 'edi_app', '-j', compile_jobs(backend)],
         env=env,
     )
-    executable = output / 'cmake/app' / ('edi_app.wasm' if backend == 'browser' else 'edi_app')
+    executable = served_site(output) if backend == 'browser' else output / 'cmake/app/edi_app'
     receipt.update(backend=backend, executable=str(executable))
     write_receipt(root, output, sdk, engine_source, receipt)
     if not receipt_only:
