@@ -50,3 +50,22 @@ def test_auto_fit_keeps_useful_profile_terms(tmp_path, example):
     assert [path for path, sure in terms.items() if sure < 2 and not named(report, path)] == [], (
         'Each fitted shape term below two uncertainties is named'
     )
+    if example == 'pd-neut-tof_ncaf-wish':
+        # All five authored cylinder coefficients start at zero, where they have no effect.
+        paths = {
+            f'experiments[wish_{bank}].absorption.abscor1'
+            for bank in ('1_10', '2_9', '3_8', '4_7', '5_6')
+        }
+        assert any(
+            row['name'] == 'effect.absorption'
+            and row['status'] == 'undone'
+            and set(row['tried']) == paths
+            for row in report['stages']
+        ), 'The absorption trial covers and takes back the effect in all five banks'
+        assert {
+            (row['path'], row['rule'], row['value'])
+            for row in report['held']
+            if row['path'] in paths
+        } == {(path, 'no_real_improvement', 0) for path in paths}, (
+            'The attempted corrections stay named with their own hold reason at neutral zero'
+        )

@@ -805,7 +805,7 @@ def test_absorption_by_time_of_flight_that_is_not_there_leaves_nothing_behind(tm
         assert 5 * uncertainties['loss'] < values['loss'] < 0.03, 'It is small and well determined'
     project, _, row, loss = pulsed_run(tmp_path, name)
     assert row['status'] == 'undone' and row['tried'], 'It is tried and taken off again'
-    assert not loss, 'The report has no absorption'
+    assert not loss, 'The fit parameter list has no absorption'
     project.save_as(str(tmp_path / 'saved'))
     text = (tmp_path / 'saved/experiments/bank.edi').read_text(encoding='utf-8')
     # A project without absorption says so in one line, with or without a fit.
@@ -878,9 +878,9 @@ def test_a_phase_that_is_not_there_is_named_and_costs_nothing(tmp_path):
     scale = project.experiments[0].linked_structures['other'].scale
     assert (scale.value, scale.free) == (0, False), 'The scale of the phase is held at zero'
     named = {row['path']: row['rule'] for row in report['held'] if '[other]' in row['path']}
-    assert set(named.values()) == {'phase_not_seen'} and any('.scale' in path for path in named), (
-        'The report names the phase and says that it is not seen'
-    )
+    assert set(named.values()) == {'phase_not_seen'} and (
+        named.get('experiment.linked_structures[other].scale') == 'phase_not_seen'
+    ), 'The absent phase keeps its original hold reason even if its cell is tried again'
 
 
 def test_a_ticked_scale_of_an_absent_phase_is_asked_in_both_attempts(tmp_path):
