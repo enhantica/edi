@@ -9,9 +9,9 @@ collector/validator interface are not requirements of this remaining task.
 Before this correction, the passenger gates still demanded that superseded
 interface and froze Linux's pre-deferral selection. After, the gates retain the
 independently merged fast-path policy and exercise the drivers it actually uses.
-`generate-shipped-policy.py` captures named accepted Git objects (crysta
-`c7cfdf62`, edi `a341b981`) into `shipped-policy.json`; it never reads candidate
-files. These are labelled regression inputs. The normative expectation is the
+`generate-shipped-policy.py` captures a published release into
+`shipped-policy.json` (since December 2026 release 26.20, see the last section);
+it never reads candidate files. These are labelled regression inputs. The normative expectation is the
 committed owner cadence policy: retained tests still execute in their declared
 platform/event cohorts and failed execution cannot become successful evidence.
 
@@ -132,24 +132,44 @@ each moved gate on each full-run event and on both declared desktop platforms.
 The actual suite-step shells still propagate injected process failures.
 No slower job or step becomes optional on push, schedule or full manual runs.
 
-## Git messages and branch answers
-
-Before, the source closure required the original remote helper byte for byte,
-and git's redirect warning joined the branch answer. After,
-`accepted-remote-streams.json` admits exactly the helper's stdout/stderr split,
-with all other code frozen. `generate-remote-streams.py` reads both sides from
-the named Git change; these are regression pins, not an independent oracle.
-The original baseline and shipped snapshots stay unchanged. The source-fetch
-observer supplies both output variables while preserving its command, failure,
-ownership and source-stamp checks.
-
-Independent planted replies exercise a valid ref and proven absence alongside
-redirect warnings. A second ref, malformed stdout and a failed lookup still
-refuse. Credentials planted in successful warnings, failure messages and
-malformed answers must never appear in public output. Removal controls protect
-the stream capture, temporary-file cleanup, retry bound, exact ref, single-answer
-check and redaction.
+## Shared observations
 
 Leading shell comments share cached command observations with the same body,
 so the comment-only control no longer repeats the same subprocess scenarios.
 Body changes and failure injections still receive their own observations.
+
+## Renewed from release 26.20
+
+The picture dated from October 2026. Since then the public repository began, most
+C++ rows left the runtime table and CI got its routes (ADR-0147), so the picture
+no longer said what a change may not lose. It now comes from release 26.20
+(`e5a3178b2`), whose own picture it renews. The original `baseline.json` stays
+unchanged.
+
+| File                      | Before                       | After                                                 |
+| ------------------------- | ---------------------------- | ----------------------------------------------------- |
+| `shipped-policy.json`     | 11,960 names of October 2026 | the 11,827 of them that release 26.20 has or replaced |
+| `names-gone-in-26.20.txt` | none                         | the 133 others, each with the reason                  |
+| `edi-cutover-linux.json`  | hashes of the Linux commands | the readable Linux steps of 26.20's full routes       |
+| `linux_changes.py`        | none                         | each later change of a step or task, with its ADR     |
+| `script-changes.diff`     | none                         | the later changes of two protected scripts            |
+
+- New tests since October are not added: the release lists 316,073 names, and each
+  later rename would need an entry here.
+- A test that moved to another file, was renamed or got other parameters has its successor
+  in `identity_migrations.py`. The generator stops at a name that is in another test file,
+  and at one without a successor or a reason.
+- The names of the C++ cases are read from their files, because the runtime table
+  no longer lists most of them. 305 cases that looked lost are there.
+- A pull request and a push to `dev` keep the build and lint steps; ADR-0147 leaves
+  the other full steps for the night. `tools/ci/required-steps.json` guards the
+  names of the required steps, this picture their commands and settings.
+- The browser checks run in three parts now. Each accepted one must run in at least one
+  part, with its accepted command after the line that chooses the part.
+- A step, task or script that changes after 26.20 in any other way than the named one
+  fails. A wanted change is added to `linux_changes.py` with its reason, or both
+  generators are run for a newer release.
+
+The event overlay above describes the picture of October and still applies to
+`baseline.json`. `tools/ci/crysta-source.sh` is the short script of ADR-0083 now and has
+to stay as it is in 26.20, so the accepted split of its former fetch is gone.
