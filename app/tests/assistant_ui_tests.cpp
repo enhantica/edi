@@ -5068,7 +5068,10 @@ private slots:
         QVERIFY2(!copied, copied.message().c_str());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         qputenv("EDI_UI_OWNED_THREADS", "1");
-        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); qunsetenv("EDI_UI_OWNED_THREADS"); });
+        if (flow == "unsaved-then-new") qputenv("EDI_UI_RESUMABLE", "1");
+        const auto unset = qScopeGuard([] {
+            for (const char* name : {"EDI_UI_RECORD_RESULTS", "EDI_UI_OWNED_THREADS", "EDI_UI_RESUMABLE"}) qunsetenv(name);
+        });
         const QString receipt = folder.filePath("peer");
         const auto restore = offlinePeer({QJsonObject{{"tool", "inspect_project"}, {"arguments", QJsonObject{}}}}, receipt);
         QQmlApplicationEngine engine;
@@ -5206,11 +5209,11 @@ private slots:
                                       qPrintable(assistant->lastError()), 10000);
             QVERIFY(!shown("Read this project."));
             QVERIFY(QDir().rmdir(file));
-            QTRY_VERIFY_WITH_TIMEOUT(assistant->draftAdmissionReady(), 10000);
-            assistant->refreshSessions();
-            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
-            assistant->selectSession("load-thread");
-            QTRY_VERIFY2_WITH_TIMEOUT(fileText(file).contains("Read this project."), qPrintable(assistant->lastError()), 15000);
+            // The choice is taken once the new conversation is ready.
+            QTRY_VERIFY2_WITH_TIMEOUT((assistant->selectSession("load-thread"), assistant->sessionsLoading()),
+                                      qPrintable("not taken: " + assistant->state() + " " + assistant->sessionsError()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(fileText(file).contains("Read this project."),
+                                      qPrintable(assistant->state() + " " + assistant->lastError() + " " + assistant->sessionsError()), 15000);
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().isEmpty(), qPrintable(assistant->lastError()), 10000);
             return;
         }
