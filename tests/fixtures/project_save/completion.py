@@ -8,6 +8,7 @@ from fractions import Fraction
 from functools import cache
 from pathlib import Path
 
+from tests.fixtures import experiment_blocks
 from tests.fixtures.e04_t1.generate import PROFILES
 
 CELL = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma')
@@ -252,7 +253,6 @@ def model_inputs(project):
         lookups[path] = path
 
     for structure in project.structures:
-        key = setting(structure)[0]
         sites, tensors = list(structure.atom_sites), list(structure.atom_site_aniso)
         assert len({site.id for site in sites}) == len(sites), 'Site ids are unique in each owner'
         assert len({row.id for row in tensors}) == len(tensors), (
@@ -263,7 +263,7 @@ def model_inputs(project):
         }, 'Tensor rows belong exactly to their declared anisotropic sites'
         shapes.append((
             structure.name,
-            key,
+            setting(structure)[0],
             tuple((s.id, s.type_symbol, s.adp_type, s.wyckoff_letter) for s in sites),
         ))
         for field in CELL:
@@ -279,10 +279,11 @@ def model_inputs(project):
                     f'{structure.name}.atom_site_aniso.{row.id}.adp_{suffix}',
                     getattr(row, 'adp_' + suffix),
                 )
-    assert len({e.name for e in project.experiments}) == len(project.experiments), (
+    patterns = experiment_blocks.patterns(project)  # every bank of every experiment (ADR-0134)
+    assert len({pattern.name for pattern in patterns}) == len(patterns), (
         'Experiment bank names retain unique ownership'
     )
-    for experiment in project.experiments:
+    for experiment in patterns:
         family = (
             experiment.experiment_type.beam_mode.name,
             experiment.experiment_type.radiation_probe.name,
