@@ -227,6 +227,42 @@ def test_failed_staging_removal_preserves_outside_and_prior_project(
         unlock(stage, target)
 
 
+def test_unsettled_aside_journal_refuses_save_and_preserves_earlier_project(tmp_path, native_save):
+    source = materialize(tmp_path / 'source')
+    target = tmp_path / 'destination'
+    target.mkdir()
+    (target / 'unfinished.bin').write_bytes(b'incomplete replacement')
+    holder = target.with_name(f'.{target.name}.crysta-save-interrupted')
+    holder.mkdir()
+    (holder / 'journal').write_text(f'crysta-folder-swap\naside\n{target.name}\n')
+    previous = materialize(holder / 'previous')
+    prior_file = previous / 'prior-bytes.bin'
+    prior_file.write_bytes(b'earlier project bytes\x00\xff')
+    outside = tmp_path / 'outside'
+    outside.write_bytes(b'independent outside bytes\x00\xff')
+    os.link(outside, previous / 'outside-alias.bin')
+    prior_bytes = inventory(previous)
+    target_bytes = inventory(target)
+    source_bytes = inventory(source)
+    sentinel_bytes = outside.read_bytes()
+
+    outcome = invoke('core', native_save, 'save-as', source, target)
+
+    assert 'refused' in outcome and 'may be incomplete' in outcome and holder.name in outcome, (
+        'Save must refuse the unresolved aside journal and name the retained holder'
+    )
+    assert inventory(previous) == prior_bytes, (
+        'The retained earlier project keeps all of its bytes'
+    )
+    assert inventory(target) == target_bytes, 'The incomplete destination is left for recovery'
+    assert inventory(source) == source_bytes, (
+        'The refused Save As leaves the source project intact'
+    )
+    assert outside.read_bytes() == sentinel_bytes, (
+        'An unsettled journal cannot overwrite the outside file'
+    )
+
+
 @pytest.mark.parametrize('caller', ['api', 'core'])
 @pytest.mark.parametrize('alias', ['hard', 'symbolic'])
 def test_link_copy_fallback_refuses_failed_cleanup_before_reusing_entries(
