@@ -1782,9 +1782,20 @@ private slots:
                 QVERIFY(cobalt != report.held.end());
                 QCOMPARE(cobalt->value, 0.0);
                 QVERIFY(cobalt->fitted.value_or(0.0) < 0.0);
-                QVERIFY(std::any_of(report.hints.begin(), report.hints.end(), [](const std::string& hint) {
-                    return hint.find("Co1_1") != std::string::npos;
-                }));
+                // Every term held because its fitted value cannot be is named in a sentence. A term that is only weak has
+                // its place in the list.
+                for (const auto& term : report.held) {
+                    if (!term.fitted) continue;
+                    const auto row = term.path.find('['), end = term.path.find(']');
+                    const std::string name = row == std::string::npos ? term.path.substr(term.path.rfind('.') + 1)
+                                                                      : term.path.substr(row + 1, end - row - 1);
+                    QVERIFY2(std::any_of(report.hints.begin(), report.hints.end(),
+                                         [&](const std::string& hint) {
+                                             return hint.find(name) != std::string::npos &&
+                                                    hint.find("eld at") != std::string::npos;
+                                         }),
+                             term.path.c_str());
+                }
             }
         } else {
             // The plain Fit fits exactly what is free, here the modes alone on the intake's nuclear model: they must
