@@ -237,7 +237,7 @@ AppDialog {
             return qsTr("This structure's own scattering lengths") + "\n" + qsTr("Change them in Structure, Extra, Scattering lengths");
         const publication = publicationOf(valuesSource);
         const name = Session.optionLabel("scattering_source.neutron_scattering_length", valuesSource);
-        return (publication === "" ? qsTr("From %1").arg(name) : qsTr("From %1: %2").arg(name).arg(publication)) + "\n" + qsTr("Change it in Experiment, Extra, Scattering source");
+        return (publication === "" ? name : publication) + "\n" + qsTr("Change it in Experiment, Extra, Scattering source");
     }
     // The chosen type's row, set with the rows.
     property int chosenIndex: -1
