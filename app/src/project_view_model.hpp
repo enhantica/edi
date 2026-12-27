@@ -894,7 +894,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     BackgroundOutcome edit_background_point(edi::ExperimentBase&, const edi::BackgroundPointInput&) override;
     QString rename_background_point(edi::ExperimentBase&, edi::LineSegment&, const std::string&) override;
     // Same-owner empty completion, sharing the normal structural editor/Undo.
-    EditOutcome populateEmptyProject(const std::shared_ptr<edi::EmptyProjectPopulation>& prepared);
+    // `place`: the file its data can be read from again, so that the set-up can be undone (edi ADR-0149).
+    EditOutcome populateEmptyProject(const std::shared_ptr<edi::EmptyProjectPopulation>& prepared,
+                                     std::optional<edi::DataPlace> place = std::nullopt);
+    // The place `path` of data read from a copy of that file named `copy`, by the copy's size and SHA-256. Opens no
+    // file. Any thread.
+    static edi::DataPlace placeOfCopied(const edi::BraggPdExperiment& loaded, const std::string& path,
+                                        const std::string& copy, std::uint64_t bytes, const std::string& digest);
     // Name points by position: the current experiment's line-segment points take ids from their positions
     // (edi::position_point_ids), every reference following, as one edit with one Undo step (the owner, 2026-10-11).
     Q_INVOKABLE bool namePointsByPosition();
@@ -2265,7 +2271,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void noteDataPlace(const edi::ExperimentBase& experiment, edi::DataPlace place);
     // How a load's file is read again: the experiments it gives, before their axis is converted.
     using Reread = std::function<std::vector<edi::BraggPdExperiment>(const std::string& path)>;
-    static Reread fileReread(const edi::BraggPdExperiment& base, bool take_file_name, const edi::DatasetBanks& banks);
+    // `as`: the name its format is known by, when that is not the file's own.
+    static Reread fileReread(const edi::BraggPdExperiment& base, bool take_file_name, const edi::DatasetBanks& banks,
+                             const std::string& as = {});
+    static std::function<edi::MeasuredColumns(const std::string& path)> columnsReread(
+        const edi::BraggPdExperiment& loaded, Reread reread);
     // The place of `path` for the data `loaded` holds; checkedPlace reads it once and gives it only if it gives that
     // data.
     static edi::DataPlace placeOf(const edi::BraggPdExperiment& loaded, const std::string& path, Reread reread);

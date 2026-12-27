@@ -10159,6 +10159,10 @@ struct AssistantViewModel::State {
         Object population_outcome;
         std::vector<edi::assistant::SelectedFile> selected;
         std::unique_ptr<QTemporaryDir> snapshot;
+        // The user's own data file, and its place for Undo and Redo: the snapshot goes when the set-up ends.
+        std::shared_ptr<LocalInputSource> data_origin;
+        std::uint64_t data_bytes = 0;
+        std::optional<edi::DataPlace> data_place;
         std::optional<NativeCwlCandidate> candidate;
         bool visible_setup = false;
         bool recipe_refused = false;
@@ -13217,6 +13221,11 @@ struct AssistantViewModel::State {
             if (!cancel.cancelled()) {
                 try {
                     auto candidate = prepare_native_cwl_project(cifText, dataPath, recipe, mapped);
+                    // The snapshot holds the selected file's bytes, so its size and digest are that file's.
+                    if (creation->data_origin && !cancel.cancelled())
+                        creation->data_place = ProjectViewModel::placeOfCopied(*candidate.project.experiments[0],
+                            creation->data_origin->selected.toStdString(), dataPath, creation->data_bytes,
+                            creation->data_origin->digest.toHex().toStdString());
                     if (!cancel.cancelled()) creation->candidate.emplace(std::move(candidate));
                 } catch (const RecipeRefusal& error) {
                     creation->recipe_refused=true;creation->refusal_field=error.field();creation->refusal_reason=error.reason();creation->refusal_bound=error.bound();
@@ -13284,6 +13293,9 @@ struct AssistantViewModel::State {
         if ((!cifId.isEmpty() && !cif) || !data || cifId == dataId) throw std::runtime_error("Choose distinct admitted CIF and measurement files");
         creation->snapshot=native_input_snapshot();
         const auto dataPath=native_snapshot_file(*creation->snapshot,*data,QStringLiteral("measurement.xye"));
+        if(creation->completing_existing && !creation->visible_setup) {
+            creation->data_origin=original_input(*native_receipt,dataId);creation->data_bytes=data->bytes.size();
+        }
         return {copyStructureText && cif ? std::string(reinterpret_cast<const char*>(cif->bytes.data()), cif->bytes.size()) : std::string{}, dataPath.toLocalFile().toStdString()};
     }
 
@@ -13472,7 +13484,9 @@ struct AssistantViewModel::State {
         const QPointer<ProjectViewModel> completion_target=creation->completion_project;
         const auto edit_scope = begin_own_edit();
         ProjectViewModel::EditOutcome result;
-        try { result = completion_target->populateEmptyProject(creation->population); }
+        // A file changed since it was selected is no place for the data: the set-up then says it cannot be undone.
+        if(creation->data_origin && !creation->data_origin->current())creation->data_place.reset();
+        try { result = completion_target->populateEmptyProject(creation->population, std::move(creation->data_place)); }
         catch (...) {
             creation->adopted = creation->population->committed();
             if (!recipient) return;

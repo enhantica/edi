@@ -452,6 +452,7 @@ class EmptyProjectPopulation {
         return result;
     }
     bool committed() const noexcept { return committed_; }
+    const BraggPdExperiment& experiment() const noexcept { return *experiment_; }
  private:
     friend class Edit;
     ItemVec<Structure> structures_;

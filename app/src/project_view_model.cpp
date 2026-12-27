@@ -13515,16 +13515,16 @@ void ProjectViewModel::followScanPlaces() {
 }
 
 ProjectViewModel::Reread ProjectViewModel::fileReread(const edi::BraggPdExperiment& base, bool take_file_name,
-                                                     const edi::DatasetBanks& banks) {
+                                                     const edi::DatasetBanks& banks, const std::string& as) {
     edi::BraggPdExperiment bare = edi::without_columns(base);
     // A single crystal is known by its reflections: with none at all its file would be read as a pattern.
     if (base.reflections) bare.reflections.emplace();
     auto on = std::make_shared<const edi::BraggPdExperiment>(std::move(bare));
-    return [on, take_file_name, banks](const std::string& path) {
+    return [on, take_file_name, banks, as](const std::string& path) {
         edi::DataKind kind = edi::data_kind(*on);
         kind.defer_axis = true;
         edi::PlainDataLoad read =
-            edi::experiment_with_read(*on, edi::read_data_file(kind, path, path), take_file_name, banks);
+            edi::experiment_with_read(*on, edi::read_data_file(kind, path, as.empty() ? path : as), take_file_name, banks);
         std::vector<edi::BraggPdExperiment> out;
         out.push_back(std::move(read.experiment));
         for (auto& more : read.more) out.push_back(std::move(more));
@@ -13532,10 +13532,11 @@ ProjectViewModel::Reread ProjectViewModel::fileReread(const edi::BraggPdExperime
     };
 }
 
-edi::DataPlace ProjectViewModel::placeOf(const edi::BraggPdExperiment& loaded, const std::string& path, Reread reread) {
+std::function<edi::MeasuredColumns(const std::string& path)> ProjectViewModel::columnsReread(
+    const edi::BraggPdExperiment& loaded, Reread reread) {
     const auto shell = std::make_shared<const edi::BraggPdExperiment>(edi::without_columns(loaded));
     const std::string wanted = edi::columns_digest(edi::measured_columns(loaded));
-    const auto read = [reread = std::move(reread), shell, wanted](const std::string& from) {
+    return [reread = std::move(reread), shell, wanted](const std::string& from) {
         std::vector<edi::BraggPdExperiment> all = reread(from);
         edi::MeasuredColumns first;
         for (std::size_t at = 0; at < all.size(); ++at) {
@@ -13553,7 +13554,18 @@ edi::DataPlace ProjectViewModel::placeOf(const edi::BraggPdExperiment& loaded, c
         }
         return first;
     };
-    return edi::data_place(path, edi::measured_columns(loaded), read);
+}
+
+edi::DataPlace ProjectViewModel::placeOf(const edi::BraggPdExperiment& loaded, const std::string& path, Reread reread) {
+    return edi::data_place(path, edi::measured_columns(loaded), columnsReread(loaded, std::move(reread)));
+}
+
+edi::DataPlace ProjectViewModel::placeOfCopied(const edi::BraggPdExperiment& loaded, const std::string& path,
+                                               const std::string& copy, std::uint64_t bytes, const std::string& digest) {
+    edi::DatasetBanks banks;
+    banks.made_for_file = true;
+    return {path, bytes, digest, edi::columns_digest(edi::measured_columns(loaded)),
+            columnsReread(loaded, fileReread(loaded, false, banks, copy))};
 }
 
 std::optional<edi::DataPlace> ProjectViewModel::checkedPlace(const edi::BraggPdExperiment& loaded,
@@ -14198,10 +14210,12 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     return result;
 }
 
-ProjectViewModel::EditOutcome ProjectViewModel::populateEmptyProject(const std::shared_ptr<edi::EmptyProjectPopulation>& prepared) {
+ProjectViewModel::EditOutcome ProjectViewModel::populateEmptyProject(const std::shared_ptr<edi::EmptyProjectPopulation>& prepared,
+                                                                    std::optional<edi::DataPlace> place) {
     const PublicationScope publication(*this);
     if (const QString pending = editReadinessRefusal(false); !pending.isEmpty()) return {false, false, pending};
     if (!edi::empty_for_population(*project_)) return {false, false, tr("The current project is no longer empty")};
+    if (prepared && place) noteDataPlace(prepared->experiment(), std::move(*place));  // before the edit records its step
     const auto edit = edi::Edit::populate_empty_project(*project_, prepared);
     const QPointer<ProjectViewModel> self(this);
     const QString warning = tr("The scientific graph was added and Undo retained, but its presentation was incomplete");
