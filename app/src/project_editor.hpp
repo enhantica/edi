@@ -219,6 +219,11 @@ class ProjectEditor {
     virtual RelationOutcome append_constraint(edi::Project&, edi::ParameterConstraint&&, const RelationAction&) {
         return {false, false, QStringLiteral("A constraint cannot be added in this editor")};
     }
+    // Whether one control of a table is being worked by the assistant, whose edit is then made at once and not when
+    // the row is left.
+    virtual bool control_prepared() const { return false; }
+    // Why the last edit was refused; empty when it was made.
+    virtual QString last_refusal() const { return {}; }
     virtual QString apply_relation_edit(const edi::Edit& change) = 0;
     virtual QString apply_relation_control(const edi::Edit& change, const RelationAction&) {
         return apply_relation_edit(change);

@@ -14364,6 +14364,27 @@ QString ProjectViewModel::rename_background_point(edi::ExperimentBase& experimen
     return refuse(result.applied ? QString{} : result.message);
 }
 
+void ProjectViewModel::forgetFreedMarks() {
+    if (analysis_ != nullptr) analysis_->constraints()->forgetFreed();
+}
+
+bool ProjectViewModel::leaveEntries() {
+    const QPointer<ProjectViewModel> self(this);
+    std::vector<QPointer<EntryTableModel>> tables;
+    if (analysis_ != nullptr) tables.emplace_back(analysis_->constraints());
+    for (const ExperimentViewModel* experiment : std::as_const(experiment_models_)) tables.emplace_back(experiment->excludedRegions());
+    bool out = false;
+    for (const QPointer<EntryTableModel>& table : tables) {
+        if (!table) continue;
+        const bool applied = table->leaveAll();
+        if (!self) return false;
+        if (table && table->asking()) return false;
+        out = out || !applied;
+    }
+    if (out) emit rowsLeftOut();
+    return true;
+}
+
 ProjectEditor::RelationOutcome ProjectViewModel::append_constraint(edi::Project& project, edi::ParameterConstraint&& complete, const ProjectEditor::RelationAction& action) {
     const PublicationScope publication(*this);
     if (&project != project_.get()) return {false, false, tr("The constraint project changed")};

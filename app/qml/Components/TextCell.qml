@@ -28,7 +28,15 @@ EaComponents.ListViewTextInput {
     // A number as the file spells it (by the app's rule for numbers without an item), shown by the rule for numbers
     // while it is not edited (a power of ten where that is shorter, NumberText.compact), with the file's spelling, or
     // the number in full without an item, on hover.
-    readonly property bool numeric: accepts === "number" && typeof value === "number" && isFinite(value)
+    readonly property bool numeric: (accepts === "number" || number) && typeof value === "number" && isFinite(value)
+    // The row that is checked when it is left, not cell by cell (EntryRow), with the role this cell writes: the text is
+    // kept as typed, a number (`number`) or not, and the row says what is wrong with it.
+    property EntryRow entryRow: null
+    property string entryRole: ""
+    readonly property bool entryKept: entryRow !== null && entryRow.waiting
+    property bool number: false
+    // What an empty cell asks for, grey.
+    property string prompt: ""
     // A read-only value the program computed (an output category's) is shown by its item's display format instead, as
     // every read-only surface is (edi ADR-0051): rounded, so a value within rounding of zero reads as zero.
     property bool displayed: false
@@ -97,6 +105,8 @@ EaComponents.ListViewTextInput {
     }
     function cancelTextEdit(event) {
         ApplicationInfo.editorEscape(ApplicationInfo.TextCellEditor, event);
+        if (entryRow !== null)
+            entryRow.drop();
     }
     // As wide as the whole number, not the shown text: a cell no table has sized (DataTable's measuring rows) takes this
     // width, and a width that followed `shown` would feed back into it.
@@ -104,7 +114,7 @@ EaComponents.ListViewTextInput {
     // A number wider than its cell shows fewer digits, then two digits times a power of ten, while it is not edited,
     // never a smaller font (NumberText.rowValue, in the refit; ADR-0017 §21); so does one a page wrote as text (a
     // moment's components or angles).
-    readonly property bool fitted: !activeFocus && (numeric || ((readOnly || accepts === "number") && NumberText.isNumber(shown)))
+    readonly property bool fitted: !activeFocus && (numeric || ((readOnly || accepts === "number" || number) && NumberText.isNumber(shown)))
     font.pixelSize: EaStyle.Sizes.fontPixelSize
     // "text", "number" or "integer": what the cell accepts before anything reaches the model.
     property string accepts: "text"
@@ -190,6 +200,27 @@ EaComponents.ListViewTextInput {
     // a newer draft admitted during synchronous publication of this edit.
     // A genuine later Return or focus loss has its own editingFinished.
     onEditingFinished: commit()
+    onCommitted: text => {
+        if (entryRow !== null)
+            entryRow.enter(entryRole, text);
+    }
+    onAccepted: if (entryRow !== null)
+        entryRow.finish()
+    Loader {
+        anchors.fill: parent
+        active: cell.prompt !== "" && cell.text === "" && !cell.activeFocus
+        sourceComponent: Component {
+            EaElements.Label {
+                leftPadding: cell.leftPadding
+                rightPadding: cell.rightPadding
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: cell.horizontalAlignment
+                font: cell.font
+                color: EaStyle.Colors.textPlaceholder
+                text: cell.prompt
+            }
+        }
+    }
     // A double click selects the whole text, as the app's other text fields do (the owner, 2026-11-04).
     TapHandler {
         acceptedButtons: Qt.LeftButton

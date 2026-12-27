@@ -75,6 +75,8 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
    relation undo is an `Edit` built from that record (`restore_relations`), as a fit's is built from its start state
    (`undo_fit`); a parameter removed since refuses it with nothing written. A record is dropped only when its restore
    succeeds, so a refused undo keeps it, and Undo is disabled while a fit runs.
+9. **Rows.** The app applies a row when it is left, and asks before a constraint ends a free state or changes a
+   value.
 
 ## Consequences
 

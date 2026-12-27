@@ -4453,7 +4453,10 @@ std::optional<QJSValue> editorWriteText(const PanelUsageFrame& f, const EditorSh
         } else {
             panelUsageGlobalCall(f, "committed", {text});
             if (!current(false)) return std::nullopt;
-            message = panelUsageTruth(project) ? panelUsageRead(f, project, "lastError") : QJSValue(QString{});
+            // A row checked when it is left keeps the text, and says itself what is wrong with it.
+            const bool kept = editorFlag(f, "entryKept");
+            if (!current(false)) return std::nullopt;
+            message = !kept && panelUsageTruth(project) ? panelUsageRead(f, project, "lastError") : QJSValue(QString{});
         }
         if (!current(false)) return std::nullopt;
     }

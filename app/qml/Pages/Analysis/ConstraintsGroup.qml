@@ -66,11 +66,15 @@ Column {
             }
         }
 
-        delegate: TableRow {
+        delegate: EntryRow {
             id: row
 
             // The roles by the model: `id` cannot be a property name.
             required property var model
+
+            entries: group.constraints
+            fields: [idCell, expressionCell]
+            firstField: expressionCell
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -79,21 +83,25 @@ Column {
                 text: row.index + 1
             }
             TextCell {
+                id: idCell
+                entryRow: row
+                entryRole: "id"
                 objectName: `constraint.id.${row.index}`
                 horizontalAlignment: Text.AlignLeft
                 // A disabled constraint's id and expression cells are both disabled.
                 enabled: row.model.enabled
                 color: row.model.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundMinor
                 value: row.model.id
-                onCommitted: text => group.constraints.setText(row.index, "id", text)
             }
             TextCell {
+                id: expressionCell
+                entryRow: row
+                entryRole: "expression"
                 objectName: `constraint.expression.${row.index}`
                 horizontalAlignment: Text.AlignLeft
                 enabled: row.model.enabled
                 color: row.model.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundMinor
                 value: row.model.expression
-                onCommitted: text => group.constraints.setText(row.index, "expression", text)
             }
             EnableToggle {
                 // No box in a table row, only the icon or text (the owner, 2026-12-08).
@@ -102,10 +110,8 @@ Column {
                 objectName: `constraint.enabled.${row.index}`
                 on: row.model.enabled
                 ToolTip.text: row.model.enabled ? qsTr("Disable this constraint") : qsTr("Enable this constraint")
-                onClicked: {
-                    if (!group.constraints.setEnabled(row.index, !row.model.enabled))
-                        Session.reportRefusal(Session.project.lastError);
-                }
+                enabled: !row.waiting
+                onClicked: group.constraints.switchRow(row.index, !row.model.enabled)
             }
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
@@ -115,6 +121,19 @@ Column {
                 ToolTip.text: qsTr("Remove this constraint")
                 onClicked: Session.reportRefusal(group.constraints.remove(row.index))
             }
+        }
+    }
+
+    EntryNotes {
+        id: notes
+        objectName: "constraints.problem"
+        entries: group.constraints
+        table: table
+    }
+    Connections {
+        target: group.constraints
+        function onRefused(reason) {
+            Session.reportRefusal(reason);
         }
     }
 
@@ -138,8 +157,9 @@ Column {
             objectName: "constraints.append"
             fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Add constraint") : qsTr("Add")
-            ToolTip.text: buttons.wholeLabels ? "" : qsTr("Add a constraint")
-            onClicked: Session.reportRefusal(group.constraints.append())
+            enabled: group.constraints !== null && group.constraints.addBlocked === ""
+            ToolTip.text: group.constraints && group.constraints.addBlocked !== "" ? group.constraints.addBlocked : buttons.wholeLabels ? "" : qsTr("Add a constraint")
+            onClicked: notes.add()
         }
         EaElements.SideBarButton {
             objectName: "constraints.duplicate"
@@ -147,7 +167,7 @@ Column {
             fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected constraint") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add a constraint first")
-            onClicked: Session.reportRefusal(group.constraints.duplicate(table.chosenRow))
+            onClicked: group.constraints.duplicateRow(table.chosenRow)
         }
     }
 }

@@ -843,6 +843,7 @@ void Session::settleSave(bool saved) {
 }
 
 bool Session::save() {
+    if (project_ != nullptr) project_->leaveEntries();
     return follow([this] { return saveNow(); });
 }
 
@@ -3477,6 +3478,9 @@ void Session::connectOpenProject() {
         connect(project_, &ProjectViewModel::assistantRefused, this, [this](const QString& text) {
             warnings_->post(QStringLiteral("refusal:%1").arg(++project_messages_), text, QStringLiteral("error"));
             setLastError(text);
+        });
+        connect(project_, &ProjectViewModel::rowsLeftOut, this, [this] {
+            warnings_->post(QStringLiteral("entries.leftOut"), tr("A row typed into a table is not applied yet and is left out: it is red, with the reason below its table"), QStringLiteral("warning"));
         });
         connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
         connect(project_, &ProjectViewModel::fitChecked, this, &Session::syncFitMessages);
