@@ -58,7 +58,10 @@ std::string kind_of(const Project& project, const Parameter* parameter) {
     if (category == "atom_site")
         for (const auto& structure : project.structures)
             for (const auto& site : structure->atom_sites)
-                if (&site->adp_iso == parameter) return (category + "." + name + " ").append(site->adp_type.value());
+                if (&site->adp_iso == parameter) {
+                    std::string kind = category;
+                    return kind.append(".").append(name).append(" ").append(site->adp_type.value());
+                }
     return category + "." + name;
 }
 

@@ -10945,8 +10945,11 @@ private slots:
             QVERIFY(tab);
             QTest::mouseClick(&window, Qt::LeftButton, {}, sceneBox(*tab).center().toPoint());
             QQuickItem* field = nullptr;
-            QTRY_VERIFY_WITH_TIMEOUT((field = namedItem(window.contentItem(), "project.description")) && field->isVisible() &&
-                                         !field->property("text").toString().isEmpty(), 20000);
+            const auto described = [&] {
+                field = namedItem(window.contentItem(), "project.description");
+                return field && field->isVisible() && !field->property("text").toString().isEmpty();
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(described(), 20000);
             auto* model = session.project();
             auto* fit = model->fit();
             before = stagedState(*model->assistantProject());
