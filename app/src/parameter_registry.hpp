@@ -37,7 +37,8 @@ class ParameterRegistry : public QObject {
     /// Whether a calculation or a fit replaced background rows since rebuild: the items of those rows name rows that are gone.
     bool backgroundReplaced(const edi::Project& project) const;
     void publish(edi::Project& project);
-    /// The fields' values alone, during a slider drag: the spelling, fittability and warnings follow on release.
+    /// The values a step of a slider drag moved, with their texts (edi ADR-0070): the others, the spelling, fittability
+    /// and warnings follow on release.
     void publishValues();
     const QList<ParameterItem*>& items() const { return items_; }
     // A finished fit's values that are not physical, by path, each with the value and the reason (edi ADR-0152): the

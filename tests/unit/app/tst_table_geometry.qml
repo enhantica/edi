@@ -164,6 +164,11 @@ Item {
                 verify(left >= -0.6 && left + ring.width <= cell.width + 0.6, "A fixed status column fits the whole independently drawn ring");
             }
         }
+        // The text of an identifier: the cell itself, or the list the cell holds.
+        function identityText(data, cell) {
+            return data.kinds[data.idColumn] !== "selector" ? cell
+                : Render.descendants(cell).find(item => typeof item.displayText === "string");
+        }
         function assertSuppliedTextFits(cell, supplied, title) {
             ink.font = Qt.font({
                 family: EaStyle.Fonts.fontFamily,
@@ -536,15 +541,15 @@ Item {
                 },
                 {
                     tag: "orientation",
-                    kinds: ["numbering", "text", "text", "text", "text", "number", "number", "icon"],
+                    kinds: ["numbering", "icon", "selector", "text", "text", "text", "number", "number", "icon"],
                     expectedPolicy: "content",
-                    actions: [7],
+                    actions: [8],
                     component: orientation,
                     table: "preferredOrientation.list",
-                    count: 8,
-                    flex: [2, 3, 4, 5, 6],
-                    idColumn: 1,
-                    icons: [7]
+                    count: 9,
+                    flex: [3, 4, 5, 6, 7],
+                    idColumn: 2,
+                    icons: [1, 8]
                 },
                 {
                     tag: "reflections",
@@ -591,6 +596,8 @@ Item {
                 start: 10,
                 end: 20,
                 structureId: "phase",
+                colorIndex: 0,
+                axis: "",
                 indexH: 1,
                 indexK: 0,
                 indexL: 0,
@@ -672,7 +679,7 @@ Item {
                     } else {
                         let natural = naturalCellNeed(data, column, body[column], head[column]);
                         if (column === data.idColumn)
-                            natural = Math.max(natural, suppliedIdentifierNeed(identifierInputs(data, seenIdentifiers), body[column].font)
+                            natural = Math.max(natural, suppliedIdentifierNeed(identifierInputs(data, seenIdentifiers), identityText(data, body[column]).font)
                                 + declaredChrome(data, column, "body"));
                         needs[column] = natural + margin;
                         naturalInkNeeds[column] = natural;
@@ -712,13 +719,13 @@ Item {
                     assertCellInkFits(head[data.idColumn]);
                     for (const authored of identifierInputs(data, seenIdentifiers))
                         assertSuppliedTextFits(body[data.idColumn], authored, identityTitle(data));
-                    compare(body[data.idColumn].horizontalAlignment, Text.AlignLeft, "Identifiers align left across the loop tables");
+                    compare(identityText(data, body[data.idColumn]).horizontalAlignment, Text.AlignLeft, "Identifiers align left across the loop tables");
                 }
                 if (data.tag.startsWith("background") || data.tag.startsWith("exclusions") || data.tag.startsWith("orientation")) {
                     const uid = data.tag.startsWith("background") ? "background.id"
                         : data.tag.startsWith("exclusions") ? "excluded_region.id" : "preferred_orientation.structure_id";
-                    compare(head[1].uid, uid, "Each stored identity keeps its actual source-declared semantic header");
-                    compare(head[1].text, Session.label(uid), "The declared ID or Structure heading remains visible");
+                    compare(head[data.idColumn].uid, uid, "Each stored identity keeps its actual source-declared semantic header");
+                    compare(head[data.idColumn].text, Session.label(uid), "The declared ID or Structure heading remains visible");
                 }
                 for (const column of data.flex) {
                     const alignment = sourceAlignment(data.kinds[column]);
@@ -971,6 +978,8 @@ Item {
                     start: 10,
                     end: 20,
                     structureId: "phase",
+                    colorIndex: 0,
+                    axis: "",
                     indexH: 1,
                     indexK: 0,
                     indexL: 0,
@@ -979,9 +988,10 @@ Item {
                 });
             const boundaries = [];
             const sources = [
-                {component: background, uid: "background.id"},
-                {component: exclusions, uid: "excluded_region.id"},
-                {component: orientation, uid: "preferred_orientation.structure_id"}
+                {component: background, uid: "background.id", column: 1},
+                {component: exclusions, uid: "excluded_region.id", column: 1},
+                // The mark of the structure stands before its name.
+                {component: orientation, uid: "preferred_orientation.structure_id", column: 2}
             ];
             for (const source of sources) {
                 const group = createTemporaryObject(source.component, surface, {
@@ -997,15 +1007,18 @@ Item {
                 settleGeometry(table);
                 const body = Render.cells(table.itemAtIndex(0));
                 const head = Render.cells(table.headerItem);
-                compare(head[1].uid, source.uid, "Each table keeps its own declared semantic heading");
+                const id = source.column;
+                compare(head[id].uid, source.uid, "Each table keeps its own declared semantic heading");
                 const title = Session.label(source.uid);
-                compare(head[1].text, title, "The ID or Structure title comes from its declared dictionary item");
-                assertSuppliedTextFits(body[1], "phase", title);
-                compare(body[1].text, "phase", "The first visible ID retains the independently supplied stored key");
+                compare(head[id].text, title, "The ID or Structure title comes from its declared dictionary item");
+                assertSuppliedTextFits(body[id], "phase", title);
+                const shown = Render.texts(body[id]).find(item => item.text === "phase");
+                verify(shown !== undefined, "The first visible ID retains the independently supplied stored key");
+                const start = column => body[column].mapToItem(table, 0, 0).x;
+                const marks = id === 1 ? 0 : body[1].width + EaStyle.Sizes.tableColumnSpacing;
                 boundaries.push({
-                    starts: [body[0].mapToItem(table, 0, 0).x, body[1].mapToItem(table, 0, 0).x,
-                        body[2].mapToItem(table, 0, 0).x], width: body[1].width,
-                    need: Math.max(advance("phase", body[1].font), advance(title, head[1].font))
+                    starts: [start(0), start(id) - marks, start(id + 1) - marks], width: body[id].width,
+                    need: Math.max(advance("phase", shown.font), advance(title, head[id].font))
                         + EaStyle.Sizes.tableColumnSpacing + 3 * EaStyle.Sizes.tableColumnSpacing});
             }
             compare(loopStartErrors(boundaries).length, 0,
