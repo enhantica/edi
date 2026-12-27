@@ -41,7 +41,7 @@ platforms = ["WebAssembly"]
 owner = "crysta"
 reason = "The browser build of crysta's CLI runs under Node, where the user id is 0 but /tmp/crysta-locks-0 belongs to the runner's user, so the project lock refuses its folder; dev's run of 2026-12-17 fails the same way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e04_t11_wasm_fit.py:76"
+error = "AssertionError tests/system/py/test_e04_t11_wasm_fit.py:78"
 issue = "532"
 
 [[test]]
@@ -50,7 +50,7 @@ platforms = ["WebAssembly"]
 owner = "crysta"
 reason = "The browser build of crysta's CLI runs under Node, where the user id is 0 but /tmp/crysta-locks-0 belongs to the runner's user, so the project lock refuses its folder; dev's run of 2026-12-17 fails the same way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e04_t11_wasm_fit.py:76"
+error = "AssertionError tests/system/py/test_e04_t11_wasm_fit.py:78"
 issue = "532"
 
 [[test]]
@@ -622,7 +622,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The fit takes 3 iterations where the pin has 1, and its reduced chi-square is 1e-7 higher, relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:323"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:344"
 issue = "529"
 
 [[test]]
@@ -631,7 +631,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The end of this fit depends on the rounding of the machine: 4 iterations on the hosted runners, 9 where the pin was made, and a reduced chi-square 8e-5 higher, relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:323"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:344"
 issue = "529"
 
 [[test]]
@@ -640,7 +640,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The fit takes 3 iterations where the pin has 1."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:323"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:344"
 issue = "529"
 
 [[test]]
@@ -1377,7 +1377,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The iteration counts differ from those frozen in November and the reduced chi-square by 1e-7 to 3e-5 relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:323"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:344"
 issue = "529"
 
 [[test]]
@@ -1386,7 +1386,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Without asymmetry the fit takes 17 iterations where the pin of November has 18, and its reduced chi-square is 1.5e-4 higher, relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:323"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:344"
 issue = "529"
 
 [[test]]
@@ -20339,15 +20339,6 @@ error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
 issue = "506"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_scan_edit_consumption:joint]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_stacked_height_changes_rise_not_rows:file]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -20551,7 +20542,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4806) (file-stacked-selection) Clicking each dataset's Map pixels or Stacked row selects that exact dataset"
+error = "tests/unit/app/tst_scan_view_content.qml(4869) (file-stacked-selection) Clicking each dataset's Map pixels or Stacked row selects that exact dataset"
 issue = "506"
 
 [[test]]
@@ -20560,7 +20551,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3049) (map-datablock-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(3117) (map-datablock-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -20569,7 +20560,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3049) (map) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(3117) (map) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -20578,7 +20569,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2482) (mixed-analysis-map) 'Shared scan charts open real independently specified measured data before fitting: <path> _peak.broad_gauss_u is not a name in experiment"
+error = "tests/unit/app/tst_scan_view_content.qml(2550) (mixed-analysis-map) 'Shared scan charts open real independently specified measured data before fitting: <path> _peak.broad_gauss_u is not a name in experiment"
 issue = "506"
 
 [[test]]
@@ -20587,7 +20578,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2064) (map-dark) The experiment icon and its name share the independent dataset colour"
+error = "tests/unit/app/tst_scan_view_content.qml(2132) (map-dark) The experiment icon and its name share the independent dataset colour"
 issue = "506"
 
 [[test]]
@@ -20596,7 +20587,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2119) (map) 'Each bank's independently placed peak aligns at physical d"
+error = "tests/unit/app/tst_scan_view_content.qml(2187) (map) 'Each bank's independently placed peak aligns at physical d"
 issue = "506"
 
 [[test]]
@@ -20605,7 +20596,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2209) (map-mixed) 'Every native-axis witness opens independently calibrated real joint experiments: <path> _peak.broad_gauss_u is not a name in experiment schema #' r"
+error = "tests/unit/app/tst_scan_view_content.qml(2277) (map-mixed) 'Every native-axis witness opens independently calibrated real joint experiments: <path> _peak.broad_gauss_u is not a name in experiment schema #' r"
 issue = "506"
 
 [[test]]
@@ -20623,7 +20614,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3049) (dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(3117) (dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -20659,7 +20650,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2185) (map) 'Every toolbar combobox fits its own longest entry and normal arrow/padding, with at most one pixel of rounding room"
+error = "tests/unit/app/tst_scan_view_content.qml(2253) (map) 'Every toolbar combobox fits its own longest entry and normal arrow/padding, with at most one pixel of rounding room"
 issue = "506"
 
 [[test]]
@@ -20686,7 +20677,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2242) () 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(2321) () 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -20695,7 +20686,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2242) (dark) 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(2321) (dark) 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -20704,7 +20695,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3049) (map-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(3117) (map-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -20713,7 +20704,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4656) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(4719) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -20722,16 +20713,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2685) (map-datablock-dark) 'The actual row selector offers file or datablock according to the independent datasets' names' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_scan_edit_consumption"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1682) (joint) Start launches a real scan after the last edit settles, even when all points have results"
+error = "tests/unit/app/tst_scan_view_content.qml(2753) (map-datablock-dark) 'The actual row selector offers file or datablock according to the independent datasets' names' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -20740,7 +20722,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3049) (file) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(3117) (file) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -20749,7 +20731,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2641) (index-dark) The experiment icon uses the same independent dataset colour as its row label"
+error = "tests/unit/app/tst_scan_view_content.qml(2709) (index-dark) The experiment icon uses the same independent dataset colour as its row label"
 issue = "506"
 
 [[test]]
@@ -20758,7 +20740,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4622) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(4685) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -22395,7 +22377,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(223) () I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(226) () I#/I#: real input selects the requested tab: appBar.tab.structure"
 issue = "508"
 
 [[test]]
@@ -23902,7 +23884,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "The open dialog does not show the downloaded dataset the test looks for."
 expires = 2027-01-15
-error = "tests/unit/app/OnlineLoadCase.qml(175) () 'The open dialog renders id.#' returned FALSE. ()"
+error = "tests/unit/app/OnlineLoadCase.qml(174) () 'The open dialog renders id.#' returned FALSE. ()"
 issue = "498"
 
 [[test]]
@@ -25564,7 +25546,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(641) () 'An invisible target explains why this step is shown at the panel fallback' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(646) () 'An invisible target explains why this step is shown at the panel fallback' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_elapsed_time_never_advances_the_tour"
@@ -25629,7 +25611,7 @@ owner = "slot A"
 reason = "The card's small header text has a contrast of 4.3 (light) and 3.8 (dark) in the colours ADR-0120 gives, below the 4.5 the test asks."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1526) (dark) 'Actual callout text retains the normal-text #.#:# readability contrast in both themes:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1541) (dark) 'Actual callout text retains the normal-text #.#:# readability contrast in both themes:"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_real_action_advances_without_next"
@@ -25638,7 +25620,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1588) (automatic-background) The user's input opens the actual background choices"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1603) (automatic-background) The user's input opens the actual background choices"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_explanation_waits_for_next"
@@ -25647,7 +25629,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1611) (lesson-#.#) 'Each scientific lesson has its independently identified explanation with no action check' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1626) (lesson-#.#) 'Each scientific lesson has its independently identified explanation with no action check' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_named_parameter_rows_survive_view_changes"
@@ -25672,7 +25654,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1749) () The written step resolves one currently visible control, including dialog fields"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1764) () The written step resolves one currently visible control, including dialog fields"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_status_strip_stays_fixed_and_drives_the_same_tutorial"
@@ -25689,7 +25671,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2279) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2429) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_table_lifecycle_emits_no_qml_runtime_errors"
@@ -25730,7 +25712,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2773) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2912) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_analysis_order_and_every_filter_control_are_explained"
@@ -25739,7 +25721,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2805) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2944) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_next_runs_fit_before_results_pattern_and_correlations"
@@ -25748,7 +25730,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1778) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1793) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_rightmost_strip_does_not_move_when_fit_status_appears"
@@ -25765,7 +25747,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2987) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3081) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_project_text_apply_is_explained_exactly_once"
@@ -25774,7 +25756,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3146) () The tour explains the text apply button exactly once across all pages"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3285) () The tour explains the text apply button exactly once across all pages"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_disabled_tabs_have_exact_text_and_enabled_tabs_are_specific"
@@ -25799,7 +25781,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(304) (interface) 'Every actual navigation input publishes the requested step and total after its injected transition' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(306) (interface) 'Every actual navigation input publishes the requested step and total after its injected transition' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_notes.qml::TableNotes::test_experiment_fit_column_retains_icon_and_word_tooltip"
@@ -26406,7 +26388,7 @@ owner = "slot A"
 reason = "The edit of a relation leaves nothing to undo, so the Undo button stays disabled; the test expects one step."
 issue = "498"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(203) (constraint-duplicate) 'I#/I#: real input target is enabled and inside the visible viewport: appBar.button.undo' returned FALSE. ()"
+error = "tests/unit/app/UiInteraction.js(206) (constraint-duplicate) 'I#/I#: real input target is enabled and inside the visible viewport: appBar.button.undo' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_c34_t26_equal_gui_writes.qml::C34T26EqualGuiWrites::test_equal_gui_write"
@@ -26477,7 +26459,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(223) (magcif) I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(226) (magcif) I#/I#: real input selects the requested tab: appBar.tab.structure"
 
 [[test]]
 nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_start_below_cancellation_cutoff"
@@ -26495,7 +26477,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(223) (experiment) I#/I#: real input selects the requested tab: appBar.tab.experiment"
+error = "tests/unit/app/UiInteraction.js(226) (experiment) I#/I#: real input selects the requested tab: appBar.tab.experiment"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_observer_escapes"
@@ -26956,7 +26938,7 @@ owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
 issue = "515"
 expires = 2027-01-15
-setup_error = "AssertionError tests/conftest.py:487"
+setup_error = "AssertionError tests/conftest.py:490"
 
 [[test]]
 nodeid = "tests/system/py/test_e09_t75_native_boundaries.py::test_job_dependency_rechecks_emit_exactly_one_sdk_line[osx-arm64]"
@@ -26965,7 +26947,7 @@ owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
 issue = "515"
 expires = 2027-01-15
-setup_error = "AssertionError tests/conftest.py:487"
+setup_error = "AssertionError tests/conftest.py:490"
 
 [[test]]
 nodeid = "tests/system/py/test_e09_t75_native_boundaries.py::test_native_restore_refuses_links_escaping_the_native_tree[symlink-destination]"
@@ -26974,7 +26956,7 @@ owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
 issue = "515"
 expires = 2027-01-15
-setup_error = "AssertionError tests/conftest.py:487"
+setup_error = "AssertionError tests/conftest.py:490"
 
 [[test]]
 nodeid = "tests/system/py/test_e09_t75_native_boundaries.py::test_native_restore_refuses_links_escaping_the_native_tree[hardlink-destination]"
@@ -26983,7 +26965,7 @@ owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
 issue = "515"
 expires = 2027-01-15
-setup_error = "AssertionError tests/conftest.py:487"
+setup_error = "AssertionError tests/conftest.py:490"
 
 [[test]]
 nodeid = "tests/system/py/test_e04_t12_public_release.py::test_production_sources_carry_bsd_spdx"
@@ -27365,7 +27347,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_experiment_datasets.qml(507) () Create experiment separates Type, Data and Instrument resolution"
+error = "tests/unit/app/tst_experiment_datasets.qml(508) () Create experiment separates Type, Data and Instrument resolution"
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_structure_conversion_asks_and_one_undo_restores_it"
@@ -27374,7 +27356,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_experiment_datasets.qml(612) () 'The confirmation explains the magnetic moments removed by the selected conversion' returned FALSE. ()"
+error = "tests/unit/app/tst_experiment_datasets.qml(613) () 'The confirmation explains the magnetic moments removed by the selected conversion' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_narrow_experiment_table_folds_type_chips_only"
@@ -27444,7 +27426,7 @@ owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
 issue = "515"
 expires = 2027-01-15
-setup_error = "AssertionError tests/conftest.py:487"
+setup_error = "AssertionError tests/conftest.py:490"
 
 [[test]]
 nodeid = "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[cli-osx-arm64]"
@@ -27453,7 +27435,7 @@ owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
 issue = "515"
 expires = 2027-01-15
-setup_error = "AssertionError tests/conftest.py:487"
+setup_error = "AssertionError tests/conftest.py:490"
 
 [[test]]
 nodeid = "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[tests-linux-64]"
@@ -27462,7 +27444,7 @@ owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
 issue = "515"
 expires = 2027-01-15
-setup_error = "AssertionError tests/conftest.py:487"
+setup_error = "AssertionError tests/conftest.py:490"
 
 [[test]]
 nodeid = "tests/system/py/test_e09_t75_round2_artifacts.py::test_native_cache_restoration_reproves_runnable_permissions[tests-osx-arm64]"
@@ -27471,7 +27453,7 @@ owner = "slot B"
 reason = "The setup stops on the public release upload check, which dev already fails."
 issue = "515"
 expires = 2027-01-15
-setup_error = "AssertionError tests/conftest.py:487"
+setup_error = "AssertionError tests/conftest.py:490"
 
 [[test]]
 nodeid = "tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[native]"
