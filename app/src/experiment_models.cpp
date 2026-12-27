@@ -216,7 +216,7 @@ QString BackgroundTermListModel::remove(int row) {
 
 ExcludedRegionListModel::ExcludedRegionListModel(edi::ExperimentBase& experiment, ProjectEditor& editor,
                                                  QObject* parent)
-    : RowTableModel({"id", "start", "end", "axis", "unmeasured", "note"}, parent), experiment_(experiment), editor_(editor) {
+    : RowTableModel({"id", "start", "end", "axis"}, parent), experiment_(experiment), editor_(editor) {
     sync();
 }
 
@@ -675,14 +675,8 @@ void ExcludedRegionListModel::sync() {
     QList<Row> rows;
     for (const auto& region : experiment_.excluded_regions) {
         rows.append({region.get(), {QString::fromStdString(region->id.value()), region->first.get(), region->second.get(),
-                                    QString::fromStdString(region->axis.value()), false, QString()}});
+                                    QString::fromStdString(region->axis.value())}});
     }
-    // The points that were not measured, after the user's regions: worked out from the data, so read only.
-    const auto lines = edi::unmeasured_lines(experiment_, edi::excluded_region_ranges(experiment_.excluded_regions));
-    while (unmeasured_keys_.size() < lines.size()) unmeasured_keys_.push_back('\0');
-    for (std::size_t i = 0; i < lines.size(); ++i)
-        rows.append({&unmeasured_keys_[i], {tr("not measured"), lines[i].start, lines[i].end, QString(), true,
-                                            QString::fromStdString(lines[i].count_text())}});
     setTableRows(rows);
 }
 
@@ -733,7 +727,7 @@ QString ExcludedRegionListModel::estimate() {
     // The detected regions not already held, appended together as one edit: one publication and one Undo step.
     std::vector<std::pair<double, double>> fresh;
     for (const edi::DetectedRegion& region : found) {
-        bool held = region.unmeasured;  // left out as it is, and listed
+        bool held = region.unmeasured;  // left out as it is
         for (const auto& existing : experiment.excluded_regions)
             held = held || (existing->first.get() == region.start && existing->second.get() == region.end);
         if (!held) fresh.emplace_back(region.start, region.end);

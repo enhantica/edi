@@ -203,6 +203,7 @@
 - A project folder that only you may read stays so when saved under a new name or as an archive; so do its results and exports. `desktop` `py` `cli-py` `cli` <!-- interfaces: desktop,python,cli-python,cli-standalone -->
 - The structure in a report stays in view when the page is zoomed out. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A tutorial says why its fit was refused. `desktop` `web` <!-- interfaces: desktop,web -->
+- Excluded regions lists your regions only. Points that were not measured are counted in Measured range, and the struck-out eye in its table says why a point is left out. `desktop` `web` <!-- interfaces: desktop,web -->
 - The app says what became of feedback whose form was closed while it was being sent. `desktop` `web` <!-- interfaces: desktop,web -->
 - The browser asks before it deletes a recent project for good. `web` <!-- interfaces: web -->
 - Python no longer crashes when a script changes a parameter whose background point, atom or reflection a calculation, a fit or an edit has replaced; the change is refused with a message. `py` <!-- interfaces: python -->

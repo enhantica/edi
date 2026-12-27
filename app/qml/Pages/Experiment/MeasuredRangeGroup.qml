@@ -220,7 +220,7 @@ Column {
                 icon: status === "incl" ? FitOutcomes.icon("success") : status === "excl" ? "ed:assistant-activity-hidden" : status === "failed" ? FitOutcomes.icon("failed") : ""
                 iconColor: String(status === "incl" ? EaStyle.Colors.green : status === "failed" ? EaStyle.Colors.red : EaStyle.Colors.themeForegroundMinor)
                 ring: status === "pending"
-                toolTip: status === "incl" ? Session.optionLabel("data.calc_status", "incl") : status === "excl" ? qsTr("Excluded: left out of the calculation and the fit") : status === "pending" ? qsTr("Pending") : status === "failed" ? qsTr("Failed") : ""
+                toolTip: status === "incl" ? Session.optionLabel("data.calc_status", "incl") : status === "excl" ? (row.model.unmeasured ? qsTr("Not measured: left out of the calculation and the fit") : qsTr("In an excluded region: left out of the calculation and the fit")) : status === "pending" ? qsTr("Pending") : status === "failed" ? qsTr("Failed") : ""
             }
             // One cell per structure on every row, an empty one where the point has no curve (an excluded point, or
             // before a calculation): the base centres a row's cells, so a row with fewer would sit apart from the

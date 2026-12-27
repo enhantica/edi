@@ -6,7 +6,6 @@
 #include <QVariantMap>
 #include <QtNumeric>
 #include <QtQml/qqmlregistration.h>
-#include <deque>
 #include <functional>
 #include <utility>
 #include <vector>
@@ -333,9 +332,8 @@ class SingleCrystalReflectionModel : public RowTableModel {
     double position_high_ = 1.0;
 };
 
-// The excluded regions: `start`, `end` pairs, editable, with append and remove.
-// The experiment's excluded regions, then read-only rows for the points that were not measured
-// (edi::unmeasured_lines, ADR-0126); `note` counts them in a row that stands for many places.
+// The experiment's excluded regions: `start`, `end` pairs, editable, with append and remove. Points that were not measured
+// are none of them (ADR-0126): the Measured range group counts them.
 class ExcludedRegionListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -372,7 +370,6 @@ class ExcludedRegionListModel : public RowTableModel {
     }
     edi::ExperimentBase& experiment_;
     ProjectEditor& editor_;
-    std::deque<char> unmeasured_keys_;  // an address for each read-only row, the same from one sync to the next
 };
 
 // Why a link of the experiment to the structure named `structure_id`, enabled, is refused: crysta's reason for a Le

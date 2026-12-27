@@ -172,11 +172,12 @@ background and the scale belong to the loaded data, in the order regions, backgr
      checked, and the note under the box says so. Messages names them, also those that a stored region
      covers, apart from what the box did to the stored regions. This holds for a NeXus axis in Q or d too, once the
      answers convert it.
-   - The sidebar lists them after the user's regions, as rows named *not measured* that cannot be edited or removed. The
-     report's table of excluded regions lists them too.
+   - The sidebar's Excluded regions group holds the user's regions only. Measured range counts the points that were not
+     measured, and in its table of points the struck-out eye says why a point is out: *Not measured*, or *In an excluded
+     region*. A point that is both is *Not measured*. The report's table of excluded regions lists their places.
    - Up to five runs are named one by one. A pattern with low counts can have hundreds of empty bins, so above five one line
      stands for them all: how many points in how many places, from the first to the last. `unmeasured_lines` decides this
-     for Messages, the sidebar and the report. In Python `experiment.unmeasured_regions` always gives every run.
+     for Messages and the report. In Python `experiment.unmeasured_regions` always gives every run.
    - A view judges each point by its own row, never by where it falls on the axis shown, and shades a region only over points
      that have a place there: on d, Q or sinθ/λ a run without d-spacings is not shaded. A point without
      a place there sets no colour and no height either.

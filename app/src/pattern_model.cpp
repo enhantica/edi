@@ -99,7 +99,9 @@ PatternModel::PatternModel(const edi::ExperimentBase& experiment, QObject* paren
 void PatternModel::readAxis() {
     count_ = 0;
     x_min_ = x_max_ = 0.0;
-    data_written_ = experiment_.data.has_value() ? experiment_.data->written.value() : 0;
+    const std::uint64_t written = experiment_.data.has_value() ? experiment_.data->written.value() : 0;
+    if (written != data_written_) exclusions_.clear();
+    data_written_ = written;
     if (experiment_.reflections.has_value()) {
         return;  // a single crystal has reflections, not a pattern: nothing for this model to hold
     }
@@ -115,6 +117,8 @@ void PatternModel::readAxis() {
             x_max_ = *std::max_element(axis.begin(), axis.end());
         }
         axis_kind_ = experiment_.data->two_theta.has_value() ? TwoTheta : TimeOfFlight;
+        if (exclusions_.size() != axis.size())
+            exclusions_ = edi::point_exclusions(axis, experiment_.data->intensity_meas_su.get());
     } catch (const std::exception& refusal) {
         calculation_error_ = QString::fromUtf8(refusal.what());
     }
@@ -153,6 +157,9 @@ QVariant PatternModel::data(const QModelIndex& index, int role) const {
         case CalcStatusRole:
             return static_cast<std::size_t>(index.row()) < published_status_.size()
                        ? QVariant(QString::fromStdString(published_status_[static_cast<std::size_t>(index.row())])) : QVariant();
+        case UnmeasuredRole:
+            return static_cast<std::size_t>(index.row()) < exclusions_.size() &&
+                   exclusions_[static_cast<std::size_t>(index.row())].unmeasured;
         default: return {};
     }
 }
@@ -166,6 +173,7 @@ QHash<int, QByteArray> PatternModel::roleNames() const {
             {DSpacingRole, "dSpacing"},
             {IntensityBkgRole, "intensityBkg"},
             {CalcStatusRole, "calcStatus"},
+            {UnmeasuredRole, "unmeasured"},
             {ResidualRole, "residual"},
             {ComponentIntensitiesRole, "componentIntensities"}};
 }
