@@ -2133,14 +2133,6 @@ expires = 2027-01-15
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[background]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[cell]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -2150,14 +2142,6 @@ issue = "533"
 
 [[test]]
 nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[instrument]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[linked_structure]"
 platforms = ["Linux"]
 owner = "slot B"
 reason = "Not run in the night of 24 December; the cause is not known."
@@ -13334,22 +13318,6 @@ expires = 2027-01-15
 issue = "494"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_app_execution.py::test_stop_undo_continue_and_template_edit_exercise_real_worker[independent]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_app_execution.py::test_stop_undo_continue_and_template_edit_exercise_real_worker[sequential]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The scan app probe fixture stops: the save observer no longer finds the staged copy boundary in the app source."
-expires = 2027-01-15
-issue = "494"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_app_execution.py::test_template_tag_is_blue_in_the_actual_table_and_selector"
 platforms = ["Linux"]
 owner = "slot C"
@@ -14671,22 +14639,6 @@ issue = "494"
 
 [[test]]
 nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[peak]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-issue = "495"
-
-[[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[analysis]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-issue = "495"
-
-[[test]]
-nodeid = "tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[experiment]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
@@ -17677,51 +17629,6 @@ error = "AssertionError tests/system/py/test_fetch_operation_ownership.py:124"
 issue = "497"
 
 [[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[same-unsaved-folder]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:45"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[same-web-copy]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:104"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[same-web-download]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:104"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[same-web-folder]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:104"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_operation_contracts.py::test_reentrant_save_has_its_own_decision_instead_of_inheriting_call_depth[same-web-zip]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_operation_contracts.py:104"
-issue = "497"
-
-[[test]]
 nodeid = "tests/system/py/test_operation_contracts.py::test_stale_operation_cannot_write_or_report_after_source_replacement[failure-without-successor-save]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -18929,14 +18836,6 @@ expires = 2027-01-15
 issue = "500"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_display_tables.py::test_fit_results_include_the_full_parameter_table_and_four_explanations"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-issue = "500"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_display_tables.py::test_parameter_displays_use_the_published_free_columns_with_separate_su[all]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -18986,30 +18885,6 @@ owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_public_pattern_panels.py:44"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[built-in]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[own]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_subset_catalogue.py::test_built_case_catalogue_uses_declared_interfaces_for_prefixes_and_dashes"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
 issue = "500"
 
 [[test]]
@@ -19343,38 +19218,6 @@ owner = "slot C"
 reason = "The job does not name the command-line program, so its path is None."
 expires = 2027-01-15
 error = "TypeError tests/system/py/test_report_explicit_output_path.py:37"
-issue = "502"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_failures.py::test_write_failure_after_opening_preserves_the_previous_report_bytes[cli-output]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "502"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_failures.py::test_write_failure_after_opening_preserves_the_previous_report_bytes[cli-save]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "502"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_failures.py::test_write_failure_after_opening_preserves_the_previous_report_bytes[core-python]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "502"
-
-[[test]]
-nodeid = "tests/system/py/test_report_publication_failures.py::test_write_failure_after_opening_preserves_the_previous_report_bytes[python-save-html]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
 issue = "502"
 
 [[test]]
@@ -21315,15 +21158,6 @@ error = "tests/unit/app/tst_scan_view_content.qml(2108) (map) 'Each bank's indep
 issue = "506"
 
 [[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_joint_tab_availability"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1588) (single) 'Analysis has the actual stacked tab' returned FALSE. ()"
-issue = "506"
-
-[[test]]
 nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_joint_user_chosen_axes"
 platforms = ["Linux"]
 owner = "slot C"
@@ -21339,15 +21173,6 @@ owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
 error = "tests/unit/app/tst_scan_view_content.qml(925) (datablock-smooth-dark) A dataset's unsupported column stays empty through its whole band in both modes"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_map_intensity_labels"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1082) (log-plain-dark) Colour-bar endpoints format the same original value exactly as the Pattern intensity axis"
 issue = "506"
 
 [[test]]
