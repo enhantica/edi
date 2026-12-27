@@ -120,8 +120,8 @@ project.display.pattern('d1a')
 # %% [markdown]
 # ## Perform the analysis
 #
-# Both patterns fit together. diffraction-lib's tutorial of this case frees everything at once,
-# and also the D1A wavelength, which this case keeps fixed.
+# Both patterns fit together. The laboratory pattern's wavelength is known well and sets the scale
+# of the cell, so D1A's wavelength is fitted as well, at the end.
 
 # %% [markdown]
 # ### Scales, 2θ zeros and cell
@@ -268,6 +268,25 @@ project.display.pattern('lab')
 # %%
 for site in structure.atom_sites:
     site.adp_iso.free = True
+
+# %%
+project.analysis.fit()
+project.display.fit.results()
+
+# %%
+project.display.pattern('d1a')
+
+# %%
+project.display.pattern('lab')
+
+# %% [markdown]
+# ### Neutron wavelength
+#
+# D1A's wavelength is known less well than the copper lines, so it is fitted against the cell the
+# laboratory pattern gives.
+
+# %%
+d1a.instrument.setup_wavelength.free = True
 
 # %%
 project.analysis.fit()

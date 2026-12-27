@@ -111,19 +111,19 @@ Item {
         }
         function test_diagnostics_show_has_the_control_height_and_full_frame() {
             const dialog = createTemporaryObject(preferencesFactory, surface);
-            verify(dialog !== null, "The actual Preferences dialog opens for its Develop controls");
+            verify(dialog !== null, "The actual Preferences dialog opens for its Advanced controls");
             Preferences.dialogShown = true;
             tryCompare(dialog, "opened", true, 1000, "The actual Preferences popup finishes opening before pointer input");
-            const tab = findChild(dialog, "preferences.tab.develop");
-            verify(tab !== null, "Develop remains a real Preferences tab");
+            const tab = findChild(dialog, "preferences.tab.advanced");
+            verify(tab !== null, "Advanced remains a real Preferences tab");
             mouseClick(tab, tab.width / 2, tab.height / 2);
-            verify(waitForPolish(dialog.contentItem) && waitForRendering(dialog.contentItem), "Develop completes layout and renders its bottom control");
+            verify(waitForPolish(dialog.contentItem) && waitForRendering(dialog.contentItem), "Advanced completes layout and renders its bottom control");
             const show = findChild(dialog, "preferences.diagnostics");
             const reference = findChild(dialog, "preferences.engineThreads");
             verify(show !== null && reference !== null && show.visible, "The Show gate reaches the actual button and combo-box reference");
             compare(show.height, reference.height, "Diagnostics Show has the dialog's normal control height");
             const position = show.mapToItem(dialog.contentItem, 0, 0);
-            verify(position.y >= 0 && position.y + show.height <= dialog.contentItem.height, "The entire Show frame remains inside the Develop page and dialog bounds");
+            verify(position.y >= 0 && position.y + show.height <= dialog.contentItem.height, "The entire Show frame remains inside the Advanced page and dialog bounds");
             const image = grabImage(show);
             verify(image.width > 0 && image.height >= show.height, "The rendered Show button includes its entire bottom frame");
         }

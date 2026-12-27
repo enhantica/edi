@@ -29,9 +29,9 @@ issue = "533"
 nodeid = "tests/system/app/test_ui_responsiveness.py::test_hidden_views_catch_up_once_and_deliver_newest_snapshots"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The native trace fails the responsiveness event or state checks; moved to the task after 26.19 by the owner's decision of 2026-12-11."
+reason = "Five views of a scan are drawn more than once, or never count as finished, when they are first shown after the fit. For 26.22."
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/app/test_ui_responsiveness.py:43"
+error = "AssertionError tests/system/app/test_ui_responsiveness.py:128"
 issue = "533"
 
 
@@ -625,9 +625,9 @@ issue = "529"
 nodeid = "tests/system/py/test_c09_t9_output_contract_and_cli.py::test_c09_t9_crysta_and_edi_machine_records_conform_like_for_like[full]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
+reason = "After an unfinished fit the saved pattern has a chi-square 8e-9 away from the last step of the fit, more than the 5e-9 allowed; the finished fit agrees. For 26.22."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:567"
+error = "AssertionError tests/system/py/test_c09_t9_output_contract_and_cli.py:576"
 issue = "529"
 
 [[test]]
@@ -28303,24 +28303,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_notification_reentry.py:138"
 
 [[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_update.py::test_d3_incomplete_pr_inventory_deletes_no_superseded_branch[missing-page]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The SDK update workflow these cases run is not in the repository."
-issue = "518"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t75_sdk_update.py:26"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_update.py::test_d3_incomplete_pr_inventory_deletes_no_superseded_branch[total-mismatch]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The SDK update workflow these cases run is not in the repository."
-issue = "518"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t75_sdk_update.py:26"
-
-[[test]]
 nodeid = "tests/integration/app/test_c13_t2_gui.py::test_gui_owner_decisions_pass_in_the_production_host"
 platforms = ["Linux"]
 owner = "slot B"
@@ -28885,15 +28867,6 @@ reason = "The setup stops on the public release upload check, which dev already 
 issue = "515"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e09_t75_round2_pins.py:41"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[updater]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "515"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t75_round2_pins.py:71"
 
 [[test]]
 nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[save-archive-success-visible-native-native-result]"

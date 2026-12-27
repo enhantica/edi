@@ -124,7 +124,8 @@ public:
         QDir root = QFileInfo(store().toLocalFile()).absoluteDir();
         root.cdUp();
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, root.absolutePath());
-        edi_app::configure_engine(*engine_);
+        // The host has configured this engine, which is done once: only the place of its settings changes.
+        engine_->rootContext()->setContextProperty(QStringLiteral("pySettingsPath"), store().toString());
     }
     Q_INVOKABLE QString phase() const { return qEnvironmentVariable("EDI_RENDER_ACCEPTANCE_PHASE"); }
     Q_INVOKABLE QString choice() const { return qEnvironmentVariable("EDI_RENDER_ACCEPTANCE_CHOICE"); }

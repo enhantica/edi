@@ -2,8 +2,7 @@
 
 PbSO4 from the Rietveld round robin (R. J. Hill, J. Appl. Cryst. 25, 589, 1992), fitted against two patterns at once:
 the D1A (ILL) constant-wavelength neutron pattern and the laboratory Cu Kα X-ray pattern. One structure is linked to
-both experiments, so the X-ray pattern fixes the cell. The neutron wavelength stays at D1A's 1.91 Å, as in FullProf's
-reference fit.
+both experiments, so the X-ray pattern fixes the cell and the neutron wavelength is fitted from its start at D1A's 1.91 Å.
 
 ## Sources
 
@@ -32,13 +31,14 @@ right (U, V, W to one significant figure, mixing 0.5, asymmetry 0), Biso 0.5 on 
 round-robin structure rounded to two decimals, and a flat background at the level read off each pattern (the tenth
 percentile of the fitted intensities: 200 counts for D1A, 140 for the X-ray pattern). The free set is what a user fits
 here: the cell, every free coordinate and Biso, both scales and zero shifts, both profiles with their asymmetry, the
-eight D1A background points and the six Chebyshev terms of the X-ray background (51 parameters). The neutron wavelength
-is fixed, as FullProf's reference fit keeps it, so the two programs fit the same model.
+eight D1A background points, the six Chebyshev terms of the X-ray background and the neutron wavelength (52 parameters).
+The X-ray wavelengths are fixed: they set the scale of the cell. With the neutron wavelength held at 1.91 Å the cells of
+the two patterns differ by about 0.11 % in a, b and c alike, and reduced χ² is 3.92 instead of 3.18.
 
 ## Differences from the tutorial
 
 - The tutorial fixes the profile and background at a converged fit and frees only the cell, Biso, scales, zero shifts
-  and neutron wavelength; here they start rough and are free, and the wavelength is fixed.
+  and neutron wavelength; here they start rough and are free as well.
 - diffraction-lib's Bérar-Baldinozzi profile has the Thompson-Cox-Hastings Lorentzian terms; edi's has a pseudo-Voigt
   mixing parameter (`mixing_eta_0`) in their place.
 - The X-ray polarization (coefficient 0.5, monochromator 2θ 26.565°) and the Bérar-Baldinozzi limits (180° neutron,
@@ -50,10 +50,12 @@ is fixed, as FullProf's reference fit keeps it, so the two programs fit the same
 
 FullProf and edi write the Bérar-Baldinozzi asymmetry in different forms, and no mapping of the four
 coefficients makes them agree; crysta tracks this difference in the asymmetry convention as a known issue.
-So `expected.json` compares the full model with FullProf's on R<sub>wp</sub>, within 5 %, and on the number
-of free parameters only. Every other fitted value is compared on a second fit of both programs with the four
-coefficients fixed at 0: the record's `asymmetry-off` variant against FullProf's fit in
-`knowledge/fitting/fullprof/pd-neut-xray-cwl_pbso4-d1a-lab/asymmetry-off/`.
+FullProf's fits also hold the neutron wavelength at 1.91 Å. So `expected.json` compares two further fits of edi with them,
+both with that wavelength held. The `wavelength-held` variant is the full model, compared on R<sub>wp</sub>, within 5 %,
+and on the number of free parameters. The `asymmetry-off` variant also fixes the four coefficients at 0 in both
+programs and is compared on every other fitted value, against FullProf's fit in
+`knowledge/fitting/fullprof/pd-neut-xray-cwl_pbso4-d1a-lab/asymmetry-off/`. The fit of the project itself, with the
+wavelength free, keeps edi's own result.
 
 **Re-pinned 2026-11-11.** The default stop rules are now the χ² change and Shift/s.u. together (Shift/s.u. counting only
 after two consecutive iterations), and the project no longer declares the Shift/s.u. rule alone; the default descent now

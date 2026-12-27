@@ -106,6 +106,8 @@ def runtime_case(base, caller, explicit, *, accident=None):  # noqa: PLR0912, PL
     shutil.copytree(ROOT / 'lib/edi', repo / 'lib/edi')
     shutil.copytree(ROOT / 'tools/checks', repo / 'tools/checks')
     shutil.copytree(ROOT / 'tools/testing', repo / 'tools/testing')
+    # The fit policy reads the examples' records, and those the example metadata.
+    shutil.copytree(ROOT / 'tools/dev', repo / 'tools/dev')
     (repo / 'pyproject.toml').write_text('[project]\nname="runtime-fixture"\n')
     (repo / 'CMakeLists.txt').write_text('project(independent)\n')
     (repo / 'knowledge/verification').mkdir(parents=True)
