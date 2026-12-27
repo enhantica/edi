@@ -3050,7 +3050,7 @@ jobs:
   test-webassembly:
     name: test · WebAssembly · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-webassembly.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 50  # no green run yet with every browser check; the fits' step alone may take 35
+    timeout-minutes: 60  # no green run yet with every browser check; the last part's two steps may take 50
     environment: crysta-source
     needs: [changes, build-webassembly]
     strategy:
@@ -3066,18 +3066,21 @@ jobs:
       EDI_WERROR: 'ON'
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
       EDI_OUTCOME_PLATFORM: WebAssembly
-      JOB_MINUTES: 50
+      JOB_MINUTES: 60
       SHARD: ${{ matrix.shard }}
     steps:
       - *machine
       - *native-checkout
       # The checks this part runs (ci-shards.json). A required step keeps its condition in every part, so a check that
-      # belongs to another part says so and ends; Report fails when no part recorded it.
+      # belongs to another part says so and ends. One that no part has gets no value here, and fails in every part.
       - name: Choose this part's checks
         id: shard
         shell: bash
         run: |
-          python3 tools/ci/ci_shard.py steps WebAssembly "$SHARD" "$CI_CADENCE" >> "$GITHUB_OUTPUT"
+          plan="$(python3 tools/ci/ci_shard.py plan WebAssembly "$CI_CADENCE")"
+          python3 tools/ci/ci_shard.py steps WebAssembly "$SHARD" "$CI_CADENCE" | while IFS= read -r line; do
+            if [[ "$line" != *=false ]] || grep -qw -- "${line%=false}" <<<"$plan"; then echo "$line"; fi
+          done >> "$GITHUB_OUTPUT"
           echo "k=${SHARD%%/*}" >> "$GITHUB_OUTPUT"
         env:
           CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
@@ -3148,7 +3151,7 @@ jobs:
       - name: Survey event windows in the browser
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: |
-          if [ "${{ steps.shard.outputs.browser_app }}" != true ]; then echo 'Another part runs this check.'; exit 0; fi
+          case "${{ steps.shard.outputs.browser_app }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_app.' >&2; exit 1 ;; esac
           pixi run --skip-deps python -m pytest -p tools.ci.outcomes tests/system/py/test_survey_events.py
         env:
           EDI_OUTCOME_PART: browser survey
@@ -3157,7 +3160,7 @@ jobs:
       - name: Check the site in the browser
         if: &wasm-nightly ${{ !cancelled() && steps.site.outcome == 'success' && needs.changes.outputs.test_cadence == 'night' }}
         run: |
-          if [ "${{ steps.shard.outputs.browser_app }}" != true ]; then echo 'Another part runs this check.'; exit 0; fi
+          case "${{ steps.shard.outputs.browser_app }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_app.' >&2; exit 1 ;; esac
           pixi run --skip-deps wasm-check "$RUNNER_TEMP/edi-webapp-checks" tests/system/manual/e04_t11_browser.mjs \
             tests/system/py/test_e04_t11_wasm_fit.py tests/system/py/test_e04_t11_wasm_delivery.py tests/system/py/test_web_multithread_loader.py
         env:
@@ -3166,7 +3169,7 @@ jobs:
       - name: Check the first click after opening a project
         if: ${{ !cancelled() && steps.site.outcome == 'success' }}
         run: |
-          if [ "${{ steps.shard.outputs.browser_app }}" != true ]; then echo 'Another part runs this check.'; exit 0; fi
+          case "${{ steps.shard.outputs.browser_app }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_app.' >&2; exit 1 ;; esac
           python3 tools/ci/outcomes.py run first-click -- \
             pixi run --skip-deps wasm-check "$RUNNER_TEMP/edi-webapp-checks/first-click" tests/system/manual/e04_t11_browser.mjs \
             --project-open-click-only
@@ -3175,7 +3178,7 @@ jobs:
         env:
           EDI_BROWSER_STORAGE_SCENARIOS: recovery-save,recovery-discard
         run: |
-          if [ "${{ steps.shard.outputs.browser_app }}" != true ]; then echo 'Another part runs this check.'; exit 0; fi
+          case "${{ steps.shard.outputs.browser_app }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_app.' >&2; exit 1 ;; esac
           python3 tools/ci/outcomes.py run recovery-write -- pixi run --skip-deps bash -eu -c '
             source tools/ci/wasm-env.sh
             wasm_check_driver_node browser-recovery
@@ -3189,26 +3192,26 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         timeout-minutes: 10
         run: |
-          if [ "${{ steps.shard.outputs.browser_app }}" != true ]; then echo 'Another part runs this check.'; exit 0; fi
+          case "${{ steps.shard.outputs.browser_app }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_app.' >&2; exit 1 ;; esac
           python3 tools/ci/outcomes.py run data-cache -- pixi run --skip-deps bash tools/ci/web-data-cache-check.sh
       # Each phase uses the same kit and source pin. The timing step runs only the short NCAF pair.
       - name: Check the parallel engine in the browser
         timeout-minutes: 20
         if: *wasm-nightly
         run: |
-          if [ "${{ steps.shard.outputs.browser_timing }}" != true ]; then echo 'Another part runs this check.'; exit 0; fi
+          case "${{ steps.shard.outputs.browser_timing }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_timing.' >&2; exit 1 ;; esac
           python3 tools/ci/outcomes.py run parallel-timing -- pixi run --skip-deps wasm-parallel-check --ci-timing-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Check the browser fit routes and science
         timeout-minutes: 35
         if: *wasm-nightly
         run: |
-          if [ "${{ steps.shard.outputs.browser_fits }}" != true ]; then echo 'Another part runs this check.'; exit 0; fi
+          case "${{ steps.shard.outputs.browser_fits }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_fits.' >&2; exit 1 ;; esac
           python3 tools/ci/outcomes.py run parallel-fits -- pixi run --skip-deps wasm-parallel-check --ci-functional-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Check the one-worker browser fits and science
         timeout-minutes: 30
         if: *wasm-nightly
         run: |
-          if [ "${{ steps.shard.outputs.browser_one_worker }}" != true ]; then echo 'Another part runs this check.'; exit 0; fi
+          case "${{ steps.shard.outputs.browser_one_worker }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_one_worker.' >&2; exit 1 ;; esac
           python3 tools/ci/outcomes.py run one-worker-fits -- pixi run --skip-deps wasm-parallel-check --ci-one-worker-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Upload the browser checks' screenshots and logs
         if: always()
@@ -3216,18 +3219,29 @@ jobs:
         with:
           artifact: edi-webapp-checks-${{ steps.shard.outputs.k }}
           withhold: 'true'
-          path: ${{ runner.temp }}/edi-webapp-checks
+          # Pictures, logs and reports. The projects a check saved stay out: a fit's plain result line can equal one of
+          # crysta's test data, which the store refuses inside a zip.
+          path: |
+            ${{ runner.temp }}/edi-webapp-checks/**/*.png
+            ${{ runner.temp }}/edi-webapp-checks/**/*.json
+            ${{ runner.temp }}/edi-webapp-checks/**/*.log
+            ${{ runner.temp }}/edi-webapp-checks/**/*.txt
+            ${{ runner.temp }}/edi-webapp-checks/**/*.stderr
           retention-days: 7
           if-no-files-found: ignore
       # The site built above carries the notices of exactly the components it ships
       # (tests/system/py/test_distribution_licences.py, whose other surfaces the app job checks).
       - name: Stage the web surface
         id: stage-web
-        if: ${{ !cancelled() && steps.site.outcome == 'success' && steps.shard.outputs.browser_app == 'true' }}
-        run: pixi run --skip-deps python tests/fixtures/distribution_licences/stage.py --surfaces web
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
+        run: |
+          case "${{ steps.shard.outputs.browser_app }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_app.' >&2; exit 1 ;; esac
+          pixi run --skip-deps python tests/fixtures/distribution_licences/stage.py --surfaces web
       - name: Check the web surface's notices
         if: ${{ !cancelled() && steps.stage-web.outcome == 'success' }}
-        run: pixi run --skip-deps python -m pytest tests/system/py/test_distribution_licences.py -k web
+        run: |
+          case "${{ steps.shard.outputs.browser_app }}" in true) ;; false) echo 'Another part runs this check.'; exit 0 ;; *) echo 'No part runs browser_app.' >&2; exit 1 ;; esac
+          pixi run --skip-deps python -m pytest tests/system/py/test_distribution_licences.py -k web
       - name: Keep every test's outcome
         if: ${{ always() }}
         uses: ./.github/actions/store
