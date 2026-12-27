@@ -160,7 +160,6 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Components/AtomTypeDialog.qml",
-    "app/qml/Components/FitStepsDialog.qml",
     "app/qml/Components/ParameterGrid.qml",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/SingleCrystalChart.qml",
@@ -1342,7 +1341,6 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
-    "app/qml/Components/FitStepsDialog.qml",
     "app/qml/Components/StatusBar.qml",
     "app/qml/Components/TutorialPanel.qml",
     "app/src/analysis_view_model.cpp",
