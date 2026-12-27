@@ -246,7 +246,7 @@ def assert_launched_unit(call, selected, expected, project_id):
         '--chi-square-tolerance',
         '--max-iter',
     }, 'Every unit must carry its conditions in project data rather than CLI switches'
-    if selected not in {'default', 'edi', 'calc', 'asymmetry-off', 'form-factor-j0'}:
+    if selected not in {'default', 'edi', 'calc', 'asymmetry-off', 'form-factor-j0', 'wavelength-held'}:
         assert declared(call['analysis'], 'descent') == selected.replace('-', '_'), (
             'Each descent variant must declare its own registered descent'
         )
@@ -257,31 +257,41 @@ def assert_launched_unit(call, selected, expected, project_id):
         assert Path(call['argv'][4]).name == source.name and call['archive_digests'] == {
             name: hashlib.sha256(data).hexdigest() for name, data in parsed.items()
         }, 'The archive variant fits the committed project.h5 with every named input intact'
-    if selected == 'asymmetry-off':
+    if selected in {'asymmetry-off', 'wavelength-held'}:
         assert call['experiments'].keys() == original.keys(), (
             'A project variant must retain every original experiment file'
         )
-        coefficients = {
-            f'_instrument_profile.asym_{item}'
-            for item in ('bb_a0', 'bb_b0', 'bb_a1', 'bb_b1', 'fcj_sl', 'fcj_dl')
-        }
-        found = 0
+        coefficients = set()
+        if selected == 'asymmetry-off':
+            coefficients = {
+                f'_instrument_profile.asym_{item}'
+                for item in ('bb_a0', 'bb_b0', 'bb_a1', 'bb_b1', 'fcj_sl', 'fcj_dl')
+            }
+        found_asymmetry = held_wavelengths = 0
         for name, text in original.items():
             before = text.splitlines(keepends=True)
             after = call['experiments'][name].splitlines(keepends=True)
-            assert len(after) == len(before), 'Asymmetry-off retains every experiment line'
-            for source, launched in zip(before, after, strict=True):
-                fields = source.split()
+            assert len(after) == len(before), 'A project variant retains every experiment line'
+            for source_line, launched in zip(before, after, strict=True):
+                fields = source_line.split()
                 if fields and fields[0] in coefficients:
-                    found += 1
+                    found_asymmetry += 1
                     assert launched.split() == [fields[0], '0'], (
                         'Declared asymmetry coefficients must be fixed at zero'
                     )
-                else:
-                    assert launched == source, (
-                        'Asymmetry-off retains every other experiment line byte for byte'
+                elif fields and fields[0] == '_instrument.setup_wavelength' and '(' in fields[1]:
+                    held_wavelengths += 1
+                    assert launched == source_line[:source_line.index('(')] + '\n', (
+                        'The comparison holds each originally free wavelength at its start'
                     )
-        assert found > 0, 'The asymmetry-off control must reach declared asymmetry coefficients'
+                else:
+                    assert launched == source_line, (
+                        'The comparison retains every other experiment line byte for byte'
+                    )
+        if selected == 'asymmetry-off':
+            assert found_asymmetry > 0, 'The asymmetry-off control reaches declared coefficients'
+        else:
+            assert held_wavelengths > 0, 'The wavelength-held control reaches a free wavelength'
         assert_minimizer_unchanged(call, parsed)
     else:
         assert call['experiments'] == original, (
