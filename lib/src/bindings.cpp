@@ -1274,6 +1274,9 @@ static nb::dict collection_entry(const edi::online::Entry& e) {
                                      std::pair{"first_page", &e.first_page}, std::pair{"year", &e.year}, std::pair{"doi", &e.doi}})
         out[key] = *value;
     out["reference"] = edi::online::short_reference(e);
+    nb::list structures;  // an experiment's linked structures, by their entry ids
+    for (const std::string& id : e.structures) structures.append(id);
+    out["structures"] = structures;
     nb::list files;
     for (const edi::online::File& f : e.files) {
         nb::dict file;
