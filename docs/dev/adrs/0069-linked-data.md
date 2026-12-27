@@ -40,7 +40,15 @@ load several files at once and to keep large data where it is. crysta now lets a
    when the project is saved elsewhere.
    A scan's result rows name the folder as a save writes it, so the scan goes on after the project is opened again.
    Rows that spell it otherwise (an absolute path) are read, and continued, while that path leads to the scan's folder;
-   the same file names in another folder are not the scan's.
+   the same file names in another folder are not the scan's. When the rows name another folder than the scan's, the scan
+   has no results: it is not fitted, no page, report or export shows the rows, and a fit in the app starts with the first
+   file and replaces them. Until then the files stay, so Undo of the change shows them again (2026-12-26).
+   Nor does the app show how the last run on that other folder ended. The folder is always judged from the project's own
+   place, also when the results are read from a copy (Save all patterns), and a copy of a read-only project names the
+   folder in its rows as it does in the project. If the folder in the rows cannot be followed, Save all patterns refuses.
+   A save, a .zip or .h5 and such a copy write the folder in the rows as the project they write declares it, in every
+   results file, the intensities of a Le Bail or Pawley scan included. Rows of another folder keep its name, and copied
+   files never take that name.
    A .zip or .h5 counts as a project folder at its own path: `../data` in it is the folder beside it, so a link holds
    when the archive and its data move together. Writing an archive and opening one convert the links, and the folder an
    open archive works in has its own; a report written back into the archive converts its copy's links the same way.
@@ -81,7 +89,8 @@ load several files at once and to keep large data where it is. crysta now lets a
 5. Data on save (Project page, Extras) says what a save does with a scan's linked files: include them, keep them
    linked, or ask on every save. Included files are copied into the saved project's `scans/<name>` and the written
    project reads them there; the open project points there only once the save succeeded, and a copy (Save a copy)
-   leaves the open project as it was. Saving makes no Undo step: an earlier state names the copies too (ADR-0149).
+   leaves the open project as it was. The rows of the scan's results name the copies as well, so the scan stays fitted.
+   Saving makes no Undo step: an earlier state names the copies too (ADR-0149).
    No Undo moves the project: one that brings back an earlier state leaves the folder, archive or browser place, the
    times and the names of the last save, and finds linked files from there. The choice is kept by the app for the project's folder, as the last
    selection is (ADR-0031), not in the project's files; until chosen it includes the data up to 20 files and 50 MB

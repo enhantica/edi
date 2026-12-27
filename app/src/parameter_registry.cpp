@@ -346,7 +346,7 @@ void ParameterRegistry::refreshEstimated(const edi::Project& project) {
 
 void ParameterRegistry::publishValues() {
     for (ParameterItem* item : items_) {
-        item->publish(false);
+        item->publishValue();
     }
 }
 

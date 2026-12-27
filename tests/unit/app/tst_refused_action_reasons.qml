@@ -297,7 +297,7 @@ TestCase {
             experiment("add a preferred orientation", powder, "extras", "preferred_orientation", "preferredOrientation.append"),
             experiment("remove a preferred orientation", textured, "extras", "preferred_orientation", "preferredOrientation.remove.0"),
             experiment("axis of a preferred orientation", textured, "extras", "preferred_orientation", "preferredOrientation.indexH.0", {text: "1"}),
-            experiment("structure of a preferred orientation", textured, "extras", "preferred_orientation", "preferredOrientation.structureId.0", {text: "other"}),
+            experiment("structure of a preferred orientation", phases, "extras", "preferred_orientation", "preferredOrientation.structureId.0", {first: "preferredOrientation.append", pick: true}),
             experiment("exclude a reflection", crystal, "extras", "refln", "singleCrystal.reflections.fitUse.1", {wide: "singleCrystal.reflections"}),
             described("name", "project.name", {text: "renamed"}),
             described("title", "project.title", {text: "Another title"}),

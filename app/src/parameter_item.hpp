@@ -261,9 +261,10 @@ class ParameterItem : public QObject {
 
     const edi::Parameter* parameter() const { return parameter_; }
     // Emit a signal for each field whose core value differs from the last published one; returns
-    // the changed fields (ParameterItem::Field bits). With `formatted` false (a slider drag, edi ADR-0070) the file
-    // text is not formatted again: it follows on release.
-    int publish(bool formatted = true);
+    // the changed fields (ParameterItem::Field bits).
+    int publish();
+    // The value and its uncertainty alone, with their text: a step of a slider drag (edi ADR-0070).
+    void publishValue();
 
    signals:
     void fullNameChanged();
@@ -309,6 +310,8 @@ class ParameterItem : public QObject {
 
    private:
     void setLastError(const QString& error);
+    int readNumbers();
+    void announceNumbers(int changed, bool was_outside, bool had_uncertainty);
     void refreshFileText();
     void refreshStart();
 
