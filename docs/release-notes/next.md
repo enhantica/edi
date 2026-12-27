@@ -242,5 +242,4 @@
 - The assistant refuses at once to set up a project whose excluded regions leave no measured point. `desktop` <!-- interfaces: desktop -->
 - The assistant fits a scan in Joint and Independent mode too. Before, it answered that the fit was unavailable. `desktop` <!-- interfaces: desktop -->
 - In Python, an experiment of the online collection names its linked structures, under `structures`. `py` <!-- interfaces: python -->
-- A message about the calculation of one project no longer appears in the project opened after it. `desktop` `web` <!-- interfaces: desktop,web -->
 - In a tutorial, Next loads the step's file at the first press after you replaced the project while the file was still on its way. `desktop` `web` <!-- interfaces: desktop,web -->
