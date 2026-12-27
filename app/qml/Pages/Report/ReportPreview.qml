@@ -277,40 +277,49 @@ Flickable {
     // The figures for the PDF as images, each at twice its size and named as the static report names it
     // (structure-0, pattern-1, ...). They are copies of the preview's figures in the light colours, as a PDF is for
     // print, made outside the view, given a few frames to draw, then grabbed and removed. `done` gets the images once
-    // every grab has answered; a figure that cannot be grabbed is left out.
+    // every grab has answered, null for a figure that cannot be drawn: the save then says so and writes nothing.
     // A save publishes the model it writes just before this, and a repeater remade for it can hold no record for a
-    // moment, or one with no figure while the charts option is read again: the grab then waits a few frames for every
-    // record's figure, so a repeat save keeps its figures (a pattern figure went missing from about one save in two).
-    // Past the wait it grabs what there is.
+    // moment, or one with no figure while the charts option is read again: the grab then waits for every record's
+    // figure, so a repeat save keeps its figures (a pattern figure went missing from about one save in two). Past 10
+    // seconds in which no further figure came, it grabs what there is.
     function grabFigures(done) {
         grabWait.done = done;
-        grabWait.left = 20;
+        grabWait.missing = -1;
+        grabWait.left = 200;
         grabWait.check();
     }
-    function figuresReady(): bool {
+    // How many records have no figure yet.
+    function figuresMissing(): int {
+        let missing = 0;
         if (preview.charts) {
             for (const records of [structureRecords, experimentRecords]) {
                 for (let i = 0; i < records.count; ++i) {
                     const record = records.itemAt(i);
                     if (!record || !record.figureItem)
-                        return false;
+                        ++missing;
                 }
             }
         }
         for (let i = 0; i < evolutionRecords.count; ++i) {
             if (!evolutionRecords.itemAt(i))
-                return false;
+                ++missing;
         }
-        return true;
+        return missing;
     }
     Timer {
         id: grabWait
 
         property var done: null
         property int left: 0
+        property int missing: -1
 
         function check() {
-            if (left > 0 && !preview.figuresReady()) {
+            const now = preview.figuresMissing();
+            if (missing < 0 || now < missing) {
+                missing = now;
+                left = 200;
+            }
+            if (left > 0 && now > 0) {
                 --left;
                 start();
                 return;
@@ -627,15 +636,33 @@ Flickable {
         id: printFigures
 
         property var jobs: []
+        // The jobs until their capture ends; `jobs` is emptied once they are grabbed.
+        property var copies: []
+        // Each figure's grab by its name, null until it answers.
+        property var figures: null
         property var done: null
         property int frames: 0
+        // Seconds since the last drawn frame before the grab or the last answer after it. Counted by a timer of this
+        // thread, so a second in which a large figure keeps the app busy is one tick at most.
+        property int quiet: 0
 
-        function start(jobs, done) {
-            ApplicationInfo.reportCaptureStart(jobs, done);
+        function start(jobs, figures, done) {
+            ApplicationInfo.reportCaptureStart(jobs, figures, done);
         }
         // Grabs every copy, removes them all once the last grab has answered and hands the images on.
         function grabAll() {
             ApplicationInfo.reportCaptureAll();
+        }
+
+        // A window that draws nothing, a minimised one for example, never answers: the save ends and says so.
+        Timer {
+            interval: 1000
+            repeat: true
+            running: printFigures.done !== null
+            onTriggered: {
+                if (++printFigures.quiet >= 10)
+                    ApplicationInfo.reportCaptureGiveUp();
+            }
         }
 
         x: -width - AppSizes.reportPadding
