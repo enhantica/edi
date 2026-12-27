@@ -84,6 +84,7 @@ def build_cli(
             f'-DCMAKE_MODULE_LINKER_FLAGS={link}',
         ])
     run(['cmake', '-S', ROOT, '-B', cli, *flags, *options])
+    run([sys.executable, ROOT / 'tools/ci/compile_large.py', cli, 'easydiffraction'])
     run(['cmake', '--build', cli, '--target', 'easydiffraction', '--parallel', '4'])
 
     source = cli / 'cli'

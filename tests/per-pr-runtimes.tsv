@@ -337108,19 +337108,19 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_dataset_load_contract.py::tes
 0.653	tests/system/py/test_dataset_load_contract.py::test_scan_links_external_files_and_stays_single
 0.410	tests/system/py/test_dataset_load_contract.py::test_scan_template_choice_is_undoable
 0.990	tests/system/py/test_dataset_load_contract.py::test_separate_equals_individual_copies_and_switches_to_joint
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[absorption]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[background]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[cell]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[fractional]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[instrument]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[linked_structure]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[occupancy]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[peak]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[preferred_orientation]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[analysis]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[experiment]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[report]
-UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[structure]
+23.110	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[absorption]
+15.900	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[background]
+14.330	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[cell]
+14.390	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[fractional]
+18.030	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[instrument]
+14.140	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[linked_structure]
+14.240	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[occupancy]
+13.540	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[peak]
+17.880	tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[preferred_orientation]
+20.060	tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[analysis]
+26.060	tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[experiment]
+11.410	tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[report]
+15.170	tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[structure]
 UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py::test_display_source_guard_reaches_new_surface_files[cpp-fixed]
 UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py::test_display_source_guard_reaches_new_surface_files[display-label]
 UNMEASURED:failed-in-this-run	tests/system/py/test_dictionary_display_sources.py::test_display_source_guard_reaches_new_surface_files[python-fixed]
@@ -339171,6 +339171,15 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_inte
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_session_selection_preserves_required_current_disclosure_until_real_dialog_acceptance[selected_view]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_session_selection_preserves_required_current_disclosure_until_real_dialog_acceptance[view_transport_reconnect]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_sessions_prefetch_near_real_scroll_boundary_and_skip_empty_filtered_pages
+118.220	tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[beam-covered]
+105.220	tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[beam-none]
+125.940	tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[beam-points]
+135.570	tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[both]
+110.400	tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[d20-region]
+133.370	tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[points]
+120.090	tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[regions]
+17.020	tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_whose_regions_leave_no_measured_point_is_refused_before_it_starts[off]
+20.760	tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_whose_regions_leave_no_measured_point_is_refused_before_it_starts[on]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_settled_public_research_retains_opaque_results_and_terminal_capture[cancelled]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_settled_public_research_retains_opaque_results_and_terminal_capture[completed]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_settled_public_research_retains_opaque_results_and_terminal_capture[process_exit]
@@ -349116,6 +349125,14 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::tes
 0.110	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[application]
 0.100	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[cli]
 0.100	tests/system/py/test_tutorial_built_tables.py::test_built_interface_overview_lists_each_lesson_with_one_open_in_column[python]
+1.020	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_lists_every_lesson_of_its_interface[application-app]
+1.030	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_lists_every_lesson_of_its_interface[cli-cli]
+1.210	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_lists_every_lesson_of_its_interface[python-python]
+0.120	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_lists_every_lesson_of_its_interface[user-guide-None]
+1.000	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_opens_each_lesson_in_its_declared_interfaces[application]
+1.000	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_opens_each_lesson_in_its_declared_interfaces[cli]
+1.000	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_opens_each_lesson_in_its_declared_interfaces[python]
+1.000	tests/system/py/test_tutorial_built_tables.py::test_built_lesson_table_opens_each_lesson_in_its_declared_interfaces[user-guide]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Application-application]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Command line-cli]
 0.090	tests/system/py/test_tutorial_built_tables.py::test_built_tutorial_table_section_order_matches_its_navigation[Python-python]
@@ -349142,7 +349159,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::tes
 0.080	tests/system/py/test_tutorial_built_tables.py::test_each_command_line_tutorial_is_a_local_user_page[sc-neut-cwl_tb2ti2o7-heidi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_each_command_line_tutorial_is_a_local_user_page[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.080	tests/system/py/test_tutorial_built_tables.py::test_each_command_line_tutorial_is_a_local_user_page[sc-neut-tof_taurine-senju]
+0.010	tests/system/py/test_tutorial_built_tables.py::test_lesson_table_observer_refuses_a_lesson_left_out_of_table_and_navigation
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_no_built_user_document_links_to_the_developer_site
+0.010	tests/system/py/test_tutorial_built_tables.py::test_open_in_observer_refuses_a_missing_and_an_undeclared_interface
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_actual_callout_renders_bold_and_code_instead_of_stripping_them
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[interface]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-1.1]
@@ -351740,9 +351759,6 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_screenshot_pages.py:
 0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-magnetic]
 0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-crystal]
 0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-magnetic]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[built-in]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[own]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_case_catalogue_uses_declared_interfaces_for_prefixes_and_dashes
 UNMEASURED:awaiting working feature and runner qualification	tests/system/py/test_two_figure_palettes.py::test_colour_blind_dark_gradient_stays_clear_of_background
 UNMEASURED:awaiting working feature and runner qualification	tests/system/py/test_two_figure_palettes.py::test_exact_approved_roles[dark-colourBlindSafe]
 UNMEASURED:awaiting working feature and runner qualification	tests/system/py/test_two_figure_palettes.py::test_exact_approved_roles[dark-main]
@@ -357035,7 +357051,6 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 63.733	tests/system/py/test_tutorial_recipe_preservation.py
 # module-cost: 85.543	tests/system/py/test_tutorial_screenshot_pages.py
 # module-cost: 23.062	tests/system/py/test_tutorial_structure_toolbars.py
-# module-cost: 77.682	tests/system/py/test_tutorial_subset_catalogue.py
 # module-cost: 19.139	tests/system/py/test_untitled_recovery.py
 # module-cost: 14.812	tests/system/py/test_user_action_logging.py
 # module-cost: 3.795	tests/system/py/test_visible_web_controls.py

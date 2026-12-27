@@ -57,7 +57,7 @@ def main():
             'start': ['before', 'fit'],
             'value': ['fit', 'least'],
             's.u.': ['standard', 'uncertainty', 'covariance'],
-            'change': ['relative', '%', '↑', '↓'],
+            'change': ['start', '%', '↑', '↓'],
         },
     )
     args.output.write_text(json.dumps(definitions, ensure_ascii=False, indent=2) + '\n')

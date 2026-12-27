@@ -44,6 +44,7 @@ PREFIX="${CRYSTA##*$'\n'}"
 cmake -S tools/ci/tsan -B "$TREE/edi" -G Ninja --no-warn-unused-cli -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     -DCMAKE_PREFIX_PATH="$PREFIX" -Dcrysta_DIR="$PREFIX/lib/cmake/crysta" -DEDI_ROOT="$ROOT" \
     -DCMAKE_CXX_FLAGS="$FLAGS" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread >/dev/null
+python tools/ci/compile_large.py "$TREE/edi"  # the largest first, for the memory
 cmake --build "$TREE/edi" -j ${CMAKE_BUILD_PARALLEL_LEVEL:-}
 
 export OMP_NUM_THREADS=1

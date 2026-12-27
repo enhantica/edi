@@ -149,12 +149,15 @@ Item {
             }
             ChartBackendProof.setFrameDelay(0);
             if (mode === "catchup" || mode === "wait") {
-                // Fit-waits has no display queue left to drain after worker completion.
-                tryCompare(fit, "scanPatternUpdates", 162, mode === "wait" ? 3000 : 120000, "Every pattern is actually presented before display completion");
-                compare(drawn.length, 162, "Every file produces a distinct shown-file receipt");
-                compare(new Set(drawn).size, 162, "Every-pattern display neither duplicates nor drops a saved file");
+                // The end of a followed scan shows its last file itself (ADR-0029), so a fit that waits may finish
+                // before that file has a receipt of its own; every file before it has one.
+                const receipts = mode === "wait" ? 161 : 162;
+                tryVerify(() => fit.scanPatternUpdates >= receipts, mode === "wait" ? 3000 : 120000, "Every pattern is actually presented before display completion");
+                compare(drawn.length, fit.scanPatternUpdates, "Every file produces a distinct shown-file receipt");
+                verify(drawn.every((file, index) => file.startsWith("01_" + String(index + 1).padStart(3, "0") + "_")), "No file before the last one is left out");
+                compare(new Set(drawn).size, drawn.length, "Every-pattern display neither duplicates nor drops a saved file");
                 verify(drawn.every((file, index) => index === 0 || drawn[index - 1] < file), "Every-pattern display preserves the independently saved ascending filename order");
-                verify(frames >= 162, "Every-pattern receipts are accompanied by actual rendered frames");
+                verify(frames >= receipts, "Every-pattern receipts are accompanied by actual rendered frames");
             }
             tryCompare(Session.project, "currentExperimentIndex", 161, 10000, "The display ultimately reaches the saved scan's final dataset");
             tracking = false;

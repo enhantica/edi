@@ -2,8 +2,10 @@
 
 import importlib.util
 import os
+import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -103,13 +105,20 @@ def test_failed_configure_preserves_attempt_for_next_no_export_build(tmp_path):
     (collection / 'index.json').write_text('{"entries": []}\n', encoding='utf-8')
     (collection / '.made').touch()
     executable(root / 'tools/ci/build-crysta.sh', 'exit 0\n')
+    # The configure is authored, so there is no Ninja build to ask for the large files.
+    (root / 'tools/ci/compile_large.py').write_text(
+        'import sys\n'
+        "with open('build-order.txt', 'a', encoding='utf-8') as order:\n"
+        "    print('large', *sys.argv[1:], file=order)\n",
+        encoding='utf-8',
+    )
     bin_dir = root / 'bin'
     bin_dir.mkdir()
     executable(
         bin_dir / 'cmake',
         """
 if [[ "$1" == --version ]]; then echo 'cmake version authored'; exit 0; fi
-if [[ "$1" == --build ]]; then exit 0; fi
+if [[ "$1" == --build ]]; then echo "all $2 ${*:4}" >> build-order.txt; exit 0; fi
 printf '%s\\n' "$@" >> configure-arguments.txt
 mkdir -p build/app
 if [[ ! -f build/app/attempt-proof ]]; then
@@ -120,6 +129,7 @@ exit 0
 """,
     )
     executable(bin_dir / 'c++', 'echo authored-compiler >&2\n')
+    executable(bin_dir / 'python', f'exec {shlex.quote(sys.executable)} "$@"\n')
     prefix = root / 'env'
     (prefix / 'conda-meta').mkdir(parents=True)
     env = os.environ.copy()
@@ -152,6 +162,10 @@ exit 0
         'A desktop build must retry a failed configure without '
         'deleting the same-identity attempted tree'
     )
+    first, rest = (root / 'build-order.txt').read_text(encoding='utf-8').splitlines()
+    assert first.startswith('large build/app edi_app ') and rest == first.replace(
+        'large', 'all', 1
+    ), 'The large files of the same targets are compiled once, before all the others'
     assert (
         'FETCHCONTENT_SOURCE_DIR_GUI_COMPONENTS'
         not in (root / 'configure-arguments.txt').read_text()

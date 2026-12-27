@@ -70,10 +70,18 @@ def test_fit_results_include_the_full_parameter_table_and_four_explanations(fitt
     soup = document(project.display.fit.results())
     table = named_table(soup, REFERENCE['fit'])
     assert table.select('tbody tr'), 'Gate 8: fit results include actual fitted-parameter rows'
-    after = ' '.join(str(item) for item in table.next_siblings)
-    prose = BeautifulSoup(after, 'html.parser').get_text(' ', strip=True).casefold()
+    # The table scrolls in a frame of its own, so its notes are not its siblings; the arrows are
+    # labelled drawings.
+    notes = table.find_next('ul', class_='column-notes')
+    assert notes is not None, 'Gate 8: the fitted table is followed by its explanations'
+    for arrow in notes.select('svg[aria-label]'):
+        arrow.replace_with({'up': '↑', 'down': '↓'}[arrow['aria-label']])
+    prose = {}
+    for line in notes.select('li:has(> .term)'):
+        label = line.select_one('.term').extract().get_text(strip=True).casefold()
+        prose.setdefault(label, line.get_text(' ', strip=True).casefold())
     for label, terms in REFERENCE['explanation_terms'].items():
-        assert label in prose and all(term in prose for term in terms), (
+        assert label in prose and all(term in prose[label] for term in terms), (
             'Gate 8: the fitted table explains start, value, s.u. and relative change below it: '
             + label
         )

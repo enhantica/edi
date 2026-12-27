@@ -85,6 +85,8 @@ class _BuildHarness:
         scripts.mkdir(parents=True)
         # Before: four self-contained float scripts. After: the complete SDK helper graph.
         shutil.copytree(ROOT / 'tools/ci', scripts, dirs_exist_ok=True)
+        # CMake is a double here, so there is no Ninja build to ask for the large files.
+        (scripts / 'compile_large.py').write_text('', encoding='utf-8')
         (self.edi / 'CMakeLists.txt').write_text('# test build surface\n', encoding='utf-8')
         self.sibling = root / 'sibling'
         self.sibling.mkdir()
