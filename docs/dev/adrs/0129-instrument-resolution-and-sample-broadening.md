@@ -85,7 +85,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    enabled whenever the row holds an instrument resolution.
 7. **Instrument sources.** Use a load line to set up a new experiment, before or after loading its
    observations, or to replace an experiment's instrument.
-   The supported sources are other programs' files and a CIF with an instrument block, of which edi takes only the instrument part
+   The supported sources are other programs' files, edi's own `.edi` and a CIF with an instrument block, of which edi takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
    recorded as in item 3. Every instrument file states the whole resolution and every format takes one path.
    Reading a bank works out, once, its **profile**: the
@@ -261,7 +261,15 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    MAUD tube is unpolarised (MAUD's default polarisation ratio 0); a stated nonzero ratio is refused, and the
    monochromator angle is taken only when the file gives one. "Save instrument file as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
-   A standalone instrument export writes a calibration snapshot in IRF, INSTPRM or CIF. Where a correction and
+   Edi's own instrument file ends in `.edi` (since 26.21; before, in `.cif`, with the same contents). It is written as
+   `.edi` only, and a `.cif` is still read. An `.edi` of a project's powder experiment is read as well: its instrument
+   is taken, with the corrections added in, and its data, phases and background are not. Its loops may be empty, and
+   its numbers may carry the uncertainty as a project keeps it, `0.231(0.0078)`. An `.edi` of a single crystal, a
+   structure or a project's settings has no instrument to load, and the refusal says so. Where that experiment's widths
+   are combined ([ADR-0143](0143-peak-width-model.md)), its sample's broadening comes along as
+   instrument width, and the load's note says so. The record names the format
+   `edi`, or `cif`.
+   A standalone instrument export writes a calibration snapshot in IRF, INSTPRM or EDI. Where a correction and
    the source law use the same basis, the snapshot includes their sum. Export names a correction the format
    cannot express, including a width correction on a lookup table or on a different angular basis.
    A native experiment import adds a new name with the declarations in that experiment file. Project relations

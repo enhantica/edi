@@ -1337,6 +1337,11 @@ struct AssistantViewModel::State {
     Rows messages{{"id", "kind", "text", "status", "payload", "number"}, &owner, &history, true, &history_session, &hidden_cached_rows};
     Rows sessions{{"id","name","modified","current","canArchive"},&owner};
     bool sessions_loading=false,sessions_more=false;
+    bool archived_open_session=false;  // the open conversation was archived and no other one is prepared yet
+    // No conversation is open any more, for whatever reason: one that waited for an archive to end is not started either.
+    void forget_open_conversation() {
+        generic_thread.clear();generic_thread_has_input=false;archived_open_session=false;
+    }
     QString sessions_error;
     Object session_archive_persistence_errors;
     QString session_browser_error() const {
@@ -2718,6 +2723,32 @@ struct AssistantViewModel::State {
         }
         return {{"files",files}};
     }
+    // The project of a saved conversation is the one it was held with: the one open at its start or at the user's last
+    // message, or the one the assistant made in it (ADR-0057). While another project comes, and after a Reset, the
+    // entry stays; merely showing a conversation beside a project does not enter that project.
+    void remember_session_project(const QString& id,const Object& before,Object& record) {
+        const auto kept=before.value("project").toObject();
+        const QPointer<Session> session(qobject_cast<Session*>(owner.parent()));
+        const bool settled=session && session->assistant()==&owner && session->project()==project;
+        Object entry;
+        if(settled && project && !session->needsSaveAs()) {
+            const auto location=session->projectLocation();const auto canonical=QFileInfo(location).canonicalFilePath();
+            const auto identity=session_object_identity(location);
+            if(!canonical.isEmpty() && !identity.isEmpty())entry=Object{{"location",location},{"canonical",canonical},{"identity",identity}};
+        }
+        const bool addressed=genuine_objective_project==project && genuine_objective_generation==generation;
+        const bool held=settled && project && (!generic_thread_has_input || addressed ||
+            (session_held_project==project && session_held_thread==id) ||
+            (!entry.isEmpty() && entry.value("canonical")==kept.value("canonical")));
+        if(held){session_held_project=project;session_held_thread=id;}
+        else entry=kept;
+        if(entry.isEmpty())return;
+        record["project"]=entry;
+        // Closed by a Reset: the next start does not open it by itself.
+        if(!held && ((settled && !project) || before.value("projectClosed").toBool()))record["projectClosed"]=true;
+    }
+    QPointer<ProjectViewModel> session_held_project;
+    QString session_held_thread;
     void remember_current_session() noexcept {
         const QPointer<AssistantViewModel> receiver(&owner);const auto proof=file_projection();
         try {
@@ -2730,12 +2761,7 @@ struct AssistantViewModel::State {
             if(!active_provider_account.id.isEmpty())record["account"]=active_provider_account.id;
             if(identity_unidentified)record["unidentified"]=true;
             record["updatedAt"]=static_cast<double>(QDateTime::currentSecsSinceEpoch());
-            const QPointer<Session> session(qobject_cast<Session*>(owner.parent()));
-            if(session && session->assistant()==&owner && session->project()==project && project && !session->needsSaveAs()) {
-                const auto location=session->projectLocation();const auto canonical=QFileInfo(location).canonicalFilePath();
-                const auto identity=session_object_identity(location);
-                if(!canonical.isEmpty() && !identity.isEmpty())record["project"]=Object{{"location",location},{"canonical",canonical},{"identity",identity}};
-            }
+            remember_session_project(id,records.value(id).toObject(),record);
             const auto scope=current_disclosure();if(!proof.input_current() || !viewed_session_current(viewed) || !scope)return;
             record["approved"]=same_disclosure(approved_scope,scope);
             record["inputs"]=QString::fromLatin1(scope->inputs.toHex());record["metadata"]=QString::fromLatin1(scope->metadata.toHex());
@@ -3065,7 +3091,7 @@ struct AssistantViewModel::State {
             session_account_target=id;session_account_operation=session_operation;session_account_email.clear();session_account_automatic=automatic;
             session_account_preflight=true;start_session_account_check();return true;
         }
-        const auto association=record.value("project").toObject();
+        const auto association=automatic && record.value("projectClosed").toBool()?Object{}:record.value("project").toObject();
         if(!association.isEmpty()) {
             const auto path=association.value("location").toString();
             const bool available=QFileInfo(path).canonicalFilePath()==association.value("canonical") &&
@@ -3431,7 +3457,8 @@ struct AssistantViewModel::State {
         (void)generic_interrupt_rows();if(!current())return false;
         retire_result();if(!current())return false;
         if(generic_thread!=id)return false;
-        generic_thread.clear();generic_turn.clear();generic_terminal_turn.clear();generic_thread_has_input=false;
+        forget_open_conversation();generic_turn.clear();generic_terminal_turn.clear();
+        archived_open_session=true;
         generic_durable=false;generic_resuming=false;generic_busy=false;generic_connecting=false;
         invalidate_policy();backend_scope.reset();bootstrap_scope.reset();generic_native["connection_id"]=QString();
         generic_items.clear();generic_item_rows.clear();generic_final_items.clear();generic_summary_parts.clear();
@@ -3439,6 +3466,14 @@ struct AssistantViewModel::State {
         if(!current())return false;
         generic_retiring=wasRetiring;transport->settleOperation();
         return current();
+    }
+    // After the open conversation was archived, the next one is prepared as after New session, so the first Send goes
+    // through. Only while what the user approved still stands, and once no session request is on its way: a new
+    // conversation would discard its reply.
+    void prepare_after_archive() {
+        if(!archived_open_session || !session_requests.isEmpty() || sessions_loading || !session_idle())return;
+        archived_open_session=false;
+        if(generic_thread.isEmpty() && !viewed_session && disclosure_approved())(void)generic_prepare_thread();
     }
     void session_list_page(const SessionRequest& request,const Object& result) {
         if(!result.value("data").isArray() || (!result.value("nextCursor").isNull() && !result.value("nextCursor").isString()))
@@ -3457,7 +3492,9 @@ struct AssistantViewModel::State {
         if(!next.isEmpty())sessions_seen_cursors.insert(next);
         sessions_cursor=next;sessions_more=!next.isEmpty();sessions_error.clear();
         if(!added && !next.isEmpty()){session_page(next);return;}
+        const auto proof=file_projection();
         sessions_loading=false;publish_sessions();
+        if(proof.input_current())prepare_after_archive();
     }
     void session_select_read(const SessionRequest& request,const Object& result) {
         const auto thread=result.value("thread").toObject();
@@ -3522,6 +3559,8 @@ struct AssistantViewModel::State {
             if(request.kind=="history") {session_history_loading=false;session_history_error=bounded_error(QString::fromUtf8(error.what()));
                 work_reports.missEvidence();history_error=session_history_error;emit owner.lastErrorChanged();return;}
             fail_session_operation(request.operation,request.target,bounded_error(QString::fromUtf8(error.what())));
+            // A list that could not be read ends the wait too.
+            if(request.kind=="list" && current())try{prepare_after_archive();}catch(...){}
         }catch(...) {
             if(receiver && receiver->state_.get()==this && request.operation==session_operation && request.kind=="select-read")session_preparation_observation["failure_class"]="nonstandard_exception";
             if(!current()) {
@@ -13917,7 +13956,10 @@ struct AssistantViewModel::State {
                 outcome["name"]=project->name();outcome["title"]=project->title();outcome["description"]=project->description();
             }
             if(complete && creation->prior_saved)
-                outcome["message"]=QObject::tr("The open project %1 was saved in its own folder and closed; the new project was created.").arg(creation->prior_name);
+                outcome["message"]=QObject::tr("The open project %1 was saved and closed; the new project was created.").arg(creation->prior_name);
+            else if(complete && !creation->prior_name.isEmpty())
+                outcome["message"]=(creation->ordinary_discard?QObject::tr("The open project %1 was closed without saving its changes; the new project was created."):
+                    QObject::tr("The open project %1 had no unsaved changes and was closed; the new project was created.")).arg(creation->prior_name);
             const auto factsError=creation->ordinary_facts.error;
             if(!factsError.isEmpty())outcome["message"]=bounded_error(factsError);
             else if(!creation->ordinary_failure.isEmpty())outcome["message"]=bounded_error(creation->ordinary_failure);
@@ -14019,7 +14061,7 @@ struct AssistantViewModel::State {
         const QPointer<AssistantViewModel> receiver(&owner);
         auto creation=std::make_shared<NativeCreation>();creation->ordinary_project=true;
         creation->original_project=project;creation->had_original_project=bool(project);
-        if(project)creation->prior_name=project->name();
+        if(project && !session->untitled())creation->prior_name=project->name();
         creation->epoch=session->assistantEpoch();creation->ordinary_name=args.value("name").toString();
         creation->ordinary_title_supplied=args.contains("title");creation->ordinary_title=args.value("title").toString();creation->ordinary_description=args.value("description").toString();creation->ordinary_intent=QUuid::createUuid().toString(QUuid::WithoutBraces);
         creation->selected=native_selected_bytes(*native_receipt);
@@ -16863,7 +16905,7 @@ struct AssistantViewModel::State {
             }
             if(ownsTerminal && work_failure.stage==WorkFailureStage::Building)work_failure.explanation=error;
             generic_rpc_rows.clear(); generic_rpc_turns.clear(); generic_unsent_returned = false;
-            generic_turn.clear(); generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); release_reset_files();
+            generic_turn.clear(); forget_open_conversation(); invalidate_policy(); release_reset_files();
             generic_native["status"] = "disconnected"; native = generic_native;
             generic_retiring = false; generic_revoke_pending = false; generic_stop_requested = false;
             fail_session_operation(browserOperation,browserTarget,bounded_error(original_explanation));
@@ -17023,7 +17065,7 @@ struct AssistantViewModel::State {
             if(!current())return false;
             work_cancel_failure();work_reports.retireScope();work_scope_bound=work_reports.available() && !work_reports.scope().isEmpty();
             work_registration={};work_terminal.clear();work_first_cause.clear();work_automatic_terminal=false;
-            generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_login.clear(); generic_login_info = {}; generic_terminal_turn.clear();
+            forget_open_conversation(); invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_login.clear(); generic_login_info = {}; generic_terminal_turn.clear();
             generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear(); generic_rpc_rows.clear(); generic_rpc_turns.clear();
             (void)generic_detach_question();
             generic_item_bytes = 0; generic_progress_bytes = 2; generic_plan_progress = {}; generic_summary_parts.clear(); generic_workspace.clear(); generic_skill_paths.clear(); staged_skill_inventory.reset(); generic_skill_declarations={};
@@ -17113,7 +17155,7 @@ struct AssistantViewModel::State {
         if (!receiver || generation != binding || usage_epoch != account || native_serial != input || project != target) return;
         retire_result(); consented_context.clear();
         generic_turn.clear(); generic_terminal_turn.clear();
-        if (!reuse) {resume_checkpoint.reset();generic_resuming=false;generic_thread.clear();generic_thread_has_input=false;reset_notice_thread.clear();reset_carried_thread.clear();reset_dropped_files.clear();release_reset_files();invalidate_policy();backend_scope.reset();bootstrap_scope.reset();}
+        if (!reuse) {resume_checkpoint.reset();generic_resuming=false;forget_open_conversation();reset_notice_thread.clear();reset_carried_thread.clear();reset_dropped_files.clear();release_reset_files();invalidate_policy();backend_scope.reset();bootstrap_scope.reset();}
         generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear();
         generic_item_bytes = 0; generic_progress_bytes = 2;
         generic_plan_progress = {}; generic_summary_parts.clear();
@@ -17714,6 +17756,7 @@ struct AssistantViewModel::State {
     }
     bool generic_prepare_thread() {
         if(startup_restore_pending())return false;
+        archived_open_session=false;
         const auto publication = file_projection();
         // Only a session that had input exists in the runtime to resume; an empty one is started afresh.
         const auto viewed=generic_thread.isEmpty() && viewed_session && viewed_session->had_input?viewed_session:std::optional<ViewedSession>{};
@@ -18276,6 +18319,7 @@ struct AssistantViewModel::State {
         if(!resumed && !native_blocked && !generic_context_retention_pending)native_first_failure={}; // Same-thread once ledger survives reconnect.
         const auto policy=verified_runtime_policy(result.value("ediPolicy"),actual_thread,QJsonValue(QJsonValue::Null));
         if(!publication.input_current())return false;
+        archived_open_session=false;
         generic_thread = actual_thread;generic_thread_has_input=resumed && resume_checkpoint && resume_checkpoint->had_input;
         release_reset_files();
         if(owned_session(thread))session_metadata[actual_thread]=thread;
@@ -18435,13 +18479,15 @@ struct AssistantViewModel::State {
                 if(!reply.value("error").isObject() || !code.isDouble() || !std::isfinite(code.toDouble()) ||
                     std::floor(code.toDouble())!=code.toDouble() || code.toDouble()<-2147483648.0 || code.toDouble()>2147483647.0 || !failure.value("message").isString())
                     throw std::runtime_error("The archived input refusal was invalid");
-                generic_rpc_rows.remove(id);native_pending.remove(id);return; // Retained interruption does not claim no effects.
+                generic_rpc_rows.remove(id);native_pending.remove(id);prepare_after_archive();return; // Retained interruption does not claim no effects.
             }
             if(!reply.value("result").isObject())throw std::runtime_error("The archived input acknowledgment was invalid");
             const auto result=reply.value("result").toObject();
             const auto turn=generic_id(method=="turn/start"?result.value("turn").toObject().value("id"):result.value("turnId"));
             if(method=="turn/steer" && original.turn!=turn)throw std::runtime_error("The archived input acknowledgment changed its original turn");
-            generic_acknowledge(id,turn);return;
+            generic_acknowledge(id,turn);
+            if(publication.input_current())prepare_after_archive();
+            return;
         }
         if (reply.contains("error")) {
             generic_reply_error(id, method, reply, reason_code, publication, settingsObservation); return;
@@ -18998,6 +19044,7 @@ struct AssistantViewModel::State {
         if(!settle_archived_session(id) || !publication.input_current())return;
         publish_sessions(); // Notification is not the ACK of another outstanding operation.
         if(publication.input_current())notify();
+        if(publication.input_current())prepare_after_archive();
         return;
     }
     void generic_event_rate_limits(EventFailure& diagnostic) {
@@ -21736,7 +21783,7 @@ struct AssistantViewModel::State {
         if (!result_idle()) throw std::runtime_error("The current agent operation is not settled for result adoption");
         retire_result();
         if (!current()) return false;
-        generic_thread.clear(); generic_thread_has_input=false; invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_terminal_turn.clear();
+        forget_open_conversation(); invalidate_policy(); release_reset_files(); generic_turn.clear(); generic_terminal_turn.clear();
         generic_items.clear(); generic_item_rows.clear(); generic_final_items.clear();
         if (!generic_retire_question() || !current()) return false;
         retire_prepared_workspace();
@@ -23796,6 +23843,9 @@ bool AssistantViewModel::ordinaryProjectCreationPending() const {
 }
 bool AssistantViewModel::nativeProjectCreateCurrent(const QString& intent) const {
 #ifndef __EMSCRIPTEN__
+    // A shown set-up with no project open answers the same dialog, under its own id.
+    const auto setup=state_->native_create_widget;
+    if(setup && setup->complete_setup && !setup->project && setup->id==intent)return state_->create_widget_current(setup);
     const auto creation=state_->native_creation;
     return creation && creation->ordinary_intent==intent && state_->normal_project_create_current(creation);
 #else
@@ -24248,6 +24298,10 @@ void AssistantViewModel::signIn() {
     }
     // Authentication is independent of local evidence maintenance. Scientific
     // mutation stays fenced until authoritative inspection reconciles actual state.
+    // The conversation this would start is already being started, under what the user approved.
+    if(state_->generic_mode && state_->generic_authenticated && state_->generic_connecting && state_->generic_thread.isEmpty() &&
+       state_->disclosure_approved())return;
+    if(!publication.input_current())return;
 #endif
     if (canCancel()) { state_->error = tr("Stop the active operation before connecting."); state_->notify(); return; }
 #ifndef __EMSCRIPTEN__

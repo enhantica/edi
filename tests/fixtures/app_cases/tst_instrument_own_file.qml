@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import QtQuick
+import QtTest
+
+import edi.app
+import edi.app.test
+
+// Edi's own instrument file ends in .edi (edi ADR-0129): saved and loaded under that ending, with each bank of another
+// project's experiment as a source, and a file without an instrument refused with a sentence.
+TestCase {
+    id: test
+
+    name: "InstrumentOwnFile"
+    when: windowShown
+
+    readonly property string examples: "../../../docs/user/cli/"
+
+    SignalSpy {
+        id: told
+        target: Session.project
+        signalName: "information"
+    }
+
+    function local(path) {
+        return ApplicationInfo.localPath(Qt.resolvedUrl(examples + path));
+    }
+    function open(project) {
+        verify(Session.openProject(Qt.resolvedUrl(examples + project + "/project")), Session.lastError);
+        tryVerify(() => !Session.project.calculating, 60000);
+    }
+    function cleanup() {
+        Session.closeProject();
+    }
+
+    function test_save_and_load() {
+        open("pd-neut-cwl_lbco-hrpt");
+        const experiment = Session.project.currentExperiment;
+        told.clear();
+        compare(experiment.instrumentExportFilters, ["FullProf (*.irf)", "GSAS-II (*.instprm)", "Edi (*.edi)"]);
+        const folder = TestFiles.copyFolder(local("pd-neut-cwl_lbco-hrpt/project/structures"));
+        verify(folder !== "");
+        const file = folder + "/mine.edi";
+        verify(experiment.exportInstrument(file), experiment.lastError);
+        verify(TestFiles.readText(file).startsWith("data_instrument"));
+        verify(!experiment.exportInstrument(folder + "/mine.cif"));
+        verify(experiment.lastError.includes("save as .irf, .instprm or .edi"), experiment.lastError);
+        verify(experiment.loadInstrumentFile(file, ""), experiment.lastError);
+        compare(told.count, 0, "an instrument file of its own needs no word");
+        verify(!experiment.loadInstrumentFile(folder + "/lbco.edi", ""));
+        verify(experiment.lastError.includes("has no instrument to load"), experiment.lastError);
+        // Combined widths of another project's experiment bring its sample's broadening along, and the load says so.
+        const other = local("pd-neut-cwl_cosio-d20/project/experiments/d20.edi");
+        const block = Session.project.currentExperimentIndex;
+        const plan = Session.project.planInstrumentLoad(other, [block]);
+        verify(!plan.error, plan.error);
+        verify(Session.project.loadInstrumentBanks(other, [block], [plan.sources[0].bank]), Session.project.lastError);
+        compare(told.count, 1);
+        verify(told.signalArguments[0][0].startsWith("The widths in d20.edi may include its sample's broadening"));
+    }
+    function test_banks_of_another_project() {
+        open("pd-neut-tof_ncaf-wish");
+        const blocks = Session.project.instrumentBlocks(Session.project.currentExperimentGroup);
+        const plan = Session.project.planInstrumentLoad(local("pd-neut-tof_ncaf-wish-5bank_start-5/project/experiments/wish.edi"), blocks);
+        verify(!plan.error, plan.error);
+        compare(plan.banks.length, 5);
+        verify(plan.banks.every(bank => bank.source >= 0 && !bank.unclear));
+        const names = blocks.map(block => plan.sources[plan.banks.find(bank => bank.block === block).source].bank);
+        compare(new Set(names).size, 5);
+        verify(Session.project.loadInstrumentBanks(local("pd-neut-tof_ncaf-wish-5bank_start-5/project/experiments/wish.edi"), blocks, names),
+               Session.project.lastError);
+    }
+}
