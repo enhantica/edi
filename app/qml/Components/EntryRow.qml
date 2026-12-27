@@ -39,8 +39,8 @@ TableRow {
         entries.dropRow(index);
     }
     // Left: no cell of it has the cursor any more. Another window in front is no leaving.
-    onEditingChanged: Qt.callLater(row.left)
-    function left() {
+    onEditingChanged: Qt.callLater(row.settle)
+    function settle() {
         if (!editing && waiting && !refused && Window.active)
             entries.leaveRow(index);
     }
