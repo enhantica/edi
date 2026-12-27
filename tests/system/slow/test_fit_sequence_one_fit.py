@@ -301,17 +301,26 @@ def test_the_diamond_example_ends_as_low_as_fullprof(tmp_path):
 def test_no_dataset_of_a_joint_fit_pays_for_the_other(tmp_path):
     # PbSO4 fitted with more weight on the neutron pattern, then with even weights. The laboratory
     # pattern would gain more than the neutron pattern loses, but no dataset may lose 2 percent.
+    def hold_neutron_wavelength(project):
+        # The example's original fixed wavelength makes the two patterns compete.
+        wavelength = project.experiments['d1a'].instrument.setup_wavelength
+        wavelength.value = 1.91
+        wavelength.free = False
+
     copied = tmp_path / 'project'
     shutil.copytree(EXAMPLES / 'pd-neut-xray-cwl_pbso4-d1a-lab' / 'project', copied)
     project = edi.Project.load(str(copied))
     neutron, laboratory = project.experiments
     neutron.dataset_weight, laboratory.dataset_weight = 0.6, 0.4
+    hold_neutron_wavelength(project)
     begun = {bank.name: bank.chi_square for bank in plain_fit(project, copied).banks}
     neutron.dataset_weight = laboratory.dataset_weight = 0.5
+    hold_neutron_wavelength(project)
     report = project.fit_sequence()
 
     shutil.copytree(EXAMPLES / 'pd-neut-xray-cwl_pbso4-d1a-lab' / 'project', tmp_path / 'even')
     even = edi.Project.load(str(tmp_path / 'even'))
+    hold_neutron_wavelength(even)
     evenly = {bank.name: bank.chi_square for bank in plain_fit(even, tmp_path / 'even').banks}
     assert evenly['d1a'] > 1.02 * begun['d1a'] and sum(evenly.values()) < sum(begun.values()), (
         'One fit with even weights lowers the sum, and the neutron pattern pays for it'
