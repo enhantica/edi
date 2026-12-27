@@ -98,7 +98,8 @@ built from it was accepted on 2026-11-21.
    number, a mark, a name, short or long text, a number (value, s.u., displacement, change), a unit, a control, or a
    fixed width; a user's id or label is a name, a fitted parameter a value.
 
-   - **T1** The gap between neighbouring columns' content is 1 em ± 1 px.
+   - **T1** The gap between neighbouring columns' content is two thirds of an em ± 1 px (the owner, 2026-12-08; 1 em
+     before).
    - **T2** A unit starts one space after its value ± 1 px, in the value's size and never bold.
    - **T3** Trailing check boxes and buttons end at the table's right edge less the cell margin ± 1 px, with no spare
      after them.
