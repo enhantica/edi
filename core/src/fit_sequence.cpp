@@ -652,6 +652,36 @@ std::map<std::string, double> atom_strengths(Project& project, bool xray) {
     return strengths;
 }
 
+// The background points whose intensity changes the background at no fitted point of the data, by their parameters. A point of a
+// line-segment background acts up to its neighbours, the first and the last also beyond them. A term of a series acts
+// everywhere, and so may one of a type that is not known here.
+std::set<const Parameter*> background_without_data(const Project& project) {
+    std::set<const Parameter*> found;
+    for (const auto index : fit_context(project)) {
+        const auto& bank = *project.experiments[index];
+        if (!bank.data || bank.calculation_only || bank.background_type != "line-segment" || bank.background.empty()) continue;
+        const auto source = capture_pattern(project, index);
+        if (!source.x) continue;
+        std::vector<double> fitted;
+        std::ranges::copy_if(*source.x, std::back_inserter(fitted), [&](double x) {
+            return std::isfinite(x) && std::ranges::none_of(source.excluded, [&](const auto& band) { return x >= band.x_min && x <= band.x_max; });
+        });
+        if (fitted.empty()) continue;
+        std::vector<std::pair<double, const Parameter*>> points;
+        for (const auto& point : bank.background) points.emplace_back(point->position.get(), &point->intensity);
+        std::ranges::stable_sort(points, {}, &std::pair<double, const Parameter*>::first);
+        for (std::size_t at = 0; at < points.size(); ++at) {
+            const double own = points[at].first;
+            const bool first = at == 0, last = at + 1 == points.size();
+            if (std::ranges::none_of(fitted, [&](double x) {
+                    return x == own || (x < own && (first || x > points[at - 1].first)) || (x > own && (last || x < points[at + 1].first));
+                }))
+                found.insert(points[at].second);
+        }
+    }
+    return found;
+}
+
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
                               const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
@@ -793,6 +823,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         const auto* bank = walk.category == "background" ? bank_of(walk) : nullptr;
         return bank && bank->data && background_points[walk.block_name] * kDataPerBackgroundPoint > bank->data->intensity_meas.size();
     };
+    const auto without_data = background_without_data(project);
     std::map<std::string, FitSequenceStage> groups;
     FitSequenceStage magnetic_cells;
     std::map<std::string, std::set<std::string_view>> kept_meanwhile;
@@ -808,6 +839,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         const auto hold = [&](const std::string& why) { plan.held.push_back({walk.path, std::string(group).append(":").append(why), walk.parameter->value.get()}); };
         if (difference_pattern(walk)) hold("difference_pattern");
         else if (nothing_free && dense_background(walk)) hold("dense_background");
+        else if (without_data.contains(walk.parameter)) hold("no_data");
         else if (no_anchor(row, walk)) hold("no_anchor");
         else {
             auto& stage = beside_nuclear(walk) ? magnetic_cells : groups[group];
@@ -4041,8 +4073,23 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             report.hints.push_back("The result depends on the start values: two fits of the same parameters ended at a different chi-square, and the lower one is kept. Check the start values.");
         std::set<std::string> dense;
         for (const auto& entry : parameter_entries(*accepted))
-            if (std::ranges::any_of(report.held, [&](const auto& row) { return row.rule == "dense_background" && row.path == entry.path; }) && dense.insert(entry.block_name).second)
+            if (std::ranges::any_of(report.held, [&](const auto& row) { return row.rule.ends_with(":dense_background") && row.path == entry.path; }) && dense.insert(entry.block_name).second)
                 report.hints.push_back("The background of " + entry.block_name + " is held: it has more than one point for ten data points. Tick it to fit it.");
+        std::vector<std::pair<std::string, std::vector<std::string>>> without_data;  // the points of each dataset
+        for (const auto& entry : parameter_entries(*accepted))
+            if (std::ranges::any_of(report.held, [&](const auto& row) { return row.rule.ends_with(":no_data") && row.path == entry.path; })) {
+                if (without_data.empty() || without_data.back().first != entry.block_name) without_data.emplace_back(entry.block_name, std::vector<std::string>{});
+                without_data.back().second.push_back(entry.row_label);
+            }
+        std::string places;
+        std::size_t points = 0;
+        for (const auto& [bank, rows] : without_data) {
+            if (!places.empty()) places += "; ";
+            for (std::size_t i = 0; i < rows.size(); ++i) places += (i == 0 ? "" : i + 1 == rows.size() ? " and " : ", ") + rows[i];
+            places += " of " + bank;
+            points += rows.size();
+        }
+        if (points > 0) report.hints.push_back((points > 1 ? "These background points have no data in the fitted range and are not fitted: " : "This background point has no data in the fitted range and is not fitted: ") + places + ".");
         for (const auto& row : report.held)
             if (row.rule == "phase_not_seen" && row.path.ends_with(".scale") && row.value == 0)
                 for (const auto& entry : parameter_entries(*accepted))

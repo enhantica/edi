@@ -1061,6 +1061,7 @@ QString staged_reason(QString rule) {
         {"no_anchor", QT_TRANSLATE_NOOP("FitViewModel", "needs a fixed cell or another dataset")},
         {"user_apertures", QT_TRANSLATE_NOOP("FitViewModel", "both apertures are given")},
         {"difference_pattern", QT_TRANSLATE_NOOP("FitViewModel", "not fitted with a difference pattern")},
+        {"no_data", QT_TRANSLATE_NOOP("FitViewModel", "not fitted: no data in the fitted range")},
         {"dense_background", QT_TRANSLATE_NOOP("FitViewModel", "not fitted: more than one background point for ten data points")},
         {"not_planned", QT_TRANSLATE_NOOP("FitViewModel", "not part of Auto fit")},
         {"unsupported_fit_kind", QT_TRANSLATE_NOOP("FitViewModel", "this kind of fit is not supported")},
