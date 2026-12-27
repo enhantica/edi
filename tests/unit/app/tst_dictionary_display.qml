@@ -155,9 +155,11 @@ TestCase {
         const directory = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         verify(SettingsProof.write(directory, "pattern.xye", "10 21 2\n11 24 3\n12 26 4\n"),
                "The data-file control writes an independently authored measured pattern");
-        MeasuredLoad.run(this, appWindow, Session.project, () =>
-            verify(Session.project.loadData(0, String(directory) + "/pattern.xye"),
-               "The data-file control loads an authored measured pattern"));
+        MeasuredLoad.run(this, appWindow, Session.project, () => {
+            verify(!Session.project.loadData(0, String(directory) + "/pattern.xye"),
+                   "A file over measured data waits for the user's answer (ADR-0149)");
+            MeasuredLoad.answerOneWay(this, Ui.experimentDialog(this, appWindow, "datasets.replaceData"), true);
+        });
         verify(facility.enabled && instrument.enabled, "Data-file descriptions can be selected");
         compare(facility.token, "", "A data-file facility starts unspecified");
         compare(instrument.token, "", "A data-file instrument starts unspecified");
