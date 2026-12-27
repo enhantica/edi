@@ -4688,6 +4688,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                     const auto [row, first] = refused_effects.try_emplace(std::string(ask.effect->category), result.reduced_chi_square, why);
                     if (!first && result.reduced_chi_square < row->second.first) row->second = {result.reduced_chi_square, why};
                 }
+                if (const auto colon = test.find(':'); failure.empty() && colon != std::string::npos) outcome.effect_off = test.substr(colon + 1);
                 failure = failure.empty() ? test.substr(0, test.find(':')) : "no_real_improvement";
                 // An axis that means nothing can lower the fit more than a true one: it is only suggested.
                 if (failure.empty() && ask.effect->category == "preferred_orientation") {

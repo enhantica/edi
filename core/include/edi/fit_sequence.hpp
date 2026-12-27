@@ -129,6 +129,8 @@ struct FitSequenceStageOutcome {
     /// says; empty otherwise.
     std::vector<std::string> added{};
     std::vector<std::vector<std::string>> subsets{};
+    /// Why a correction that was tried is off again although chi-square fell: uncertain, small or below_zero.
+    std::string effect_off{};
 };
 
 struct FitSequenceParameter {

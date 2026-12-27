@@ -236,7 +236,9 @@ std::string label_or_name(const std::string& category, const std::string& name) 
 }
 std::string chi_text(double value) { return shown_text("fit_result.reduced_chi_square", value); }
 std::string value_text(const Project& project, double value, const std::optional<double>& su) {
-    return su && std::isfinite(*su) && *su > 0 ? value_su_text(value, *su, project.su_rule) : undetermined_text(value);
+    std::string text = su && std::isfinite(*su) && *su > 0 ? value_su_text(value, *su, project.su_rule) : undetermined_text(value);
+    if (text.starts_with('-')) text.replace(0, 1, "\u2212");  // the minus sign, as in the app's tables
+    return text;
 }
 
 }  // namespace
@@ -585,7 +587,6 @@ std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& 
         step.mark = kept ? "kept" : "taken_back";
         step.text = words.stage(stage->name, stage->added.empty() ? stage->tried : stage->added);
         if (stage->name.starts_with("effect.")) step.text = FitWords::stage_id(stage->name) + ", tried";
-        const bool effect = stage->name.starts_with("effect.");
         // Everything is fitted a second time from the start; with ticked boxes the scales go first then.
         const bool after_first = std::ranges::any_of(report.stages, [&](const auto& other) { return &other != stage && other.name == "first_fit" && other.part != 2; });
         const bool again = ((stage->name == "first_fit" || stage->name == "everything") && stage->part == 2) || (stage->name == "structure.scale" && after_first && steps.size() == 1);
@@ -593,8 +594,7 @@ std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& 
         // The same step again: another axis of a preferred orientation, else another attempt.
         const auto same = std::ranges::count_if(steps, [&](const auto& other) { return other.text == step.text || other.text.starts_with(step.text + ", another ") || other.text.starts_with(step.text + ", second "); });
         if (same > 0 && !again) step.text += stage->name == "effect.preferred_orientation" ? ", another axis" : same == 1 ? ", second attempt" : ", another attempt";
-        // A correction that did not pass has no χ²: a lower one would read as a better fit.
-        if (std::isfinite(stage->chi_square_after) && (kept || !effect)) {
+        if (std::isfinite(stage->chi_square_after)) {
             step.chi_square = chi_text(stage->chi_square_after);
             if (steps.empty() && kept && std::isfinite(stage->chi_square_before)) step.chi_square = chi_text(stage->chi_square_before) + " → " + step.chi_square;
         } else step.chi_square = "–";
@@ -624,7 +624,9 @@ std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& 
             }
         } else {
             step.reason = stage->reason.ends_with("higher_end") ? "not better, not used" : words.reason(stage->reason);
-            if (const auto off = step.reason.find(": off again"); off != std::string::npos) step.reason.replace(off, 1, ",");
+            if (stage->effect_off == "uncertain") step.reason = "not determined well enough: off again";
+            else if (stage->effect_off == "small") step.reason = "too small to matter: off again";
+            else if (stage->effect_off == "below_zero") step.reason = "a displacement stays below zero with it: off again";
             capital(step.reason);
         }
         steps.push_back(std::move(step));
