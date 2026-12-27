@@ -690,7 +690,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:756"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:771"
 issue = "529"
 
 [[test]]
@@ -699,7 +699,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:737"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:743"
 issue = "529"
 
 [[test]]
@@ -708,7 +708,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:756"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:771"
 issue = "529"
 
 [[test]]
@@ -717,6 +717,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:771"
 issue = "529"
 
 [[test]]
@@ -725,7 +726,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:756"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:771"
 issue = "529"
 
 [[test]]
@@ -734,7 +735,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:756"
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:771"
 issue = "529"
 
 [[test]]
@@ -743,6 +744,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:110"
 issue = "529"
 
 [[test]]
@@ -931,6 +933,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:110"
 issue = "529"
 
 [[test]]
@@ -939,6 +942,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:110"
 issue = "529"
 
 [[test]]
@@ -947,6 +951,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:110"
 issue = "529"
 
 [[test]]
@@ -955,6 +960,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:330"
 issue = "529"
 
 [[test]]
@@ -1403,7 +1409,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The iteration counts differ from those frozen in November and the reduced chi-square by 1e-7 to 3e-5 relative."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:300"
+error = "AssertionError tests/system/py/test_c34_t24_cli_variants.py:323"
 issue = "529"
 
 [[test]]
@@ -2057,8 +2063,9 @@ issue = "533"
 nodeid = "tests/system/py/test_calc_output_snapshot.py::test_new_calc_output_uses_one_source_snapshot"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "A source that changes during edi calc is refused now (ADR-0137); the test expects the old behaviour. Not run in the night of 24 December."
+reason = "A source that changes during edi calc is refused now (ADR-0137); the test expects the old behaviour."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_calc_output_snapshot.py:265"
 issue = "532"
 
 [[test]]
@@ -18459,6 +18466,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18467,6 +18475,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18475,6 +18484,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18483,6 +18493,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18491,6 +18502,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18499,6 +18511,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18507,6 +18520,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18515,6 +18529,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18523,6 +18538,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18531,6 +18547,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18539,6 +18556,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18547,6 +18565,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18555,6 +18574,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18563,6 +18583,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18571,6 +18592,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18579,6 +18601,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18587,6 +18610,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18595,6 +18619,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Datasets loaded as links stay links at the save; the test expects the rule of twenty files and 50 MB (ADR-0069)."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_linked_save_inventory.py:95"
 issue = "498"
 
 [[test]]
@@ -18657,7 +18682,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The test reads a file of six datasets as if it held one."
 expires = 2027-01-15
-error = "RuntimeError tests/system/py/test_project_archive_app.py:170"
+error = "RuntimeError tests/system/py/test_project_archive_app.py:198"
 issue = "498"
 
 [[test]]
@@ -18666,7 +18691,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The test reads a file of six datasets as if it held one."
 expires = 2027-01-15
-error = "RuntimeError tests/system/py/test_project_archive_app.py:170"
+error = "RuntimeError tests/system/py/test_project_archive_app.py:198"
 issue = "498"
 
 [[test]]
@@ -18684,7 +18709,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_examples.py:119"
+error = "AssertionError tests/system/py/test_case_examples.py:121"
 issue = "500"
 
 [[test]]
@@ -18693,7 +18718,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_examples.py:119"
+error = "AssertionError tests/system/py/test_case_examples.py:121"
 issue = "500"
 
 [[test]]
@@ -18702,7 +18727,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_examples.py:144"
+error = "AssertionError tests/system/py/test_case_examples.py:146"
 issue = "500"
 
 [[test]]
@@ -18918,6 +18943,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_display_tables.py:47"
 issue = "500"
 
 [[test]]
@@ -18926,6 +18952,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_display_tables.py:47"
 issue = "500"
 
 [[test]]
@@ -18942,6 +18969,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_display_tables.py:47"
 issue = "500"
 
 [[test]]
@@ -18950,6 +18978,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_display_tables.py:47"
 issue = "500"
 
 [[test]]
@@ -21266,7 +21295,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4795) (file-stacked-selection) Clicking each dataset's Map pixels or Stacked row selects that exact dataset"
+error = "tests/unit/app/tst_scan_view_content.qml(4806) (file-stacked-selection) Clicking each dataset's Map pixels or Stacked row selects that exact dataset"
 issue = "506"
 
 [[test]]
@@ -21275,7 +21304,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3038) (map-datablock-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(3049) (map-datablock-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -21284,7 +21313,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3038) (map) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(3049) (map) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -21293,7 +21322,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2471) (mixed-analysis-map) 'Shared scan charts open real independently specified measured data before fitting: <path> _peak.broad_gauss_u is not a name in experiment"
+error = "tests/unit/app/tst_scan_view_content.qml(2482) (mixed-analysis-map) 'Shared scan charts open real independently specified measured data before fitting: <path> _peak.broad_gauss_u is not a name in experiment"
 issue = "506"
 
 [[test]]
@@ -21302,7 +21331,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2053) (map-dark) The experiment icon and its name share the independent dataset colour"
+error = "tests/unit/app/tst_scan_view_content.qml(2064) (map-dark) The experiment icon and its name share the independent dataset colour"
 issue = "506"
 
 [[test]]
@@ -21311,7 +21340,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2108) (map) 'Each bank's independently placed peak aligns at physical d"
+error = "tests/unit/app/tst_scan_view_content.qml(2119) (map) 'Each bank's independently placed peak aligns at physical d"
 issue = "506"
 
 [[test]]
@@ -21329,7 +21358,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2198) (map-mixed) 'Every native-axis witness opens independently calibrated real joint experiments: <path> _peak.broad_gauss_u is not a name in experiment schema #' r"
+error = "tests/unit/app/tst_scan_view_content.qml(2209) (map-mixed) 'Every native-axis witness opens independently calibrated real joint experiments: <path> _peak.broad_gauss_u is not a name in experiment schema #' r"
 issue = "506"
 
 [[test]]
@@ -21338,7 +21367,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(925) (datablock-smooth-dark) A dataset's unsupported column stays empty through its whole band in both modes"
+error = "tests/unit/app/tst_scan_view_content.qml(926) (datablock-smooth-dark) A dataset's unsupported column stays empty through its whole band in both modes"
 issue = "506"
 
 [[test]]
@@ -21356,7 +21385,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3038) (dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(3049) (dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -21365,7 +21394,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(475) (pattern) Real input opens the requested scan selector: chart.toolbar.xaxis"
+error = "tests/unit/app/tst_scan_view_content.qml(476) (pattern) Real input opens the requested scan selector: chart.toolbar.xaxis"
 issue = "506"
 
 [[test]]
@@ -21374,7 +21403,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1492) (map-scan) Every included-range toggle uses the sidebar's eraser icon"
+error = "tests/unit/app/tst_scan_view_content.qml(1493) (map-scan) Every included-range toggle uses the sidebar's eraser icon"
 issue = "506"
 
 [[test]]
@@ -21383,7 +21412,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1446) (evolution-dark) 'Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame"
+error = "tests/unit/app/tst_scan_view_content.qml(1447) (evolution-dark) 'Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame"
 issue = "506"
 
 [[test]]
@@ -21392,7 +21421,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2174) (map) 'Every toolbar combobox fits its own longest entry and normal arrow/padding, with at most one pixel of rounding room"
+error = "tests/unit/app/tst_scan_view_content.qml(2185) (map) 'Every toolbar combobox fits its own longest entry and normal arrow/padding, with at most one pixel of rounding room"
 issue = "506"
 
 [[test]]
@@ -21401,7 +21430,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1249) (map) 'The wrapped button line shares the chart and dataset selector's horizontal centre"
+error = "tests/unit/app/tst_scan_view_content.qml(1250) (map) 'The wrapped button line shares the chart and dataset selector's horizontal centre"
 issue = "506"
 
 [[test]]
@@ -21410,7 +21439,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1286) (map) 'Real pointer zoom selects a known interior measured-data interval' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(1287) (map) 'Real pointer zoom selects a known interior measured-data interval' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -21419,7 +21448,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2242) () 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(2253) () 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -21428,7 +21457,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2242) (dark) 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(2253) (dark) 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -21437,7 +21466,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3038) (map-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(3049) (map-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -21446,7 +21475,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4645) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(4656) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -21455,7 +21484,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2674) (map-datablock-dark) 'The actual row selector offers file or datablock according to the independent datasets' names' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(2685) (map-datablock-dark) 'The actual row selector offers file or datablock according to the independent datasets' names' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -21473,7 +21502,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3038) (file) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
+error = "tests/unit/app/tst_scan_view_content.qml(3049) (file) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -21482,7 +21511,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2630) (index-dark) The experiment icon uses the same independent dataset colour as its row label"
+error = "tests/unit/app/tst_scan_view_content.qml(2641) (index-dark) The experiment icon uses the same independent dataset colour as its row label"
 issue = "506"
 
 [[test]]
@@ -21491,7 +21520,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4611) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(4622) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -22533,7 +22562,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(625) () 'final saving feedback: an example's first Save requires Save as' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(630) () 'final saving feedback: an example's first Save requires Save as' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -22560,7 +22589,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(219) () idea #: independently defined nontrivial axis steps determine inc"
+error = "tests/unit/app/tst_e04_t4.qml(224) () idea #: independently defined nontrivial axis steps determine inc"
 issue = "508"
 
 [[test]]
@@ -22569,7 +22598,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(632) () idea #: status counter counts not-yet-viewed messages"
+error = "tests/unit/app/tst_e04_t4.qml(637) () idea #: status counter counts not-yet-viewed messages"
 issue = "508"
 
 [[test]]
@@ -22587,7 +22616,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(522) () The linked row uses the sidebar group icon"
+error = "tests/unit/app/tst_e04_t4.qml(527) () The linked row uses the sidebar group icon"
 issue = "508"
 
 [[test]]
@@ -22605,7 +22634,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t4.qml(166) () 'idea #: .edi text remains read-only' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t4.qml(171) () 'idea #: .edi text remains read-only' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -22839,7 +22868,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(557) () Derived values inherit three input decimals without s.u.: Cartesian shows # for #.#"
+error = "tests/unit/app/tst_magnetic_preview.qml(567) () Derived values inherit three input decimals without s.u.: Cartesian shows # for #.#"
 issue = "508"
 
 [[test]]
@@ -22848,7 +22877,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1554) (nuclear) 'Experiment Extra exposes the powder Reflections group' returned FALSE. ()"
+error = "tests/unit/app/tst_magnetic_preview.qml(1566) (nuclear) 'Experiment Extra exposes the powder Reflections group' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -22857,7 +22886,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(869) () A real click opens the approximation choices"
+error = "tests/unit/app/tst_magnetic_preview.qml(879) () A real click opens the approximation choices"
 issue = "508"
 
 [[test]]
@@ -22866,7 +22895,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1554) (pawley) 'Experiment Extra exposes the powder Reflections group' returned FALSE. ()"
+error = "tests/unit/app/tst_magnetic_preview.qml(1566) (pawley) 'Experiment Extra exposes the powder Reflections group' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -22893,7 +22922,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(535) () Moment table layout follows the approved forms: Cartesian headers do not use U+#: , ID, Ion, Mx (x \u2016 a), My, Mz (z \u2016 c*), |M|, Symmetry"
+error = "tests/unit/app/tst_magnetic_preview.qml(545) () Moment table layout follows the approved forms: Cartesian headers do not use U+#: , ID, Ion, Mx (x ‖ a), My, Mz (z ‖ c*), |M|, Symmetry"
 issue = "508"
 
 [[test]]
@@ -22902,7 +22931,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(567) () Each form displays the magnitude once"
+error = "tests/unit/app/tst_magnetic_preview.qml(577) () Each form displays the magnitude once"
 issue = "508"
 
 [[test]]
@@ -22911,7 +22940,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(2140) (isodistort) The admitted mode names and amplitudes match the independent MagCIF rows"
+error = "tests/unit/app/tst_magnetic_preview.qml(2155) (isodistort) The admitted mode names and amplitudes match the independent MagCIF rows"
 issue = "508"
 
 [[test]]
@@ -22920,7 +22949,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1261) () The magnetic tick row shows the phase name without a magnetic suffix"
+error = "tests/unit/app/tst_magnetic_preview.qml(1271) () The magnetic tick row shows the phase name without a magnetic suffix"
 issue = "508"
 
 [[test]]
@@ -22929,7 +22958,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1878) () The published project starts at Co# (#, #, #) and Co# My"
+error = "tests/unit/app/tst_magnetic_preview.qml(1893) () The published project starts at Co# (#, #, #) and Co# My"
 issue = "508"
 
 [[test]]
@@ -22938,7 +22967,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1554) () 'Experiment Extra exposes the powder Reflections group' returned FALSE. ()"
+error = "tests/unit/app/tst_magnetic_preview.qml(1566) () 'Experiment Extra exposes the powder Reflections group' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -22947,7 +22976,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1031) (doubled) Doubled parent cell default All atoms draws one instance per expected position or orbit"
+error = "tests/unit/app/tst_magnetic_preview.qml(1041) (doubled) Doubled parent cell default All atoms draws one instance per expected position or orbit"
 issue = "508"
 
 [[test]]
@@ -23370,7 +23399,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(223) () I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(226) () I#/I#: real input selects the requested tab: appBar.tab.structure"
 issue = "508"
 
 [[test]]
@@ -23388,7 +23417,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(223) () I#/I#: real input selects the requested tab: appBar.tab.experiment"
+error = "tests/unit/app/UiInteraction.js(226) () I#/I#: real input selects the requested tab: appBar.tab.experiment"
 issue = "508"
 
 [[test]]
@@ -23603,7 +23632,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_single_crystal_pattern.qml(309) (magnetic) 'Clicking the refreshed actual legend row restores its plotted contribution' returned FALSE. ()"
+error = "tests/unit/app/tst_single_crystal_pattern.qml(312) (magnetic) 'Clicking the refreshed actual legend row restores its plotted contribution' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -23909,7 +23938,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_tooltip_style.qml(360) () 'Truncating and hovering the actual table label instantiates its real tooltip' returned FALSE. ()"
+error = "tests/unit/app/tst_tooltip_style.qml(361) () 'Truncating and hovering the actual table label instantiates its real tooltip' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -23918,7 +23947,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(483) () Only the next priority column joins the Analysis base as room grows at #"
+error = "tests/unit/app/tst_uncertainty_overflow.qml(502) () Only the next priority column joins the Analysis base as room grows at #"
 issue = "508"
 
 [[test]]
@@ -23936,7 +23965,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(542) (Dark) 'Both shared-green themes retain actual OpenGL captures' returned FALSE. ()"
+error = "tests/unit/app/tst_uncertainty_overflow.qml(561) (Dark) 'Both shared-green themes retain actual OpenGL captures' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -23954,7 +23983,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(399) (iucr_#) 'Hovering compact LATP uncertainties exposes their full authored values beyond the rule-rounded mantissa' returned FALSE. ()"
+error = "tests/unit/app/tst_uncertainty_overflow.qml(418) (iucr_#) 'Hovering compact LATP uncertainties exposes their full authored values beyond the rule-rounded mantissa' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -23963,7 +23992,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(275) (iucr_#) 'The saved project retains every independently inventoried asymmetry parameter' returned FALSE. ()"
+error = "tests/unit/app/tst_uncertainty_overflow.qml(280) (iucr_#) 'The saved project retains every independently inventoried asymmetry parameter' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -25055,7 +25084,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "The open dialog does not show the downloaded dataset the test looks for."
 expires = 2027-01-15
-error = "tests/unit/app/OnlineLoadCase.qml(165) () 'The open dialog renders id.#' returned FALSE. ()"
+error = "tests/unit/app/OnlineLoadCase.qml(175) () 'The open dialog renders id.#' returned FALSE. ()"
 issue = "498"
 
 [[test]]
@@ -25100,7 +25129,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "The Text page differs from the expected text (line 231), or the part of the run stopped while this file ran."
 expires = 2027-01-15
-error = "tests/unit/app/tst_project_text.qml(231) () 'Everything exposes every required calculated-data column and both structure curves: _pd_calc.component_intensities_net' returned FALSE. ()"
+error = "tests/unit/app/tst_project_text.qml(232) () 'Everything exposes every required calculated-data column and both structure curves: _pd_calc.component_intensities_net' returned FALSE. ()"
 issue = "498"
 
 [[test]]
@@ -25997,6 +26026,7 @@ owner = "slot A"
 reason = "The row opens this step alone, without the experiment an earlier step makes: Every written lesson target resolves in its actual project."
 issue = "493"
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.1-9]"
@@ -26005,6 +26035,7 @@ owner = "slot A"
 reason = "The row opens this step alone, without the experiment an earlier step makes: Every written lesson target resolves in its actual project."
 issue = "493"
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-17]"
@@ -27038,7 +27069,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(223) (structure) I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(226) (structure) I#/I#: real input selects the requested tab: appBar.tab.structure"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_interactions.qml::TableInteractions::test_recent_open_missing_and_remove_use_real_input"
@@ -27101,7 +27132,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_stability_feedback.qml(213) () '#-#-# Home ruling: the manual action opens the actual likes question' returned FALSE. ()"
+error = "tests/unit/app/tst_stability_feedback.qml(220) () '#-#-# Home ruling: the manual action opens the actual likes question' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_reset_literal_types_and_boundaries"
@@ -27191,7 +27222,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_calculation_only_fitting.qml(358) () 'Measured data anywhere in the project enables fitting even when the selected experiment is calculation-only' returned FALSE. ()"
+error = "tests/unit/app/tst_calculation_only_fitting.qml(361) () 'Measured data anywhere in the project enables fitting even when the selected experiment is calculation-only' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_calculation_only_fitting.qml::CalculationOnlyFitting::test_single_crystal_measured_load_and_one_undo"
@@ -27200,7 +27231,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_calculation_only_fitting.qml(558) () 'The actual single-crystal data loader reaches the common-factor trigger' returned FALSE. ()"
+error = "tests/unit/app/tst_calculation_only_fitting.qml(561) () 'The actual single-crystal data loader reaches the common-factor trigger' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-receipt-screen]"
@@ -27582,7 +27613,7 @@ owner = "slot A"
 reason = "The edit of a relation leaves nothing to undo, so the Undo button stays disabled; the test expects one step."
 issue = "498"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(203) (constraint-duplicate) 'I#/I#: real input target is enabled and inside the visible viewport: appBar.button.undo' returned FALSE. ()"
+error = "tests/unit/app/UiInteraction.js(206) (constraint-duplicate) 'I#/I#: real input target is enabled and inside the visible viewport: appBar.button.undo' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_c34_t26_equal_gui_writes.qml::C34T26EqualGuiWrites::test_equal_gui_write"
@@ -27662,7 +27693,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_operator_workflow.qml(2535) () 'The independently constructed ratio below one trillionth shows the note' returned FALSE. ()"
+error = "tests/unit/app/tst_magnetic_operator_workflow.qml(2557) () 'The independently constructed ratio below one trillionth shows the note' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_datablock_rename.qml::DatablockRename::test_rename"
@@ -28141,6 +28172,7 @@ owner = "slot B"
 reason = "A native case misses its blocked free parameter or its final capture never settles."
 issue = "517"
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:399"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows[ahead-stale]"
@@ -28194,7 +28226,7 @@ owner = "slot B"
 reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
 issue = "515"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e04_t12_public_release.py:493"
+error = "AssertionError tests/system/py/test_e04_t12_public_release.py:494"
 
 [[test]]
 nodeid = "tests/system/py/test_e04_t12_public_release.py::test_public_artifacts_exclude_engine_object_code_and_runner_names"
@@ -28203,7 +28235,7 @@ owner = "slot B"
 reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
 issue = "515"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e04_t12_public_release.py:785"
+error = "AssertionError tests/system/py/test_e04_t12_public_release.py:786"
 
 [[test]]
 nodeid = "tests/system/py/test_e04_t12_public_release.py::test_frozen_api_gate_survives_one_commit_history"
@@ -28212,7 +28244,7 @@ owner = "slot B"
 reason = "The public release checks find workflow uploads, licence markers, a frozen API witness and a scan time that dev already fails."
 issue = "515"
 expires = 2027-01-15
-error = "Failed tests/system/py/test_e04_t12_public_release.py:1951"
+error = "Failed tests/system/py/test_e04_t12_public_release.py:2078"
 
 [[test]]
 nodeid = "tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants"
@@ -28221,7 +28253,7 @@ owner = "slot B"
 reason = "The image check needs Playwright in the default environment, which it has never had."
 issue = "516"
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_docs_image_reference.py:45"
+setup_error = "AssertionError tests/system/py/test_docs_image_reference.py:71"
 
 [[test]]
 nodeid = "tests/system/py/test_docs_image_reference.py::test_every_image_border_has_a_small_step_in_the_required_direction"
@@ -28230,7 +28262,7 @@ owner = "slot B"
 reason = "The image check needs Playwright in the default environment, which it has never had."
 issue = "516"
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_docs_image_reference.py:45"
+setup_error = "AssertionError tests/system/py/test_docs_image_reference.py:71"
 
 [[test]]
 nodeid = "tests/system/py/test_docs_image_reference.py::test_capture_command_manifest_covers_every_theme_image"
@@ -28239,7 +28271,7 @@ owner = "slot B"
 reason = "The image check needs Playwright in the default environment, which it has never had."
 issue = "516"
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_docs_image_reference.py:45"
+setup_error = "AssertionError tests/system/py/test_docs_image_reference.py:71"
 
 [[test]]
 nodeid = "tests/system/py/test_docs_image_reference.py::test_declared_capture_command_freshly_produces_the_required_app_images"
@@ -28248,7 +28280,7 @@ owner = "slot B"
 reason = "The image check needs Playwright in the default environment, which it has never had."
 issue = "516"
 expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_docs_image_reference.py:45"
+setup_error = "AssertionError tests/system/py/test_docs_image_reference.py:71"
 
 [[test]]
 nodeid = "tests/system/py/test_docs_image_reference.py::test_required_image_slots_and_decoding_reach_the_browser_witness[None]"
