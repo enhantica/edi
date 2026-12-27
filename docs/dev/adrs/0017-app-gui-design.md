@@ -1534,8 +1534,9 @@ projects (the owner, 2026-10-13).
 Every number the app and the report show is written in plain decimals unless the same digits times
 a power of ten are strictly shorter as shown, each superscript character counting one; a tie stays plain (the owner,
 2026-12-10). So 4677.88 with s.u. 0.56, 4680, 10000 and 0.00056 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. A value without an
-s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field keeps the six at every
-size, so a calibration of 2401 reads 2401; a table cell has three outside 0.001 to 1000. The parameter's popup, the hover text and the field being edited keep every digit.
+s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field on a page shows every
+digit of such a value where it fits, and fewer where it does not (the owner's table, 2026-12-10), so a cell length of
+3.890915 reads 3.890915; a table cell has three outside 0.001 to 1000. The parameter's popup, the hover text and the field being edited keep every digit.
 The Measured data table writes a point's position as its file does, trailing zeros included, in a column as wide as the longest, so that two neighbouring points never look alike; a saved project keeps that spelling, and a position a load converts or generates has twelve digits, or as many more as keep it apart from its neighbours; its measured values and their s.u. keep the six digits in columns as wide as their longest, and a click opens the popup with all of them.
 A value and its s.u. each take their own shorter form; an s.u. is
 never written in its value's power of ten. The choice never changes a digit the s.u. rule wrote: 156 with s.u. 80 stays 156
@@ -1554,7 +1555,7 @@ cell: the parameter values on every page, the Analysis table's s.u., min and max
 sites, scattering lengths, constraints), the fit's start values, a scan's extracted values, the derived cells and the
 fit results dialog's agreement factors. Measured data keep their digits instead: in the measured data and reflections
 tables, and for a position on the pattern's axis (background points, excluded regions, the resolution table), a number
-has the six digits of a field at every size, not a table's three, and is never shortened to its column, which is as
+has six digits at every size, not a table's three, and is never shortened to its column, which is as
 wide as its numbers (`NumberText.measured`). Three digits showed 40094.5 and 40126.4 µs both as 40100. The popup's own
 read-only fields are sized to their number and shrink it only as a last resort. It changes only what the screen
 shows: the saved files, the Report and the CLI write the numbers as before.

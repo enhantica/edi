@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/uio.h>
 #include <unistd.h>
 #include "../project_output/fault_interpose.h"
@@ -68,6 +69,11 @@ static int target(int fd, char* path, const void* buffer, size_t size) {
         if (!write_set_file(path, directory, "new-0")) return 0;
         if (!strcmp(kind, "settings-write")) return size && settings_bytes(buffer, size);
         return size == 0 && staged_settings(path);
+    }
+    /* A report is staged beside the project's other writes, told apart by its first bytes. */
+    if (!strcmp(kind, "html") && write_set_file(path, directory, "new-0")) {
+        const char tag[] = "<!doctype html";
+        return size >= sizeof(tag) - 1 && !strncasecmp(buffer, tag, sizeof(tag) - 1);
     }
     if (strncmp(path, directory, strlen(directory)) || path[strlen(directory)] != '/') return 0;
     const char* base = path + strlen(directory) + 1;

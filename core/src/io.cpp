@@ -7963,8 +7963,19 @@ bool reads_category_of(const std::string& tag) {
 // What the next save leaves out of a file it writes new from the project: comments, and items of a category edi does
 // not read, unless their value is missing. Empty when there is nothing.
 std::string left_out_by_a_save(const std::string& text, const std::string& where) {
+    // The next `#` from `at` on. The CIF 2.0 heading is edi's own line, no comment, and 26.20 wrote one before each
+    // dataset of a file.
+    const auto next_mark = [&text](std::size_t at) {
+        while ((at = text.find('#', at)) != std::string::npos && text.compare(at, kCif2Heading.size(), kCif2Heading) == 0) {
+            const std::size_t rest = text.find_first_not_of(" \t", at + kCif2Heading.size());
+            if (rest != std::string::npos && text[rest] != '\n' && text[rest] != '\r') break;
+            at = rest;
+        }
+        return at;
+    };
     // Measured data can be long, so the whole text is taken apart only where a line gives a reason to.
-    bool look = text.find('#') != std::string::npos;
+    std::size_t mark = next_mark(0);
+    bool look = mark != std::string::npos;
     for (std::size_t at = text.starts_with('_') ? 0 : text.find("\n_"); !look && at != std::string::npos;
          at = text.find("\n_", at + 1)) {
         const std::size_t start = text[at] == '_' ? at : at + 1;
@@ -7975,9 +7986,11 @@ std::string left_out_by_a_save(const std::string& text, const std::string& where
     std::size_t from = 0;
     std::vector<std::string> tags;
     std::vector<std::string> unread;
-    // Between two tokens there is only white space and comments.
+    // Between two tokens there is only white space and comments. `mark` is kept from token to token: searching from
+    // each of them would read a long file once for every number in it.
     const auto count_comments = [&](std::size_t to) {
-        for (std::size_t at = text.find('#', from); at < to; at = text.find('#', text.find('\n', at))) ++comments;
+        if (mark < from) mark = next_mark(from);
+        for (; mark < to; mark = next_mark(text.find_first_of("\r\n", mark))) ++comments;
     };
     const std::vector<Token> tokens = tokenize(text, where);
     for (std::size_t at = 0; at < tokens.size(); ++at) {
