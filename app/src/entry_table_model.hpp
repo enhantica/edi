@@ -39,6 +39,8 @@ class EntryTableModel : public RowTableModel {
     Q_INVOKABLE bool dropRow(int row);
     // Every typed row left, before Save or a fit: false when one of them is still not applied.
     bool leaveAll();
+    // Whether a row holds something typed that the project does not have.
+    bool holdsTyped() const;
     // Whether a row waits for the answer to its question.
     bool asking() const { return asking_ != nullptr; }
     // The answer to `asked`: applied, or the row waits on.

@@ -222,6 +222,8 @@ class ProjectEditor {
     // Whether one control of a table is being worked by the assistant, whose edit is then made at once and not when
     // the row is left.
     virtual bool control_prepared() const { return false; }
+    // A row typed into a table began or stopped waiting.
+    virtual void rows_waiting_changed() {}
     // Why the last edit was refused; empty when it was made.
     virtual QString last_refusal() const { return {}; }
     virtual QString apply_relation_edit(const edi::Edit& change) = 0;

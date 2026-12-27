@@ -14368,6 +14368,11 @@ void ProjectViewModel::forgetFreedMarks() {
     if (analysis_ != nullptr) analysis_->constraints()->forgetFreed();
 }
 
+bool ProjectViewModel::rowsWaiting() const {
+    return (analysis_ != nullptr && analysis_->constraints()->holdsTyped()) ||
+           std::ranges::any_of(experiment_models_, [](const ExperimentViewModel* experiment) { return experiment->excludedRegions()->holdsTyped(); });
+}
+
 bool ProjectViewModel::leaveEntries() {
     const QPointer<ProjectViewModel> self(this);
     std::vector<QPointer<EntryTableModel>> tables;

@@ -218,6 +218,7 @@ QString BackgroundTermListModel::remove(int row) {
 ExcludedRegionListModel::ExcludedRegionListModel(edi::ExperimentBase& experiment, ProjectEditor& editor,
                                                  QObject* parent)
     : EntryTableModel({"id", "start", "end", "axis"}, parent), experiment_(experiment), editor_(editor) {
+    connect(this, &EntryTableModel::entriesChanged, this, [this] { editor_.rows_waiting_changed(); });
     sync();
 }
 

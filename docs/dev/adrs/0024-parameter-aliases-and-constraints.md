@@ -76,7 +76,7 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
    (`undo_fit`); a parameter removed since refuses it with nothing written. A record is dropped only when its restore
    succeeds, so a refused undo keeps it, and Undo is disabled while a fit runs.
 9. **Rows.** The app applies a row when it is left, and asks before a constraint ends a free state or changes a
-   value.
+   value. A new constraint links the first two aliases of one kind. Closing asks before a row not applied is lost.
 
 ## Consequences
 

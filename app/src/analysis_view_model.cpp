@@ -252,6 +252,7 @@ QString AliasListModel::remove(int row) {
 
 ConstraintListModel::ConstraintListModel(edi::Project& project, ProjectEditor& editor, QObject* parent)
     : EntryTableModel({"id", "expression", "enabled"}, parent), project_(project), editor_(editor) {
+    connect(this, &EntryTableModel::entriesChanged, this, [this] { editor_.rows_waiting_changed(); });
     sync();
 }
 

@@ -147,6 +147,9 @@ void EntryTableModel::answer(bool yes) {
     if (yes && entry != entries_.end()) settle(entry->get(), true);
 }
 
+bool EntryTableModel::holdsTyped() const {
+    return std::ranges::any_of(entries_, [](const auto& entry) { return entry->key != nullptr || entry->typed; });
+}
 bool EntryTableModel::leaveAll() {
     const QPointer<EntryTableModel> self(this);
     std::vector<const Entry*> left;
