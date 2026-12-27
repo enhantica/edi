@@ -550,7 +550,19 @@ EaElements.StatusBar {
             function widthWith(itemWidth) {
                 return ApplicationInfo.statusWidthWith(itemWidth, true);
             }
+            // A button that can do nothing any more gives its focus to the row, where Space and Return start nothing.
+            function takeFocus(button) {
+                if (button.activeFocus && !button.clickable)
+                    forceActiveFocus();
+            }
 
+            // Tab goes on from the row while it has the focus, and never stops at it otherwise.
+            activeFocusOnTab: activeFocus
+            Accessible.role: Accessible.Grouping
+            Accessible.name: qsTr("Fit buttons")
+            Accessible.focusable: activeFocus
+            Accessible.focused: activeFocus
+            Accessible.ignored: !activeFocus
             objectName: "statusBar.fit.buttons"
             visible: AppState.analysisPageEnabled || fitArea.loading
             anchors.verticalCenter: parent.verticalCenter
@@ -566,6 +578,9 @@ EaElements.StatusBar {
                 keyIcon: "ed:eraser"
                 valueText: qsTr("Reset")
                 ToolTip.text: qsTr("Clear every dataset's fit result")
+                // The question it asks gives the focus back when nothing is left to clear.
+                onActiveFocusChanged: Qt.callLater(fitButtons.takeFocus, resetButton)
+                onClickableChanged: Qt.callLater(fitButtons.takeFocus, resetButton)
                 onClicked: bar.fit.reset()
             }
             StatusBarButton {
@@ -582,6 +597,7 @@ EaElements.StatusBar {
                 keyIcon: checked ? "ed:follow-active-dataset-on" : "ed:follow-active-dataset-off"
                 valueText: qsTr("Follow")
                 ToolTip.text: qsTr("Show the dataset being fitted")
+                onClickableChanged: Qt.callLater(fitButtons.takeFocus, followButton)
                 onClicked: bar.fit.following = !bar.fit.following
             }
             StatusBarFitButton {

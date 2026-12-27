@@ -1,12 +1,12 @@
 import QtQuick
-import "UiInteraction.js" as Ui
-import "RenderedTable.js" as Render
+import "../../unit/app/UiInteraction.js" as Ui
+import "../../unit/app/RenderedTable.js" as Render
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
-import "../../fixtures/e04_t1/oracle.js" as Oracle
-import "../../fixtures/e04_t1/app_selection.js" as Selection
+import "../e04_t1/oracle.js" as Oracle
+import "../e04_t1/app_selection.js" as Selection
 
 TestCase {
     id: test

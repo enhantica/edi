@@ -19,11 +19,9 @@ from tests.fixtures.e05_t1.bank_rows import read_banks
 from tests.fixtures.e05_t1.iteration_record import (
     check_persisted_iterations,
     cli_environment,
-    pin_declared_descent,
     selected_parameter_count,
 )
 from tests.fixtures.e05_t1.start_bytes import absorption_start_bytes
-from tests.fixtures.metadata_transition import example_constraints
 from tests.fixtures.metadata_transition.source_bytes import previous_content
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import six_digits
@@ -102,16 +100,6 @@ def run_cli_fit_save_reopen_and_undo(case, tmp_path, *, completion='reopen'):
     authority_before = {
         p.relative_to(authority): p.read_bytes() for p in authority.rglob('*') if p.is_file()
     }
-    analysis = source / 'analysis/analysis.edi'
-    # The frozen LBCO reference is of the start that freed the B of La and of Ba.
-    analysis.write_bytes(example_constraints.previous_content(analysis.read_bytes()))
-    pin_declared_descent(analysis, case['record']['descent'])
-    if case['id'] == LBCO_START_2:
-        text = analysis.read_text()
-        assert not any(
-            row.startswith('_minimizer.chi_square_tolerance ') for row in text.splitlines()
-        ), 'The frozen LBCO fixture must own its historical tolerance on the private copy'
-        analysis.write_text(text + '\n_minimizer.chi_square_tolerance 1e-6\n')
     run = subprocess.run(
         [
             sys.executable,

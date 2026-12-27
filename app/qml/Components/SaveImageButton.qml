@@ -97,8 +97,8 @@ Row {
                 dialog.grabbed = result;
                 dialog.cut = cut;
                 // The folder image export last chose (DialogFolders; an earlier version kept it in Preferences), else the
-                // project's reports folder or Pictures.
-                dialog.currentFolder = ApplicationInfo.imageFolder(String(DialogFolders.store.value("saveImage", Preferences.imageFolder)), Session.project ? Session.project.path : "", Session.project !== null && !Session.needsSaveAs);
+                // project's reports folder, the folder of its archive, or Pictures.
+                dialog.currentFolder = DialogFolders.outputFolder(String(DialogFolders.store.value("saveImage", Preferences.imageFolder)));
                 dialog.currentFile = dialog.currentFolder + "/" + save.fileName + ".png";
                 dialog.open();
             }

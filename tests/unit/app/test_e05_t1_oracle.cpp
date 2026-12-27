@@ -205,9 +205,12 @@ class FitOracle final : public QObject {
         for(int row=0;row<table->rowCount();++row) {
             const auto key=table->get(row,"path").toString().toStdString();
             const auto field=std::find_if(fields.begin(),fields.end(),[&](const auto& f){return f.path==key;});
-            if(field==fields.end()) return false;
-            const auto at=std::find(ordered.begin(),ordered.end(),field->parameter);
-            if(at==ordered.end()) return false;
+            const auto at=field==fields.end() ? ordered.end() : std::find(ordered.begin(),ordered.end(),field->parameter);
+            if(at==ordered.end()) {
+                // The table also lists numbers no fit takes, such as a background point's position.
+                if(table->get(row,"free").toBool() || table->get(row,"hasUncertainty").toBool()) return false;
+                continue;
+            }
             const auto value=expected[static_cast<int>(at-ordered.begin())].toObject();
             if(!near(table->get(row,"value").toDouble(),value["value"].toDouble())) return false;
             const bool has=!value["uncertainty"].isNull();
@@ -218,8 +221,11 @@ class FitOracle final : public QObject {
         }
         return checked>0;
     }
-    Q_INVOKABLE QVariantList fittedRangeRows(const QString& path) const {
-        auto input=edi::load_project(QDir(root()).filePath(path).toStdString());
+    // The command line's fitted values, in the order of the fitted project: a fit can add values, such as extracted
+    // intensities, to those its input holds.
+    Q_INVOKABLE QVariantList fittedRangeRows(QObject* object,const QString& path) const {
+        auto* vm=qobject_cast<edi_app::ProjectViewModel*>(object);if(!vm) return {};
+        auto input=edi::snapshot_for_work(vm->project()).project;
         const auto ordered=input.parameters();
         const auto fields=edi::parameter_entries(input);
         const auto expected=entry(path)["parameters"].toArray();
@@ -245,9 +251,10 @@ class FitOracle final : public QObject {
         QVariantList rows;
         for(const auto& field:fields) {
             const auto at=std::find(ordered.begin(),ordered.end(),field.parameter);
-            if(at==ordered.end() || !field.parameter->spec) return {};
+            if(at==ordered.end()) return {};
             const auto fixture=expected[static_cast<int>(at-ordered.begin())].toObject();
             if(!fixture["free"].toBool()) continue;
+            if(!field.parameter->spec) return {};
             const double value=fixture["value"].toDouble();
             const auto range=field.parameter->spec->range;
             const auto key=std::make_pair(field.block_name,
@@ -284,10 +291,44 @@ class FitOracle final : public QObject {
         auto copy=edi::snapshot_for_work(vm->project()).project; copy.calculate();
         for(std::size_t bank=0;bank<copy.experiments.size();++bank) {
             const auto live=edi::capture_pattern(vm->project(),bank),fresh=edi::capture_pattern(copy,bank);
+            if(copy.experiments[bank]->reflections.has_value()) {  // a single crystal has reflections, no pattern
+                if(!live.current || !live.refln_calc || !fresh.refln_calc || live.refln_calc->size()!=fresh.refln_calc->size()) return false;
+                for(std::size_t i=0;i<live.refln_calc->size();++i) if(!near((*live.refln_calc)[i],(*fresh.refln_calc)[i])) return false;
+                continue;
+            }
             if(!live.current || !live.calc || !fresh.calc || live.calc->size()!=fresh.calc->size()) return false;
             for(std::size_t i=0;i<live.calc->size();++i) if(!near((*live.calc)[i],(*fresh.calc)[i]) && !(std::isnan((*live.calc)[i]) && std::isnan((*fresh.calc)[i]))) return false;
         }
         return true;
+    }
+    // Whether a structure's intensities are extracted (Pawley or Le Bail), not calculated from its atoms.
+    Q_INVOKABLE bool extracting(QObject* object) const {
+        auto* vm=qobject_cast<edi_app::ProjectViewModel*>(object); if(!vm) return false;
+        const auto files=edi::project_edi_files(vm->project());
+        return std::any_of(files.begin(),files.end(),[](const auto& file) {
+            static const QRegularExpression method(QStringLiteral("(?m)^_structure\\.calc_method\\s+(pawley|le_bail)\\b"));
+            return QString::fromStdString(file.second).contains(method);
+        });
+    }
+    // A single crystal's calculated intensities, calculated again; empty for a powder.
+    Q_INVOKABLE QVariantList freshIntensities(QObject* object) const {
+        auto* vm=qobject_cast<edi_app::ProjectViewModel*>(object); if(!vm) return {};
+        auto copy=edi::snapshot_for_work(vm->project()).project; copy.calculate();
+        const auto fresh=edi::capture_pattern(copy,static_cast<std::size_t>(vm->currentExperimentIndex()));
+        QVariantList values;
+        if(fresh.refln_calc) for(const double value:*fresh.refln_calc) values.append(value);
+        return values;
+    }
+    // A private copy of a kept project: a fit records itself in the project's own folder (ADR-0026).
+    Q_INVOKABLE QUrl copied(const QString& path) {
+        const auto target=directory();
+        const QDir source(QDir(root()).filePath(path)),folder(target.toLocalFile());
+        QDirIterator files(source.path(),QDir::Files,QDirIterator::Subdirectories);
+        while(files.hasNext()) {
+            const auto name=source.relativeFilePath(files.next());
+            if(!folder.mkpath(QFileInfo(name).path()) || !QFile::copy(source.filePath(name),folder.filePath(name))) return {};
+        }
+        return target;
     }
     Q_INVOKABLE QUrl directory() {
         auto dir=std::make_unique<QTemporaryDir>();

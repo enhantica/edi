@@ -45,8 +45,7 @@ WISH_LEGACY_CASES = [case for case in CASES if case['id'] == WISH_MODE_FIT]
 OTHER_LEGACY_CASES = [case for case in CASES if case['id'] not in {WISH_MODE_FIT, *NEW_PROJECTS}]
 # This ADR-0130 transport case uses the ordinary model's persisted fit witness.
 ARCHIVE_FIT_WITNESSES = {'pd-neut-cwl_lbco-hrpt_h5': 'pd-neut-cwl_lbco-hrpt'}
-# Two patterns fitted each on its own (ADR-0048). Its record is the fit of the standard and the
-# sample together, captured before the two examples were joined.
+# Two patterns fitted each on its own (ADR-0048), and so is its record.
 INDEPENDENT_FIT = 'pd-xray-cwl_ceo2-round-robin'
 # Independent diffraction-lib selection, including fixed parameters and active profiles.
 MODEL_COUNTS = {
@@ -202,8 +201,11 @@ def test_cli_fixture_inventory():
         ' gate 1 the actual-app native inventory contains every registered CLI project '
         'exactly once, including each newly registered background-model example'
     )
-    assert {row['mode'] for row in CASES} == {'single', 'joint'}, (
-        ' gate 1 fixture inventory exercises both declared fitting modes'
+    assert {row['id']: row['mode'] for row in CASES} == {name: modes[name] for name in expected}, (
+        ' gate 1 every CLI fixture was fitted in the mode its project declares'
+    )
+    assert {row['mode'] for row in CASES} == {'single', 'joint', 'independent'}, (
+        ' gate 1 fixture inventory exercises every fitting mode without a scan'
     )
 
 
