@@ -56,8 +56,9 @@ FULLPROF_HOLDS = {
     ),
 }
 
-# ADR-0124 holds a term below two standard uncertainties. Each value and its uncertainty is the one
-# FullProf printed for the same parameter, never one read from the report being checked.
+# A ticked term below two standard uncertainties stays fitted, but the extra width of a single
+# reflection is held at 0, which means no extra width (ADR-0171). Each value and its uncertainty is
+# the one FullProf printed for the same parameter, never one read from the report.
 FULLPROF_UNDETERMINED = {
     # ECH0030684_LaB6_1p622A.sum:101, the coefficient of order 3.
     'pd-neut-cwl_lab6-11b-echidna_tch-fcj': {'echidna.background.4.coef': (-3.4942, 15.570)},
@@ -104,31 +105,28 @@ def test_standard_fit_adopts_fullprof_parameter_population(case, tmp_path):
 
 
 def check_holds(project, report, case, expected):
-    """Compare the held list with FullProf and return the names of its undetermined terms.
-
-    Where FullProf's uncertainties do not name the weak terms, only the named holds compare.
-    """
+    """Compare the held list with FullProf and return the names of its weak extra widths."""
     held = [(row['path'], row['rule']) for row in report['held']]
     paths = [path for path, _ in held]
     assert len(paths) == len(set(paths)), 'The held list names no parameter twice'
-    assert not {row['path'] for row in report['parameters']} & set(paths), (
-        'A fitted parameter is not listed as held'
-    )
-    below_zero = {path for path, rule in expected if rule == 'undetermined'}
-    assert all(row['value'] == 0 for row in report['held'] if row['path'] in below_zero), (
-        'A B below zero that is not determined must be held at 0'
-    )
+    fitted = {row['path'] for row in report['parameters']}
+    assert not fitted & set(paths), 'A fitted parameter is not listed as held'
     weak = FULLPROF_UNDETERMINED.get(case, {})
+    widths = {name for name in weak if '.special_reflections.' in name}
+    justified = [(archived_path(project, name), 'undetermined') for name in widths]
+    assert sorted(held) == sorted([*expected, *justified]), (
+        'The result must report each independently justified hold exactly once'
+    )
+    assert all(row['value'] == 0 for row in report['held'] if row['rule'] == 'undetermined'), (
+        'A B below zero or an extra width that is not determined must be held at 0'
+    )
     assert all(abs(value) < 2 * su for value, su in weak.values()), (
         'FullProf must leave each named term below two of its standard uncertainties'
     )
-    if not weak:
-        held = [row for row in held if row[1].startswith('physical_check:') or row in expected]
-    named = [(archived_path(project, name), 'undetermined') for name in weak]
-    assert sorted(held) == sorted(expected + named), (
-        'The result must report each independently justified hold exactly once'
+    assert {archived_path(project, name) for name in weak.keys() - widths} <= fitted, (
+        'Any other ticked term stays fitted, also where the data hardly tell its value'
     )
-    return set(weak)
+    return widths
 
 
 def check_fullprof_population(case, tmp_path):
