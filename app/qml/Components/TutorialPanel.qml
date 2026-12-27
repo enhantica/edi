@@ -2980,6 +2980,21 @@ Popup {
         return controls;
     }
 
+    // Where the target's own list opens below it, so that a card placed as a last resort need not move for it.
+    function listRoom(item) {
+        const box = item as T.ComboBox;
+        if (!box?.popup || box.popup.visible)
+            return [];
+        const at = box.mapToItem(Overlay.overlay, box.popup.x, 0);
+        return [
+            {
+                name: qsTr("the closed list"),
+                // A list never opened yet has no height of its own.
+                rect: Qt.rect(at.x, at.y, box.popup.width, Math.max(box.popup.height, box.count * EaStyle.Sizes.comboBoxHeight))
+            }
+        ];
+    }
+
     function groupHeaderRect(control) {
         const rect = ItemLocator.visibleRect(panel.visualTarget(control));
         if (control.collapsible !== undefined)
@@ -3475,6 +3490,8 @@ Popup {
             let nearest = null;
             for (const next of [1, 2, 3]) {
                 const firm = keepClear.filter(entry => !panel.yieldsAt(entry, next));
+                if (next === 3)
+                    firm.push(...panel.listRoom(item));
                 const yielding = panel.yieldingRects(keepClear, controls, next);
                 for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
                     const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));

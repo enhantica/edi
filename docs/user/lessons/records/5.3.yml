@@ -278,6 +278,15 @@ steps:
     page: structure
     target: magnetic.levels
     check: pick:magnetic.levels=Maximal only
+    reads:
+    - magnetic.node.0
+    - magnetic.node.1
+    - magnetic.node.3
+    - magnetic.node.4
+    - magnetic.node.11
+    - magnetic.node.12
+    - magnetic.node.14
+    - magnetic.node.15
   explain: Keep the 8 groups at level 1, which are the maximal candidates that allow moments. For k = (0,0,0), each of these
     comes from one irreducible representation of Pnma, one independent way moments can transform under its symmetry operations.
   python: "maximal = [(index, group) for index, group in enumerate(graph.nodes) if group['level'] == 1]\nfor index, group\

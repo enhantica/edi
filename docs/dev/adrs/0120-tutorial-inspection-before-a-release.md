@@ -49,7 +49,7 @@ same class kept coming back in lessons not yet looked at.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    When no arrow fits otherwise, the card may lie over the toolbar, filters, labels and bar buttons its step does not
    use, then over other rows of the target's table or the empty space of its dialog, and as a last resort over the
-   other controls its dialog holds or the next step uses. A card never lies
+   other controls its dialog holds or the next step uses, but not where the target's own list opens. A card never lies
    over what its own step asks to read: there the arrow gives way, and the outline still marks the target. In tight
    space, the card can scroll. The walk records a missing arrow as a placement failure.
    A card that points at its unmoved control and covers no more than it did stays where it is. It moves only for a
