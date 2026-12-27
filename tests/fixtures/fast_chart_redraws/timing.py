@@ -125,21 +125,24 @@ def fit_tab_comparisons(fits, *, backend):
     """Keep both real chart tabs in the per-backend five-percent comparison."""
     if set(fits) != {'pattern', 'stacked'}:
         raise ValueError('Fit timing gates require both Pattern and Stacked tabs')
-    results = {}
+    return {
+        tab: fit_tab_comparison(tab, samples, backend=backend) for tab, samples in fits.items()
+    }
+
+
+def fit_tab_comparison(tab, samples, *, backend):
     required = {'display_catches_up_ms', 'fit_waits_for_display_ms', 'adaptive_ms'}
-    for tab, samples in fits.items():
-        if set(samples) != required:
-            raise ValueError(
-                'Fit timings must distinguish display catches up and fit waits for the display'
-            )
-        result = fit_comparison(
-            samples['display_catches_up_ms'], samples['adaptive_ms'], backend=backend, tab=tab
+    if set(samples) != required:
+        raise ValueError(
+            'Fit timings must distinguish display catches up and fit waits for the display'
         )
-        result['fit_waits_ratio'] = measured_median(
-            samples['fit_waits_for_display_ms']
-        ) / measured_median(samples['adaptive_ms'])
-        results[tab] = result
-    return results
+    result = fit_comparison(
+        samples['display_catches_up_ms'], samples['adaptive_ms'], backend=backend, tab=tab
+    )
+    result['fit_waits_ratio'] = measured_median(
+        samples['fit_waits_for_display_ms']
+    ) / measured_median(samples['adaptive_ms'])
+    return result
 
 
 def backend_comparisons(rows):

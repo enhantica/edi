@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from tests.fixtures.fast_chart_redraws.rendering import ROOT, actor, capture, qt_reference
-from tests.fixtures.fast_chart_redraws.timing import fit_tab_comparisons
+from tests.fixtures.fast_chart_redraws.timing import fit_tab_comparison
 
 LABELS = {
     'catchup': 'Every pattern, display catches up',
@@ -52,7 +52,7 @@ def run_sample(destination, mode, tab, backend):
     return sample
 
 
-def measure_fit_tabs(directory, repetitions=3):
+def measure_fit_tabs(directory, repetitions=3, *, tabs=('pattern', 'stacked')):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     status, output = actor('test_qt_reference')
@@ -63,7 +63,7 @@ def measure_fit_tabs(directory, repetitions=3):
     backend = qt_reference(output)
     fits = {
         tab: {'display_catches_up_ms': [], 'fit_waits_for_display_ms': [], 'adaptive_ms': []}
-        for tab in ('pattern', 'stacked')
+        for tab in tabs
     }
     fields = {
         'catchup': 'display_catches_up_ms',
@@ -89,7 +89,9 @@ def measure_fit_tabs(directory, repetitions=3):
     result = {
         'backend': backend,
         'fits': fits,
-        'comparisons': fit_tab_comparisons(fits, backend=backend),
+        'comparisons': {
+            tab: fit_tab_comparison(tab, samples, backend=backend) for tab, samples in fits.items()
+        },
         'receipts': receipts,
     }
     print('Fit samples by backend and tab: ' + json.dumps(result), flush=True)
