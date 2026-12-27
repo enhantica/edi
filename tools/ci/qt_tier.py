@@ -52,7 +52,9 @@ PIECE = 360
 def parse(report: str, selected: str = '') -> tuple[dict[str, tuple[str, str]], bool]:
     """Read outcomes, retaining the exact tag for a separately scheduled data row."""
     found: dict[str, tuple[str, str]] = {}
-    selected_function, _, selected_tag = selected.rpartition(':')
+    suite, _, selector = selected.partition('::')
+    selected_name, _, selected_tag = selector.partition(':')
+    selected_function = f'{suite}::{selected_name}'
     current = None
     for line in report.splitlines():
         if match := RESULT.match(line):
