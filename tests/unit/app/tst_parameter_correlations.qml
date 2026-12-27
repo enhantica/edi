@@ -292,19 +292,19 @@ TestCase {
     function test_diagnostics_button_matches_the_preferences_control_column() {
         click("appBar.button.preferences");
         const dialogs = Probe.visibleDialogs(appWindow);
-        const dialog = dialogs.find(item => findChild(item, "preferences.tab.develop") !== null);
-        verify(dialog !== undefined, "The actual Preferences dialog exposes its Develop tab; actual dialogs=" + dialogs.length);
+        const dialog = dialogs.find(item => findChild(item, "preferences.tab.advanced") !== null);
+        verify(dialog !== undefined, "The actual Preferences dialog exposes its Advanced tab; actual dialogs=" + dialogs.length);
         const appearance = findChild(dialog, "preferences.tab.appearance");
         mouseClick(appearance, appearance.width / 2, appearance.height / 2);
         tryCompare(appearance, "checked", true, 1000, "Appearance opens before taking the actual combo control width");
-        const names = ["colours", "stackedColours", "mapColours"];
+        const names = ["colours", "mapColours"];
         tryVerify(() => names.every(name => findChild(dialog, "preferences." + name) !== null && findChild(dialog, "preferences." + name).width > 0), 2000, "All actual Appearance colour controls are laid out before measuring their shared column");
         const columns = names.map(name => findChild(dialog, "preferences." + name).width);
-        const tab = findChild(dialog, "preferences.tab.develop");
+        const tab = findChild(dialog, "preferences.tab.advanced");
         mouseClick(tab, tab.width / 2, tab.height / 2);
-        tryCompare(tab, "checked", true, 1000, "The actual Develop tab opens before Diagnostics geometry is read");
+        tryCompare(tab, "checked", true, 1000, "The actual Advanced tab opens before Diagnostics geometry is read");
         const button = findChild(dialog, "preferences.diagnostics");
-        verify(button !== null && button.text === "Show", "The visible Develop tab exposes its actual Diagnostics Show button");
+        verify(button !== null && button.text === "Show diagnostics", "The visible Advanced tab exposes its actual Diagnostics button");
         tryVerify(() => button.visible && button.width > 0, 2000, "The actual Diagnostics control finishes its Preferences slide before measuring");
         columns.forEach(column => fuzzyCompare(button.width, column, 1, "Diagnostics Show shares the actual Appearance combo control column, independent of a private layout property; actual button=" + button.width + "; actual colour control width=" + column));
         dialog.reject();
