@@ -58,9 +58,9 @@ int bounded_max_iterations(int declared);
 
 // One translated result entry: the resolved edi parameter + the refined value and its e.s.d.
 struct RefinedValue {
-    ResolvedParameter resolved;
-    double value;
-    double uncertainty;
+    ResolvedParameter resolved{};
+    double value = 0.0;
+    double uncertainty = 0.0;
     std::string label;  // crysta's label for the value, the key the machine record uses
 };
 

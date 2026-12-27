@@ -167,7 +167,7 @@ enum class When { Always, Ticked, On, WithFile, Nuclear, Given };
 enum class Needs { Nothing, Axis, Cell, CellOrLinear };
 struct GroupItem {
     std::string_view group, item;
-    unsigned kinds;
+    unsigned kinds = 0;
     int half = 0;
     When when = When::Always;
     Needs needs = Needs::Nothing;
@@ -231,11 +231,11 @@ constexpr std::array kGroupOrder{
 // is tried only when a displacement is `sizes` of its s.u. below zero, and stays when none is afterwards.
 struct TriedEffect {
     std::string_view name, category, type;
-    unsigned kinds;
-    double sizes, f;
-    double least;  // and it is at least this large, in its own unit
-    bool each;     // every dataset by itself, else all together
-    bool asked_by_negative;
+    unsigned kinds = 0;
+    double sizes = 0.0, f = 0.0;
+    double least = 0.0;  // and it is at least this large, in its own unit
+    bool each = false;   // every dataset by itself, else all together
+    bool asked_by_negative = false;
 };
 constexpr std::array kTriedEffects{
     TriedEffect{"effect.surface_roughness", "surface_roughness", "pitschke", kXrayCw, 3.0, 0.0, 0.0, true, true},
@@ -3230,6 +3230,7 @@ struct FitSequenceRun::State : KeptResult {
         Project& candidate;
         Project& from;                   // what its physical checks compare with: where its values started
         std::set<std::string> varied;    // every direction the fit had free
+        // cppcheck-suppress uninitMemberVarNoCtor ; a reference, bound where the struct is made
         const std::set<std::string>& told;  // those not judged by their s.u.: holding them costs too much
         const GroupAsk& ask;
         bool from_outside = false;  // it holds a term at its limit whose kept value is beyond that
@@ -3812,6 +3813,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     starts = values_of(*accepted);  // the report's Start column: the values before the sequence
     origin = std::make_unique<Project>(*accepted);
 
+    // cppcheck-suppress passedByValue ; a coroutine keeps its own copy: a reference would outlive the caller's text
     finish = [this](std::string given_status, std::string given_reason) -> Part<FitSequenceReport> {
         if (any_accepted && given_status == "completed" && !cancelled()) {
             co_await judge_end();
@@ -4863,14 +4865,17 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         }
         // A fit whose displacement tensor is not physical cannot be the result, so its hold has nothing to go back to: it is judged
         // against the last kept fit.
-        if (std::isfinite(fitted.wss) && rule != "negative" && rule != "physical_check:adp_tensor" && phase.empty() && limits.size() < held.size() && !ask.physical)
+        Project* named_by = before ? before->candidate.get() : candidate.get();
+        if (std::isfinite(fitted.wss) && rule != "negative" && rule != "physical_check:adp_tensor" && phase.empty() && limits.size() < held.size() && !ask.physical) {
             before = Before{std::move(candidate), free, places, held, rule, held_for, fitted};
+            named_by = before->candidate.get();
+        }
         const bool names = rule == "negative" || rule == "undetermined";
         held_for += (held_for.empty() ? "" : "; ") + (phase.empty() ? hold_reason(failure) : "phase_not_seen:" + joined_names(held));
         const auto gone = hold(held, rule);
         if (before) before->held = gone;
         for (const auto& [path, limit] : limits) places[path] = limit;
-        if (auto* named_by = before ? before->candidate.get() : candidate.get(); names && named_by && std::isfinite(fitted.wss)) note_held(*named_by, fitted.result, fitted.wss, gone);
+        if (names && named_by && std::isfinite(fitted.wss)) note_held(*named_by, fitted.result, fitted.wss, gone);
         if (no_width)
             for (const auto& path : gone) places[path] = starts.at(path);
         std::vector<std::string> left(free.begin(), free.end());

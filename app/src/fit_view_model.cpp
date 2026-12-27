@@ -2036,6 +2036,7 @@ bool FitViewModel::restoreAccepted(quint64 owner) {
     edi::Project back(*accepted);
     const std::vector<QString> reports = keepReports(back);
     const QString refusal = owner_.restoreProject(back);
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (!self) return false;
     if (!refusal.isEmpty() || owner_.retired_) return false;
     // The rejected trial leaves no Undo step behind: Undo continues from the accepted fit, never into the trial.
@@ -2044,8 +2045,10 @@ bool FitViewModel::restoreAccepted(quint64 owner) {
     dropTrialHistory();
     manual_since_accepted_ = false;
     showRestoredRecord();
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (!self || owner_.retired_) return true;
     owner_.showTrialRecord();
+    // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (!self) return true;
     restoring_ = false;
     return true;

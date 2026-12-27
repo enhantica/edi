@@ -25,7 +25,7 @@ struct Conditions {
 };
 
 struct Row {
-    double x, y, factor;
+    double x = 0.0, y = 0.0, factor = 1.0;
     std::string x_text;
 };
 

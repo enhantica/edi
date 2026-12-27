@@ -524,12 +524,14 @@ bool ProjectViewModel::createNewExperiment(const QList<DataLoadAnswer>& values, 
         refuseNew(refusal);
         return false;
     }
-    new_->creating = true;
-    new_->values = values;
-    new_->own = ownFields(typed);
-    new_->settling_refusal.clear();
-    new_->refusal.clear();
-    new_->data_refusal.clear();
+    // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
+    auto& asked = *new_;
+    asked.creating = true;
+    asked.values = values;
+    asked.own = ownFields(typed);
+    asked.settling_refusal.clear();
+    asked.refusal.clear();
+    asked.data_refusal.clear();
     announceNew();
     if (!self || !new_) return false;
     if (new_->data) {

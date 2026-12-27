@@ -1725,7 +1725,7 @@ struct AssistantViewModel::State {
         if(history_archive && history_archive_thread.isEmpty() && !history_base_included &&
             history_archive->view().path.endsWith("/assistant/history.json") && !history_legacy_archive)
             history_legacy_archive=std::move(history_archive);
-        keep_left_archive(std::move(history_archive));
+        else keep_left_archive(std::move(history_archive));
         history_archive=std::move(prepared);history_path=path;history_archive_thread=original;
         if(adoptInitial) {
             if(original.isEmpty())history=view.latest_rows;
@@ -12175,7 +12175,7 @@ struct AssistantViewModel::State {
         const auto [alias_ids, constraint_ids] = visible_created(writes);
         // Per parameter field, the playback's writes in order: the step each followed or made, what the field held
         // before the playback first wrote it, and what each write left.
-        struct FieldWrite { edi::History::Id step; edi::RelationsUndo::ParameterState after; };
+        struct FieldWrite { edi::History::Id step = 0; edi::RelationsUndo::ParameterState after; };
         std::map<std::pair<std::string, int>, std::pair<edi::RelationsUndo::ParameterState, std::vector<FieldWrite>>> fields;
         for (const auto& write : writes) {
             for (const auto& first : write.before.parameters) {

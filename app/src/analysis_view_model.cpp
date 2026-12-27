@@ -415,7 +415,7 @@ QString ConstraintListModel::applyRow(const void* key, const QList<QVariant>& va
     auto* constraint = const_cast<edi::ParameterConstraint*>(static_cast<const edi::ParameterConstraint*>(key));
     const std::string before = constraint->id.value();
     const std::vector<std::string> freed = takeFreed(before);
-    const QString refusal = editor_.apply_relation_edit(edi::Edit::constraint_row(project_, *constraint, id.toStdString(), expression.toStdString(), freed));
+    QString refusal = editor_.apply_relation_edit(edi::Edit::constraint_row(project_, *constraint, id.toStdString(), expression.toStdString(), freed));
     if (!refusal.isEmpty()) {
         if (!freed.empty()) freed_[before] = freed;
         return refusal;
