@@ -2729,6 +2729,17 @@ struct SequenceAdoption {
 
 namespace {
 
+// Which part of the sequence goes on next. A part that begins another one or ends only says so here and returns, and this
+// loop resumes the next one: the stack stays one part deep however many fits a run makes. A handle returned from
+// await_suspend would need a tail call for that, which a compiler may refuse for a large part.
+struct Turn {
+    std::coroutine_handle<> next;
+    void run(std::coroutine_handle<> first) {
+        next = first;
+        while (next) std::exchange(next, nullptr).resume();
+    }
+};
+
 // A part of the sequence as a coroutine. It waits before every fit, so one caller can show what the fit starts from
 // and have Fit pressed, and another lets it go on at once. A part another one awaits runs inside it.
 template <class T>
@@ -2738,15 +2749,14 @@ public:
     using Handle = std::coroutine_handle<promise_type>;
     struct Return {
         bool await_ready() const noexcept { return false; }
-        std::coroutine_handle<> await_suspend(Handle ended) const noexcept {
-            return ended.promise().caller ? ended.promise().caller : std::coroutine_handle<>(std::noop_coroutine());
-        }
+        void await_suspend(Handle ended) const noexcept { ended.promise().turn->next = ended.promise().caller; }
         void await_resume() const noexcept {}
     };
     struct promise_type {
         std::optional<T> value;
         std::exception_ptr error;
         std::coroutine_handle<> caller;
+        Turn* turn = nullptr;
         Part get_return_object() { return Part(Handle::from_promise(*this)); }
         std::suspend_always initial_suspend() noexcept { return {}; }
         Return final_suspend() noexcept { return {}; }
@@ -2766,7 +2776,10 @@ public:
         if (handle_) handle_.destroy();
     }
 
-    void begin() { handle_.resume(); }
+    void begin(Turn& turn) {
+        handle_.promise().turn = &turn;
+        turn.run(handle_);
+    }
     bool done() const { return handle_.done(); }
     T take() {
         if (handle_.promise().error) std::rethrow_exception(handle_.promise().error);
@@ -2776,9 +2789,11 @@ public:
     }
 
     bool await_ready() const noexcept { return false; }
-    std::coroutine_handle<> await_suspend(std::coroutine_handle<> caller) noexcept {
+    template <class Caller>
+    void await_suspend(std::coroutine_handle<Caller> caller) noexcept {
         handle_.promise().caller = caller;
-        return handle_;
+        handle_.promise().turn = caller.promise().turn;
+        handle_.promise().turn->next = handle_;
     }
     T await_resume() { return take(); }
 
@@ -2878,6 +2893,7 @@ struct FitSequenceRun::State : KeptResult {
         std::vector<std::string> fitted;  // the datasets an independent fit has something to vary in; empty: all of them
     };
     std::optional<Waiting> waiting;
+    Turn turn;
     std::optional<Part<bool>> part;  // the stage under way, or the closing fits
     bool closing_begun = false;
     FitSequenceStageOutcome stage_outcome;       // the stage under way's
@@ -5929,7 +5945,7 @@ void FitSequenceRun::State::begin_next() {
         closing_begun = true;
         part.emplace(run_closing());
     }
-    part->begin();
+    part->begin(turn);
     settle_part();
 }
 
@@ -5941,7 +5957,7 @@ void FitSequenceRun::State::go_on() {
     trial_kept = false;
     const auto resume = waiting->resume;
     waiting.reset();
-    resume.resume();
+    turn.run(resume);
     settle_part();
 }
 
