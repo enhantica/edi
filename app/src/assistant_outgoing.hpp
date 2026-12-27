@@ -24,7 +24,7 @@ enum class Role { Context, Project, Structure, SpaceGroup, Site, Dataset, Axis,
     NativeState, Calculation, InterfaceGroup, Result, Fit, ScanOutcome, FitCorrelations, FitCorrelation, ReaderFacts, SelectedText, DataInspection, DataColumn, DataRow, DataPhase,
     DataSummary, DataSummaryRange, DataSummaryMask, DataSummaryColumn, DataSummaryWitness,
     DataSummaryMoments, DataSummarySigma, DataPhysicalComponents, Misfit, MisfitRegion, MisfitBackground, MisfitPeak,
-    SequenceReport, SequenceWarning, SequenceBank, SequenceParameter, SequenceMoment, SequenceHeld, SequenceTrial, SequenceFit, SequenceStage, SequencePair, SequenceRelation, SequenceAction, ResearchHit };
+    SequenceReport, SequenceWarning, SequenceBank, SequenceParameter, SequenceMoment, SequenceHeld, SequenceTrial, SequenceFit, SequenceStage, SequencePair, SequenceRelation, SequenceAction, SequenceNote, SequenceStep, ResearchHit };
 inline constexpr std::string_view wire_schema="edi.assistant.outgoing/1";
 inline constexpr std::string_view unanchored_cw_dilation="unanchored_cw_dilation";
 // One fixed field: JSON punctuation/token and the existing encoding walk's
@@ -110,7 +110,7 @@ inline const Field* fields(Role role, std::size_t& count) {
     case Role::FitCorrelations: { ROWS(T("source"),T("fit_attempt"),T("call_id"),T("model_currentness"),B("pairs_available"),A("pairs",FitCorrelation)); }
     case Role::FitCorrelation: { ROWS(T("parameter_unique_name_i"),T("parameter_unique_name_j"),N("correlation")); }
     // The standard fitting sequence's report (edi ADR-0124 §1) and the research tool's matches (§2).
-    case Role::SequenceReport: { ROWS(T("schema"),B("fits_indexed"),T("status"),T("reason"),B("project_restored"),T("family"),Field{"scope",Type::TextArray},N("n_points"),N("n_free"),N("degrees_of_freedom"),N("weighted_sum_of_squares"),N("reduced_chi_square"),N("reduced_chi_square_start"),N("rp"),N("rwp"),N("rexp"),N("rf_squared"),N("wrf_squared"),O("suggested_action",SequenceAction),A("banks",SequenceBank),A("relations",SequenceRelation),Field{"relations_added",Type::TextArray},A("parameters",SequenceParameter),A("moments",SequenceMoment),A("held",SequenceHeld),Field{"undetermined",Type::TextArray},A("warnings",SequenceWarning),Field{"hints",Type::TextArray},O("trial",SequenceTrial),A("stages",SequenceStage),A("fits",SequenceFit)); }
+    case Role::SequenceReport: { ROWS(T("schema"),B("fits_indexed"),T("status"),T("reason"),B("project_restored"),T("family"),T("fitting_mode"),Field{"scope",Type::TextArray},N("n_points"),N("n_free"),N("degrees_of_freedom"),N("weighted_sum_of_squares"),N("reduced_chi_square"),N("reduced_chi_square_start"),N("rp"),N("rwp"),N("rexp"),N("rf_squared"),N("wrf_squared"),O("suggested_action",SequenceAction),A("banks",SequenceBank),A("relations",SequenceRelation),Field{"relations_added",Type::TextArray},A("parameters",SequenceParameter),A("moments",SequenceMoment),A("held",SequenceHeld),Field{"undetermined",Type::TextArray},A("warnings",SequenceWarning),Field{"hints",Type::TextArray},O("trial",SequenceTrial),A("stages",SequenceStage),A("fits",SequenceFit),A("notes",SequenceNote),A("steps",SequenceStep)); }
     case Role::SequenceBank: { ROWS(T("name"),N("n_points"),N("rp"),N("rwp"),N("rexp"),N("rf_squared"),N("wrf_squared"),N("chi_square")); }
     case Role::SequenceParameter: { ROWS(T("path"),T("name"),T("label"),T("unit"),T("scope"),T("stage"),N("start"),N("value"),N("su"),T("su_reason")); }
     case Role::SequenceMoment: { ROWS(T("path"),T("name"),T("label"),T("unit"),T("scope"),T("stage"),N("value"),T("set_by")); }
@@ -120,6 +120,9 @@ inline const Field* fields(Role role, std::size_t& count) {
     case Role::SequenceTrial: { ROWS(T("stage"),Field{"scope",Type::TextArray},N("reduced_chi_square"),N("rp"),N("rwp"),N("rexp"),A("banks",SequenceBank)); }
     case Role::SequenceFit: { ROWS(T("stage"),N("stage_index"),T("scope"),T("kind"),T("reason"),N("chi_square"),N("rwp"),N("iterations"),T("stopping_rule"),Field{"held",Type::TextArray}); }
     case Role::SequenceStage: { ROWS(T("name"),N("part"),T("intensities"),T("scope"),Field{"tried",Type::TextArray},Field{"accepted",Type::TextArray},T("status"),N("chi_square_before"),N("chi_square_after"),N("rwp"),N("iterations"),B("many_iterations"),O("pair",SequencePair),T("reason"),T("stopping_rule"),Field{"retry_removed",Type::TextArray},N("gain"),N("f_value"),N("f_count"),N("correlation"),A("residual_windows",Misfit)); }
+    // The lines below the result tables and the steps in words, the members Python has (edi ADR-0045).
+    case Role::SequenceNote: { ROWS(T("title"),T("text"),B("serious"),Field{"paths",Type::TextArray}); }
+    case Role::SequenceStep: { ROWS(N("number"),T("mark"),T("text"),T("chi_square"),T("reason")); }
     case Role::SequencePair: { ROWS(T("first"),T("second"),N("r")); }
     case Role::SequenceRelation: { ROWS(T("id"),T("expression"),B("enabled")); }
     case Role::SequenceAction: { ROWS(T("kind"),T("message")); }
