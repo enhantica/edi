@@ -100,13 +100,23 @@ def test_fit_and_reset_buttons_follow_effective_fit_state():
 def progress_edge(text):
     area = item(text, 'statusBar.fit')
     right = property_value(area, 'anchors.right')
-    observed = evaluate(
-        '[[false,false],[true,false],[false,true],[true,true]].map(([visible,assistant]) => { '
-        'const tutorialStrip = {visible, left: 70}; assistantGroup.visible=assistant; '
-        'return (' + right + '); })',
-        'const parent = {left: 0, right: 100};const assistantGroup={visible:false,left:40};',
+    neighbours = ''.join(
+        f'const {name}=({property_value(area, name)});'
+        for name in ('besideAssistant', 'besideTutorial')
     )
-    assert observed == [100, 70, 40, 40], (
+    observed = evaluate(
+        '[[false,false],[true,false],[false,true],[true,true],[true,true,false],'
+        '[true,false,true,false]].map(('
+        '[visible,assistant,assistantBeside=true,tutorialBeside=true]) => {'
+        'const tutorialStrip={visible,left:70,parent:tutorialBeside?parent:null};'
+        'const assistantGroup={visible:assistant,left:40,parent:assistantBeside?parent:null};'
+        + neighbours
+        + 'return ('
+        + right
+        + '); })',
+        'const parent={left:0,right:100};',
+    )
+    assert observed == [100, 70, 40, 40, 70, 100], (
         'Fit uses the bar right edge normally and sits just left of the active tutorial strip'
     )
     strip = item(text, 'statusBar.tutorial')

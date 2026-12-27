@@ -935,16 +935,17 @@ void ReportViewModel::setFigure(const QString& name, const QImage& image) {
 void ReportViewModel::refuseMissingFigures(const QStringList& names) {
     QStringList shown;
     for (const QString& name : names) {
-        const std::size_t index = name.section(QLatin1Char('-'), 1).toULongLong();
-        const auto of = [index](const std::vector<std::string>& ids) {
-            return index < ids.size() ? QString::fromStdString(ids[index]) : QString();
+        bool numbered = false;
+        const std::size_t index = name.section(QLatin1Char('-'), 1).toUInt(&numbered);
+        const auto of = [index, numbered](const std::vector<std::string>& ids) {
+            return numbered && index < ids.size() ? QString::fromStdString(ids[index]) : QString();
         };
         if (name.startsWith(QLatin1String("structure-"))) {
             shown.append(tr("structure %1").arg(of(report_.structure_ids)));
         } else if (name.startsWith(QLatin1String("pattern-"))) {
             shown.append(tr("experiment %1").arg(of(report_.experiment_ids)));
         } else {
-            const bool known = report_.evolution && index < report_.evolution->size();
+            const bool known = numbered && report_.evolution && index < report_.evolution->size();
             shown.append(tr("the evolution of %1").arg(known ? QString::fromStdString((*report_.evolution)[index].name) : name));
         }
     }

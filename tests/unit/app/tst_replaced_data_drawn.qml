@@ -304,9 +304,11 @@ TestCase {
         const old = project.currentExperiment;
         verify(old.fitOutcome !== "" && project.fit.goodnessOfFit !== "",
                "The prior fit establishes an outcome and quality");
-        MeasuredLoad.run(this, app, project, () =>
-            verify(project.loadDataInto(old, Probe.referenceUrl("replacement.xye")),
-                   "The ordinary loader replaces the fitted row's measurements"));
+        MeasuredLoad.run(this, app, project, () => {
+            verify(!project.loadDataInto(old, Probe.referenceUrl("replacement.xye")),
+                   "Replacing measured data waits for the user's answer (ADR-0149)");
+            MeasuredLoad.answerOneWay(this, Ui.experimentDialog(this, app, "datasets.replaceData"), true);
+        });
         tryVerify(() => !project.calculating && Probe.datasetReady(project), 15000,
                   "Replacement publishes the new measured grid before the chart checks");
         const current = project.currentExperiment;

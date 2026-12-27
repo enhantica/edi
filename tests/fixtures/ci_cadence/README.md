@@ -152,7 +152,7 @@ unchanged.
 | `names-gone-in-26.20.txt` | none                         | the 133 others, each with the reason                  |
 | `edi-cutover-linux.json`  | hashes of the Linux commands | the readable Linux steps of 26.20's full routes       |
 | `linux_changes.py`        | none                         | each later change of a step or task, with its ADR     |
-| `script-changes.diff`     | none                         | the later changes of two protected scripts            |
+| `script-changes.diff`     | none                         | the later changes of three protected scripts          |
 
 - New tests since October are not added: the release lists 316,073 names, and each
   later rename would need an entry here.

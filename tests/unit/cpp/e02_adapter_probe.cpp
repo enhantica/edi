@@ -30,7 +30,7 @@ void require(bool condition, const char* message) {
 void require_parameter(const crysta::Parameter& actual, double value, crysta::Uncertainty esd, bool free,
                        const char* message) {
     require(actual.value() == value, message);
-    require(actual.uncertainty() == esd, message);
+    require(actual.uncertainty_state() == esd, message);
     require(actual.free() == free, message);
 }
 
@@ -54,7 +54,7 @@ void require_absorption_uses_public_value_cache_behavior(const edi::Project& sou
     require(project.experiment().absorption.size() == 1,
             "the converted Hewat cylinder must contain only its active coefficient");
     require_parameter(
-        project.experiment().absorption.at(0), 0.0, 0.0, false,
+        project.experiment().absorption.at(0), 0.0, {}, false,
         "the active absorption coefficient preserves value uncertainty and free state");
     const crysta::NeutronScattering scattering =
         source.structure().scattering_lengths_fm.empty()

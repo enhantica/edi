@@ -348863,6 +348863,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_staging_cleanup.py::test_link
 UNMEASURED:failed-in-this-run	tests/system/py/test_staging_cleanup.py::test_link_copy_fallback_refuses_failed_cleanup_before_reusing_entries[hard-core]
 UNMEASURED:failed-in-this-run	tests/system/py/test_staging_cleanup.py::test_link_copy_fallback_refuses_failed_cleanup_before_reusing_entries[symbolic-api]
 UNMEASURED:failed-in-this-run	tests/system/py/test_staging_cleanup.py::test_link_copy_fallback_refuses_failed_cleanup_before_reusing_entries[symbolic-core]
+0.082	tests/system/py/test_staging_cleanup.py::test_unsettled_aside_journal_refuses_save_and_preserves_earlier_project
 UNMEASURED:awaiting-ci	tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_accessible_scan_controls:independent]
 UNMEASURED:awaiting-ci	tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_accessible_scan_controls:scan]
 UNMEASURED:awaiting-ci	tests/system/py/test_status_fit_controls.py::test_status_fit_contract[test_accessible_status_start]
@@ -357030,7 +357031,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 14.538	tests/system/py/test_slider_pointer_release.py
 # module-cost: 5.110	tests/system/py/test_slider_release_contract.py
 # module-cost: 28.755	tests/system/py/test_stacked_line_quality.py
-# module-cost: 8.957	tests/system/py/test_staging_cleanup.py
+# module-cost: 22.258	tests/system/py/test_staging_cleanup.py
 # module-cost: 133.169	tests/system/py/test_status_fit_controls.py
 # module-cost: 9.952	tests/system/py/test_structure_backend.py
 # module-cost: 11.822	tests/system/py/test_structure_bonds_and_types.py

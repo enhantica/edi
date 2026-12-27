@@ -32,8 +32,11 @@ Item {
         AtomSiteAdpGroup {}
     }
     Component {
-        id: makeScatteringLengthsGroup
-        ScatteringLengthsGroup {}
+        id: makeStructurePage
+        StructurePage {
+            anchors.fill: parent
+            current: true
+        }
     }
     Component {
         id: makeExperimentsGroup
@@ -155,7 +158,6 @@ Item {
                     StructuresGroup: makeStructuresGroup,
                     AtomSitesGroup: makeAtomSitesGroup,
                     AtomSiteAdpGroup: makeAtomSiteAdpGroup,
-                    ScatteringLengthsGroup: makeScatteringLengthsGroup,
                     ExperimentsGroup: makeExperimentsGroup,
                     LinkedStructureGroup: makeLinkedStructureGroup,
                     PreferredOrientationGroup: makePreferredOrientationGroup,
@@ -181,6 +183,36 @@ Item {
         }
         function prepare(data) {
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
+            if (data.table === "scatteringLengths.list") {
+                const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20/project"));
+                const path = "structures/cosio.edi";
+                const source = SettingsProof.text(root, path);
+                verify(source.length > 0 && !source.includes("_scattering_length.type_symbol"),
+                       "The CoSiO fixture starts with a readable structure and no overrides");
+                verify(SettingsProof.write(root, path, source +
+                    "\n\nloop_\n_scattering_length.type_symbol\n_scattering_length.length_fm\nCo 2.49\nO 5.803\n"),
+                    "The saved CoSiO input has two real scattering-length overrides");
+                verify(Session.openProject(root), "The saved CoSiO project opens normally");
+                group = makeStructurePage.createObject(surface);
+                verify(group && waitForPolish(group), "The production Structure sidebar finishes layout");
+                group.showSidebarTab(true);
+                let category;
+                tryVerify(() => {
+                    const pane = group.displayedSidebarItem;
+                    category = pane && pane.objectName === "sideBar.content.extras"
+                        ? findChild(pane, "group.scattering_length") : null;
+                    return category && category.shown;
+                }, 3000, "The active Extra pane owns the Scattering lengths group");
+                category.collapsed = false;
+                tryVerify(() => {
+                    table = findChild(category, data.table);
+                    return table && table.count === 2 && !category.folding && inWindow(table);
+                }, 3000, "The expanded production table exposes both loaded overrides");
+                table.positionViewAtIndex(0, ListView.Beginning);
+                table.forceLayout();
+                verify(waitForPolish(table), "Both production rows finish layout before input");
+                return;
+            }
             if (data.type === "SingleCrystalTable") {
                 const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project"));
                 verify(Session.openProject(root), "Single-crystal row input uses the actual loaded reflection model");
@@ -194,7 +226,7 @@ Item {
                 verify(project.duplicateStructure(), "Selection has distinct real structure identities");
             if (data.table === "experiments.list" || data.table === "jointFit.list")
                 verify(project.duplicateExperiment(), "Selection has distinct real experiment identities");
-            const seed = data.table === "scatteringLengths.list" ? structure.scatteringLengths : data.table === "excludedRegions.list" ? experiment.excludedRegions : data.table === "aliases.list" ? project.analysis.aliases : data.table === "constraints.list" ? project.analysis.constraints : data.table === "linkedStructure.list" ? experiment.linkedStructures : data.table === "preferredOrientation.list" ? experiment.preferredOrientation : null;
+            const seed = data.table === "excludedRegions.list" ? experiment.excludedRegions : data.table === "aliases.list" ? project.analysis.aliases : data.table === "constraints.list" ? project.analysis.constraints : data.table === "linkedStructure.list" ? experiment.linkedStructures : data.table === "preferredOrientation.list" ? experiment.preferredOrientation : null;
             if (seed) {
                 if (data.table === "preferredOrientation.list") {
                     if (!seed.count)
@@ -288,16 +320,33 @@ Item {
             table.forceLayout();
             verify(waitForPolish(table), "The first production delegates materialize before the click");
         }
-        function click(cell, passive) {
-            verify(cell && (cell.enabled || passive), "The real input cell exists and accepts pointer events");
-            Ui.scrollIntoView(cell);
+        function cellAt(row, column, preferPopup) {
+            const cell = Render.cells(table.itemAtIndex(row))[column];
+            return preferPopup ? Render.descendants(cell).find(item => item.popup && item.enabled) || cell : cell;
+        }
+        function inWindow(item) {
+            return item && item.parent && item.Window.window && item.visible;
+        }
+        function inputTarget(lookup, passive) {
+            const ready = item => inWindow(item) && (item.enabled || passive) && Ui.clickPoint(item) !== null;
+            tryVerify(() => ready(lookup()), 2000, "The current input delegate is visible in a window and exposed");
+            const item = lookup();
+            verify(ready(item), "The resolved input delegate is still attached before input");
+            return item;
+        }
+        function click(lookup, passive) {
+            tryVerify(() => inWindow(lookup()), 2000, "The current delegate is attached before scrolling");
+            Ui.scrollIntoView(lookup());
+            const cell = inputTarget(lookup, passive);
             const point = Ui.clickPoint(cell);
-            verify(point !== null, "Input stays inside the actual clipped table viewport");
+            const receiver = cell.Window.window.contentItem;
+            const at = cell.mapToItem(receiver, point.x, point.y);
             let delay = 0;
             for (let p = cell.parent; p; p = p.parent)
                 if (typeof p.pressDelay === "number")
                     delay = Math.max(delay, p.pressDelay + 1);
-            mouseClick(cell, point.x, point.y, Qt.LeftButton, Qt.NoModifier, delay);
+            // The press can replace a delegate before QtTest sends the release.
+            mouseClick(receiver, at.x, at.y, Qt.LeftButton, Qt.NoModifier, delay);
         }
         function bars() {
             return Render.descendants(table).filter(item => item.objectName === "currentRowBar" && item.visible && item.opacity > 0);
@@ -325,6 +374,8 @@ Item {
             surface.Window.window.update();
             const row = table.itemAtIndex(index);
             const cells = Render.cells(row);
+            if (cells.length < 2)
+                return "";
             const left = cells[0].mapToItem(surface, cells[0].width, 4);
             const right = cells[1].mapToItem(surface, 0, 4);
             const at = {
@@ -376,27 +427,24 @@ Item {
             prepare(data);
             if (data.passive) {
                 for (const index of [0, 1]) {
-                    const row = table.itemAtIndex(index);
-                    verify(row !== null, "Passive tables expose more than an empty placeholder");
-                    const cells = Render.cells(row);
-                    const target = data.type === "ReportTable" ? row : cells[0] || Render.texts(row)[0];
-                    verify(target !== undefined, "A passive production row exposes real cells");
-                    click(target, true);
+                    const row = () => table.itemAtIndex(index);
+                    const cells = () => Render.cells(row());
+                    click(() => data.type === "ReportTable" ? row() : cells()[0] || Render.texts(row())[0], true);
                     table.forceActiveFocus();
                     keyClick(Qt.Key_Down);
                     compare(table.markerRow === undefined ? -1 : table.markerRow, -1, "A passive table remains without a current row after pointer and keyboard input");
                     compare(bars().length, 0, "A passive table draws no current-row marker");
-                    verify(!cells.some(cell => cell.marksCurrentRow && cell.font.bold), "Passive rows acquire no bold current-row number");
+                    verify(!cells().some(cell => cell.marksCurrentRow && cell.font.bold), "Passive rows acquire no bold current-row number");
                 }
                 return;
             }
             const target = table.count > 1 ? 1 : 0;
             if (data.mode === "cursor" || data.mode === "background") {
                 const column = data.textColumn === null ? 0 : data.textColumn;
-                const cell = Render.cells(table.itemAtIndex(target))[column];
+                const cell = () => cellAt(target, column);
                 click(cell);
                 if (data.mode === "cursor") {
-                    tryVerify(() => Render.descendants(cell).some(item => item.activeFocus && item.readOnly === false && item.cursorVisible === true && item.cursorRectangle && item.cursorRectangle.width > 0 && item.cursorRectangle.height > 0), 500, "A mouse click enables the active text cursor in the actual editable cell without a Tab press");
+                    tryVerify(() => Render.descendants(cell()).some(item => item.activeFocus && item.readOnly === false && item.cursorVisible === true && item.cursorRectangle && item.cursorRectangle.width > 0 && item.cursorRectangle.height > 0), 500, "A mouse click enables the active text cursor in the actual editable cell without a Tab press");
                 } else {
                     noFill(data);
                 }
@@ -404,8 +452,10 @@ Item {
             }
             if (data.mode === "hover") {
                 noFill(data);
-                const row = table.itemAtIndex(target);
-                mouseMove(row, 4, 4);
+                const row = inputTarget(() => table.itemAtIndex(target), true);
+                const receiver = row.Window.window.contentItem;
+                const at = row.mapToItem(receiver, 4, 4);
+                mouseMove(receiver, at.x, at.y);
                 const theme = data.dark ? "dark" : "light";
                 tryVerify(() => rowPixel(target) === RowStyle.reference.hover[theme], 1500, "Only the row under the pointer receives the independent hover background");
                 if (target)
@@ -414,7 +464,7 @@ Item {
                 return;
             }
             if (data.mode === "keyboard") {
-                click(Render.cells(table.itemAtIndex(0))[0]);
+                click(() => cellAt(0, 0));
                 if (target) {
                     table.forceActiveFocus();
                     keyClick(Qt.Key_Down);
@@ -432,20 +482,21 @@ Item {
             const columns = data.mode.startsWith("editable") ? [Number(data.mode.slice(8))] : [0];
             for (const column of columns) {
                 if (target)
-                    click(Render.cells(table.itemAtIndex(0))[0]);
-                const container = Render.cells(table.itemAtIndex(target))[column];
-                const cell = Render.descendants(container).find(item => item.popup && item.enabled) || container;
-                const number = [cell, ...Render.descendants(cell)].find(item => item.item && item.editText !== undefined);
+                    click(() => cellAt(0, 0));
+                const lookup = () => cellAt(target, column, true);
+                const cell = inputTarget(lookup);
+                const number = Render.descendants(cell).find(item => item.item && item.editText !== undefined);
                 if (data.mode.startsWith("editable") && number) {
                     const popup = Ui.parameterPopup(this, number);
                     const editor = Ui.parameterValue(this, number, popup);
                     verify(!number.activeFocus && Ui.exposed(editor), "The same click grants access to the popup editor without in-place focus");
                     popup.close();
                 } else {
-                    click(cell);
+                    click(lookup);
                     if (data.mode.startsWith("editable")) {
-                        verify(Render.descendants(cell).some(item => item.activeFocus) || (cell.popup && cell.popup.visible), "The same click also begins editing or opens the real choice popup");
-                        if (cell.popup && cell.popup.visible)
+                        const current = lookup();
+                        verify(current && (Render.descendants(current).some(item => item.activeFocus) || (current.popup && current.popup.visible)), "The same click also begins editing or opens the real choice popup");
+                        if (current.popup && current.popup.visible)
                             keyClick(Qt.Key_Escape);
                     }
                 }

@@ -124,11 +124,12 @@ def assert_canonical_call(call, case, digest):
 
 
 def assert_capture_exchange(record):
-    revision = record.get('edi_revision')
-    assert isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{40}', revision), (
-        'The capture must retain the running app revision'
+    capture = json.loads(CAPTURE_MANIFEST.read_text(encoding='utf-8'))['chatgpt']
+    revision = capture['edi_revision']
+    assert re.fullmatch(r'[0-9a-f]{40}', revision) and record.get('edi_revision') == revision, (
+        'The capture must retain the running app revision named by the capture manifest'
     )
-    sdk = json.loads(CAPTURE_MANIFEST.read_text(encoding='utf-8'))['chatgpt']['crysta_revision']
+    sdk = capture['crysta_revision']
     assert re.fullmatch(r'[0-9a-f]{40}', sdk) and record.get('crysta_revision') == sdk, (
         'The capture must identify the crysta source used by the recorded build'
     )
@@ -140,7 +141,8 @@ def assert_capture_exchange(record):
         'version': pin.replace('codex ', 'codex-app-server ', 1),
         'sha256': CAPTURE_RUNTIME_SHA256,
     }, 'The capture must retain the verified VM Codex executable and version'
-    instructions = (ROOT / 'data/assistant/instructions.md').read_bytes()
+    # Shallow CI retains the exact capture-revision bytes alongside the recordings.
+    instructions = (CAPTURES / 'instructions' / f'{revision}.txt').read_bytes()
     assert record.get('instruction_digest') == hashlib.sha256(instructions).hexdigest(), (
         'The capture must bind the canonical instruction bytes'
     )
@@ -219,7 +221,14 @@ def test_capture_manifest_accounts_for_every_prep_case_and_provider():
     assert re.fullmatch(r'[0-9a-f]{40}', chatgpt.get('crysta_revision', '')), (
         'The manifest must record the crysta source used by the recorded build'
     )
-    assert {key: value for key, value in chatgpt.items() if key != 'crysta_revision'} == {
+    assert re.fullmatch(r'[0-9a-f]{40}', chatgpt.get('edi_revision', '')), (
+        'The manifest must record the app revision used by the recorded build'
+    )
+    assert {
+        key: value
+        for key, value in chatgpt.items()
+        if key not in {'edi_revision', 'crysta_revision'}
+    } == {
         'model': 'gpt-6.2-sol',
         'effort': 'medium',
         'capture_site': 'task VM',
@@ -334,7 +343,9 @@ def test_chatgpt_recording_matches_engine_table(case, captured_engine_fits):
     ],
 )
 def test_capture_exchange_refuses_missing_or_changed_evidence(field, value, requirement):
-    record, _, _ = load_chatgpt_recording('pd-neut-cwl_lbco-hrpt')
+    path = CAPTURES / 'pd-neut-cwl_lbco-hrpt' / 'chatgpt.json'
+    record = json.loads(path.read_text(encoding='utf-8'))
+    assert_capture_exchange(record)
     key, _, nested = field.partition('.')
     if nested:
         record[key][nested] = value

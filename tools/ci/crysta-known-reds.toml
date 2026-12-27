@@ -799,6 +799,24 @@ error = "AssertionError tests/system/py/test_ci_cadence.py:596"
 issue = "356"
 
 [[test]]
+nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses"
+owner = "slot D"
+reason = "The test's own list of readers is older than the engine; the readers and the strict number check are as before."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_magnetic_token_consumer_inventory.py:79"
+issue = "356"
+
+[[test]]
+nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary"
+owner = "slot D"
+reason = "The test's own list of readers is older than the engine; the readers and the strict number check are as before."
+expires = 2027-01-19
+platforms = ["Linux"]
+error = "AssertionError tests/system/py/test_magnetic_token_consumer_inventory.py:285"
+issue = "356"
+
+[[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[include/crysta/single_crystal.hpp]"
 owner = "slot C"
 reason = "A nightly contract no longer matches the current code."

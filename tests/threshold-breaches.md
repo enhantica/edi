@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **157** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **23** | — | 131.830 s | 0 |
-| **total** | **342** | | **180** | | | **0** |
+| `system` | 77 | 5.0 s | **45** | — | 135.570 s | 0 |
+| **total** | **342** | | **202** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -353,3 +353,35 @@ It makes several fits of the lead sulfate pattern around one Undo. Measured in a
 Recorded in `tests/per-pr-runtimes.tsv`. Its removal needs a faster case or a move to the integration tier.
 
 - 0.341 s — `tests/unit/cpp/test_report_model_json.cpp::A scan report keeps held background values when its dataset cannot be read`
+
+### `tests/system/py/test_dictionary_app_display.py` — 13 breach(es), system tier
+
+Opens the desktop app and reads dictionary fields rendered by the native controls. The measured times are recorded in `tests/per-pr-runtimes.tsv` at dev `d3ccb2665`.
+
+- 26.060 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[experiment]`
+- 23.110 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[absorption]`
+- 20.060 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[analysis]`
+- 18.030 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[instrument]`
+- 17.880 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[preferred_orientation]`
+- 15.900 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[background]`
+- 15.170 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[structure]`
+- 14.390 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[fractional]`
+- 14.330 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[cell]`
+- 14.240 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[occupancy]`
+- 14.140 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[linked_structure]`
+- 13.540 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_numeric_categories_follow_file_spelling[peak]`
+- 11.410 s — `tests/system/py/test_dictionary_app_display.py::test_actual_app_pages_follow_dictionary_contract[report]`
+
+### `tests/system/py/test_e11_t5_dev_native_integration.py` — 9 breach(es), system tier
+
+Runs assistant setup through the desktop app. The measured times are recorded in `tests/per-pr-runtimes.tsv` at dev `d3ccb2665`.
+
+- 135.570 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[both]`
+- 133.370 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[points]`
+- 125.940 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[beam-points]`
+- 120.090 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[regions]`
+- 118.220 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[beam-covered]`
+- 110.400 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[d20-region]`
+- 105.220 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[beam-none]`
+- 20.760 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_whose_regions_leave_no_measured_point_is_refused_before_it_starts[on]`
+- 17.020 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_whose_regions_leave_no_measured_point_is_refused_before_it_starts[off]`

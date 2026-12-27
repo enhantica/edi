@@ -1354,7 +1354,13 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
             assert extension != baseline and retains_work(path, baseline, extension), (
                 'An added macOS alias is admitted in the original mapping layout too'
             )
-            retired = without_retired_app_aliases(path, candidate)
+            # Before: the script of 26.20. After: with the one input script-changes.diff names.
+            named = "    'tools/ci/compile_large.py',\n"
+            assert candidate.count(named) == path.endswith('.py'), (
+                'Only the native build lists the step for the large files as an input'
+            )
+            unchanged = candidate.replace(named, '')
+            retired = without_retired_app_aliases(path, unchanged)
             assert not any(alias in retired for alias in ('linux-64-app', 'osx-arm64-app')), (
                 'The retirement control must remove both historical custom-platform aliases'
             )
@@ -1362,7 +1368,7 @@ def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
                 'Removing only retired aliases must preserve canonical platform '
                 'and qualification operations'
             )
-            assert retains_work(path, baseline, candidate), (
+            assert retains_work(path, baseline, unchanged), (
                 'Canonical platforms preserve the frozen Linux mapping and qualification source'
             )
             assert not retains_work(path, baseline, 'true\n'), (
@@ -1782,7 +1788,7 @@ def test_catalogue_task_additions_cannot_replace_or_reorder_existing_work():
 
 
 def test_a_named_script_change_admits_no_other_line():
-    for path in ('tools/ci/cpp-test.sh', 'tools/ci/crysta_sdk.py'):
+    for path in ('tools/ci/cpp-test.sh', 'tools/ci/crysta_sdk.py', 'tools/ci/edi_native.py'):
         accepted = SHIPPED['execution_sources'][path]
         actual = (ROOT / path).read_text(encoding='utf-8')
         assert named_script_change(path, accepted, actual), (
