@@ -19247,7 +19247,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(643) (reflections-#) The rendered row has every declared column"
+error = "tests/unit/app/tst_table_geometry.qml(645) (reflections-#) The rendered row has every declared column"
 issue = "505"
 
 [[test]]
@@ -19256,7 +19256,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(869) (scan-with-extracts) Uncaught exception: Value is undefined and could not be converted to an object"
+error = "tests/unit/app/tst_table_geometry.qml(871) (scan-with-extracts) Uncaught exception: Value is undefined and could not be converted to an object"
 issue = "505"
 
 [[test]]
@@ -19265,7 +19265,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(966) () Changing unseen model content leaves the declared width unchanged"
+error = "tests/unit/app/tst_table_geometry.qml(968) () Changing unseen model content leaves the declared width unchanged"
 issue = "505"
 
 [[test]]
@@ -26303,7 +26303,7 @@ owner = "slot A"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 issue = "500"
 expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_tutorials.qml(365) (replace) 'The accident reaches an unmodified tutorial over a modified user project' returned FALSE. ()"
+error = "tests/unit/app/tst_onboarding_tutorials.qml(376) (replace) 'The accident reaches an unmodified tutorial over a modified user project' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_post_release_stability.qml::PostReleaseStability::test_a_series_survive_hover_and_analysis_switch"
