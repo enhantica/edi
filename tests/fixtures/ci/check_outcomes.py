@@ -558,8 +558,54 @@ def test_explicit_qt_pieces_are_spread_across_parts(tmp_path, monkeypatch):
     case = tmp_path / 'tst_saves.qml'
     monkeypatch.setattr(qt_tier.ci_shard, 'table', lambda: {'qt_file_pieces': {case.name: 4}})
     parts = qt_tier.split([case], {case.name: 48}, 3, start=[0, 100, 200])
-    assert sorted(map(len, parts)) == [1, 1, 2]
-    assert sorted(piece for part in parts for _, piece, _ in part) == list(range(4))
+    assert sorted(map(len, parts)) == [1, 1, 2], (
+        'An explicitly split file uses every part before it doubles up on one'
+    )
+    assert sorted(piece for part in parts for _, piece, _ in part) == list(range(4)), (
+        'Spreading the file still assigns every piece exactly once'
+    )
+
+
+def test_a_split_qt_data_row_gets_its_own_list_entry_and_outcome(tmp_path, monkeypatch):
+    case = tmp_path / 'tests/unit/app/tst_tabs.qml'
+    roster = tmp_path / 'rows.json'
+    roster.write_text('{"test_rows": ["first", "second"]}', encoding='utf-8')
+    monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
+    monkeypatch.setattr(
+        qt_tier,
+        'limits',
+        lambda: {case.name: {'limit': 30, 'functions': 1, 'data_rows': roster.name}},
+    )
+    monkeypatch.setattr(qt_tier, 'functions', lambda _runner, _case: ['Tabs::test_rows'])
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    prefix = 'tests/unit/app/tst_tabs.qml::Tabs::test_rows'
+    assert qt_tier.listing('runner', [case]) == [
+        (prefix + ':first', True),
+        (prefix + ':second', True),
+    ], 'The manifest names both separately scheduled data rows'
+
+    def answer(command, **options):
+        assert options['timeout'] == 30, 'The same per-function limit applies to a selected row'
+        # The second invocation reporting a different, green row must stay red.
+        (selected,) = command[7:]
+        assert selected in {'Tabs::test_rows:first', 'Tabs::test_rows:second'}, (
+            'Each runner invocation selects one listed row'
+        )
+        Path(command[4].removesuffix(',txt')).write_text(
+            'PASS   : edi_app::Tabs::test_rows(first)\nTotals: all passed\n', encoding='utf-8'
+        )
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(qt_tier.subprocess, 'run', answer)
+    target = outcomes.Writer(tmp_path, 'qt 1/1')
+    assert qt_tier.run('runner', (case, 0, 1), target, {}) == (2, False), (
+        'A different passing row leaves this part red'
+    )
+    rows = outcomes.read(tmp_path / 'qt-1-1.jsonl')['outcomes']
+    assert [(row['id'], row['outcome']) for row in rows] == [
+        (prefix + ':first', 'passed'),
+        (prefix + ':second', 'failed'),
+    ], 'The recorded results retain the two exact scheduled row identities'
 
 
 def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):

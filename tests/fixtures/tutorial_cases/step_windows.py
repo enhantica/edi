@@ -1,6 +1,8 @@
 """Which steps of a lesson a test can open alone, read from the lesson's own record."""
 
+import json
 import re
+from pathlib import Path
 
 # What a step's check says it opens, and what closes it again. The fit opens its results window.
 OPENS = (
@@ -93,7 +95,10 @@ WAYS_BACK = [
 
 
 def tour_walks(lessons):
-    """The rows that walk the two tours of the workflow pages two steps at a time."""
+    """Native row selectors for tour context, scrolling, and editing checks."""
+    short_walks = json.loads(
+        Path(__file__).with_name('short_walks.json').read_text(encoding='utf-8')
+    )
     return (
         [
             f'every_tour_step_restores_context:{tour}-{part}'
@@ -101,13 +106,12 @@ def tour_walks(lessons):
             for part in parts_of_steps(lessons, tour, 2)
         ]
         + [
-            f'each_step_scrolls_only_to_the_nearest_visible_edge:{page}'
-            for page in ('project', 'structure', 'experiment', 'analysis')
-        ]
-        + [
-            f'tour_context_survives_page_and_tab_changes:{tour}-{way}'
-            for tour in ('interface', 'tour-sidebar')
-            for way in ('jump', 'back')
+            f'{function.removeprefix("test_")}:{tag}'
+            for function in (
+                'test_each_step_scrolls_only_to_the_nearest_visible_edge',
+                'test_tour_context_survives_page_and_tab_changes',
+            )
+            for tag in short_walks[function]
         ]
         + ['next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10']
         + ['a_settled_card_stands_still:lesson-3.2-32']
@@ -117,13 +121,7 @@ def tour_walks(lessons):
         ]
         + [
             f'next_asks_before_it_leaves_a_text_edit:{answer}'
-            for answer in (
-                'cancel',
-                'apply-mouse',
-                'apply-keyboard',
-                'discard-mouse',
-                'discard-keyboard',
-            )
+            for answer in short_walks['test_next_asks_before_it_leaves_a_text_edit']
         ]
     )
 
@@ -135,13 +133,7 @@ TIME = {
     'limits': {
         'TutorialNavigation::test_' + row: 120
         for row in (
-            'each_step_scrolls_only_to_the_nearest_visible_edge:analysis',
             'next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10',
-            *(
-                f'next_asks_before_it_leaves_a_text_edit:{answer}-{by}'
-                for answer in ('apply', 'discard')
-                for by in ('mouse', 'keyboard')
-            ),
             'a_settled_card_stands_still:lesson-3.2-32',
             # CI's shared machines stopped these at 45 s.
             'callout_is_one_opaque_curve_outline',
@@ -164,11 +156,6 @@ TIME = {
                 for part in (4, 7, 8, 10, 11, 14)
             ),
         )
-    }
-    | {
-        f'TutorialNavigation::test_tour_context_survives_page_and_tab_changes:{tour}-{way}': 400
-        for tour in ('interface', 'tour-sidebar')
-        for way in ('jump', 'back')
     }
     # Measured at 170, 159 and 211 s: the way to their first step is long.
     | {
