@@ -58,12 +58,6 @@ TestCase {
         verify(app !== null, "Online loading is exercised in the production window");
         app.requestActivate();
         resetProject();
-        if (!loadGroupsOnly) {
-            tryVerify(() => {
-                settle();
-                return app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted;
-            }, 5000, "The production workflow pages are ready in the shared window");
-        }
         app.update();
         verify(waitForRendering(app.contentItem), "The production window renders before input");
     }
@@ -138,7 +132,7 @@ TestCase {
         return control;
     }
 
-    function click(item) {
+    function click(item, beforeInput = null) {
         Ui.scrollIntoView(item);
         tryVerify(() => Ui.exposed(item) && item.enabled, 3000,
                   "The production control accepts pointer input: " + item.objectName);
@@ -147,6 +141,7 @@ TestCase {
         for (let parent = item.parent; parent; parent = parent.parent)
             if (typeof parent.pressDelay === "number")
                 delay = Math.max(delay, parent.pressDelay + 1);
+        beforeInput?.();
         mouseClick(item, point.x, point.y, Qt.LeftButton, Qt.NoModifier, delay);
         settle();
     }
@@ -157,13 +152,15 @@ TestCase {
             settle();
         } else {
             AppState.open(data.page);
-            settle();
-            tryCompare(app.appBarCentralTabs, "currentIndex", data.page, 3000,
-                       "The named workflow page is selected");
             tryVerify(() => {
-                settle();
-                return app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted && !Ui.moving(app.contentItem);
-            }, 5000, "The current project's workflow pages finish building and sliding before input");
+                const page = pageItem();
+                if (app.appBarCentralTabs.currentIndex === data.page && page?.item &&
+                    Math.abs(page.mapToItem(app.contentItem, 0, 0).x) < 1)
+                    return true;
+                OnboardingProbe.incubate(app);
+                OnboardingProbe.advanceClock(100);
+                return false;
+            }, 5000, "The selected workflow page is built and in its visible viewport");
         }
         const group = pageControl("group." + data.group);
         if (group.collapsed)
@@ -204,22 +201,22 @@ TestCase {
         return button;
     }
 
-    function loadMenu(data) {
+    function loadMenu(data, beforeInput = null) {
         const load = openPage(data);
         const measured = data.action.startsWith("data");
         if (measured && data.adding) {
             const group = pageControl("group.datasets");
             if (group.collapsed)
                 click(group.titleArea);
-            click(pageControl("datasets.load"));
+            click(pageControl("datasets.load"), beforeInput);
         } else if (measured) {
             const project = Session.project;
             const empty = !project.scan && project.currentExperiment.calculationOnly;
             const prefix = empty ? "experiments.loadData." : "experiments.datasets.";
             const cell = pageControl(prefix + project.currentExperimentGroup);
-            click(empty ? measuredLoadButton(cell) : cell);
+            click(empty ? measuredLoadButton(cell) : cell, beforeInput);
         } else {
-            click(load);
+            click(load, beforeInput);
         }
         const menuName = data.group + (measured ? ".load.dataMenu" : ".load.menu");
         let menu;
@@ -230,6 +227,18 @@ TestCase {
         }, 3000, "The current workflow page opens its own Load menu: " + menuName);
         renderedLoadMenu = menu;
         return menu;
+    }
+
+    function check_first_load_while_later_pages_prepare(data) {
+        const project = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
+        verify(Session.openProject(project), "The first Load click starts from a populated project's cold pages");
+        const menu = loadMenu(data, () => {
+            verify(app.pagesBuilt < app.pagesWanted,
+                   "The first Load pointer click arrives while later workflow pages are still preparing: " + data.tag);
+            console.info("First Load during page preparation: " + data.tag + ", " + app.pagesBuilt + "/" + app.pagesWanted);
+        });
+        verify(menu.opened, "That first pointer click opens the selected control's own Load menu");
+        menu.close();
     }
 
     function closeCompetingLoadMenu(experiment) {
