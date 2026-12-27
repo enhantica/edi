@@ -2555,7 +2555,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A scan of a project not saved yet keeps its results in a working folder, as one copied into the project does.
     void ensureScanFolder();
     // A changed declaration lists, reads and admits the scan again (publish).
-    void followScanDeclaration();
+    // `copied`: the scan reads copies of the same files now, so how the last run ended still holds.
+    void followScanDeclaration(bool copied = false);
     // Re-derives whether the scan modes can run (a single template experiment and a listed scan).
     void syncScanAdmission();
     // The project's experiments are the scan's: one for a scan, those a series of joint fits names, in order.

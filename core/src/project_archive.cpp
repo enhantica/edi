@@ -436,9 +436,41 @@ std::string proven_place(const std::string& to, const std::string& place, const 
     return place;
 }
 
+// The text of one of crysta's kScanRowFiles with `data` as the folder in every row. crysta's relinked_scan_rows only
+// writes the same folder as another place reads it; the column is chosen as it does there.
+std::string rows_naming(const std::string& text, const std::string& data) {
+    if (data.find_first_of(",\"\r\n") != std::string::npos) return text;  // no plain cell holds such a name
+    std::vector<std::string> lines = lines_of(text);
+    if (lines.empty()) return text;
+    const std::string header = "," + lines.front() + ",";
+    // A scan of one experiment names a point by its file; a joint point's key has no folder.
+    std::size_t column = header.find(",file_path,");
+    if (column == std::string::npos) column = header.find(",point,");
+    if (column == std::string::npos) return text;
+    const auto before = std::ranges::count(header.substr(0, column), ',');
+    for (std::size_t line = 1; line < lines.size(); ++line) {
+        std::size_t start = 0;
+        for (auto cell = before; cell > 0 && start != std::string::npos; --cell) {
+            start = lines[line].find(',', start);
+            if (start != std::string::npos) ++start;
+        }
+        if (start == std::string::npos) continue;
+        const std::size_t slash = lines[line].substr(0, lines[line].find(',', start)).rfind('/');
+        if (slash == std::string::npos || slash <= start) continue;
+        lines[line].replace(start, slash - start, data);
+    }
+    return joined_lines(lines);
+}
+
+// The scan's folder as a project's text declares it, and as the relinked text does.
+struct ScanLink {
+    std::string written, place;
+};
+
 // One data block, lines `block` to `end`: its link items, by line. Answers whether a line changed.
 bool relink_block(std::vector<std::string>& lines, std::size_t block, std::size_t end, const std::string& from,
-                  const std::string& to, LinkRule rule, const std::map<std::string, std::string>& held) {
+                  const std::string& to, LinkRule rule, const std::map<std::string, std::string>& held,
+                  std::optional<ScanLink>& scan) {
     bool moved = false;
     for (const std::string_view category : {std::string_view("data_source"), std::string_view("edi_data_source"),
                                             std::string_view("sequential_fit"), std::string_view("edi_sequential_fit")}) {
@@ -463,6 +495,7 @@ bool relink_block(std::vector<std::string>& lines, std::size_t block, std::size_
         if (rule == LinkRule::open && leaves_folder(written)) {
             place = proven_place(to, place, written, file, recorded);
         }
+        if (!file && !place.starts_with(kNotFound)) scan = ScanLink{written, place};
         if (place != written) {
             const std::size_t cut = lines[*link].find('\n');
             lines[*link] = item_line(category, key, place, lines[*link].substr(0, cut)) +
@@ -482,6 +515,7 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
                                                     const std::string& from, const std::string& to, LinkRule rule,
                                                     const std::map<std::string, std::string>& held = {}) {
     std::map<std::string, std::string> changed;
+    std::optional<ScanLink> scan;
     for (const std::string& name : members) {
         if (!name.ends_with(".edi")) continue;
         const std::string text = read_bytes(folder / fs::path(name));
@@ -492,22 +526,25 @@ std::map<std::string, std::string> relinked_members(const fs::path& folder, cons
         for (std::size_t k = 0; k < lines.size(); ++k) {
             if (lines[k].starts_with(';')) field = !field;
             if (!field && lines[k].starts_with("data_")) {
-                if (relink_block(lines, block, k, from, to, rule, held)) moved = true;
+                if (relink_block(lines, block, k, from, to, rule, held, scan)) moved = true;
                 block = k;
             }
         }
-        if (relink_block(lines, block, lines.size(), from, to, rule, held)) moved = true;
+        if (relink_block(lines, block, lines.size(), from, to, rule, held, scan)) moved = true;
         if (!moved) continue;
         std::string out = joined_lines(lines);
         if (out != text) changed.emplace(name, std::move(out));
     }
     // An archive without the mark was read from an unknown folder: its rows stay as they are, like its links.
     if (rule == LinkRule::open_old) return changed;
+    // Rows of the scan's own folder name it as the relinked text does, whichever way they spelled it.
+    const bool own = scan && scan_results_name(folder.string(), from, scan->written);
     for (const char* file : crysta::kScanRowFiles) {
         const std::string name = std::string("analysis/") + file;
         if (std::find(members.begin(), members.end(), name) == members.end()) continue;
         const std::string text = read_bytes(folder / fs::path(name));
-        std::string rows = crysta::relinked_scan_rows(text, from, to, {});  // an absolute folder stays
+        std::string rows = own ? rows_naming(text, scan->place)
+                               : crysta::relinked_scan_rows(text, from, to, {});  // an absolute folder stays
         if (rows != text) changed.emplace(name, std::move(rows));
     }
     return changed;
@@ -1004,12 +1041,42 @@ void remember_files_beside(const fs::path& root, const fs::path& folder);
 }  // namespace
 
 void relink_project_folder(const std::string& folder, const std::string& from) {
+    // Only these files hold links. The others stay in the folder, so their names need not suit an archive.
+    std::vector<std::string> members;
+    std::error_code error;
+    for (fs::recursive_directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+        const fs::path relative = it->path().lexically_relative(folder);
+        std::error_code status;
+        if (excluded(relative)) {
+            if (it->is_directory(status)) it.disable_recursion_pending();
+        } else if (it->is_regular_file(status) &&
+                   (relative.extension() == ".edi" || relative.parent_path() == "analysis")) {
+            members.push_back(relative.generic_string());
+        }
+    }
+    if (error) throw IoError("cannot list " + folder + ": " + error.message());
     for (const auto& [name, text] :
-         relinked_members(fs::path(folder), project_archive_members(folder), from, folder, LinkRule::move)) {
+         relinked_members(fs::path(folder), members, from, folder, LinkRule::move)) {
         const fs::path file = fs::path(folder) / fs::path(name);
         fs::remove(file);
         write_member(file, text.data(), text.size(), name.c_str());
     }
+}
+
+std::vector<std::string> move_scan_results(const std::string& folder, const std::string& data) {
+    std::vector<std::string> changed;
+    for (const char* file : crysta::kScanRowFiles) {
+        const std::string name = std::string("analysis/") + file;
+        const fs::path path = fs::path(folder) / name;
+        std::error_code error;
+        if (!fs::is_regular_file(path, error)) continue;
+        const std::string text = read_bytes(path);
+        const std::string rows = rows_naming(text, data);
+        if (rows == text) continue;
+        crysta::output::replace_file(folder, path.string(), rows);
+        changed.push_back(name);
+    }
+    return changed;
 }
 
 std::string unpack_project_file(const std::string& path, const std::string& target, const WarningSink& on_warning) {
