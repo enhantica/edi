@@ -61,6 +61,10 @@ says so: check them. If both fits fail, it fits the same parameters group by gro
   and only if the fit stays as good. A value that [cannot be true](#a-negative-b-and-other-values-that-cannot-be-true)
   is held in any case. This is not an error; do not read a result from it. For a term held at 0 the report gives the
   fitted value where it knows it.
+
+  The 2θ zero and the time offset are not held for a small value. They say how well the sample is placed, and that is
+  never exactly 0. Auto fit holds one only if you keep it fixed, if it cannot be told apart from another parameter, or if
+  the fit does not end with it. The step says which.
 - **Tried:** Auto fit switched an effect on and fitted everything again. It keeps the effect only when it passes a test:
   - extinction, for a single crystal, must be clearly above zero and improve the fit. A detector that loses counts at the
     strongest reflections looks the same;

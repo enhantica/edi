@@ -25,7 +25,8 @@ squares, χ²ᵣ is χ² / (N − P).
    start: the ticked scales alone, then all, with at most twice the iterations. The lower end is kept. Ends over 1 %
    apart are named. When both fail, the terms are fitted in groups; a failed group is asked again at the end.
 3. The groups of all banks and datasets are fitted together. Independent ones are judged alone.
-4. With no box ticked, a loaded instrument file is not fitted. The zero offset is.
+4. With nothing ticked, an instrument file is not fitted. The 2θ or time offset is, however small: none is
+   exactly 0. Only the user, correlation above 0.99 or a failed fit holds it.
 5. Wavelength, DIFC, DIFA, polarisation and the Kα ratio are fitted only when ticked. Without an instrument file rise
    and decay are fitted, and kept when better.
 6. A background the project has is the user's; more than one point for ten data points, or a point without data, is
@@ -43,9 +44,9 @@ squares, χ²ᵣ is χ² / (N − P).
 10. Occupancies, a missing atom or phase, sample displacement and transparency are only hints. X-rays: the 2θ zero is
     fitted.
 11. Preferred orientation is a hint too: a senseless axis helps as much.
-12. A weak term is held at 0 where 0 means "no effect"; if that costs too much, at its start value; else it is fitted. Too
-    much is F = (χ²_held / χ²_free − 1) (N − P) / n above 4 for n held terms. A tensor is held or freed as a whole. At the
-    end held terms are asked once more. If any stays held, everything is fitted once from the start; that end is
+12. A weak term, no offset, is held at 0 where 0 means "no effect"; if that costs too much, at its start value; else it
+    is fitted. Too much is F = (χ²_held / χ²_free − 1) (N − P) / n above 4 for n held terms. A tensor is held or freed as
+    a whole. At the end held terms are asked again. If any stays held, all is fitted once from the start, that end
     taken when over 1 % lower. A Lorentzian term below zero is held at 0, an occupancy outside 0 to 1 at that
     limit, a coordinate without usable s.u. where it was.
 13. **Physical values at the end.** In the run a B may be negative; rule 9 can cure it. A B, Lorentzian term, scale,
@@ -180,7 +181,7 @@ flowchart TD
   O --> U{"Its own test passed?<br/>Extinction: F ≥ 4, > 3 s.u.<br/>Roughness: cures B #lt; 0<br/>TOF absorption: > 3 s.u.,<br/>at least 0.03 Å⁻¹"}
   U -- "yes: keep it" --> C
   U -- "no: off again" --> C
-  C{Shape, strain, offset or effect below 2 s.u.,<br/>or two terms correlated above 0.99?} -- yes --> H[Hold it at 0 if 0 is physical;<br/>if that costs too much, at its start value.<br/>Of a pair only one.<br/>Never held here: scale, cell, coordinates.<br/>Only if the fit stays as good: F ≤ 4.<br/>Still held after a second question: all fitted<br/>once from the start, the lower end stays] --> J
+  C{Shape, strain or effect below 2 s.u.,<br/>or two terms correlated above 0.99?} -- yes --> H[Hold it at 0 if 0 is physical;<br/>if that costs too much, at its start value.<br/>Of a pair only one.<br/>Never held here: scale, cell, coordinates.<br/>Only if the fit stays as good: F ≤ 4.<br/>Still held after a second question: all fitted<br/>once from the start, the lower end stays] --> J
   C -- no --> J{Is a value still not physical?<br/>B, Lorentzian term, width<br/>or scale below 0,<br/>mixing outside 0 to 1}
   J -- yes --> K[Held at its limit, mostly 0,<br/>whatever it costs in χ².<br/>Everything else is fitted once more.<br/>Named in the report, also where<br/>no such fit is possible] --> J
   J -- no --> E([Result: χ², what was held or tried and why.<br/>Correlations above 0.9 are named.<br/>Hints, not tried: preferred orientation, sample<br/>displacement, transparency, occupancies,<br/>a missing atom or phase])

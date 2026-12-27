@@ -13,6 +13,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "edi/model.hpp"
@@ -365,6 +366,8 @@ std::vector<std::string> fit_value_failures(Project& fitted);
 std::vector<FitValueWarning> negative_displacements(Project& fitted, const std::set<std::string>& varied,
                                                     bool clearly);
 std::string fit_sequence_report_json(const FitSequenceReport& report);
+/// Whether `path` is the 2θ or the time offset of an instrument. Auto fit never holds one for being small.
+bool zero_offset_path(std::string_view path);
 std::string fit_sequence_report_text(const FitSequenceReport& report);
 
 namespace fit_sequence_rules {

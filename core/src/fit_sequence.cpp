@@ -1288,8 +1288,9 @@ bool isotropic_displacement(const ParameterEntry& entry) {
     return entry.category == "atom_site" && entry.name == "adp_iso";
 }
 
-// The terms a model may do without, or a shift of the axis: only they are held for being weak. A scale, a cell, a
-// coordinate, a displacement and a magnetic moment never are.
+// The terms a model may do without, or a shift of the axis. Only they are held for being weak, but for the zero offset: it
+// says how well the sample or the detector is placed, which is never exactly zero. A scale, a cell, a coordinate, a
+// displacement and a magnetic moment never are.
 bool may_be_absent(std::string_view path) {
     const auto term = term_of(path);
     if (optional_term(path) || term.starts_with("broad_") || term == "calib_twotheta_offset" || term == "calib_d_to_tof_offset" ||
@@ -1300,9 +1301,9 @@ bool may_be_absent(std::string_view path) {
 }
 
 // The parameters of `asked` whose value is less than two of its s.u. (ADR-0124), the least determined first; one without an
-// s.u. is not determined at all. Only terms a model may do without are asked, and any other that has no s.u., unless `any`. Of two
-// that only their correlation leaves undetermined the better one stays: with the other held its s.u. shrinks by
-// sqrt(1 - r^2). Empty when the fit determined them all.
+// s.u. is not determined at all. Only terms a model may do without are asked, and any other, a zero offset too, that has no
+// s.u., unless `any`. Of two that only their correlation leaves undetermined the better one stays: with the other held its
+// s.u. shrinks by sqrt(1 - r^2). Empty when the fit determined them all.
 std::string undetermined(Project& fitted, const std::vector<fit_sequence_rules::Pair>& pairs, const std::set<std::string>& asked,
                          bool any = false) {
     std::vector<std::pair<double, std::string>> weak;
@@ -1310,7 +1311,7 @@ std::string undetermined(Project& fitted, const std::vector<fit_sequence_rules::
     for (const auto& entry : parameter_entries(fitted)) {
         if (!entry.parameter || !asked.contains(entry.path)) continue;
         const std::optional<double> su = entry.parameter->uncertainty.get().number();
-        if (!any && !may_be_absent(entry.path) && su && std::isfinite(*su) && *su > 0) continue;
+        if ((zero_offset_path(entry.path) || (!any && !may_be_absent(entry.path))) && su && std::isfinite(*su) && *su > 0) continue;
         // The members of a shared value have one value and one s.u.: the first that has it is judged for all. Sharing
         // that does not apply in this fit exempts nothing.
         if (parametric_shared(fitted, *entry.parameter)) {
@@ -1405,8 +1406,8 @@ std::vector<std::string> one_of_several(Project& fitted, const std::vector<std::
         if (as_absorption && is(".absorption.")) return 0;
         const bool effect = is(".absorption") || is(".surface_roughness") || is(".extinction") || is(".preferred_orientation[");
         const bool moment = is(".atom_site_moment[") || is(".iso_magneticmode[");
-        if (without(path) && may_be_absent(path)) return 0;
-        if (!without(path)) return ratio.at(path) < kDetermined && (effect || may_be_absent(path)) ? 1 : 9;
+        if (without(path) && may_be_absent(path)) return zero_offset_path(path) ? 1 : 0;
+        if (!without(path)) return ratio.at(path) < kDetermined && !zero_offset_path(path) && (effect || may_be_absent(path)) ? 1 : 9;
         if (effect) return 1;
         if (moment) return 2;
         if (is(".background")) return 3;
@@ -2018,9 +2019,8 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
 // ADR-0124 limits how much a joint stage may raise an individual dataset's weighted sum of squares.
 constexpr double kBankAllowance = 0.02;
 
-bool profile_or_offset(const std::string& path) {
-    return path.find(".instrument_profile.") != std::string::npos || path.find(".peak_profile.") != std::string::npos ||
-           path.ends_with(".calib_twotheta_offset") || path.ends_with(".calib_d_to_tof_offset");
+bool profile_term(const std::string& path) {
+    return path.find(".instrument_profile.") != std::string::npos || path.find(".peak_profile.") != std::string::npos;
 }
 // A pattern the model matches exactly starts at zero, where rounding alone is more than any share of it: per point.
 constexpr double kSumRounding = 1e-9;
@@ -3197,7 +3197,9 @@ struct FitSequenceRun::State : KeptResult {
         for (const auto& [path, rule] : rules)
             if (!accepted_free.contains(path) && !listed.contains(path) && !set_by_another(path)) {
                 // A correction that was tried and dropped is no part of the project: its own row tells of it.
-                if (const auto value = values.find(path); value != values.end()) report.held.push_back({path, rule, value->second});
+                // A zero offset is held only where the fit cannot tell it from the others.
+                if (const auto value = values.find(path); value != values.end())
+                    report.held.push_back({path, zero_offset_path(path) && rule == "undetermined" ? "correlated" : rule, value->second});
             }
     }
     // A term held at zero inside a group gets the value and the cost its latest fit told, where the fit that held it was as good
@@ -3823,11 +3825,11 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 report.undetermined.push_back(row.path);
         std::string hardly_told;
         for (const auto& row : report.parameters)
-            if (profile_or_offset(row.path) && row.su && *row.su > 0 && std::abs(row.value) < kDetermined * *row.su) {
+            if (profile_term(row.path) && row.su && *row.su > 0 && std::abs(row.value) < kDetermined * *row.su) {
                 report.undetermined.push_back(row.path);
                 hardly_told += (hardly_told.empty() ? "" : ", ") + short_name(row.name, accepted->experiments.size() > 1) + " " + value_su_text(row.value, *row.su, accepted->su_rule);
             }
-        if (!hardly_told.empty()) report.hints.push_back("Peak shape or offset terms the data hardly tell from 0: " + hardly_told + ".");
+        if (!hardly_told.empty()) report.hints.push_back("Peak shape terms the data hardly tell from 0: " + hardly_told + ".");
         // One that was held where the project had it is as much the result's as a fitted one; what
         // the user holds is not.
         auto judged = accepted_free;
@@ -5032,7 +5034,16 @@ Part<bool> FitSequenceRun::State::judge_end() {
             if (!stopped && !half.empty()) why = (co_await free_again(half, needed)).failure;
         co_return why;
     };
-    last = co_await ask_again(weak);
+    // A zero offset need not lower the fit: it stays unless the fit cannot tell it from the others or does not end with it.
+    const auto ask_offsets = [&]() -> Part<bool> {
+        std::vector<std::string> offsets;
+        std::ranges::copy_if(weak, std::back_inserter(offsets), zero_offset_path);
+        std::erase_if(weak, zero_offset_path);
+        if (!offsets.empty() && !stopped) last = co_await ask_again(offsets, 0);
+        co_return true;
+    };
+    co_await ask_offsets();
+    if (!stopped) last = co_await ask_again(weak);
     for (auto* paths : {&without_width, &tensors, &below_zero}) {
         std::erase_if(*paths, [&](const auto& path) { return accepted_free.contains(path); });
         if (!stopped) last = co_await ask_again(*paths);
@@ -5048,11 +5059,12 @@ Part<bool> FitSequenceRun::State::judge_end() {
         weak.clear();
         for (const auto& [path, rule] : hold_rule)
             if (asked_again(rule) && !accepted_free.contains(path)) weak.push_back(path);
+        co_await ask_offsets();
         // All of them together may have been fitted already, and what they gain over the end that is kept now is known then.
         auto all = accepted_free;
         all.insert(weak.begin(), weak.end());
         const auto known = refused_ends.find(all);
-        if (known == refused_ends.end() || accepted_wss - known->second > kTold * static_cast<double>(weak.size()) * accepted_result->reduced_chi_square)
+        if (!stopped && (known == refused_ends.end() || accepted_wss - known->second > kTold * static_cast<double>(weak.size()) * accepted_result->reduced_chi_square))
             last = co_await ask_again(weak);
     }
     // The kept result once more with one of its terms at `value`, which stays while the test allows it.
@@ -6287,6 +6299,10 @@ bool fit_sequence_nothing_else(const FitSequenceReport& report) {
     if (report.project_restored || report.stages.empty()) return false;
     const auto& last = report.stages.back();
     return last.name == "weak_terms" && last.status == "skipped" && last.reason == "same_selection";
+}
+
+bool zero_offset_path(std::string_view path) {
+    return path.ends_with(".instrument.calib_twotheta_offset") || path.ends_with(".instrument.calib_d_to_tof_offset");
 }
 
 std::string fit_sequence_report_json(const FitSequenceReport& report) {

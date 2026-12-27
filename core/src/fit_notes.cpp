@@ -402,6 +402,18 @@ std::string FitWords::reason(const std::string& reason) const {
             }
             if (!names.empty()) token = clause.substr(0, colon);
         }
+        // A zero offset is never held for being small, only where the fit cannot tell it from the others.
+        if (!names.empty() && token.ends_with("undetermined")) {
+            std::vector<std::string> offsets;
+            for (const auto& path : split(std::string_view(clause).substr(token.size() + 1), " "))
+                if (zero_offset_path(path)) offsets.push_back(path);
+            if (!offsets.empty()) {
+                for (const auto& path : offsets) std::erase(names, item(path));
+                parts.emplace_back(rule("correlated"), std::vector<std::string>{});
+                for (const auto& path : offsets) add_once(parts.back().second, item(path));
+                if (names.empty()) continue;
+            }
+        }
         const std::string text = rule(token);
         const auto same = std::ranges::find_if(parts, [&](const auto& part) { return part.first == text; });
         if (same == parts.end()) parts.emplace_back(text, names);
@@ -624,8 +636,20 @@ std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& 
             if (!stage->retry_removed.empty()) {
                 std::vector<std::string> names;
                 std::size_t points = 0;
+                // Why an offset is held: the step's own reason, else the one the report has.
+                const auto why = [&](const std::string& path) {
+                    for (const auto& clause : split(stage->reason, "; ")) {
+                        const auto at = clause.find(":" + path.substr(0, path.find('[')));
+                        if (at == std::string::npos || clause.find(path) == std::string::npos) continue;
+                        const std::string token = clause.substr(0, at);
+                        return FitWords::rule(token.ends_with("undetermined") ? "correlated" : token);
+                    }
+                    const auto row = std::ranges::find(report.held, path, &FitSequenceHeld::path);
+                    return row == report.held.end() ? std::string() : FitWords::rule(row->rule);
+                };
                 for (const auto& path : stage->retry_removed)
                     if (words.term(path).category == "background") ++points;
+                    else if (const auto said = zero_offset_path(path) ? why(path) : std::string(); !said.empty()) add_once(names, words.item(path) + " (" + said + ")");
                     else add_once(names, words.item(path));
                 if (points > 0) names.push_back(points == 1 ? std::string("1 background point") : std::to_string(points) + " background points");
                 step.reason = "Held: " + listed_short(names);
