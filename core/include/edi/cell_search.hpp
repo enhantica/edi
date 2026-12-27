@@ -36,6 +36,9 @@ struct CellSearchResult {
     double score_start = 0.0;  ///< how well the peaks agree, 0 to 1, before the search and at its end
     double score = 0.0;
     double explained = 0.0;    ///< the part of the strongest measured peaks the cell found has a reflection for
+    double by_chance = 0.0;    ///< the part a cell with as many reflections anywhere would have by chance
+    double sure = 0.0;         ///< how far `explained` is above that, in standard deviations of chance
+    std::size_t peaks = 0;     ///< how many strong peaks were asked
     int calculations = 0;  ///< full calculations of the pattern
     int cells = 0;         ///< trial cells compared
     double seconds = 0.0;
@@ -44,15 +47,16 @@ struct CellSearchResult {
 };
 
 /// Looks for the cell lengths of the main phase and the 2theta offsets at which its calculated reflections lie on the
-/// measured peaks, and writes them onto `project` when they agree clearly better than its own values and leave hardly any
-/// strong measured peak without a reflection. A cell at the edge of the range is not taken. The main phase is the one with
-/// the largest share of the calculated pattern; when that is not clear, nothing changes. Every other phase
-/// keeps its cell, but a magnetic phase of its own in the same crystal follows. Angles stay, and lengths tied by
-/// symmetry follow. The project's peak widths and background are not used. A time-of-flight offset is not searched.
-/// All values are written together at the end: a Stop or an exception leaves the project as it was. A search
-/// that would be too much work is not begun; that depends on the project alone, not on the computer.
-/// `changes` holds what to write back when the fit that follows does not end lower. Never throws for a pattern it
-/// cannot use: `reason` says why. A structure whose symmetry modes from a file need its cell keeps it.
+/// measured peaks, and writes them onto `project` when they agree clearly better than its own values and leave hardly
+/// any strong measured peak without a reflection, clearly fewer than chance would. A cell at the edge of the range is
+/// not taken. The main phase is the one with the largest share of the calculated pattern; when that is not clear,
+/// nothing changes. Every other phase keeps its cell, but a magnetic phase of its own in the same crystal follows.
+/// Angles stay, and lengths tied by symmetry follow. The project's peak widths and background are not used. A
+/// time-of-flight offset is not searched. The search works on a copy and writes all values together at the end: one that
+/// finds nothing, a Stop or an exception leaves the project as it was, with its uncertainties. A search that would be
+/// too much work is not begun; that depends on the project alone, not on the computer. `changes` holds what to write
+/// back when the fit that follows does not end lower. Never throws for a pattern it cannot use: `reason` says why. A
+/// structure whose symmetry modes from a file need its cell keeps it.
 CellSearchResult search_cell(Project& project, const CellSearchOptions& options = {});
 
 /// Writes the values before the search back.

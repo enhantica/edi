@@ -31,6 +31,8 @@ constexpr double kClearlyBetter = 1.15;    // the score against the start's, and
 constexpr double kStandsOut = 1.15;        // the best cell against the next best one more than kOther away
 constexpr double kOther = 0.01;
 constexpr double kExplained = 0.92;        // the part of the measured peaks, by their height, that have a reflection of the cell
+constexpr double kNearPeak = 0.5;          // a reflection within this part of a peak's full width at half height is at the peak
+constexpr double kAboveChance = 2.0;       // that part against what any cell would have, in standard deviations of chance
 constexpr double kEdge = 5e-4;             // a cell this near the edge of the range, or beyond it, is not taken
 constexpr double kPeak = 0.02;             // of the highest one: a lower peak is not asked, and
 constexpr std::size_t kPeaks = 30;         // at most so many are
@@ -639,6 +641,12 @@ private:
         for (const auto& phase : phases_)
             if (&phase != main_ && !same_crystal(*main_, phase) && main_->strength < kMainPhase * phase.strength)
                 return result.reason = "main_phase_unclear", false;
+        // The norms of symmetry modes from a file belong to its cell.
+        if (detail::has_magnetic_mode_families(project_) &&
+            std::any_of(phases_.begin(), phases_.end(), [this](const Phase& phase) {
+                return structure_magnetic(*phase.structure) && (&phase == main_ || same_crystal(*main_, phase));
+            }))
+            return result.reason = "modes_need_the_cell", false;
         return true;
     }
 
@@ -858,8 +866,16 @@ private:
             if (std::abs(factor - 1.0) > kRange - kEdge || std::abs(factor - best.factors.front()) > kSkewRange - kEdge)
                 return keep("edge_of_range");
         // A wrong cell can agree with some of the peaks, above all where the atoms are not right yet. It leaves others alone.
-        result.explained = explained(phase, scale_of(phase, best.factors), shifts);
-        if (result.explained < kExplained) return keep("peaks_left_over");
+        const Proof proof = proof_of(phase, scale_of(phase, best.factors), shifts);
+        result.explained = proof.explained;
+        result.by_chance = proof.by_chance;
+        result.sure = proof.sure;
+        result.peaks = proof.peaks;
+        // With hardly more peaks than numbers to find, some cell always fits them.
+        const auto zeros = std::count_if(patterns_.begin(), patterns_.end(), [](const Pattern& pattern) { return pattern.shifts; });
+        if (proof.peaks < 2 * (phase.axes.size() + static_cast<std::size_t>(zeros)) + 2) return keep("few_peaks");
+        if (proof.explained < kExplained) return keep("peaks_left_over");
+        if (proof.sure < kAboveChance) return keep("no_better_than_chance");
 
         std::vector<Change> changes;
         const auto change = [&changes](Parameter& parameter, double value) {
@@ -884,10 +900,19 @@ private:
         return changes;
     }
 
-    // The part of the strongest measured peaks, by their height, with an allowed reflection within a peak's width, whatever
+    struct Proof {
+        double explained = 1.0;
+        double by_chance = 1.0;
+        double sure = 0.0;
+        std::size_t peaks = 0;
+    };
+
+    // The part of the strongest measured peaks, by their height, with an allowed reflection at the peak, whatever
     // its intensity: the main phase with its lengths times `scale`, the others as they are. The least over the patterns.
-    double explained(const Phase& main, const Scale& scale, const std::vector<double>& shifts) const {
-        double least = 1.0;
+    // Where reflections are dense, any cell has one near most peaks: `by_chance` is the part of the measured points
+    // between these peaks that have one, and `sure` how far the peaks are above it, for the pattern that says most.
+    Proof proof_of(const Phase& main, const Scale& scale, const std::vector<double>& shifts) const {
+        Proof proof;
         for (std::size_t i = 0; i < main.parts.size(); ++i) {
             const std::size_t index = main.parts[i].pattern;
             const auto& pattern = patterns_[index];
@@ -904,13 +929,14 @@ private:
                 }
             }
             std::sort(places.begin(), places.end());
+            const double window = std::max(1.0, kNearPeak * pattern.width);  // at least one step
             std::vector<std::pair<double, std::size_t>> tops;
             for (std::size_t k = 1; k + 1 < pattern.root.size(); ++k)
                 if (pattern.root[k] > 0.0 && pattern.root[k] >= pattern.root[k - 1] && pattern.root[k] > pattern.root[k + 1])
                     tops.emplace_back(pattern.root[k], k);
             std::sort(tops.rbegin(), tops.rend());
             std::vector<double> asked;
-            double all = 0.0, met = 0.0;
+            double all = 0.0, met = 0.0, squares = 0.0;
             for (const auto& [root, k] : tops) {
                 const auto at = static_cast<double>(k);
                 const double height = root * root;
@@ -920,12 +946,33 @@ private:
                 if (std::any_of(asked.begin(), asked.end(), beside)) continue;
                 asked.push_back(at);
                 all += height;
-                const auto near = std::lower_bound(places.begin(), places.end(), at - pattern.width);
-                if (near != places.end() && *near <= at + pattern.width) met += height;
+                squares += height * height;
+                const auto near = std::lower_bound(places.begin(), places.end(), at - window);
+                if (near != places.end() && *near <= at + window) met += height;
             }
-            if (all > 0.0) least = std::min(least, met / all);
+            proof.peaks += asked.size();
+            if (asked.empty()) continue;
+            proof.explained = std::min(proof.explained, met / all);
+            const auto [low, high] = std::minmax_element(asked.begin(), asked.end());
+            const auto last = std::min(pattern.measured.size(), static_cast<std::size_t>(*high + pattern.width) + 1);
+            std::size_t points = 0, near = 0;
+            auto place = places.begin();
+            for (auto k = static_cast<std::size_t>(std::max(0.0, *low - pattern.width)); k < last; ++k) {
+                if (!pattern.measured[k]) continue;
+                const auto at = static_cast<double>(k);
+                while (place != places.end() && *place < at - window) ++place;
+                ++points;
+                if (place != places.end() && *place <= at + window) ++near;
+            }
+            const double share = points == 0 ? 1.0 : static_cast<double>(near) / static_cast<double>(points);
+            const double spread = std::sqrt(share * (1.0 - share) * squares) / all;
+            const double sure = spread > 0.0 ? (met / all - share) / spread : 0.0;
+            if (sure > proof.sure) {
+                proof.sure = sure;
+                proof.by_chance = share;
+            }
         }
-        return least;
+        return proof;
     }
 
     // The best score of `found` with two free lengths swapped that are nearly equal, in the project or there; 0 without any.
@@ -975,22 +1022,16 @@ private:
 CellSearchResult search_cell(Project& project, const CellSearchOptions& options) {
     CellSearchResult result;
     const auto begin = std::chrono::steady_clock::now();
-    // A length typed by hand may not have reached those tied to it yet.
-    std::vector<std::pair<Parameter*, double>> given;
-    for (const auto& entry : parameter_entries(project))
-        if (entry.parameter != nullptr) given.emplace_back(entry.parameter, value_of(*entry.parameter));
-    const auto back = [&given] {
-        for (const auto& [parameter, value] : given)
-            if (value_of(*parameter) != value) parameter->value = value;
-    };
-    try {
+    // The search works on a copy: one that finds nothing, is stopped or fails leaves values, uncertainties and marks alone.
+    Project copy(project);
+    (void)apply_relations(copy);  // a length typed by hand may not have reached those tied to it yet
+    Search(copy, options).run(result);
+    if (!result.changes.empty()) {
+        std::map<std::string, Parameter*> parameters;
+        for (const auto& entry : parameter_entries(project)) parameters[entry.path] = entry.parameter;
+        for (const auto& change : result.changes) parameters.at(change.path)->value = change.value;
         (void)apply_relations(project);
-        Search(project, options).run(result);
-    } catch (...) {
-        back();
-        throw;
     }
-    if (result.changes.empty()) back();
     result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
     return result;
 }
