@@ -7854,6 +7854,7 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
     });
     if (!complete || !panelUsageReady(f)) return {};
     for (std::size_t index = 0; fresh && index < freshWidths.size(); ++index) widths.setProperty(static_cast<quint32>(index), freshWidths[index]);
+    if (fresh && kinds.isArray()) QJSValue(life).setProperty(QStringLiteral("measuredKinds"), kinds);
     if (!tableAlignHeaderCells(f, headerCells, kinds)) return {};
     // The resolved-width notification only queues this header; write after it returns.
     // Keep sizing a newly created header even when the numeric widths did not change.
@@ -8018,7 +8019,7 @@ bool tableKindReserved(const QJSValue& kind) {
 }
 // The widest text of one role of the table's model, in the plain font, or as an input draws it while edited: bold, with
 // a character's room for the caret. Read from the model itself, so no row is made. A model over 1000 rows is read
-// for its first `atOnce` rows, as tableTextColumnWidth reads it.
+// for its first `atOnce` rows and its last one, as tableMeasureRows measures it.
 double tableRoleWidth(const QJSValue& model, const QString& role, bool edited, bool boldText, int atOnce,
                       QObject* metrics, QObject* bold) {
     QStringList texts;
@@ -8027,13 +8028,16 @@ double tableRoleWidth(const QJSValue& model, const QString& role, bool edited, b
         const int count = items->rowCount();
         const int limit = count > 1000 ? std::min(count, atOnce) : count;
         for (int row = 0; roleId >= 0 && row < limit; ++row) texts.append(items->data(items->index(row, 0), roleId).toString());
+        if (roleId >= 0 && limit < count) texts.append(items->data(items->index(count - 1, 0), roleId).toString());
     } else if (model.isArray()) {
         const int count = model.property(QStringLiteral("length")).toInt();
         const int limit = count > 1000 ? std::min(count, atOnce) : count;
-        for (int row = 0; row < limit; ++row) {
+        const auto append = [&](int row) {
             const auto entry = model.property(static_cast<quint32>(row));
             texts.append(entry.isObject() ? entry.property(role).toString() : entry.toString());
-        }
+        };
+        for (int row = 0; row < limit; ++row) append(row);
+        if (limit < count) append(count - 1);
     }
     QObject* font = (edited || boldText) && bold != nullptr ? bold : metrics;
     double widest = 0;
@@ -8186,10 +8190,12 @@ void ApplicationInfo::tableFitWholeModel() const {
 // Measures the model's rows from `from`: all of a model up to measuredAtOnce rows, a larger one about 20 ms of rows at a
 // time, so the window keeps responding. A new change of the content starts a new run, and the old one stops.
 namespace {
-// Whether a text column's widest row passes the width the table was drawn with.
+// Whether a text column's widest row passes the width the table was drawn with. A table that declares no kinds has
+// those its measured rows gave (tableFitColumns).
 bool tableTextOutgrew(const PanelUsageFrame& f, const QJSValue& drawn, const QJSValue& widths) {
-    const auto kinds = panelUsageContextRead(f, "columnKinds");
-    const int count = panelUsageRead(f, kinds, "length").toInt();
+    auto kinds = panelUsageContextRead(f, "columnKinds");
+    if (panelUsageRead(f, kinds, "length").toInt() == 0) kinds = panelUsageContextRead(f, "columnFitLife").property(QStringLiteral("measuredKinds"));
+    const int count = kinds.isArray() ? kinds.property(QStringLiteral("length")).toInt() : 0;
     for (int index = 0; panelUsageReady(f) && index < count; ++index) {
         const auto column = QJSValue(index);
         const QString kind = textIndex(f, kinds, column).toString();
@@ -8212,8 +8218,8 @@ void ApplicationInfo::tableMeasureRows(int run, int from) const {
     assistantMemberWrite(f, measuring, "model", panelUsageContextRead(f, "model")); if (!editorLife(f, life) || !panelUsageReady(f)) return;
     const int atOnce = panelUsageContextRead(f, "measuredAtOnce").toInt();
     // A table of a scan's datasets can hold a million rows (edi ADR-0026: views make only what is on screen). Above
-    // 1000 rows the columns fit the first measuredAtOnce rows, so a refit, which every changed row asks for, costs the
-    // same however long the table is.
+    // 1000 rows the columns fit the first measuredAtOnce rows and the last one, so a refit, which every changed row
+    // asks for, costs the same however long the table is.
     const int modelRows = panelUsageRead(f, measuring, "count").toInt();
     const int total = modelRows > 1000 ? std::min(modelRows, atOnce) : modelRows;
     QElapsedTimer started; started.start();
@@ -8249,8 +8255,9 @@ void ApplicationInfo::tableMeasureRows(int run, int from) const {
         panelUsageMemberCall(f, rows, "push", {row});
     }
     // The last row goes with the first ones: IDs grow down a table, so a long one drawn before its measure ends holds them all.
-    if (from == 0 && next > 0 && next < total) {
-        const auto last = panelUsageMemberCall(f, panelUsageRead(f, measuring, "items"), "create", {QJSValue(total - 1)});
+    // Above 1000 rows it is no other slice's, so the last slice takes it too, should it not have been made at first.
+    if ((from == 0 || next >= total) && next > 0 && next < modelRows) {
+        const auto last = panelUsageMemberCall(f, panelUsageRead(f, measuring, "items"), "create", {QJSValue(modelRows - 1)});
         if (!editorLife(f, life)) return;
         if (panelUsageTruth(last)) {
             assistantMemberWrite(f, last, "parent", host);
