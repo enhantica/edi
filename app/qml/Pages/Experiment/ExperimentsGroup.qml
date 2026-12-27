@@ -863,7 +863,7 @@ SideBarGroup {
     // for Load experiment.
     property int webRequest: 0
     property var webRequestProject: null
-    property var webDataExperiment: null
+    property ExperimentViewModel webDataExperiment: null
     // Whether that request is for data, whose experiment may be gone by the answer.
     property bool webDataRequest: false
     // Whether that request adds the data to the experiment as its datasets.
@@ -924,7 +924,8 @@ SideBarGroup {
         // What the choice is for, new for each opening, so every supported type comes first each time.
         property var intent: null
         onIntentChanged: selectedNameFilter.index = 0
-        property var experiment: null
+        // Null once it is removed: the load then refuses and says so.
+        property ExperimentViewModel experiment: null
         property var project: null
         title: dataDialog.experiment && dataDialog.experiment.sampleForm === ExperimentViewModel.SingleCrystal ? qsTr("Load measured reflections from FullProf's .int or a plain h k l F² su file (.hkl, .dat or any other)") : qsTr("Load measured data")
         nameFilters: group.typeFilters(families)
@@ -952,7 +953,7 @@ SideBarGroup {
     // One chosen file into `experiment`: a file holding a series asks first whether to load all its patterns. The
     // count comes from a worker; a newer choice replaces the one waiting for it.
     property var countedFile: null
-    // The experiment the waiting choice is for, null once it is removed: the choice is then dropped.
+    // The experiment the waiting choice is for, null once it is removed: the choice is then refused.
     property ExperimentViewModel waitingExperiment: null
     function dropWaitingChoice() {
         group.countedFile = null;
@@ -961,7 +962,13 @@ SideBarGroup {
     }
     function loadDataFile(experiment, file, joining = false) {
         group.dropWaitingChoice();
-        const request = experiment && experiment.sampleForm !== ExperimentViewModel.SingleCrystal ? group.project.countFilePatterns(file) : 0;
+        if (!experiment) {
+            // Removed since the file was chosen: the load refuses and says so.
+            group.project.forgetReplacing();
+            group.project.loadDataInto(null, file);
+            return;
+        }
+        const request = experiment.sampleForm !== ExperimentViewModel.SingleCrystal ? group.project.countFilePatterns(file) : 0;
         if (request < 0) {
             group.project.forgetReplacing();
             return;
@@ -1016,8 +1023,12 @@ SideBarGroup {
                 return;
             group.countedFile = null;
             const experiment = group.waitingExperiment;
-            if (counted.project !== group.project || experiment === null) {
+            if (counted.project !== group.project) {
                 counted.project?.forgetReplacing();  // nothing is loaded for that answer
+                return;
+            }
+            if (experiment === null) {
+                group.loadDataFile(null, counted.file);
                 return;
             }
             if (patterns < 2) {
@@ -1095,7 +1106,9 @@ SideBarGroup {
             if (checked === null || request !== checked.request)
                 return;
             group.checkedFiles = null;
-            if (accepted && checked.project === group.project && group.waitingExperiment !== null)
+            if (accepted && checked.project === group.project && group.waitingExperiment === null)
+                group.loadDataFile(null, checked.files[0]);
+            else if (accepted && checked.project === group.project)
                 group.openDatasets(group.waitingExperiment, checked.files, checked.origins, checked.copy, checked.gsas, checked.joining, checked.leftOut);
             else
                 group.project?.forgetReplacing();

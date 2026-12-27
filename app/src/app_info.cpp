@@ -5041,9 +5041,11 @@ void ApplicationInfo::acceptDatasetFolder(QObject* picker, QObject* currentProje
     const QPointer<QObject> owner = std::exchange(dataset_folder_project_, {});
     const QPointer<QObject> target = std::exchange(dataset_folder_experiment_, {});
     dataset_folder_picker_.clear();
-    if (owner && owner == currentProject && target) {
+    if (owner && owner == currentProject) {
         auto* project = qobject_cast<edi_app::ProjectViewModel*>(owner.data());
-        if (project) project->listDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder, dataset_folder_joining_);
+        // Removed since the folder was asked for: the load refuses and says so.
+        if (project && !target) project->loadDataInto(nullptr, folder);
+        else if (project) project->listDatasetFolder(qobject_cast<edi_app::ExperimentViewModel*>(target.data()), folder, dataset_folder_joining_);
     }
 }
 void ApplicationInfo::chooseExperimentData(const QJSValue& experiment, const QJSValue& families, bool joining) const {
@@ -5081,8 +5083,12 @@ void ApplicationInfo::formDatasetFolderOpened(const QJSValue& request, const QJS
     projectWrite(f, "group", "webRequest", QJSValue(0));
     projectWrite(f, "group", "webDataExperiment", consentNull());
     const auto current = assistantContextField(f, "group", "project");
-    if (current.isNull() || target.isNull() || !current.strictlyEquals(owner)
+    if (current.isNull() || !current.strictlyEquals(owner)
         || !current.strictlyEquals(assistantContextField(f, "Session", "project"))) return;
+    if (target.isNull()) {
+        projectInvoke(f, "group", "loadDataFile", {target, folder});
+        return;
+    }
     panelUsageMemberCall(f, current, "listDatasetFolder", {target, folder, joining});
 }
 void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& files, bool experiments) const {
@@ -5102,18 +5108,14 @@ void ApplicationInfo::formFilesOpened(const QJSValue& request, const QJSValue& f
     const auto current = assistantContextField(f, "group", "project");
     if (!projectFieldIs(f, "group", "webRequestProject", current)) return;
     const auto project = assistantContextField(f, "group", "project");
-    // Data for an experiment that has gone: nothing to load them into, and never experiments of their own.
-    if (data && experiment.isNull()) {
-        panelUsageMemberCall(f, project, "forgetReplacing");
-        return;
-    }
     // More than one measured file asks how to load them, as from the desktop chooser.
-    if (data && panelUsageRead(f, files, "length").toInt() > 1) {
+    if (data && !experiment.isNull() && panelUsageRead(f, files, "length").toInt() > 1) {
         projectInvoke(f, "group", "askDatasets", {experiment, files, QJSValue(), QJSValue(), joining});
         return;
     }
     if (!experiments || data) {
         const auto first = panelUsageIndex(f, files, 0);
+        // Data for an experiment that has gone are refused there, and never make experiments of their own.
         if (experiments) projectInvoke(f, "group", "loadDataFile", {experiment, first, joining});
         else panelUsageMemberCall(f, project, "loadStructure", {first});
     } else panelUsageMemberCall(f, project, "loadExperiments", {files});
@@ -5132,7 +5134,8 @@ void ApplicationInfo::acceptExperimentDataFile() const {
     panelUsageContextWrite(f, "intent", consentNull());
     if (!editorLife(f, life) || !panelUsageContextRead(f, "intent").isNull() || original.isNull()
         || panelUsageRead(f, original, "experiment").isNull() || !pickerProject(f, original)) return;
-    const auto experiment = panelUsageRead(f, original, "experiment");
+    // As the dialog holds it: null when the experiment was removed meanwhile.
+    const auto experiment = assistantContextField(f, "dataDialog", "experiment");
     projectInvoke(f, "group", "loadDataFile", {experiment, file, panelUsageRead(f, original, "joining")});
 }
 void ApplicationInfo::formPickerDestroyed() const {
