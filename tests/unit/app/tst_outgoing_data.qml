@@ -71,6 +71,20 @@ TestCase {
         compare(sent.size, sent.wire, "The announced size does not count what is left out");
     }
 
+    function test_auto_fit_report_keeps_only_the_declared_fields() {
+        const note = {title: "Held at 0", text: "Peak broadening X", serious: false, paths: ["bank.x"]};
+        const step = {number: 1, mark: "held", text: "Peak broadening", chi_square: "1.20", reason: "X held"};
+        const sent = OutgoingData.sent({status: "complete", report: {
+            fitting_mode: "joint", debug: "report only",
+            notes: [changed(note, {debug: "note only"})],
+            steps: [changed(step, {debug: "step only"})]
+        }});
+        verify(!sent.refused, "The typed Auto fit report can be sent");
+        compare(sent.data.report, {fitting_mode: "joint", notes: [note], steps: [step]},
+                "Auto fit sends the mode, notes and steps without unknown fields at any of their levels");
+        compare(sent.size, sent.wire, "Report size counts exactly the fields sent");
+    }
+
     function test_result_code_data() {
         return [
             {tag: "refused", source: {status: "refused"}, code: "refused"},

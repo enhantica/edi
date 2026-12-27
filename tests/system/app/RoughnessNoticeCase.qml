@@ -103,6 +103,13 @@ TestCase {
         Session.closeProject();
         open(inputs.signedSaved);
         verifySignedStatus();
+        const signed = Session.project;
+        const warnings = signedWarnings();
+        verify(warnings.length > 0, "The current project has a negative roughness warning before opening fails");
+        verify(!Session.openProject(SettingsProof.childUrl(mailbox, "missing-project")),
+               "The replacement fails to open");
+        compare(Session.project, signed, "The failed load keeps the current project");
+        compare(signedWarnings(), warnings, "The failed load keeps the current project's roughness warnings");
     }
 
     function test_read_opposite_scan_outcomes() {
@@ -125,6 +132,19 @@ TestCase {
             for (let index = 0; index < 2; ++index)
                 fuzzyCompare(bounds[index], input.quality[index], 0.006,
                              "The reopened summary retains the corresponding quality bound");
+            if (input.relinkFolder !== undefined) {
+                const outcomes = () => Probe.rows(project.datasets).map(row => [row.name, row.fitOutcome]);
+                const before = outcomes();
+                verify(before.every(row => row[1] !== ""), "Both stored scan rows are visible");
+                const ledger = SettingsProof.text(input.location, "analysis/results.csv");
+                verify(ledger.length > 0, "The finished scan rows are stored before relinking");
+                verify(project.setDataFolder(input.relinkFolder), "The same folder is linked again after a scan");
+                tryVerify(() => project.readyForEdit() && project.fit.outcome === "notPhysical"
+                          && JSON.stringify(outcomes()) === JSON.stringify(before), 8000,
+                          "Relinking redraws the finished scan's stored summary and outcomes");
+                compare(SettingsProof.text(input.location, "analysis/results.csv"), ledger,
+                        "Relinking preserves the finished scan rows byte for byte");
+            }
             for (let point = 0; point < 2; ++point) {
                 project.currentExperimentIndex = point;
                 tryVerify(() => {
@@ -216,7 +236,7 @@ TestCase {
 
     function test_relink_clears_the_project_fit() {
         for (const input of inputs.relinkCases) {
-            fit_non_template_dataset(input.project);
+            const earlier = fit_non_template_dataset(input.project);
             const project = Session.project;
             const names = Probe.rows(project.datasets).map(row => row.name);
             compare(names.length, 2, "Both data points exist before choosing a folder");
@@ -224,6 +244,16 @@ TestCase {
                                          : project.setDataFolder(input.folderPath);
             verify(changed, "The production " + input.action + " accepts the data folder");
             verify_no_fit(names, input.action + " clears the project and dataset fit outcomes");
+            if (input.action === "link-same") {
+                verify(project.canUndo, "The same-folder relink leaves an Undo step");
+                project.undo();
+                tryVerify(() => {
+                    const row = Probe.rows(project.datasets).find(dataset => dataset.name === earlier.name);
+                    return project.readyForEdit() && row && row.fitted && row.fitOutcome === earlier.outcome;
+                }, 8000, "Undo restores the single fit on its original non-template dataset");
+                verify(project.setDataFolder(input.folderPath), "The same folder can be linked again after Undo");
+                verify_no_fit(names, "Relinking after Undo clears the restored fit again");
+            }
             SaveOutcome.verifySave(this, Session, () => Session.save(), "Save writes the cleared fit");
             Session.closeProject();
             open(input.project);
@@ -462,8 +492,10 @@ TestCase {
     }
 
     function checkRoundedWarning() {
-        Session.closeProject();
+        const previous = Session.project;
         open(inputs.rounded);
+        tryVerify(() => Session.project !== previous && Session.project.readyForEdit(), 12000,
+                  "The sound project has replaced the signed project and finished its calculation");
         compare(signedWarnings().length, 0, "The unrounded line has positive roughness");
         const fit = Session.project.fit;
         tryCompare(fit, "available", true, 10000, "The unrounded fit can run");
