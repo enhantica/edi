@@ -194,7 +194,7 @@ def test_c09_t10_human_cli_flushes_each_injected_callback_before_summary(
                 on_iteration(row)
                 events.append(f'after-{row.iteration}')
             events.append('fit-return')
-            return SimpleNamespace(_results_problem='')
+            return SimpleNamespace(_results_problem='', warnings=[])
 
     class HeldRecord:
         def __enter__(self) -> Self:
