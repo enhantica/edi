@@ -682,6 +682,15 @@ EDIT_WITNESS(excluded_region_bound, change_upper_limit) {
     });
 }
 
+EDIT_WITNESS(excluded_region_row, change_id_and_both_limits) {
+    edi::ExcludedRegion entered(160.5, 179.5);
+    entered.id = std::string("high");
+    check_recorded_edit(project, outputs, Edit::excluded_region_row(project.experiment(), 1, entered),
+                        {{experiment, Section::Exclusions}}, [&](SavedFiles& expected) {
+        expect_change(expected, experiment_file, "\n2 165 180\n", "\nhigh 160.5 179.5\n");
+    });
+}
+
 EDIT_OVERLOAD(append_excluded_region, default_axis, edi::ExperimentBase&, double, double) {
     check_recorded_edit(project, outputs, append_excluded_region_default_axis(project.experiment(), 100.25, 100.75),
                         {{experiment, Section::Exclusions}}, [&](SavedFiles& expected) {
@@ -1003,9 +1012,35 @@ EDIT_WITNESS(constraint_enabled, activate_one_declaration) {
     });
 }
 
-EDIT_WITNESS(erase_constraint, preserve_sibling_rule) {
+EDIT_WITNESS(constraint_row, move_an_active_rule) {
     seed_constraints(project);
-    check_recorded_edit(project, outputs, Edit::erase_constraint(project, 0),
+    Edit::constraint_enabled(project, *project.constraints[0], true)();
+    edi::complete_relations(project);  // as a calculation does: a is 4 and no longer free
+    check_recorded_edit(project, outputs,
+                        Edit::constraint_row(project, *project.constraints[0], "moved", "wave = 1.625", {"lbco.cell.length_a"}),
+                        {{0, Section::Relations}, {structure, Section::Cell}}, [&](SavedFiles& expected) {
+        expect_change(expected, analysis_file, "\nprior \"width = 4\" true\n",
+                      "\nmoved \"wave = 1.625\" true\n");
+        // The new target takes its value. The old one keeps the value it had and is free again.
+        expect_item(expected, experiment_file, "_instrument.setup_wavelength", "1.494", "1.625");
+        expect_item(expected, structure_file, "_cell.length_a", "4", "4()");
+    });
+}
+
+EDIT_OVERLOAD(erase_constraint, give_the_free_mark_back, Project&, std::size_t, std::vector<std::string>) {
+    seed_constraints(project);
+    Edit::constraint_enabled(project, *project.constraints[0], true)();
+    edi::complete_relations(project);  // as a calculation does: a is 4 and no longer free
+    check_recorded_edit(project, outputs, erase_constraint_give_the_free_mark_back(project, 0, {"lbco.cell.length_a"}),
+                        {{0, Section::Relations}, {structure, Section::Cell}}, [&](SavedFiles& expected) {
+        expect_change(expected, analysis_file, "\nprior \"width = 4\" true\n", "\n");
+        expect_item(expected, structure_file, "_cell.length_a", "4", "4()");
+    });
+}
+
+EDIT_OVERLOAD(erase_constraint, preserve_sibling_rule, Project&, std::size_t) {
+    seed_constraints(project);
+    check_recorded_edit(project, outputs, erase_constraint_preserve_sibling_rule(project, 0),
                         {{0, Section::Relations}}, [&](SavedFiles& expected) {
         expect_change(expected, analysis_file, "\nprior \"width = 4\" false\n", "\n");
     });
