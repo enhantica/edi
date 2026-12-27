@@ -46,8 +46,8 @@ Item {
             page = null;
             Session.closeProject();
         }
-        function open(pdf) {
-            location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
+        function open(pdf, project = "tests/fixtures/report_evolution/project") {
+            location = SettingsProof.copyProject(Probe.repoUrl(project));
             verify(SettingsProof.write(location, "reports/report.edi", "_edi.schema_version 3\n_report.html true\n_report.pdf " + pdf + "\n_report.html_offline false\n"), "The copy states which formats are written");
             verify(Session.openProject(location), "The copy opens: " + Session.lastError);
             tryCompare(Session.project, "calculating", false, 15000, "The first calculation finishes");
@@ -73,8 +73,8 @@ Item {
         function written(format) {
             return SettingsProof.fileFacts(location, "reports/" + Session.project.name + "." + format).exists;
         }
-        // Presses Save report. The figure `name` answers as `grab` does, every other one as usual; `answered` lists
-        // those.
+        // Presses Save report. The figure `name` answers as `grab` does, which may `ask` for it as usual; every other one
+        // answers as usual. `answered` lists the usual answers.
         function save(name, grab, answered) {
             const print = Render.descendants(page).find(item => item.grabAll !== undefined);
             verify(print !== undefined, "The preview has the figures for the PDF");
@@ -89,10 +89,13 @@ Item {
                                 width: job.item.width,
                                 height: job.item.height,
                                 destroy: () => job.item.destroy(),
-                                grabToImage: (answer, size) => job.name === name ? grab(answer) : job.item.grabToImage(result => {
-                                        answered.push(job.name);
-                                        answer(result);
-                                    }, size)
+                                grabToImage: (answer, size) => {
+                                    const ask = () => job.item.grabToImage(result => {
+                                            answered.push(job.name);
+                                            answer(result);
+                                        }, size);
+                                    return job.name === name ? grab(answer, ask) : ask();
+                                }
                             }
                         }));
             };
@@ -109,6 +112,7 @@ Item {
             const dialog = findChild(page, "report.saveError");
             tryCompare(dialog, "opened", true, 3000, "A message says that the report was not saved");
             verify(dialog.message.includes(shown), "The message names the figure of " + shown + ": " + dialog.message);
+            verify(/no file was saved/.test(dialog.message) && /untick PDF/.test(dialog.message), "The message says what happened and what the user can do: " + dialog.message);
             compare(failed.count, 1, "The failure is announced once");
             compare(saved.count, 0, "Nothing is announced as saved");
             verify(!written("html") && !written("pdf"), "No file is written");
@@ -116,6 +120,22 @@ Item {
             verify(findChild(page, "report.save").enabled, "Save report can be used again");
             dialog.close();
             tryCompare(dialog, "visible", false, 2000, "The message closes");
+        }
+        // A save with every figure. A project just opened may bring its report up to date once more: the app then asks to
+        // save again.
+        function saveWhole() {
+            for (let tries = 0; tries < 4 && saved.count === 0; ++tries) {
+                const failures = failed.count;
+                findChild(page, "report.save").clicked();
+                tryVerify(() => saved.count > 0 || failed.count > failures, 10000, "The save ends");
+                if (failed.count > failures) {
+                    const message = String(failed.signalArguments[failures][0]);
+                    verify(/changed while its figures were taken/.test(message), "The save has every figure: " + message);
+                    findChild(page, "report.saveError").close();
+                    settle();
+                }
+            }
+            compare(saved.count, 1, "The save succeeds");
         }
         function test_a_figure_without_a_picture_ends_the_save_data() {
             // The names of the fixture: one structure `phase` and one experiment `bank`.
@@ -140,6 +160,12 @@ Item {
                     grab: empty
                 },
                 {
+                    tag: "evolution-empty",
+                    name: "evolution-0",
+                    shown: JSON.parse(SettingsProof.repoText("tests/fixtures/report_evolution/reference.json")).names[0],
+                    grab: empty
+                },
+                {
                     tag: "experiment-refused",
                     name: "pattern-0",
                     shown: "bank",
@@ -153,9 +179,7 @@ Item {
             refused(data.shown);
             // The next save, with every figure, is a whole one.
             settle();
-            findChild(page, "report.save").clicked();
-            tryCompare(saved, "count", 1, 10000, "The next save succeeds");
-            compare(failed.count, 1, "The next save has no failure");
+            saveWhole();
             verify(written("html") && written("pdf"), "The next save writes both files");
         }
         function test_a_figure_that_never_answers_ends_the_save() {
@@ -181,6 +205,56 @@ Item {
             wait(50);
             compare(failed.count, 1, "The late answer brings no second message");
             compare(saved.count, 0, "The late answer writes nothing");
+        }
+        function test_an_answer_to_an_ended_save_is_not_taken_for_the_next() {
+            open(true);
+            let old = null, ask = null;
+            const answered = [];
+            const print = save("pattern-0", answer => {
+                old = answer;
+                return true;
+            }, answered);
+            tryCompare(answered, "length", 8, 5000, "Every other figure answers");
+            verify(print.quiet !== undefined, "The save counts the seconds without progress");
+            print.quiet = 9;
+            refused("bank");
+            settle();
+            answered.length = 0;
+            save("pattern-0", (answer, usual) => {
+                ask = usual;
+                return true;
+            }, answered);
+            tryCompare(answered, "length", 8, 5000, "Every other figure of the next save answers");
+            const button = findChild(page, "report.save");
+            old({
+                image: undefined
+            });
+            wait(100);
+            verify(!button.enabled, "The next save still waits for its own figure");
+            compare(failed.count, 1, "The old answer does not end the next save");
+            compare(saved.count, 0, "The old answer does not write the next save");
+            ask();
+            tryCompare(saved, "count", 1, 10000, "The next save ends with its own figure");
+            compare(failed.count, 1, "The next save has no failure");
+            compare(Session.project.report.lastSavedFigures.length, 9, "The next save has every figure");
+        }
+        function test_an_evolution_chart_without_a_size_is_named() {
+            open(true);
+            const chart = Render.descendants(page).find(item => item.objectName !== "report.evolution" && item.reportSeries !== undefined && item.reportSeries !== null);
+            verify(chart !== undefined, "The report has an evolution chart");
+            const name = chart.reportSeries.name;
+            chart.width = 0;
+            findChild(page, "report.save").clicked();
+            refused(name);
+        }
+        function test_a_single_crystal_figure_is_saved() {
+            open(true, "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
+            const experiment = Session.project.currentExperiment.name;
+            save("pattern-0", () => false, []);
+            refused(experiment);
+            settle();
+            saveWhole();
+            compare(Session.project.report.lastSavedFigures.join(","), "pattern-0,structure-0", "The PDF has the single crystal's chart");
         }
         function test_a_save_without_a_pdf_takes_no_figures() {
             open(false);

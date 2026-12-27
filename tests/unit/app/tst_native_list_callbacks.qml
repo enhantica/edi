@@ -161,7 +161,8 @@ Item {
                 figures: {first: null, second: null},
                 done: images => handed.push(images)
             };
-            asking({printFigures: figures}).captureAll();
+            const made = asking({printFigures: figures});
+            made.captureAll();
             compare(answers.length, 2);
             answers[0]({image: "one"});
             compare(handed.length, 0, "The second grab is still awaited");
@@ -171,7 +172,7 @@ Item {
             compare(handed[0].first.image, "one");
             compare(handed[0].second.image, "two");
             compare(destroyed, 2);
-            compare(figures.figures, null, "The capture is over");
+            compare(made.printFigures.figures, null, "The capture is over");
             answers[1]({image: "late"});
             compare(handed.length, 1, "A later answer hands nothing on");
         }

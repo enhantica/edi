@@ -87,6 +87,7 @@ Item {
         property int looks: 0
         property int rest: 0
         property int seen: -1
+        property int tries: 0
         interval: 50
         repeat: true
         running: surface.Window.window !== null && surface.Window.window.visible
@@ -118,6 +119,15 @@ Item {
                 looks = 0;
                 step = 3;
             } else if (step === 3 && !surface.group.saving) {
+                // A project just opened may bring its report up to date once more: the app then asks to save again.
+                if (/changed while its figures were taken/.test(surface.failure) && ++tries < 4) {
+                    test.findChild(surface.page, "report.saveError").close();
+                    surface.failure = "";
+                    surface.order = [];
+                    looks = 0;
+                    test.findChild(surface.page, "report.save").clicked();
+                    return;
+                }
                 surface.ended = true;
                 stop();
             } else if (step === 3 && surface.order.length === 9 && looks < 260) {
