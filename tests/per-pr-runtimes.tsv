@@ -247327,6 +247327,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_untitled_work.py::test_untit
 UNMEASURED:scoped-replay-exceeds-tier-bound	tests/system/app/test_untitled_work.py::test_untitled_work[start_structure_and_save_without_a_named_project]
 UNMEASURED:awaiting-ci-replay	tests/system/app/test_visible_staged_fit.py::test_accepted_fit_keeps_the_automatic_background_calculating[off]
 UNMEASURED:awaiting-ci-replay	tests/system/app/test_visible_staged_fit.py::test_accepted_fit_keeps_the_automatic_background_calculating[shown]
+UNMEASURED:awaiting-ci	tests/system/app/test_visible_staged_fit.py::test_chat_kept_step_names_a_correlated_offset_and_its_partner
 UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_chat_shows_one_step_per_fitted_stage
 0.000	tests/system/app/test_visible_staged_fit.py::test_closing_fit_does_not_release_the_physically_rejected_lorentz_y
 0.000	tests/system/app/test_visible_staged_fit.py::test_each_stage_clicks_fit_once_with_just_its_own_free_boxes
@@ -247777,6 +247778,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_atomic_displacement_count.py:
 0.730	tests/system/py/test_auto_fit_cell.py::test_a_converged_joint_fit_needs_no_late_offset_attempt
 0.970	tests/system/py/test_auto_fit_cell.py::test_a_correlated_cell_needs_no_warning_or_extra_fit
 2.130	tests/system/py/test_auto_fit_cell.py::test_a_failed_joint_fit_retries_each_left_out_offset_alone
+0.000	tests/system/py/test_auto_fit_cell.py::test_a_rejected_closing_offset_retry_replaces_the_iteration_limit_reason
+0.920	tests/system/py/test_auto_fit_cell.py::test_a_rejected_hold_leaves_the_other_offsets_partner_in_place
+2.410	tests/system/py/test_auto_fit_cell.py::test_a_rejected_offset_retry_keeps_both_bank_offsets_and_the_kept_agreement
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_rise_the_pattern_needs_stays_fitted
 0.830	tests/system/py/test_auto_fit_cell.py::test_a_shape_term_below_two_uncertainties_is_still_held
 UNMEASURED:awaiting-ci	tests/system/py/test_auto_fit_cell.py::test_a_start_value_that_makes_the_cell_wrong_is_not_put_back
@@ -353389,10 +353393,12 @@ UNMEASURED:awaiting-candidate-run	tests/unit/cpp/test_zip_other_files.cpp::a zip
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_refuses_unapproved_payloads[prefix]
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_refuses_unapproved_payloads[suffix]
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_refuses_unapproved_payloads[unlisted-tool]
+0.000	tests/unit/py/test_assistant_sequence_policy.py::test_chat_table_renders_a_kept_offsets_reason_with_the_fit_results_formatter
 0.000	tests/unit/py/test_assistant_sequence_policy.py::test_provider_defaults_are_explicit_and_keep_medium_effort[chatgpt-gpt-6-luna]
 0.000	tests/unit/py/test_assistant_sequence_policy.py::test_provider_defaults_are_explicit_and_keep_medium_effort[copilot-gpt-6.2-sol]
 UNMEASURED:failed-in-this-run	tests/unit/py/test_assistant_sequence_policy.py::test_shared_instructions_include_the_profile_rules_and_research_entry_point
 0.000	tests/unit/py/test_assistant_sequence_policy.py::test_shared_instructions_keep_small_bank_offsets_free
+0.000	tests/unit/py/test_assistant_sequence_policy.py::test_shared_instructions_pass_even_unchecked_user_holds_to_auto_fit
 0.000	tests/unit/py/test_assistant_sequence_weighting.py::test_weighted_objective_uses_declared_relative_and_absolute_weights
 0.030	tests/unit/py/test_assistant_skill_targets.py::test_bundled_targets_exist
 0.020	tests/unit/py/test_assistant_skill_targets.py::test_file_cell_route_is_rejected
@@ -356917,6 +356923,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 2.407	tests/system/py/test_assistant_sequence_sepd.py
 # module-cost: 2.937	tests/system/py/test_atom_position_contract.py
 # module-cost: 8.499	tests/system/py/test_atomic_displacement_count.py
+# module-cost: 3.373	tests/system/py/test_auto_fit_cell.py
 # module-cost: 64.108	tests/system/py/test_backlogged_frames.py
 # module-cost: 5.623	tests/system/py/test_balzar_ceria_fit.py
 # module-cost: 3.785	tests/system/py/test_c09_t9_output_contract_and_cli.py

@@ -218,24 +218,63 @@ def _with_one_shift(*, shift, **values):
 
 
 def _joint_files(name):
-    files = _angle_files(JOINT_GOOD, name)
+    good = JOINT_GOOD
+    if name == 'joint-offset-rejected':
+        # A coarser grid is enough to observe the trade-off in these two banks.
+        good = replace(good, angles=good.angles[::4])
+    files = _angle_files(good, name)
     ready = files.pop('experiments/bank.edi')
     files['experiments/good.edi'] = ready.replace(b'data_bank', b'data_good', 1)
     other = OFFSET_CASES['angle-not-ended']
     if name == 'joint-convergent':
         other = replace(other, start=other.start | {'zero': 0.0})
-    separate = _angle_files(other, 'troubled')
-    files['experiments/troubled.edi'] = (
-        separate['experiments/bank.edi']
-        .replace(b'data_bank', b'data_troubled', 1)
-        .replace(b'fe ', b'bad_fe ')
-    )
-    files['structures/bad_fe.edi'] = separate['structures/fe.edi'].replace(
-        b'data_fe', b'data_bad_fe', 1
-    )
+    elif name == 'joint-offset-rejected':
+        other = replace(other, angles=other.angles[other.angles <= 90])
+    _add_angle_bank(files, other, 'troubled', 'bad_fe')
     files['analysis/analysis.edi'] = (
         b'_edi.schema_version 3\n\n_fitting_mode.type joint\n\n'
         b'loop_\n_joint_fit.experiment_id\n_joint_fit.weight\ngood 0.5\ntroubled 0.5\n'
+    )
+    if name == 'joint-offset-rejected':
+        reference = replace(good, truth=good.truth | {'zero': 0.0})
+        _add_angle_bank(files, reference, 'reference', 'fe')
+        files['analysis/analysis.edi'] = (
+            b'_edi.schema_version 3\n\n_fitting_mode.type joint\n\n'
+            b'loop_\n_joint_fit.experiment_id\n_joint_fit.weight\n'
+            b'good 0.5\nreference 0.25\ntroubled 0.25\n\n'
+            b'loop_\n_alias.id\n_alias.parameter_unique_name\n'
+            b'good_zero good.instrument.calib_twotheta_offset\n'
+            b'reference_zero reference.instrument.calib_twotheta_offset\n\n'
+            b'loop_\n_constraint.id\n_constraint.expression\n'
+            b'shared_offset "reference_zero = good_zero"\n'
+        )
+    return files
+
+
+def _add_angle_bank(files, case, bank, phase):
+    standalone = _angle_files(case, bank)
+    header = standalone['experiments/bank.edi'].replace(b'data_bank', f'data_{bank}'.encode(), 1)
+    files[f'experiments/{bank}.edi'] = header.replace(b'fe ', f'{phase} '.encode())
+    if phase != 'fe':
+        files[f'structures/{phase}.edi'] = standalone['structures/fe.edi'].replace(
+            b'data_fe', f'data_{phase}'.encode(), 1
+        )
+
+
+def _two_correlated_banks():
+    # Holding alpha at its true zero costs nothing. Beta has a larger shift and pays for a hold.
+    case = OFFSET_CASES['angle-correlated']
+    first = replace(case, truth=case.truth | {'zero': 0.0})
+    second = replace(
+        case, truth=case.truth | {'zero': 0.15}, angles=np.round(np.arange(33, 40.01, 0.05), 4)
+    )
+    files = _angle_files(first, 'joint-correlation-holds')
+    del files['experiments/bank.edi']
+    _add_angle_bank(files, first, 'alpha', 'fe')
+    _add_angle_bank(files, second, 'beta', 'beta_fe')
+    files['analysis/analysis.edi'] = (
+        b'_edi.schema_version 3\n\n_fitting_mode.type joint\n\n'
+        b'loop_\n_joint_fit.experiment_id\n_joint_fit.weight\nalpha 0.5\nbeta 0.5\n'
     )
     return files
 
@@ -258,8 +297,10 @@ def paths(name):
 
 def project_files(name):
     """Return the project's files by their path; nothing in them is marked free."""
-    if name in {'joint-offset-retry', 'joint-convergent'}:
+    if name in {'joint-offset-retry', 'joint-convergent', 'joint-offset-rejected'}:
         return _joint_files(name)
+    if name == 'joint-correlation-holds':
+        return _two_correlated_banks()
     case = PROJECTS[name]
     if case.kind == 'angle':
         return _angle_files(case, name)

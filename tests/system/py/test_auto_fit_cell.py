@@ -7,7 +7,7 @@ import shutil
 import edi
 import pytest
 
-from tests.fixtures.assistant_sequence.sequence_rule_projects import write_files
+from tests.fixtures.assistant_sequence.sequence_rule_projects import plain_fit, write_files
 from tests.fixtures.auto_fit_cell.examples import (
     EXAMPLES,
     cells_of,
@@ -24,6 +24,7 @@ from tests.fixtures.auto_fit_cell.projects import (
     profile_of,
     project_files,
 )
+from tests.system.py.test_assistant_sequence_component import dataset_sums
 
 NEUTRON_TIME = ['pd-neut-tof_cecoal-polaris', 'pd-neut-tof_si-sepd']
 GOOD_OFFSET = 'experiments[good].instrument.calib_twotheta_offset'
@@ -269,6 +270,122 @@ def test_a_failed_joint_fit_retries_each_left_out_offset_alone(tmp_path):
     assert [(row['path'], row['value']) for row in report['held'] if row['path'] in offsets] == [
         (TROUBLED_OFFSET, OFFSET_CASES['angle-not-ended'].start['zero'])
     ], 'The offset whose own retry cannot converge stays at its starting value'
+
+
+@pytest.fixture(scope='module')
+def rejected_joint_fit(tmp_path_factory):
+    project = load(tmp_path_factory.mktemp('rejected-joint-fit'), 'joint-offset-rejected')
+    report = project.fit_sequence(givens={'subset': [GOOD_ADP, GOOD_OFFSET, TROUBLED_OFFSET]})
+    return project, report
+
+
+def test_a_rejected_closing_offset_retry_replaces_the_iteration_limit_reason(rejected_joint_fit):
+    _, report = rejected_joint_fit
+    first = report['stages'][0]
+    assert (
+        first['status'] == 'undone'
+        and first['reason'] == 'not_converged:max_iterations'
+        and ({GOOD_OFFSET, TROUBLED_OFFSET} <= set(first['tried']))
+    ), 'The first joint attempt leaves both offsets out at the iteration limit'
+    retry = next(
+        row
+        for row in report['stages']
+        if row['name'] == 'weak_terms' and row['tried'] == [GOOD_OFFSET]
+    )
+    assert (retry['status'], retry['reason']) == (
+        'undone',
+        'check_failed:component_degraded:reference',
+    ) and retry['iterations'] > 0, (
+        'The single-offset fit converges but costs the reference dataset'
+    )
+    assert report['steps'][0]['reason'] == 'Stopped at the iteration limit' and any(
+        step['mark'] == 'taken_back' and step['reason'] == 'Reference: this dataset fits worse'
+        for step in report['steps']
+    ), 'Each visible step preserves the reason for its own attempt'
+    held = next(row for row in report['held'] if row['path'] == GOOD_OFFSET)
+    assert held['rule'] == 'physical_check:component_degraded', (
+        'The final held row gives the last real reason, the degradation of a dataset'
+    )
+    assert 'fitted' not in held and not any(
+        note['title'] == 'Held at 0' and GOOD_OFFSET in note['paths'] for note in report['notes']
+    ), 'A per-bank refusal cannot leave a fitted value or a note about holding at zero'
+    assert not any(
+        hint.startswith('Held at 0,') and 'calib_twotheta_offset of good' in hint
+        for hint in report.get('hints', [])
+    ), 'The final hint also gives up the claim that the offset was held at zero'
+
+
+def test_a_rejected_offset_retry_keeps_both_bank_offsets_and_the_kept_agreement(
+    tmp_path, rejected_joint_fit
+):
+    name = 'joint-offset-rejected'
+    control = load(tmp_path / 'control', name)
+    starting = dataset_sums(control)
+    control.structures['fe'].atom_sites['Fe'].adp_iso.free = True
+    kept_fit = plain_fit(control, tmp_path / 'control' / name)
+    assert kept_fit.converged, 'The displacement alone converges with the two offsets fixed'
+    kept = {bank.name: bank.chi_square for bank in kept_fit.banks}
+    lowest = {bank: min(kept[bank], starting[bank]) for bank in kept}
+
+    def offset_state(project, bank):
+        offset = project.experiments[bank].instrument.calib_twotheta_offset
+        return offset.value, offset.uncertainty, offset.free
+
+    banks = ('good', 'reference')
+    expected = [offset_state(control, bank) for bank in banks]
+    control.experiments['good'].instrument.calib_twotheta_offset.free = True
+    trial_fit = plain_fit(control, tmp_path / 'control' / name)
+    trial = {bank.name: bank.chi_square for bank in trial_fit.banks}
+    assert (
+        trial_fit.converged
+        and trial['good'] < kept['good']
+        and (trial['reference'] > 1.02 * lowest['reference'])
+    ), 'The unrestricted fit helps the good bank and costs the reference bank too much'
+    assert offset_state(control, 'good') != expected[0], (
+        'The unrestricted fit would change the disputed offset'
+    )
+
+    project, report = rejected_joint_fit
+    assert [row['accepted'] for row in report['stages'] if row['status'] == 'accepted'] == [
+        [GOOD_ADP]
+    ], 'Only the displacement fit contributes a kept bank figure beyond the start'
+    assert report['status'] == 'completed' and any(
+        row['name'] == 'weak_terms' and row['tried'] == [GOOD_OFFSET] and row['status'] == 'undone'
+        for row in report['stages']
+    ), 'The run publishes the checkpoint after trying and rejecting the disputed offset'
+    assert [offset_state(project, bank) for bank in banks] == expected, (
+        'Both tied offsets restore the kept values, uncertainties and free flags'
+    )
+    result = {bank['name']: bank['chi_square'] for bank in report['banks']}
+    assert result == pytest.approx(kept, rel=1e-7), (
+        'The published bank figures agree with the independently run checkpoint fit'
+    )
+    assert all(result[bank] <= 1.02 * lowest[bank] for bank in lowest), (
+        'Every bank stays within two percent of its own best kept figure, including the start'
+    )
+
+
+def test_a_rejected_hold_leaves_the_other_offsets_partner_in_place(tmp_path):
+    project = load(tmp_path, 'joint-correlation-holds')
+    alpha = 'experiments[alpha].instrument.calib_twotheta_offset'
+    beta = 'experiments[beta].instrument.calib_twotheta_offset'
+    alpha_cell = 'structures[fe].cell.length_a'
+    beta_cell = 'structures[beta_fe].cell.length_a'
+    report = project.fit_sequence(givens={'subset': [alpha, beta, alpha_cell, beta_cell]})
+    holds = [
+        row for row in report['stages'] if row['name'] == 'weak_terms' and row['retry_removed']
+    ]
+    assert [(row['status'], row['retry_removed'], row['reason']) for row in holds] == [
+        ('accepted', [alpha], f'correlated:{alpha} {alpha_cell}'),
+        ('undone', [beta], 'check_failed:component_degraded:beta'),
+    ], 'Alpha is held with its partner before a separate attempt to hold beta is rejected'
+    assert [(row['path'], row['rule']) for row in report['held']] == [(alpha, 'correlated')], (
+        'Beta stays fitted and alpha keeps its own correlation reason'
+    )
+    hints = [hint for hint in report['hints'] if hint.startswith('Held, as the fit cannot tell')]
+    assert hints == [
+        'Held, as the fit cannot tell it from length_a of fe: calib_twotheta_offset of alpha.'
+    ], 'The final hint names the partner of alpha alone after the rejected beta hold'
 
 
 def test_a_converged_joint_fit_needs_no_late_offset_attempt(tmp_path):

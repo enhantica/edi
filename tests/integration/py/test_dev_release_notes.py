@@ -44,7 +44,12 @@ def git(root, *args):
 
 def test_any_bank_offset_release_note_names_the_users_hold():
     notes = (ROOT / PATH).read_text(encoding='utf-8').splitlines()
-    offset_notes = [line for line in notes if 'Auto fit always fits the 2θ zero' in line]
+    offset_notes = [
+        line
+        for line in notes
+        if 'Auto fit' in line and '2θ zero' in line and 'time offset' in line
+    ]
+    assert offset_notes, 'The release notes must include the Auto fit bank-offset change'
     assert all('you fixed it' in line for line in offset_notes), (
         'A release note promising bank offsets stays explicit about the user hold'
     )
