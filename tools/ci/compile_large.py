@@ -36,6 +36,7 @@ LARGE = (
     'app/src/assistant_view_model.cpp',  # 3.7
     'app/src/demo_driver.cpp',  # 3.5
     'app/src/project_view_model.cpp',  # 4.4
+    'app/src/session.cpp',  # 2.6
 )
 
 
