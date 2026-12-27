@@ -217,16 +217,18 @@ TestCase {
                 "MLZ single-crystal instruments exclude powder SPODI");
     }
 
+    // What a row shows (edi ADR-0017 §21): a field every digit of a value without an uncertainty, a table cell three
+    // digits outside 0.001 to 1000, and every other cell the text of the file, which has six digits.
     function test_category_data() {
         return [
-            {tag: "cell", page: "structure", tier: "basic", group: "cell", uid: "cell.length_a", value: 3.890915},
+            {tag: "cell", page: "structure", tier: "basic", group: "cell", uid: "cell.length_a", value: 3.890915, shown: "3.890915"},
             {tag: "fractional", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.fract_x", value: 0.33333},
             {tag: "occupancy", page: "structure", tier: "basic", group: "atom_site", uid: "atom_site.occupancy", value: 0.5823456},
-            {tag: "instrument", page: "experiment", tier: "basic", group: "instrument", uid: "instrument.setup_wavelength", value: 1.49412345},
+            {tag: "instrument", page: "experiment", tier: "basic", group: "instrument", uid: "instrument.setup_wavelength", value: 1.49412345, shown: "1.49412345"},
             {tag: "peak", page: "experiment", tier: "basic", group: "peak", uid: "instrument_profile.broad_gauss_u", value: 0.123456789},
-            {tag: "background", page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678},
-            {tag: "linked_structure", page: "experiment", tier: "basic", group: "linked_structure", uid: "linked_structure.scale", value: 1234567.8},
-            {tag: "absorption", page: "experiment", tier: "extras", group: "absorption", uid: "absorption.mu_r", value: 0.036123456},
+            {tag: "background", page: "experiment", tier: "basic", group: "background", uid: "background.intensity", value: 0.000012345678, shown: "0.0000123"},
+            {tag: "linked_structure", page: "experiment", tier: "basic", group: "linked_structure", uid: "linked_structure.scale", value: 1234567.8, shown: "1230000"},
+            {tag: "absorption", page: "experiment", tier: "extras", group: "absorption", uid: "absorption.mu_r", value: 0.036123456, shown: "0.036123456"},
             {tag: "preferred_orientation", page: "experiment", tier: "extras", group: "preferred_orientation", uid: "preferred_orientation.march_r", value: 0.923456}
         ];
     }
@@ -253,8 +255,9 @@ TestCase {
         verify(written !== "" && Number.isFinite(Number(written)),
                "Every numeric category has a nonempty numeric file/Text witness");
         tryVerify(() => Review.descendants(field).some(item =>
-            Displayed.problem(item, written, false) === ""), 2000,
-            "Every category field renders exactly its file/Text value in a native text item");
+            Displayed.problem(item, data.shown || written, false) === ""), 2000,
+            "Every value is drawn with the digits of its place: " + (data.shown || written));
+        compare(Number(written), Number(data.value.toPrecision(6)), "The file and the Text tab write six digits");
         compare(field.item.value, data.value, "The native rendered display preserves the input double");
     }
 

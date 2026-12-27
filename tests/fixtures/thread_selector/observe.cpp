@@ -128,9 +128,9 @@ void thread_selector_install(QQmlApplicationEngine& engine) {
         QJsonObject result{{"initialSetting", edi::engine_threads_setting()}};
         auto* dialog = window->findChild<QObject*>("preferences");
         if (dialog) QMetaObject::invokeMethod(dialog, "open");
-        auto* develop = window->findChild<QObject*>("preferences.tab.develop");
-        if (develop && !QMetaObject::invokeMethod(develop, "click"))
-            QMetaObject::invokeMethod(develop, "clicked");
+        auto* performance = window->findChild<QObject*>("preferences.tab.performance");
+        if (performance && !QMetaObject::invokeMethod(performance, "click"))
+            QMetaObject::invokeMethod(performance, "clicked");
         auto* selector = window->findChild<QQuickItem*>("preferences.engineThreads");
         result["selectorUsable"] = selector && selector->isVisible() && selector->isEnabled();
         const auto choice = wanted("THREAD_SELECTOR_COUNT", "read");

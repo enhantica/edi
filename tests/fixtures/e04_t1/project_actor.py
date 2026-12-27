@@ -18,6 +18,7 @@ from tests.fixtures.example_catalogue.current_selection import (
     current_app_ids,
 )
 from tests.fixtures.fast_chart_redraws.rendering import native_arguments
+from tests.fixtures.fast_chart_redraws.startup import split_renderer_reports
 from tests.fixtures.side_by_side import run_all
 from tools.data.build_collection import entries_of, export_scan
 
@@ -61,21 +62,26 @@ def project_actor_case(identity):
     return PREFIXES[kind] + ':' + identity
 
 
+# The cases that open no single listed project, so no leaf check asks for them.
+COMMON_CASES = [
+    'test_examples_registry_is_complete',
+    'test_directory_warning_is_forwarded_without_special_casing:committed-scan',
+    'test_directory_warning_is_forwarded_without_special_casing:different-legacy-token',
+    'test_bundled_xray_example_opens_by_real_input',
+    'test_arbitrary_directory_keeps_legacy_type_inference',
+]
 PROJECT_CASES = (
     [project_actor_case(identity) for identity in APP_IDS]
     + [project_actor_case(project['id']) for project in PROJECTS if project['id'] not in APP_IDS]
-    + [
-        'test_examples_registry_is_complete',
-        'test_directory_warning_is_forwarded_without_special_casing:committed-scan',
-        'test_directory_warning_is_forwarded_without_special_casing:different-legacy-token',
-        'test_bundled_xray_example_opens_by_real_input',
-        'test_arbitrary_directory_keeps_legacy_type_inference',
-    ]
+    + COMMON_CASES
 )
 
 
 def project_cases_for_session(session):
-    """Leaf checks run their requested actors; aggregate or unknown consumers keep all."""
+    """Leaf checks run their own actors, the shared check the common ones, any other test all.
+
+    All projects in one set-up take longer than a set-up may: each has its leaf check instead.
+    """
     leaves = {
         'test_each_registered_example_executes_in_the_production_host': ('example_id', 'app'),
         'test_verification_directory_executes_in_the_production_host': (
@@ -95,6 +101,9 @@ def project_cases_for_session(session):
     requested = set()
     for item in session.items:
         if 'existing_projects_run' not in item.fixturenames:
+            continue
+        if item.originalname == 'test_existing_projects_open_and_populate_pages':
+            requested.update(COMMON_CASES)
             continue
         specification = leaves.get(item.originalname)
         if specification is None:
@@ -192,12 +201,26 @@ def _run_project_cases(binary, reference, cases, collection, ended):
         if isinstance(run, subprocess.TimeoutExpired):
             return run
         print(f'Project acceptance actor complete: {case}; status={run.returncode}', flush=True)
-    return subprocess.CompletedProcess(
+    whole = subprocess.CompletedProcess(
         args=[run.args for run in runs],
         returncode=next((run.returncode for run in runs if run.returncode), 0),
         stdout=''.join(run.stdout for run in runs),
         stderr=''.join(run.stderr for run in runs),
     )
+    whole.cases = dict(zip(cases, runs, strict=True))
+    return whole
+
+
+def assert_case_passed(whole, case):
+    """The case ran and passed, its program ended well and it wrote no unexpected warning."""
+    run = whole.cases[case]
+    name, _, identity = case.partition(':')
+    assert f'PASS   : edi_app::E04T1ExistingProjects::{name}({identity})' in run.stdout, (
+        f'{case} passes its population checks in the app: {run.stdout}{run.stderr}'
+    )
+    assert run.returncode == 0, f'The program that ran {case} ends without an error: {run.stderr}'
+    _, diagnostics = split_renderer_reports(run.stderr)
+    assert not diagnostics, f'Opening {case} writes no warning: {diagnostics}'
 
 
 @cache

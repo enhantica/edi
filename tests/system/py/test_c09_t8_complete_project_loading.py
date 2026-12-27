@@ -118,7 +118,7 @@ def test_c09_t8_joint_one_call_fit_reuses_the_full_value_set(
     from conftest import corpus_case_dir
     from tests.fixtures.engine_fit_records.records import record
 
-    golden = record('joint-tail-default')
+    golden = record('joint-fast-default')
     reference = reference_paths(corpus_case_dir('ncaf-wish-3bank-s5') / 'project')
     expected = {}
     for key, value in golden.items():

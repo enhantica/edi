@@ -45,6 +45,14 @@ def project_mode_parameters(reference, project, source, saved, parameters):
     positions = {id(parameter): index for index, parameter in enumerate(parameters)}
     structure = project.structures['Ho2BaCuO5']
 
+    # Ho2O3 is cubic (Ia-3): a save writes its one length three times, whatever the file had.
+    cube = project.structures['Ho2O3'].cell
+    for stage in ('loaded', 'completed'):
+        edge = stages[stage][positions[id(cube.length_a)]][0]
+        for follower in (cube.length_b, cube.length_c):
+            index = positions[id(follower)]
+            stages[stage][index] = (edge, *stages[stage][index][1:])
+
     expected_modes = list(mode_values(original, written))
     amplitudes = [parameter for parameter in structure.parameters if parameter.name == 'value']
     assert len(amplitudes) == len(expected_modes), (

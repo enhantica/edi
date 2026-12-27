@@ -2,6 +2,7 @@
 #pragma once
 
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -86,6 +87,9 @@ void drop_files_beside_project(const std::string& folder);
 // The links of the copied project folder `folder`, which still read as they did in the folder `from`, made to read
 // the same from `folder`. Throws IoError.
 void relink_project_folder(const std::string& folder, const std::string& from);
+
+/// The data folder that the saved scan results in the project folder `folder` name, as they spell it, if any.
+std::optional<std::string> scan_results_folder(const std::string& folder);
 
 /// Whether the saved results in the project folder `folder` name the scan's data folder `data_dir`, both read from
 /// `root`, however either is spelled.

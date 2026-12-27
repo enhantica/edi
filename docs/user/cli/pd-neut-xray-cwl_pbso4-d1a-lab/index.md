@@ -23,6 +23,8 @@ All three read the same files, in `docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/
 
 The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, Biso 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure.
 
+The neutron wavelength is fitted too, because the X-ray wavelength is known well and sets the scale of the cell.
+
 ## Sources
 
 Where the data and the model come from, with each data file's checksum and licence:

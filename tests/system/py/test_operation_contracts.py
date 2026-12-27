@@ -135,7 +135,11 @@ def test_held_value_has_no_change_listeners_until_one_release(
     row = operation(tutorial_observer, tmp_path, 'operation-held/' + completion, dataset)
     for index, step in enumerate(row['steps']):
         assert step['project'] == 0, (
-            'Only calculation lifecycle signals may invoke project listeners during a held step'
+            'Beside its calculation and its Undo step, a drag announces nothing of the project'
+        )
+        assert step['undo'] == [1, 1], (
+            'The first step records the one Undo step of the drag and no later step announces it '
+            '(ADR-0070, decision 3)'
         )
         assert step['fields'] == 0, 'Beside its value, no parameter announces a change while held'
         assert step['values'] == index + 1, (

@@ -65,14 +65,14 @@ Item {
             app.update();
             verify(waitForRendering(app.contentItem), "A real renderer-preference click reaches the next rendered frame");
         }
-        function develop() {
+        function performance() {
             Ui.click(test, Probe, app, "appBar.button.preferences");
             const dialog = findChild(app, "preferences");
             verify(dialog !== null, "The app retains its actual Preferences dialog");
             tryCompare(dialog, "opened", true, 1000, "Preferences opens through the app-bar button");
-            const tab = findChild(dialog, "preferences.tab.develop");
+            const tab = findChild(dialog, "preferences.tab.performance");
             click(tab);
-            tryCompare(tab, "checked", true, 1000, "The real Develop tab is selected before inspecting rendering setup");
+            tryCompare(tab, "checked", true, 1000, "The real Performance tab is selected before inspecting rendering setup");
             return dialog;
         }
         function options(box) {
@@ -84,7 +84,7 @@ Item {
                 const values = options(item);
                 return values.some(text => /gpu/i.test(text)) && values.some(text => /software|painter|cpu/i.test(text));
             });
-            compare(candidates.length, 1, "Develop offers one scan-renderer selector with GPU and software choices");
+            compare(candidates.length, 1, "Performance offers one scan-renderer selector with GPU and software choices");
             return candidates[0];
         }
         function scan() {
@@ -108,17 +108,17 @@ Item {
         }
         function test_develop_reports_detection() {
             window();
-            const observed = reference(), dialog = develop();
+            const observed = reference(), dialog = performance();
             const text = Render.texts(dialog.contentItem).filter(item => Ui.rendered(item)).map(item => item.text).join("\n");
-            verify(text.toLowerCase().includes(observed.api.toLowerCase()), "Develop displays the graphics backend independently reported by Qt");
+            verify(text.toLowerCase().includes(observed.api.toLowerCase()), "Performance displays the graphics backend independently reported by Qt");
             if (observed.api === "OpenGL")
-                verify(text.includes(observed.renderer), "Develop displays Qt's actual OpenGL renderer string");
+                verify(text.includes(observed.renderer), "Performance displays Qt's actual OpenGL renderer string");
             if (software(observed))
-                verify(/no\s*gpu|software renderer|software rendering/i.test(text), "Develop classifies Qt's software renderer as no GPU");
+                verify(/no\s*gpu|software renderer|software rendering/i.test(text), "Performance classifies Qt's software renderer as no GPU");
         }
         function test_default_uses_detected_renderer() {
             window();
-            const observed = reference(), dialog = develop(), box = overrideControl(dialog);
+            const observed = reference(), dialog = performance(), box = overrideControl(dialog);
             verify(/auto/i.test(box.currentText) || (software(observed) ? /software|painter|cpu/i.test(box.currentText) : /gpu/i.test(box.currentText)), "A fresh app's renderer choice agrees with the detected hardware or automatic mode");
             dialog.close();
             RendererPath.check(test, ChartBackendProof, scan(), RendererPath.effectiveGpu(observed, "auto"), settled);
@@ -126,7 +126,7 @@ Item {
         function test_override_roundtrip() {
             window();
             const observed = reference();
-            const dialog = develop(), box = overrideControl(dialog), wanted = ChartBackendProof.choice();
+            const dialog = performance(), box = overrideControl(dialog), wanted = ChartBackendProof.choice();
             const values = options(box);
             const index = values.findIndex(text => wanted === "gpu" ? /gpu/i.test(text) && !/auto/i.test(text) : /software|painter|cpu/i.test(text) && !/auto/i.test(text));
             verify(index >= 0, "The user can explicitly choose either scan-rendering path");

@@ -51,22 +51,24 @@ def reported_weight_fractions(expected):
         ]
 
 
-def tied_reader_values(expected, data):
-    """A parameter that an example now ties to another is no longer free in its stored model."""
+def changed_reader_values(expected, data):
+    """An example may since hold a value that was free, or free one that was held."""
     earlier = example_constraints.previous_content(data)
     if earlier == data:
         return expected
     old, new = case.columns(earlier.decode()), case.columns(data.decode())
-    assert old.keys() == new.keys(), 'A new constraint keeps every column of the example'
+    assert old.keys() == new.keys(), 'The changed example keeps every column'
     result = {name: list(values) for name, values in expected.items()}
     for name, cells in old.items():
-        assert len(cells) == len(new[name]), 'A new constraint keeps every row of the example'
+        assert len(cells) == len(new[name]), 'The changed example keeps every row'
         for index, (before, after) in enumerate(zip(cells, new[name], strict=True)):
             if before == after:
                 continue
-            assert before == after + '()', 'A new constraint takes only the free mark of a value'
+            assert before == after + '()' or after == before + '()', (
+                'Only the free mark of a value may differ from the example as it was before'
+            )
             assert result[name][index] == before, (
-                'The stored model held this value as free, as the example did'
+                'The stored model held this value as the example did before its change'
             )
             result[name][index] = after
     return result
@@ -77,8 +79,7 @@ def source_reader_values(row, original, data, expected):
     expected = source_free_markers.reader_values(name, expected, data)
     expected = shared_taurine.reader_values(name, expected, data)
     expected = yap_padding.reader_values(name, expected, data)
-    if row['kind'] == 'structure':
-        expected = tied_reader_values(expected, data)
+    expected = changed_reader_values(expected, data)
     if row['path'] == 'tests/fixtures/e02_t2_ncaf_5bank/published_cod_1000236.cif':
         symbol = '_atom_site_type_symbol'
         assert expected[symbol] == ['Ca', 'Al', 'Na', 'F', 'F', 'F'], (
