@@ -2894,6 +2894,27 @@ TestCase {
             compare(authoredStep, index - 1, "The previous step remains selected after the app settles");
         }
     }
+    function test_a_settled_card_stands_still_data() {
+        // The control of this step leaves the card two places, and each of them once led to the other.
+        return [{tag: "lesson-3.2-32", tutorial: "lesson-3.2", index: 31, target: "background.position.1"}];
+    }
+    function test_a_settled_card_stands_still(data) {
+        const steps = isolateLessonStep(data, false);
+        compare(steps[data.index].target, data.target, "The step is about the added background point");
+        discoverStepControl(steps[data.index]);
+        selectAuthoredStep(data.index);
+        panel.show();
+        settleTour();
+        const place = () => [panel.x, panel.y, panel.width, panel.height, panel.side].join(" ");
+        const settled = place();
+        // The card looks for its control four times a second; ten looks of the app's clock.
+        for (let look = 1; look <= 10; ++look) {
+            OnboardingProbe.advanceClock(250);
+            OnboardingProbe.incubate(app);
+            compare(place(), settled, "A card that has settled stands still");
+        }
+        compare(authoredStep, data.index, "The card stays on its step");
+    }
     function test_callout_vertical_margins_measure_visible_ink_data() {
         return ["light", "dark"].map(theme => ({
                     tag: theme,
