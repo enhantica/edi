@@ -160,8 +160,10 @@ TestCase {
             settle();
             tryCompare(app.appBarCentralTabs, "currentIndex", data.page, 3000,
                        "The named workflow page is selected");
-            tryVerify(() => !Ui.moving(app.contentItem), 3000,
-                      "The workflow page finishes its slide before input");
+            tryVerify(() => {
+                settle();
+                return app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted && !Ui.moving(app.contentItem);
+            }, 5000, "The current project's workflow pages finish building and sliding before input");
         }
         const group = pageControl("group." + data.group);
         if (group.collapsed)
@@ -219,11 +221,14 @@ TestCase {
         } else {
             click(load);
         }
-        const page = pageItem();
-        const menu = findChild(page, data.group + (measured ? ".load.dataMenu" : ".load.menu"));
-        verify(menu !== null, "The workflow page owns the Load menu");
+        const menuName = data.group + (measured ? ".load.dataMenu" : ".load.menu");
+        let menu;
+        tryVerify(() => {
+            settle();
+            menu = findChild(pageItem(), menuName);
+            return menu?.opened;
+        }, 3000, "The current workflow page opens its own Load menu: " + menuName);
         renderedLoadMenu = menu;
-        tryCompare(menu, "opened", true, 3000, "The actual Load menu opens");
         return menu;
     }
 
