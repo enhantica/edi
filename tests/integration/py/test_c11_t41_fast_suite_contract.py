@@ -409,6 +409,8 @@ LICENCE_ROUTES = {
     'test-linux': ('python,cli', 'desktop or python or cli', 'apphost', 'build-linux'),
     'test-webassembly': ('web', 'web', 'site', 'build-webassembly'),
 }
+# The output of ci_shard.py that gives the licence checks to one part of the job.
+LICENCE_PARTS = {'test-linux': 'surfaces', 'test-webassembly': 'browser_app'}
 
 
 def _assert_licence_delivery(jobs, active):
@@ -426,7 +428,7 @@ def _assert_licence_delivery(jobs, active):
         commands = [
             shlex.split(line)
             for step in steps
-            for line in step.get('run', '').splitlines()
+            for line in step.get('run', '').replace('\\\n', ' ').splitlines()
             if line.lstrip().startswith('pixi run ')
         ]
         assert all(commands.count(tokens) == 1 for tokens in (stage, check)), (
@@ -466,7 +468,7 @@ def _assert_licence_delivery(jobs, active):
                 bindings = {
                     'runner.os': platform,
                     'env.APP_PLATFORM': platform,
-                    'steps.shard.outputs.surfaces': 'true',
+                    f'steps.shard.outputs.{LICENCE_PARTS[name]}': 'true',
                 }
                 expected = name == 'test-webassembly' or platform == 'Linux'
                 assert (
@@ -484,6 +486,12 @@ def _assert_licence_delivery(jobs, active):
                     outputs={(provision, 'outcome'): 'failure'},
                     bindings=bindings,
                 ), 'Delegated licence staging requires qualified output'
+                assert not active(
+                    stage_step,
+                    event,
+                    outputs={(provision, 'outcome'): 'success'},
+                    bindings={**bindings, f'steps.shard.outputs.{LICENCE_PARTS[name]}': 'false'},
+                ), 'Delegated licence staging runs in the one part that has the checks'
                 for outcome in ('success', 'failure'):
                     assert active(
                         check_step,
@@ -512,6 +520,7 @@ def _assert_licence_delivery_controls(jobs, active):
             'surfaces',
             'selector',
             'platform',
+            'every-part',
         ):
             job = copy.deepcopy(jobs[name])
             changed = {**jobs, name: job}
@@ -538,6 +547,10 @@ def _assert_licence_delivery_controls(jobs, active):
                 check['run'] += ' -k desktop'
             elif mutation == 'platform':
                 stage['if'] = "${{ !cancelled() && runner.os == 'macOS' }}"
+            elif mutation == 'every-part':
+                part = f"steps.shard.outputs.{LICENCE_PARTS[name]} == 'true'"
+                assert part in stage['if'], 'The control removes the actual part condition'
+                stage['if'] = stage['if'].replace(part, 'true')
             else:
                 target = {'job': job, 'stage': stage, 'check': check}[mutation.split('-')[0]]
                 target[
