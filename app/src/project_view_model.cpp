@@ -3491,17 +3491,9 @@ QString ProjectViewModel::declareDataFolder(const QString& folder, bool located)
     if (same) {
         scan_declaration_.clear();
         followScanDeclaration();
-    } else if (scan_session_ != nullptr) {
-        showScanResults();
+        if (!self || retired_) return error;
     }
-    if (!self || retired_ || fit_ == nullptr) return error;
-    fit_->sync();
-    if (!self || retired_) return error;
-    if (!scan_) fit_->showRestoredRecord();
-    if (!self || retired_) return error;
-    syncCorrelations();
-    if (!self || retired_) return error;
-    syncFitMarks(FitMarks::Renewed);
+    (void)showFitRecordPutBack(!same);
     return error;
 }
 
@@ -14543,16 +14535,22 @@ bool holds_section(const std::vector<edi::Slot>& changes, edi::Section section) 
 
 }  // namespace
 
-bool ProjectViewModel::showFitRecordPutBack() {
+bool ProjectViewModel::showFitRecordPutBack(bool rows) {
     const QPointer<ProjectViewModel> self(this);
     if (scan_template_) scan_template_->fit_result.scan_results = project_->fit_result.scan_results;
+    if (rows && scan_session_ != nullptr) {
+        showScanResults();
+        if (!self || retired_) return false;
+    }
     if (fit_ != nullptr) {
         fit_->sync();
         if (!self || retired_) return false;
-        fit_->showRestoredRecord();
+        // A scan shows its rows, or the single fit its run record names (showScanResults).
+        if (!scan_) fit_->showRestoredRecord();
         if (!self || retired_) return false;
     }
     syncCorrelations();
+    if (!self || retired_) return false;
     syncFitMarks(FitMarks::Renewed);
     return self && !retired_;
 }
@@ -14638,7 +14636,8 @@ bool ProjectViewModel::undoStep(edi::History::Id going, const std::shared_ptr<ed
         fit_record = true;
     }
     if (undone && fit_record) {
-        if (!showFitRecordPutBack()) return false;
+        // A step with a run record shows the rows once that record is back (showRunRecord).
+        if (!showFitRecordPutBack(extra == nullptr || !extra->run)) return false;
     }
     if (undone && data) {
         syncLoadState();
@@ -15446,7 +15445,8 @@ void ProjectViewModel::redo() {
     }
     if (!self || retired_) return;
     if (redone && fit_record) {
-        if (!showFitRecordPutBack()) return;
+        // A step with a run record shows the rows once that record is back (showRunRecord).
+        if (!showFitRecordPutBack(extra == nullptr || !extra->run)) return;
     }
     if (redone && data) {
         syncLoadState();
