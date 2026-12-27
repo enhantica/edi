@@ -6,6 +6,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "RenderedTable.js" as Render
+import "SaveOutcome.js" as SaveOutcome
 
 MeasuredDataOptionsSession {
     function check_single_storage_choice() {
@@ -30,6 +31,7 @@ MeasuredDataOptionsSession {
         tryVerify(() => !project.readingData && !project.currentExperiment.calculationOnly, 5000,
                   "The measured data load completes with the chosen storage mode");
         const destination = SettingsProof.childUrl(mailbox, "saved");
-        verify(Session.saveAs(destination), "The single linked load saves through the ordinary project path");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(destination),
+                               "The single linked load saves through the ordinary project path");
     }
 }
