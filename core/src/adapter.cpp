@@ -11348,6 +11348,10 @@ void replace_file(const std::string& root, const std::string& file, const std::s
     crysta::output::replace_file(root, file, text);
 }
 
+std::string relinked_scan_folder(const std::string& from, const std::string& data_dir, const std::string& to) {
+    return crysta::relink_sequential_data_dir(from, data_dir, to);
+}
+
 std::string judge_written_uncertainties(const std::vector<double>& intensity,
                                         std::vector<double>& uncertainty) {
     return crysta::judge_written_uncertainties(intensity, uncertainty);

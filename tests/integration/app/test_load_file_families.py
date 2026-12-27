@@ -75,23 +75,25 @@ def prepare_inputs(mailbox):
             'INS  1PRCF 1   120.0   10.0   280.0    1.4\n'
             'INS  1PRCF 2     2.0\n',
         )
-    write_pattern(
-        files,
-        'beam.cif',
-        'data_bank\n_edi.schema_version 6\n'
-        '_experiment_type.sample_form powder\n'
-        '_experiment_type.scattering_type bragg\n'
-        "_experiment_type.beam_mode 'constant wavelength'\n"
-        '_experiment_type.radiation_probe xray\n'
-        '_peak_profile.function cwl_tch_pseudo_voigt\n'
-        '_instrument.setup_wavelength 1.2345\n'
-        '_instrument_profile.broad_gauss_u 0.012\n'
-        '_instrument_profile.broad_gauss_v 0\n'
-        '_instrument_profile.broad_gauss_w 0.028\n'
-        '_instrument_profile.broad_lorentz_x 0.02\n'
-        '_instrument_profile.broad_lorentz_y 0.014\n'
-        '_instrument_profile.broad_lorentz_z 0.031\n',
-    )
+    # Edi writes its own instrument file as .edi and still reads the .cif of earlier versions.
+    for name, wavelength in [('beam.cif', 1.2345), ('beam.edi', 1.3456)]:
+        write_pattern(
+            files,
+            name,
+            'data_bank\n_edi.schema_version 6\n'
+            '_experiment_type.sample_form powder\n'
+            '_experiment_type.scattering_type bragg\n'
+            "_experiment_type.beam_mode 'constant wavelength'\n"
+            '_experiment_type.radiation_probe xray\n'
+            '_peak_profile.function cwl_tch_pseudo_voigt\n'
+            f'_instrument.setup_wavelength {wavelength}\n'
+            '_instrument_profile.broad_gauss_u 0.012\n'
+            '_instrument_profile.broad_gauss_v 0\n'
+            '_instrument_profile.broad_gauss_w 0.028\n'
+            '_instrument_profile.broad_lorentz_x 0.02\n'
+            '_instrument_profile.broad_lorentz_y 0.014\n'
+            '_instrument_profile.broad_lorentz_z 0.031\n',
+        )
     reflections = [[1, 0, 0, 37, 2], [1, 1, 0, 48, 3], [1, 1, 1, 53, 4]]
     write_pattern(
         files,
@@ -122,6 +124,7 @@ def prepare_inputs(mailbox):
             'maud': {'setup_wavelength': 1.5405982},
             'maud-under-cif': {'setup_wavelength': 1.5405982},
             'cif': {'setup_wavelength': 1.2345},
+            'edi': {'setup_wavelength': 1.3456},
         },
     }
 
@@ -204,6 +207,7 @@ def test_family_choices_limit_the_real_file_dialog(load_file_host, kind):
         'maud',
         'maud-under-cif',
         'cif',
+        'edi',
         'reflections',
         'foreign-instrument-suffix',
     ],

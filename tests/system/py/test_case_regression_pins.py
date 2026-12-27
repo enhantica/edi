@@ -1,6 +1,7 @@
 """Gate 2: three real interfaces agree with explicitly labelled regression pins."""
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -14,6 +15,12 @@ from tests.fixtures.tutorial_cases.contract import CASES, CONTRACT, ROOT
 from tests.fixtures.tutorial_cases.notebook_fit import local_collection
 from tests.fixtures.tutorial_cases.pins import compare_regression_pin, machine_values, pinned_start
 from tools.checks.cli_projects import fit_template_only
+
+# The end of this scan depends on the machine: its last file is measured above the ordering
+# temperature, where the magnetic moments go to zero and the chi-square is almost flat. From 24
+# starts, each moved by at most a millionth, the fits ended within 0.32 % of each other. The bound
+# is about one and a half times that, and below the 0.66 % the fit is higher after its first step.
+WIDEST_END = {'pd-neut-cwl_cosio-d20_scan-213f': 0.005}
 
 
 def initial_parameters(project):
@@ -77,12 +84,13 @@ def app_result(case, simulation, tmp_path, collection):
         'OMP_NUM_THREADS': '1',
         'OPENBLAS_NUM_THREADS': '1',
     }
+    result = 'template' if belongs_to_the_template(case) else 'example'
     run = subprocess.run(
         [
             str(binary),
             '-input',
             str(ROOT / 'tests/system/app/tst_case_regression_pin.qml'),
-            'CaseRegressionPin::test_real_app_example_result',
+            f'CaseRegressionPin::test_real_app_{result}_result',
             '-o',
             '-,txt',
         ],
@@ -161,6 +169,12 @@ def test_each_interface_matches_its_committed_regression_pin(
             'Gate 2: the app bundle starts with the same values and flags as Python and CLI'
         )
         actual = machine_values(document['machine'])
+    if case in WIDEST_END:
+        assert math.isclose(
+            float(actual['reduced_chi_square']),
+            quantities['reduced_chi_square']['value'],
+            rel_tol=WIDEST_END[case],
+        ), 'Gate 2: on every machine the scan ends near its regression pin'
     compare_regression_pin(actual, quantities)
     assert before == {
         p.relative_to(source): p.read_bytes() for p in source.rglob('*') if p.is_file()

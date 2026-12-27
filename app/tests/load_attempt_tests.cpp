@@ -11893,6 +11893,15 @@ private slots:
                  QStringLiteral("spodi.edi holds an experiment. Load it with Load experiment under Experiments."));
         QCOMPARE(text(experiment, LoadPlace::Structures, FileAt::Disk),
                  QStringLiteral("spodi.edi holds an experiment. On the Experiment page, load it with Load experiment."));
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const QString instrument = folder.filePath(QStringLiteral("mine.edi"));
+        QVERIFY(write(instrument, "data_instrument\n_experiment_type.sample_form powder\n_peak_profile.function cwl_tch_pseudo_voigt\n"
+                                  "_instrument.setup_wavelength 1.5\n"));
+        for (const LoadPlace place : {LoadPlace::Datasets, LoadPlace::Structures, LoadPlace::Project})
+            QCOMPARE(text(instrument, place, FileAt::Disk),
+                     QString::fromUtf8("mine.edi is an instrument file. On the Experiment page, choose From a file on this "
+                                       "computer… under Instrument file."));
         QVERIFY(text(structure, LoadPlace::Structures, FileAt::Disk).isEmpty());
         QVERIFY(text(experiment, LoadPlace::Experiments, FileAt::Disk).isEmpty());
         // A refusal that says more stays.

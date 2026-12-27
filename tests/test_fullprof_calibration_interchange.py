@@ -874,7 +874,7 @@ def _tof_calibration_with_corrections(tmp_path, *, table, width):
     return edi.Project.load(str(tmp_path / 'native')), fields, knots
 
 
-@pytest.mark.parametrize('suffix', ['irf', 'instprm', 'cif'])
+@pytest.mark.parametrize('suffix', ['irf', 'instprm', 'edi'])
 def test_tof_standalone_law_exports_width_and_calibration_corrections(tmp_path, suffix):
     project, fields, knots = _tof_calibration_with_corrections(tmp_path, table=False, width=True)
     file = tmp_path / f'instrument.{suffix}'
@@ -889,7 +889,7 @@ def test_tof_standalone_law_exports_width_and_calibration_corrections(tmp_path, 
     )
 
 
-@pytest.mark.parametrize('suffix', ['irf', 'cif'])
+@pytest.mark.parametrize('suffix', ['irf', 'edi'])
 def test_tof_table_exports_calibration_and_names_unrepresentable_width(tmp_path, suffix):
     project, fields, _ = _tof_calibration_with_corrections(tmp_path, table=True, width=False)
     file = tmp_path / f'instrument.{suffix}'
@@ -930,7 +930,7 @@ def test_cw_standalone_names_a_correction_on_a_different_basis(tmp_path, resolut
     native_file = _native_file(project, tmp_path / 'native')
     native_file.write_text(native_file.read_text() + '\n_peak_correction.broad_gauss_w 0.01\n')
     project = edi.Project.load(str(tmp_path / 'native'))
-    for suffix in ('irf', 'cif', 'instprm'):
+    for suffix in ('irf', 'edi', 'instprm'):
         file = tmp_path / f'instrument.{suffix}'
         with pytest.raises(native.ERRORS, match=r'_peak_correction\.broad_gauss_w'):
             project.experiment.save_instrument_file(str(file))
@@ -949,7 +949,7 @@ def test_standalone_crossover_exports_thermal_calibration_corrections(tmp_path):
     tag = '_instrument_correction.calib_d_to_tof_thermal_linear'
     file.write_text(file.read_text() + f'\n{tag} 13\n')
     project = edi.Project.load(str(tmp_path / 'native'))
-    for suffix in ('irf', 'cif'):
+    for suffix in ('irf', 'edi'):
         file = tmp_path / f'instrument.{suffix}'
         project.experiment.save_instrument_file(str(file))
         receiver = _initial_project(native.cif_text(fields, {}), tof=True)
@@ -1023,10 +1023,10 @@ def test_standalone_fullprof_refuses_the_thermal_offset_that_cif_keeps(tmp_path)
     reread = edi.Project.load(str(paired / 'project.pcr'))
     assert float(_native_calibration(reread, tmp_path / 'reopened-pair')[tag]) == fields[tag]
 
-    cif = tmp_path / 'calibrated.cif'
-    project.experiment.save_instrument_file(str(cif))
+    own = tmp_path / 'calibrated.edi'
+    project.experiment.save_instrument_file(str(own))
     receiver = _initial_project(native.cif_text(fields | {tag: 0}, {}), tof=True)
-    receiver.experiment.load_instrument_file(str(cif))
+    receiver.experiment.load_instrument_file(str(own))
     assert float(_native_calibration(receiver, tmp_path / 'reopened')[tag]) == fields[tag]
 
 
