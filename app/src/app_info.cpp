@@ -8248,6 +8248,15 @@ void ApplicationInfo::tableMeasureRows(int run, int from) const {
         if (panelUsageTruth(row)) assistantMemberWrite(f, row, "parent", host);
         panelUsageMemberCall(f, rows, "push", {row});
     }
+    // The last row goes with the first ones: IDs grow down a table, so a long one drawn before its measure ends holds them all.
+    if (from == 0 && next > 0 && next < total) {
+        const auto last = panelUsageMemberCall(f, panelUsageRead(f, measuring, "items"), "create", {QJSValue(total - 1)});
+        if (!editorLife(f, life)) return;
+        if (panelUsageTruth(last)) {
+            assistantMemberWrite(f, last, "parent", host);
+            panelUsageMemberCall(f, rows, "push", {last});
+        }
+    }
     if (!editorLife(f, life)) return;
     if (waiting && panelUsageRead(f, rows, "length").toInt() == 0) {
         assistantMemberWrite(f, measuring, "model", consentNull()); if (!editorLife(f, life)) return;
