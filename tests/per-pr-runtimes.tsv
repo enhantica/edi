@@ -4404,6 +4404,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_calibration_transitions.
 0.030	tests/integration/py/test_catalogue_data_seams.py::test_report_omits_cif_null_authors_but_keeps_named_authors[?-]
 0.030	tests/integration/py/test_catalogue_data_seams.py::test_report_omits_cif_null_authors_but_keeps_named_authors[A. Author; B. Author-A. Author; B. Author]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_data_seams.py::test_scan_template_names_the_file_whose_observations_are_embedded[pd-neut-cwl_cosio-d20_scan-d20-01_001_497p3790.dat]
+UNMEASURED:awaiting-ci	tests/integration/py/test_catalogue_fullprof.py::test_a_freed_wavelength_keeps_the_fullprof_comparison
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_cosio-d20]
 0.010	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_cosio-d20_scan]
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_hs-hrpt]
