@@ -2663,6 +2663,9 @@ void Session::untitledSave(const std::shared_ptr<UntitledOperation>& op) {
     // Planned again after an edit: until this plan goes on to write, a refusal of it settles the operation.
     if (op->state() == UntitledOperation::State::Writing) op->advance(UntitledOperation::State::Replanning);
     save_continues_ = false;
+    const bool asks = rowAsksFirst();
+    if (!receiver || !resumeUntitled(op, id)) return;
+    if (asks) return settleUntitled(op, UntitledOperation::State::Rejected);  // named again once the row is answered
     const auto operation = beginSave(
         true, browser || op->destination.zip,
         [receiver, weak, id](const SaveOperation& answered) {
@@ -3516,7 +3519,9 @@ void Session::connectOpenProject() {
             setLastError(text);
         });
         connect(project_, &ProjectViewModel::rowsLeftOut, this, [this] {
-            warnings_->post(QStringLiteral("entries.leftOut"), tr("A row typed into a table is not applied yet and is left out: it is red, with the reason below its table"), QStringLiteral("warning"));
+            // Unread again each time, also when it was read before.
+            warnings_->withdraw(QStringLiteral("entries.leftOut"));
+            warnings_->post(QStringLiteral("entries.leftOut"), tr("A waiting table row was left out: you can look at it in its table"), QStringLiteral("warning"));
         });
         connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
         connect(project_, &ProjectViewModel::fitChecked, this, &Session::syncFitMessages);
