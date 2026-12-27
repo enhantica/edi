@@ -1956,7 +1956,7 @@ Popup {
         if (/(^|;)\s*(page|open):/.test(panel.current.check))
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
         const item = panel.locate(panel.current.target, false);
-        panel.openTabs(window);
+        panel.openTabs(window, item);
         if (item && panel.current.open && ItemLocator.shown(item))
             (item as T.AbstractButton)?.click();
         panel.revealing = false;
@@ -1968,15 +1968,21 @@ Popup {
     }
 
     // The step's sidebar and main-view tabs made current, however the step was reached. A step about a tab leaves that
-    // tab as it is: the user opens it, or `open` does.
-    function openTabs(window) {
+    // tab as it is: the user opens it, or `open` does. A Text tab with an edit not yet applied stays, since leaving it
+    // asks, unless the step's control is on another sidebar tab. The buttons are those of the step's own page: every
+    // page has tabs of the same names, and the pages between slide past while it opens.
+    function openTabs(window, item) {
+        const page = panel.current.page;
+        const host = ItemLocator.findAnywhere(window, `workflow.${page}.sidebarHost`);
+        const keepsEdit = AppState.textEdit !== null && item && panel.sidebarTabOf(item) < 0;
+        const sidebarTab = host && host.parent && panel.current.tab && !keepsEdit ? ItemLocator.findUnder(host.parent, `sideBar.tab.${panel.current.tab}`) : null;
         const view = AppState.mainView as MainView;
-        const ownTab = view && view.shown && view.pageKey === panel.current.page ? view.bar?.itemAt(view.ownTab)?.objectName ?? "" : "";
-        const mainTab = panel.current.target.startsWith("mainArea.tab.") ? "" : panel.current.mainTab || ownTab;
-        const sidebarTab = panel.current.tab ? `sideBar.tab.${panel.current.tab}` : "";
-        for (const name of [sidebarTab, mainTab].filter(name => name !== "")) {
-            const button = ItemLocator.find(window, name) as T.AbstractButton;
-            if (button && button.enabled && !panel.holds(`open:${name}`))
+        const viewShown = view && view.shown && view.pageKey === page && !panel.current.target.startsWith("mainArea.tab.");
+        const mainTab = !viewShown ? null : panel.current.mainTab ? view.tabs.find(tab => tab.objectName === panel.current.mainTab) : view.bar?.itemAt(view.ownTab);
+        for (const tab of [sidebarTab, mainTab]) {
+            const button = tab as T.AbstractButton;
+            const bar = button?.TabBar.tabBar ?? null;
+            if (bar && button.enabled && button.visible && bar.currentIndex !== button.TabBar.index)
                 button.click();
         }
     }
