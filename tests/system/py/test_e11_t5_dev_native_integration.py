@@ -2083,9 +2083,10 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
     assert actor.command('create', name='compound-prefix')['reply']['created'], (
         'The compound refusal witness starts from the actual ordinary empty project'
     )
-    # One observation is valid input; with it excluded no data is left for a background Estimate.
-    data = tmp_path / 'one-observation.xye'
-    data.write_text('34.25 17.25 .75\n')
+    # Regions that leave no measured point are refused before the set-up starts. Here one point
+    # stays in, but its uncertainty is 0, so the background Estimate has no data to use.
+    data = tmp_path / 'two-observations.xye'
+    data.write_text('34.25 17.25 .75\n52.5 18.5 0\n')
     cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
     token = actor.begin_current_file_selection()
     assert actor.command('selected_add', token=token, paths=[str(data), str(cif)])['reply'][
@@ -2170,6 +2171,73 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
         assert [(row['message'], row['saved'], 'steps_completed' in row) for row in receipts] == [
             ('Setup was applied; the default native Estimate did not complete', False, False)
         ], 'A set-up done at once answers once: it was applied, not saved, and Estimate failed'
+
+
+def set_up_from_cif(actor, data, points, regions):
+    """The answer to a set-up from a CIF and a pattern, once it has ended."""
+    assert actor.command('create', name='named-rows')['reply']['created'], (
+        'The set-up starts from an ordinary empty project'
+    )
+    cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
+    token = actor.begin_current_file_selection()
+    assert actor.command('selected_add', token=token, paths=[str(data), str(cif)])['reply'][
+        'added'
+    ], 'The pattern and the CIF are selected files'
+    identity = {row['name']: row['id'] for row in actor.last['ui']['selected_files']}
+    recipe = {
+        'project_name': 'named-rows',
+        'description': 'Points and regions the user named',
+        'experiment_name': 'pattern',
+        'sample_form': 'powder',
+        'beam_mode': 'constant wavelength',
+        'radiation_probe': 'neutron',
+        'scattering_type': 'bragg',
+        'peak_profile': 'cwl_tch_pseudo_voigt',
+        'wavelength': 1.494,
+        'zero_offset': 0.6,
+        'phase_scale': 1.1,
+        'exclusions': [{'first': first, 'second': second} for first, second in regions],
+        'initial_parameters': [],
+    }
+    if points:
+        recipe['background'] = [
+            {'position': position, 'intensity': intensity} for position, intensity in points
+        ]
+    actor.configure_turns([
+        [
+            tool_call(
+                'create_cwl_project',
+                'named-rows',
+                cif_file_id=identity[cif.name],
+                data_file_id=identity[data.name],
+                recipe=recipe,
+            )
+        ]
+    ])
+    actor.connect()
+    actor.request('Set up a project from the selected CIF and pattern with these values.')
+    actor.until(
+        lambda row: bool(actor.responses()) and row['ui']['state'] == 'idle',
+        visible_progress=True,
+    )
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    return actor.responses()[0]
+
+
+@pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
+def test_set_up_whose_regions_leave_no_measured_point_is_refused_before_it_starts(
+    main_actor, show_actions
+):
+    actor = main_actor([[]], show_actions=show_actions)
+    data = ROOT / 'tests/fixtures/background_estimate/meas-lbco-hrpt.xye'
+    result = set_up_from_cif(actor, data, [], [(0, 180)])['result']
+    assert not result['success'] and 'leave no measured point' in str(result), (
+        f'The refusal says that nothing measured is left: {result}'
+    )
+    project = actor.last['ui']['project']
+    assert project['structures'] == 0 and project['backgrounds'] == [], (
+        'The project is as empty as before'
+    )
 
 
 @pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
