@@ -8702,6 +8702,16 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "EngineWarningReading::held_",
+      "type": "std::vector<std::string>",
+      "not_storage": "collects the engine warnings of a project being read"
+    },
+    {
+      "member": "EngineWarningReading::outer_",
+      "type": "std::vector<std::string>*",
+      "not_storage": "collects the engine warnings of a project being read"
+    },
+    {
       "member": "WeightFraction::value",
       "type": "double",
       "not_storage": "a linked structure's weight fraction, derived from the model on each read"
