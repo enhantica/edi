@@ -799,7 +799,8 @@ def test_linked_only_input_is_refused_before_any_fit_or_data_wait(observations):
     ), 'A linked-only project is refused before a Fit worker or data wait can start'
 
 
-def test_linked_download_supplies_the_rows_at_the_first_visible_fit_press(tmp_path):
+def test_linked_download_supplies_the_rows_at_the_first_visible_fit_press(tmp_path, monkeypatch):
+    monkeypatch.setenv('EDI_CACHE_DIR', str(tmp_path / 'download-cache'))
     project = fitted_project(tmp_path)
     experiment = project / 'experiments/hrpt.edi'
     header, data = experiment.read_text(encoding='utf-8').split('\nloop_\n_data.two_theta\n', 1)
@@ -825,7 +826,15 @@ def test_linked_download_supplies_the_rows_at_the_first_visible_fit_press(tmp_pa
             assert native.qml(actor, observer), (
                 'Record the measured columns at each real Fit press'
             )
-            assert not requests and native.qml(actor, '!Session.project.fit.measured'), (
+            has_measurements = native.qml(
+                actor,
+                """(function() {
+                    const pattern = Session.project.currentExperiment.pattern;
+                    return Array.from({length: pattern.count}, (_, i) =>
+                        pattern.data(pattern.index(i, 0), 258)).some(Number.isFinite);
+                })()""",
+            )
+            assert not requests and has_measurements is False, (
                 'The saved link must start without downloaded measurements'
             )
             submit(actor)
@@ -967,11 +976,11 @@ def pressed_fit_stop(tmp_path_factory):
         f'structure.atom_site_moment[{atom}].crystalaxis_{component}'
         for atom, component in (('Co1', 'x'), ('Co1', 'y'), ('Co1', 'z'), ('Co2', 'y'))
     ]
-    return observe_stop(folder, moments, STOP_ON_PRESSED_FIT, project=project)
+    return (*observe_stop(folder, moments, STOP_ON_PRESSED_FIT, project=project), moments)
 
 
 def test_stop_with_a_pressed_fit_records_the_cancelled_attempt(pressed_fit_stop):
-    trace, before, after = pressed_fit_stop
+    trace, before, after, moments = pressed_fit_stop
     assert trace.get('stop') == {'fits': 1} and len(trace['clicks']) == 1, (
         'The visible Stop must interrupt the first running Fit without a subsequent click'
     )
@@ -988,8 +997,9 @@ def test_stop_with_a_pressed_fit_records_the_cancelled_attempt(pressed_fit_stop)
     assert (
         type(cancelled['stage_index']) is int
         and 0 <= cancelled['stage_index'] < len(report['stages'])
-        and report['stages'][cancelled['stage_index']]['name'] == cancelled['stage'] == 'magnetic'
+        and report['stages'][cancelled['stage_index']]['name'] == cancelled['stage'] == 'first_fit'
         and report['stages'][cancelled['stage_index']]['status'] == 'cancelled'
+        and set(report['stages'][cancelled['stage_index']]['tried']) == set(moments)
         and cancelled['iterations'] in {None, 0}
     ), 'The interrupted magnetic Fit must belong to its cancelled stage and record no iterations'
     assert report.get('fits_indexed') is True, (

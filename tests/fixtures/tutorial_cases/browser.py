@@ -9,10 +9,14 @@ from tests.system.py.test_tutorial_pattern_toolbar import chromium
 
 CAPTURE = """<script>
 window.__drawingRequests = [];
+window.__drawingFontSizes = [];
 if (window.Plotly) {
   const original = window.Plotly.newPlot;
   window.Plotly.newPlot = function(figure, traces, layout, config) {
     window.__drawingRequests.push(JSON.parse(JSON.stringify({traces, layout, config})));
+    const element = typeof figure === 'string' ? document.getElementById(figure) : figure;
+    const fontSize = element ? parseFloat(getComputedStyle(element).fontSize) : null;
+    window.__drawingFontSizes.push(fontSize);
     return original.apply(this, arguments);
   };
 }
@@ -124,6 +128,7 @@ window.addEventListener('load', () => setTimeout(() => {
     }
   }
   const result = {figures, tables, docs, requests: window.__drawingRequests,
+    drawingFontSizes: window.__drawingFontSizes,
     hovers: {}, traces: [], structureLabels: [], tabs: [], filters: [],
     modebar: plot && plot._context && plot._context.displayModeBar};
   result.filters = [...document.querySelectorAll('.ed-example-filters')].map(group => ({
