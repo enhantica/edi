@@ -29,7 +29,8 @@ a value outside its documented range.
    through its definiteness warning (ADR-0027).
 2. **Red in the cell, named in Messages.** Each value that is not physical is shown as a warned value in every cell
    and field that shows it, with the reason as its tooltip, for as long as it holds that value (`ParameterRegistry`'s
-   fit warnings; a change of the value clears it). Messages lists one line per value, "After the fit, <name>: the
+   fit warnings; a change of the value clears it). Messages lists one line per value
+   (since 2026-12-26 not for a single or joint fit, whose notes say it), "After the fit, <name>: the
    occupancy is outside 0 to 1.", and one per failing experiment, phase and width family (a Gaussian and a Lorentzian
    failure of one phase are two lines) naming the width terms that width reads (the experiment's instrument terms and
    that phase's own, the negative ones alone when there are any, so another phase's term is never painted) and the

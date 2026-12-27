@@ -3342,10 +3342,10 @@ private slots:
             }
         }
         QCOMPARE(undefined.size(), 3);
-        QString message;
-        for (int row = 0; row < fit->results()->rowCount(); ++row)
-            if (fit->results()->text(row, QStringLiteral("metric")) == QStringLiteral("Undetermined")) message = fit->results()->text(row, QStringLiteral("value"));
-        QCOMPARE(message, QStringLiteral("U, W, Size G: the data cannot separate them: 1 of them must be fixed"));
+        QStringList undetermined;
+        for (const auto& note : fit->results()->notes())
+            if (note.title == QStringLiteral("Not determined")) undetermined << note.text;
+        QVERIFY2(undetermined.contains(QStringLiteral("U, W, Size G: the data cannot separate them: 1 of them must be fixed.")), qPrintable(undetermined.join(u'\n')));
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
