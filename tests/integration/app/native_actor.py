@@ -28,12 +28,18 @@ def require_pointer_driver(runner):
     )
 
 
+class OutOfTime(AssertionError):  # noqa: N818 - its name is how a known red tells it apart
+    """A native row ran past its time limit, which is never a known red."""
+
+
 class NativeActor:
-    def __init__(self, folder, file, selections, *, timeout=20):
+    def __init__(self, folder, file, selections, *, timeout=20, limits=None):
         self.folder = folder
         self.file = file
         self.selections = selections
         self.timeout = timeout
+        # A longer time limit for a row that was measured to need it.
+        self.limits = limits or {}
         self.index = 0
         self.failures = 0
         self.hosts = 0
@@ -86,7 +92,7 @@ class NativeActor:
             raise
 
     def _until(self, prefix, selected):
-        deadline = time.monotonic() + self.timeout
+        deadline = time.monotonic() + self.limits.get(selected, self.timeout)
         lines = []
         while time.monotonic() < deadline:
             if self.reader is None and self.log_path.exists():
@@ -114,7 +120,7 @@ class NativeActor:
                 )
             else:
                 time.sleep(0.005)
-        raise AssertionError(
+        raise OutOfTime(
             'ADR-0076: the native row must finish within its bounded protocol deadline: '
             + ''.join(lines)
         )
