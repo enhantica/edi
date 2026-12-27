@@ -12,6 +12,7 @@ import difflib
 import functools
 import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -48,6 +49,20 @@ def reversed_edits(data, row):
         'Only the declared lines may differ from the example as it was before'
     )
     return prior
+
+
+def held_again(data, source):
+    """Take back the free mark that a saved file holds since its example frees a value."""
+    now, before = (text.splitlines() for text in (source, previous_content(source)))
+    freed = [new for new, old in zip(now, before, strict=False) if new == old + b'()']
+    for line in freed:
+        tag, value = line.split()
+        saved = re.compile(
+            rb'(?m)^(' + re.escape(tag) + rb'[ \t]+' + re.escape(value[:-2]) + rb')\(\)$'
+        )
+        data, count = saved.subn(rb'\1', data)
+        assert count == 1, 'A save keeps the free mark of a value that the example frees'
+    return data
 
 
 def shown(commit, name):

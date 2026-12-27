@@ -20,6 +20,7 @@ from tests.fixtures.loop_parameter_ids.historical_bytes import historical_fit_me
 from tests.fixtures.metadata_transition import (
     descent_sources,
     example_comments,
+    example_constraints,
     latp_scan,
     scan_links,
     schema_six_inputs,
@@ -140,9 +141,16 @@ def historical_saved_description(data, source):
     path = Path(source) / 'project.edi'
     if not path.is_file():
         return data
-    current = example_comments.previous_content(path.read_bytes())
-    data = example_comments.saved_content(data, path.read_bytes())
-    previous = previous_example_description(current)
+    live = path.read_bytes()
+    recent = example_constraints.previous_content(live)
+    data = earlier_description(data, live, recent)
+    data = example_comments.saved_content(data, recent)
+    current = example_comments.previous_content(recent)
+    return earlier_description(data, current, previous_example_description(current))
+
+
+def earlier_description(data, current, previous):
+    """Put the description of an earlier project file in place of the saved one of a later file."""
     if current == previous:
         return data
     field = '_metadata.description'
@@ -272,6 +280,8 @@ def fingerprints(root, *, order_reference=None, source=None, fitted_ids=frozense
             and relative.startswith('experiments/')
         ):
             origin = scan_links.source_file(Path(source) / relative)
+            if origin.is_relative_to(ROOT):
+                content = example_constraints.held_again(content, origin.read_bytes())
             if origin == ROOT / latp_scan.EXPERIMENT:
                 content = latp_scan.saved_experiment(content)
             if origin == ROOT / yap_padding.EXPERIMENT:
