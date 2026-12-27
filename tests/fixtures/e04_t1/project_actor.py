@@ -219,13 +219,14 @@ def assert_case_passed(whole, case):
         f'{case} passes its population checks in the app: {run.stdout}{run.stderr}'
     )
     assert run.returncode == 0, f'The program that ran {case} ends without an error: {run.stderr}'
-    reports, diagnostics = split_renderer_reports(run.stderr)
-    # Qt tests OpenGL at startup even when the actor draws through its software backend.
-    if reports == [{'api': 'Software', 'renderer': '', 'software': True}] and diagnostics in {
-        'QRhiGles2: Failed to create context\n',
-        'QRhiGles2: Failed to create temporary context\nQRhiGles2: Failed to create context\n',
-    }:
-        diagnostics = ''
+    # Qt probes OpenGL before the software backend reports itself on stderr.
+    fallback = (
+        'QRhiGles2: Failed to create context\n'
+        'edi: graphics: Software, software rendering (no GPU)\n'
+    )
+    if run.stderr in {fallback, 'QRhiGles2: Failed to create temporary context\n' + fallback}:
+        return
+    _, diagnostics = split_renderer_reports(run.stderr)
     assert not diagnostics, f'Opening {case} writes no unexpected warning: {diagnostics}'
 
 

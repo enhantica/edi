@@ -1369,6 +1369,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The two-thread witness (ThreadSanitizer)'
+      - name: Check the assistant's interface
+        if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_ui)
+          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran "Check the assistant's interface" --test-shards "$parts"
       - name: The app group's Python tests (tests/integration/app)
         timeout-minutes: 147
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && (env.APP_PLATFORM == 'macOS' || env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night') }}
@@ -1384,10 +1391,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           MODE: ${{ needs.changes.outputs.mode }}
           CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
+          LINUX_TEST_SHARDS: ${{ needs.changes.outputs.shards_linux }}
         run: |
           set --
           if [ "$APP_PLATFORM" = Linux ] && [ "$CI_CADENCE" = night ]; then
-            set -- --require-step "The app's Qt Quick Test tier" \
+            set -- --test-shards "$LINUX_TEST_SHARDS" --require-step "The app's Qt Quick Test tier" \
               --require-step 'The UI test against the one committed image set'
           fi
           python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --mode "$MODE" "$@"

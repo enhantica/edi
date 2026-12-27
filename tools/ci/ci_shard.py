@@ -3,6 +3,7 @@
 
     ci_shard.py matrix PLATFORM [CADENCE]   the shard names, ["1/4", ..., "4/4"]
     ci_shard.py app-matrix PLATFORM CADENCE  part names that run the app test tiers
+    ci_shard.py unit-matrix PLATFORM CADENCE UNIT  part names that run the named unit
     ci_shard.py static PLATFORM             its static part count, 0 without static checks
     ci_shard.py static-matrix PLATFORM [apart]  the static part names, and `apart` if asked
     ci_shard.py crysta PLATFORM GROUP...    the full Crysta Python shard matrix
@@ -245,13 +246,16 @@ def main(argv: list[str]) -> int:
     ):
         n = count(data, *argv[1:])
         print(json.dumps([f'{k}/{n}' for k in range(1, n + 1)]))
-    elif len(argv) == 3 and argv[0] == 'app-matrix':
-        shards = plan(data, *argv[1:], qt=False)
-        print(
-            json.dumps([
-                f'{i}/{len(shards)}' for i, shard in enumerate(shards, 1) if shard['app_python']
-            ])
-        )
+    elif (len(argv) == 3 and argv[0] == 'app-matrix') or (
+        len(argv) == 4 and argv[0] == 'unit-matrix'
+    ):
+        shards = plan(data, *argv[1:3], qt=False)
+        parts = [
+            f'{i}/{len(shards)}'
+            for i, shard in enumerate(shards, 1)
+            if (argv[3] in shard['units'] if argv[0] == 'unit-matrix' else shard['app_python'])
+        ]
+        print(json.dumps(parts))
     elif len(argv) >= 3 and argv[0] == 'crysta':
         print(json.dumps(crysta_matrix(data, argv[1], argv[2:])))
     elif len(argv) == 2 and argv[0] == 'static':
