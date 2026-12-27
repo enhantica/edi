@@ -753,9 +753,12 @@ sites:
     why: Authored width, rate and magnetic values, sampled by standalone crysta, isolate determined and undetermined terms.
     assertion_feed: Neutral width and moment values, authored rates, exact polynomial residuals and covariance geometry.
   - file: tests/system/py/test_fit_sequence_after_a_fit.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lab6-11b-echidna_basic
     generated_projects: assistant_sequence/determined_terms.py
-    why: Authored width and rate values, sampled by standalone crysta, are fitted once and then once more in stages.
-    assertion_feed: The authored values, the zero of a term never fitted, and the agreement factor of the first fit.
+    why: Authored width and rate values, sampled by standalone crysta, and the LaB6 example are fitted once and then once more in stages.
+    assertion_feed: The authored values, the zero of a term never fitted, and the values, uncertainties and agreement factor of the first fit.
   - file: tests/system/py/test_fit_sequence_end_above_start.py
     catalogue: true
     executing_projects:
