@@ -75,7 +75,8 @@ def test_native_result_controls_reject_foreign_failed_skipped_or_absent_rows(tmp
     def actor_for(output):
         actor = NativeActor.__new__(NativeActor)
         actor.selections = [selected]
-        actor.index = actor.failures = 0
+        actor.index = actor.first = actor.failures = 0
+        actor.lost = False
         actor.permit = tmp_path / 'permit'
         actor._until = lambda *_: output
         return actor
@@ -109,6 +110,8 @@ def test_native_lifecycle_controls_reject_wrong_ack_totals_and_crashes(tmp_path)
         native = NativeActor.__new__(NativeActor)
         native.selections = ['requested']
         native.index = 1
+        native.first = 0
+        native.lost = False
         native.failures = failures
         native.reader = io.StringIO('')
         native.console = io.StringIO('')
@@ -161,7 +164,7 @@ ACTOR_STARTUP = {
     'tst_rendered_captions.qml': (
         'default',
         'gateTurnSelector',
-        'f7fbfd2ec26dfe9316185387f0325213d231f87cc5ba9d89ae0836c98f610198',
+        '6103a70b500e0a53a2430759dfde49d8e0c86f2ec07edc37638ed63afcd20518',
     ),
     'tst_tooltip_contract.qml': (
         'default',
@@ -211,7 +214,7 @@ ACTOR_STARTUP = {
     'tst_magnetic_operator_workflow.qml': (
         'direct',
         'selector',
-        'b3b713a5361bbe52131a0959fd880fff8f85569e95d64a65f1a1f232ee658925',
+        'c53269531bacbf7b273375b4387de91bb266936d46df31a12c07928d056ee0c7',
     ),
     'tst_magnetic_parent_output.qml': (
         'direct',
@@ -241,12 +244,12 @@ ACTOR_STARTUP = {
     'tst_stability_feedback.qml': (
         'direct',
         'gateTurnSelector',
-        '9d1ae2840d2f5c429ffb7f2f41e2a41a74013a8afc2847bb02be462347bb8ca1',
+        '4941b15a6a5098bad58172a53fdf4f5d37ede8a2ab8a8c87d3d508fb4ae70fd3',
     ),
     'tst_tutorial_navigation.qml': (
         'default',
         'gateTurnSelector',
-        '916bb3e6b8e0e8dbef2cdda8ec05543d19c9f3f625237011f78b742698b8cad3',
+        'fa8e9db5a3ac225d511be29f3b45d63fd2841f60a431ca16d4d79fa25930846f',
     ),
     'tst_untitled_work.qml': (
         'direct',
@@ -350,7 +353,7 @@ def escape_diagnostics(escape, shared_startup):
 # The controls above still reject foreign acknowledgements, missing rows and crashes.
 NATIVE_PROTOCOL_REGRESSION = {
     'tests/unit/app/NativeTurn.js': (
-        'd1a7e5e140d37710508e7efe86fd2a7d5afd820748ae51db56d2167383568b68'
+        '59cb4cdb2caafb7e155924a34df819c843abccaddba02e0f0243f8fd43b425ce'
     ),
     'tests/integration/app/native_actor.py': (
         '7f12e54cb4ebd258a98acda81fad7b34d4e799f0a36095a7eca4fda177f2e219'
