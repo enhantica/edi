@@ -28701,7 +28701,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3976) (lesson-#.#) 'Every authored tutorial title and callout renders emphasis without literal Markdown markers: lesson-#.#' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3981) (lesson-#.#) 'Every authored tutorial title and callout renders emphasis without literal Markdown markers: lesson-#.#' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_next_advances_after_each_stated_state"

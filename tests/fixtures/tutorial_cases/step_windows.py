@@ -110,7 +110,10 @@ def tour_walks(lessons):
             for way in ('jump', 'back')
         ]
         + ['next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10']
-        + ['next_keeps_a_text_edit_beside_a_main_view_step:lesson-3.6-17']
+        + [
+            f'next_keeps_a_text_edit_beside_a_main_view_step:{step}'
+            for step in ('lesson-3.6-17', 'lesson-2.4-9')
+        ]
         + [
             f'next_asks_before_it_leaves_a_text_edit:{answer}'
             for answer in (

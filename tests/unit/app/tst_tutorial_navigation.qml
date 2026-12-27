@@ -3611,15 +3611,20 @@ TestCase {
         return Probe.visibleDialogs(app).find(dialog => dialog.objectName === "text.discard") ?? null;
     }
     function test_next_keeps_a_text_edit_beside_a_main_view_step_data() {
-        return [{tag: "lesson-3.6-17", tutorial: "lesson-3.6", index: 16}];
+        // The second names a sidebar tab, and its control is outside the sidebar all the same.
+        return [
+            {tag: "lesson-3.6-17", tutorial: "lesson-3.6", index: 16, target: "chart.view.main"},
+            {tag: "lesson-2.4-9", tutorial: "lesson-2.4", index: 8, target: "appBar.button.undo", tab: "basic"}
+        ];
     }
     function test_next_keeps_a_text_edit_beside_a_main_view_step(data) {
         // Class: going on in a lesson asks about, or drops, an edit the next step does not touch.
         const edit = typeWithoutApplying(data);
-        compare(edit.steps[data.index + 1].target, "chart.view.main", "The next step is about the main view");
+        const following = edit.steps[data.index + 1];
+        compare([following.target, following.tab], [data.target, data.tab], "The next step is about a control outside the sidebar");
         next(data.index + 2, edit.steps.length);
         settleCard();
-        compare(leaveQuestion(), null, "Next to a step in the main view asks nothing about the edit");
+        compare(leaveQuestion(), null, "Next to a step outside the sidebar asks nothing about the edit");
         verify(liveTarget("sideBar.tab.text").checked, "The Text tab stays open");
         compare(liveTarget("text.view").text, edit.text, "The edit is kept as it was typed");
     }

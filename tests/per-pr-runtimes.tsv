@@ -351361,6 +351361,7 @@ UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::t
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[next_asks_before_it_leaves_a_text_edit:cancel]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[next_asks_before_it_leaves_a_text_edit:discard-keyboard]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[next_asks_before_it_leaves_a_text_edit:discard-mouse]
+UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[next_keeps_a_text_edit_beside_a_main_view_step:lesson-2.4-9]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[next_keeps_a_text_edit_beside_a_main_view_step:lesson-3.6-17]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[next_opens_the_steps_tabs_after_the_user_left_them:lesson-2.3-10]
 1.370	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[parameter_status_splits_only_measured_projects:measured]
