@@ -310,8 +310,11 @@ bool ConstraintListModel::setEnabled(int row, bool enabled) {
                 if (project_.constraints[at].get() == constraint) candidate.constraints[at]->enabled = true;
         });
     const std::vector<std::string> freed = enabled ? std::vector<std::string>() : takeFreed(id);
-    if (!ended.empty()) freed_[id] = std::move(ended);
-    return editor_.apply_relation_control(edi::Edit::constraint_enabled(project_, *constraint, enabled, freed), {ProjectEditor::RelationAction::Kind::ConstraintEnabled,constraint,{},enabled}).isEmpty();
+    const bool made = editor_.apply_relation_control(edi::Edit::constraint_enabled(project_, *constraint, enabled, freed), {ProjectEditor::RelationAction::Kind::ConstraintEnabled,constraint,{},enabled}).isEmpty();
+    // Remembered only once the change is made; a refused one leaves what was remembered.
+    if (made && !ended.empty()) freed_[id] = std::move(ended);
+    if (!made && !freed.empty()) freed_[id] = freed;
+    return made;
 }
 
 QString ConstraintListModel::append() {
@@ -395,7 +398,7 @@ std::function<void(edi::Project&)> ConstraintListModel::rowChange(const void* ke
 ConstraintListModel::Question ConstraintListModel::question(const void* key, const QList<QVariant>& values, bool typed) {
     const QString expression = values.at(1).toString();
     if (!values.at(2).toBool() || !filled(values)) return {};
-    return {key == nullptr ? tr("Add this constraint?") : tr("Change this constraint?"), consequence(expression, rowChange(key, values), typed)};
+    return {key == nullptr ? tr("Add this constraint?") : tr("Change this constraint?"), consequence(expression, rowChange(key, values), typed && !(key == nullptr && expression.toStdString() == edi::suggested_constraint(project_)))};
 }
 
 QString ConstraintListModel::applyRow(const void* key, const QList<QVariant>& values) {
@@ -417,8 +420,10 @@ QString ConstraintListModel::applyRow(const void* key, const QList<QVariant>& va
         if (!freed.empty()) freed_[before] = freed;
         return refusal;
     }
-    // Still its own: what the changed constraint sets as well.
-    ended.insert(ended.end(), freed.begin(), freed.end());
+    // Of the earlier ones only those it still sets: another is the user's to free or fix again.
+    for (const edi::NamedSlot& slot : edi::named_slots(project_))
+        if (slot.parameter->dependence == edi::Dependence::Constrained && std::ranges::find(freed, slot.unique_name) != freed.end())
+            ended.push_back(slot.unique_name);
     if (!ended.empty()) freed_[id.toStdString()] = std::move(ended);
     return {};
 }

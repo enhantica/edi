@@ -1719,7 +1719,10 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
 }
 
 // Save project as and Save a copy write to a new name only (ADR-0052).
-bool Session::saveProjectAs(const QUrl& target, bool zip, bool copy) { return saveProjectAsFresh(target, zip, copy); }
+bool Session::saveProjectAs(const QUrl& target, bool zip, bool copy) {
+    if (project_ != nullptr) project_->leaveEntries();
+    return saveProjectAsFresh(target, zip, copy);
+}
 
 void Session::noteLocalProjectSaved(const QString& path) {
     const QString canonical = QFileInfo(path).canonicalFilePath();
