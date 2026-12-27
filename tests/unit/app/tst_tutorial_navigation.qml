@@ -2025,7 +2025,12 @@ TestCase {
         const structure = steps.findIndex(step => step.page === "structure");
         verify(create === 1 && steps[0].target === "home.start" && steps[0].page === "home" && structure > create, "Home Start precedes Project Create, before any Structure step");
         Ui.click(test, Probe, app, "home.start");
-        tryCompare(test, "authoredStep", create, 2000, "The Start action advances the lesson to project creation");
+        tryVerify(() => {
+            // The card goes on in the app's clock, which stands still here unless it is moved.
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return authoredStep === create;
+        }, 2000, "The Start action advances the lesson to project creation");
         createLessonProject("learner_" + Qt.md5(data.lesson).slice(0, 12));
         verify(!OnboardingProbe.isRemembered(Session.project), "User creation makes a separate tutorial project");
         if (data.ending === "last") {
