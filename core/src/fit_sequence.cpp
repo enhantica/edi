@@ -4864,14 +4864,17 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         }
         // A fit whose displacement tensor is not physical cannot be the result, so its hold has nothing to go back to: it is judged
         // against the last kept fit.
-        if (std::isfinite(fitted.wss) && rule != "negative" && rule != "physical_check:adp_tensor" && phase.empty() && limits.size() < held.size() && !ask.physical)
+        Project* named_by = before ? before->candidate.get() : candidate.get();
+        if (std::isfinite(fitted.wss) && rule != "negative" && rule != "physical_check:adp_tensor" && phase.empty() && limits.size() < held.size() && !ask.physical) {
             before = Before{std::move(candidate), free, places, held, rule, held_for, fitted};
+            named_by = before->candidate.get();
+        }
         const bool names = rule == "negative" || rule == "undetermined";
         held_for += (held_for.empty() ? "" : "; ") + (phase.empty() ? hold_reason(failure) : "phase_not_seen:" + joined_names(held));
         const auto gone = hold(held, rule);
         if (before) before->held = gone;
         for (const auto& [path, limit] : limits) places[path] = limit;
-        if (auto* named_by = before ? before->candidate.get() : candidate.get(); names && named_by && std::isfinite(fitted.wss)) note_held(*named_by, fitted.result, fitted.wss, gone);
+        if (names && named_by && std::isfinite(fitted.wss)) note_held(*named_by, fitted.result, fitted.wss, gone);
         if (no_width)
             for (const auto& path : gone) places[path] = starts.at(path);
         std::vector<std::string> left(free.begin(), free.end());

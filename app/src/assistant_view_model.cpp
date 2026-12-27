@@ -1725,7 +1725,7 @@ struct AssistantViewModel::State {
         if(history_archive && history_archive_thread.isEmpty() && !history_base_included &&
             history_archive->view().path.endsWith("/assistant/history.json") && !history_legacy_archive)
             history_legacy_archive=std::move(history_archive);
-        keep_left_archive(std::move(history_archive));
+        else keep_left_archive(std::move(history_archive));
         history_archive=std::move(prepared);history_path=path;history_archive_thread=original;
         if(adoptInitial) {
             if(original.isEmpty())history=view.latest_rows;
