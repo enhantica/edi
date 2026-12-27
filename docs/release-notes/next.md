@@ -227,3 +227,4 @@
 - A tutorial's card always points at its control and stays in place while it stands well there; Back and a jump to a step open the same tabs as Next. Eight lessons now ask you to open a closed group before they use what is in it. `desktop` `web` <!-- interfaces: desktop,web -->
 - The assistant sets up a project from your CIF and data file with its actions shown. Before, it opened the Load menu and stopped with an empty structure. `desktop` <!-- interfaces: desktop -->
 - When you give the assistant your own background points or excluded regions for a new project, the project holds exactly those. With its actions shown, estimated ones stayed beside them, and a point at the same position stopped the set-up. `desktop` <!-- interfaces: desktop -->
+- In a tutorial, Next loads the step's file at the first press after you replaced the project while the file was still on its way. `desktop` `web` <!-- interfaces: desktop,web -->
