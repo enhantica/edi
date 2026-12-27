@@ -2014,6 +2014,12 @@ bool Session::sealed(const SaveOperation& operation, const Staged& staged) {
 
 bool Session::readyToWrite(const SaveOperation& operation, const Staged& staged) {
     if (!sealed(operation, staged)) return false;
+    // A row may have asked its question while the save waited for its own answer.
+    if (const QString open = project_->questionRefusal(); !open.isEmpty()) {
+        edi::remove_archive_directory(staged.root.toStdString());
+        setLastError(open);
+        return false;
+    }
     if (!operation.stores) return true;
     // A writer that stores what links reach reads only the stage's own bytes: each link is replaced by the bytes it
     // reaches, checked against the receipt as they are written.
@@ -3593,6 +3599,9 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
                         opened_archive_,  read_only_source_, read_only_copy_,  web_copy_,
                         web_place_,       web_from_file_,   project_ == nullptr, false, nullptr};
     }
+    // Nobody could answer a row's question of a project out of sight: it counts as cancelled.
+    if (keep && project_ != nullptr) project_->cancelQuestions();
+    if (!current()) return false;
     keep_timer_->stop();
     // The untitled project's recovery copy goes with it, now that it is certainly replaced; a tutorial keeps it with
     // the project it sets aside.
@@ -4030,8 +4039,10 @@ void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& t
         emit webSaveFailed(why);
         return;
     }
+    if (rowAsksFirst()) return;
     // A running fit owns where the project works, which the picked place may name: refused before any picker.
-    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
+    const QString open = project_->questionRefusal();
+    if (const QString refusal = open.isEmpty() ? project_->prepareSave() : open; !refusal.isEmpty()) {
         setLastError(refusal);
         emit webSaveFailed(refusal);
         return;
@@ -4201,7 +4212,7 @@ void Session::noteWebProjectSaved(const QString& name, const QString& fingerprin
 }
 
 void Session::downloadWebProject(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName, bool h5) {
-    if (project_ == nullptr) {
+    if (project_ == nullptr || rowAsksFirst()) {
         return;
     }
     // A copy, as a Save writes it, handed to the browser as a .zip: the project and the browser's storage are left as

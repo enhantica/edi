@@ -77,7 +77,8 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
    succeeds, so a refused undo keeps it, and Undo is disabled while a fit runs.
 9. **Rows.** The app applies a row when it is left, and asks before a constraint ends a free state or changes a
    value. A new constraint links the first two aliases of one kind. Closing asks before a row not applied is lost.
-   While a table's question is open, a fit, a save, a report and a project export are refused with its title.
+   While a table's question is open, a fit, a save, a report and a project export are refused with its title. It counts
+   as cancelled when its page goes or its project is set aside.
 
 ## Consequences
 

@@ -165,6 +165,7 @@ void EntryTableModel::settle(Entry* entry, bool confirmed) {
     }
     if (!confirmed) {
         if (const Question ask = question(entry->key, entry->values, entry->typed); !ask.text.isEmpty()) {
+            if (unattended_) return;  // the row waits
             asking_ = entry;
             raise(ask);
             return;
@@ -197,6 +198,13 @@ void EntryTableModel::answer(bool yes) {
 bool EntryTableModel::holdsTyped() const {
     return std::ranges::any_of(entries_, [](const auto& entry) { return entry->key != nullptr || entry->typed; });
 }
+
+void EntryTableModel::attend(bool here) {
+    notes_ += here ? 1 : -1;
+    unattended_ = notes_ <= 0;
+    if (unattended_ && asking()) answer(false);
+}
+
 bool EntryTableModel::leaveAll() {
     const QPointer<EntryTableModel> self(this);
     std::vector<const Entry*> left;

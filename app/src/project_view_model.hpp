@@ -575,6 +575,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool leaveEntries();
     // Why a fit, a save or an export does not go on while a table asks something; empty when none does.
     QString questionRefusal() const;
+    void cancelQuestions();
     bool rowsWaiting() const;
     void forgetFreedMarks();
     FitViewModel* fit() const { return fit_; }

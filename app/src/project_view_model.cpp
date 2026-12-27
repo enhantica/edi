@@ -14397,6 +14397,11 @@ QString ProjectViewModel::questionRefusal() const {
     return {};
 }
 
+void ProjectViewModel::cancelQuestions() {
+    if (analysis_ != nullptr) analysis_->constraints()->answer(false);
+    for (const ExperimentViewModel* experiment : std::as_const(experiment_models_)) experiment->excludedRegions()->answer(false);
+}
+
 bool ProjectViewModel::leaveEntries() {
     const QPointer<ProjectViewModel> self(this);
     std::vector<QPointer<EntryTableModel>> tables;

@@ -53,6 +53,9 @@ class EntryTableModel : public RowTableModel {
     Q_INVOKABLE int askingRow() const;
     QList<int> heldRows() const { return held_; }
     void setHeldRows(const QList<int>& rows);
+    // Its notes on a page, which show the question, are there or gone. Once gone, an open question counts as cancelled
+    // and a row waits without one.
+    Q_INVOKABLE void attend(bool here);
     // The answer to `asked`: applied, or the row waits on.
     Q_INVOKABLE virtual void answer(bool yes);
 
@@ -109,6 +112,8 @@ class EntryTableModel : public RowTableModel {
     QList<Row> stored_;
     std::vector<std::unique_ptr<Entry>> entries_;
     const Entry* asking_ = nullptr;
+    int notes_ = 0;
+    bool unattended_ = false;
     QString question_;
     QList<int> held_;
 };
