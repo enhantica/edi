@@ -3024,12 +3024,8 @@ Popup {
             panel.placementItems(child, plots, controls);
     }
 
+    // Measured the same way for the width the card has and for any other, so two places are compared alike.
     function heightAtWidth(width) {
-        if (Math.abs(width - panel.width) < 0.01 && cardBody.implicitHeight > 0) {
-            // Until its next layout the column still has the height of the card's last width.
-            cardBody.forceLayout();
-            return cardBody.implicitHeight + panel.topPadding + panel.bottomPadding;
-        }
         let height = panel.topPadding + panel.bottomPadding;
         let visibleCount = 0;
         for (const child of cardBody.children) {
