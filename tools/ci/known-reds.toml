@@ -26276,15 +26276,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_calculation_only_fitting.qml(358) () 'Measured data anywhere in the project enables fitting even when the selected experiment is calculation-only' returned FALSE. ()"
 
 [[test]]
-nodeid = "tests/unit/app/tst_calculation_only_fitting.qml::CalculationOnlyFitting::test_single_crystal_measured_load_and_one_undo"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_calculation_only_fitting.qml(558) () 'The actual single-crystal data loader reaches the common-factor trigger' returned FALSE. ()"
-
-[[test]]
 nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-receipt-screen]"
 platforms = ["Linux"]
 owner = "slot C"
