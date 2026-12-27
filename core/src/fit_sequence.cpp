@@ -1226,6 +1226,7 @@ std::string blurred_cell_words(const FitSequenceBlurredCell& blurred, const Proj
     }
     return "The cell " + (one && fitted.structures.size() > 1 ? "of " + first + " " : std::string()) + "is uncertain: " + values + " as fitted" +
            (blurred.better_at_start ? " and " + held + " with " + terms + (blurred.terms.size() == 1 ? " at its start value." : " at their start values.")
+            : terms.empty()         ? ". The data do not tell it from the peak shape and offset terms."
                                     : " together with " + terms + ".");
 }
 
@@ -1979,6 +1980,55 @@ double less_certain(const std::string& cell, const std::vector<std::string>& ter
         }
     }
     return rows[n][n] > 1e-12 ? 1.0 / std::sqrt(rows[n][n]) : std::numeric_limits<double>::infinity();
+}
+// The fewest of `terms` that, held together, leave `cell` at most kBlurred times less certain than all of them held would.
+// `times` is the factor of all of them, so what some held leave is `times` over their own factor. Sets are tried by size;
+// past kSets of one size only the best set so far grows by one term, and those it does not need go again.
+constexpr double kSets = 20000;
+std::vector<std::string> blurring_terms(const std::string& cell, const std::vector<std::string>& terms, double times, const std::vector<fit_sequence_rules::Pair>& pairs) {
+    if (!std::isfinite(times)) return {};  // the terms tell the cell completely: there is no length with them held
+    const auto factor = [&](const std::vector<std::string>& held) { return less_certain(cell, held, pairs); };
+    const auto enough = [&](const std::vector<std::string>& held) { return times / factor(held) <= kBlurred; };
+    std::vector<std::string> best;
+    bool grown = false;
+    double sets = 1.0;
+    for (std::size_t size = 1; size <= terms.size() && !enough(best); ++size) {
+        sets *= static_cast<double>(terms.size() - size + 1) / static_cast<double>(size);
+        std::vector<std::string> largest;
+        double most = 0.0;
+        const auto look = [&](std::vector<std::string> held) {
+            const double here = factor(held);
+            if (!(here > most)) return;
+            most = here;
+            largest = std::move(held);
+        };
+        grown = grown || sets > kSets;
+        if (grown) {
+            for (const auto& term : terms) {
+                if (std::ranges::find(best, term) != best.end()) continue;
+                auto held = best;
+                held.push_back(term);
+                look(std::move(held));
+            }
+        } else {
+            std::string chosen(size, '1');
+            chosen.resize(terms.size(), '0');
+            do {
+                std::vector<std::string> held;
+                for (std::size_t i = 0; i < terms.size(); ++i)
+                    if (chosen[i] == '1') held.push_back(terms[i]);
+                look(std::move(held));
+            } while (std::ranges::prev_permutation(chosen).found);
+        }
+        best = std::move(largest);
+    }
+    for (std::size_t i = 0; grown && i < best.size();) {
+        auto others = best;
+        others.erase(others.begin() + static_cast<std::ptrdiff_t>(i));
+        if (enough(others)) best = std::move(others);
+        else ++i;
+    }
+    return best;
 }
 bool profile_or_offset(const std::string& path) {
     return path.find(".instrument_profile.") != std::string::npos || path.find(".peak_profile.") != std::string::npos ||
@@ -3959,20 +4009,16 @@ void FitSequenceRun::State::look_at_cell() {
         length.times = times;
         length.value = entry.parameter->value.get();
         length.su = su;
-        // The term that takes most of it away goes first, until the rest is no longer too much.
-        for (auto rest = all; !rest.empty() && less_certain(entry.path, rest, accepted_pairs) > kBlurred;) {
-            const auto without = [&](const std::string& term) {
-                auto others = rest;
-                std::erase(others, term);
-                return less_certain(entry.path, others, accepted_pairs);
-            };
-            const std::string most = *std::ranges::min_element(rest, {}, without);
-            std::erase(rest, most);
-            length.terms.push_back(most);
-            blurring.insert(most);
-        }
+        length.terms = blurring_terms(entry.path, all, times, accepted_pairs);
     }
     if (found.lengths.empty()) return;
+    // Where as few terms of another length do for this one too, both name the same.
+    for (auto& length : found.lengths)
+        for (const auto& other : found.lengths)
+            if (!other.terms.empty() && other.terms.size() <= length.terms.size() &&
+                length.times / less_certain(length.path, other.terms, accepted_pairs) <= kBlurred)
+                length.terms = other.terms;
+    for (const auto& length : found.lengths) blurring.insert(length.terms.begin(), length.terms.end());
     std::map<std::string, double> places;
     for (const auto& entry : entries)
         if (entry.parameter && blurring.contains(entry.path)) {
@@ -3983,6 +4029,10 @@ void FitSequenceRun::State::look_at_cell() {
             found.terms.push_back({entry.path, edi_name_of(entry), entry.parameter->value.get(), su, start});
         }
     found.chi_square = accepted_result->reduced_chi_square;
+    if (blurring.empty()) {
+        report.blurred_cell = std::move(found);
+        return;
+    }
     try {
         Project held(*accepted);
         auto free = accepted_free;
