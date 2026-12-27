@@ -238,4 +238,5 @@
 - The assistant sets up a project from your CIF and data file with its actions shown. Before, it opened the Load menu and stopped with an empty structure. `desktop` <!-- interfaces: desktop -->
 - A project the assistant sets up holds exactly the background points and excluded regions you name, whether its actions are shown or not; it is told which regions the app would exclude and you did not name. With the actions shown, estimated points stayed beside yours, and a point at the same position or a region at the start of the pattern stopped the set-up. `desktop` <!-- interfaces: desktop -->
 - The assistant refuses at once to set up a project whose excluded regions leave no measured point. `desktop` <!-- interfaces: desktop -->
+- The assistant fits a scan in Joint and Independent mode too. Before, it answered that the fit was unavailable. `desktop` <!-- interfaces: desktop -->
 - In a tutorial, Next loads the step's file at the first press after you replaced the project while the file was still on its way. `desktop` `web` <!-- interfaces: desktop,web -->
