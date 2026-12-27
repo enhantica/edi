@@ -104,7 +104,10 @@ bool EntryTableModel::suggested(int row) const {
 }
 
 void EntryTableModel::leaveRow(int row) {
-    if (Entry* entry = entryAt(row)) settle(entry, false);
+    Entry* entry = entryAt(row);
+    // A new row that is not complete waits on; Save and a fit say what it lacks.
+    if (entry == nullptr || (entry->key == nullptr && entry->typed && !filled(entry->values))) return;
+    settle(entry, false);
 }
 
 void EntryTableModel::settle(Entry* entry, bool confirmed) {

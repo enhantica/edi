@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
 
@@ -44,6 +47,41 @@ TableRow {
     function drop() {
         entries.dropRow(index);
     }
+    // A button, a tab or the chart takes no cursor, so a press outside the row and a change of its tab or page take the
+    // cursor out of it here.
+    function leave() {
+        const cell = fields.find(field => field.activeFocus);
+        if (cell)
+            cell.focus = false;
+    }
+    Loader {
+        parent: row.Window.contentItem
+        anchors.fill: parent
+        z: 1000
+        active: row.editing
+        sourceComponent: Item {
+            id: outside
+            PointHandler {
+                id: press
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onActiveChanged: {
+                    if (press.active && !row.contains(row.mapFromItem(outside, press.point.position)))
+                        row.leave();
+                }
+            }
+        }
+    }
+    readonly property bool onScreen: {
+        const chain = [];
+        for (let item = row; item !== null; item = item.parent) {
+            if (item instanceof SwipeView && !chain.includes((item as SwipeView).currentItem))
+                return false;
+            chain.push(item);
+        }
+        return true;
+    }
+    onOnScreenChanged: if (!onScreen)
+        leave()
     // Left: no cell of it has the cursor any more. Another window in front is no leaving.
     onEditingChanged: Qt.callLater(row.settle)
     function settle() {
