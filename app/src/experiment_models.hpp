@@ -479,18 +479,23 @@ class LinkedStructureListModel : public RowTableModel {
     bool extracting_ = false;
 };
 
-// The preferred-orientation rows: `structureId`, the texture axis `indexH/K/L` (the library's bounds,
-// edits.hpp), and `marchR`, `marchRandomFract` (ParameterItems); one row per textured linked structure.
+// The preferred-orientation rows: `structureId`, `colorIndex` (the structure's place in the project, its colour), the
+// texture axis `indexH/K/L` (the library's bounds, edits.hpp), and `marchR`, `marchRandomFract` (ParameterItems); one row per textured linked structure.
 class PrefOrientListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to an experiment")
+    // The structures the experiment links, and for each why no other row can take it, empty where one can.
+    Q_PROPERTY(QStringList structureNames READ structureNames NOTIFY structureNamesChanged)
+    Q_PROPERTY(QStringList structureRefusals READ structureRefusals NOTIFY structureRefusalsChanged)
     Q_PROPERTY(bool canAppend READ canAppend NOTIFY canAppendChanged)
 
    public:
-    PrefOrientListModel(edi::ExperimentBase& experiment, ProjectEditor& editor, ParameterRegistry& registry,
-                        QObject* parent);
+    PrefOrientListModel(const edi::Project& project, edi::ExperimentBase& experiment, ProjectEditor& editor,
+                        ParameterRegistry& registry, QObject* parent);
     void sync();
+    QStringList structureNames() const { return structure_names_; }
+    QStringList structureRefusals() const { return structure_refusals_; }
     bool canAppend() const { return can_append_; }
     Q_INVOKABLE bool setStructureId(int row, const QString& id);
     Q_INVOKABLE bool setIndex(int row, const QString& axis, int value);
@@ -507,12 +512,16 @@ class PrefOrientListModel : public RowTableModel {
     }
 
    signals:
+    void structureNamesChanged();
+    void structureRefusalsChanged();
     void canAppendChanged();
 
    private:
+    const edi::Project& project_;
     edi::ExperimentBase& experiment_;
     ProjectEditor& editor_;
     ParameterRegistry& registry_;
+    QStringList structure_names_, structure_refusals_;
     bool can_append_ = true;
 };
 

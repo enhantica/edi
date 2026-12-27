@@ -204,6 +204,7 @@
 - The structure in a report stays in view when the page is zoomed out. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A tutorial says why its fit was refused. `desktop` `web` <!-- interfaces: desktop,web -->
 - Excluded regions lists your regions only. Points that were not measured are counted in Measured range, and the struck-out eye in its table says why a point is left out. `desktop` `web` <!-- interfaces: desktop,web -->
+- Preferred orientations shows each structure with its icon and lets you pick it from the linked structures, as Linked structures does. `desktop` `web` <!-- interfaces: desktop,web -->
 - The Santa hat and the snow of the Home page stay until 10 January. `desktop` `web` <!-- interfaces: desktop,web -->
 - The app says what became of feedback whose form was closed while it was being sent. `desktop` `web` <!-- interfaces: desktop,web -->
 - The browser asks before it deletes a recent project for good. `web` <!-- interfaces: web -->

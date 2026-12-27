@@ -1056,9 +1056,10 @@ void LinkedStructureListModel::remove(int row) {
 
 // ---- PrefOrientListModel -------------------------------------------------------------------------
 
-PrefOrientListModel::PrefOrientListModel(edi::ExperimentBase& experiment, ProjectEditor& editor,
-                                         ParameterRegistry& registry, QObject* parent)
-    : RowTableModel({"structureId", "indexH", "indexK", "indexL", "marchR", "marchRandomFract"}, parent),
+PrefOrientListModel::PrefOrientListModel(const edi::Project& project, edi::ExperimentBase& experiment,
+                                         ProjectEditor& editor, ParameterRegistry& registry, QObject* parent)
+    : RowTableModel({"structureId", "colorIndex", "indexH", "indexK", "indexL", "marchR", "marchRandomFract"}, parent),
+      project_(project),
       experiment_(experiment),
       editor_(editor),
       registry_(registry) {
@@ -1066,20 +1067,33 @@ PrefOrientListModel::PrefOrientListModel(edi::ExperimentBase& experiment, Projec
 }
 
 void PrefOrientListModel::sync() {
+    const QStringList structures = structure_keys(project_);
+    QStringList textured, names, refusals;
     QList<Row> rows;
     for (const auto& row : experiment_.preferred_orientation) {
+        const QString id = QString::fromStdString(row->structure_id);
+        textured.append(id);
         rows.append({row.get(),
-                     {QString::fromStdString(row->structure_id), row->index_h.get(), row->index_k.get(),
-                      row->index_l.get(),
+                     {id, static_cast<int>(structures.indexOf(id)), row->index_h.get(), row->index_k.get(), row->index_l.get(),
                       parameter_role(registry_, &row->march_r), parameter_role(registry_, &row->march_random_fract)}});
+    }
+    for (const auto& link : experiment_.linked_structures) {
+        const QString id = QString::fromStdString(link->structure_id.value());
+        names.append(id);
+        refusals.append(textured.contains(id) ? tr("'%1' has a preferred orientation already").arg(id) : QString());
+    }
+    // Before the rows, whose selectors read them.
+    if (names != structure_names_) {
+        structure_names_ = names;
+        emit structureNamesChanged();
+    }
+    if (refusals != structure_refusals_) {
+        structure_refusals_ = refusals;
+        emit structureRefusalsChanged();
     }
     setTableRows(rows);
     // A row can be added while a linked structure has none.
-    const bool can_append = std::any_of(
-        experiment_.linked_structures.begin(), experiment_.linked_structures.end(), [this](const auto& link) {
-            return std::none_of(experiment_.preferred_orientation.begin(), experiment_.preferred_orientation.end(),
-                                [&](const auto& row) { return row->structure_id.value() == link->structure_id.value(); });
-        });
+    const bool can_append = refusals.contains(QString());
     if (can_append != can_append_) {
         can_append_ = can_append;
         emit canAppendChanged();
