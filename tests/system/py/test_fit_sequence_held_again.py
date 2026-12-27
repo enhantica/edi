@@ -140,30 +140,37 @@ def sum_of_squares(project):
 
 
 @pytest.mark.parametrize('name', ['negative', 'two-negative'], ids=['one-pattern', 'two-together'])
-def test_the_end_is_compared_with_the_project_before_a_term_is_put_to_zero(tmp_path, name):
+def test_a_width_far_below_zero_ends_at_zero_although_the_fit_gets_worse(tmp_path, name):
     # The start is the best fit, with a width far below zero. No fit without that is as good.
     free = ('broad_lorentz_x', 'broad_lorentz_y')
-    project, fitted = fitted_alone(tmp_path, name, free)
-    before, values = sum_of_squares(project), [parameter.value for parameter in fitted]
+    reference, terms = fitted_alone(tmp_path / 'reference', name, free)
+    before = sum_of_squares(reference)
+    for term in terms:
+        term.free = not term.name.endswith('_x')
+        if term.name.endswith('_x'):
+            term.value = 0
+    reference.analysis.fit(verbosity='off')
+    expected = sum_of_squares(reference)
+    assert expected > 1.02 * before, 'Zero for the width costs more than 2 percent'
+
+    project, fitted = fitted_alone(tmp_path / 'auto', name, free)
     report = project.fit_sequence()
-    tried = [row for row in report['stages'] if row['status'] != 'skipped']
     points = sum(
         status == 'incl' for bank in project.experiments for status in bank.data.calc_status
     )
+    tried = [row for row in report['stages'] if row['status'] != 'skipped']
     assert tried[0]['chi_square_before'] * (points - len(tried[0]['tried'])) == pytest.approx(
         before, rel=1e-6
     ), 'The first fit starts from the project'
-    assert (report['project_restored'], report['status']) == (True, 'handed_back'), (
-        'A run that kept nothing gives the project back'
+    assert (report['project_restored'], report['status']) == (False, 'completed'), (
+        'What the possible value costs does not give the project back'
     )
-    assert any(report['reason'] in row['reason'] for row in tried), (
-        'Its reason is that of a fit that was undone'
+    assert [term.value for term in fitted if term.name.endswith('_x')] == [0] * (
+        len(fitted) // 2
+    ), 'The width below zero ends at zero'
+    assert sum_of_squares(project) <= 1.0001 * expected, (
+        'The end is as good as a plain fit with that width at zero'
     )
-    assert {row['path'].rsplit('.', 1)[1] for row in report['held']} == set(free), (
-        'It names every term it could not fit better'
-    )
-    assert [parameter.value for parameter in fitted] == values, 'The values are as before'
-    assert sum_of_squares(project) == pytest.approx(before, rel=1e-9), 'The fit is as good'
 
 
 def test_a_term_that_is_at_its_best_stays_there(tmp_path):

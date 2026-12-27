@@ -67,16 +67,17 @@ def test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted(pro
     )
 
 
-def test_lorentzian_directions_are_first_released_on_separate_fit_clicks(profile_playbacks):
+def test_both_lorentzian_directions_are_first_released_in_one_fit_click(profile_playbacks):
+    # What is ticked is fitted together first. A term is fitted alone only where that fails.
     clicks, _ = profile_playbacks['release']
     first_release = {
         path: next((index for index, row in enumerate(clicks) if path in row['free']), None)
         for path in (X, Y)
     }
-    assert None not in first_release.values() and first_release[X] != first_release[Y], (
-        'Both optional Lorentzian terms must get their own first release and visible Fit click. '
-        f'Read {first_release}'
+    assert first_release == {X: 0, Y: 0}, (
+        f'The first visible Fit click releases both Lorentzian terms. Read {first_release}'
     )
-    assert all(clicks[i]['visible'] and clicks[i]['pointer'] for i in first_release.values()), (
-        'The first release of each shape term must be followed by a real visible Fit press'
+    assert SCALE in clicks[0]['free'], 'It fits the ticked scale with them'
+    assert clicks[0]['visible'] and clicks[0]['pointer'], (
+        'The first release must be followed by a real visible Fit press'
     )

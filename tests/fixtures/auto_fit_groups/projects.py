@@ -401,6 +401,11 @@ def project_files(name):
     if name == 'absorbed':
         return negative.project_files('angle-corrected')
     case = CASES['near' if name == 'no-atoms' else name]
+    return files_of(case, name)
+
+
+def files_of(case, name):
+    """Return the files of a project that starts as `case` says and has its pattern."""
     structure = _structure(case)
     texts = {
         'project.edi': f'_edi.schema_version 3\n\n_metadata.name {name}\n',

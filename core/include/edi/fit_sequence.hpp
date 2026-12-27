@@ -54,6 +54,13 @@ struct FitSequenceHeld {
     std::string path;
     std::string rule;  ///< `<stage>:<skip reason>`, such as calibration:no_anchor
     double value = std::numeric_limits<double>::quiet_NaN();  ///< the value it was held at
+    // Of one held at the end because its fitted value cannot be: that value and its s.u., the reduced chi-square with it
+    // fitted and with it held, and what to look at. Those held by one fit have the same two chi-squares.
+    std::optional<double> fitted{};
+    std::optional<double> fitted_su{};
+    std::optional<double> chi_square_fitted{};
+    std::optional<double> chi_square_held{};
+    std::vector<std::string> look_at{};
 };
 
 struct FitSequencePlan {
@@ -137,6 +144,30 @@ struct FitSequenceParameter {
     std::string scope{};    ///< experiment or structure block
 };
 
+/// The cell lengths that are much less certain because terms of the peak shape or an offset are fitted too.
+struct FitSequenceBlurredCell {
+    struct Length {
+        std::string path;
+        std::string name;              ///< the .edi name
+        double times = 0.0;            ///< how many times less certain all fitted peak shape and offset terms make it
+        double value = 0.0, su = 0.0;  ///< as fitted
+        std::optional<double> value_at_start{}, su_at_start{};  ///< with `terms` at their start values; none where that fit gave no result
+        std::vector<std::string> terms{};                       ///< the paths of those that blur this one
+    };
+    struct Term {
+        std::string path;
+        std::string name;
+        double value = 0.0;
+        std::optional<double> su{};
+        double start = 0.0;
+    };
+    std::vector<Length> lengths;
+    std::vector<Term> terms;
+    double chi_square = 0.0;                      ///< the reduced chi-square as fitted
+    std::optional<double> chi_square_at_start{};  ///< and with `terms` at their start values
+    bool better_at_start = false;                 ///< that fit costs little and makes each of the lengths more certain
+};
+
 struct FitSequenceRelation {
     std::string id, expression;
     bool enabled = false;
@@ -189,6 +220,7 @@ struct FitSequenceReport {
     std::vector<FitSequenceHeld> held;  ///< the project's free parameters a rule kept out of every stage
     std::vector<std::string> undetermined;  ///< the fitted moments and modes the data do not tell, by path
     std::vector<std::string> hints;     ///< what the user can choose to describe the data better
+    std::optional<FitSequenceBlurredCell> blurred_cell;  ///< a warning only: the result has the fitted cell
     /// With a selection of the user's the first row is `first_fit`: all of it at once, before any stage.
     std::vector<FitSequenceStageOutcome> stages;
     /// The groups in the order they ran.
@@ -200,8 +232,8 @@ struct FitSequenceReport {
     std::optional<FitSequenceTrialAgreement> trial;
     /// Set when the end is higher than the start: with the project given back, why; else a note on the kept result.
     std::optional<FitSequenceRise> rise;
-    /// The displacements the kept result has below zero. A run that would be `completed` is
-    /// `not_physical` with one.
+    /// The displacements the kept result has below zero. A run that would be `completed` is `not_physical` with one, and with
+    /// any other value or peak width that stays outside its limits.
     std::vector<FitValueWarning> warnings;
 };
 

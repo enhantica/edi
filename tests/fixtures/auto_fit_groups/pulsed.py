@@ -102,13 +102,16 @@ def best(name='pulsed'):
     return patterns.least_squares(calculate, _truth(name), *observations(name))
 
 
-def project_files(name='pulsed'):
-    """Return the project's files by their path; nothing in them is marked free."""
+def project_files(name='pulsed', *, start=None, measured=None):
+    """Return the project's files by their path; nothing in them is marked free.
+
+    `start` and `measured`, the pattern with its uncertainties, take the place of the named ones.
+    """
     rows = '\n'.join(
         f'{time:.10g} {value:.10g} {sigma:.10g}'
-        for time, value, sigma in zip(TIMES, *observations(name), strict=True)
+        for time, value, sigma in zip(TIMES, *(measured or observations(name)), strict=True)
     )
-    v = _counted(START, PATTERNS[name][1])
+    v = start or _counted(START, PATTERNS[name][1])
     experiment = f"""data_bank
 
 _edi.schema_version 6

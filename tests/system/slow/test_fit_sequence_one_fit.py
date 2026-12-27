@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import re
 import shutil
 from pathlib import Path
 
@@ -47,7 +46,11 @@ def test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters(tmp_path):
         parameter.free = False
     report = auto.fit_sequence()
 
-    assert report['status'] in {'completed', 'not_physical'}, 'The run gives a result'
+    assert report['status'] == 'completed', 'The run gives a possible result'
+    tried = {path for row in report['stages'] for path in row['tried']}
+    assert not [path for path in tried if '[Ho2BaCuO5]' in path and '.cell.angle_' in path], (
+        'The magnetic modes hold only at right angles, so no angle of that cell is fitted'
+    )
     names = {row['path'] for row in report['parameters']}
     plain = _load(tmp_path, 'plain')
     for parameter in plain.parameters:
@@ -55,6 +58,10 @@ def test_auto_fit_ends_no_worse_than_one_fit_of_its_parameters(tmp_path):
     for path in names:
         _parameter(plain, path).free = True
     assert len(plain.free_parameters) == len(names), 'Both fits have the same parameters'
+    # A value held at its physical limit costs what it costs; the one fit has it there too.
+    for row in report['held']:
+        if row['rule'] != 'undetermined':
+            _parameter(plain, row['path']).value = row['value']
     fitted = plain_fit(plain, tmp_path / 'plain')
     total = fitted.reduced_chi_square * (report['n_points'] - len(names))
     # A term held as undetermined may cost four times the reduced chi-square.
@@ -79,7 +86,7 @@ def test_a_refused_fit_of_the_widths_costs_no_group(tmp_path):
     assert list(starts.values()) == [0, 34, 30, 14, 0], 'Two of the banks start it at 0'
     report = auto.fit_sequence()
 
-    assert report['status'] in {'completed', 'not_physical'}, 'The run gives a result'
+    assert report['status'] == 'completed', 'The run gives a possible result'
     rows = {row['name']: row for row in reversed(report['stages'])}
     for name, start in starts.items():
         first = 'profile.cell' if start else 'profile.shape'
@@ -118,12 +125,20 @@ def test_the_joint_ceria_example_ends_no_higher_than_without_the_limits(tmp_path
     held = {row['path']: row['rule'] for row in report['held']}
     widths = {path: rule for path, rule in held.items() if '.broad_lorentz_' in path}
     assert not widths, 'No Lorentzian term is given up for a correlation that a limit causes'
-    assert report['reduced_chi_square'] <= without_limits, (
+    # With all three width terms fitted the pattern would end with a squared Gaussian width below
+    # zero. That fit is the one to compare. The run ends with W tied to the others.
+    (row,) = [row for row in report['held'] if row['rule'] == 'physical_check:width_gauss']
+    assert row['path'].endswith('.broad_gauss_w') and row['value'] > row['fitted'], (
+        'W is higher than fitted, because a width would be lost with less'
+    )
+    assert row['chi_square_fitted'] <= without_limits, (
         'The limits of the model may not make the joint sequence end higher than without them'
     )
-    # Regression pin, recorded on 25 December 2026: another path through the stages may end up to
-    # 0.1 % away.
-    assert report['reduced_chi_square'] == pytest.approx(3.5975, rel=1e-3), (
+    assert row['chi_square_held'] == report['reduced_chi_square'], 'It gives the end of the run'
+    # Regression pins, recorded on 25 and 27 December 2026: another path through the stages may
+    # end up to 0.1 % away.
+    pins = {'chi_square_fitted': 3.5962, 'chi_square_held': 3.6132}
+    assert {name: row[name] for name in pins} == pytest.approx(pins, rel=1e-3), (
         'The joint sequence ends where it did when this was recorded'
     )
 
@@ -197,10 +212,17 @@ def test_the_ceria_standard_is_fitted_through_after_a_plain_fit(tmp_path):
     )
     # The sums are compared: the sequence ends with fewer free parameters than the plain fit.
     plain_sum = plain.reduced_chi_square * (report['n_points'] - n_free)
-    assert report['weighted_sum_of_squares'] <= plain_sum * (1 + 1e-6), (
-        'The sequence ends no higher than the plain fit'
+    # With all three width terms fitted the pattern would end with a squared Gaussian width below
+    # zero. That fit is the one to compare. The run ends with W tied to the others.
+    (row,) = [row for row in report['held'] if row['rule'] == 'physical_check:width_gauss']
+    assert row['path'].endswith('.broad_gauss_w') and row['value'] > row['fitted'], (
+        'W is higher than fitted, because a width would be lost with less'
     )
-    assert report['rwp'] <= plain.rwp * (1 + 1e-6), 'Rwp does not rise either'
+    with_it = row['chi_square_fitted'] * (report['n_points'] - report['n_free'] - 1)
+    assert with_it <= plain_sum * (1 + 1e-6), 'The sequence gets no higher than the plain fit'
+    assert report['weighted_sum_of_squares'] <= 1.01 * with_it, (
+        'A width above zero costs no more than one percent'
+    )
 
 
 def test_the_joint_steel_example_is_fitted_through_after_a_plain_fit(tmp_path):
@@ -309,15 +331,20 @@ def test_the_difference_pattern_of_ceb6_ends_no_higher_than_before(tmp_path):
         parameter.free = False
     report = project.fit_sequence()
 
-    # A peak mixing outside 0 to 1 is a result to look at, not a reason to give the fit back.
-    outside = [row for row in report['warnings'] if row['kind'] == 'mixing_outside']
-    expected = ('not_physical', 'mixing_outside') if outside else ('completed', report['reason'])
-    assert (report['status'], report['reason']) == expected, 'The run gives a result'
-    assert len(outside) == len(report['warnings']) <= 1, 'Nothing else is warned about'
-    for row in outside:
-        assert not 0 <= row['value'] <= 1, 'The warning gives the mixing that is outside'
-        # The angle it is found at, in degrees.
-        assert re.search(r'\d(\.\d+)? ?°', row['message']), 'The warning names the angle'
+    # A peak mixing outside 0 to 1 is brought to its limit, at no angle more than that.
+    assert (report['status'], report['warnings']) == ('completed', []), (
+        'Nothing in the result is impossible'
+    )
+    bank = project.experiments[0]
+    profile = bank.peak_profile
+    angles = [
+        angle
+        for angle, status in zip(bank.data.two_theta, bank.data.calc_status, strict=True)
+        if status == 'incl'
+    ]
+    for angle in (min(angles), max(angles)):
+        share = profile.mixing_eta_0.value + profile.mixing_eta_1.value * angle
+        assert -1e-9 <= share <= 1 + 1e-9, 'The peak shape is possible at every fitted angle'
     assert not report['project_restored'], 'The project has that result'
-    # Release 26.20 ended at 3.97.
-    assert report['reduced_chi_square'] < 3.97, 'The fit ends no higher than in an earlier release'
+    # A plain fit with the mixing tied to 0 at the last fitted angle ends at 2.1008.
+    assert report['reduced_chi_square'] <= 1.01 * 2.1008, 'The end is within 1 % of that plain fit'
