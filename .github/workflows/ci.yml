@@ -3216,7 +3216,14 @@ jobs:
         with:
           artifact: edi-webapp-checks-${{ steps.shard.outputs.k }}
           withhold: 'true'
-          path: ${{ runner.temp }}/edi-webapp-checks
+          # Pictures, logs and reports. The projects a check saved stay out: a fit's plain result line can equal one of
+          # crysta's test data, which the store refuses inside a zip.
+          path: |
+            ${{ runner.temp }}/edi-webapp-checks/**/*.png
+            ${{ runner.temp }}/edi-webapp-checks/**/*.json
+            ${{ runner.temp }}/edi-webapp-checks/**/*.log
+            ${{ runner.temp }}/edi-webapp-checks/**/*.txt
+            ${{ runner.temp }}/edi-webapp-checks/**/*.stderr
           retention-days: 7
           if-no-files-found: ignore
       # The site built above carries the notices of exactly the components it ships
