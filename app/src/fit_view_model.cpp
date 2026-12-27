@@ -1387,7 +1387,7 @@ QString FitViewModel::changedResults() {
 }
 
 void FitViewModel::startAgreed() {
-    ask_after_download_ = false;
+    if (!native_completion_) ask_after_download_ = false;  // the assistant's fit was checked before its click
     // Agreed for the results as they are on disk: read as such before the attempt begins.
     if (replace_agreed_ && *replace_agreed_ == owner_.resultsTarget()) (void)changedResults();
     if (!native_completion_ && !running_ && !waiting_for_data_ && available_ && askPatternOutput()) return;
@@ -1395,10 +1395,26 @@ void FitViewModel::startAgreed() {
 }
 
 bool FitViewModel::askPatternOutput(bool downloaded) {
-    if (!edi::fits_a_scan(project_)) return false;
+    const auto asked = patternQuestion(downloaded);
+    if (asked) emit patternOutputAsked(asked->files, asked->size);
+    return asked.has_value();
+}
+
+QString FitViewModel::patternRefusal(bool downloaded) {
+    const auto asked = patternQuestion(downloaded);
+    if (!asked) return {};
+    const QString files = asked->files < 0 ? tr("a CSV file for each dataset")
+                                           : tr("%1 CSV files, %2,").arg(asked->files).arg(asked->size);
+    return tr("This fit would write %1 to analysis/patterns/, so it was not started. The user has to choose: press Fit "
+              "and then Continue or Fit without saving, or clear Save patterns in the Sequential fit group.").arg(files);
+}
+
+std::optional<FitViewModel::PatternQuestion> FitViewModel::patternQuestion(bool downloaded) {
+    if (!downloaded) ask_after_download_ = false;
+    if (!edi::fits_a_scan(project_)) return std::nullopt;
     const edi::Project& scan = owner_.scanTemplateOrModel();
     // A parametric fit saves no pattern files (ADR-0145).
-    if (!scan.sequential_fit.save_patterns || edi::fit_kind(scan) == "parametric") return false;
+    if (!scan.sequential_fit.save_patterns || edi::fit_kind(scan) == "parametric") return std::nullopt;
     // Counts already held, the scan session's datasets and the fit's processed ones: nothing is listed or read here,
     // on the GUI thread.
     const ScanSession* session = owner_.scanSession();
@@ -1409,17 +1425,15 @@ bool FitViewModel::askPatternOutput(bool downloaded) {
         // itself, so then the question is asked without a count.
         if (!downloaded) {
             ask_after_download_ = owner_.hasOnlineLinks();
-            return false;
+            return std::nullopt;
         }
-        emit patternOutputAsked(-1, QString());
-        return true;
+        return PatternQuestion{-1, {}};
     }
     const std::size_t processed = static_cast<std::size_t>(std::max(0, scan_.processed()));
     const edi::PatternOutput output =
         edi::estimate_fit_patterns(scan, files, processed, processed == 0 || out_of_date_ || processed >= files);
-    if (!output.large()) return false;
-    emit patternOutputAsked(static_cast<int>(output.files), PatternExport::sizeText(output.bytes));
-    return true;
+    if (!output.large()) return std::nullopt;
+    return PatternQuestion{static_cast<int>(output.files), PatternExport::sizeText(output.bytes)};
 }
 
 void FitViewModel::startAnswered(bool savePatterns) {
@@ -1541,8 +1555,12 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
         self->setWaitingForData(false);
         if (!self || self->owner_.retired_ || self->collection_wait_ != waiting) return;
-        // A user fit that could not count its pattern files before the download asks now, and starts once answered.
-        if (refusal.isEmpty() && std::exchange(self->ask_after_download_, false) && self->askPatternOutput(true)) return;
+        // A user fit that could not count its pattern files before the download asks now, and starts once answered; the
+        // assistant's is refused.
+        if (refusal.isEmpty() && std::exchange(self->ask_after_download_, false)) {
+            if (self->native_completion_) refusal = self->patternRefusal(true);
+            else if (self->askPatternOutput(true)) return;
+        }
         if (refusal.isEmpty()) {
             if (!self->startAfterWait(attempt, std::move(sequence), refusal)) return;
         } else if (!self->native_completion_) {

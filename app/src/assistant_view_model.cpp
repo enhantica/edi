@@ -12013,7 +12013,7 @@ struct AssistantViewModel::State {
                 return;
             }
         if (!fit->stagedReady() && !fit->available()) {
-            native_finish(false, fit_unavailable(QStringLiteral("This action requires an available single or joint fit.")));
+            native_finish(false, fit_unavailable(QStringLiteral("This action requires an available fit.")));
             return;
         }
         auto run = std::make_shared<VisibleSequence>();
@@ -12596,7 +12596,7 @@ struct AssistantViewModel::State {
     QString scan_fit_refusal(const std::optional<edi::FitSequenceOptions>& sequence) const {
         if (sequence && (!sequence->experiments.empty() || !sequence->fixed.empty() || !sequence->subset.empty() ||
                          !sequence->anchors.empty() || sequence->keep_distinct_adp))
-            return QStringLiteral("The fit of a scan uses the scan template. The scope and givens of Auto fit apply to single and joint fits.");
+            return QStringLiteral("The fit of a scan uses the scan template. The scope and givens of Auto fit apply to projects without a scan.");
         return {};
     }
     // Asks the user before a fit starts over a scan's results, whoever starts it and however. True when it may start now;
@@ -12609,6 +12609,10 @@ struct AssistantViewModel::State {
         };
         if (const QString changed = fit.changedResults(); !changed.isEmpty()) {
             refuse(changed);
+            return false;
+        }
+        if (const QString patterns = fit.patternRefusal(); !patterns.isEmpty()) {
+            refuse(patterns);
             return false;
         }
         const auto again = [answered, refuse, this, start = std::move(start)] {
@@ -12792,7 +12796,7 @@ struct AssistantViewModel::State {
     }
     void native_dispatch_shown(const QString& name, const Object& args, bool scan_fit) {
         if ((name == "run_fit" || scan_fit) && !project->fit()->available()) {
-            native_finish(false, fit_unavailable(QStringLiteral("Only an available single/joint fit has a visible native route")));
+            native_finish(false, fit_unavailable(QStringLiteral("This action requires an available fit.")));
             return;
         }
         // A click the assistant prepared asks nothing itself: the question comes before it.
