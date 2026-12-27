@@ -16,6 +16,7 @@ import pytest
 import yaml
 
 from tests.fixtures.ci_cadence.identity_migrations import (
+    AFTER_26_20,
     MIGRATIONS,
     PUBLIC_BOOTSTRAP_INPUTS,
     PUBLIC_BOOTSTRAP_REPLACEMENTS,
@@ -286,6 +287,31 @@ def frozen_nonexecution(path):
             yield nonexecution_identity(item)
 
 
+# New tests, never a moved one, that cannot run everywhere. Each is excluded by its own name.
+NEW_CONDITIONAL_TESTS = {
+    # The browser build is there only in the job that makes it.
+    'tests/system/py/test_e04_t11_wasm_fit.py': {
+        'test_catalogue_wasm_continuation_matches_current_native_work'
+    },
+    # One needs an affinity mask of the Linux scheduler, the other eight cores.
+    'tests/system/py/test_scan_app_execution.py': {
+        'test_cores_choices_and_auto_follow_a_restricted_mask',
+        'test_app_parallel_fits_matches_the_main_batch_route',
+    },
+}
+
+
+def without_new_conditional_tests(source, tree):
+    new = NEW_CONDITIONAL_TESTS.get(source, set())
+    known = [node.split('::')[1].split('[')[0] for node in BASE['nodes'] if '::' in node]
+    known += [node.split('::')[1].split('[')[0] for node in migrated_inventory(BASE['nodes'])]
+    assert not new & set(known), 'Only a test that no frozen test became may name a condition'
+    found = [item for item in tree.body if getattr(item, 'name', None) in new]
+    assert {item.name for item in found} == new, 'Each named new test is still in its file'
+    tree.body = [item for item in tree.body if item not in found]
+    return tree
+
+
 FROZEN_SOURCES = sorted({node.split('::')[0] for node in BASE['nodes'] if '.py::' in node})
 SOURCE_BATCHES = [
     FROZEN_SOURCES[start : start + 20] for start in range(0, len(FROZEN_SOURCES), 20)
@@ -313,7 +339,7 @@ def test_moved_tests_gain_no_skip_or_xfail(paths):
             assert file.is_file(), (
                 f'CI policy: a moved Python test source remains available to collect: {source}'
             )
-            tree = ast.parse(file.read_text())
+            tree = without_new_conditional_tests(source, ast.parse(file.read_text()))
             calls = Counter(
                 nonexecution_identity(ast.dump(node, include_attributes=False, show_empty=True))
                 for node in ast.walk(tree)
@@ -460,6 +486,8 @@ def test_deferred_scale_assertions_and_regular_small_scan_are_preserved():
     # The scan still exercises the mode selector, which now permits Joint.
     small.remove(scan_tests + 'test_joint_mode_cannot_be_selected_in_a_scan_project')
     small.add(scan_tests + 'test_joint_can_be_selected_in_a_scan_project')
+    # A dataset's own fit no longer makes it the scan's template; the successors are named.
+    small = set(migrated_inventory(small))
     assert small, (
         'CI policy: frozen regular small-scan identities form a nonempty independent cohort'
     )
@@ -595,6 +623,23 @@ def test_public_bootstrap_migrations_retain_frozen_inputs_and_live_successors():
         )
 
 
+def test_no_successor_named_after_release_26_20_can_be_dropped():
+    # Before: one full inventory walk for each renamed test. After: one walk over the successors.
+    groups = json.loads(POLICY.read_text())['groups']
+    required = sorted({node for replacements in AFTER_26_20.values() for node in replacements})
+
+    def errors(inventory, group):
+        selected = expand(groups[group], inventory) + expand(groups['app'], inventory)
+        return selection_errors({'nodes': selected}, inventory, required)
+
+    for group in ('quick', 'full'):
+        assert not errors(required, group), 'Every successor runs in both ordinary groups'
+        for missing in required:
+            assert 'omitted' in errors([node for node in required if node != missing], group), (
+                f'Dropping a successor is noticed: {missing}'
+            )
+
+
 @pytest.mark.parametrize('tool', ['cutover.py', 'snapshot.py', 'spdx.py'])
 def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
     # All retired aliases share this contract, proven above. Exercise each distinct
@@ -620,7 +665,9 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
     [
         old
         for old in MIGRATIONS
-        if old not in PUBLIC_BOOTSTRAP_INPUTS and old not in SDK_SCRATCH_MIGRATIONS
+        if old not in PUBLIC_BOOTSTRAP_INPUTS
+        and old not in SDK_SCRATCH_MIGRATIONS
+        and old not in AFTER_26_20
     ],
     ids=[
         'desktop-linux',

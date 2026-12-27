@@ -251463,6 +251463,7 @@ UNMEASURED:current named-title observer browser build and replay pending	tests/s
 0.060	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-7]
 0.110	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-8]
 0.070	tests/system/py/test_ci_cadence.py::test_moved_tests_gain_no_skip_or_xfail[batch-9]
+UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_no_successor_named_after_release_26_20_can_be_dropped
 0.000	tests/system/py/test_ci_cadence.py::test_nonexecution_check_ignores_only_skip_reason_text[extra-skip]
 0.000	tests/system/py/test_ci_cadence.py::test_nonexecution_check_ignores_only_skip_reason_text[reason]
 0.000	tests/system/py/test_ci_cadence.py::test_nonexecution_check_ignores_only_skip_reason_text[skipif-condition]

@@ -371,6 +371,7 @@ def job_contexts(
                 'github.event_name': event,
                 'github.job': key,
                 'github.repository': 'enhantica/edi',
+                'vars.CRYSTA_SOURCE': '',
                 'github.workflow': workflow.get('name', ''),
                 'github.ref': (
                     'refs/pull/' + ('79' if branch == 'slot-a' else '80') + '/merge'

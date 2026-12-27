@@ -253,3 +253,201 @@ SDK_SCRATCH_MIGRATIONS = {
     for ending in ('fail', 'finish', 'kill', 'term')
 }
 MIGRATIONS.update(SDK_SCRATCH_MIGRATIONS)
+
+# Tests renamed or replaced after release 26.20. The rule each one held is named where it changed.
+AFTER_26_20 = {}
+
+
+def moved(source, names, *, to=None):
+    for old, new in names.items():
+        successors = [new] if isinstance(new, str) else list(new)
+        AFTER_26_20[source + old] = [(to or source) + name for name in successors]
+
+
+# Only the spelling of a generated id changed.
+moved(
+    'tests/integration/py/test_c13_t12_persistence.py::test_identity_spelling_and_exact_roundtrip',
+    {"[''-'''']": "[''-\"''\"]", "['X'-''X'']": "['X'-\"'X'\"]"},
+)
+
+# One script reads the example tables afresh, so no chain of adapted files is left to check.
+TABLES = 'tests/integration/py/test_e04_t1_app_contract.py::test_example_table'
+FRESH = [
+    f'_is_a_fresh_reading_of_the_project_files[{name}.js]' for name in ('oracle', 'display_oracle')
+]
+moved(
+    'tests/integration/py/test_descriptive_oracle_adaptation.py::test_descriptive_adaptation_',
+    {
+        'retains_every_scientific_display_and_inventory_witness': [*FRESH, '_covers_the_registry'],
+        **{
+            f'refuses_nonpresentation_and_wrong_old_witnesses[{case}]': FRESH
+            for case in (
+                'duplicate',
+                'old-extra',
+                'old-hash',
+                'old-value',
+                'science',
+                'unexpected-field',
+            )
+        },
+    },
+    to=TABLES,
+)
+moved(
+    'tests/integration/py/test_e04_t1_app_contract.py::test_',
+    {
+        'existing_projects_oracle_covers_the_registry_without_filters': '_covers_the_registry',
+        'frozen_oracle_inputs_are_the_committed_fixture_bytes': FRESH,
+    },
+    to=TABLES,
+)
+
+# Before: a file refused before its fit stopped the scan. After: the scan skips it with its cause.
+moved(
+    'tests/integration/py/test_phase_scan.py::test_',
+    {
+        f'refusal_before_solver_stops_scan[{mode}]': (
+            f'file_refused_before_solver_is_skipped_with_its_cause[{mode}]'
+        )
+        for mode in ('independent', 'sequential')
+    },
+)
+
+# Before: a dependent parameter's bracket was ignored with a warning. After: it is its uncertainty.
+moved(
+    'tests/system/py/test_constraint_surfaces.py::test_cli_',
+    {
+        'warns_and_ignores_a_loaded_dependent_free_flag': (
+            'reads_a_dependents_bracket_as_its_uncertainty'
+        )
+    },
+)
+
+# Before: edi downloaded a built crysta and moved its pin by a workflow.
+# After: it builds the pinned source.
+moved(
+    'tests/system/py/test_e09_t58_float_build_protocol.py::test_',
+    {
+        'ci_token_authenticates_both_remote_operations_and_clears_checkout_header': (
+            'worker_uses_the_producer_archive_and_exports_the_pinned_local_tree'
+        )
+    },
+)
+moved(
+    'tests/system/py/test_e09_t75_code_update.py::test_',
+    {
+        f'f17_retained_squash_pin_and_partial_dispatch_remain_updatable[{case}]': (
+            'archive_take_retries_an_interrupted_download'
+        )
+        for case in ('lost-dispatch', 'squashed-pin')
+    },
+)
+moved(
+    'tests/system/py/test_e09_t75_currency_unknown.py::test_',
+    {
+        f'required_currency_refuses_unknown_before_main_pin_fallback[{old}]': (
+            f'archive_take_refuses_an_unproven_index[{new}]'
+        )
+        for old, new in (('history', 'unreadable'), ('tree', 'wrong-index'))
+    },
+)
+moved(
+    'tests/system/py/test_e09_t75_public_pin.py::test_',
+    {
+        f'pin_tag_accepts_effective_results_and_refuses_caller_selected_raw_tables[{old}]': (
+            f'public_pin_command_uses_only_the_repository_activation_pin[{new}]'
+        )
+        for old, new in (('copied-table', 'platform-only'), ('parsed-table', 'root-and-platform'))
+    },
+)
+moved(
+    'tests/system/py/test_e09_t75_round2_updater.py::test_',
+    {
+        'failed_push_retry_publishes_local_proposal_without_deleting_local_work': (
+            'pin_qualification_builds_only_when_needed_and_hands_on_the_same_commit'
+        )
+    },
+)
+moved(
+    'tests/system/py/test_e09_t75_update_refusal.py::test_',
+    {
+        'admitted_field_pagination_changes_the_requested_page': (
+            'archive_take_checks_downloaded_bytes_before_reporting_success'
+        ),
+        'successful_updater_retry_cannot_erase_a_transport_refusal': (
+            'archive_take_refuses_an_exhausted_transport_with_existing_bytes'
+        ),
+    },
+)
+
+# Before: a joint fit of neutron and X-ray data, or of both beam modes, was refused.
+# After: it fits.
+moved(
+    'tests/system/py/test_fit_participants.py::test_',
+    {
+        'mixed_beam_families_remain_refused_for_joint_fit': (
+            'joint_fit_uses_mixed_beam_modes_and_radiation_probes'
+        )
+    },
+)
+
+# A name is undone with the first data, not with the second.
+moved(
+    'tests/system/py/test_plain_data_app.py::'
+    'test_lifecycle_observer_consumes_configuration_metadata_and_actual_edits',
+    {'[undoSecond-name]': ['[secondData-name]', '[undoFirst-name]']},
+)
+
+# Before: Undo brought back results that Reset had cleared. After: they stay cleared (ADR-0149).
+RELISTED = 'relisted_scan_rows_remain_readable_during_notifications'
+CLEARED = 'undo_after_reset_leaves_the_cleared_results_cleared'
+moved(
+    'tests/system/py/test_scan_accident_paths.py::test_',
+    {
+        **{
+            f'continue_keeps_old_generation_marks_through_save_reopen_and_reset_undo[{edit}]': (
+                f'an_edited_scan_is_fitted_again_through_save_reopen_and_reset[{edit}]'
+            )
+            for edit in ('free', 'setting', 'value')
+        },
+        'one_reset_undo_restores_the_whole_prior_fit_state': CLEARED,
+        **{
+            f'{RELISTED}[{route}-{change}-reset-undo]': (f'{RELISTED}[{route}-{change}-rule-undo]')
+            for route in ('data', 'get')
+            for change in ('empty', 'grow', 'same', 'shrink')
+        },
+        **{
+            f'storage_failure_and_failed_rollback_cannot_lose_a_prior_output[{output}-undo]': [
+                CLEARED,
+                'storage_failure_and_failed_rollback_cannot_lose_a_prior_output[run-summary-undo]',
+            ]
+            for output in ('csv', 'provenance')
+        },
+    },
+)
+
+# Before: a dataset's own fit made it the template of the scan. After: the scan keeps its start.
+moved(
+    'tests/system/py/test_scan_app_execution.py::test_',
+    {
+        'single_fit_persists_template_tag_and_selection': (
+            'single_fit_keeps_the_scan_start_and_its_own_result'
+        ),
+        'template_tag_is_blue_in_the_actual_table_and_selector': (
+            'the_scan_start_is_marked_in_the_actual_table_and_selector'
+        ),
+    },
+)
+
+# The selector offers four cores and all, in place of three and nine.
+moved(
+    'tests/system/py/test_thread_selector.py::'
+    'test_real_selector_controls_worker_identities_after_restart',
+    {
+        f'[{state}-{old}-{place}]': f'[{state}-{new}-{place}]'
+        for state in ('reopened', 'selected')
+        for old, new in (('3', '4'), ('9', 'all'))
+        for place in ('browser', 'desktop')
+    },
+)
+MIGRATIONS.update(AFTER_26_20)
