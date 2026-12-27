@@ -803,7 +803,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         const bool estimated = generated_backgrounds.contains(walk.path);
         if (nothing_free && !estimated && !by_itself(row, walk)) continue;
         const std::string group(beside_nuclear(walk) ? std::string_view("structure.moments") : row ? row->group : std::string_view("structure.effects"));
-        const auto hold = [&](const std::string& why) { plan.held.push_back({walk.path, group + ":" + why, walk.parameter->value.get()}); };
+        const auto hold = [&](const std::string& why) { plan.held.push_back({walk.path, std::string(group).append(":").append(why), walk.parameter->value.get()}); };
         if (difference_pattern(walk)) hold("difference_pattern");
         else if (nothing_free && dense_background(walk)) hold("dense_background");
         else if (no_anchor(row, walk)) hold("no_anchor");
@@ -1222,7 +1222,7 @@ std::string blurred_cell_words(const FitSequenceBlurredCell& blurred, const Proj
     for (const auto& row : blurred.lengths) {
         const std::string length = row.path.substr(row.path.find_last_of('_') + 1) + (one ? "" : " of " + structure(row));
         values += (values.empty() ? "" : ", ") + length + " is " + value_su_text(row.value, row.su, fitted.su_rule);
-        if (blurred.better_at_start) held += (held.empty() ? "" : ", ") + value_su_text(*row.value_at_start, *row.su_at_start, fitted.su_rule);
+        if (blurred.better_at_start && row.value_at_start && row.su_at_start) held += (held.empty() ? "" : ", ") + value_su_text(*row.value_at_start, *row.su_at_start, fitted.su_rule);
     }
     return "The cell " + (one && fitted.structures.size() > 1 ? "of " + first + " " : std::string()) + "is uncertain: " + values + " as fitted" +
            (blurred.better_at_start ? " and " + held + " with " + terms + (blurred.terms.size() == 1 ? " at its start value." : " at their start values.")
@@ -1509,7 +1509,9 @@ std::function<void()> touch(Project& copy, const std::map<std::string, Touching>
     };
     for (const auto& [bank, row] : touching) {
         const auto level = id_of(row.level), slope = id_of(row.slope);
-        constraints.push_back({level, level + " = " + detail::relation_number(row.limit) + " - " + detail::relation_number(row.two_theta) + " * " + slope, true});
+        std::string line = level;
+        line.append(" = ").append(detail::relation_number(row.limit)).append(" - ").append(detail::relation_number(row.two_theta)).append(" * ").append(slope);
+        constraints.push_back({level, line, true});
     }
     auto rows = copy.aliases;
     auto rules = copy.constraints;
@@ -3552,7 +3554,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         }
         // A Stop during these fits keeps the project as it was, as a Stop in any group does.
         if (cancelled()) co_return restore("cancelled", "cancelled");
-        const std::string status = given_status, reason = given_reason;
+        const std::string &status = given_status, &reason = given_reason;
         if (!any_accepted && status != "completed") co_return restore(status, reason);
         if (status == "completed" || status == "handed_back") list_held();
         // Terms the rules hold may cost a little and the result stands, with a note. A larger loss gives the project back.
@@ -3728,7 +3730,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 std::string atoms;
                 for (std::size_t i = 0; i < row.atoms.size(); ++i) atoms += (i == 0 ? "" : i + 1 == row.atoms.size() ? " and " : ", ") + row.atoms[i];
                 const std::string type = row.displacement && entry != held_entries.end() && given_as_u(*accepted, entry->parameter) ? "U" : "B";
-                const std::string what = row.displacement && entry != held_entries.end() ? type + " of " + atoms + " in " + entry->block_name : row.name;
+                const std::string what = row.displacement && entry != held_entries.end() ? std::string(type).append(" of ").append(atoms).append(" in ").append(entry->block_name) : row.name;
                 report.hints.push_back(what + " is held at " + (row.limit == 0 ? "0" : "1") + ": fitted it would be " +
                                        (row.su ? value_su_text(row.value, *row.su, accepted->su_rule) : undetermined_text(row.value)) + (row.because.empty() ? ", which has no physical meaning." : ", and " + row.because + ".") +
                                        (row.displacement ? " " + displacement_words() : ""));
@@ -4606,7 +4608,8 @@ Part<bool> FitSequenceRun::State::run_group(FitSequenceStage stage, bool beside_
     const bool alone = profile_group(stage.name) && !beside_all;
     const bool halves = stage.parts.size() == 2 && !stage.parts[0].empty() && !stage.parts[1].empty();
     const auto whole = co_await fit_each({.name = stage.name, .paths = stage.paths, .with = beside(), .profile_alone = alone, .halves = halves});
-    if (whole.failure.empty() || !halves || stopped) co_return whole.failure.empty();
+    const bool all_kept = whole.failure.empty();
+    if (all_kept || !halves || stopped) co_return all_kept;
     bool kept = false;
     // What the group brought in from the other part, a scale for example, is asked with its first half and stays free beside
     // the second. Where the first half fails it is asked with the second.
@@ -5112,7 +5115,7 @@ Part<bool> FitSequenceRun::State::end_physical() {
         if (held_impossible.empty()) chi_square_impossible = chi_square;
         for (auto& row : held) {
             row.before = chi_square;
-            row.after = accepted_result->reduced_chi_square;
+            row.after = accepted_result ? accepted_result->reduced_chi_square : std::numeric_limits<double>::quiet_NaN();
             // With one width term at 0 a fit without another of the same dataset may be possible after all.
             const auto of = [](const std::string& path) { return path.substr(0, path.rfind('.')); };
             if (row.rule == "physical_check:width_gauss")
@@ -5202,7 +5205,8 @@ Part<bool> FitSequenceRun::State::second_attempt(const std::vector<std::string>&
         for (const auto& row : report.stages) *most += (plan.from_selection ? 2 : 1) * row.iterations;
     }
     if (first) not_found = unseen;
-    first_end = put_aside();
+    KeptResult& aside = first_end.emplace(put_aside());
+    const double first_chi_square = aside.accepted_result ? aside.accepted_result->reduced_chi_square : std::numeric_limits<double>::infinity();
     const auto lowest = std::pair(lowest_wss, lowest_bank);
     bool second = !after_scales || ((co_await fit_group({.name = "structure.scale", .paths = std::move(scales)})).failure.empty() && !stopped && !cancelled());
     std::tie(lowest_wss, lowest_bank) = lowest;
@@ -5217,14 +5221,14 @@ Part<bool> FitSequenceRun::State::second_attempt(const std::vector<std::string>&
         if (!plan.from_selection && not_found.size() < accepted->structures.size())
             for (const auto& entry : parameter_entries(*accepted))
                 if (entry.parameter && phase_scale(entry) && not_found.contains(leader(entry.row_label)) && std::erase(asked, entry.path) > 0) absent_scales[entry.path] = {"phase_not_seen", 0.0};
-        auto end = (co_await fit_group({.name = name, .part = 2, .paths = asked, .holding = absent_scales, .second = true, .below = first ? &*first_end : nullptr, .iterations = most, .whole = true})).failure;
+        auto end = (co_await fit_group({.name = name, .part = 2, .paths = asked, .holding = absent_scales, .second = true, .below = first ? &aside : nullptr, .iterations = most, .whole = true})).failure;
         second = end.empty();
         // The limit is for an attempt that may come to nothing. One that is lower already goes on from where it is.
-        if (attempt_stopped = end == "too_many_iterations"; attempt_stopped && trial && report.stages.back().chi_square_after < first_end->accepted_result->reduced_chi_square * (1.0 - kOtherEnd)) {
+        if (attempt_stopped = end == "too_many_iterations"; attempt_stopped && trial && report.stages.back().chi_square_after < first_chi_square * (1.0 - kOtherEnd)) {
             const auto reached = values_of(const_cast<Project&>(*trial));
             for (auto& entry : parameter_entries(*accepted))
                 if (const auto at = reached.find(entry.path); entry.parameter && at != reached.end() && contains(paths, entry.path)) entry.parameter->value = at->second;
-            end = (co_await fit_group({.name = name, .part = 2, .paths = asked, .holding = absent_scales, .second = true, .below = &*first_end, .whole = true})).failure;
+            end = (co_await fit_group({.name = name, .part = 2, .paths = asked, .holding = absent_scales, .second = true, .below = &aside, .whole = true})).failure;
             second = end.empty();
             attempt_stopped = end == "too_many_iterations";
         }
@@ -5232,7 +5236,7 @@ Part<bool> FitSequenceRun::State::second_attempt(const std::vector<std::string>&
         // A lower end that was not kept is said, with what the attempt ended on: a fit it held something of and went on from
         // was no end.
         if (first && !second && end != "higher_end" && !end.starts_with("engine_refusal"))
-            if (const double reached = report.stages.back().chi_square_after; reached < first_end->accepted_result->reduced_chi_square * (1.0 - kOtherEnd)) lower_refused.emplace(reached, end);
+            if (const double reached = report.stages.back().chi_square_after; reached < first_chi_square * (1.0 - kOtherEnd)) lower_refused.emplace(reached, end);
     }
     if (stopped || cancelled()) co_return false;
     // The rows of the attempt that was not taken.
@@ -5242,7 +5246,7 @@ Part<bool> FitSequenceRun::State::second_attempt(const std::vector<std::string>&
         not_taken(row);
     }
     if (!second) {
-        static_cast<KeptResult&>(*this) = std::move(*first_end);
+        static_cast<KeptResult&>(*this) = std::move(aside);
         report.relations_added = std::exchange(relations, {});
         phases_asked = true;
         // On the screen the way back to it is a fit of its own; after the groups the end is shown as it is.
@@ -5542,6 +5546,13 @@ namespace {
 json::Value number_or_null(double value) { return std::isfinite(value) ? json::Value(value) : json::Value(nullptr); }
 json::Value optional_number(const std::optional<double>& value) {
     return value && std::isfinite(*value) ? json::Value(*value) : json::Value(nullptr);
+}
+// Only what is known has a key.
+void add_known(json::Object& row, const char* key, const std::optional<double>& value) {
+    if (value) row.emplace_back(key, number_or_null(*value));
+}
+void add_known(json::Object& row, const char* key, const std::optional<int>& value) {
+    if (value) row.emplace_back(key, *value);
 }
 json::Value strings(const std::vector<std::string>& list) {
     json::Array out;
@@ -5889,10 +5900,10 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
             {"residual_windows", std::move(windows)}};
         if (stage.part) row.emplace_back("part", stage.part);
         if (!stage.intensities.empty()) row.emplace_back("intensities", stage.intensities);
-        if (stage.f_value) row.emplace_back("f_value", number_or_null(*stage.f_value));
-        if (stage.f_count) row.emplace_back("f_count", *stage.f_count);
-        if (stage.correlation) row.emplace_back("correlation", number_or_null(*stage.correlation));
-        if (stage.gain) row.emplace_back("gain", number_or_null(*stage.gain));
+        add_known(row, "f_value", stage.f_value);
+        add_known(row, "f_count", stage.f_count);
+        add_known(row, "correlation", stage.correlation);
+        add_known(row, "gain", stage.gain);
         stages.emplace_back(std::move(row));
     }
     json::Array fits;
