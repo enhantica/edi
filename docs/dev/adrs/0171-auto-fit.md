@@ -12,30 +12,31 @@
 - **Check:** pending: the comparison of rule 19
 - **Replaces:** the fitting rules of 0124 section 1
 
-Auto fit is a short workflow of groups for a roughly right model. The five diagrams are part of the rule. The
+Auto fit is a short workflow of groups for a roughly right model. The diagrams belong to the rule. The
 [annex](annex/0171.md) has reasons, sources and measurements. χ² is the weighted sum of
 squares, χ²ᵣ is χ² / (N − P).
 
 ## Rule
 
-1. **Auto fit decides what the measured data can decide. What needs knowledge of the material, its physics or chemistry,
+1. **Auto fit decides what the data can decide. What needs knowledge of the material, its physics or chemistry,
    stays with the user** (the owner). One function serves app, Python and assistant, by the
    experiment's diagram, then the last.
-2. With Free boxes ticked exactly those are fitted, no effect is tried. All at once first. Then once more from the
+2. With Free boxes ticked exactly those are fitted, no effect is tried. First all at once, then once more from the
    start: the ticked scales alone, then all, with at most twice the iterations. The lower end is kept. Ends over 1 %
-   apart are named. When both fail, the terms are fitted in groups; a failed group is asked again at the end.
-3. The groups of all banks and datasets are fitted together. Independent ones are judged alone.
-4. With nothing ticked, an instrument file is not fitted. The 2θ or time offset is, however small: none is
-   exactly 0. Only the user, correlation above 0.99 or a failed fit holds it.
+   apart are named. When both fail, the terms go in groups; a failed group is asked again at the end.
+3. All banks and datasets are fitted together, independent ones judged alone.
+4. With nothing ticked, an instrument file is not fitted. A bank's 2θ or time offset is, however small: none is exactly
+   0. Only the user, a missing s.u., correlation above 0.99 or an unfinished fit holds it; an unfinished fit's is tried
+   once alone. A special reflection's shift is no offset: rule 12.
 5. Wavelength, DIFC, DIFA, polarisation and the Kα ratio are fitted only when ticked. Without an instrument file rise
    and decay are fitted, and kept when better.
 6. A background the project has is the user's; more than one point for ten data points, or a point without data, is
-   held. A missing background is estimated, and fitted unless boxes are ticked.
-7. The cell of a phase is fitted once its scale is above 3 s.u. A phase whose scale goes below zero is held at 0 with its
+   held. A missing one is estimated, and fitted unless boxes are ticked.
+7. A phase's cell is fitted once its scale is above 3 s.u. One whose scale goes below zero is held at 0 with its
    cell and atoms, named, and asked again at the end.
 8. Ties: atoms on one site share one isotropic B. S/L and D/L are one value; two different ones stay, or with both
    ticked S/L is fitted. A magnetic-only phase has scale_mag = scale_nuc (V_nuc / V_mag)², from the phase of its parent
-   space group. User ties stay. When only the magnetic tie is left, the run completes without a fit.
+   space group. User ties stay. With only the magnetic tie left, the run completes without a fit.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above
      3 s.u. Reported as "extinction or another loss at the strongest reflections";
@@ -43,7 +44,7 @@ squares, χ²ᵣ is χ² / (N − P).
    - absorption, time of flight: in one bank at least 0.03 Å⁻¹ and above 3 s.u.
 10. Occupancies, a missing atom or phase, sample displacement and transparency are only hints. X-rays: the 2θ zero is
     fitted.
-11. Preferred orientation is a hint too: a senseless axis helps as much.
+11. So is preferred orientation: a senseless axis helps as much.
 12. A weak term, no offset, is held at 0 where 0 means "no effect"; if that costs too much, at its start value; else it
     is fitted. Too much is F = (χ²_held / χ²_free − 1) (N − P) / n above 4 for n held terms. A tensor is held or freed as
     a whole. At the end held terms are asked again. If any stays held, all is fitted once from the start, that end
@@ -51,19 +52,19 @@ squares, χ²ᵣ is χ² / (N − P).
     limit, a coordinate without usable s.u. where it was.
 13. **Physical values at the end.** In the run a B may be negative; rule 9 can cure it. A B, Lorentzian term, scale,
     mixing or Gaussian width not physical after the last fit is held at its limit, mostly 0, whatever F says, and the
-    rest fitted once more, until all are. The report gives the fitted value, both χ²ᵣ and what to look for. A hold that
-    leaves a width or mixing outside is undone. What stays outside, or a tensor that is not positive definite, is
-    named; the run is not physical.
+    rest fitted once more, until all are. The report gives the fitted value, both χ²ᵣ and what to look for. A hold
+    leaving a width or mixing outside is undone. What stays outside, or a tensor not positive definite, is
+    named: not physical.
 14. A width is judged where reflections reach a fitted point. A mixing outside 0 to 1 or a squared Gaussian width below
     0 first touches its limit there, by its constant term. A mixing over 0.25 outside replaces a physical end only below
     half its χ².
-15. A group is kept when its fit finished and χ², never χ²ᵣ, did not rise. In a joint fit no dataset may end 2 % above
+15. A group is kept when its fit finished and χ², not χ²ᵣ, did not rise. In a joint fit no dataset may end 2 % above
     its lowest kept χ², the start included. When zeros made a group worse, its other terms are asked at the end.
 16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
-    with the reason. So does Stop; one Undo reverts a run.
+    with why. So does Stop; one Undo reverts a run.
 17. The report names each held term, tried effect and refused lower end, with reason, and where each dataset fits badly.
-18. A run takes about ten plain fits, never over 60. A group has at most 100 iterations.
-19. Before a release every shipped single example runs with and without boxes, beside plain fit and last version.
+18. A run takes about ten plain fits, at most 60, a group at most 100 iterations.
+19. Before a release every single example runs with and without boxes, beside plain fit and last version.
 
 ### Powder, neutrons, constant wavelength
 
@@ -181,7 +182,7 @@ flowchart TD
   O --> U{"Its own test passed?<br/>Extinction: F ≥ 4, > 3 s.u.<br/>Roughness: cures B #lt; 0<br/>TOF absorption: > 3 s.u.,<br/>at least 0.03 Å⁻¹"}
   U -- "yes: keep it" --> C
   U -- "no: off again" --> C
-  C{Shape, strain or effect below 2 s.u.,<br/>or two terms correlated above 0.99?} -- yes --> H[Hold it at 0 if 0 is physical;<br/>if that costs too much, at its start value.<br/>Of a pair only one.<br/>Never held here: scale, cell, coordinates.<br/>Only if the fit stays as good: F ≤ 4.<br/>Still held after a second question: all fitted<br/>once from the start, the lower end stays] --> J
+  C{Shape, strain or effect below 2 s.u.,<br/>or two terms correlated above 0.99?} -- yes --> H[Hold it at 0 if 0 is physical;<br/>if that costs too much, at its start value.<br/>Offsets: at the start value.<br/>Of a pair only one.<br/>Never held here: scale, cell, coordinates.<br/>Only if the fit stays as good: F ≤ 4.<br/>Still held after a second question: all fitted<br/>once from the start, the lower end stays] --> J
   C -- no --> J{Is a value still not physical?<br/>B, Lorentzian term, width<br/>or scale below 0,<br/>mixing outside 0 to 1}
   J -- yes --> K[Held at its limit, mostly 0,<br/>whatever it costs in χ².<br/>Everything else is fitted once more.<br/>Named in the report, also where<br/>no such fit is possible] --> J
   J -- no --> E([Result: χ², what was held or tried and why.<br/>Correlations above 0.9 are named.<br/>Hints, not tried: preferred orientation, sample<br/>displacement, transparency, occupancies,<br/>a missing atom or phase])

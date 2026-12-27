@@ -829,8 +829,12 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     std::map<std::string, std::string> item_at;
     for (const auto& entry : entries) {
         const auto& walk = entry.walk;
-        if (!in_scope(project, walk, experiments) || !requested(walk)) continue;
+        if (!in_scope(project, walk, experiments)) continue;
+        // An offset is always fitted, so one the user holds is named.
         const auto* row = group_item(kinds_of(walk), walk);
+        if (row && row->group == "profile.cell" && zero_offset_path(walk.path) && fittable(walk) && contains(options.fixed, walk.path))
+            plan.held.push_back({walk.path, "profile.cell:user_fixed", walk.parameter->value.get()});
+        if (!requested(walk)) continue;
         item_at.emplace(walk.path, item_of(walk));
         const bool estimated = generated_backgrounds.contains(walk.path);
         if (nothing_free && !estimated && !by_itself(row, walk)) continue;
@@ -1219,7 +1223,7 @@ bool has_lorentzian_width(const BraggPdExperiment& bank) {
                                                                           : detail::tof_profile_declares(profile, "broad_lorentz_gamma_0");
 }
 
-constexpr std::array kHoldReasons{"engine_refusal:", "physical_check:", "negative:", "undetermined:"};
+constexpr std::array kHoldReasons{"engine_refusal:", "physical_check:", "negative:", "undetermined:", "correlated:"};
 std::string joined_names(const std::vector<std::string>& paths) {
     std::string names;
     for (const auto& path : paths) names += (names.empty() ? "" : " ") + path;
@@ -2747,6 +2751,8 @@ struct KeptTerms {
     std::set<std::string> given_back;              // the other terms of a group that ended worse with some at zero
     // A term whose own stage was undone or rejected, with why; the report lists it as held when nothing freed it later.
     std::map<std::string, std::string> left_by_stage;
+    std::set<std::string> offsets_unfinished;      // the offsets left out by a fit that did not end
+    std::map<std::string, std::string> correlated_offsets;  // an offset -> what the last fit that named it could not tell it from
     std::map<std::string, double> held_at;       // what a fit held by a check -> the value every later fit holds it at
     std::set<std::string> accepted_free;
     std::optional<FitResultBase> accepted_result;
@@ -3197,10 +3203,18 @@ struct FitSequenceRun::State : KeptResult {
         for (const auto& [path, rule] : rules)
             if (!accepted_free.contains(path) && !listed.contains(path) && !set_by_another(path)) {
                 // A correction that was tried and dropped is no part of the project: its own row tells of it.
-                // A zero offset is held only where the fit cannot tell it from the others.
                 if (const auto value = values.find(path); value != values.end())
-                    report.held.push_back({path, zero_offset_path(path) && rule == "undetermined" ? "correlated" : rule, value->second});
+                    report.held.push_back({path, rule == "undetermined" && correlated_offsets.contains(path) ? "correlated" : rule, value->second});
             }
+        const auto entries = parameter_entries(*accepted);
+        const bool several = accepted->experiments.size() > 1;
+        for (const auto& row : report.held) {
+            const auto other = correlated_offsets.find(row.path);
+            if (row.rule != "correlated" || other == correlated_offsets.end()) continue;
+            const auto one = std::ranges::find(entries, row.path, &ParameterEntry::path), with = std::ranges::find(entries, other->second, &ParameterEntry::path);
+            if (one != entries.end() && with != entries.end())
+                report.hints.push_back("Held, as the fit cannot tell it from " + short_name(edi_name_of(*with), several) + ": " + short_name(edi_name_of(*one), several) + ".");
+        }
     }
     // A term held at zero inside a group gets the value and the cost its latest fit told, where the fit that held it was as good
     // as the result within what a dataset may lose: one far from the end says nothing of it. Nor does a fit with the term that is
@@ -3222,7 +3236,8 @@ struct FitSequenceRun::State : KeptResult {
         std::vector<std::string> hardly;
         for (auto& row : report.held) {
             const auto told = would_be.find(row.path);
-            if (told == would_be.end() || row.fitted || row.value != 0 || (row.rule != "negative" && row.rule != "undetermined")) continue;
+            // An offset is not held for what its value is.
+            if (told == would_be.end() || row.fitted || row.value != 0 || zero_offset_path(row.path) || (row.rule != "negative" && row.rule != "undetermined")) continue;
             if (std::ranges::any_of(held_impossible, [&](const auto& other) { return other.path == row.path; })) continue;
             const auto& was = told->second;
             if (!(std::abs(was.point_after - end) <= kBankAllowance * end) || was.point_before > was.point_after * kSameEnd) continue;
@@ -3244,18 +3259,58 @@ struct FitSequenceRun::State : KeptResult {
             report.hints.push_back("Held at 0, as a negative value has no physical meaning: " + listed(texts) + ". The reduced chi-square is " + shown(cost.first) + (texts.size() > 1 ? " with them and " : " with it and ") + shown(cost.second) + " at 0.");
         if (!hardly.empty()) report.hints.push_back("Held at 0, as the data hardly tell " + std::string(hardly.size() > 1 ? "them" : "it") + " from 0: " + listed(hardly) + ".");
     }
+    // Which offsets that a fit could not tell are in a pair it cannot tell apart, and with what: the strongest pair of each.
+    void note_offsets(const std::vector<std::string>& paths, const std::vector<fit_sequence_rules::Pair>& pairs) {
+        for (const auto& path : paths) {
+            if (!zero_offset_path(path)) continue;
+            correlated_offsets.erase(path);
+            double strongest = kSamePair;
+            for (const auto& pair : pairs)
+                if (!pair.one_limit && (pair.first == path || pair.second == path) && std::abs(pair.correlation) > strongest) {
+                    strongest = std::abs(pair.correlation);
+                    correlated_offsets[path] = pair.first == path ? pair.second : pair.first;
+                }
+        }
+    }
+    // A reason that names terms the data do not tell, with an offset of such a pair under a clause of its own: the offset, then
+    // the other one.
+    std::string with_pairs(const std::string& reason) const {
+        const auto at = reason.find("undetermined:");
+        if (at == std::string::npos || reason.find(';') != std::string::npos) return reason;
+        std::istringstream paths(reason.substr(at + std::string_view("undetermined:").size()));
+        const std::string lead = reason.substr(0, at);
+        std::vector<std::string> alone;
+        std::string pairs;
+        for (std::string path; paths >> path;)
+            if (const auto other = correlated_offsets.find(path); other == correlated_offsets.end()) alone.push_back(path);
+            else pairs.append(pairs.empty() ? "" : "; ").append(lead).append("correlated:").append(path).append(" ").append(other->second);
+        if (pairs.empty()) return reason;
+        return alone.empty() ? pairs : lead + "undetermined:" + joined_names(alone) + "; " + pairs;
+    }
     // Notes the terms an undone or rejected stage tried, under the rule that ended it.
     void leave(const std::vector<std::string>& tried, std::string why) {
         if (why.starts_with("reduced_set_failed:")) why.erase(0, std::string_view("reduced_set_failed:").size());
+        const auto out_of_iterations = [](const std::string& reason) { return reason.find("not_converged:max_iterations") != std::string::npos; };
+        const bool at_limit = out_of_iterations(why);
         why = why.starts_with("check_failed:") ? hold_rule_of(why.substr(0, why.find(';'))) : why.substr(0, why.find_first_of(":;"));
         if (why.empty() || why == "cancelled") return;
         for (const auto& path : tried) {
             std::string rule = why;
             // A step that had nothing left to fit says nothing of its terms: the fit that refused them does.
+            const bool offset = zero_offset_path(path);
+            if (offset && at_limit) rule = "max_iterations";
             if (why == "no_remaining_subset")
-                for (const auto& row : report.stages)
-                    if (row.reason.starts_with("check_failed:") && contains(row.tried, path) && row.reason.find(path) != std::string::npos)
-                        rule = hold_rule_of(row.reason.substr(0, row.reason.find(';')));
+                for (const auto& row : report.stages) {
+                    if (!contains(row.tried, path)) continue;
+                    if (row.reason.starts_with("check_failed:") && row.reason.find(path) != std::string::npos) {
+                        // Of a pair only the offset, which comes first, is what the fit refused.
+                        if (const auto told = hold_rule_of(row.reason.substr(0, row.reason.find(';'))); offset || told != "correlated") rule = told;
+                    } else if (offset && row.status == "undone") {
+                        if (out_of_iterations(row.reason)) rule = "max_iterations";
+                        else if (row.reason.find("too_many_iterations") != std::string::npos) rule = "too_many_iterations";
+                    }
+                }
+            if (offset && (rule == "not_converged" || rule == "max_iterations" || rule == "too_many_iterations")) offsets_unfinished.insert(path);
             left_by_stage.emplace(path, rule);
         }
     }
@@ -4508,6 +4563,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 }
             }
             if (failure.starts_with("check_failed:")) refused_ends[free] = fitted.wss;
+            if (failure.starts_with("check_failed:undetermined:")) note_offsets(parameters_checked(failure, free), covariance.pairs);
             if (ask.iterations && outcome.iterations >= *ask.iterations && failure.starts_with("not_converged")) failure = "too_many_iterations";
             // The fit's strongest pair is reported, the one that refused it included.
             for (const auto& pair : covariance.pairs)
@@ -4554,7 +4610,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 before = Before{std::move(was->candidate), free, places, {}, was->rule, held_for, fit};
                 before->held = hold(least, was->rule);
                 note_held(*before->candidate, fit.result, fit.wss, before->held);
-                held_for += (held_for.empty() ? "" : "; ") + ("undetermined:" + joined_names(before->held));
+                held_for += (held_for.empty() ? "" : "; ") + with_pairs("undetermined:" + joined_names(before->held));
                 continue;
             }
             // Zero cost too much: the project's own value is asked, where that is another one that can be.
@@ -4568,7 +4624,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 before = Before{std::move(was->candidate), free, places, {}, was->rule, held_for, fit};
                 before->held = hold(least, was->rule);
                 note_held(*before->candidate, fit.result, fit.wss, before->held);
-                held_for += (held_for.empty() ? "" : "; ") + ("undetermined:" + joined_names(before->held));
+                held_for += (held_for.empty() ? "" : "; ") + with_pairs("undetermined:" + joined_names(before->held));
                 continue;
             }
             told.insert(least.begin(), least.end());
@@ -4666,7 +4722,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         if (std::isfinite(fitted.wss) && rule != "negative" && rule != "physical_check:adp_tensor" && phase.empty() && limits.size() < held.size() && !ask.physical)
             before = Before{std::move(candidate), free, places, held, rule, held_for, fitted};
         const bool names = rule == "negative" || rule == "undetermined";
-        held_for += (held_for.empty() ? "" : "; ") + (phase.empty() ? hold_reason(failure) : "phase_not_seen:" + joined_names(held));
+        held_for += (held_for.empty() ? "" : "; ") + (phase.empty() ? with_pairs(hold_reason(failure)) : "phase_not_seen:" + joined_names(held));
         const auto gone = hold(held, rule);
         if (before) before->held = gone;
         for (const auto& [path, limit] : limits) places[path] = limit;
@@ -4678,7 +4734,11 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         with_others.insert(partners.begin(), partners.end());
         failure = free.empty() ? "no_remaining_subset" : "";
     }
-    outcome.reason = held_for.empty() || failure.empty() ? held_for + failure : held_for + "; " + failure;
+    if (failure.empty() && held_for.empty())
+        for (const auto& [path, asked] : ask.holding)
+            if (const auto other = correlated_offsets.find(path); asked.first == "correlated" && other != correlated_offsets.end())
+                held_for = "correlated:" + path + " " + other->second;
+    outcome.reason = held_for.empty() || failure.empty() ? held_for + with_pairs(failure) : held_for + "; " + with_pairs(failure);
     if (ask.profile_alone && !structure_intensities && failure != "cancelled")
         outcome.reason = "no_structure" + (outcome.reason.empty() ? "" : "; " + outcome.reason);
     if (ask.needed > 0) outcome.gain = done.gain;
@@ -4690,6 +4750,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         std::ranges::copy_if(outcome.tried, std::back_inserter(outcome.accepted), [&](const auto& path) { return contains(released, path); });
         for (const auto& path : released) hold_rule.erase(path);
         for (const auto& [path, rule] : held_here) hold_rule.insert_or_assign(path, rule);
+        std::erase_if(offsets_unfinished, [&](const auto& path) { return contains(released, path) || held_here.contains(path); });
         held_last = held_here;
         // What an earlier group said of these is not of this fit.
         for (const auto& path : with_others) would_be.erase(path);
@@ -5035,11 +5096,16 @@ Part<bool> FitSequenceRun::State::judge_end() {
         co_return why;
     };
     // A zero offset need not lower the fit: it stays unless the fit cannot tell it from the others or does not end with it.
+    // One that a fit with others left out because it did not end is asked once by itself: the reason may be another dataset's.
+    std::set<std::string> asked_alone;
     const auto ask_offsets = [&]() -> Part<bool> {
         std::vector<std::string> offsets;
         std::ranges::copy_if(weak, std::back_inserter(offsets), zero_offset_path);
         std::erase_if(weak, zero_offset_path);
         if (!offsets.empty() && !stopped) last = co_await ask_again(offsets, 0);
+        for (const auto& path : std::set<std::string>(offsets_unfinished))
+            if (!stopped && !cancelled() && !accepted_free.contains(path) && !waits(path) && asked_alone.insert(path).second)
+                last = (co_await free_again({path}, 0)).failure;
         co_return true;
     };
     co_await ask_offsets();
@@ -5103,6 +5169,7 @@ Part<bool> FitSequenceRun::State::judge_end() {
             value = held_value(path, rule);
         }
         if (path.empty()) break;
+        if (rule == "correlated") note_offsets({path}, accepted_pairs);
         asked.insert(path);
         last = (co_await fit_without(path, rule, value)).failure;
         // The end has moved: what was refused before may go now.

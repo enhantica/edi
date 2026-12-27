@@ -138,6 +138,7 @@ const std::map<std::string, const char*, std::less<>>& rule_words() {
         {"no_tie", "no constraint to release"},
         {"relation_only", "set by constraints alone"},
         {"same_selection", "the same parameters as before"},
+        {"user_fixed", "fixed by the user"},
         {"no_anchor", "needs a fixed cell or another dataset"},
         {"user_apertures", "both apertures are given"},
         {"difference_pattern", "not fitted with a difference pattern"},
@@ -402,18 +403,6 @@ std::string FitWords::reason(const std::string& reason) const {
             }
             if (!names.empty()) token = clause.substr(0, colon);
         }
-        // A zero offset is never held for being small, only where the fit cannot tell it from the others.
-        if (!names.empty() && token.ends_with("undetermined")) {
-            std::vector<std::string> offsets;
-            for (const auto& path : split(std::string_view(clause).substr(token.size() + 1), " "))
-                if (zero_offset_path(path)) offsets.push_back(path);
-            if (!offsets.empty()) {
-                for (const auto& path : offsets) std::erase(names, item(path));
-                parts.emplace_back(rule("correlated"), std::vector<std::string>{});
-                for (const auto& path : offsets) add_once(parts.back().second, item(path));
-                if (names.empty()) continue;
-            }
-        }
         const std::string text = rule(token);
         const auto same = std::ranges::find_if(parts, [&](const auto& part) { return part.first == text; });
         if (same == parts.end()) parts.emplace_back(text, names);
@@ -642,7 +631,10 @@ std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& 
                         const auto at = clause.find(":" + path.substr(0, path.find('[')));
                         if (at == std::string::npos || clause.find(path) == std::string::npos) continue;
                         const std::string token = clause.substr(0, at);
-                        return FitWords::rule(token.ends_with("undetermined") ? "correlated" : token);
+                        if (!token.ends_with("correlated")) return FitWords::rule(token);
+                        // The offset, then the one the fit cannot tell it from.
+                        const auto pair = split(std::string_view(clause).substr(at + 1), " ");
+                        if (pair.front() == path) return FitWords::rule(token) + (pair.size() > 1 ? " with " + words.item(pair[1]) : std::string());
                     }
                     const auto row = std::ranges::find(report.held, path, &FitSequenceHeld::path);
                     return row == report.held.end() ? std::string() : FitWords::rule(row->rule);
@@ -663,6 +655,16 @@ std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& 
         }
         steps.push_back(std::move(step));
     }
+    // Every step is without an offset the user holds: the first one names it.
+    if (!steps.empty())
+        for (const auto& row : report.held)
+            if (zero_offset_path(row.path) && row.rule.ends_with(":user_fixed")) {
+                std::string text = "held: " + words.item(row.path) + " (" + FitWords::rule(row.rule) + ")";
+                auto& reason = steps.front().reason;
+                if (reason.empty()) capital(text);
+                else reason += "; ";
+                reason += text;
+            }
     return steps;
 }
 
