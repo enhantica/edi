@@ -19,12 +19,15 @@ from tests.fixtures.e09_t75_commands import assert_no_swallowed_refusal
 HOLD = """
 def hold():
     marker = Path(os.environ['SCRATCH_OBSERVED'])
-    if not marker.exists():
-        marker.write_text('external operation reached')
+    if marker.exists():
+        if marker.read_text() == 'fail':
+            sys.exit(17)
+    else:
         with open(os.environ['SCRATCH_READY'], 'wb', buffering=0) as ready:
             ready.write(b'READY\\n')
         with open(os.environ['SCRATCH_RELEASE'], 'rb', buffering=0) as release:
             response = release.readline().strip()
+        marker.write_text(response.decode())
         if response == b'fail':
             sys.exit(17)
 """
