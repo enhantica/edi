@@ -4185,6 +4185,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
 std::string FitSequenceRun::State::tie_group(Project& candidate, const std::set<std::string>& free, std::vector<std::string>& ties,
                                              FitSequenceStageOutcome& outcome, std::vector<std::string>& untied) {
     ties.clear();
+    std::vector<std::string> following;  // what any of the relations sets
     const auto tie = [&](const char* group, const char* refused, const auto& relate) -> std::string {
         std::vector<std::string> members, tied;
         for (const auto& stage : plan.stages)
@@ -4197,7 +4198,7 @@ std::string FitSequenceRun::State::tie_group(Project& candidate, const std::set<
         } catch (const std::exception&) {
             return refused;
         }
-        tried_independents(stage_tried_initial, tied, outcome);
+        following.insert(following.end(), tied.begin(), tied.end());
         return {};
     };
     using Paths = std::vector<std::string>;
@@ -4208,6 +4209,7 @@ std::string FitSequenceRun::State::tie_group(Project& candidate, const std::set<
         refused = tie("profile.shape", "fcj_relation_refused", [&](const Paths& group, Paths* tied) { return tie_fcj_apertures(candidate, group, tied, untied); });
     if (refused.empty())
         refused = tie("structure.scale", "magnetic_scale_relation_refused", [&](const Paths& group, Paths* tied) { return tie_magnetic_scales(candidate, options, group, tied); });
+    if (!following.empty()) tried_independents(stage_tried_initial, following, outcome);
     return refused;
 }
 
@@ -4403,13 +4405,17 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
     if (ask.profile_alone) outcome.intensities = structure_intensities ? "structure" : "free";
     std::set<std::string> free(ask.paths.begin(), ask.paths.end());
     free.insert(ask.with.begin(), ask.with.end());
-    outcome.tried = ask.paths;
-    stage_tried_initial = outcome.tried;
-    stage_independents.clear();
     outcome.chi_square_before = accepted_result ? accepted_result->reduced_chi_square : std::numeric_limits<double>::quiet_NaN();
     auto& failure = done.failure;
     failure = free.empty() ? "nothing_to_fit" : cancelled() ? "cancelled" : "";
     Project& start = ask.begins ? *ask.begins : ask.from_start ? *origin : *accepted;
+    // A value that follows another one since an earlier group is fitted through that one: it is not a term this group tries.
+    std::vector<std::string> followers;
+    for (const auto& entry : parameter_entries(start))
+        if (entry.parameter && entry.parameter->dependence != Dependence::Independent && contains(ask.paths, entry.path)) followers.push_back(entry.path);
+    std::ranges::copy_if(ask.paths, std::back_inserter(outcome.tried), [&](const auto& path) { return !contains(followers, path); });
+    stage_tried_initial = outcome.tried;
+    stage_independents.clear();
     std::unique_ptr<Project> candidate;
     StageFit fitted;
     Covariance covariance;
@@ -4817,7 +4823,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         if (no_width)
             for (const auto& path : gone) places[path] = starts.at(path);
         std::vector<std::string> left(free.begin(), free.end());
-        const auto partners = hold(hold_fcj_partners(*origin, outcome.tried, left), rule);
+        const auto partners = hold(hold_fcj_partners(*origin, ask.paths, left), rule);
         with_others.insert(partners.begin(), partners.end());
         failure = free.empty() ? "no_remaining_subset" : "";
     }
