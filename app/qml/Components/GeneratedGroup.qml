@@ -171,7 +171,12 @@ Column {
                             // Aligned as its column's content: numbers right, text left.
                             horizontalAlignment: table.dataKinds[index] === "number" ? Text.AlignRight : Text.AlignLeft
                             // The label alone, as every table header; its units and what it holds are its tooltip.
-                            text: modelData
+                            // A name with an index draws it below the line (FactorText).
+                            readonly property string title: modelData
+                            fullText: title
+                            readonly property bool indexed: FactorText.has(title)
+                            textFormat: indexed ? Text.RichText : Text.PlainText
+                            text: indexed ? FactorText.rich(title) : title
                             ToolTip.text: [description, units !== "" ? qsTr("Units: %1").arg(units) : ""].filter(t => t !== "").join(" ")
                         }
                     }
