@@ -67,7 +67,11 @@ EaComponents.ListViewLabel {
     onIconWidthChanged: chooser.restart()
     Component.onCompleted: choose()
 
-    text: form === "long" ? longText : form === "short" ? shortText : ""
+    // A name with an index draws it below the line (FactorText); its room stays that of the plain text, which is wider.
+    readonly property string plainText: form === "long" ? longText : form === "short" ? shortText : ""
+    readonly property bool indexed: FactorText.has(plainText)
+    textFormat: indexed ? Text.RichText : Text.PlainText
+    text: indexed ? FactorText.rich(plainText) : plainText
     fullText: longText
     shortened: form !== "long"
     elide: Text.ElideNone

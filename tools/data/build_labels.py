@@ -43,6 +43,12 @@ COLUMNS = ('key', 'long', 'short', 'icon')
 
 # The one item whose shown name is not its dictionary name (core/src/display.cpp, shown_label).
 SHOWN_LABELS = {'fit_result_bank.chi_square': 'χ²'}
+# The options edi names itself, as core/src/display.cpp does.
+SHOWN_OPTIONS = {
+    'magnetic_form_factor.approximation=j0': 'Spin only: ⟨j₀⟩',
+    'magnetic_form_factor.approximation=dipole': 'Dipole: ⟨j₀⟩ + C₂⟨j₂⟩',
+    'magnetic_form_factor.approximation=beyond_dipole': 'Extended: ⟨j₀⟩ + C₂⟨j₂⟩ + C₄⟨j₄⟩ + C₆⟨j₆⟩',
+}
 QSTR = re.compile(r'^qsTr\("((?:[^"\\]|\\.)*)"\)$')
 STRING = re.compile(r'^"((?:[^"\\]|\\.)*)"$')
 # A text that picks its long or short form itself, by the room its row has:
@@ -54,6 +60,11 @@ CHOICE = re.compile(
 FROM_DICTIONARY = re.compile(
     r'^Session\.(label|categoryTitle|optionLabel)\("[^"]*"(, *"[^"]*")?\)$'
 )
+
+
+def with_index(name: str) -> str:
+    """The order of a Bessel integral below the line, as core/src/display.cpp writes it: j0 is j₀."""
+    return re.sub(r'(?<![A-Za-z0-9])j(\d)(?![A-Za-z0-9])', lambda m: 'j' + chr(0x2080 + int(m[1])), name)
 
 
 def label_case(name: str) -> str:
@@ -105,15 +116,16 @@ def dictionary_rows(source: Path) -> dict[str, tuple[str, str, str]]:
     for entry in list(data.get('parameters') or []) + list(data.get('items') or []):
         uid = entry['uid']
         icon = icon_for(entry.get('name') or '', icons)
-        shown = SHOWN_LABELS.get(uid, entry.get('display_name') or '')
+        shown = with_index(SHOWN_LABELS.get(uid, entry.get('display_name') or ''))
         rows[uid] = (label_case(shown), '', icon)
         for token, variant in (entry.get('variants') or {}).items():
             if isinstance(variant, dict):
                 # A variant without a name of its own (only its units differ) keeps the item's.
-                named = variant.get('display_name') or shown
+                named = with_index(variant.get('display_name') or shown)
                 rows[f'{uid}@{token}'] = (label_case(named), '', icon)
         for option in entry.get('options') or []:
-            rows[f'{uid}={option["token"]}'] = (option.get('display_name') or '', '', '')
+            key = f'{uid}={option["token"]}'
+            rows[key] = (SHOWN_OPTIONS.get(key) or with_index(option.get('display_name') or ''), '', '')
     return rows
 
 

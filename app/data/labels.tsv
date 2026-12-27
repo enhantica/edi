@@ -135,38 +135,38 @@ atom_sites_cartn_transform.mat_31	M₃₁
 atom_sites_cartn_transform.mat_32	M₃₂		
 atom_sites_cartn_transform.mat_33	M₃₃		
 atom_type_scat	Magnetic form factor coefficients		atom
-atom_type_scat.neutron_magnetic_j0_a1	j0 A1		
-atom_type_scat.neutron_magnetic_j0_a2	j0 a2		
-atom_type_scat.neutron_magnetic_j0_b1	j0 B1		
-atom_type_scat.neutron_magnetic_j0_b2	j0 b2		
-atom_type_scat.neutron_magnetic_j0_c1	j0 C1		
-atom_type_scat.neutron_magnetic_j0_c2	j0 c2		
-atom_type_scat.neutron_magnetic_j0_d	j0 D		
-atom_type_scat.neutron_magnetic_j0_e	j0 e		
-atom_type_scat.neutron_magnetic_j2_a1	j2 A1		
-atom_type_scat.neutron_magnetic_j2_a2	j2 a2		
-atom_type_scat.neutron_magnetic_j2_b1	j2 B1		
-atom_type_scat.neutron_magnetic_j2_b2	j2 b2		
-atom_type_scat.neutron_magnetic_j2_c1	j2 C1		
-atom_type_scat.neutron_magnetic_j2_c2	j2 c2		
-atom_type_scat.neutron_magnetic_j2_d	j2 D		
-atom_type_scat.neutron_magnetic_j2_e	j2 e		
-atom_type_scat.neutron_magnetic_j4_a1	j4 A1		
-atom_type_scat.neutron_magnetic_j4_a2	j4 a2		
-atom_type_scat.neutron_magnetic_j4_b1	j4 B1		
-atom_type_scat.neutron_magnetic_j4_b2	j4 b2		
-atom_type_scat.neutron_magnetic_j4_c1	j4 C1		
-atom_type_scat.neutron_magnetic_j4_c2	j4 c2		
-atom_type_scat.neutron_magnetic_j4_d	j4 D		
-atom_type_scat.neutron_magnetic_j4_e	j4 e		
-atom_type_scat.neutron_magnetic_j6_a1	j6 A1		
-atom_type_scat.neutron_magnetic_j6_a2	j6 a2		
-atom_type_scat.neutron_magnetic_j6_b1	j6 B1		
-atom_type_scat.neutron_magnetic_j6_b2	j6 b2		
-atom_type_scat.neutron_magnetic_j6_c1	j6 C1		
-atom_type_scat.neutron_magnetic_j6_c2	j6 c2		
-atom_type_scat.neutron_magnetic_j6_d	j6 D		
-atom_type_scat.neutron_magnetic_j6_e	j6 e		
+atom_type_scat.neutron_magnetic_j0_a1	j₀ A1		
+atom_type_scat.neutron_magnetic_j0_a2	j₀ a2		
+atom_type_scat.neutron_magnetic_j0_b1	j₀ B1		
+atom_type_scat.neutron_magnetic_j0_b2	j₀ b2		
+atom_type_scat.neutron_magnetic_j0_c1	j₀ C1		
+atom_type_scat.neutron_magnetic_j0_c2	j₀ c2		
+atom_type_scat.neutron_magnetic_j0_d	j₀ D		
+atom_type_scat.neutron_magnetic_j0_e	j₀ e		
+atom_type_scat.neutron_magnetic_j2_a1	j₂ A1		
+atom_type_scat.neutron_magnetic_j2_a2	j₂ a2		
+atom_type_scat.neutron_magnetic_j2_b1	j₂ B1		
+atom_type_scat.neutron_magnetic_j2_b2	j₂ b2		
+atom_type_scat.neutron_magnetic_j2_c1	j₂ C1		
+atom_type_scat.neutron_magnetic_j2_c2	j₂ c2		
+atom_type_scat.neutron_magnetic_j2_d	j₂ D		
+atom_type_scat.neutron_magnetic_j2_e	j₂ e		
+atom_type_scat.neutron_magnetic_j4_a1	j₄ A1		
+atom_type_scat.neutron_magnetic_j4_a2	j₄ a2		
+atom_type_scat.neutron_magnetic_j4_b1	j₄ B1		
+atom_type_scat.neutron_magnetic_j4_b2	j₄ b2		
+atom_type_scat.neutron_magnetic_j4_c1	j₄ C1		
+atom_type_scat.neutron_magnetic_j4_c2	j₄ c2		
+atom_type_scat.neutron_magnetic_j4_d	j₄ D		
+atom_type_scat.neutron_magnetic_j4_e	j₄ e		
+atom_type_scat.neutron_magnetic_j6_a1	j₆ A1		
+atom_type_scat.neutron_magnetic_j6_a2	j₆ a2		
+atom_type_scat.neutron_magnetic_j6_b1	j₆ B1		
+atom_type_scat.neutron_magnetic_j6_b2	j₆ b2		
+atom_type_scat.neutron_magnetic_j6_c1	j₆ C1		
+atom_type_scat.neutron_magnetic_j6_c2	j₆ c2		
+atom_type_scat.neutron_magnetic_j6_d	j₆ D		
+atom_type_scat.neutron_magnetic_j6_e	j₆ e		
 atom_type_scat.neutron_magnetic_source	Source		
 atom_type_scat.symbol	Type		
 background	Background		wave-square
@@ -772,9 +772,9 @@ magneticSpaceGroup.numberBns	Number BNS
 magneticSpaceGroup.setting	Setting		
 magnetic_form_factor	Magnetic form factors		atom
 magnetic_form_factor.approximation	Approximation		
-magnetic_form_factor.approximation=beyond_dipole	Beyond dipole ⟨j0⟩…⟨j6⟩		
-magnetic_form_factor.approximation=dipole	Dipole ⟨j0⟩ + C₂⟨j2⟩		
-magnetic_form_factor.approximation=j0	⟨j0⟩		
+magnetic_form_factor.approximation=beyond_dipole	Extended: ⟨j₀⟩ + C₂⟨j₂⟩ + C₄⟨j₄⟩ + C₆⟨j₆⟩		
+magnetic_form_factor.approximation=dipole	Dipole: ⟨j₀⟩ + C₂⟨j₂⟩		
+magnetic_form_factor.approximation=j0	Spin only: ⟨j₀⟩		
 magnetic_form_factor.ion	Ion		
 magnetic_form_factor.j2_coefficient	C₂		
 magnetic_form_factor.j4_coefficient	C₄		

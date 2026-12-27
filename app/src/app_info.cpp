@@ -10216,11 +10216,11 @@ QJSValue ApplicationInfo::legendSegments() const {
 QJSValue ApplicationInfo::factorPresentation(const QJSValue& value, bool rich) const {
     const auto f = panelUsageEngine(this); const auto text = value.isNull() || value.isUndefined() ? QJSValue(QStringLiteral("")) : value;
     if (!rich) {
-        const auto pattern = panelRegex(f, QStringLiteral("\\b(c?)R_?(wp|p|exp|Bragg|F|mag)\\b"));
+        const auto pattern = panelRegex(f, QStringLiteral("\\bc?R(?:_?(?:wp|p|exp|int)|[ _]?(?:Bragg|F|mag)|-sigma)\\b|\\b[BU] ?(?:iso|eq)\\b|\\bH_[GL]\\b|\\bF_M⊥"));
         return panelUsageMemberCall(f, pattern, "test", {numberString(f, text)});
     }
     const auto escaped = chartEscape(f, numberString(f, text));
-    return panelUsageMemberCall(f, escaped, "replace", {panelUsageContextRead(f, "pattern"), QJSValue(QStringLiteral("$1R<sub>$2</sub>"))});
+    return panelUsageMemberCall(f, escaped, "replace", {panelUsageContextRead(f, "pattern"), QJSValue(QStringLiteral("$1<sub>$2</sub>"))});
 }
 QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, const QJSValue& key, const QJSValue& neutral) const {
     const auto f = panelUsageEngine(this); QJSValue empty(QStringLiteral(""));

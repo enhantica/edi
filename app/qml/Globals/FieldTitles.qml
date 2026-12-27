@@ -19,6 +19,11 @@ QtObject {
         ApplicationInfo.alignFieldTitle(field, child => {
             child.anchors.leftMargin = 0;
             child.leftPadding = titles.inset;
+            // A name with an index draws it below the line.
+            if (FactorText.has(child.text)) {
+                child.textFormat = Text.RichText;
+                child.text = Qt.binding(() => FactorText.rich(field.shortPrettyName));
+            }
         }, child => {
             child.width = Qt.binding(() => field.width);
         });
