@@ -141,7 +141,7 @@ TestCase {
         for (let parent = item.parent; parent; parent = parent.parent)
             if (typeof parent.pressDelay === "number")
                 delay = Math.max(delay, parent.pressDelay + 1);
-        beforeInput?.();
+        beforeInput?.(item);
         mouseClick(item, point.x, point.y, Qt.LeftButton, Qt.NoModifier, delay);
         settle();
     }
@@ -232,13 +232,31 @@ TestCase {
     function check_first_load_while_later_pages_prepare(data) {
         const project = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
         verify(Session.openProject(project), "The first Load click starts from a populated project's cold pages");
-        const menu = loadMenu(data, () => {
-            verify(app.pagesBuilt < app.pagesWanted,
-                   "The first Load pointer click arrives while later workflow pages are still preparing: " + data.tag);
-            console.info("First Load during page preparation: " + data.tag + ", " + app.pagesBuilt + "/" + app.pagesWanted);
-        });
-        verify(menu.opened, "That first pointer click opens the selected control's own Load menu");
-        menu.close();
+        const presses = [], actions = [];
+        const onPress = () => {
+            if (receiver.pressed)
+                presses.push([app.pagesBuilt, app.pagesWanted]);
+        };
+        const onAction = () => actions.push([app.pagesBuilt, app.pagesWanted]);
+        let receiver;
+        try {
+            const menu = loadMenu(data, item => {
+                receiver = item;
+                receiver.pressedChanged.connect(onPress);
+                receiver.clicked.connect(onAction);
+            });
+            compare([presses.length, actions.length], [1, 1], "The receiving Load control reports one delivered press and one action");
+            console.info("First Load events: " + JSON.stringify({route: data.tag, presses, actions}));
+            verify([presses[0], actions[0]].every(([built, wanted]) => built < wanted),
+                   "Both real Load events arrive while later workflow pages are still preparing");
+            verify(menu.opened, "That first pointer click opens the selected control's own Load menu");
+            menu.close();
+        } finally {
+            if (receiver) {
+                receiver.pressedChanged.disconnect(onPress);
+                receiver.clicked.disconnect(onAction);
+            }
+        }
     }
 
     function closeCompetingLoadMenu(experiment) {
