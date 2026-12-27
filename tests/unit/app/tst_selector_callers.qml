@@ -107,6 +107,7 @@ TestCase {
             appearanceWindow.requestActivate();
             tryCompare(appearanceWindow, "active", true, 2000, "The production window receives sidebar input");
             Ui.click(test, Probe, appearanceWindow, "appBar.tab.structure");
+            Ui.waitForWorkflowPage(test, appearanceWindow);
             Ui.selectSidebarTab(test, Ui.page(appearanceWindow), "settings");
             Ui.expandGroup(test, Probe, appearanceWindow, "group.appearance");
             group = Ui.control(Probe, appearanceWindow, "group.appearance");

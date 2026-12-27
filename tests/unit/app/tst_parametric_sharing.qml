@@ -94,7 +94,7 @@ TestCase {
     function badgeFindings(value, ink, sharedMark, surface) {
         verify(value && value.visible && value.text.length > 0, surface + " renders the parameter value");
         tryCompare(value, "color", ink, 1000, surface + " settles to exactly the required value ink");
-        // The owner assigns the chain link to sharing and the head and shoulders to a user constraint.
+        // ADR-0116 decision 8 assigns the chain link to sharing and the head and shoulders to a user constraint.
         const shared = Style.Fonts.icon("ed:value-shared");
         const constrained = Style.Fonts.icon("ed:value-user-constraint");
         const expected = sharedMark ? shared : constrained;
@@ -191,8 +191,15 @@ TestCase {
             AppSizes.appWidth = window.width;
             table.width = 900;
             const theme = dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-            Style.Colors.theme = theme;
-            tryCompare(Style.Colors, "isDarkPalette", dark, 1000, "The selected palette is active before reading value ink");
+            verify(SettingsProof.beginAnimationClock(), "The theme transition uses the test animation clock");
+            try {
+                Style.Colors.theme = theme;
+                tryCompare(Style.Colors, "isDarkPalette", dark, 1000, "The selected palette is active");
+                verify(SettingsProof.stepAnimationClock(1), "The palette transition starts");
+                verify(SettingsProof.stepAnimationClock(1000), "The palette transition finishes before reading value ink");
+            } finally {
+                SettingsProof.endAnimationClock();
+            }
             const ink = sharedMark ? AppColors.shared : Style.Colors.textReadOnly;
             if (sharedMark)
                 verify(ink.b > ink.g && ink.g > ink.r, "The Shared token is indigo in the active theme");
