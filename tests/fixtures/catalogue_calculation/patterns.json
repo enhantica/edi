@@ -525,7 +525,7 @@
     "pd-neut-tof_ncaf-wish-5bank_start-5": {
       "banks": [
         {
-          "intensities": "e163239df2d8d7d0f5ce05db405d4df91555181d5362788c3ea464e7a8162865",
+          "intensities": "acb187779ab34f5fcc1ebd3f8895502810ac56a5f1ced3b487bd31d256e38dff",
           "name": "wish_1_10",
           "points": 4182
         },
@@ -545,7 +545,7 @@
           "points": 4043
         },
         {
-          "intensities": "e839e2671e6cc2cf83fe149adbb37b792e9fa4123ab5aae5dc152f01468390bc",
+          "intensities": "d626708c989c4c8be7a2c1edc401beb730a8ffa98fba5c6a3f07be5c3403e253",
           "name": "wish_5_6",
           "points": 4114
         }
@@ -625,7 +625,7 @@
     "pd-neut-tof_si-sepd_ikeda-carpenter": {
       "banks": [
         {
-          "intensities": "ec8ff4492b7a35ed67a063607edec55d4d07935c7719417343e27123d1562a96",
+          "intensities": "34c9ed1d691bdd7aa83cdd1ce4fe9613281bd6b4f5f32c8ff020dfdc573d6cce",
           "name": "sepd",
           "points": 5600
         }
@@ -635,7 +635,7 @@
     "pd-neut-tof_si-sepd_start-2": {
       "banks": [
         {
-          "intensities": "4e980b665c282d3d4efe7aef940533fb61ebb91127e8ff661b6b7099a2c12829",
+          "intensities": "6a2f346cef3b902c5a8a8ab90ac787a71a6a4ec9e9e182ec62cdc87dbb1a4746",
           "name": "sepd",
           "points": 5600
         }
@@ -645,7 +645,7 @@
     "pd-neut-tof_si-sepd_start-5": {
       "banks": [
         {
-          "intensities": "4b7d3aaf14afd2bcc158692da2f2ce271f67567764a5b5477e6810fcbd264558",
+          "intensities": "31ecf863e59a7aa1e62a4ba92403d255ccfc8ff866fc36a46fc2601265ff2864",
           "name": "sepd",
           "points": 5600
         }
@@ -937,5 +937,15 @@
       ],
       "checksum": "2917.084861"
     }
+  },
+  "refreshed": {
+    "crysta": "2f5fbbb268c5b8c107dd03dd9259ade3d348b6dd",
+    "edi": "08a8f190cdd2ab15fb623a8ce00a36f44ab3279b",
+    "projects": [
+      "pd-neut-tof_ncaf-wish-5bank_start-5",
+      "pd-neut-tof_si-sepd_ikeda-carpenter",
+      "pd-neut-tof_si-sepd_start-2",
+      "pd-neut-tof_si-sepd_start-5"
+    ]
   }
 }
