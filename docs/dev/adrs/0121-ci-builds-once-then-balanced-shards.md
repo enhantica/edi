@@ -86,8 +86,9 @@ unequal time, since a few files hold most of the run time.
   build and packaging shell scripts straight from the checkout. The WebAssembly build still treats
   C++ warnings as errors under Emscripten.
 - `build · WebAssembly` publishes the site and packages the same ZIP, browser CLI and crysta pin for
-  its test shard. `test · WebAssembly · 1/1` verifies that package and takes the Linux native artifact
-  midway through the Linux build. The browser checks run against those inputs.
+  its test shards. Each `test · WebAssembly` part verifies that package and takes the Linux native artifact
+  midway through the Linux build. The browser checks run against those inputs, in one part on a pull request and in
+  three on a full route (ADR-0147).
 - `report · <platform>` checks the inventory and reports the job and step verdicts for the platform.
   `Report` summarizes the whole run. The platform comparison uses hosted job start and end times
   from a qualifying run at this graph.
