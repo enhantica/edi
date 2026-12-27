@@ -668,6 +668,8 @@ def sequence_sandbox(tmp_path, *, copy_fixtures=True):
             'if [ "$#" -ne 0 ]; then echo query >> "$E04_CALLS"; exit 97; fi\n'
             f'echo build:{task} >> "$E04_CALLS"\nexit "${{E04_BUILD_RC:-0}}"',
         )
+    # CMake is a spy here, so there is no Ninja build to ask for the large files.
+    (tmp_path / 'tools/ci/compile_large.py').write_text('', encoding='utf-8')
     # The dispatcher uses only stdlib; editable-package startup is outside this witness.
     script('bin/pixi', f'exec {shlex.quote(Path(sys.executable).as_posix())} -S task_spy.py "$@"')
     script(
