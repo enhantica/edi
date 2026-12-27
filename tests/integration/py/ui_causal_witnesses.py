@@ -4,6 +4,8 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
+SHOWN = ('shown-before', 'show', 'shown-after')
+
 
 def need(value, explanation):
     assert value, 'Native UI evidence must prove the causal requirement: ' + explanation
@@ -360,6 +362,13 @@ def lifecycle(trace, kinds):
             before['t_ms'],
             after['t_ms'],
         )
+        # A view this project gives no tab for (a crystal's chart of a powder scan) is never shown.
+        if registered[view].get('reachable', True) is False:
+            need(
+                not any(r['view'] == view for name in SHOWN for r in rows(trace, name)),
+                'a view without a tab is never shown: ' + view,
+            )
+            continue
         show = unique(trace, 'shown-before', view=view)
         caught = unique(trace, 'shown-after', view=view)
         need(
