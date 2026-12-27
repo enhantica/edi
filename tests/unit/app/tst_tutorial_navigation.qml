@@ -978,7 +978,7 @@ TestCase {
         const checks = steps.slice(0, index + 1).map(step => step.check || "").join(";").split(";");
         const opened = checks.filter(check => check.startsWith("example:"));
         const shown = checks.some(check => check.startsWith("shown-experiment:"));
-        const measured = opened.length > 0 && /^(background\.intensity|singleCrystal|report\.pattern\.\d+$|instrument\.calib_d_to_tof_\w+$)/.test(steps[index].target);
+        const measured = opened.length > 0 && /^(background\.intensity|singleCrystal|report\.pattern\.\d+$|linkedStructure\.structureId\.[1-9]|instrument\.calib_d_to_tof_\w+$)/.test(steps[index].target);
         return opened.length > 1 || shown || measured ? opened[opened.length - 1].slice("example:".length) : "";
     }
     function preparePlacementTutorial(id, example = "", scanned = false) {
