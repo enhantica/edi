@@ -162,7 +162,10 @@ def fetch(home: Path, sha: str, also: set[str], token: str, *, full: bool = Fals
         scope = ('--tags', 'origin', '+refs/heads/*:refs/remotes/origin/*')
     else:
         scope = ('--depth', '1', f'{SERVER}/{repository()}')
-    git(home, 'fetch', '-q', *scope, *wanted, **credentials(token))
+    try:
+        git(home, 'fetch', '-q', *scope, *wanted, **credentials(token))
+    except RefusedError:  # one more try: git ends a transfer that became too slow
+        git(home, 'fetch', '-q', *scope, *wanted, **credentials(token))
     git(home, 'checkout', '-q', '--detach', sha)
     if git(home, 'rev-parse', 'HEAD').decode().strip() != sha:
         raise RefusedError('the checkout is another commit')
