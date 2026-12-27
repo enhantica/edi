@@ -28366,24 +28366,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_notification_reentry.py:138"
 
 [[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_update.py::test_d3_incomplete_pr_inventory_deletes_no_superseded_branch[missing-page]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The SDK update workflow these cases run is not in the repository."
-issue = "518"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t75_sdk_update.py:26"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_sdk_update.py::test_d3_incomplete_pr_inventory_deletes_no_superseded_branch[total-mismatch]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The SDK update workflow these cases run is not in the repository."
-issue = "518"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t75_sdk_update.py:26"
-
-[[test]]
 nodeid = "tests/integration/app/test_c13_t2_gui.py::test_gui_owner_decisions_pass_in_the_production_host"
 platforms = ["Linux"]
 owner = "slot B"
@@ -28948,15 +28930,6 @@ reason = "The setup stops on the public release upload check, which dev already 
 issue = "515"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e09_t75_round2_pins.py:41"
-
-[[test]]
-nodeid = "tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[updater]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The setup stops on the public release upload check, which dev already fails."
-issue = "515"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t75_round2_pins.py:71"
 
 [[test]]
 nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[save-archive-success-visible-native-native-result]"
