@@ -125,7 +125,8 @@ TestCase {
         tryVerify(() => patterns().some(item => item === first), 2000,
                   "Reopening an unchanged Report reuses the already rendered pattern chart");
 
-        // ADR-0036 builds a first report in report order. The changed-report case below verifies visible-bank priority.
+        // Model updates group prepared parts. The worker builds one part at a time, so the first part can already be
+        // in progress when the view changes. Check that allowance and the order between updates.
         Ui.click(test, Probe, app, "appBar.tab.project", true);
         Session.closeProject();
         openTutorial();
@@ -138,20 +139,40 @@ TestCase {
         const requested = bankHeading(preview, "sxrd");
         const reportParts = model => [...(model.structures ?? []), ...(model.experiments ?? [])];
         const layoutOrder = reportParts(preview.model).map(record => record.id);
-        verify(!reportParts(preview.model).some(tablesReady),
+        verify(!reportParts(liveReport.model).some(tablesReady),
                "The last bank can be selected from the layout before any structure or bank table is prepared");
-        let firstReadyParts = [];
+        const preparedBatches = [];
+        let readyParts = [];
         const recordReady = () => {
-            if (firstReadyParts.length === 0)
-                firstReadyParts = reportParts(liveReport.model).filter(tablesReady).map(record => record.id);
+            const published = reportParts(liveReport.model).filter(tablesReady).map(record => record.id);
+            const added = published.filter(id => !readyParts.includes(id));
+            if (added.length > 0)
+                preparedBatches.push(added);
+            readyParts = published;
         };
         liveReport.modelChanged.connect(recordReady);
         try {
             preview.contentY = requested.mapToItem(preview.contentItem, 0, 0).y;
             showTypeTable(preview, "sxrd", /^x[- ]ray$/, /^constant wavelength$/);
-            tryVerify(() => firstReadyParts.length > 0, 5000, "The first report publishes its first prepared tables");
-            compare(firstReadyParts, layoutOrder.slice(0, firstReadyParts.length),
-                    "On first open, prepared tables begin in report order even when the last bank is in view");
+            tryVerify(() => readyParts.length === layoutOrder.length, 5000,
+                      "The first report publishes prepared tables for every part");
+            const preparedParts = [].concat(...preparedBatches);
+            compare(preparedParts.sort(), [...layoutOrder].sort(),
+                    "Each Report part becomes ready exactly once across the updates");
+            const visibleBatch = preparedBatches.findIndex(batch => batch.includes("sxrd"));
+            verify(visibleBatch >= 0, "The Report publishes the visible bank's prepared tables");
+            const beforeVisible = [].concat(...preparedBatches.slice(0, visibleBatch));
+            verify(beforeVisible.length <= 1,
+                   "Only one part already in progress may appear in an update before the visible bank");
+            const otherParts = layoutOrder.filter(id => id !== "sxrd");
+            let nextPart = 0;
+            for (const batch of preparedBatches) {
+                const added = batch.filter(id => id !== "sxrd");
+                const expected = otherParts.slice(nextPart, nextPart + added.length);
+                compare(added.sort(), expected.sort(),
+                        "Updates publish successive groups of non-visible parts in report order");
+                nextPart += added.length;
+            }
             checkDataExcluded(preview);
         } finally {
             liveReport.modelChanged.disconnect(recordReady);

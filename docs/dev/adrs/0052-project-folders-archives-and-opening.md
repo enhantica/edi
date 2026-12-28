@@ -383,10 +383,11 @@ B could null that controller while A still had pending asynchronous pages.
 Each accepted engine now gets its own PageIncubation parented as a QObject child.
 Qt does not take controller ownership in setIncubationController; QObject
 parenting supplies that ownership. No controller is shared or restored onto an
-older engine. The existing QTimer interval zero, one timeout connection,
-incubateFor(50), count-based start/stop, page order and readiness protocol remain
-unchanged on desktop and WASM. There is no extra timer, event pump, observer,
-private Qt call, reattachment hook or longer readiness deadline.
+older engine. The existing QTimer (1 ms between slices), one timeout connection,
+incubateFor(50), page order and readiness protocol remain unchanged on desktop and
+WASM. The timer starts with the first unfinished object and stops at the tick that
+finds none. There is no event pump, observer, reattachment
+hook or longer readiness deadline.
 
 Pinned Qt destroys QObject children in QObject's destructor body, before its
 private-data scoped pointer is destroyed. Therefore the engine-owned controller
@@ -426,6 +427,25 @@ the original offered choice. Closing/dismissing the guard is not a Discard
 receipt, and Reset never bypasses unsaved work merely because the browser lacks
 an accessibility node. No missing browser accessibility subtree is claimed fixed
 by naming: its Qt/WASM role/lifecycle propagation is a separate platform issue.
+
+### No garbage is collected while a workflow page loads
+
+Qt 6.11.2 collects QML garbage in steps of about 5 ms, between which other work runs, so between the slices of a page
+too. With such steps forced on Linux, a `Connections` of a page had lost a handler's function when the page was
+completed, and the app crashed in the same call as at Start on macOS. Qt 6.11.3 checks for the missing function
+(QTBUG-148459), which leaves the page without its handler.
+
+The controller therefore holds collections back while one of the five workflow Loaders is loading. It reads their state
+at each turn of its timer, so a page that is finished, fails or is let go ends the hold in the same way. A hold also
+ends after 30 s, or once the engine's memory passes 512 MB, and that preparation then holds nothing more. The next
+project's pages start with limits of their own. Whatever else is built in slices (figures of the Report, rows of a list)
+does not hold collections back, so scrolling never waits for one to be finished at once.
+
+A collection that is running when a hold begins is finished first, in one go. Afterwards collections go on in steps, with
+both of the engine's marks as they were. Running every collection in one go was tried and dropped: it stopped the window
+for up to 0.3 s while a table was scrolled. This writes fields of Qt's private memory manager (`qv4mm_p.h`). The hold
+is in effect only where the app is built with Qt 6.11.2 and runs with it. With any other version it is off, though its
+code is still compiled and may need a change there: check it again, or drop it.
 
 ## Scans before the first Save
 

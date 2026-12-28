@@ -53,14 +53,14 @@ SHORT_SETUP: set[str] = set()
 LONG_SETUP = {
     # Every project of the app and the test folders, about ten minutes on four cores.
     'tests/integration/app/test_e04_t1_runtime_escapes.py': 15,
+    # Linux, 28 December 2026: 68 completed projects, 2253 s total or 9.5 min on four workers.
+    'tests/integration/app/test_e04_t1_projects.py': 15,
     # Every tutorial walked to its end: not done in 18 minutes, and never measured to the end.
     'tests/system/py/test_required_tutorial_replays.py': 60,
     # 28 programs, about two minutes.
     'tests/integration/app/test_shared_pattern_chart.py': 6,
 }
-# On macOS alone, whose test parts have 90 minutes; the Linux parts have 30, so a limit this long
-# would never act there. Measured on 26 December 2026: 25.5 to 26.1 minutes on the three macOS
-# parts, and at most 5.7 minutes on Linux for the projects file.
+# macOS parts have 90 minutes. These set-ups took 25.5 to 26.1 minutes on 26 December 2026.
 LONG_SETUP_MACOS = {
     'tests/integration/app/test_e04_t1_projects.py': 45,
     'tests/integration/app/test_e04_t1_runtime_escapes.py': 45,

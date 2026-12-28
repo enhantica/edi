@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Window
 import QtTest
 import TooltipAcceptance 1.0
 
@@ -10,6 +11,7 @@ import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
+import "../../unit/app/UiInteraction.js" as Ui
 
 // The groups of a sidebar tab with one of them open (edi ADR-0017 §3): every title stays while all fits; where it does
 // not, two or more folded groups below the open one are a line of icons, and where that is not enough, those above as
@@ -145,6 +147,18 @@ Item {
             mouseClick(group(name).titleArea);
             settle();
         }
+        function pressDrawnControl(item) {
+            const point = Ui.pointerAfterFrame(this, root.Window.window, item);
+            mouseClick(item, point.x, point.y);
+        }
+        function pressEmptyLine(line, y, x = column.width - 60) {
+            // The blank part of the strip belongs to SideBarLine's MouseArea.
+            const rest = line.children[0].children.find(item => item.acceptedButtons === Qt.LeftButton);
+            verify(rest, "The empty strip has its folding input surface");
+            const at = rest.mapFromItem(column, x, y);
+            const point = Ui.pointerAfterFrame(this, root.Window.window, rest, at);
+            mouseClick(rest, point.x, point.y);
+        }
         function settle() {
             tryVerify(() => !column.groups.some(each => each.folding), 3000);
             wait(20);
@@ -258,23 +272,40 @@ Item {
         function test_the_chevron_and_the_empty_line_fold() {
             const line = findChild(column, "sideBar.lineAbove");
             press("moments");
-            mouseClick(findChild(line, "sideBar.lineAbove.fold"));
+            pressDrawnControl(findChild(line, "sideBar.lineAbove.fold"));
             settle();
             compare(column.groups.filter(each => !each.collapsed).length, 0);
             compare(column.above.length, 0);
             compare(box(group("moments")).y, 6 * root.title, "every title is back");
 
             press("moments");
-            mouseClick(column, column.width - 60, root.title / 2);
+            pressEmptyLine(line, root.title / 2);
             settle();
             verify(group("moments").collapsed);
             compare(column.above.length, 0);
 
             press("sites");
             compare(names(column.below), "adp magnetic moments");
-            mouseClick(column, column.width - 60, column.height - root.title / 2);
+            pressEmptyLine(findChild(column, "sideBar.lineBelow"), column.height - root.title / 2);
             settle();
             verify(group("sites").collapsed);
+        }
+
+        function test_first_drawn_icon_line_folds() {
+            column.animated = Qt.binding(() => RenderingInfo.keepsLayers);
+            const line = findChild(column, "sideBar.lineAbove");
+            const fold = () => findChild(line, "sideBar.lineAbove.fold");
+            verify(!fold()?.visible, "The chevron begins hidden");
+            try {
+                Ui.pressFirstDrawn(this, root.Window.window, fold,
+                    () => mouseClick(group("moments").titleArea), "sidebar chevron");
+                tryVerify(() => column.groups.every(each => each.collapsed), 2000,
+                          "One first-frame click folds the open group without opening another");
+                tryVerify(() => column.above.length === 0, 2000, "The first drawn click removes the icon line");
+            } finally {
+                // A failed press can leave a different group animating.
+                if (column.underway) column.settle();
+            }
         }
 
         function test_the_tooltip_is_the_title() {
@@ -458,7 +489,9 @@ Item {
             compare(findChild(line, "sideBar.lineAbove.more").text, "+4");
             compare(group("g0").opacity, 1);
             compare(group(`g${line.shown}`).opacity, 0);
-            mouseClick(findChild(line, "sideBar.lineAbove.more"));
+            const more = findChild(line, "sideBar.lineAbove.more");
+            const point = more.mapToItem(column, more.width / 2, more.height / 2);
+            pressEmptyLine(line, point.y, point.x);
             settle();
             compare(column.above.length, 0, "it folds, as the chevron does");
         }
@@ -550,6 +583,90 @@ Item {
             press("structures");
             for (const name of ["sites", "space", "moments", "cell", "adp", "structures", "moments", "sites"])
                 checkOneWay(movement(name), name);
+        }
+
+        // The titles lie over the line's chevron until they have gone into it: a press there is the chevron's.
+        function test_the_chevron_takes_its_press_while_the_line_comes() {
+            const line = findChild(column, "sideBar.lineAbove"), fold = findChild(line, "sideBar.lineAbove.fold");
+            for (const frames of [1, 3, 6]) {
+                column.animated = false;
+                show(structure);
+                column.animated = true;
+                let drawn = 0;
+                const count = () => drawn += line.visible ? 1 : 0;
+                root.Window.window.frameSwapped.connect(count);
+                mouseClick(group("moments").titleArea);
+                tryVerify(() => drawn >= frames, 3000, "", 1);
+                root.Window.window.frameSwapped.disconnect(count);
+                verify(column.underway, `the line is on its way after ${drawn} frames`);
+                mouseClick(fold);
+                verify(group("moments").collapsed, `the chevron folds the open group after ${drawn} frames`);
+                verify(group("structures").collapsed, "and opens none");
+                settle();
+                compare(column.groups.filter(each => !each.collapsed).length, 0);
+            }
+        }
+
+        // Before the line shows there is no chevron to press: the title still takes its press.
+        function test_the_title_keeps_its_press_until_the_line_shows() {
+            const line = findChild(column, "sideBar.lineAbove"), fold = findChild(line, "sideBar.lineAbove.fold");
+            column.animated = true;
+            mouseClick(group("moments").titleArea);
+            verify(column.underway && column.share === 0 && !fold.visible);
+            mouseClick(column, fold.x + fold.width / 2, root.title / 2);
+            verify(!group("structures").collapsed, "the title opens its group");
+            settle();
+            compare(names(column.groups.filter(each => !each.collapsed)), "structures");
+        }
+
+        // A long group scrolled under its held title folds into a line above or below: nothing of it stays over the chevron.
+        function test_a_scrolled_group_leaves_the_chevron_free_data() {
+            return [
+                {
+                    "tag": "line above",
+                    "next": "moments",
+                    "fields": 1200,
+                    "line": "sideBar.lineAbove"
+                },
+                {
+                    "tag": "line below",
+                    "next": "structures",
+                    "fields": 450,
+                    "line": "sideBar.lineBelow"
+                }
+            ];
+        }
+        function test_a_scrolled_group_leaves_the_chevron_free(data) {
+            const line = findChild(column, data.line), fold = findChild(line, `${data.line}.fold`), held = () => group("sites");
+            const long = structure.map(each => Object.assign({}, each, each.name === "sites" ? {
+                    "fields": 1200
+                } : each.name === data.next ? {
+                    "fields": data.fields
+                } : {}));
+            for (const frames of [2, 4, 7]) {
+                column.animated = false;
+                show(long);
+                press("sites");
+                column.contentY = (column.contentHeight - column.height) / 2;
+                wait(20);
+                verify(held().titleOffset > 0 && held().titleShade.visible, "the title is held");
+                column.animated = true;
+                let drawn = 0, covered = 0;
+                const count = () => {
+                    drawn += column.share > 0 ? 1 : 0;
+                    covered += held().titleShade.visible ? 1 : 0;
+                };
+                root.Window.window.frameSwapped.connect(count);
+                mouseClick(group(data.next).titleArea);
+                tryVerify(() => drawn >= frames, 3000, "", 1);
+                root.Window.window.frameSwapped.disconnect(count);
+                verify(column.underway, `on its way after ${drawn} frames`);
+                compare(covered, 0, "the shade under the held title is gone");
+                mouseClick(fold);
+                verify(group(data.next).collapsed, `the chevron folds the open group after ${drawn} frames`);
+                settle();
+                compare(names(column.groups.filter(each => !each.collapsed)), "");
+            }
         }
 
         // A table has the height it keeps from the first step of its group's opening.

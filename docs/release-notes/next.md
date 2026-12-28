@@ -75,6 +75,8 @@
 - An experiment with a surface roughness is saved in file format 7, which 26.20 and earlier refuse with a message. All others keep format 6. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Known limit: for natural Sm, Eu, Gd and Cd only the real part of the neutron scattering length counts: Sm scatters nothing, Gd about a third of its intensity. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Known limit: with Show actions on, Auto fit of a project with several large datasets can take very long. Switch Show actions off for it. `desktop` <!-- interfaces: desktop -->
+- Known limit: before a second try, an Auto fit with Show actions can change the value of a parameter that is not free without showing that step. `desktop` <!-- interfaces: desktop -->
+- Known limit: the example of lesson 3.15 opens with the standard only, already in the Single mode. Skip step 7. `desktop` <!-- interfaces: desktop -->
 - Known limit: a report with a PDF can refuse the first Save right after its page opens, in a project with several data files. Save it again. `desktop` `web` <!-- interfaces: desktop,web -->
 - Known limit: a report saved with the chart axis Q or sin θ/λ is called out of date by Python and the command lines. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - With a calculation-only experiment selected, Fit in the Single mode is refused: select a measured one. `desktop` `web` <!-- interfaces: desktop,web -->

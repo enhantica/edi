@@ -169,14 +169,22 @@ Rectangle {
                 return null;
             surface.Window.window.update();
             verify(waitForPolish(chart) && waitForRendering(chart), "The selected row label reaches its actual rendered layout");
-            const matches = Render.descendants(chart).filter(item => item.objectName === "scanView." + chart.mode + ".rowLabel." + index && item.visible && item.opacity > 0);
-            compare(matches.length, 1, "Highlight off identifies exactly one shown label for the selected dataset");
-            const label = matches[0];
-            verify(label.segments.some(segment => segment.text && segment.bold === true), "The shown dataset's actual IconLine text segment is bold");
             const selectedColour = chart.mode === "stacked" ? named("layer").colourOf(index) : Style.Colors.themeAccent;
-            compare(String(label.textColor), String(selectedColour), "The selected Stacked label keeps its dataset colour; the Map retains its selection accent");
-            const text = Render.texts(label).find(item => item.font.family === Style.Fonts.ptSansBold.name && item.font.styleName === "Bold" && item.opacity > 0);
-            verify(text !== undefined && Ui.rendered(text), "The selected label loads the real bold face in the visible plot");
+            let label, text;
+            tryVerify(() => {
+                const matches = Render.descendants(chart).filter(item =>
+                    item.objectName === "scanView." + chart.mode + ".rowLabel." + index &&
+                    item.visible && item.opacity > 0);
+                if (matches.length !== 1)
+                    return false;
+                label = matches[0];
+                if (!label.segments.some(segment => segment.text && segment.bold === true) ||
+                    String(label.textColor) !== String(selectedColour))
+                    return false;
+                text = Render.texts(label).find(item => item.font.family === Style.Fonts.ptSansBold.name &&
+                    item.font.styleName === "Bold" && item.opacity > 0);
+                return text !== undefined && Ui.rendered(text) && String(text.color) === String(selectedColour);
+            }, 1500, "Exactly one drawn selected label settles to the real bold face and the correct dataset or accent colour");
             const root = Ui.windowRoot(chart.Window.window), at = text.mapToItem(root, 0, 0);
             const opacity = label.opacity;
             label.opacity = 0;
@@ -441,6 +449,11 @@ Rectangle {
             preferencesSelector = preferenceColour("Palette");
             return preferencesSelector;
         }
+        function settledFrame(item, requirement) {
+            verify(waitForPolish(item), "The chart and its controls finish laying out");
+            item.Window.window.update();
+            verify(waitForRendering(item), requirement);
+        }
         function scanHit(item) {
             const point = Ui.clickPoint(item);
             if (!point || !item.enabled || !item.Window.window)
@@ -452,6 +465,7 @@ Rectangle {
         function choose(control, index) {
             if (control === preferencesSelector)
                 openPreferences();
+            settledFrame(chart, "The actual chart toolbar is drawn before choosing a control");
             const original = control;
             let morePopup = null;
             if (control.x < -1000) {
@@ -462,6 +476,7 @@ Rectangle {
                 morePopup = findChild(row, row.objectName + ".more.popup");
                 verify(morePopup !== null, "The scan selector's More entrance owns its popup");
                 tryCompare(morePopup, "opened", true, 2000, "Real pointer input opens the scan selector's overflow popup");
+                settledFrame(morePopup.contentItem, "The open More popup is drawn before choosing a control");
                 tryVerify(() => {
                     control = Render.descendants(morePopup.contentItem).find(item => item.objectName === original.objectName + ".overflow" && scanHit(item));
                     return control !== undefined && !Ui.moving(morePopup.contentItem);
@@ -485,21 +500,53 @@ Rectangle {
             mouseClick(option, point.x, point.y);
             tryCompare(popup, "visible", false, 2000, "The real selection popup closes before another scan input");
             tryCompare(original, "currentIndex", index, 2000, "Pointer input commits the requested scan axis or palette to the toolbar");
-            if (morePopup && morePopup.visible) {
-                const root = chart.Window.window.contentItem;
-                const x = Math.floor(root.width / 2), y = Math.floor(root.height) - 2;
-                const background = morePopup.background;
-                const point = background.mapFromItem(root, x, y);
-                verify(!background.contains(point), "The dismissal click is outside the More popup");
-                mouseClick(root, x, y);
-                tryCompare(morePopup, "visible", false, 2000, "Outside pointer input dismisses More before observing the changed scan pixels");
-            }
+            if (morePopup)
+                dismissScanMore(morePopup, chart.Window.window.contentItem);
             if (original === preferencesSelector) {
                 verify(SettingsProof.key(control, Qt.Key_Escape), "Actual Escape input closes Preferences after the colour choice");
                 tryCompare(preferencesDialog, "visible", false, 2000, "The Preferences overlay closes before observing actual scan pixels");
             }
             chart.Window.window.update();
             verify(waitForRendering(chart), "The selected scan setting reaches an actual frame");
+        }
+        function dismissScanMore(popup, root) {
+            if (popup.visible) {
+                const x = Math.floor(root.width / 2), y = Math.floor(root.height) - 2;
+                const background = popup.background;
+                const point = background.mapFromItem(root, x, y);
+                verify(!background.contains(point), "The dismissal click is outside the More popup");
+                mouseClick(root, x, y);
+            }
+            tryCompare(popup, "visible", false, 2000, "Outside pointer input dismisses More before observing the changed scan pixels");
+        }
+        function clickScanToggle(control, checked) {
+            if (control.checked === checked)
+                return;
+            const original = control;
+            const root = control.Window.window.contentItem;
+            settledFrame(root, "The toolbar is drawn before the toggle is pressed");
+            const toolbar = control.parent;
+            let popup = null;
+            if (toolbar.overflow && toolbar.overflow.includes(original)) {
+                const more = findChild(toolbar, toolbar.objectName + ".more");
+                let point;
+                tryVerify(() => (point = scanHit(more)) !== null, 2000, "The visible More button can be pressed");
+                mouseClick(more, point.x, point.y);
+                popup = findChild(toolbar, toolbar.objectName + ".more.popup");
+                verify(popup !== null, "More has its actual popup");
+                tryCompare(popup, "opened", true, 2000, "The actual More popup opens for the requested toggle");
+                settledFrame(popup.contentItem, "The overflow controls finish drawing");
+                tryVerify(() => {
+                    control = findChild(popup.contentItem, original.objectName + ".overflow");
+                    return control && scanHit(control);
+                }, 2000, "The live overflow copy of the requested toggle is clickable");
+            }
+            let point;
+            tryVerify(() => (point = scanHit(control)) !== null, 2000, "The actual toggle has a clickable position");
+            mouseClick(control, point.x, point.y);
+            tryCompare(original, "checked", checked, 1000, "Clicking the actual toolbar toggle publishes the requested state");
+            if (popup)
+                dismissScanMore(popup, root);
         }
         function plotDigest() {
             const layer = named("layer"), frame = logicalImage(chart), colours = [];
@@ -923,7 +970,7 @@ Rectangle {
                         const pixel = frame.pixel(Math.round(point.x), Math.round(point.y));
                         const value = edgeValue(y, x, bounds, levels, supports, smooth);
                         if (!Number.isFinite(value)) {
-                            compare(String(pixel), String(chart.colors.chartBackground), "A dataset's unsupported column stays empty through its whole band in both modes; row=" + row + " fraction=" + fraction + " x=" + x);
+                            compare(String(pixel), chart.colors.isDarkPalette ? "#000000" : "#ffffff", "A dataset's unsupported column stays empty through its whole band in both modes; row=" + row + " fraction=" + fraction + " x=" + x);
                         } else {
                             // At most two logical pixels of raster sampling uncertainty, never a data tolerance.
                             const candidates = [-2, -1, 0, 1, 2].map(delta => edgeValue(y + delta * dy, x, bounds, levels, supports, smooth)).filter(Number.isFinite).map(v => rgb(table[Math.max(0, Math.min(255, Math.round(v)))]));
@@ -967,11 +1014,8 @@ Rectangle {
             const toggle = interpolationToggle(chart);
             verify(toggle !== undefined && toggle.enabled && toggle.visible, "Every row kind exposes the enabled hard-edge/edge-blend control");
             compare(toggle.checked, true, "Every row kind begins with the remembered default edge blending");
-            if (!data.smooth) {
-                mouseClick(toggle, toggle.width / 2, toggle.height / 2);
-                tryCompare(toggle, "checked", false, 1000, "Real toolbar input selects hard band edges");
-            }
-            verify(waitForRendering(chart), "The selected edge mode reaches the actual Map pixels");
+            clickScanToggle(toggle, data.smooth);
+            settledFrame(chart, "The selected edge mode reaches the actual Map pixels");
             const bounds = data.kind === "value" ? [25, 175, 475, 775] : data.kind === "file" ? [-.5, .5, 1.5, 2.5] : [-.5, .5, 1.5];
             checkEdgePixels(bounds, data.kind === "datablock" ? [0, 255] : [0, 128, 255], data.kind === "datablock" ? [[10000, 50000], [30000, 90000]] : [[10, 50], [30, 90], [20, 80]], data.kind === "datablock" ? [40000, 20000, 70000] : [40, 20, 85], data.smooth);
         }
@@ -998,16 +1042,25 @@ Rectangle {
             if (toggle.checked !== data.smooth)
                 mouseClick(toggle, toggle.width / 2, toggle.height / 2);
             const bounds = data.near ? [95, 105, 555, 1005] : [-345, 545, 995, 1005];
+            // Only datasets visible after zoom set the range (ADR-0102 rule 6).
+            const [low, high] = data.near ? [0, 128] : [128, 255];
             chart.setZoom([30, 60], data.near ? [95, 235] : [860, 1005]);
+            const layer = named("layer"), axes = named("axes");
+            tryVerify(() => axes.axisX.min === 30 && axes.axisX.max === 60 &&
+                axes.axisY.min === chart.zoomY[0] && axes.axisY.max === chart.zoomY[1], 2000,
+                "The unequal Map bands are read after the axes reach their requested zoom");
+            tryCompare(layer, "displayMin", low, 2000, "Only the visible datasets set the Map's floor");
+            tryCompare(layer, "displayMax", high, 2000, "Only the visible datasets set the Map's ceiling");
+            surface.Window.window.update();
             verify(waitForRendering(chart), "The highly uneven Map draws its zoomed edge without selection ink");
-            const layer = named("layer"), axes = named("axes"), frame = logicalImage(chart);
+            const frame = logicalImage(chart);
             const dy = (axes.axisY.max - axes.axisY.min) / layer.height;
             const colours = JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/maps.json")).viridis.colours;
             const witnesses = data.near ? [100, 103, 107, 109, 110, 111, 130, 170, 210, 217.5, 225] : [870, 882.5, 900, 950, 989, 990, 991, 993, 997, 1000];
             for (const y of witnesses) {
                 const point = layer.mapToItem(chart, layer.width / 2, (axes.axisY.max - y) / dy);
                 const actual = frame.pixel(Math.round(point.x), Math.round(point.y));
-                const candidates = [-2, -1, 0, 1, 2].map(offset => edgeValue(y + offset * dy, 45, bounds, [0, 128, 255], [[10, 112.4], [10, 112.4], [10, 112.4]], data.smooth)).map(value => rgb(colours[Math.max(0, Math.min(255, Math.round(value)))]));
+                const candidates = [-2, -1, 0, 1, 2].map(offset => edgeValue(y + offset * dy, 45, bounds, [0, 128, 255], [[10, 112.4], [10, 112.4], [10, 112.4]], data.smooth)).map(value => rgb(colours[Math.max(0, Math.min(255, Math.round(255 * (value - low) / (high - low))))]));
                 verify(candidates.some(value => ["r", "g", "b"].every(channel => Math.abs(value[channel] - actual[channel]) <= 2 / 255)), "Actual Map blending follows edge-zone ownership through the middle row centre to its quarter-band endpoint; y=" + y + " smooth=" + data.smooth + " actual=" + actual);
             }
         }
@@ -1237,15 +1290,30 @@ Rectangle {
             const scan = open(data.mode);
             ready(scan);
             chart.width = 640;
-            verify(waitForPolish(chart) && waitForRendering(chart), "The owner witness lays out the real narrow chart with a second button line");
-            const reset = findChild(chart, "scanView." + data.mode + ".toolbar.reset");
-            verify(reset !== null && reset.visible, "The second toolbar line contains the real reset control");
-            const row = reset.parent;
-            const tools = row.children.filter(item => item.visible && item.width > 0);
+            verify(waitForPolish(chart) && waitForRendering(chart), "The narrow chart lays out its actual toolbar and More button");
+            const toolbar = findChild(chart, "scanView." + data.mode + ".toolbar");
+            verify(toolbar !== null, "The actual narrow chart exposes its toolbar");
+            const controls = toolbar.units.map(unit => unit.item).filter(item => item.visible);
+            verify(controls.some(item => item.objectName === toolbar.objectName + ".reset"),
+                "The actual narrow toolbar still exposes the reset control");
+            const overflow = Array.from(toolbar.overflow);
+            const more = findChild(toolbar, toolbar.objectName + ".more");
+            verify(more !== null, "The live toolbar owns its More action");
+            compare(more.visible, overflow.length > 0, "More is shown exactly when the controls leave the row");
+            const tools = controls.filter(item => !overflow.includes(item));
+            if (more.visible)
+                tools.push(more);
+            verify(tools.length > 1, "The row has multiple drawn controls");
+            for (const item of tools) {
+                const at = item.mapToItem(chart, 0, 0, item.width, item.height);
+                verify(Ui.exposed(item) && fullyExposed(item) && at.x >= 0 && at.y >= 0 &&
+                    at.x + at.width <= chart.width + 1 && at.y + at.height <= chart.height + 1,
+                    "Every row control including More is wholly inside the chart: " + item.objectName);
+            }
             const left = Math.min(...tools.map(item => item.mapToItem(chart, 0, 0).x));
             const right = Math.max(...tools.map(item => item.mapToItem(chart, item.width, 0).x));
             const layer = named("layer"), centre = chart.width / 2;
-            verify(Math.abs((left + right) / 2 - centre) <= 1, "The wrapped button line shares the chart and dataset selector's horizontal centre" + "; expectedSelectorCentre=" + centre + " readLineCentre=" + ((left + right) / 2) + " readExtents=" + JSON.stringify([left, right]) + " plot=" + JSON.stringify({
+            verify(Math.abs((left + right) / 2 - centre) <= 1, "The drawn toolbar controls share the chart and dataset selector's horizontal centre" + "; expectedSelectorCentre=" + centre + " readLineCentre=" + ((left + right) / 2) + " readExtents=" + JSON.stringify([left, right]) + " plot=" + JSON.stringify({
                 left: layer.mapToItem(chart, 0, 0).x,
                 width: layer.width
             }) + " tools=" + JSON.stringify(tools.map(item => ({
@@ -1280,6 +1348,7 @@ Rectangle {
                 const xmin = axes.axisX.min, xmax = axes.axisX.max;
                 const start = (left - xmin) / (xmax - xmin) * pointer.width;
                 const end = (right - xmin) / (xmax - xmin) * pointer.width;
+                verify(end - start > 4, "The test drag clears the chart's four-pixel horizontal threshold");
                 const frames = layer.redrawCount;
                 mouseDrag(pointer, start, pointer.height * .01, end - start, pointer.height * .98, Qt.LeftButton);
                 tryVerify(() => Math.abs(axes.axisX.min - left) < (xmax - xmin) / pointer.width && Math.abs(axes.axisX.max - right) < (xmax - xmin) / pointer.width, 1000, "Real pointer zoom selects a known interior measured-data interval");
@@ -1335,7 +1404,8 @@ Rectangle {
             }
             if (data.mode === "stacked")
                 verify(checkedGaps > 0, "The zoom reference exercises actual empty gaps outside the neighboring joined extrema");
-            zoom(50, 50.4);
+            // The same fine samples are inside a real box wider than four pixels, including on the narrow test display.
+            zoom(50, 50 + Math.max(.4, 8 * (axes.axisX.max - axes.axisX.min) / pointer.width));
             const frame = logicalImage(chart);
             let checked = 0;
             for (let i = 1600; i <= 1616; ++i) {
@@ -1434,6 +1504,7 @@ Rectangle {
             const children = marker.children.filter(item => item.visible && item.color !== undefined);
             compare(children.length, 3, "The unified indicator draws one core and two border strips");
             const sorted = children.sort((a, b) => (vertical ? a.x : a.y) - (vertical ? b.x : b.y));
+            const samples = [];
             for (let index = 0; index < 3; ++index) {
                 const strip = sorted[index], core = index === 1;
                 compare(vertical ? strip.width : strip.height, core ? 2 : 1, "The selected indicator uses a two-pixel core and one-pixel borders");
@@ -1441,9 +1512,27 @@ Rectangle {
                 verify(["r", "g", "b"].every(c => Math.abs(strip.color[c] - colour) < 1e-9) && Math.abs(strip.color.a - (core ? 1 : .5)) <= 1 / 65535, "The actual core and half-transparent border use the exact owner colours for this theme" + "; strip=" + index + " expectedRGB=" + colour + " expectedAlpha=" + (core ? 1 : .5) + " readColour=" + strip.color + " readAlpha=" + strip.color.a);
                 for (const along of [.25, .5, .75]) {
                     const at = strip.mapToItem(chart, vertical ? strip.width / 2 : strip.width * along, vertical ? strip.height * along : strip.height / 2);
-                    const actual = logicalImage(chart).pixel(Math.floor(at.x), Math.floor(at.y)), before = background.pixel(Math.floor(at.x), Math.floor(at.y));
-                    verify(["r", "g", "b"].every(c => Math.abs(actual[c] - (core ? colour : (colour + before[c]) / 2)) <= 1 / 255), "Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame" + "; strip=" + index + " x=" + Math.floor(at.x) + " y=" + Math.floor(at.y) + " expectedRGB=" + JSON.stringify(["r", "g", "b"].map(c => core ? colour : (colour + before[c]) / 2)) + " read=" + actual + " readAlpha=" + actual.a + " underlay=" + before);
+                    const x = Math.floor(at.x), y = Math.floor(at.y), before = background.pixel(x, y);
+                    samples.push({index, x, y, before, expected: ["r", "g", "b"].map(c => core ? colour : (colour + before[c]) / 2)});
                 }
+            }
+            // The first rendered frame after the click can still show the underlay.
+            const channels = ["r", "g", "b"];
+            let mismatch, frame;
+            try {
+                tryVerify(() => {
+                    surface.Window.window.update();
+                    frame = logicalImage(chart);
+                    mismatch = samples.find(sample => {
+                        const pixel = frame.pixel(sample.x, sample.y);
+                        return channels.some((c, i) => Math.abs(pixel[c] - sample.expected[i]) > 1 / 255);
+                    });
+                    return !mismatch;
+                }, 1000, "One rendered frame composites the indicator core and both borders over the independent underlay");
+            } finally {
+                if (mismatch)
+                    console.log("The last indicator frame missed its expected composite:",
+                                JSON.stringify(mismatch), "read=" + frame.pixel(mismatch.x, mismatch.y));
             }
             const actualCentre = marker.mapToItem(layer, marker.width / 2, marker.height / 2);
             verify(Math.abs((vertical ? actualCentre.x : actualCentre.y) - position) <= 1, "The indicator centre follows the selected physical coordinate, rather than its top or left edge" + "; expected=" + position + " read=" + (vertical ? actualCentre.x : actualCentre.y));
@@ -1487,8 +1576,8 @@ Rectangle {
             for (let index = 0; index < roots.length; ++index) {
                 const control = buttons[index];
                 const isPattern = roots[index] === pattern;
-                const peer = Render.descendants(roots[index]).find(item => isPattern ? /toolbar.legend$/.test(item.objectName) : /toolbar.zoom$/.test(item.objectName));
-                compare(control.fontIcon, "eraser", "Every included-range toggle uses the sidebar's eraser icon");
+                const peer = Render.descendants(roots[index]).find(item => isPattern ? /toolbar.legend$/.test(item.objectName) : /toolbar.reset$/.test(item.objectName));
+                compare(control.fontIcon, control.checked ? "ed:included-range" : "ed:full-range", "The included-range switch uses its actual state icon");
                 compare(control.toolTip, "Show only the included range", "All three charts use the owner's exact included-range tooltip");
                 verify(peer !== undefined && control.parent === peer.parent && Math.abs(control.mapToItem(roots[index], 0, 0).y - peer.mapToItem(roots[index], 0, 0).y) < 1, "The included-range toggle shares the actual Pattern legend/tooltip group or scan zoom/reset group");
             }
@@ -1496,10 +1585,9 @@ Rectangle {
             function activate(index, wanted) {
                 roots.forEach((root, at) => root.visible = at === index);
                 const control = buttons[index];
-                if (control.checked !== wanted)
-                    mouseClick(control, control.width / 2, control.height / 2);
+                clickScanToggle(control, wanted);
                 tryVerify(() => buttons.every(button => button.checked === wanted), 1000, "Real input on each chart updates the one shared included-range choice on all three charts");
-                verify(waitForRendering(roots[index]), "The shared included-range choice reaches an actual chart frame");
+                settledFrame(roots[index], "The shared included-range choice reaches an actual chart frame");
             }
             for (let index = 0; index < roots.length; ++index) {
                 activate(index, true);
@@ -2129,10 +2217,12 @@ Rectangle {
                 const icons = experimentIcons(parent);
                 compare(icons.length, 1, "Every outside joint row label has exactly one real experiment icon");
                 verify(parent.segments.some(piece => piece.icon === "ed:experiment"), "The joint row uses the shared experiment icon");
-                compare(String(icons[0].color).toLowerCase(), data.mode === "map" && row === Session.project.currentExperimentIndex ? String(Style.Colors.themeAccent).toLowerCase() : expected[row], "The experiment icon and its name share the independent dataset colour");
+                tryCompare(icons[0], "color", rgb(expected[row]), 2000, "The experiment icon retains its independent dataset colour, including on the selected row");
                 verify(icons[0].mapToItem(chart, icons[0].width, 0).x <= left.x, "The experiment icon precedes its name outside the axis");
-                const frame = logicalImage(chart), inkColour = data.mode === "map" && row === Session.project.currentExperimentIndex ? Style.Colors.themeAccent : rgb(expected[row]);
+                const frame = logicalImage(chart);
                 for (const item of [label, icons[0]]) {
+                    const inkColour = item === label && data.mode === "map" && row === Session.project.currentExperimentIndex ?
+                        Style.Colors.themeAccent : rgb(expected[row]);
                     const at = item.mapToItem(chart, 0, 0);
                     let painted = false;
                     for (let x = Math.ceil(at.x); x < Math.floor(at.x + item.width) && !painted; ++x)
@@ -2147,6 +2237,7 @@ Rectangle {
         }
         function test_joint_rows_and_common_d(data) {
             openJoint();
+            Preferences.scanMapColours = "viridis";
             chart = factory.createObject(surface, {
                 project: Session.project,
                 mode: data.mode
@@ -2170,20 +2261,19 @@ Rectangle {
             tryVerify(() => Math.abs(axes.axisX.min - .8) < 1e-5 && Math.abs(axes.axisX.max - 2.8) < 1e-5, 2000, "Both nontrivial TOF calibrations share the independently known physical d range" + "; expected=[0.8,2.8] observedAtPollStart=" + JSON.stringify([axes.axisX.min, axes.axisX.max]) + " selector=" + selector.displayText);
             Session.project.currentExperimentIndex = 0;
             verify(waitForRendering(chart), "The joint d view has a completed actual frame");
-            const frame = logicalImage(chart), measured = Approved.colours(SettingsProof, "earth", "measured", 2, false, {
-                scan: true
-            });
+            const frame = logicalImage(chart), measured = Approved.activeColours(SettingsProof, "main", false);
+            const peakColour = JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/maps.json")).viridis.colours[255];
             for (let row = 0; row < 2; ++row) {
                 const x = (1.8 - axes.axisX.min) / (axes.axisX.max - axes.axisX.min) * layer.width;
                 const y = data.mode === "stacked" ? stackedAt(row, 2, 1) : row;
                 const at = layer.mapToItem(chart, x, (axes.axisY.max - y) / (axes.axisY.max - axes.axisY.min) * layer.height + (data.mode === "map" ? (row === 0 ? -5 : 5) : 0));
-                const expected = data.mode === "stacked" ? rgb(measured[row]) : rgb(Approved.colours(SettingsProof, "earth", "measured", 1, false, {
-                    scan: true
-                })[0]);
+                const expected = rgb(data.mode === "stacked" ? measured[row] : peakColour);
                 let hit = false;
                 for (let dx = -2; dx <= 2; ++dx)
                     for (let dy = -2; dy <= 2; ++dy)
-                        hit = hit || ink(frame.pixel(Math.round(at.x) + dx, Math.round(at.y) + dy), expected, chart.colors.chartBackground);
+                        hit = hit || (data.mode === "map" ?
+                            String(frame.pixel(Math.round(at.x) + dx, Math.round(at.y) + dy)).toLowerCase() === peakColour.toLowerCase() :
+                            ink(frame.pixel(Math.round(at.x) + dx, Math.round(at.y) + dy), expected, chart.colors.chartBackground));
                 verify(hit, "Each bank's independently placed peak aligns at physical d=1.8 on the same actual chart scale" + "; row=" + row + " expectedPeakD=1.8 readDomain=" + JSON.stringify([axes.axisX.min, axes.axisX.max, axes.axisY.min, axes.axisY.max]) + " centre=" + JSON.stringify(at) + " expectedColour=" + expected + " sampleWindow=" + JSON.stringify(Array.from({
                     length: 25
                 }, (_, i) => ({
@@ -2246,11 +2336,18 @@ Rectangle {
                     entries.push(control.textAt(i));
                 for (const text of control.closedTexts || [])
                     entries.push(text);
-                const maximum = Math.ceil(Math.max(...entries.map(text => metrics.advanceWidth(String(text)))));
+                const popupText = Array.from({length: control.count}, (_, i) => control.textAt(i));
+                const measure = texts => Math.ceil(Math.max(...texts.map(text => metrics.advanceWidth(String(text)))));
+                const compact = data.mode === "pattern" ? control.objectName === "chart.toolbar.measuredStyle" :
+                    !control.objectName.endsWith(".colourMap");
+                const maximum = measure(compact ? [control.displayText] : entries);
                 const label = control.contentItemLabel;
                 verify(label !== undefined, "The actual selector exposes its rendered text padding and arrow clearance");
                 const clearance = label.leftPadding + label.rightPadding + control.leftPadding + control.rightPadding;
-                verify(Math.abs(control.width - (maximum + clearance)) <= 1, "Every toolbar combobox fits its own longest entry and normal arrow/padding, with at most one pixel of rounding room; selector=" + control.objectName + " width=" + control.width + " expected=" + (maximum + clearance) + " entries=" + JSON.stringify(entries) + " font=" + JSON.stringify(control.font) + " measuredFont=" + JSON.stringify(metrics.font) + " cachedLongest=" + control.widestEntry + " maximumTextWidth=" + maximum + " clearanceSum=" + clearance + " paddings=" + JSON.stringify({
+                verify(Math.abs(control.popup.width - (measure(entries) + clearance)) <= 1 &&
+                    control.popup.width >= measure(popupText) + clearance - 1,
+                    "The open list fits the independently measured longest entry and normal clearance");
+                verify(Math.abs(control.width - (maximum + clearance)) <= 1, "Every closed toolbar combobox fits the text required by its layout and normal arrow/padding, with at most one pixel of rounding room; selector=" + control.objectName + " width=" + control.width + " expected=" + (maximum + clearance) + " entries=" + JSON.stringify(entries) + " font=" + JSON.stringify(control.font) + " measuredFont=" + JSON.stringify(metrics.font) + " cachedLongest=" + control.widestEntry + " maximumTextWidth=" + maximum + " clearanceSum=" + clearance + " paddings=" + JSON.stringify({
                     labelLeft: label.leftPadding,
                     labelRight: label.rightPadding,
                     controlLeft: control.leftPadding,
@@ -2276,12 +2373,16 @@ Rectangle {
             Input.joint(SettingsProof, root, false, data.axes);
             verify(Session.openProject(root), "Every native-axis witness opens independently calibrated real joint experiments: " + Session.lastError);
             const page = createTemporaryObject(analysisFactory, surface, {
-                visible: false,
-                current: false
+                visible: true,
+                current: true
             });
             verify(page !== null, "The any-joint gate reaches the actual Analysis tab declarations");
             for (const mode of ["stacked", "map"])
-                compare(page.mainTabs.find(item => item.objectName === "mainArea.tab." + mode).enabled, true, "Both scan-view tabs are enabled for TOF, constant-wavelength and mixed-axis joint fits");
+                tryVerify(() => {
+                    const tab = page.mainTabs.find(item => item.objectName === "mainArea.tab." + mode);
+                    return tab && Ui.rendered(tab) && tab.enabled;
+                }, 2000, "The shown Analysis page exposes enabled Stacked and Map tabs for each independently calibrated joint fit");
+            page.destroy();
             chart = factory.createObject(surface, {
                 project: Session.project,
                 mode: data.mode
@@ -2296,8 +2397,10 @@ Rectangle {
             const dIndex = entries.findIndex(text => /^(?:x:\s*)?d(?:$|[ -])/.test(text));
             verify(dIndex >= 0, "Every joint fit offers physical d as a user-selectable common quantity");
             if (data.axes === "mixed") {
-                compare(entries.length, 1, "Unlike native quantities are not offered as one mixed 2theta/TOF axis");
-                verify(!entries.some(text => /TOF|2θ|two.theta/i.test(text)), "A mixed joint fit exposes d only, never one bank's native quantity for all banks");
+                compare(entries.length, 3, "Mixed native banks offer the three shared physical projections");
+                verify(dIndex === 0 && /^x: Q$/.test(entries[1]) && /sin.*[θ].*λ/.test(entries[2]) &&
+                    !entries.some(text => /TOF|2θ|two.theta/i.test(text)),
+                    "Mixed axes offer d-spacing, Q and sin(theta)/lambda without either bank's native quantity");
                 const axes = named("axes");
                 tryVerify(() => Math.abs(axes.axisX.min - .8) < 1e-5 && Math.abs(axes.axisX.max - 3.2) < 1e-5, 8000, "A mixed native-axis fit actually draws the independently computed common d union" + "; expected=[0.8,3.2] observedAtPollStart=" + JSON.stringify([axes.axisX.min, axes.axisX.max]) + " entries=" + JSON.stringify(entries) + " readIndex=" + selector.currentIndex);
             } else {
@@ -2353,17 +2456,13 @@ Rectangle {
                 shown: true
             });
             verify(pattern !== null, "The shared figure palette are observed through the actual Pattern drawing");
-            const refs = Approved.reference(SettingsProof).schemes;
             function check(scheme) {
                 pattern.visible = true;
                 verify(waitForRendering(pattern), "The palette witness shows its paused Pattern chart before observing uploaded series colours");
                 const series = Render.series(pattern), measured = series.find(item => item.objectName === "chart.series.meas"), bragg = series.find(item => item.objectName === "chart.series.bragg.0");
                 verify(measured !== undefined && bragg !== undefined, "The colour-split witness reaches real measured and structure drawing series");
-                const expectedMeasured = Approved.colours(SettingsProof, scheme, "measured", 3, data.dark, {
-                    scan: true
-                })[1], expectedStructure = Approved.colours(SettingsProof, scheme, "structures", 1, data.dark, {
-                    structureStart: 2
-                })[0];
+                const expectedMeasured = Approved.patternColours(SettingsProof, scheme, 3, data.dark)[1];
+                const expectedStructure = Approved.activeColours(SettingsProof, scheme, data.dark)[2];
                 tryVerify(() => String(measured.color).toLowerCase() === expectedMeasured && String(bragg.color).toLowerCase() === expectedStructure, 2000, "Pattern and Bragg series follow the same approved figure palette" + "; chosen=" + JSON.stringify({
                     palette: scheme,
                     shared: scheme
@@ -2374,38 +2473,39 @@ Rectangle {
                     measured: String(measured.color),
                     bragg: String(bragg.color)
                 }));
-                Session.project.report.active = true;
-                tryVerify(() => Session.project.report.model.pattern_styles !== undefined, 3000, "The colour split reaches the actual report style model");
-                const reportMeas = Approved.colours(SettingsProof, scheme, "measured", 3, false, {
-                    scan: true
-                })[1], reportStructure = Approved.colours(SettingsProof, scheme, "structures", 1, false, {
-                    structureStart: 2
-                })[0];
+                const report = Session.project.report;
+                report.active = true;
+                tryVerify(() => report.model.experiments?.length > 0, 3000,
+                    "The live Report publishes its actual scan-template chart");
+                const reportPattern = createTemporaryObject(patternReferenceFactory, surface, {
+                    visible: true, shown: true, report, reportExperiment: report.model.experiments[0].id
+                });
+                verify(reportPattern !== null, "The report palette witness opens the real Report chart");
+                reportPattern.colors.light = true;
+                const reportColours = Approved.activeColours(SettingsProof, scheme, false);
                 tryVerify(() => {
-                    const styles = Session.project.report.model.pattern_styles;
-                    return styles.some(row => row.key === "meas.1" && String(row.light).toLowerCase() === reportMeas) && styles.some(row => row.key === "bragg.0" && String(row.light).toLowerCase() === reportStructure);
-                }, 3000, "The report follows the same shared figure palette after its deferred model update" + "; chosen=" + JSON.stringify({
-                    palette: scheme,
-                    shared: scheme
-                }) + " expected=" + JSON.stringify({
-                    "meas.1": reportMeas,
-                    "bragg.0": reportStructure
-                }) + " observedAtPollStart=" + JSON.stringify(Session.project.report.model.pattern_styles));
+                    const series = Render.series(reportPattern);
+                    return series.some(row => row.objectName === "chart.series.meas" &&
+                        String(row.color).toLowerCase() === reportColours[0]) &&
+                        series.some(row => row.objectName === "chart.series.bragg.0" &&
+                        String(row.color).toLowerCase() === reportColours[2]);
+                }, 3000, "The actual Report chart draws the scan template and its Bragg rows in the selected palette");
+                reportPattern.destroy();
                 pattern.visible = false;
             }
-            choosePreference("Palette", refs[1].label);
-            check(refs[1].id);
-            choosePreference("Palette", refs[2].label);
-            check(refs[2].id);
-            choosePreference("Palette", refs[4].label);
-            check(refs[4].id);
-            choosePreference("Stacked", refs[1].label);
+            const palettes = [["Main", "main"], ["Colour-blind safe", "colourBlindSafe"]];
+            const paletteBox = preferenceColour("Palette");
+            compare(Array.from({length: paletteBox.count}, (_, i) => paletteBox.textAt(i)),
+                    palettes.map(pair => pair[0]), "The shared Palette menu contains exactly the two approved choices");
+            for (const [label, scheme] of palettes) {
+                choosePreference("Palette", label);
+                check(scheme);
+            }
             choosePreference("Map", "Inferno");
-            compare(String(chart.stackedPalette), refs[1].id, "The Stacked colour preference controls its own lines without changing the figure palette");
+            compare(String(chart.stackedPalette), "colourBlindSafe", "Stacked uses the same palette as Pattern despite the separate Map choice");
+            settledFrame(chart, "The selected palette reaches the Stacked drawing");
             const layer = named("layer"), axes = named("axes"), frame = logicalImage(chart);
-            const colours = Approved.colours(SettingsProof, refs[1].id, "measured", 3, data.dark, {
-                scan: true
-            });
+            const colours = Approved.patternColours(SettingsProof, "colourBlindSafe", 3, data.dark);
             for (let row = 0; row < 3; ++row) {
                 const y = stackedAt(row, 3, [0, 128, 255][row] / 255);
                 const at = layer.mapToItem(chart, layer.width * .4, (axes.axisY.max - y) / (axes.axisY.max - axes.axisY.min) * layer.height);
@@ -2420,10 +2520,9 @@ Rectangle {
                 shown: true
             });
             verify(map !== null && waitForRendering(map), "The independent Map preference reaches an actual completed image");
-            compare(map.mapColours, "inferno", "The separate Map preference controls the map without changing the figure palette and Stacked override");
-            const expected = [refs[4].label, refs[1].label, "Inferno"];
-            for (let i = 0; i < 3; ++i)
-                compare(currentPreference(["Palette", "Stacked", "Map"][i]), expected[i], "Changing one of the three colour preferences preserves the other independently chosen values");
+            compare(map.mapColours, "inferno", "The independent Map choice reaches the Map chart");
+            compare(currentPreference("Palette"), "Colour-blind safe", "Changing Map colours preserves the shared palette");
+            compare(currentPreference("Map"), "Inferno", "The Map preference retains the independently chosen map");
         }
         function test_preferences_map_shortcut_and_roster() {
             const scan = open("map");
@@ -2452,17 +2551,20 @@ Rectangle {
         function test_preferences_four_choices_remembered() {
             const scan = open("stacked");
             ready(scan);
-            const refs = Approved.reference(SettingsProof).schemes, labels = ["Palette", "Stacked", "Map"], expected = [refs[1].label, refs[2].label, "Inferno"];
-            for (let i = 0; i < 3; ++i)
-                choosePreference(labels[i], expected[i]);
-            const fresh = SettingsProof.restart('import QtQuick; import edi.app; QtObject { property string figure:Preferences.colourScheme; property string stacked:Preferences.scanStackedPalette; property string map:Preferences.scanMapColours }');
-            verify(!fresh.error, "A fresh production settings engine restores all three saved colour preferences");
-            compare([fresh.figure, fresh.stacked, fresh.map], [refs[1].id, refs[2].id, "inferno"], "The shared figure palette, Stacked override and Map remain independent across a fresh engine");
+            choosePreference("Palette", "Colour-blind safe");
+            choosePreference("Map", "Inferno");
+            const location = Globals.Vars.settingsFile;
+            tryVerify(() => SettingsProof.value(location, "Appearance", "colourScheme") === "colourBlindSafe" &&
+                SettingsProof.value(location, "ScanViews", "mapColours") === "inferno", 2000,
+                "Both choices reach their distinct saved settings before restarting");
+            const fresh = SettingsProof.restart('import QtQuick; import edi.app; QtObject { property string figure:Preferences.colourScheme; property string map:Preferences.scanMapColours }');
+            verify(!fresh.error, "A fresh production settings engine restores both saved colour preferences");
+            compare([fresh.figure, fresh.map], ["colourBlindSafe", "inferno"], "The shared figure palette and Map remain independent across a fresh engine");
             preferencesDialog.close();
             preferencesDialog.destroy();
             preferencesDialog = null;
-            for (let i = 0; i < labels.length; ++i)
-                compare(currentPreference(labels[i]), expected[i], "New actual Preferences controls present the independently persisted colour choices");
+            compare(currentPreference("Palette"), "Colour-blind safe", "The reopened Palette selector displays the persisted palette");
+            compare(currentPreference("Map"), "Inferno", "The reopened Map selector displays the persisted map");
         }
         Component {
             id: applicationFactory
@@ -2551,6 +2653,11 @@ Rectangle {
             verify(!Session.project.fit.running && Session.project.fit.scanFitted === 0, "The Experiment scan-view witness has performed no fit");
             applicationWindow = applicationFactory.createObject(null);
             verify(applicationWindow !== null && applicationWindow.visible, "The shared scan actor opens the actual application");
+            if (data.project === "cwl" || data.project === "mixed") {
+                // In this axis-sharing witness the chart needs room beside the sidebar for a drawn plot.
+                applicationWindow.width = 1400;
+                applicationWindow.height = 900;
+            }
             applicationWindow.requestActivate();
             tryCompare(applicationWindow, "active", true, 2000, "Shared scan input reaches the active actual application window");
             const first = showSharedScan(data.origin, data.mode), scan = Session.project.scanViews;
@@ -2566,9 +2673,7 @@ Rectangle {
                 for (let y = 5; y < captureLayer.height - 5; y += 5)
                     colours.add(String(firstPixel(x, y)));
             verify(colours.size > 3, "Before any fit the actual plot contains measured map/curve ink rather than only an empty canvas");
-            const expectedLine = rgb(Approved.colours(SettingsProof, "earth", "measured", scan.count, false, {
-                scan: true
-            })[1]);
+            const expectedLine = rgb(Approved.patternColours(SettingsProof, "main", scan.count, false)[1]);
             const frozenMap = JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/maps.json")).viridis.colours;
             const mapReferences = new Set([32, 96, 128, 192, 255].map(index => frozenMap[index].toLowerCase()));
             let measuredInk = false;
@@ -2586,12 +2691,28 @@ Rectangle {
             const palette = paletteSelector(data.mode);
             choose(palette, (palette.currentIndex + 1) % palette.count);
             const selectionPointer = named("pointer"), selectionAxes = named("axes");
+            tryVerify(() => Math.abs(selectionAxes.axisX.min - scan.xMin) < 1e-9 &&
+                Math.abs(selectionAxes.axisX.max - scan.xMax) < 1e-9 &&
+                Math.abs(selectionAxes.axisY.min - (data.mode === "stacked" ? 0 : scan.rowMin)) < 1e-9 &&
+                Math.abs(selectionAxes.axisY.max - (data.mode === "stacked" ? 1 : scan.rowMax)) < 1e-9,
+                3000, "The selected axes reach the full measured range before pointer input");
             const selectCoordinate = data.mode === "stacked" ? stackedAt(1, scan.count, 0) : scan.rowOf(1);
             const selectY = (selectionAxes.axisY.max - selectCoordinate) / (selectionAxes.axisY.max - selectionAxes.axisY.min) * selectionPointer.height;
-            mouseClick(selectionPointer, selectionPointer.width * (data.mode === "stacked" ? (data.project === "scan" ? (scan.dShown ? .995 : .005) : (1.3 - selectionAxes.axisX.min) / (selectionAxes.axisX.max - selectionAxes.axisX.min)) : .4), Math.max(2, Math.min(selectionPointer.height - 2, selectY)));
+            const quietD = 1.3;
+            const quietX = scan.xAxis === "q" ? 2 * Math.PI / quietD : quietD;
+            const jointX = (quietX - selectionAxes.axisX.min) / (selectionAxes.axisX.max - selectionAxes.axisX.min);
+            const clickX = data.mode === "stacked" ? (data.project === "scan" ? (scan.dShown ? .995 : .005) : jointX) : .4;
+            verify(clickX > 0 && clickX < 1, "The selected dataset's quiet measured coordinate lies inside the actual plot");
+            mouseClick(selectionPointer, selectionPointer.width * clickX,
+                       Math.max(2, Math.min(selectionPointer.height - 2, selectY)));
             tryCompare(Session.project, "currentExperimentIndex", 1, 1000, "Real scan-view input selects a non-default measured dataset before changing pages; coordinate=" + selectCoordinate + " readIndex=" + Session.project.currentExperimentIndex);
             const pointer = named("pointer"), axes = named("axes");
+            const full = [axes.axisX.min, axes.axisX.max, axes.axisY.min, axes.axisY.max];
             mouseDrag(pointer, pointer.width * .2, pointer.height * .2, pointer.width * .6, pointer.height * .6, Qt.LeftButton);
+            tryVerify(() => chart.zoomX.length === 2 && chart.zoomY.length === 2 &&
+                [axes.axisX.min, axes.axisX.max, axes.axisY.min, axes.axisY.max].every((value, i) =>
+                    Math.abs(value - [...chart.zoomX, ...chart.zoomY][i]) < 1e-9),
+                3000, "The actual box zoom finishes before its ranges are compared across pages");
             let ranges = [axes.axisX.min, axes.axisX.max, axes.axisY.min, axes.axisY.max];
             const controls = Render.descendants(chart).filter(item => item.visible && typeof item.currentIndex === "number" && String(item.objectName).includes("toolbar"));
             const types = controls.map(item => [item.objectName, item.currentIndex]);
@@ -2600,7 +2721,11 @@ Rectangle {
             const next = data.origin === "experiment" ? "analysis" : "experiment";
             for (const pageName of [next, data.origin, next]) {
                 const shown = showSharedScan(pageName, data.mode), actual = named("axes");
-                verify([actual.axisX.min, actual.axisX.max, actual.axisY.min, actual.axisY.max].every((x, i) => Math.abs(x - ranges[i]) < 1e-9), "User zoom ranges remain identical through actual Experiment/Analysis navigation in both directions" + "; origin=" + data.origin + " page=" + pageName + " expectedOriginRanges=" + JSON.stringify(ranges) + " readPageRanges=" + JSON.stringify([actual.axisX.min, actual.axisX.max, actual.axisY.min, actual.axisY.max]));
+                tryVerify(() => shown.zoomX.length === 2 && shown.zoomY.length === 2 &&
+                    [...shown.zoomX, ...shown.zoomY].every((value, i) => Math.abs(value - ranges[i]) < 1e-9) &&
+                    [actual.axisX.min, actual.axisX.max, actual.axisY.min, actual.axisY.max]
+                        .every((value, i) => Math.abs(value - ranges[i]) < 1e-9), 3000,
+                    "The rendered ranges settle to the same user zoom across both pages");
                 for (const [name, index] of types)
                     compare(findChild(shown, name).currentIndex, index, "Every shared scan axis/palette control follows the same user state across pages");
                 compare(Session.project.currentExperimentIndex, row, "The same selected measured dataset remains current across both scan-view pages");
@@ -2609,14 +2734,20 @@ Rectangle {
                 selectionLabel(row);
                 const p = named("pointer");
                 mouseClick(p, p.width * .5, p.height * .5, Qt.RightButton);
-                verify(waitForPolish(chart) && waitForRendering(chart), "Reset finishes the native-axis label layout before the next pixel drag");
+                tryVerify(() => !chart.zoomX.length && !chart.zoomY.length &&
+                    [actual.axisX.min, actual.axisX.max, actual.axisY.min, actual.axisY.max].every((value, i) =>
+                        Math.abs(value - full[i]) < 1e-9), 3000,
+                    "The reset restores the full axis ranges before the next pixel drag");
+                settledFrame(chart, "Reset finishes the axis label layout before the next pixel drag");
                 const native = [actual.axisX.min, actual.axisX.max, actual.axisY.min, actual.axisY.max];
                 const origin = p.mapToItem(p.Window.window.contentItem, 0, 0);
                 const start = [Math.round(origin.x + p.width * .2) - origin.x, Math.round(origin.y + p.height * .2) - origin.y];
                 const end = [Math.round(origin.x + p.width * .8) - origin.x, Math.round(origin.y + p.height * .8) - origin.y];
                 const wanted = [native[0] + start[0] / p.width * (native[1] - native[0]), native[0] + end[0] / p.width * (native[1] - native[0]), native[3] - end[1] / p.height * (native[3] - native[2]), native[3] - start[1] / p.height * (native[3] - native[2])];
                 mouseDrag(p, start[0], start[1], end[0] - start[0], end[1] - start[1], Qt.LeftButton);
-                verify([actual.axisX.min, actual.axisX.max, actual.axisY.min, actual.axisY.max].every((x, i) => Math.abs(x - wanted[i]) <= Math.abs(native[i % 2 ? 1 : 0]) * 1e-10 + 1e-9), "Both pages accept real reset and re-zoom input while retaining the same shared visible ranges" + "; origin=" + data.origin + " page=" + pageName + " expectedOriginRanges=" + JSON.stringify(ranges) + " readResetRanges=" + JSON.stringify(native) + " expectedPixelDragRanges=" + JSON.stringify(wanted) + " readRezoomRanges=" + JSON.stringify([actual.axisX.min, actual.axisX.max, actual.axisY.min, actual.axisY.max]));
+                tryVerify(() => [actual.axisX.min, actual.axisX.max, actual.axisY.min, actual.axisY.max]
+                    .every((value, i) => Math.abs(value - wanted[i]) <= Math.abs(native[i % 2 ? 1 : 0]) * 1e-10 + 1e-9),
+                    3000, "Both pages accept reset and re-zoom to the independently computed pixel-drag ranges");
                 ranges = [actual.axisX.min, actual.axisX.max, actual.axisY.min, actual.axisY.max];
             }
         }
@@ -2746,14 +2877,14 @@ Rectangle {
             const selector = axisControl("y"), expected = data.kind === "file" ? ["all594687.dat", "all594791.dat", "all594842.dat"] : ["expt_n2", "expt_s2"];
             let index = -1;
             for (let i = 0; i < selector.count; ++i)
-                if (selector.textAt(i) === data.kind)
+                if (selector.textAt(i) === (data.kind === "file" ? "File" : "Datablock"))
                     index = i;
             verify(index >= 0, "The actual row selector offers file or datablock according to the independent datasets' names");
             if (selector.count > 1)
                 choose(selector, index);
             else
                 compare(selector.currentIndex, index, "A joint fit displays its sole datablock ordering without requiring a disabled selector to open");
-            compare(selector.displayText, "y: " + data.kind, "The selected row ordering uses its short owner-requested caption");
+            compare(selector.displayText, data.kind === "file" ? "y: File" : "y: Datablock", "The selected row ordering uses its short owner-requested caption");
             checkRows(expected, expected.map((_, i) => i), data.dark);
             if (data.mode === "map") {
                 const bounds = expected.map((_, i) => [scan.rowLowEdge(i), scan.rowHighEdge(i)]);
@@ -3182,7 +3313,9 @@ Rectangle {
             chart = factory.createObject(surface, {
                 project: Session.project,
                 mode: data.mode,
-                height: 500
+                // There must be room for all 48 curves under the one-curve-per-12-pixel rule,
+                // while the taller text still needs thinning.
+                height: data.mode === "stacked" ? 760 : 500
             });
             ready(Session.project.scanViews);
             const selector = axisControl("y");
@@ -3252,6 +3385,7 @@ Rectangle {
             ready(scan);
             choose(axisControl("y"), data.byIndex ? 1 : 0);
             const rows = data.byIndex ? [0, 1, 2] : [100, 250, 400], selector = spacingSelector();
+            const colours = Approved.patternColours(SettingsProof, "main", rows.length, false);
             for (const choice of [0, 1, 2, 3, 4]) {
                 choose(selector, choice);
                 const layer = named("layer");
@@ -3260,9 +3394,7 @@ Rectangle {
                     fuzzyCompare(layer.rowOf(i), stackedAt(i, rows.length, 0), 1e-9, "A changed height places each Stacked baseline at the closed-form spacing rule");
                 const height = stackedAt(0, rows.length, 1) - stackedAt(0, rows.length, 0);
                 fuzzyCompare(layer.patternHeight, height, 1e-9, "The actual height equals the closed-form spacing height inside both half-em margins");
-                checkDatasetTicks(rows, Approved.colours(SettingsProof, "earth", "measured", 3, false, {
-                    scan: true
-                }));
+                checkDatasetTicks(rows, colours);
             }
         }
 
@@ -3273,53 +3405,34 @@ Rectangle {
             const scan = open(data.mode, "rows");
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             ready(scan);
-            exposeStack();
-            const toggle = data.mode === "stacked" ? named("toolbar.reverse") : named("toolbar.direction");
-            verify(toggle !== undefined && toggle.enabled, "Stacked exposes reversal and Map exposes the named direction selector");
-            const colours = Approved.patternColours(SettingsProof, "main", 3, data.dark), location = Globals.Vars.settingsFile;
+            const colours = Approved.patternColours(SettingsProof, "main", 3, data.dark);
+            if (data.mode === "map")
+                verify(named("toolbar.direction").enabled, "The Map exposes its usable Normal and Inverted direction selector");
 
-            for (const reversed of [true, false, true]) {
-                const toggle = data.mode === "stacked" ? named("toolbar.reverse") : named("toolbar.direction");
+            for (const reversed of data.mode === "map" ? [true, false, true] : [false]) {
                 if (data.mode === "map") {
-                    choose(toggle, reversed ? 2 : 1);
-                    compare(Session.project.mapDirection, reversed ? "inverted" : "normal", "The Map direction selector updates the named project direction");
-                } else {
-                    if (toggle.checked !== reversed)
-                        mouseClick(toggle, toggle.width / 2, toggle.height / 2);
-                    tryCompare(toggle, "checked", reversed, 1000, "Actual pointer input reverses Stacked in both directions");
-                }
-                if (data.mode === "stacked") {
-                    tryVerify(() => SettingsProof.value(location, "ScanViews", "stackedReversed") === reversed, 2000, "Stacked reversal reaches its own saved setting");
-                    const fresh = SettingsProof.restart('import QtQuick; import edi.app; QtObject { property bool stacked:Preferences.scanStackedReversed }');
-                    verify(!fresh.error, "A fresh engine reads the Stacked reversal setting");
-                    compare(fresh.stacked, reversed, "Stacked remembers its reversal after restart");
-                } else {
+                    choose(named("toolbar.direction"), reversed ? 2 : 1);
+                    compare(Session.project.mapDirection, reversed ? "inverted" : "normal", "The Map selector updates the named project direction");
                     Ui.saveProject(this, Session, "The named Map direction saves in the actual project");
                     compare(Session.project.stackedSpacing, "wide", "Map direction changes preserve the independent Stacked spacing");
                     chart.destroy();
                     chart = null;
                     Session.closeProject();
                     verify(Session.openProject(projectLocation), "The actual saved Map direction project reopens");
-                    chart = factory.createObject(surface, {
-                        project: Session.project,
-                        mode: "map",
-                        shown: true
-                    });
+                    chart = factory.createObject(surface, {project: Session.project, mode: "map", shown: true});
                     tryCompare(Session.project.scanViews, "loaded", Session.project.scanViews.count, 8000, "The reopened Map loads every independently written row");
                     compare(Session.project.mapDirection, reversed ? "inverted" : "normal", "Normal and Inverted survive the actual project persistence boundary");
                 }
-                surface.Window.window.update();
-                verify(waitForRendering(chart), "The reverse input reaches actual pattern and dataset-tick pixels");
-                const expected = data.mode === "stacked" && reversed ? colours.slice().reverse() : colours;
-                checkDatasetTicks([100, 250, 700], expected);
+                settledFrame(chart, "The current palette and direction reach the actual pattern and tick pixels");
+                checkDatasetTicks([100, 250, 700], colours);
                 const layer = named("layer"), axes = named("axes"), frame = logicalImage(chart);
                 const y = data.mode === "stacked" ? stackedAt(2, 3, 1) : 700;
                 const at = layer.mapToItem(chart, layer.width * .4, (axes.axisY.max - y) / (axes.axisY.max - axes.axisY.min) * layer.height);
-                const colour = data.mode === "stacked" ? expected[2] : reversed ? "#440154" : "#fde725";
+                const colour = data.mode === "stacked" ? colours[2] : reversed ? "#440154" : "#fde725";
                 let drawn = false;
                 for (let dy = -2; dy <= 2; ++dy)
                     drawn = drawn || ink(frame.pixel(Math.round(at.x), Math.round(at.y) + dy), rgb(colour), chart.colors.chartBackground);
-                verify(drawn, "Reversal changes the actual independent dataset colour or frozen viridis endpoint in the drawn view");
+                verify(drawn, "Stacked draws the approved dataset colour and Map draws the independently pinned viridis endpoint for its direction");
             }
         }
         // Capture just the production layer against the white test canvas.
@@ -3537,6 +3650,11 @@ Rectangle {
             const axes = named("axes"), layer = named("layer"), pointer = named("pointer");
             const box = named("zoomBox"), tip = named("hover");
             const files = ["all594687.dat", "all594791.dat", "all594842.dat"];
+            if (data.renderer === "gpu") {
+                tryCompare(RenderingInfo, "detected", true, 3000, "The scene graph identifies its real renderer");
+                if (RenderingInfo.api === "Software")
+                    skip("The scene graph is using Software, so GPU drawing is unavailable");
+            }
             tryCompare(layer, "gpu", data.renderer === "gpu", 3000,
                 "The production plot uses the requested rendering path");
             compare([0, 1, 2].map(row => scan.rowText(row)), files,
@@ -3652,6 +3770,11 @@ Rectangle {
             const files = ["all594687.dat", "all594791.dat", "all594842.dat"];
             compare([0, 1, 2].map(row => scan.rowText(row)), files,
                 "The spacing witness publishes its three authored filenames");
+            if (data.renderer === "gpu") {
+                tryCompare(RenderingInfo, "detected", true, 3000, "The scene graph identifies its real renderer");
+                if (RenderingInfo.api === "Software")
+                    skip("The scene graph is using Software, so GPU drawing is unavailable");
+            }
             tryCompare(layer, "gpu", data.renderer === "gpu", 3000,
                 "The placement witness draws through the requested renderer");
             chart.setZoom([10, 112.4], [-0.1, 1.1]);
@@ -3916,8 +4039,8 @@ Rectangle {
                 tryVerify(() => project.readyForEdit(), 5000, "The preceding bank edit settles");
                 const builds = layer.traceBuildCount;
                 verify(regions.setStart(row, time - 0.00005), "The authored region moves onto its bank's extremum");
-                tryVerify(() => layer.traceBuildCount > builds, 5000,
-                    "The chart rebuilds its rendered reduction for the edited bank mask");
+                tryVerify(() => layer.traceBuildCount > builds && !project.calculating && project.readyForEdit(), 5000,
+                    "The edited bank mask settles and the chart rebuilds its rendered reduction");
             }
 
             edit(first, 0, 13 + 1000 * left);
@@ -4662,7 +4785,7 @@ Rectangle {
                     surface.Window.window.update();
                     verify(waitForRendering(chart), "The TOF axis redraws its tick labels after resizing and real zoom input");
                     const layer = named("layer"), axes = named("axes"), origin = layer.mapToItem(chart, 0, 0);
-                    const labels = Render.texts(axes).filter(item => item.visible && /^[-−+0-9.,eE ]+$/.test(item.text)).map(item => {
+                    const labels = Render.texts(axes).filter(item => item.visible && /^[−+-]?\d+(?:[.,]\d+)*(?:(?:[eE][−+-]?\d+)|(?:×10[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))?$/.test(item.text.trim())).map(item => {
                         const p = item.mapToItem(chart, 0, 0);
                         return {
                             item,
@@ -4698,17 +4821,29 @@ Rectangle {
                 height: 500
             });
             const scan = Session.project.scanViews;
-            ready(scan);
+            if (data.mode === "stacked") {
+                Preferences.chartHighlightSelected = false;
+                chart.shown = true;
+                const layer = named("layer");
+                tryVerify(() => scan.pending === 0 && scan.failed === 0 &&
+                    layer.drawnDatasetCount > 2 && scan.loaded >= layer.drawnDatasetCount, 8000,
+                    "All curves requested by the dense Stacked view finish reading");
+                settledFrame(chart, "The demand-loaded dense curves have a completed frame");
+            } else {
+                ready(scan);
+            }
             compare(scan.count, count, "The dense actor has every independently generated dataset");
             const selector = axisControl("y");
             let choice = -1;
             for (let i = 0; i < selector.count; ++i)
-                if (data.kind === "value" ? /temperature/i.test(selector.textAt(i)) : selector.textAt(i) === data.kind)
+                if (data.kind === "value" ? /temperature/i.test(selector.textAt(i)) : selector.textAt(i) === (joint ? "Datablock" : "File"))
                     choice = i;
             verify(choice >= 0, "Dense row-label input reaches the real file, datablock or scan-value choice");
             choose(selector, choice);
             function name(i) {
-                return data.kind === "value" ? 100 + i * 7 + .345 : "row_" + String(i).padStart(3, "0") + (joint ? "" : ".dat");
+                // Neighbours are seven kelvin apart, so the common label precision is one decimal.
+                return data.kind === "value" ? (100 + i * 7 + .345).toFixed(1) + " K" :
+                    "row_" + String(i).padStart(3, "0") + (joint ? "" : ".dat");
             }
             function visibleIndices() {
                 const labels = rowLabels();
@@ -4718,9 +4853,11 @@ Rectangle {
             }
             let shown = visibleIndices();
             verify(shown.length > 2 && shown.length < count, "Crowded rows thin their labels while retaining a readable spread across the plot");
+            const layer = named("layer");
             const selected = Array.from({
                 length: count - 8
-            }, (_, i) => i + 4).find(i => !shown.includes(i));
+            }, (_, i) => i + 4).find(i => !shown.includes(i) &&
+                (data.mode !== "stacked" || Number.isFinite(layer.valueAt(i, layer.xMin + .01 * (layer.xMax - layer.xMin)))));
             verify(selected !== undefined, "The dense witness chooses a dataset whose label was thinned out");
             const axes = named("axes"), pointer = named("pointer"), row = data.mode === "stacked" ? stackedAt(selected, count, 0) : data.kind === "value" ? 100 + selected * 7 + .345 : selected;
             mouseClick(pointer, pointer.width * (data.mode === "stacked" ? .001 : .5), (axes.axisY.max - row - (data.mode === "stacked" ? 0 : data.kind === "value" ? .7 : .1)) / (axes.axisY.max - axes.axisY.min) * pointer.height);
@@ -4750,10 +4887,14 @@ Rectangle {
             const top = (axes.axisY.max - (row + 3 * step)) / (axes.axisY.max - axes.axisY.min) * pointer.height;
             const bottom = (axes.axisY.max - (row - 3 * step)) / (axes.axisY.max - axes.axisY.min) * pointer.height;
             mouseDrag(pointer, pointer.width * .2, top, pointer.width * .6, bottom - top, Qt.LeftButton);
-            verify(waitForRendering(chart), "Actual drag zoom gives the formerly crowded rows room to reappear");
-            shown = visibleIndices();
-            for (let i = selected - 2; i <= selected + 2; ++i)
-                verify(shown.includes(i), "Every independently in-range row label reappears once zoom makes its spacing readable");
+            tryVerify(() => chart.zoomY.length === 2 && layer.yMin === chart.zoomY[0] &&
+                layer.yMax === chart.zoomY[1], 3000, "The real drag settles the dense plot to its new vertical range");
+            const nearby = [selected - 2, selected - 1, selected, selected + 1, selected + 2];
+            tryVerify(() => {
+                shown = visibleIndices();
+                return nearby.every(i => shown.includes(i));
+            }, 2000, "Every independently in-range row label reappears once zoom makes its spacing readable");
+            settledFrame(chart, "The zoomed labels appear in a completed frame");
         }
 
         function test_coincident_dataset_identity_data() {
@@ -4775,7 +4916,7 @@ Rectangle {
             Preferences.patternYScale = "linear";
             Preferences.chartHighlightSelected = false;
             Preferences.scanMapColours = "viridis";
-            Preferences.scanStackedPalette = "earth";
+            Approved.setScheme(Preferences, "main");
             const root = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/scan_template/project"));
             const fixture = Input.coincident(SettingsProof, root, data.shape === "all");
             verify(Session.openProject(root), "Coincident datasets open through the ordinary project and scan reader");
@@ -4812,9 +4953,7 @@ Rectangle {
             }
             verify(waitForRendering(chart), "The independent identity observer captures completed data pixels without the selection border");
             const frame = logicalImage(chart);
-            const colours = chart.mode === "stacked" ? Approved.colours(SettingsProof, "earth", "measured", fixture.intensities.length, false, {
-                scan: true
-            }).map(rgb) : fixture.intensities.map(level => {
+            const colours = chart.mode === "stacked" ? Approved.patternColours(SettingsProof, "main", fixture.intensities.length, false).map(rgb) : fixture.intensities.map(level => {
                 const sample = samples.find(value => value.index === level);
                 return {
                     r: Math.round(sample.rgb[0] * 255) / 255,
@@ -4826,7 +4965,13 @@ Rectangle {
                 return [.31, .57, .79].every(fraction => {
                     const at = layer.mapToItem(chart, Math.round(layer.width * fraction), y);
                     const pixel = image.pixel(Math.round(at.x), Math.round(at.y));
-                    return chart.mode === "stacked" ? ink(pixel, colours[row], chart.colors.chartBackground) : ["r", "g", "b"].every(c => Math.abs(pixel[c] - colours[row][c]) <= 1 / 255);
+                    if (chart.mode !== "stacked")
+                        return ["r", "g", "b"].every(c => Math.abs(pixel[c] - colours[row][c]) <= 1 / 255);
+                    // Stacked strokes are at least one pixel wide at 75% opacity. A horizontal stroke
+                    // split across two raster rows covers at least half of one pixel.
+                    const coverage = (1 - Math.min(pixel.r, pixel.g, pixel.b)) /
+                                     (1 - Math.min(colours[row].r, colours[row].g, colours[row].b));
+                    return coverage >= .75 / 2 && ink(pixel, colours[row], chart.colors.chartBackground);
                 });
             }
             function locations(row, image) {
@@ -4948,8 +5093,7 @@ Rectangle {
                     "Each included-range choice and fine zoom reach the completed production frame");
             }
             function setIncluded(on) {
-                if (button.checked !== on)
-                    mouseClick(button, button.width / 2, button.height / 2);
+                clickScanToggle(button, on);
                 tryCompare(scan, "includedOnly", on, 1000, "Real toolbar input changes the included-only drawing choice");
                 if (data.kind === "sparse")
                     zoomTo([shown(12), shown(18)].sort((a, b) => a - b));

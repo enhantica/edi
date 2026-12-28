@@ -266,20 +266,25 @@ def savers() -> list:
                         and key == 'build-webassembly'
                         and cache in BROWSER_CACHE_KEYS
                     )
+                    # main reads no dev cache, so the release's web build keeps its own.
+                    on_main = path.name == 'pages.yml' and cache == (
+                        '${{ steps.wasm-cache.outputs.objects }}'
+                    )
                     found.append(
                         pytest.param(
                             step,
                             outputs,
                             allows_next,
                             browser_save,
+                            on_main,
                             id=f'{path.stem}-{key}-{step.get("name")}',
                         )
                     )
     return found
 
 
-@pytest.mark.parametrize(('step', 'outputs', 'allows_next', 'browser_save'), savers())
-def test_cache_saves_follow_branch_policy(step, outputs, allows_next, browser_save):
+@pytest.mark.parametrize(('step', 'outputs', 'allows_next', 'browser_save', 'on_main'), savers())
+def test_cache_saves_follow_branch_policy(step, outputs, allows_next, browser_save, on_main):
     name = step.get('name')
     pulls, on_dev = name in {SDK, PREPARED, STOPPED}, name != STOPPED
     if name == STOPPED:
@@ -299,7 +304,8 @@ def test_cache_saves_follow_branch_policy(step, outputs, allows_next, browser_sa
         ('pull_request', 'refs/pull/42/merge', pulls),
         ('pull_request', 'refs/heads/dev', pulls),
         ('pull_request', 'refs/heads/next-probe', pulls),
-        ('push', 'refs/heads/main', False),
+        ('push', 'refs/heads/main', on_main),
+        ('workflow_dispatch', 'refs/heads/main', on_main),
         ('workflow_dispatch', 'refs/heads/probe-next-test', False),
         ('workflow_dispatch', 'refs/tags/next-probe', False),
     ):

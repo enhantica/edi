@@ -85,6 +85,7 @@ T.Button {
         anchors.fill: control
         cursorShape: undefined  // prevents changing the cursor
         hoverEnabled: false
+        containmentMask: control.containmentMask
         onPressed: mouse => mouse.accepted = false
     }
 

@@ -682,21 +682,11 @@ public:
         if (json.isNull()) return {{"error", QString::fromUtf8(process.readAllStandardError())}};
         return json.toVariant().toMap();
     }
-    Q_INVOKABLE QVariantMap htmlEvolutionFacts(const QUrl& location, bool structure = false) const {
-        if (!absoluteLocalFileUrl(location)) return {{"error", "Expected an absolute local-file URL"}};
-        QDir root(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath());
-        root.cd("../../..");
-        const auto python = QStandardPaths::findExecutable("python");
-        if (python.isEmpty()) return {{"error", "Browser observer requires the runner's Python"}};
-        QProcess process;
-        QStringList args{root.filePath("tests/fixtures/report_evolution/observe_browser.py"), location.toLocalFile()};
-        if (structure) args.append("--structure");
-        process.start(python, args);
-        // The browser observer allows 60 s for startup/frames and up to 6 s for child cleanup.
-        if (!process.waitForFinished(70000)) { process.kill(); process.waitForFinished(1000); return {{"error", "Actual HTML browser did not finish"}}; }
-        const auto json = QJsonDocument::fromJson(process.readAllStandardOutput());
-        if (json.isNull()) return {{"error", QString::fromUtf8(process.readAllStandardError())}};
-        return json.toVariant().toMap();
+    Q_INVOKABLE QVariantMap htmlEvolutionFacts(const QUrl& location) const {
+        return htmlBrowserFacts(location, {});
+    }
+    Q_INVOKABLE QVariantMap htmlStructureFacts(const QUrl& location) const {
+        return htmlBrowserFacts(location, {"--structure"});
     }
     Q_INVOKABLE QVariantMap reportHtmlMatrices(const QUrl& location) const {
         if (!absoluteLocalFileUrl(location)) return {{"error", "Expected an absolute local-file URL"}};
@@ -1506,6 +1496,31 @@ public:
         return result;
     }
 private:
+    static QVariantMap htmlBrowserFacts(const QUrl& location, const QStringList& options) {
+        if (!absoluteLocalFileUrl(location)) return {{"error", "Expected an absolute local-file URL"}};
+        QDir root(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath());
+        root.cd("../../..");
+        const auto python = QStandardPaths::findExecutable("python");
+        if (python.isEmpty()) return {{"error", "Browser observer requires the runner's Python"}};
+        QProcess process;
+        const QStringList args{root.filePath("tests/fixtures/report_evolution/observe_browser.py"),
+                               location.toLocalFile()};
+        process.start(python, args + options);
+        // The browser observer allows 60 s for startup and frames, plus up to 6 s for cleanup.
+        if (!process.waitForFinished(70000)) {
+            const auto error = process.errorString();
+            process.kill();
+            process.waitForFinished(1000);
+            return {{"error", error}, {"browser_log", QString::fromUtf8(process.readAllStandardError())}};
+        }
+        const auto json = QJsonDocument::fromJson(process.readAllStandardOutput());
+        if (json.isNull()) {
+            return {{"error", "Browser observer did not return JSON"},
+                    {"browser_log", QString::fromUtf8(process.readAllStandardError())}};
+        }
+        return json.toVariant().toMap();
+    }
+
     static bool absoluteLocalFileUrl(const QUrl& url) {
         return url.isValid() && url.isLocalFile() && url.host().isEmpty() && !url.hasQuery() &&
                !url.hasFragment() && QDir::isAbsolutePath(url.toLocalFile());

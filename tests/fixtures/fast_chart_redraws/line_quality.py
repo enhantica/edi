@@ -150,7 +150,7 @@ def stroke_reference(receipt, samples=16):
         width * dpr / 2,
         samples,
     )
-    canvas = np.zeros((round(384 * dpr), round(512 * dpr)))
+    canvas = np.zeros((round(300 * dpr), round(512 * dpr)))
     canvas[coordinates] = area * opacity
     colour = np.array([int(receipt['colour'][i : i + 2], 16) for i in (1, 3, 5)])
     return np.round(255 - (255 - colour) * canvas[..., None]).astype(np.uint8)
@@ -185,7 +185,7 @@ def metrics(reference, candidate, receipt):
     if reference.shape != candidate.shape:
         raise ValueError('Paired Pattern and Stacked rasters must have identical physical grids')
     dpr = receipt['dpr']
-    if reference.shape[:2] != (round(384 * dpr), round(512 * dpr)):
+    if reference.shape[:2] != (round(300 * dpr), round(512 * dpr)):
         raise ValueError('The native quality capture must use the requested physical DPR')
     h, w = round(receipt['height'] * dpr), round(receipt['width'] * dpr)
     opacity = receipt['reference_opacity']
