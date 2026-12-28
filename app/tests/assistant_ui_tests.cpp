@@ -2541,8 +2541,9 @@ private slots:
         crystal.rwp = 0.05;
         crystal.stages = {last, weak};
         const auto written = QString::fromStdString(edi::fit_sequence_report_text(crystal));
+        const auto powder = QString::fromStdString(edi::label("fit_result.prof_wr_factor"));
         for (const auto& tables : {edi_app::FitViewModel::stagedTables(crystal, {}), edi_app::FitViewModel::savedTables(written, {})})
-            QVERIFY2(tables.contains(QString::fromUtf8("1.50 with, wR(F²) 5")) && !tables.contains("Rwp"), qPrintable(tables));
+            QVERIFY2(tables.contains(QString::fromUtf8("1.50 with, wR(F²) 5")) && !tables.contains(powder), qPrintable(tables));
         const auto card = edi::fit_steps(edi::Project(), crystal);
         QVERIFY(card.size() == 1 && card.front().reason.find("wR(F²) 5") != std::string::npos);
     }
