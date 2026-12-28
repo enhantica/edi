@@ -80,19 +80,13 @@ QJsonObject savePolicyRecord(const QString& folder) {
 void captureSavePolicy(const QString& folder) {
     if (observeSavePolicy) savePolicySnapshots.append(savePolicyRecord(folder));
 }
-QString publishedLinkedFolder(Session&, const QString&, const QString&, QTemporaryDir&);
+QString publishedLinkedFolder(Session&, const QString&, const QString&, QTemporaryDir&,
+                              const QTemporaryDir* browserReplay = nullptr);
 
 // What the save handed over: the folder or archive on disk, or the files given to the browser.
 QJsonObject publishedRecord(Session& session, const QString& route, const QString& destination,
                             QTemporaryDir& temp) {
-    const auto published =
-        route == "web-download"
-            ? (downloadedArchive.isEmpty()
-                   ? QString()
-                   : QString::fromStdString(edi::unpack_project_archive(
-                         downloadedArchive.toStdString(),
-                         temp.filePath("published-download").toStdString())))
-            : publishedLinkedFolder(session, route, destination, temp);
+    const auto published = publishedLinkedFolder(session, route, destination, temp);
     if (published.isEmpty()) return {};
     if (route.startsWith("web-") && !savePolicySnapshots.isEmpty()) {
         // A browser place has no path on the disk, so linked data are found from where the save
