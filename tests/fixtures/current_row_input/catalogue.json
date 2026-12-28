@@ -125,6 +125,7 @@
   {
     "type": "MeasuredRangeGroup",
     "table": "data.list",
+    "hoverTint": false,
     "path": "Pages/Experiment/MeasuredRangeGroup.qml",
     "owner": "experiment",
     "editable": [],
@@ -134,6 +135,7 @@
   {
     "type": "ReflectionsGroup",
     "table": "reflections.list",
+    "hoverTint": false,
     "path": "Pages/Experiment/ReflectionsGroup.qml",
     "owner": "experiment",
     "editable": [],
@@ -189,6 +191,7 @@
   {
     "type": "FitStartGroup",
     "table": "fitStart.list",
+    "hoverTint": false,
     "path": "Pages/Analysis/FitStartGroup.qml",
     "owner": "analysis",
     "editable": [],
@@ -270,6 +273,7 @@
   {
     "type": "SingleCrystalTable",
     "table": "singleCrystal.reflections",
+    "hoverTint": false,
     "path": "Components/SingleCrystalTable.qml",
     "owner": "experiment",
     "editable": [],

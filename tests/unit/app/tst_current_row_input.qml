@@ -122,6 +122,13 @@ Item {
         id: makeGeneratedGroup
         GeneratedGroup {}
     }
+    Component {
+        id: rowHoverWitness
+        HoverHandler {
+            target: null
+            acceptedDevices: PointerDevice.Mouse
+        }
+    }
     TestCase {
         id: test
         name: "CurrentRowInput"
@@ -473,9 +480,13 @@ Item {
                 const row = inputTarget(() => table.itemAtIndex(target), true);
                 const receiver = row.Window.window.contentItem;
                 const at = row.mapToItem(receiver, 4, 4);
+                const witness = rowHoverWitness.createObject(row);
                 mouseMove(receiver, at.x, at.y);
+                tryCompare(witness, "hovered", true, 1500, "The pointer reaches the actual row before its colour is checked");
                 const theme = data.dark ? "dark" : "light";
-                tryVerify(() => rowPixel(target) === RowStyle.reference.hover[theme], 1500, "Only the row under the pointer receives the independent hover background");
+                const expected = data.hoverTint === false ? ordinary(target, data) : RowStyle.reference.hover[theme];
+                tryVerify(() => rowPixel(target) === expected, 1500, "The hovered row retains its declared background colour");
+                witness.destroy();
                 if (target)
                     tryVerify(() => rowPixel(0) === ordinary(0, data), 1500, "The row outside the mouse keeps its ordinary background after its colour transition");
                 noFill(data);
