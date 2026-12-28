@@ -1678,15 +1678,6 @@ error = "AssertionError tests/system/app/test_magnetic_k_set.py:47"
 issue = "533"
 
 [[test]]
-nodeid = "tests/integration/app/test_shared_pattern_chart.py::test_shared_chart_acceptance[hidden_work]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The build of the chart observer runs past its two minutes, so the check itself never runs."
-expires = 2027-01-15
-setup_error = "Failed tests/integration/app/test_shared_pattern_chart.py:59"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/app/test_stability_feedback.py::test_error_feedback_actions[e_user_can_open_likes_from_home_despite_timing]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -22362,15 +22353,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "tests/unit/app/tst_replaced_data_drawn.qml(52) () 'The regression opens its independently authored powder input' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_shared_pattern_chart.qml::SharedPatternChart::test_hidden_pages_do_no_chart_work"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_shared_pattern_chart.qml(391) () Each shown host coalesces pending changes into one measured catch-up"
 issue = "508"
 
 [[test]]

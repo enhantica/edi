@@ -23,6 +23,7 @@ Rectangle {
     TestCase {
         name: "ReportContextBoundary"
         when: windowShown
+        readonly property var schemes: ["main", "colourBlindSafe"]  // ADR-0084
         property var page
         property var frozen
         property var browserExport
@@ -80,6 +81,29 @@ Rectangle {
             }
             return copy;
         }
+        function sameProjectedPoints(html, raw) {
+            // HTML stores the coordinates in traces to seven significant figures and can share an earlier x grid.
+            function sameAxis(rendered, original) {
+                return Array.isArray(rendered) && rendered.length === original.length
+                    && original.every((value, i) => {
+                        if (value === null || value === 0)
+                            return rendered[i] === value;
+                        const place = Math.floor(Math.log10(Math.abs(value))) - 6;
+                        const rounding = 0.5 * Math.pow(10, place);
+                        return typeof rendered[i] === "number"
+                            && Math.abs(rendered[i] - value) <= rounding + Number.EPSILON * Math.abs(value);
+                    });
+            }
+            return html.experiments.length === raw.experiments.length && raw.experiments.every((experiment, i) => {
+                const traces = html.experiments[i].pattern.browser?.traces;
+                const series = experiment.pattern.series;
+                return Array.isArray(traces) && traces.length === series.length && series.every((row, j) => {
+                    const trace = traces[j];
+                    const x = trace.x ?? traces[trace.x_from]?.x;
+                    return sameAxis(x, row.x) && sameAxis(trace.y, row.y);
+                });
+            });
+        }
         function same(left, right) {
             function order(value) {
                 if (Array.isArray(value))
@@ -97,7 +121,7 @@ Rectangle {
         function test_all_report_surfaces_use_identical_stored_inputs_data() {
             const cases = [];
             for (const browser of [false, true])
-                for (const scheme of Approved.activeSchemes)
+                for (const scheme of schemes)
                     for (const shown of [0, 1])
                         cases.push({
                             tag: (browser ? "browser-" : "desktop-") + scheme + "-bank" + shown,
@@ -140,13 +164,14 @@ Rectangle {
             const expected = normalized(facts.python_model), failures = [];
             const canonical = normalized(facts.canonical_model);
             canonical.contents = canonical.contents.filter(item => item.included);
-            if (!same(sharedModel(facts.python_display), sharedModel(canonical)))
+            const display = normalized(facts.python_display);
+            if (!same(sharedModel(display), sharedModel(canonical)) || !sameProjectedPoints(display, canonical))
                 failures.push("The implicit notebook display differs from its documented default inputs");
             if (!same(normalized(BoundaryProof.fullModel(Session.project.report)), expected))
                 failures.push("Explicit report inputs produce different public app and Python models");
             expected.contents = expected.contents.filter(item => item.included);
             const html = normalized(facts.python_html);
-            if (!same(sharedModel(html), sharedModel(expected)))
+            if (!same(sharedModel(html), sharedModel(expected)) || !sameProjectedPoints(html, expected))
                 failures.push("The HTML report changes the public Python model");
             for (const route of ["python_save_html", "python_save", "cli_output", "cli_save"])
                 if (!same(normalized(facts[route]), html))
@@ -197,7 +222,7 @@ Rectangle {
             for (const input of ["tests/fixtures/report_options/pairs", "tests/fixtures/report_context/long-scan"]) {
                 verify(Session.openProject(Probe.repoUrl(input)), "The live Session changes independently of the fixed report renderer");
                 tryCompare(Session.project, "calculating", false, 15000, "The unrelated project finishes opening");
-                for (const scheme of Approved.activeSchemes) {
+                for (const scheme of schemes) {
                     Approved.setScheme(Preferences, scheme);
                     const charts = Render.descendants(frozen).filter(item => item.objectName === "report.evolution");
                     compare(charts.length, series.length, "The native observer reaches every actual report evolution chart");
