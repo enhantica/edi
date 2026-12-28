@@ -66,6 +66,8 @@ def parse(report: str, selected: str = '') -> tuple[dict[str, tuple[str, str]], 
                 function = selected
             outcome = OUTCOME.get(kind, 'failed')
             before, text = found.get(function, ('passed', ''))
+            if outcome == before == 'failed':
+                text += f'{known_reds.ADDITIONAL_QML_FAILURE}\n'
             if outcome != 'passed':
                 text += f'({row}){rest}\n'
             found[function] = (max(before, outcome, key=WORST.get), text)

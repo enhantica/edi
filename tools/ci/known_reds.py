@@ -37,6 +37,8 @@ def timed_out(error: str) -> bool:
 # crash or a missing prerequisite inside its driver; so no browser check is ever a known red.
 # Where a Qt Quick test function failed, as its message says.
 QML_LOCATION = re.compile(r'Loc: \[(?:.*?/)?((?:tests|docs)/[^()\]]+\(\d+\))\]')
+# A Qt Quick function can emit several failed records before it returns.
+ADDITIONAL_QML_FAILURE = 'Additional Qt failure:'
 # The value lines of a failed Qt Quick comparison.
 COMPARED = re.compile(r'\s*(?:Actual|Expected)\s*\(')
 # A frame of a pytest traceback as the report prints it.
@@ -122,7 +124,8 @@ class KnownRed:
     `file(line)` and the message line before it, digits as `#`; a browser check has none. An
     entry matches only a failure that looks the same, so another failure of a listed test stays
     red; an entry without one matches none, and a time limit is never listed. `message_contains`
-    can further restrict a shared assertion to the detailed failure it reports.
+    can further restrict a shared assertion to the detailed failure it reports. A Qt Quick entry
+    can require a single failure in the entire function.
     """
 
     owner: str
@@ -132,12 +135,15 @@ class KnownRed:
     setup_error: str | None = None
     error: str | None = None
     message_contains: str | None = None
+    single_failure: bool = False
 
     def matches(self, phase: str, error: str | None, message: str = '') -> bool:
         """Whether a failure of this phase with this identity is the listed one."""
         if not error or timed_out(error):
             return False
         if self.message_contains and self.message_contains not in message:
+            return False
+        if self.single_failure and ADDITIONAL_QML_FAILURE in message:
             return False
         if self.setup_error is not None:
             return phase == 'setup' and error == self.setup_error
@@ -188,6 +194,7 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
             'issue',
             'error',
             'message_contains',
+            'single_failure',
         } != set(fields):
             raise ValueError('each test needs nodeid, owner, reason, expires and platforms')
         nodeid, owner, reason, expires, platforms = (row[key] for key in fields)
@@ -214,8 +221,20 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
         if issue is not None and not (isinstance(issue, str) and ISSUE_KEY.fullmatch(issue)):
             raise ValueError(f'{nodeid}: issue must be an edi issue number or pending-<name>')
         setup_error, error, message_contains = failure_identity(nodeid, row)
+        single_failure = row.get('single_failure', False)
+        if type(single_failure) is not bool or (
+            single_failure and ('.qml::' not in nodeid or error is None or setup_error is not None)
+        ):
+            raise ValueError(f'{nodeid}: single_failure requires a Qt Quick call identity')
         found[nodeid] = KnownRed(
-            owner, reason, expires, tuple(platforms), setup_error, error, message_contains
+            owner,
+            reason,
+            expires,
+            tuple(platforms),
+            setup_error,
+            error,
+            message_contains,
+            single_failure,
         )
     return found
 

@@ -733,8 +733,7 @@ OnlineLoadSession {
     }
 
     function draftPointer(item) {
-        const point = Ui.clickPoint(item);
-        verify(point, "Review 8 F3: the selector or popup item exposes its real pointer position");
+        const point = Ui.pointerAfterFrame(this, app, item);
         const screen = item.mapToItem(app.contentItem, point.x, point.y);
         verify(screen.x >= 0 && screen.x < app.width && screen.y >= 0 && screen.y < app.height,
                "The selector or popup item is inside the window");

@@ -57,6 +57,15 @@ TestCase {
         if (app)
             app.destroy();
     }
+    function dismissOpenRefusal() {
+        let refusal;
+        tryVerify(() => {
+            refusal = Probe.visiblePopups(app).find(item => item.objectName === "refusal.dialog" && item.opened);
+            return refusal?.title === "The project was not opened";
+        }, 2000, "The rejected project explains why it did not open");
+        refusal.close();
+        tryCompare(refusal, "visible", false, 3000, "The expected Open refusal is dismissed before the valid control");
+    }
     function openInput(name, controls = true, prepare = null) {
         inputUrl = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/" + name));
         if (prepare)
@@ -1356,15 +1365,8 @@ O1 O a ${oxygen} 1 .2 Biso
         verify(SettingsProof.write(validRoot, "structures/recorded.edi", source), "Construction Open also has a byte-matched valid control");
         const invalidOpened = Session.openProject(invalidRoot);
         const invalidPublished = invalidOpened && Session.project.structureIndex(childName) >= 0;
-        if (!invalidOpened) {
-            let refusal;
-            tryVerify(() => {
-                refusal = Probe.visiblePopups(app).find(item => item.objectName === "refusal.dialog" && item.opened);
-                return refusal?.title === "The project was not opened";
-            }, 2000, "The malformed project explains why it did not open");
-            refusal.close();
-            tryCompare(refusal, "visible", false, 3000, "The expected Open refusal is dismissed before the valid control");
-        }
+        if (!invalidOpened)
+            dismissOpenRefusal();
         Session.closeProject();
         verify(Session.openProject(validRoot), "Construction Open admits the real recorded child");
         verify(Session.project.structureIndex(childName) >= 0, "The valid construction project publishes the original child");
@@ -1412,6 +1414,8 @@ O1 O a ${oxygen} 1 .2 Biso
         verify(SettingsProof.write(valid, "structures/recorded_origin.edi", fixture), "The correct quarter shift enters Construction Open");
         const invalidOpened = Session.openProject(invalid);
         const invalidPublished = invalidOpened && Session.project.structureIndex("recorded_origin") >= 0;
+        if (!invalidOpened)
+            dismissOpenRefusal();
         Session.closeProject();
         verify(Session.openProject(valid) && Session.project.structureIndex("recorded_origin") >= 0, "The project reader admits the correct recorded setting");
         compare([refusedDirectly, retained, invalidPublished], [true, true, false], "Both app file readers refuse an explicit identity that contradicts the recorded origin");

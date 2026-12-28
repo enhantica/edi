@@ -170,7 +170,7 @@ jobs:
 
           retention-days: 1  # the publish job takes it in this run
   wasm:
-    timeout-minutes: 81
+    timeout-minutes: 90
     needs: [pin, crysta-sdk]
     name: build WebAssembly
     if: github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && github.event_name != 'release' && github.ref_type == 'branch' && (github.event_name != 'workflow_dispatch' || inputs.component != 'docs')
@@ -227,6 +227,8 @@ jobs:
           sudo swapon "$dir/edi-swap"
           free -m
       - name: Build the multithread kit and pack the web app
+        # Under the job's own limit, so that a stopped build still saves what it compiled and a rerun goes on from there.
+        timeout-minutes: 78
         # The optimized module stays under GitHub's 100 MB file limit when it is published.
         env:
           EDI_WASM_OPTIMIZE_SIZE: 1
@@ -235,7 +237,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: pixi run --skip-deps ccache --show-stats --verbose
       - name: Save the WebAssembly compiler cache
-        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/dev' && !cancelled() && steps.wasm-cache.outcome == 'success' }}
+        if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') && !cancelled() && steps.wasm-cache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --skip-deps python

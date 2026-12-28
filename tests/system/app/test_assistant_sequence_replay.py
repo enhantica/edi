@@ -20,9 +20,9 @@ pytestmark = pytest.mark.skipif(
 
 
 def assert_displayed(report, rendered):
-    stages = assert_report_tables(rendered, report)
+    titles = assert_report_tables(rendered, report)
     assert report_link(rendered), 'The native fit card must end with a link to the Report page'
-    return stages
+    return titles
 
 
 @pytest.fixture(scope='module')
@@ -61,8 +61,8 @@ def test_offline_fit_turn_reaches_each_real_adapter(offline_fit_replay):
 
 def test_offline_fit_card_displays_native_table(offline_fit_replay):
     expected, (_, rendered) = offline_fit_replay
-    stages = assert_displayed(expected, rendered)
+    titles = assert_displayed(expected, rendered)
     # What is ticked is fitted at once. Without a ticked scale no second try follows (ADR-0171).
-    assert [terms for _, terms in stages] == [('all selected parameters at once',)], (
+    assert titles == ['Step 1: All selected parameters at once'], (
         'The Lorentz-X replay must show its one step and name what that step fits'
     )

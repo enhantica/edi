@@ -8,7 +8,7 @@ from pathlib import Path
 
 import gemmi
 
-from conftest import crysta_reference_prefix
+from tests.conftest import crysta_reference_prefix
 from tests.fixtures.assistant_sequence.oracles import CASES
 from tests.fixtures.rank_deficiency import catalogue
 

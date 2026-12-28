@@ -147,7 +147,9 @@ TestCase {
             const listed = rows(project.parameters);
             ordered(listed.map(row => row.path).sort(), analysisPaths(expected, corpus).sort(), "I15: Analysis lists exactly the project's numerical inputs: " + expected.id);
             // Those symmetry sets are supplied independently by crysta.
-            const dependent = SymmetryOracle.structure(Probe.repoUrl("docs/user/cli/" + expected.id + "/project").toString().replace("file://", "")).filter(row => !row.independent);
+            const reference = SymmetryOracle.structures(corpus.project).find(block => block.name === expected.structure);
+            verify(reference !== undefined, "The independent oracle supplies the fixture's selected structure: " + expected.structure);
+            const dependent = reference.rows.filter(row => !row.independent);
             verify(dependent.length > 0, "I15/: independent reference supplies symmetry-dependent fields");
             dependent.forEach(field => {
                 const path = field.category === "cell" ? "structure.cell." + field.name : "structure.atom_sites[" + field.row + "]." + field.name;
