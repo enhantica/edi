@@ -267,6 +267,23 @@ def unwrap_expression(value):
     return str(value).strip().removeprefix('${{').removesuffix('}}').strip()
 
 
+def render_workflow_string(value, event, *, bindings):
+    """Expand workflow string expressions against an explicit replay context."""
+
+    def resolve(match):
+        atom = match[1].strip()
+        result = (
+            bindings[atom]
+            if atom in bindings
+            else expression_value(atom, event, bindings=bindings)
+        )
+        return str(result).lower() if isinstance(result, bool) else str(result)
+
+    rendered = re.sub(r'\$\{\{(.*?)\}\}', resolve, value, flags=re.DOTALL)
+    assert '${{' not in rendered, 'A replayed workflow string must resolve every expression'
+    return rendered
+
+
 def macos_plan_outputs(replay_app_from=''):
     """The normal planner receipt or the receipt from the replay-only branch."""
     if replay_app_from:
