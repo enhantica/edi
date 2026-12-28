@@ -1944,10 +1944,10 @@ private slots:
         if (!ticked)
             for (const auto& slot : edi::named_slots(live)) slot.parameter->free = false;
         edi::Parameter* width = nullptr;
-        if (QTest::currentDataTag() == std::string("pd-neut-cwl_lamn-3t2"))
+        if (QTest::currentDataTag() == std::string("pd-neut-cwl_lamn-3t2")) {
             for (const auto& entry : edi::parameter_entries(live))
-                if (entry.parameter && entry.path.ends_with("broad_lorentz_y")) width = entry.parameter;
-        if (width) {
+                if (entry.parameter && entry.path == "experiment.instrument_profile.broad_lorentz_y") width = entry.parameter;
+            QVERIFY(width);
             width->value = 0.05;
             width->free = true;
         }
@@ -1962,13 +1962,57 @@ private slots:
             differs << row.remove(QRegularExpression("( [-+.e0-9]+)? -> \\S+$"));
         }
         QCOMPARE(differs, known);
+        QCOMPARE(screen.unseen, 0);
+        QCOMPARE(!screen.set.empty(), sets);
+        QCOMPARE(screen.undos > 0, undoes);
         if (!width) return;
         QCOMPARE(screen.report.held.size(), std::size_t(1));
         QCOMPARE(screen.report.held.front().path, std::string("experiment.instrument_profile.broad_lorentz_y"));
         QCOMPARE(screen.report.held.front().value, 0.0);
-        QCOMPARE(screen.unseen, 0);
-        QCOMPARE(!screen.set.empty(), sets);
-        QCOMPARE(screen.undos > 0, undoes);
+    }
+
+    // The "not set" mark that setting a value takes away comes back with the value, however the sequence ends.
+    void shownStartComesBackWithItsMark() {
+        for (const bool finishing : {false, true}) {
+            QTemporaryDir project_dir;
+            QVERIFY(project_dir.isValid());
+            auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+            live.path = project_dir.path().toStdString();
+            live.metadata.path = live.path;
+            edi::Parameter* term = nullptr;
+            for (const auto& entry : edi::parameter_entries(live)) {
+                if (!entry.parameter) continue;
+                entry.parameter->free = entry.path.ends_with(".scale");
+                if (entry.path.ends_with("broad_lorentz_y")) term = entry.parameter;
+            }
+            QVERIFY(term);
+            const double value = term->value.get();
+            term->placeholder = true;
+            QObject owner;
+            edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
+                QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
+            });
+            std::optional<edi::FitReport> done;
+            edi::FitJob job(live, worker, {.finished = [&done](const edi::FitReport& report) { done = report; }});
+            QVERIFY(job.begin_sequence({}));
+            QVERIFY(job.rebase_sequence({}, false));
+            bool ended = false;
+            QVERIFY(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>&) { ended = true; }));
+            QTRY_VERIFY_WITH_TIMEOUT(ended, 120000);
+            QVERIFY2(job.show_sequence_stage(), "The fit's values are shown");
+            const auto owned = job.sequence_owned();
+            edi::Edit::values({{term, value + 0.25}}, &live)();
+            job.sequence_wrote(owned);
+            QVERIFY(!term->placeholder && term->value.get() == value + 0.25);
+            if (finishing) {
+                QVERIFY(job.finish_sequence());
+                job.cancel();
+                QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
+                QCOMPARE(present(done).status, edi::FitStatus::CANCELLED);
+            } else QVERIFY(job.abandon_sequence());
+            QCOMPARE(term->value.get(), value);
+            QVERIFY(term->placeholder);
+        }
     }
 
     // A project without a background gets the one the standard fit estimates before its first shown fit, as rows of its
