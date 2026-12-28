@@ -12559,6 +12559,14 @@ QJSValue ApplicationInfo::workflowPageTurn(const QJSValue& loader) const {
 }
 void ApplicationInfo::workflowProjectChanging() const {
     const auto f = panelUsageEngine(this); projectWrite(f, "window", "pagesStarted", QJSValue(false));
+    // A page let go before it was finished is deleted now, not when the event loop is next idle: its bindings still run,
+    // and its Loader, once it builds the next page, leaves Qt pointing at a freed incubator that such a binding reaches.
+    // Only an unfinished page is still its Loader's child here. A finished one may have a click under way and goes later.
+    for (const QVariant& each : panelUsageContextRead(f, "pageLoaders").toVariant().toList()) {
+        const auto* loader = qobject_cast<QQuickItem*>(each.value<QObject*>());
+        if (loader == nullptr || loader->property("active").toBool()) continue;
+        for (QQuickItem* page : loader->childItems()) QCoreApplication::sendPostedEvents(page, QEvent::DeferredDelete);
+    }
     // With no project to let go, the page stays: untitled work starts on Structure (ADR-0017 §13).
     if (assistantContextField(f, "Session", "project").isNull()) return;
     if (assistantRelation(f, panelUsageRead(f, assistantContextField(f, "window", "appBarCentralTabs"), "currentIndex"), QJSValue(1), 1)) panelUsageMemberCall(f, assistantContextField(f, "window", "appBarCentralTabs"), "setCurrentIndex", {QJSValue(1)});
