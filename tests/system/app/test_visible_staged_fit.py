@@ -110,6 +110,12 @@ SCIENCE_SNAPSHOT = f"""(() => {{
     return {{free, values, relations: relations()}};
 }})()"""
 
+RELATIONS_SNAPSHOT = f"""(() => {{
+    const project = Session.project;
+    {MODEL_READBACK}
+    return relations();
+}})()"""
+
 WATCH_SCRIPT = """
 (function (scenario, paths) {
     const project = Session.project;
