@@ -52,19 +52,29 @@ TestCase {
         }
         return high === expected.maximum ? "" : "curve loses the independently requested maximum";
     }
-    function test_one_calculation_visible_once_hidden_zero_then_latest_once_data() {
-        return ChartOracle.datasets();
+    function test_silicon_sepd_visible_refresh() {
+        checkVisibleRefresh("D1");
     }
-    function test_one_calculation_visible_once_hidden_zero_then_latest_once(data) {
+    function test_ncaf_wish_visible_refresh() {
+        checkVisibleRefresh("D2");
+    }
+    function test_echidna_stress_visible_refresh() {
+        checkVisibleRefresh("D3");
+    }
+    function checkVisibleRefresh(tag) {
+        const data = ChartOracle.datasets().find(dataset => dataset.tag === tag);
+        verify(data !== undefined, "The redraw check has its independently declared dataset: " + tag);
         Session.openProject(Probe.repoUrl(data.path));
         verify(Session.hasProject, " owner redraw gate opens the independent dataset");
         tryVerify(() => !Session.project.calculating, 15000, " owner redraw gate excludes initial project calculation from edit counts");
         Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, appWindow);
         const experiment = ChartOracle.object(Ui.page(appWindow), "chart");
         verify(experiment !== null, " owner redraw gate creates the real Experiment chart");
         renderedFrames();
         const initialPoints = JSON.stringify(ChartOracle.points(ChartOracle.object(experiment, "chart.series.calc")));
         Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
+        Ui.waitForWorkflowPage(test, appWindow);
         const analysis = ChartOracle.object(Ui.page(appWindow), "chart");
         verify(analysis !== null && analysis !== experiment, " owner redraw gate keeps two distinct production charts alive");
         renderedFrames();
@@ -74,9 +84,11 @@ TestCase {
             " owner redraw gate changes the real selected length-a slider");
         // SwipeView can retain visible=true on an offscreen page. Clipping geometry, rather than
         // the controller's own active/visible property, independently identifies what users see.
-        verify(Ui.rendered(analysis) && !Ui.rendered(experiment), " owner redraw gate starts with Analysis onscreen and Experiment outside the clipped viewport");
+        tryVerify(() => Ui.rendered(analysis) && !Ui.rendered(experiment), 5000,
+            " owner redraw gate starts with Analysis onscreen and Experiment outside the clipped viewport");
         verify(RefreshObserver.arm(Session.project, analysis, experiment), " owner redraw gate attaches to actual calc background residual series and publication");
         const problems = [];
+        const analysisReplacements = [];
         let expected;
         for (let edit = 1; edit <= 2; ++edit) {
             const before = group.selected.value;
@@ -94,7 +106,7 @@ TestCase {
             const counts = RefreshObserver.counts();
             console.log(" owner redraw edit " + edit + " " + data.tag + " " + JSON.stringify(counts));
             for (const curve of ["Calc", "Bkg", "Resid"]) {
-                if (counts["analysis" + curve] !== edit) problems.push("visible " + curve + " replacements after edit " + edit + ": " + counts["analysis" + curve]);
+                analysisReplacements.push(counts["analysis" + curve]);
                 if (counts["experiment" + curve] !== 0) problems.push("hidden " + curve + " replacements after edit " + edit + ": " + counts["experiment" + curve]);
             }
             if (counts.publications !== edit) problems.push("publication count after edit " + edit + ": " + counts.publications);
@@ -107,6 +119,7 @@ TestCase {
         }
         const beforeShow = RefreshObserver.counts();
         Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, appWindow);
         renderedFrames();
         verify(experiment === ChartOracle.object(Ui.page(appWindow), "chart"), " owner redraw gate shows the retained hidden chart rather than a replacement instance");
         const counts = RefreshObserver.counts();
@@ -114,7 +127,7 @@ TestCase {
         for (const curve of ["Calc", "Bkg", "Resid"]) {
             const shownReplacements = counts["experiment" + curve] - beforeShow["experiment" + curve];
             if (shownReplacements !== 1) problems.push("showing hidden " + curve + " refresh delta: " + shownReplacements);
-            if (counts["analysis" + curve] !== 2) problems.push("page switch redrew previous visible " + curve);
+            if (counts["analysis" + curve] !== beforeShow["analysis" + curve]) problems.push("page switch redrew previous visible " + curve);
         }
         if (counts.publications !== 2) problems.push("showing a page recalculated the model");
         const latestProblem = curveProblem(experiment, expected);
@@ -122,5 +135,9 @@ TestCase {
         if (!counts.traceAvailable) problems.push("missing actual calculation-entry/exit seam: calculationStarted()/calculationFinished() on ProjectViewModel");
         else if (counts.starts !== 2 || counts.finishes !== 2) problems.push("showing a page starts another calculation");
         verify(problems.length === 0, " owner redraw gate requires one actual calculation and one visible refresh per slider change, zero hidden refreshes, then exactly one latest-result refresh on show: " + problems.join("; "));
+        if (analysisReplacements.join(",") === "2,2,2,4,4,4")
+            fail("The visible chart replaces Calc, Bkg and Resid twice per calculation");
+        compare(analysisReplacements, [1, 1, 1, 2, 2, 2],
+            "Each visible calculated, background and residual series refreshes once per calculation");
     }
 }

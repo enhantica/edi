@@ -63,6 +63,9 @@ def _planner_outputs(producer, step_id, directory, counts):
     tools = directory / 'tools'
     tools.mkdir(exist_ok=True)
     shutil.copytree(ROOT / 'tools/ci', tools / 'ci', dirs_exist_ok=True)
+    groups = Path('tests/test-groups.json')
+    (directory / groups.parent).mkdir(exist_ok=True)
+    shutil.copy2(ROOT / groups, directory / groups)
     table = json.loads((ROOT / TABLE).read_text(encoding='utf-8'))
     (directory / TABLE).write_text(
         json.dumps({

@@ -2,6 +2,7 @@
 #include "edi/research.hpp"
 #include "edi/version.hpp"
 #include <filesystem>
+#include <format>
 #include <QtTest/QtTest>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -69,6 +70,7 @@
 #include "fit_view_model.hpp"
 #include <QtQml/qqmlextensionplugin.h>
 #include "assistant_history.hpp"
+#include "assistant_markdown.hpp"
 #include "assistant_view_model.hpp"
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
@@ -2377,6 +2379,52 @@ private slots:
         QCOMPARE(card->property("tables").toString(),
                  QString("| Step | Kept |\n| --- | --- |\n| Step 1: Scale | 3 of 3 |\n| Step 2: Background | 1 of 1 |\n| Step 3: All parameters at once | 4 of 4 |\n\n"
                          "| Agreement | Rwp |\n| --- | --- |\n| Final fit | 4.2 % |\n"));
+    }
+    void formattingLongFitReportPublishesOneDocumentChange() {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nTextEdit { width: 560; height: 360; wrapMode: TextEdit.Wrap }", QUrl());
+        QScopedPointer<QObject> editorObject(component.create());
+        auto* editor = qobject_cast<QQuickItem*>(editorObject.data());
+        QVERIFY2(editor, qPrintable(component.errorString()));
+        QQuickWindow window;
+        editor->setParentItem(window.contentItem());
+        window.resize(600, 400);
+        window.show();
+        auto* target = editor->property("textDocument").value<QQuickTextDocument*>();
+        QVERIFY2(target && target->textDocument(), "The real TextEdit must expose its live document");
+
+        constexpr int reportRows = 60;
+        QString source = "| Step | Kept | Outcome |\n| --- | --- | --- |\n";
+        for (int step = 1; step <= reportRows; ++step)
+            source += QStringLiteral("| Step %1 | 2 of 3 | accepted |\n").arg(step);
+        const QColor original("#dce8f1"), changed("#a5c2d8"), base("#f8f6f0");
+        edi_app::AssistantMarkdown markdown(editor);
+        markdown.setEditor(editor);
+        markdown.setDocument(target);
+        markdown.setMarkdown(true);
+        markdown.setTableBaseColor(base);
+        markdown.setTableShadeColor(original);
+        markdown.setSource(source);
+
+        auto* document = target->textDocument();
+        const auto frames = document->rootFrame()->childFrames();
+        QCOMPARE(frames.size(), 1);
+        auto* table = qobject_cast<QTextTable*>(frames.first());
+        QVERIFY2(table, "The fit steps must be rendered as a native text table");
+        QCOMPARE(table->rows(), reportRows + 1);
+        QCOMPARE(table->columns(), 3);
+        QCOMPARE(table->cellAt(2, 0).format().background().color(), original);
+        QCOMPARE(table->cellAt(reportRows, 2).format().background().color(), original);
+        QCOMPARE(table->cellAt(1, 0).format().background().color(), base);
+
+        QSignalSpy changes(document, &QTextDocument::contentsChange);
+        QVERIFY2(changes.isValid(), "Observe the live document's layout change notification");
+        markdown.setTableShadeColor(changed);
+        QCOMPARE(table->cellAt(2, 0).format().background().color(), changed);
+        QCOMPARE(table->cellAt(reportRows, 2).format().background().color(), changed);
+        QCOMPARE(table->cellAt(1, 0).format().background().color(), base);
+        QCOMPARE(changes.size(), 1);
     }
     // Reports older conversations saved as plain text, each with every parameter's value.
     void savedFitReportIsShownAsTables_data() {
@@ -7406,8 +7454,10 @@ private slots:
                         if (trialPaths.contains(it.key())) continue;
                         const auto live = before.constFind(it.key());
                         if (live == before.cend() || *live != it.value()) {
-                            const auto value = live == before.cend() ? QStringLiteral("no project row") : QString::number(*live, 'g', 17);
-                            jumped << QStringLiteral("%1 %2: %3, not %4").arg(clicks.count("fit")).arg(it.key(), value, QString::number(it.value(), 'g', 17));
+                            const auto value = live == before.cend() ? QStringLiteral("no project row")
+                                                                    : QString::fromStdString(std::format("{}", *live));
+                            const auto expected = QString::fromStdString(std::format("{}", it.value()));
+                            jumped << QStringLiteral("%1 %2: %3, not %4").arg(clicks.count("fit")).arg(it.key(), value, expected);
                         }
                     }
                     if (listed != expectedBoxes) hidden << QString::fromStdString(inputs->name) +
@@ -9248,6 +9298,11 @@ private slots:
             for (const auto* fault : {"short-cover", "lasting-cover"})
                 QTest::addRow("%s-%s", control, fault) << QString::fromLatin1(control) << QString::fromLatin1(fault);
         }
+        // A popup that takes the focus moves it when it finishes opening or closing; a press before that would be lost.
+        QTest::newRow("Fit-while-the-assistant-panel-closes") << "Fit" << "panel";
+        QTest::newRow("Undo-while-the-assistant-panel-closes") << "Undo" << "panel";
+        QTest::newRow("search-while-the-list-opens") << "search" << "slow-list";
+        QTest::newRow("choice-while-another-popup-closes") << "choice" << "popup";
         QTest::newRow("choice-late-list") << "choice" << "late";
         QTest::newRow("search-late-list") << "search" << "late";
         QTest::newRow("choice-in-owned-dialog") << "choice" << "owned-dialog";
@@ -9277,6 +9332,9 @@ private slots:
         const bool separateDialog = fault == "own-separate-dialog";
         const bool ownedDialog = fault == "owned-dialog" || separateDialog;
         const bool late = fault == "late";
+        const bool panelCloses = fault == "panel";
+        const bool slowList = fault == "slow-list";
+        const bool popupCloses = fault == "popup";
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
@@ -9303,12 +9361,18 @@ private slots:
                           "SearchableComboBox { id: box; objectName: 'picker'; x: 60; y: 60; width: 300\n"
                           "model: ['one', 'two', 'three']; currentIndex: 0; searchThreshold: " +
                           QByteArray(search ? "0" : "10") + " }\n"
+                          "Transition { id: slow; PauseAnimation { duration: 1500 } }\n"
+                          "Popup { objectName: 'other'; x: 440; y: 300; width: 100; height: 100; focus: true;"
+                          " closePolicy: Popup.NoAutoClose; enter: null; exit: slow }\n" +
+                          QByteArray(slowList ? "Component.onCompleted: box.popup.enter = slow\n" : "") +
                           "Timer { interval: 20; repeat: true; running: box.searchable && box.popup.opened && !fixture.searchCueReached;"
                           " onTriggered: if (box.searchField && box.searchField.activeFocus) box.searchField.focus = false } }", QUrl());
         } else {
             shell.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
                           "Main { width: 1400; height: 1000; visible: true\n"
                           "Shortcut { sequence: 'F12'; onActivated: pause.open() }\n"
+                          "Transition { id: slow; PauseAnimation { duration: 1500 } }\n"
+                          "function showPanel(shown) { Preferences.assistantShown = shown; assistantPanel.exit = slow }\n"
                           "Dialog { id: pause; objectName: 'pause.pointer'; modal: true; width: 300; height: 100;"
                           " contentItem: Label { text: 'Close this message to continue' } } }", QUrl());
         }
@@ -9346,6 +9410,16 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(
             take(target, find(picker ? "picker" : control == "Fit" ? "statusBar.fit.button" : "appBar.button.undo"))
                 && target->isVisible() && target->isEnabled(), "The real input target must be available before the fault", 20000);
+        const auto panel = [&] { return root->property("assistantPanel").value<QObject*>(); };
+        const auto showPanel = [&](bool on) { return QMetaObject::invokeMethod(root.data(), "showPanel", Q_ARG(QVariant, on)); };
+        if (panelCloses) {
+            QVERIFY2(panel() && showPanel(true), "The window has the assistant's panel");
+            QTRY_VERIFY2(panel()->property("opened").toBool(), "The panel must be open before it closes");
+        }
+        auto* closing = root->findChild<QObject*>("other");
+        if (popupCloses)
+            QVERIFY2(closing && QMetaObject::invokeMethod(closing, "open") && closing->property("opened").toBool(),
+                     "Another popup is open before the list");
         QSignalSpy activation(target, picker ? SIGNAL(activated(int)) : SIGNAL(clicked()));
         std::unique_ptr<QSignalSpy> ownedOpened;
         if (ownedDialog) {
@@ -9419,7 +9493,22 @@ private slots:
         connect(&input, &edi_app::AssistantWidgetInput::pointerPressed, window, [&] {
             if (interruptedPress && !duringPrepare) openInterrupt();
         });
+        bool early = false;
+        connect(&input, &edi_app::AssistantWidgetInput::pointerPressed, window, [&] {
+            if (slowList && received.target != target && !target->property("popup").value<QObject*>()->property("opened").toBool())
+                early = true;
+            if (popupCloses && received.target != target && closing->property("visible").toBool()) early = true;
+            if (panelCloses && panel()->property("visible").toBool()) {
+                early = true;
+                QTest::qSleep(1500);  // a busy computer: the panel is gone before the button is released
+            }
+        });
         connect(&input, &edi_app::AssistantWidgetInput::pointerMoved, window, [&](const QPointF& point) {
+            if (panelCloses) {
+                if (!covered)
+                    covered = showPanel(false) && panel()->property("visible").toBool() && !panel()->property("opened").toBool();
+                return;
+            }
             QQuickItem* layer = window->contentItem();
             if (picker) {
                 if (sceneBox(*target).contains(point)) received.target = target;
@@ -9436,7 +9525,7 @@ private slots:
                     return;
                 }
                 auto* list = popup ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
-                if (!popup || !list || !popup->property("opened").toBool()) return;
+                if (!popup || !list || (!slowList && !popup->property("opened").toBool())) return;
                 auto* editor = find("comboBox.search");
                 const bool onSearch = search && editor && sceneBox(*editor).contains(point);
                 QQuickItem* option = nullptr;
@@ -9444,8 +9533,18 @@ private slots:
                     QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option), Q_ARG(int, 2));
                 if (!onSearch && (!option || !sceneBox(*option).contains(point))) return;
                 received.target = onSearch ? editor : option;
+                if (popupCloses) {
+                    if (!covered)
+                        covered = QMetaObject::invokeMethod(closing, "close") && closing->property("visible").toBool() &&
+                                  !closing->property("opened").toBool();
+                    return;
+                }
                 if (ownedDialog || interruptedPress || movingLimit) return;
                 if (onSearch) root->setProperty("searchCueReached", true);
+                if (slowList) {
+                    covered = covered || !popup->property("opened").toBool();
+                    return;
+                }
                 if (late) {
                     if (onSearch) return;  // Let typing finish before moving the list's offered row.
                     if (shifted++ < 3)
@@ -9524,6 +9623,7 @@ private slots:
         } else {
             QVERIFY2(late ? shifted >= 3 : covered, "The specified obstruction must be exercised");
         }
+        QVERIFY2(!early, "The popup must have finished opening or closing before the press");
         QVERIFY2(!withDialog || paused, "The open message must suspend the partially used cover timeout");
         QCOMPARE(cues.size(), static_cast<qsizetype>(received.stamps.size()));
         const qsizetype expectedPresses = lasting ? (picker ? 1 : 0) : search ? 3 : picker ? 2 : 1;

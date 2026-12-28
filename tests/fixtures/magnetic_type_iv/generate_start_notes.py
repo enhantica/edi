@@ -27,7 +27,8 @@ def draw(axis):
 
 
 def tilted(ratio):
-    mx, my, mz = (draw(axis) for axis in range(3))
+    # Add writes the starting moments to three decimal places in the child structure.
+    mx, my, mz = (round(draw(axis), 3) for axis in range(3))
     gamma = math.radians(170)
     cx = -(mx + my * math.cos(gamma)) / mz
     cy = -my * math.sin(gamma) / mz

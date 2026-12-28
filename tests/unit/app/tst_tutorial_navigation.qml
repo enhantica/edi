@@ -1042,10 +1042,11 @@ TestCase {
         // Sequential user navigation has its own gate; this does not pretend to replay it.
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
-        const example = exampleOverride || stepExample(steps, data.index);
+        const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(steps, data.index));
         // Only a scan whose files are in the repository can be shown fitted.
         const scanned = step.target.startsWith("evolution.") && data.tutorial in JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).fittedDatasets;
-        if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example || placementScanned !== scanned || Session.project === null)
+        if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example ||
+                placementScanned !== scanned || Session.project === null || step.target === "entry.question.ok")
             preparePlacementTutorial(data.tutorial, example, scanned);
         const shown = steps.slice(0, data.index).filter(card => (card.check || "").startsWith("shown-experiment:")).pop();
         if (shown && Session.project.currentExperiment.name !== shown.check.slice("shown-experiment:".length)) {
@@ -1112,7 +1113,40 @@ TestCase {
         }
         Ui.scrollIntoView(Ui.target(group));
     }
+    function prepareConstraintQuestion(step) {
+        const project = Session.project;
+        const aliases = project.analysis.aliases;
+        const constraints = project.analysis.constraints;
+        const [verb, id, expression] = step.check.split(":");
+        compare(verb, "constraint", "The confirmation card describes one constraint");
+        Ui.selectSidebarTab(test, Ui.page(app), "extras");
+        openCensusGroup("group.constraint");
+
+        // The saved LBCO example already has the two aliases the lesson teaches.
+        compare(Probe.rows(aliases).map(row => [row.id, row.parameter]),
+                [["biso_La", "lbco.atom_site.La.adp_iso"], ["biso_Ba", "lbco.atom_site.Ba.adp_iso"]],
+                "The fixture holds the pairs taught by the preceding cards");
+        compare(Probe.rows(constraints).map(row => row.expression), [expression], "The fixture has the saved constraint");
+        compare(constraints.remove(0), "", "Rewind the example to before the constraint was applied");
+        const barium = project.parameterNamed("lbco.atom_site.Ba.adp_iso");
+        verify(barium !== null, "The fixture has the Ba displacement parameter the constraint will set");
+        barium.free = true;
+        const row = constraints.addRow();
+        verify(row >= 0, "The Constraints group makes a real suggested row");
+        constraints.enter(row, "id", id);
+        compare(Probe.rows(constraints)[row].expression, expression, "The draft carries the expression taught by the preceding card");
+        constraints.leaveRow(row);
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return constraints.askingRow() === row && requiredTargetItems(step.target).length === 1;
+        }, 5000, "The real draft opens its own visible confirmation button");
+        placementTutorial = ""; // The next isolated card starts without these aliases or the pending row.
+        return requiredTargetItems(step.target)[0];
+    }
     function discoverStepControl(step, findFolded = false) {
+        if (step.target === "entry.question.ok")
+            return {item: prepareConstraintQuestion(step), tab: ""};
         const opener = panel.tutorial
             ? scripts().find(entry => entry.id === panel.tutorial.id).steps
                 .find(card => (card.check || "").split(";").includes("menu:" + step.target))
@@ -1513,7 +1547,8 @@ TestCase {
         }
     }
     function test_callout_text_is_readable_data() {
-        return test_callout_uses_amber_data();
+        const themes = test_callout_uses_amber_data();
+        return themes.concat(themes.map(row => ({tag: row.tag + "-footer", theme: row.theme, footer: true})));
     }
     function test_callout_text_is_readable(data) {
         const saved = Style.Colors.theme;
@@ -1521,10 +1556,19 @@ TestCase {
             Style.Colors.theme = data.theme === "light" ? Style.Colors.LightTheme : Style.Colors.DarkTheme;
             start("interface");
             verify(waitForRendering(outline().shape), "The single callout shape is painted in the selected theme");
-            const labels = Render.texts(panel.contentItem).filter(item => Ui.rendered(item));
-            verify(labels.length > 0, "Readable contrast is checked on actual rendered callout text");
-            // Read each label's real background with only that label hidden, so
-            // translucency is composited over the actual application scene.
+            const title = one(panel, "tutorial.title");
+            const visible = Render.texts(panel.contentItem).filter(item => Ui.rendered(item));
+            verify(visible.includes(title), "The contrast check includes the actual rendered title");
+            const footerLabels = new Set();
+            for (const action of ["stop", "back", "next"]) {
+                const button = one(panel, "tutorial." + action);
+                const labels = Render.descendants(button).filter(item => visible.includes(item));
+                verify(labels.length > 0, "The contrast check includes the glyph of each footer button");
+                labels.forEach(label => footerLabels.add(label));
+            }
+            const labels = visible.filter(label => footerLabels.has(label) === Boolean(data.footer));
+            const headerFailures = [], failures = [];
+            // Collect every low-contrast label so a known heading cannot hide a second fault.
             for (const label of labels) {
                 const opacity = label.opacity;
                 label.opacity = 0;
@@ -1538,8 +1582,22 @@ TestCase {
                     effective *= parent.opacity;
                 const ink = Qt.rgba(label.color.r * effective + background.r * (1 - effective), label.color.g * effective + background.g * (1 - effective), label.color.b * effective + background.b * (1 - effective), 1);
                 const a = relativeLuminance(ink), b = relativeLuminance(background);
-                verify((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, "Actual callout text retains the normal-text 4.5:1 readability contrast in both themes: " + JSON.stringify({text: label.text, ink: String(ink), background: String(background), ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)}));
+                const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+                if (ratio >= 4.5)
+                    continue;
+                if (data.footer)
+                    failures.push([label.text, String(ink), String(background)]);
+                else if (label.parent === title.parent)
+                    headerFailures.push([label.objectName, label.text, String(ink), String(background)]);
+                else
+                    failures.push({text: label.text, ink: String(ink), background: String(background), ratio});
             }
+            if (data.footer) {
+                verify(failures.length === 0, "The callout footer glyphs retain 4.5:1 contrast: " + JSON.stringify(failures.sort()));
+                return;
+            }
+            verify(failures.length === 0, "The rest of the callout retains 4.5:1 contrast: " + JSON.stringify(failures));
+            verify(headerFailures.length === 0, "The callout header retains 4.5:1 contrast: " + JSON.stringify(headerFailures.sort()));
         } finally {
             Style.Colors.theme = saved;
         }
@@ -1584,7 +1642,8 @@ TestCase {
         Ui.scrollIntoView(found.item);
         if (data.target === "experiments.create") {
             Ui.click(test, Probe, app, data.target);
-            compare(Probe.rows(Session.project.experiments).length, 1, "The actual Create button creates the tutorial's experiment");
+            tryVerify(() => requiredTargetItems("experiments.createDialog.type").length === 1, 2000,
+                      "The Create action shows the experiment type dialog for the next card");
         } else {
             const combo = Render.descendants(found.item).find(item => item.popup !== undefined && typeof item.textAt === "function");
             verify(combo !== undefined, "The action gate operates the real background mode combo box");
@@ -1597,9 +1656,10 @@ TestCase {
                 Ui.scrollIntoView(combo);
                 return Ui.exposed(combo);
             }, 2000, "The actual combo finishes its group expansion and scrolls into view before input");
-            const point = Ui.clickPoint(combo);
-            verify(point !== null, "The real background combo has an exposed input point");
-            mouseClick(combo, point.x, point.y);
+            Ui.click(test, Probe, app, data.target, false, () => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+            });
             tryCompare(combo.popup, "opened", true, 2000, "The user's input opens the actual background choices");
             keyClick(Qt.Key_Home);
             for (let row = 0; row < ignore; ++row)
@@ -1607,7 +1667,11 @@ TestCase {
             keyClick(Qt.Key_Return);
             tryCompare(Session.project.currentExperiment, "backgroundEstimateUseModel", "ignore", 2000, "Selecting the actual Ignore choice changes the tutorial's model");
         }
-        tryVerify(() => authoredStep > index, 2000, "A tutorial action advances when the user's action establishes its expected state, without another Next click");
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return authoredStep > index;
+        }, 2000, "A tutorial action advances when the user's action establishes its expected state, without another Next click");
     }
     function test_explanation_waits_for_next_data() {
         return ["interface", "lesson-2.1", "lesson-3.2"].map(id => ({

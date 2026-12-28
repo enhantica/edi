@@ -81,8 +81,9 @@ unequal time, since a few files hold most of the run time.
   module setup over that module's measured nodes. `tools/ci/ci_shard.py` balances the remaining
   steps using the platform timings in `tools/ci/ci-shards.json`. On a pull request, Linux runs
   the CLI projects and lessons in a dedicated part. On night cadence, the walkthrough plans,
-  built-in lesson results, assistant UI suite and TSan have separate parts without core or app
-  slices, so the shared parts can complete their work within the job budget. The local walkthrough
+  built-in lesson results, ordinary assistant UI cases and slow shown Auto fit cases have separate parts
+  without core or app slices, so the shared parts can complete their work within the job budget. The
+  two-thread check runs in its own job (ADR-0147). The local walkthrough
   replay took 278.11 seconds. The built-in lessons took 996.12 seconds, including their existing
   failures and timeout paths, so the planner rounds that workload to 1,000 seconds.
 - `static · <platform> · k/N` starts after its platform's build on a desktop platform, and takes the native

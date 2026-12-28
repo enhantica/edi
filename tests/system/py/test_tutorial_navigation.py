@@ -176,7 +176,7 @@ CASES = [
     'next_advances_after_each_stated_state:interface',
 ]
 
-
+CASES.extend(f'callout_text_is_readable:{theme}-footer' for theme in ('light', 'dark'))
 # Qt executes functions in name order and data rows in their declaration order.
 CASES.sort(key=lambda value: value.partition(':')[0])
 ALL_CASES = CASES

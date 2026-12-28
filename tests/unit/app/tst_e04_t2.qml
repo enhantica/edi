@@ -403,19 +403,25 @@ TestCase {
         open(); pane(data.page, "text");
         const view = Ui.control(Probe, appWindow, "text.view");
         verify(view !== null, "note 12: each Text tab renders its block text");
-        const selector = Ui.control(Probe, appWindow, "sideBar.blocks");
-        if (!["structure", "experiment"].includes(data.page)) {
-            verify(selector === null,
-                   " idea 9: singleton Project, Analysis and Report blocks need no selector");
-            return;
+        verify(Ui.control(Probe, appWindow, "sideBar.blocks") === null,
+               "ADR-0017: the Text tab has no separate block selector");
+        const selector = Ui.control(Probe, appWindow, "mainArea.blocks");
+        if (["structure", "experiment", "analysis"].includes(data.page)) {
+            verify(selector !== null, "ADR-0017: the shared selector remains in the main area when Text is open");
+            const project = Session.project;
+            const index = data.page === "structure" ? project.currentStructureIndex : project.currentExperimentIndex;
+            compare(selector.currentIndex, index, "The shared selector shows the current project block");
+            verify(selector.count > index && index >= 0 && selector.currentText.trim() !== "",
+                   "The shared selector displays the name of a selected real block");
+        } else {
+            verify(selector === null, "ADR-0017: the singleton Project and Report pages need no block selector");
         }
-        verify(selector !== null, " idea 9: Structure and Experiment share their selector across tabs");
-        verify(selector.count >= 1 && selector.currentIndex >= 0 && selector.currentText.trim() !== "",
-               "note 12: block selector displays a selected block");
-        const top = view.mapToItem(selector, 0, 0);
-        verify(top.y >= selector.height, "note 12: aligned text begins below the block selector");
-        verify(top.x >= 0 && top.x <= Style.Sizes.fontPixelSize * 2,
-               "note 12: text inset aligns with the selector's content column");
+        const show = Ui.control(Probe, appWindow, "text.show");
+        verify(show !== null, "ADR-0017: the Show control is above the block text");
+        const top = view.mapToItem(show, 0, 0);
+        verify(top.y >= show.height, "The block text begins below the Text tab controls");
+        verify(Math.abs(top.x) <= Style.Sizes.fontPixelSize * 2,
+               "The block text starts at the same sidebar content edge as Show");
     }
     function test_atom_color_exception_does_not_admit_ordinary_text() {
         const ordinary = createTemporaryObject(textWitness, appWindow.contentItem,

@@ -247293,7 +247293,10 @@ UNMEASURED:awaiting-ci	tests/system/app/test_staged_fit_finish_rules.py::test_op
 UNMEASURED:awaiting-ci	tests/system/app/test_staged_fit_finish_rules.py::test_optional_broadening_starts_at_the_value_of_the_project[lorentz-y]
 UNMEASURED:awaiting-ci	tests/system/app/test_staged_fit_finish_rules.py::test_optional_broadening_starts_at_the_value_of_the_project[microstrain]
 UNMEASURED:failed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_notices_the_fitted_and_reopened_coefficient
+UNMEASURED:awaiting-ci	tests/system/app/test_surface_roughness_messages.py::test_desktop_pdf_chart_qualification_is_searchable
+UNMEASURED:awaiting-ci	tests/system/app/test_surface_roughness_messages.py::test_desktop_reads_the_reopened_parametric_series_results
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_reads_the_reopened_physical_scan_result
+UNMEASURED:awaiting-ci	tests/system/app/test_surface_roughness_messages.py::test_desktop_save_warns_when_a_second_reflection_turns_negative
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_surface_roughness_messages.py::test_desktop_signed_calculation_and_fit_exports_are_refused
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[opengl-fit-on-the-extra-tab]
 0.000	tests/system/app/test_table_values_after_fit.py::test_table_draws_the_fitted_value[opengl-table-kept-open]
@@ -338110,6 +338113,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::te
 UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::test_webapp_artifact_allowance_refuses_native_object_escapes[optional-check]
 UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::test_webapp_artifact_allowance_refuses_native_object_escapes[other-job]
 UNMEASURED:failed-in-this-run	tests/system/py/test_e04_t12_public_release.py::test_webapp_artifact_allowance_refuses_native_object_escapes[runner-name]
+0.030	tests/system/py/test_e04_t12_public_release.py::test_windows_app_case_upload_contains_only_logs
 0.139	tests/system/py/test_e04_t9_latency.py::test_real_publication_probe_reports_all_datasets_scenarios_and_requested_states
 0.060	tests/system/py/test_e05_t1_background_provenance.py::test_producing_background_survives_fit_save_reopen_and_settings_change[cancelled-chebyshev+chebyshev+chebyshev]
 0.070	tests/system/py/test_e05_t1_background_provenance.py::test_producing_background_survives_fit_save_reopen_and_settings_change[cancelled-chebyshev+line-segment+chebyshev]
@@ -349623,7 +349627,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_is_next_to_its_named_control:9-sideBar.tab.extras@1200x800]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_is_next_to_its_named_control:9-sideBar.tab.extras@1440x1000]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_is_one_opaque_curve_outline]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:dark-footer]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:dark]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:light-footer]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:light]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_uses_amber:dark]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_uses_amber:light]
@@ -356120,7 +356126,9 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_alias
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_aliases.py::test_short_names_select_the_same_explicit_declared_setting[P 21/c]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_aliases.py::test_short_names_select_the_same_explicit_declared_setting[P21/c]
 0.000	tests/unit/py/test_publication_observer_closure.py::test_every_relative_and_absolute_static_input_is_observed
+0.000	tests/unit/py/test_publication_observer_closure.py::test_libcxx_overloads_keep_the_shared_error_pointer_delegate
 0.000	tests/unit/py/test_publication_observer_closure.py::test_two_possible_delegate_imports_refuse_ambiguous_binding
+0.000	tests/unit/py/test_publication_observer_closure.py::test_two_wrappers_cannot_replace_the_same_typed_import
 0.000	tests/unit/py/test_publication_observer_closure.py::test_unprovable_publication_imports_refuse_without_a_receipt[missing]
 0.000	tests/unit/py/test_publication_observer_closure.py::test_unprovable_publication_imports_refuse_without_a_receipt[no-import]
 0.000	tests/unit/py/test_publication_observer_closure.py::test_unprovable_publication_imports_refuse_without_a_receipt[overload]

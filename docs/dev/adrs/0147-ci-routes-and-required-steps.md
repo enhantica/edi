@@ -39,8 +39,13 @@ and two nightlies a day waited for each other.
 - `tools/ci/test-cohorts.json` names the cohorts that run on one platform only: lessons and the selector, on Linux.
   The build jobs list a cohort only on its platforms, and a release owes macOS every other test of the candidate's
   Linux list. The system tier and the CIF matrices run on macOS in the macOS full run (`system · macOS`,
-  `CIF · macOS`), listed and recorded under the same part names as on Linux. A test whose own skip mark rules macOS out counts only where
-  it passed on another platform.
+  `CIF · macOS`). The CIF matrices have 20 parts on Linux and 36 on macOS, with timing estimates in
+  `tools/ci/system-seconds.json` from
+  [Linux](https://github.com/enhantica/edi/actions/runs/52215689324) and [macOS](https://github.com/enhantica/edi/actions/runs/52215706291).
+  The report requires every CIF part when the platform's build lists CIF cases.
+  Every CIF part reads only the timing estimates committed at the run's revision. New measurements are kept as
+  artifacts, so re-running a part cannot move cases between parts that have already run.
+  A test whose own skip mark rules macOS out counts only where it passed on another platform.
 - Each handoff between jobs (test lists, outcomes, built wheels and sites, selector builds, crysta's qualification)
   counts only as kept by its producer job's latest execution, in its name's attempt or in that execution's time.
 - The fast route builds Linux only; the macOS and Windows apps are built in the full routes. Its app build leaves QML
@@ -50,17 +55,20 @@ and two nightlies a day waited for each other.
   `platform` cadence (`tools/ci/ci_shard.py`, `platform_units` in `ci-shards.json`) and `EDI_CORE_GROUP` and
   `EDI_APP_GROUP` set to `macos-platform`; all of macOS fits two 30-minute parts that way, where the whole suite needed
   about 13 (decision of 2026-12-18).
-- The system tier and the CIF matrices run on Linux only: none of their files is in the `macos-platform` group, whose
-  system files are app cases and run with the app's tests (owner, 2026-12-17).
+- The regular macOS route leaves out the system tier and CIF matrices. The system files in the `macos-platform`
+  group are app cases and run with the app's tests (owner, 2026-12-17).
 - clang-tidy and cppcheck run on Linux only, in seven parts: the same code would be analysed again on each platform,
   and the code only one platform builds is compiled there with warnings as errors (owner, 2026-12-17). The browser keeps
   its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
-- Linux's night cadence has 52 test parts, including dedicated parts for the walkthroughs, lesson results,
-  assistant UI and TSan. The pull request plan has six parts. The shared parts are assigned Python and Qt Quick
-  files and other test steps by the measured times in ADR-0121. The Linux system tier has 24 parts and the
-  CIF matrices have eight. The onboarding capture and GUI watchdog traces are made once a run by
+- Linux's night cadence has 54 test parts. The 52 base parts in `ci-shards.json` include dedicated parts for the
+  walkthroughs, lesson results, ordinary assistant UI cases and slow shown Auto fit cases. The planner adds one
+  part for each of the two cases in the
+  `app-long` group in `tests/test-groups.json`. The ThreadSanitizer check runs once in its own job,
+  `two threads · Linux`. The pull request plan has six parts.
+  The shared parts are assigned Python and Qt Quick files and other test steps by the measured times in ADR-0121. The
+  Linux system tier has 24 parts. The onboarding capture and GUI watchdog traces are made once a run by
   `app inputs · Linux` and handed to the app test parts.
 - A system part takes whole files, split by recorded times, also from red runs. The files that compile an app of their
   own (`builders` in `ci-shards.json`) run at night in `app builders · Linux`, since a build alone can take

@@ -40,6 +40,7 @@ ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = tomllib.loads((ROOT / 'pixi.toml').read_text())
 CHECKS = ('app-lint', 'app-format-check', 'app-test', 'app-ui-test', 'group-app')
 SCAN_CHECKS = ('app-test-scan-refresh', 'app-test-scan-save')
+APP_BUILD_OUTCOMES = APP_OUTPUTS | {('build', 'outcome'): 'success'}
 # Local aggregators omit both app tiers; desktop CI runs them on schedule/manual only.
 AUTOMATIC_CHECKS = ('app-lint', 'app-format-check', 'group-app')
 
@@ -236,6 +237,24 @@ def require_report(jobs):
     )
 
 
+def assert_cif_matrices(rows, workflow_jobs):
+    required = set()
+    for key, platform, count in (('cif', 'Linux', 20), ('cif-macos', 'macOS', 36)):
+        cif_names = {f'CIF · {platform} · {part}/{count}' for part in range(1, count + 1)}
+        assert {name for job_key, name, _ in rows if job_key == key} == cif_names, (
+            f'{platform} expands every planned CIF part with the right job name'
+        )
+        cif_job = workflow_jobs[key]
+        assert cif_job['env']['SYSTEM_PARTS'] == count, (
+            f'{platform} splits the cases into the same number of parts as the matrix'
+        )
+        assert cif_job['timeout-minutes'] == cif_job['env']['JOB_MINUTES'] == 90, (
+            f'{platform} keeps the CIF matrix job and runner limits aligned at 90 minutes'
+        )
+        required.update(cif_names)
+    return required
+
+
 def test_ci_job_names_state_area_and_platform_and_share_matrices():
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
         jobs,
@@ -264,7 +283,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         required |= {f'native · {platform}' for platform in desktop_platforms}
         for platform in ('Linux', 'macOS'):
             required |= {f'system · {platform} · {part}/24' for part in range(1, 25)}
-            required |= {f'CIF · {platform} · {part}/8' for part in range(1, 9)}
+        required |= assert_cif_matrices(rows, workflow_jobs)
         # The night builds of the app's own test programs, in parts of their own.
         required |= {f'app builders · Linux · {part}/5' for part in range(1, 6)}
         required |= {
@@ -272,6 +291,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'system durations · Linux',
             'app inputs · Linux · onboarding',
             'app inputs · Linux · watchdog',
+            'two threads · Linux',
             'motif · Linux',
             'compile · Linux',
             'compile · Windows',
@@ -548,17 +568,19 @@ def assert_app_group_prerequisites(steps):
                 'Only the app-group restore requires successful configuration'
             )
             for assistant_ui in (False, True):
-                assert active(
-                    voice,
-                    'push',
-                    outputs={('apphost', 'outcome'): outcome},
-                    bindings={
-                        **bindings,
-                        'steps.shard.outputs.assistant_ui': str(assistant_ui).lower(),
-                    },
-                ) is ((selected or assistant_ui) and outcome == 'success'), (
-                    'Both the app group and the separate assistant UI shard stage voice fixtures'
-                )
+                for slow_ui in (False, True):
+                    assert active(
+                        voice,
+                        'push',
+                        outputs={('apphost', 'outcome'): outcome},
+                        bindings={
+                            **bindings,
+                            'steps.shard.outputs.assistant_ui': str(assistant_ui).lower(),
+                            'steps.shard.outputs.assistant_ui_slow': str(slow_ui).lower(),
+                        },
+                    ) is ((selected or assistant_ui or slow_ui) and outcome == 'success'), (
+                        'The app group and both assistant UI parts stage voice fixtures'
+                    )
 
 
 def test_crysta_build_and_prefix_are_isolated_by_environment(tmp_path):
@@ -841,27 +863,63 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
         'The workflow passes full or fast cadence to the actual shard planner'
     )
     with redirect_stdout(StringIO()) as output:
-        matrix_result = ci_shard.main(['matrix', platform, cadence])
+        assert ci_shard.main(['matrix', platform, cadence]) == 0, (
+            'The platform planner publishes its matrix'
+        )
     matrix = json.loads(output.getvalue())
-    assert matrix_result == 0 and matrix and len(matrix) == len(set(matrix)), (
+    assert matrix and len(matrix) == len(set(matrix)), (
         'The platform planner publishes distinct shard rows'
     )
-    for shard in matrix:
+    linux_night = full and platform == 'Linux'
+    if linux_night:
+        assert len(matrix) == 54, 'Linux night has 52 base parts and two app hand-backs'
+    observed_long_nodes = []
+    slow_parts = 0
+    for index, shard in enumerate(matrix):
         with redirect_stdout(StringIO()) as output:
             result = ci_shard.main(['steps', platform, shard, cadence])
         assert result == 0, f'The actual App planner publishes steps for shard {shard}'
         switches = dict(line.split('=', 1) for line in output.getvalue().splitlines())
+        # Actions evaluates an undeclared step output as an empty string.
+        switches.setdefault('tsan', '')
+        slow_parts += switches['assistant_ui_slow'] == 'true'
+        if long_node := switches['long_app_node']:
+            assert index >= len(matrix) - 2, 'The long app hand-backs stay in the last parts'
+            observed_long_nodes.append(long_node)
+            assert switches['app'] == 'true'
+            assert switches['app_nightly'] == switches['scan_save'] == 'false'
         yield {f'steps.shard.outputs.{key}': value for key, value in switches.items()}
+    assert slow_parts == int(linux_night), (
+        'Exactly one Linux night part runs the slow shown Auto fit cases'
+    )
+    groups = json.loads((ROOT / 'tests/test-groups.json').read_text(encoding='utf-8'))['groups']
+    expected_long_nodes = groups['app-long']['nodes'] if linux_night else []
+    assert observed_long_nodes == expected_long_nodes, (
+        'Each long app case runs once, in declaration order, on the full Linux route'
+    )
 
 
 def assert_app_shard_cadence(jobs, job, platform, event, route, full):
     steps = job['steps']
     checks = {}
-    for task in (*CHECKS, 'app-test-scan-save'):
+    for task in (*CHECKS, 'app-test-scan-save', 'tsan-worker'):
         matches = [step for step in steps if step.get('run', '').endswith(' ' + task)]
         assert len(matches) == 1, f'The desktop test job declares one {task} step'
         checks[task] = matches[0]
     checks['images'] = next(step for step in steps if step.get('name') == APP_IMAGE_UPLOAD_TITLE)
+    checks['slow shown'] = next(
+        step for step in steps if step.get('name') == 'Check the slow shown Auto fit cases'
+    )
+    checks['long app'] = next(
+        step for step in steps if step.get('name') == 'Long app history case'
+    )
+    assert (
+        checks['long app']['env']['EDI_LONG_APP_NODE']
+        == '${{ steps.shard.outputs.long_app_node }}'
+    )
+    assert '"$EDI_LONG_APP_NODE"' in checks['long app']['run'], (
+        'The dedicated workflow step runs the exact node assigned to its part'
+    )
     group_env = checks['group-app']['env']
     assert (
         group_env['EDI_APP_TEST_SHARD'] == '${{ matrix.shard }}'
@@ -877,17 +935,18 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             'env.CI_CADENCE': ('platform' if platform == 'macOS' else 'night') if full else 'pr',
             **switches,
         }
-        dedicated = (
+        long_node = switches['steps.shard.outputs.long_app_node']
+        dedicated = bool(long_node) or (
             full
             and platform == 'Linux'
             and any(
                 switches[f'steps.shard.outputs.{unit}'] == 'true'
-                for unit in ('replay', 'replay_lessons', 'assistant_ui', 'tsan')
+                for unit in ('replay', 'replay_lessons', 'assistant_ui', 'assistant_ui_slow')
             )
         )
         app_tiers = full and not dedicated
         assert switches['steps.shard.outputs.app_tiers'] == str(app_tiers).lower(), (
-            'Full shards share the app tests except for dedicated nightly units'
+            'Ordinary full app parts must run the app tiers, and dedicated parts skip those tiers'
         )
         if dedicated:
             assert switches['steps.shard.outputs.core_shard'] == 'none', (
@@ -907,14 +966,21 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             'app-test': app_tiers,
             'app-ui-test': native_due,
             'app-test-scan-save': scan_due,
+            'tsan-worker': False,
             'images': native_due,
+            'long app': bool(long_node) and full and platform == 'Linux',
+            'slow shown': switches['steps.shard.outputs.assistant_ui_slow'] == 'true',
         }
         for task, step in checks.items():
-            assert active(step, event, outputs=APP_OUTPUTS, bindings=bindings) is expected[task], (
-                f'{task} follows its own shard, cadence and producer condition'
-            )
+            assert (
+                active(step, event, outputs=APP_BUILD_OUTCOMES, bindings=bindings)
+                is expected[task]
+            ), f'{task} follows its own shard, cadence and producer condition'
             assert not active(
-                step, event, outputs=APP_OUTPUTS, bindings={**bindings, 'runner.os': 'Windows'}
+                step,
+                event,
+                outputs=APP_BUILD_OUTCOMES,
+                bindings={**bindings, 'runner.os': 'Windows'},
             ), f'{task} stays on its hosted Unix platform'
     assert qml_cohorts == int(platform == 'Linux'), 'Only the Linux planner assigns the QML lint'
     assert scan_save_cohorts == int(full and platform == 'Linux'), (
@@ -952,7 +1018,7 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, route
         'runner.os': platform,
         'env.APP_PLATFORM': platform,
     }
-    outcomes = {**APP_OUTPUTS, ('build', 'outcome'): 'success'}
+    outcomes = APP_BUILD_OUTCOMES
     native = next(step for step in producer_steps if step.get('id') == 'build')
     assert 'EDI_NATIVE_ARTIFACT=1 pixi run core-build' in native['run'], (
         'The app build restores native output without recompiling it'

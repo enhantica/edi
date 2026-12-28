@@ -70,7 +70,7 @@ QString wanted(const char* name, const char* fallback) {
 QString hash_values(const QList<double>& values) {
     return QString::fromLatin1(
         QCryptographicHash::hash(QByteArray(reinterpret_cast<const char*>(values.constData()),
-                                            values.size() * sizeof(double)),
+                                            values.size() * qsizetype{sizeof(double)}),
                                  QCryptographicHash::Sha256)
             .toHex());
 }
@@ -254,7 +254,7 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
             }
         },
         Qt::DirectConnection);
-    QTimer::singleShot(500, window, [=, &engine] {
+    QTimer::singleShot(500, window, [=] {
         static QTemporaryDir fixture;
         const QString source = QStringLiteral(":/test-fixtures/scan-screen");
         QDirIterator files(source, QDir::Files, QDirIterator::Subdirectories);
@@ -296,7 +296,7 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
             }
             return false;
         };
-        const auto configure = [=, &engine] {
+        const auto configure = [=] {
             QObject* combo = nullptr;
             QStringList options;
             bool label = false, extras = false;
@@ -325,20 +325,18 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
             auto* control = qobject_cast<QQuickItem*>(combo);
             (*result)["selectorUsable"] = control && control->isVisible() && control->isEnabled();
             const QString mode = result->value("mode").toString();
-            if (combo && mode != "read") {
-                int index = -1;
-                for (int i = 0; i < options.size(); ++i) {
-                    const QString label = mode == "every" ? "Every pattern, fit waits for the display"
-                        : mode == "second" ? "About once a second"
-                        : mode == "adaptive" ? "Adaptive" : mode == "end" ? "Only at the end" : QString();
-                    if (options[i] == label) {
-                        index = i;
-                        break;
-                    }
-                }
-                if (index >= 0) {
-                    combo->setProperty("currentIndex", index);
-                    QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, index));
+            if (mode != "read") {
+                const QString requestedLabel = mode == "every" ? "Every pattern, fit waits for the display"
+                    : mode == "second" ? "About once a second"
+                    : mode == "adaptive" ? "Adaptive" : mode == "end" ? "Only at the end" : QString();
+                const qsizetype index = options.indexOf(requestedLabel);
+                if (!combo || requestedLabel.isEmpty() || index < 0 ||
+                    !combo->setProperty("currentIndex", static_cast<int>(index)) ||
+                    !QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, static_cast<int>(index))) ||
+                    combo->property("currentText").toString() != requestedLabel) {
+                    (*result)["error"] = "Could not select the exact scan pattern update label: " + requestedLabel;
+                    publish(*result);
+                    return;
                 }
             }
             (*result)["selected"] = combo ? combo->property("currentText").toString() : QString();
@@ -346,11 +344,6 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
             if (dialog) QMetaObject::invokeMethod(dialog, "close");
             if (wanted("SCAN_SCREEN_SETTINGS_ONLY", "0") == "1") {
                 QTimer::singleShot(1000, window, [=] { publish(*result); });
-                return;
-            }
-            if (mode != "adaptive" && !combo) {
-                (*result)["error"] = "The requested scan pattern selector is absent";
-                publish(*result);
                 return;
             }
             auto* timer = new QTimer(window);
@@ -421,12 +414,12 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
                         auto* visibility = new QTimer(window);
                         visibility->setInterval(25);
                         QObject::connect(visibility, &QTimer::timeout, window, [=] {
-                            QStringList files;
+                            QStringList finished;
                             {
                                 std::lock_guard lock(completed_mutex);
-                                files = completed_files;
+                                finished = completed_files;
                             }
-                            if (files.size() < 3 || !project->fit()->running()) return;
+                            if (finished.size() < 3 || !project->fit()->running()) return;
                             visibility->stop();
                             hide();
                         });
