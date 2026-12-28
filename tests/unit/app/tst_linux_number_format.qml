@@ -68,6 +68,7 @@ TestCase {
             OnboardingProbe.advanceClock(1000);
             return window.pagesBuilt > 0 && window.pagesBuilt === window.pagesWanted;
         }, 5000, "The requested workflow page finishes incubating");
+        window.update();
         verify(waitForRendering(window.contentItem), "The requested page renders in the native window");
     }
 

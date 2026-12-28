@@ -15,6 +15,10 @@ shown experiment's instrument into the tutorial's folder, as Save instrument fil
 written. `instrument-file:<file>` loads the file a step exported; it holds when the shown experiment's
 instrument comes from that file. Both are file chooser cards with no App target.
 
+**Amended 2026-12-27:** `constraint:<id>:<expression>` is a constraint the cards fill in as a user does: it holds when
+the project has that row, enabled, and Next presses OK only in that row's own question. An empty new row stays while
+this card or a later one on the same page points at one of its fields.
+
 **Amended 2026-12-06:** a lesson save records its destination folder on desktop or the download's name and
 fingerprint in a browser. A card targeting "As project folder…" points at "As project zip…" when the browser
 can write only a download.

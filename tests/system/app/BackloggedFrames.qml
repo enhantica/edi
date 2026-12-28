@@ -81,8 +81,6 @@ Item {
             PatternProof.watchFollowFrames(app, Session.project, chart);
             const fit = Session.project.fit;
             // The stored identifier is read from the production enum, never menu position.
-            const settingsTab = Ui.control(Probe, app, "sideBar.tab.settings");
-            verify(settingsTab !== null, "The real Analysis sidebar offers Settings");
             Ui.click(test, Probe, app, "sideBar.tab.settings");
             Ui.expandGroup(test, Probe, app, "group.patternUpdates");
             const selector = Ui.control(Probe, app, "analysis.patternUpdates");

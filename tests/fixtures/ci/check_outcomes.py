@@ -565,6 +565,14 @@ def test_explicit_qt_pieces_are_spread_across_parts(tmp_path, monkeypatch):
         'Spreading the file still assigns every piece exactly once'
     )
 
+    night = qt_tier.split([case], {case.name: 48}, 4, start=[0, float('inf'), 100, 200])
+    assert not night[1] and sorted(map(len, night)) == [0, 1, 1, 2], (
+        'Night spreads a forced file across eligible parts and leaves the dedicated part empty'
+    )
+    assert sorted(piece for part in night for _, piece, _ in part) == list(range(4)), (
+        'The dedicated part does not lose or duplicate a forced Qt piece'
+    )
+
 
 @pytest.mark.parametrize(
     ('file_limit', 'qt_timeout', 'limit'),

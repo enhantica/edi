@@ -7,6 +7,18 @@ function page(window) {
     return window.contentArea[window.appBarCentralTabs.currentIndex];
 }
 
+function waitForWorkflowPage(testCase, window, advanceClock = null) {
+    testCase.tryVerify(() => {
+        if (advanceClock)
+            advanceClock();
+        const selected = page(window);
+        // The workflow ListView moves its content item even when its moving flag is false.
+        const viewport = selected?.parent?.parent;
+        return viewport && viewport.currentItem === selected &&
+            Math.abs(selected.mapToItem(viewport, 0, 0).x) < 1;
+    }, 5000, "The selected workflow page is aligned with its viewport before input");
+}
+
 function windowRoot(window) {
     let root = window.contentItem ?? window;
     while (root.parent) root = root.parent;

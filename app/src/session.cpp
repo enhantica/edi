@@ -842,8 +842,17 @@ void Session::settleSave(bool saved) {
     if (std::exchange(save_open_, false)) emit deferredSaveSettled(saved);
 }
 
+// A row whose question opens now is answered first, and its question says so. One that was open before is refused by its
+// title, further on.
+bool Session::rowAsksFirst() {
+    if (project_ == nullptr || !project_->questionRefusal().isEmpty() || project_->leaveEntries()) return false;
+    if (assistant_save_origin_ != 0) return false;  // its answer says why
+    setLastError({});
+    return true;
+}
+
 bool Session::save() {
-    if (project_ != nullptr) project_->leaveEntries();
+    if (rowAsksFirst()) return false;
     return follow([this] { return saveNow(); });
 }
 
@@ -851,6 +860,11 @@ bool Session::saveNow() {
     if (project_ == nullptr) return false;
     if (const QString waiting = project_->unappliedRefusal(); !waiting.isEmpty()) {
         setLastError(waiting);
+        return false;
+    }
+    if (const QString open = project_->questionRefusal(); !open.isEmpty()) {
+        setLastError({});  // said again at every press
+        setLastError(open);
         return false;
     }
     const bool web = WebFiles::available();
@@ -975,6 +989,11 @@ bool Session::saveWith(const SaveOperation& operation) {
 std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool stores, SaveContinuation again,
                                                         std::function<bool()> replan, quint64 untitled) {
     if (project_ == nullptr) return std::nullopt;
+    if (const QString open = project_->questionRefusal(); !open.isEmpty()) {
+        setLastError({});  // said again at every press
+        setLastError(open);
+        return std::nullopt;
+    }
     // A change whose calculation is refused goes back, so what it made is not saved: the save goes on once that is
     // decided (edi ADR-0149).
     if (project_->editUndecided() && !project_->fit()->running()) {
@@ -1346,6 +1365,10 @@ bool Session::exportFullProf(const QUrl& parentDirectory, bool fixed) {
     if (!project_ || !parentDirectory.isLocalFile()) {
         return false;
     }
+    if (const QString open = project_->questionRefusal(); !open.isEmpty()) {
+        emit refused(open);
+        return false;
+    }
     const auto directory = QDir(parentDirectory.toLocalFile()).filePath(folderNameFor(project_->name()) +
                                                                         QStringLiteral("-fullprof"));
     try {
@@ -1443,6 +1466,10 @@ QList<ProjectProgram> Session::projectExporters() const {
 
 bool Session::exportProjectCopy(const QString& program, const QUrl& parentDirectory) {
     if (!project_ || !parentDirectory.isLocalFile()) {
+        return false;
+    }
+    if (const QString open = project_->questionRefusal(); !open.isEmpty()) {
+        emit refused(open);
         return false;
     }
     const auto directory = QDir(parentDirectory.toLocalFile())
@@ -1720,7 +1747,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
 
 // Save project as and Save a copy write to a new name only (ADR-0052).
 bool Session::saveProjectAs(const QUrl& target, bool zip, bool copy) {
-    if (project_ != nullptr) project_->leaveEntries();
+    if (rowAsksFirst()) return false;
     return saveProjectAsFresh(target, zip, copy);
 }
 
@@ -1987,6 +2014,12 @@ bool Session::sealed(const SaveOperation& operation, const Staged& staged) {
 
 bool Session::readyToWrite(const SaveOperation& operation, const Staged& staged) {
     if (!sealed(operation, staged)) return false;
+    // A row may have asked its question while the save waited for its own answer.
+    if (const QString open = project_->questionRefusal(); !open.isEmpty()) {
+        edi::remove_archive_directory(staged.root.toStdString());
+        setLastError(open);
+        return false;
+    }
     if (!operation.stores) return true;
     // A writer that stores what links reach reads only the stage's own bytes: each link is replaced by the bytes it
     // reaches, checked against the receipt as they are written.
@@ -2630,6 +2663,9 @@ void Session::untitledSave(const std::shared_ptr<UntitledOperation>& op) {
     // Planned again after an edit: until this plan goes on to write, a refusal of it settles the operation.
     if (op->state() == UntitledOperation::State::Writing) op->advance(UntitledOperation::State::Replanning);
     save_continues_ = false;
+    const bool asks = rowAsksFirst();
+    if (!receiver || !resumeUntitled(op, id)) return;
+    if (asks) return settleUntitled(op, UntitledOperation::State::Rejected);  // named again once the row is answered
     const auto operation = beginSave(
         true, browser || op->destination.zip,
         [receiver, weak, id](const SaveOperation& answered) {
@@ -3483,7 +3519,9 @@ void Session::connectOpenProject() {
             setLastError(text);
         });
         connect(project_, &ProjectViewModel::rowsLeftOut, this, [this] {
-            warnings_->post(QStringLiteral("entries.leftOut"), tr("A row typed into a table is not applied yet and is left out: it is red, with the reason below its table"), QStringLiteral("warning"));
+            // Unread again each time, also when it was read before.
+            warnings_->withdraw(QStringLiteral("entries.leftOut"));
+            warnings_->post(QStringLiteral("entries.leftOut"), tr("A waiting table row was left out: you can look at it in its table"), QStringLiteral("warning"));
         });
         connect(project_, &ProjectViewModel::recalculated, this, &Session::syncCalculationMessages);
         connect(project_, &ProjectViewModel::fitChecked, this, &Session::syncFitMessages);
@@ -3566,6 +3604,9 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
                         opened_archive_,  read_only_source_, read_only_copy_,  web_copy_,
                         web_place_,       web_from_file_,   project_ == nullptr, false, nullptr};
     }
+    // Nobody could answer a row's question of a project out of sight: it counts as cancelled.
+    if (keep && project_ != nullptr) project_->cancelQuestions();
+    if (!current()) return false;
     keep_timer_->stop();
     // The untitled project's recovery copy goes with it, now that it is certainly replaced; a tutorial keeps it with
     // the project it sets aside.
@@ -4003,8 +4044,10 @@ void Session::saveWebProjectAs(const QString& kind, bool copy, const QJSValue& t
         emit webSaveFailed(why);
         return;
     }
+    if (rowAsksFirst()) return;
     // A running fit owns where the project works, which the picked place may name: refused before any picker.
-    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
+    const QString open = project_->questionRefusal();
+    if (const QString refusal = open.isEmpty() ? project_->prepareSave() : open; !refusal.isEmpty()) {
         setLastError(refusal);
         emit webSaveFailed(refusal);
         return;
@@ -4174,7 +4217,7 @@ void Session::noteWebProjectSaved(const QString& name, const QString& fingerprin
 }
 
 void Session::downloadWebProject(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName, bool h5) {
-    if (project_ == nullptr) {
+    if (project_ == nullptr || rowAsksFirst()) {
         return;
     }
     // A copy, as a Save writes it, handed to the browser as a .zip: the project and the browser's storage are left as

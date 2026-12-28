@@ -2699,31 +2699,52 @@ int main(int argc,char** argv) {
                     return true;
                 };
                 if(!exposed(a)||!exposed(b))throw std::runtime_error("original formula selection endpoints are clipped in their current window");
+                auto* clipboard = QGuiApplication::clipboard();
+                const bool primary = mode == "selection";
+                const auto channel = primary ? QClipboard::Selection : QClipboard::Clipboard;
+                if (primary && !clipboard->supportsSelection())
+                    throw std::runtime_error("the original drag requires a platform primary selection");
+                const auto owns = [&] {
+                    return primary ? clipboard->ownsSelection() : clipboard->ownsClipboard();
+                };
+                Object before;
+                const auto clear = [&] {
+                    clipboard->clear(channel);
+                    drain();
+                    const bool owned = owns();
+                    const auto text = clipboard->text(channel);
+                    before = {{"owned", owned}, {"text", text}};
+                    if (owned || !text.isEmpty())
+                        throw std::runtime_error("clipboard retained an earlier result before " + mode.toStdString());
+                };
                 const auto source=presentation->source();QPointer<QQuickTextDocument> original_document=presentation->document();
+                if (primary)
+                    clear();
                 QTest::mouseMove(window,a.toPoint());QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,a.toPoint());
                 QTest::mouseMove(window,b.toPoint());QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,b.toPoint());drain();
+                if (!primary)
+                    clear();
                 if(!body || !presentation || !original_row || original_row->property("rowId").toString()!=identity
                     || presentation->document()!=original_document || presentation->source()!=source || body->window()!=window)
                     throw std::runtime_error("original formula copy receiver changed during real selection input");
                 const auto selected_start=body->property("selectionStart").toInt(),selected_end=body->property("selectionEnd").toInt();
                 if(std::min(selected_start,selected_end)>start || std::max(selected_start,selected_end)<end || selected_start==selected_end)
                     throw std::runtime_error("the actual original mouse drag did not select the requested formula");
-                auto* clipboard=QGuiApplication::clipboard();QString copied;
-                if(mode=="selection") {
-                    if(!clipboard->supportsSelection() || !clipboard->ownsSelection())
-                        throw std::runtime_error("this actual platform/gesture does not own its primary selection clipboard");
-                    copied=clipboard->text(QClipboard::Selection);
-                } else {
-                    if(mode=="public") {
-                        if(!QMetaObject::invokeMethod(body,"copy",Qt::DirectConnection))throw std::runtime_error("original TextEdit.copy entrance unavailable");
-                    } else {
-                        if(!body->hasActiveFocus())throw std::runtime_error("real formula selection did not give the original TextEdit keyboard focus");
-                        QTest::keyClick(window,Qt::Key_C,Qt::ControlModifier);drain();
-                    }
-                    if(!clipboard->ownsClipboard())throw std::runtime_error("original copy did not own the current clipboard");
-                    copied=clipboard->text();
+                if (mode == "public") {
+                    if (!QMetaObject::invokeMethod(body, "copy", Qt::DirectConnection))
+                        throw std::runtime_error("original TextEdit.copy entrance unavailable");
+                    drain();
+                } else if (mode == "keyboard") {
+                    if (!body->hasActiveFocus())
+                        throw std::runtime_error("real formula selection did not give the original TextEdit keyboard focus");
+                    QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+                    drain();
                 }
-                result={{"reached",true},{"row_id",identity},{"mode",mode},{"clipboard",copied},
+                const bool owned = owns();
+                if (!owned)
+                    throw std::runtime_error("the original " + mode.toStdString() + " entrance did not acquire its clipboard selection");
+                result={{"reached",true},{"row_id",identity},{"mode",mode},{"clipboard",clipboard->text(channel)},
+                    {"clipboard_before",before},{"clipboard_owned",owned},
                     {"selected_start",selected_start},{"selected_end",selected_end},{"formula_start",start},{"formula_end",end},
                     {"same_row",original_row->property("rowId").toString()==identity},{"same_window",body->window()==window}};
             }

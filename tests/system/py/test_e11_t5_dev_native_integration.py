@@ -18,6 +18,7 @@ import re
 import select
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -12674,6 +12675,56 @@ def _genuine_math_message(main_actor, source):
     return actor, row, observed
 
 
+@pytest.fixture
+def linux_clipboard_display(monkeypatch, tmp_path):
+    if sys.platform != 'linux':
+        yield
+        return
+
+    # Qt offscreen cannot witness ownership of X11 CLIPBOARD and PRIMARY selections.
+    script = (
+        'set -e\n'
+        'source tools/ci/app-platform.sh\n'
+        'app_x_display assistant-native-clipboard\n'
+        'printf "%s\\n" "$DISPLAY"\n'
+        'cat >/dev/null\n'
+    )
+    command = ['pixi', 'run', '--as-is', '--skip-deps', '-e', 'app', 'bash', '-c', script]
+    log = tmp_path / 'clipboard-display.log'
+    with (
+        log.open('w') as stderr,
+        subprocess.Popen(
+            command,
+            cwd=ROOT,
+            env={**os.environ, 'RUNNER_TEMP': str(tmp_path)},
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+            text=True,
+            start_new_session=True,
+        ) as server,
+    ):
+        try:
+            readable, _, _ = select.select([server.stdout], [], [], 30)
+            assert readable, f'The private X11 clipboard display announces readiness: {log}'
+            display = server.stdout.readline().strip()
+            assert re.fullmatch(r':\d+', display), (
+                f'The clipboard test receives its own X11 display number: {display!r}. {log}'
+            )
+            monkeypatch.setenv('DISPLAY', display)
+            monkeypatch.setenv('QT_QPA_PLATFORM', 'xcb')
+            yield
+        finally:
+            server.stdin.close()
+            try:
+                server.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(server.pid, signal.SIGKILL)
+                server.wait(timeout=5)
+
+
+@pytest.mark.usefixtures('linux_clipboard_display')
 def test_native_math_real_document_images_keep_source_and_every_original_copy_entrance(main_actor):
     inline = r'$\alpha+\frac{x^2}{1+x}$'
     source = 'Inline ' + inline + ' follows ordinary body text.\n\n' + r'\[\boxed{\frac{a}{b}}\]'
@@ -13777,6 +13828,46 @@ def test_actual_archived_notice_retires_original_pending_turn_start_without_resu
         release.touch()
 
 
+def _release_pending_archive_history(actor, release, original_history):
+    release.touch()
+    actor.command('refresh_usage')
+    actor.until(
+        lambda _value: any(
+            row.get('id') == original_history['id'] and 'result' in row
+            for row in map(
+                json.loads, actor.trace.with_suffix('.sent.jsonl').read_text().splitlines()
+            )
+        )
+    )
+
+
+def _archive_after_pending_history(actor, thread_id, release, original_history):
+    archives_before = _session_wire(actor, 'thread/archive')
+    assert qml(actor, 'Session.assistant.sessionsLoading'), (
+        'The original held history read keeps the Sessions browser busy'
+    )
+    qml(actor, 'Session.assistant.archiveSession(' + json.dumps(thread_id) + ')')
+    _release_pending_archive_history(actor, release, original_history)
+    _session_wait(actor)
+    assert _session_wire(actor, 'thread/archive') == archives_before, (
+        'Archive while the original history is loading neither sends nor queues a request'
+    )
+    dialog = control_expression('assistant.sessionsDialog')
+    if not qml(actor, f'({dialog})?.opened === true'):
+        actor.command('click', name='assistant.sessions')
+    _archive_original_row_input(actor, thread_id)
+    actor.until(
+        lambda _value: any(
+            row['params']['threadId'] == thread_id
+            for row in _session_wire(actor, 'thread/archive')[len(archives_before) :]
+        )
+    )
+    assert thread_id not in {row['id'] for row in _session_wait(actor)}, (
+        'The acknowledged Archive removes the exact idle session after the original read finishes'
+    )
+    qml(actor, f'({dialog})?.close()')
+
+
 @pytest.mark.parametrize('entrance', ['root_ack', 'actual_notice'])
 def test_archive_retires_original_inflight_history_before_later_same_current_read(
     main_actor, entrance
@@ -13808,13 +13899,7 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
     )
     try:
         if entrance == 'root_ack':
-            qml(actor, 'Session.assistant.archiveSession(' + json.dumps(original_thread) + ')')
-            actor.until(
-                lambda _value: any(
-                    row['params']['threadId'] == original_thread
-                    for row in _session_wire(actor, 'thread/archive')
-                )
-            )
+            _archive_after_pending_history(actor, original_thread, release, original_history)
         else:
             _session_configure(
                 actor,
@@ -13824,10 +13909,10 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
             )
             actor.command('refresh_usage')
         actor.until(lambda value: not value['ui']['can_cancel'] and value['ui']['connected'])
-        actor.request(
-            'A new explicit B conversation after original A was archived with history still '
-            'outstanding.'
-        )
+        prompt = 'A new explicit B conversation after original A was archived'
+        if entrance == 'actual_notice':
+            prompt += ' with history still outstanding'
+        actor.request(prompt + '.')
         actor.until(
             lambda value: (
                 value['ui']['state'] == 'idle' and len(_session_state(actor)['inputs']) == 2
@@ -13837,16 +13922,8 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
         assert current_thread != original_thread, (
             'The later history owner is a genuinely different actually submitted B thread'
         )
-        release.touch()
-        actor.command('refresh_usage')
-        actor.until(
-            lambda _value: any(
-                row.get('id') == original_history['id'] and 'result' in row
-                for row in map(
-                    json.loads, actor.trace.with_suffix('.sent.jsonl').read_text().splitlines()
-                )
-            )
-        )
+        if entrance == 'actual_notice':
+            _release_pending_archive_history(actor, release, original_history)
         actor.command('click', name='assistant.sessions')
         _session_wait(actor)
         boundary = len(_session_wire(actor, 'thread/read'))

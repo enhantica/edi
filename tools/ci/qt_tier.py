@@ -204,20 +204,15 @@ def split(
 ) -> list[list[Unit]]:
     """Longest piece first, each to the part with the least, which starts at its `start`."""
     parts: list[list[Unit]] = [[] for _ in range(count)]
-    sums = list(start or [0.0] * count)
+    units = sorted(pieces(found, seconds), key=lambda u: (-u[1], u[0][0].name, u[0][1]))
     forced_pieces = ci_shard.table().get('qt_file_pieces', {})
-    spread = {case: [0] * count for case in found if case.name in forced_pieces}
-    for unit, took in sorted(pieces(found, seconds), key=lambda u: (-u[1], u[0][0].name, u[0][1])):
-        case = unit[0]
-        if case in spread:
-            # Use every part before giving any part a second piece of this file.
-            assigned = spread[case]
-            least = min(range(count), key=lambda index: (assigned[index], sums[index]))
-            assigned[least] += 1
-        else:
-            least = sums.index(min(sums))
-        sums[least] += took
-        parts[least].append(unit)
+    placements = ci_shard.app_parts(
+        [took for _, took in units],
+        start or [0.0] * count,
+        spread=[case.name if case.name in forced_pieces else None for (case, _, _), _ in units],
+    )
+    for index, (unit, _) in zip(placements, units, strict=True):
+        parts[index].append(unit)
     return parts
 
 
