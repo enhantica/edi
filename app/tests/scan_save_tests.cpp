@@ -51,6 +51,7 @@
 #include <QtTest/QtTest>
 #include <QtQml/qqmlextensionplugin.h>
 #include "engine_setup.hpp"
+#include "run_log.hpp"
 #include "neutral_formats.hpp"
 #include "session.hpp"
 #include "assistant_data.hpp"
@@ -6781,10 +6782,21 @@ private slots:
             const QStringList before = QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
             session.setNextSaveData(QStringLiteral("copy"));
             bool saved = true;
+            // The run's log, ended by the quit as in main(): it still takes what the save says after that.
+            const QTemporaryDir logs;
+            edi_app::RunLog::Options options;
+            options.directory = logs.path();
+            options.terminal = false;
+            edi_app::RunLog log(options);
+            QVERIFY(log.start({}));
+            auto* const earlier = edi_app::RunLog::instance();
+            edi_app::RunLog::install(&log);
+            const auto restore = qScopeGuard([earlier] { edi_app::RunLog::install(earlier); });
+            connect(qApp, &QCoreApplication::aboutToQuit, &log, &edi_app::RunLog::finish);
             // The app's own event loop, which the save's wait runs inside.
             QTimer::singleShot(0, &session, [&] { saved = session.saveProjectAs(QUrl::fromLocalFile(copy), false, false); });
             QTimer::singleShot(500, &session, [&] {
-                QCoreApplication::exit();
+                QCoreApplication::quit();
                 if (left == QLatin1String("downloading")) return;
                 for (const auto& answer : std::exchange(waiting, {})) answer();
                 for (int i = 0; i < 100 && demand->local_count() < demand->size(); ++i) QThread::msleep(50);
@@ -6792,6 +6804,8 @@ private slots:
             });
             QCoreApplication::exec();
             QVERIFY(!saved);
+            QVERIFY2(log.logText().contains(QStringLiteral("the project was not saved")), qPrintable(log.logText()));
+            QVERIFY(QDir(logs.path()).entryList({QStringLiteral("*.running")}, QDir::Files).isEmpty());
             QCOMPARE(demand->local_count() == demand->size(), left == QLatin1String("arrived"));
             QVERIFY2(QThreadPool::globalInstance()->waitForDone(3000), "the save's download still waits");
             QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), before);

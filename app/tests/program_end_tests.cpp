@@ -25,6 +25,9 @@
 #include <thread>
 #include <vector>
 
+#include "edi/hdf5_blocks.hpp"
+#include "edi/linked_data.hpp"
+#include "edi/model.hpp"
 #include "edi/online_link.hpp"
 #include "edi/scan_demand.hpp"
 #include "neutral_formats.hpp"
@@ -41,13 +44,16 @@ constexpr int kTableGone = 99;  // the work read the table after its end
 constexpr int kStillWaits = 98;  // a worker still waited 3 s after the close
 
 // Holds one chosen allocation of a thread until the fetcher is gone, or for 200 ms when it cannot go meanwhile.
+// `holding` only while it does.
 thread_local int held_allocation = 0;
 std::atomic<bool> holding = false;
+std::atomic<bool> held = false;
 std::atomic<bool> fetcher_gone = false;
 void hold_allocation() {
     if (held_allocation == 0 || --held_allocation > 0) return;
-    holding = true;
+    holding = held = true;
     for (int i = 0; i < 200 && !fetcher_gone; ++i) std::this_thread::sleep_for(1ms);
+    holding = false;
 }
 
 std::atomic<bool> table_gone = false;
@@ -118,7 +124,7 @@ bool ends(const std::function<void()>& work) {
     std::promise<void> done;
     std::future<void> ended = done.get_future();
     std::thread([work, done = std::move(done)]() mutable {
-        work();
+        try { work(); } catch (const edi::ScanClosed& stopped) { std::puts(stopped.what()); }
         done.set_value();
     }).detach();
     return ended.wait_for(3s) == std::future_status::ready;
@@ -161,42 +167,53 @@ int close_while_a_fit_waits(bool block) {
     return fit.get() ? 0 : kStillWaits;
 }
 
+// Runs this thread's events until `done`, for at most `limit`.
+bool until(const std::function<bool()>& done, std::chrono::milliseconds limit = 3s) {
+    QElapsedTimer time;
+    time.start();
+    while (!done() && time.elapsed() < limit.count()) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    return done();
+}
+
 // The fetcher goes while a worker asks it: once at every allocation the asking makes. Its memory is overwritten then,
-// so a post that still uses it cannot pass by luck.
+// so a post that still uses it cannot pass by luck. Past the last allocation the worker gets its answer, which ends the
+// sweep; a worker that neither holds nor is answered is an error of its own.
 int fetcher_goes_while_asked(bool block) {
     for (int at = 1;; ++at) {
         alignas(edi_app::RangeFetcher) static unsigned char memory[sizeof(edi_app::RangeFetcher)];
         auto* const fetcher = new (memory) edi_app::RangeFetcher;
-        holding = fetcher_gone = false;
-        std::atomic<bool> asked = false;
-        std::thread worker([&asked, at, block, read = fetcher->transport(), await = fetcher->awaiter()] {
-            const std::string name = "http://127.0.0.1:9/a-name-longer-than-a-short-string";
-            const std::function<void(edi_app::RangeFetcher::Answered)> never = [](const edi_app::RangeFetcher::Answered&) {};
+        holding = held = fetcher_gone = false;
+        std::atomic<bool> answered = false;
+        std::thread worker([&answered, at, block, read = fetcher->transport(), await = fetcher->awaiter()] {
+            const std::string name = "http://127.0.0.1:9/a-name-longer-than-a-short-string";  // refused at once
+            const std::function<void(edi_app::RangeFetcher::Answered)> begin = [](const edi_app::RangeFetcher::Answered& answer) {
+                answer(std::make_shared<const int>(1));
+            };
             held_allocation = at;
-            if (block) (void)read(name, 0, 9);
-            else (void)await(name, never, 500ms);
-            asked = true;
+            try {
+                if (block) (void)read(name, 0, 9);
+                else (void)await(name, begin, 5min);
+                answered = true;
+            } catch (const edi::ScanClosed&) {}  // NOLINT(bugprone-empty-catch): the fetcher went first
         });
-        // A block's wait lasts minutes: a second without an allocation held is past the asking.
-        for (int i = 0; i < 1000 && !holding && !asked; ++i) std::this_thread::sleep_for(1ms);
-        const bool held = holding;
+        const bool settled = until([&answered] { return holding || answered; }, 10s);
+        const bool overlaps = holding;
         fetcher->~RangeFetcher();
         std::memset(memory, 0xa5, sizeof memory);
         fetcher_gone = true;
         worker.join();
-        if (!held) {
-            std::printf("held %d allocations\n", at - 1);
-            return at > 1 ? 0 : kCode;
+        if (!settled) {
+            std::printf("allocation %d: neither held nor answered\n", at);
+            return kCode;
         }
+        if (overlaps) continue;
+        if (held) {  // the hold ended before it was seen
+            --at;
+            continue;
+        }
+        std::printf("held %d allocations\n", at - 1);
+        return at > 1 ? 0 : kCode;
     }
-}
-
-// Runs this thread's events until `done`, for at most 3 s.
-bool until(const std::function<bool()>& done) {
-    QElapsedTimer time;
-    time.start();
-    while (!done() && time.elapsed() < 3000) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-    return done();
 }
 
 // Two open projects read one folder, and a reader of the first waits in the other's scan. When its own project closes
@@ -275,8 +292,8 @@ int close_after_the_post(const QByteArray& way) {
     return demand->local("a.xye") && fetches == 2 ? 0 : kCode;
 }
 
-// A block is asked of a server that never answers, and the project closes: the worker ends with a source that cannot be
-// reached, never with an answer that would have the file read whole.
+// A block is asked of a server that never answers, and the project closes: the worker ends without an answer,
+// neither one that would have the file read whole nor one that counts the source as unreachable.
 int close_while_a_server_is_silent() {
     edi_app::RangeFetcher fetcher;
     QTcpServer server;
@@ -286,8 +303,64 @@ int close_while_a_server_is_silent() {
     if (!until([&server] { return server.hasPendingConnections(); })) return kCode;
     fetcher.close();
     if (worker.wait_for(3s) != std::future_status::ready) std::_Exit(kStillWaits);
-    const edi::online::RangeReply reply = worker.get();
-    return !reply.reply.ok && reply.reply.outage ? 0 : kCode;
+    try {
+        (void)worker.get();
+    } catch (const edi::ScanClosed&) {
+        return 0;
+    }
+    return kCode;
+}
+
+// A chart reads a block of a linked series, and is cancelled while the server holds the reply: the project stays open,
+// and the next read gets the block from the same address, the only one there is.
+int cancel_while_a_server_is_silent() {
+    edi_app::RangeFetcher fetcher;
+    QTcpServer server;
+    if (!server.listen(QHostAddress::LocalHost)) return kCode;
+    const std::string bytes(1000, 'a');
+    int asked = 0;
+    std::atomic<bool> cancelled = false;
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+        QTcpSocket* const socket = server.nextPendingConnection();
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            if (!socket->readAll().contains("\r\n\r\n") || ++asked == 1) return;  // the first is never answered
+            socket->write("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-999/1000\r\nContent-Length: 1000\r\n\r\n");
+            socket->write(bytes.data(), static_cast<qint64>(bytes.size()));
+        });
+    });
+    edi::BraggPdExperiment experiment;
+    experiment.data_url = "http://127.0.0.1:" + std::to_string(server.serverPort()) + "/series.h5";
+    experiment.data_digest = edi::online::sha256_hex(bytes);
+    experiment.data_bytes = bytes.size();
+    const std::string table = edi::online::block_table_text(edi::online::block_table_of(bytes));
+    experiment.data_blocks_digest = edi::online::sha256_hex(table);
+    edi::online::set_cache_root(folder()->path().toStdString());
+    const auto series = edi::online::serve_series_blocks(experiment, "series.h5", experiment.data_url, table, fetcher.transport(), {});
+    if (!series) return kCode;
+    const auto read = [&series, &cancelled] {
+        const edi::ScanWaitCancel stop([&cancelled] { return cancelled.load(); });
+        try {
+            edi::nexus::fetch_block(series->path, series->id, 0);
+            return std::string("read");
+        } catch (const edi::ScanClosed&) {
+            return std::string("stopped");
+        } catch (const std::exception& refusal) {
+            return std::string(refusal.what());
+        }
+    };
+    for (const std::string wanted : {"stopped", "read"}) {
+        std::future<std::string> chart = std::async(std::launch::async, read);
+        if (wanted == "stopped") {
+            if (!until([&asked] { return asked == 1; })) return kCode;
+            cancelled = true;
+        }
+        if (!until([&chart] { return chart.wait_for(0s) == std::future_status::ready; })) std::_Exit(kStillWaits);
+        const std::string got = chart.get();
+        std::puts(got.c_str());
+        if (got != wanted) return kCode;
+        cancelled = false;
+    }
+    return 0;
 }
 
 int closing_child(const QByteArray& way) {
@@ -298,6 +371,7 @@ int closing_child(const QByteArray& way) {
                      : way == "close-file"  ? close_while_a_fit_waits(false)
                      : way == "close-block" ? close_while_a_fit_waits(true)
                      : way == "close-reply" ? close_while_a_server_is_silent()
+                     : way == "cancel-reply" ? cancel_while_a_server_is_silent()
                      : way == "two-reader"  ? two_projects_share_a_scan(true)
                      : way == "two-other"   ? two_projects_share_a_scan(false)
                      : way.startsWith("late") ? close_after_the_post(way)
@@ -389,8 +463,8 @@ class ProgramEndTests : public QObject {
 
     void closes_data() {
         QTest::addColumn<int>("unused");
-        for (const char* way : {"quit-asked", "quit-ahead", "quit-settle", "close-file", "close-block", "close-reply", "two-reader",
-                                "two-other", "late-post", "late-gone", "late-answer", "gone-file", "gone-block"})
+        for (const char* way : {"quit-asked", "quit-ahead", "quit-settle", "close-file", "close-block", "close-reply", "cancel-reply",
+                                "two-reader", "two-other", "late-post", "late-gone", "late-answer", "gone-file", "gone-block"})
             QTest::newRow(way) << 0;
     }
     // No worker waits for the window, or uses its fetcher, once closing has begun.

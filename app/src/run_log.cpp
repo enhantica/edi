@@ -204,9 +204,6 @@ bool RunLog::start(const Header& header) {
 
 void RunLog::finish() {
     QMutexLocker lock(&mutex_);
-    if (file_.isOpen()) {
-        file_.close();
-    }
     running_.reset();  // unlocks, which removes the lock file
 }
 

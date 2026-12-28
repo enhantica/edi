@@ -92,10 +92,11 @@ struct RangeFetcher::State {
     std::atomic<bool> closed{false};  // set by close(): no thread waits for this fetcher any more
 
     // Another thread waits for the owner's thread to ask: `begin` runs there and gives its argument the answer. Empty
-    // when the project closed, the wait was cancelled, or nothing came within `wait`; an answer after that is dropped.
+    // when nothing came within `wait`; an answer after that is dropped. A wait ended by a close or a cancel throws
+    // ScanClosed instead: it says nothing about the source, so no reader may count it as unreachable.
     // `lock` keeps the owner alive while the call is posted, and is held for nothing else.
     template <typename T>
-    static std::optional<T> wait_for(const std::shared_ptr<State>& state, std::chrono::milliseconds wait,
+    static std::optional<T> wait_for(const std::shared_ptr<State>& state, const std::string& name, std::chrono::milliseconds wait,
                                      std::function<void(std::function<void(T)>)> begin) {
         auto reply = std::make_shared<Reply<T>>();
         std::future<T> future = reply->promise.get_future();
@@ -105,7 +106,7 @@ struct RangeFetcher::State {
         {
             const std::lock_guard guard(state->lock);
             if (state->receiver == nullptr || !QMetaObject::invokeMethod(state->receiver, std::move(ask), Qt::QueuedConnection))
-                return std::nullopt;
+                throw edi::ScanClosed(name);
         }
         const auto stopped = [&state] { return state->closed || edi::scan_wait_cancelled(); };
         const auto until = std::chrono::steady_clock::now() + wait;
@@ -115,10 +116,11 @@ struct RangeFetcher::State {
             const std::lock_guard held(reply->lock);
             if (reply->answered) break;  // came just now
             reply->settled = edi::defer_scan_request();
+            if (stopped()) throw edi::ScanClosed(name);
             return std::nullopt;
         }
         // An answer that lost to the close starts no more work.
-        if (stopped()) return std::nullopt;
+        if (stopped()) throw edi::ScanClosed(name);
         return future.get();
     }
 
@@ -314,7 +316,7 @@ RangeFetcher::Await RangeFetcher::awaiter() {
         });
         throw RangePending{};
     }
-    return State::wait_for<std::shared_ptr<const void>>(state, wait, begin).value_or(nullptr);
+    return State::wait_for<std::shared_ptr<const void>>(state, key, wait, begin).value_or(nullptr);
     };
 }
 
@@ -350,11 +352,11 @@ edi::online::RangeTransport RangeFetcher::transport() {
             });
             throw RangePending{};
         }
-        const auto answer = State::wait_for<edi::online::RangeReply>(state, kWorkerWait, [state, key](const std::function<void(edi::online::RangeReply)>& done) {
+        const auto answer = State::wait_for<edi::online::RangeReply>(state, url, kWorkerWait, [state, key](const std::function<void(edi::online::RangeReply)>& done) {
             state->request(key, done);
         });
         if (answer) return *answer;
-        return unreachable(url + (state->closed ? ": the project is closed" : ": no answer in time"));
+        return unreachable(url + ": no answer in time");
     };
 }
 

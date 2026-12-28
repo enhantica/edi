@@ -104,7 +104,8 @@ class RunLog : public QObject {
     /// line and `header` as `# key: value` lines. False when the folder or the file cannot be written;
     /// the run then logs to the terminal only.
     bool start(const Header& header);
-    /// Ends the run normally: the lock file goes, so the next start does not report a crash.
+    /// Ends the run normally: the lock file goes, so the next start does not report a crash. The log stays open for
+    /// what is still said while the program ends, such as a Save that quitting stopped.
     void finish();
 
     /// Writes one message, split into one line per line of its text.

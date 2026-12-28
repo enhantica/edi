@@ -589,6 +589,8 @@ MemberReply read_collection_member(SharedCollection& shared, const Transport& tr
     } catch (const Unreachable& error) {
         reply.error = error.what();
         reply.outage = true;
+    } catch (const ScanClosed&) {
+        throw;  // stopped: no word on the source
     } catch (const std::exception& error) {
         reply.error = error.what();
     }
