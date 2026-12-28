@@ -683,7 +683,9 @@ TestCase {
         const bank = html.experiments.find(item => item.id === "bank");
         const pdf = SettingsProof.pdfFacts(SettingsProof.childUrl(inputs.signedReport, pdfName));
         if (inputs.dataOnly) {
-            verify(bank && !bank.pattern, "Selecting Data without Charts excludes the actual chart");
+            const markup = SettingsProof.text(inputs.signedReport, htmlName);
+            verify(bank && !/<div class="figure pattern-figure"/.test(markup),
+                   "Selecting Data without Charts excludes the actual chart");
             const part = bank.categories.find(category => category.id === "data");
             verify(part && (part.table.row_count ?? part.table.rows.length) > 0
                    && part.table.columns.some(label => /calc/i.test(label)),

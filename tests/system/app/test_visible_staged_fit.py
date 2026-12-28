@@ -740,7 +740,8 @@ def test_wholly_refused_fit_does_not_link_to_the_report_page(tmp_path):
         assert native.qml(
             actor,
             "Session.project.fit.outcome !== '' && "
-            'Session.project.fit.results.notes.some(note => note.text.includes("scale of phase"))',
+            'Session.project.fit.results.notes.some(note => note.title === "Not physical"'
+            ' && note.text.startsWith("Scale of phase is \N{MINUS SIGN}2,"))',
         ), 'The desktop opens the previous fit with its own scale diagnostic'
         submit(actor)
         outcome = settle(actor)
