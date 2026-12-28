@@ -12379,6 +12379,8 @@ struct AssistantViewModel::State {
             std::set<std::string> restored_names;
             bool changed = false;
             const auto& writes = project->staged_writes_;
+            auto start = project->staged_start_ ? std::make_optional<edi::Project>(*project->staged_start_) : std::nullopt;
+            const auto began = start ? edi::capture_relations(*start) : edi::RelationsUndo{};
             // The rows the playback created go, and one of the project's own it switched goes back: nobody else changes an
             // alias or a constraint while it plays (edi ADR-0149).
             const auto [aliases, constraints] = visible_created(writes);
@@ -12406,8 +12408,11 @@ struct AssistantViewModel::State {
                     const std::array<std::uint64_t, 3> live_ids{parameter->value.written(), parameter->uncertainty.written(),
                                                                 parameter->free.written()};
                     // Each field on its own: a user's new value does not keep the playback's tick of the same parameter.
-                    for (int field = write->fits.count(name) != 0 ? 2 : 0; field < 3; ++field) {
+                    const auto* at_start = visible_state(began, name);
+                    for (int field = 0; field < 3; ++field) {
                         const auto key = std::pair{name, field};
+                        // The fit has taken this one back itself, the whole of it.
+                        if (write->fits.count(key) != 0 && at_start && visible_same_field(*state, *at_start, field)) continue;
                         if (visible_same_field(*then, first, field) || kept.count(key)) continue;
                         if (!restored.count(key)) {
                             if (live_ids[static_cast<std::size_t>(field)] != ids->second[static_cast<std::size_t>(field)]) {

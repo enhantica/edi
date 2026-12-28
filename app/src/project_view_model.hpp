@@ -1998,8 +1998,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::map<std::string, std::array<std::uint64_t, 3>> written;
         // A stage's fitted values put on the project, which the fit takes back itself.
         bool stage = false;
-        // The terms whose value the fit had written before: it takes that back itself, whatever this write set.
-        std::set<std::string> fits{};
+        // The fields the fit had written before, 0 the value and 1 its uncertainty: it takes them back itself, whatever
+        // this write set.
+        std::set<std::pair<std::string, int>> fits{};
     };
     std::vector<StagedWrite> staged_writes_;
     // The project as the shown fit found it.
