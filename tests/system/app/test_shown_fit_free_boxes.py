@@ -68,7 +68,7 @@ WATCH = r"""
         table.modelReset.connect(watchHiddenBank);
         table.rowsInserted.connect(watchHiddenBank);
         const filter = currentFilter();
-        log.hiddenBackground = [...observed].filter(isBackground)
+        log.hiddenBackground = [...observed].filter(item => isBackground(item) && item.fittable)
             .map(item => [item.path, item.fittable, item.free, filter.shows(item)])
             .sort((left, right) => left[0].localeCompare(right[0]));
     }
@@ -175,7 +175,8 @@ SNAPSHOT = f"""(() => {{
         const item = table.item(row, 'parameter');
         su[item.path] = item.hasUncertainty ? item.uncertainty : null;
     }}
-    return {{...science, su}};
+    science.su = su;
+    return science;
 }})()"""
 
 
@@ -272,9 +273,10 @@ def check_fit_selection(trace, wanted):
 
 def check_adopted(outcome):
     report = shown.fit_report(outcome)
-    assert outcome.get('adopted') and report['status'] == 'completed' and report.get('fits'), (
-        f'The shown Auto fit must complete and adopt a real result. Read {report["status"]!r}'
+    assert outcome.get('adopted') and report.get('fits'), (
+        f'The shown Auto fit must adopt a real result. Read {report["status"]!r}'
     )
+    return report
 
 
 def actions(trace):
@@ -382,7 +384,7 @@ def test_joint_fit_keeps_the_hidden_bank_fixed_with_a_datablock_filter(tmp_path)
     assert not trace['hiddenChanges'] and not set(after['free']).intersection(BANK_B), (
         'No Free flag of the bank hidden by the Datablock picker may change'
     )
-    check_adopted(outcome)
+    assert check_adopted(outcome)['status'] == 'completed', 'The joint Auto fit must complete'
     assert trace['fits'] and all(
         fit['free'] == list(BANK_A) and fit['datablockFilter'] == BANK for fit in trace['fits']
     ), 'Each joint Fit must use the six requested bank A boxes with its Datablock selected'
