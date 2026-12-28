@@ -4237,14 +4237,12 @@ def test_native_create_explicit_names_follow_original_dialog_without_silent_rena
 ):
     actor = main_actor([[]], show_actions=show_actions)
     actor.connect()
-    actor.command('click', name='assistant.toggle')
-    # The closing panel still covers the button for a moment.
-    actor.until(
-        lambda row: any(
-            c['name'] == 'project.create' and c['fully_exposed'] and c['enabled']
-            for c in row['ui']['controls']
-        )
-    )
+    if _original_toolbar_pane_state(actor)['visible']:
+        actor.command('click', name='assistant.toggle')
+    actor.until(lambda _row: not _original_toolbar_pane_state(actor)['visible'])
+    wait_positive_tab(actor, 'appBar.tab.project')
+    actor.command('click', name='appBar.tab.project')
+    actor.until(lambda row: _unique_input_control(row, 'project.create', fully=True))
     actor.command('click', name='project.create')
     actor.until(
         lambda row: any(
@@ -4262,8 +4260,11 @@ def test_native_create_explicit_names_follow_original_dialog_without_silent_rena
     assert all(re.fullmatch(pattern, name) is None for name in invalid), (
         'Each explicit invalid-name control genuinely violates the unchanged original GUI rule'
     )
-    qml(actor, '(' + control_expression('createProject.dialog') + ').close()')
+    dialog = control_expression('createProject.dialog')
+    qml(actor, f'{dialog}.close()')
+    actor.until(lambda _row: qml(actor, f'!{dialog}?.visible'))
     actor.command('click', name='assistant.toggle')
+    actor.until(lambda row: _unique_input_control(row, 'assistant.composer'))
     actor.configure_turns([
         [
             tool_call(
@@ -6913,14 +6914,16 @@ def test_unsaved_native_setup_autonomous_save_uses_original_suggested_folder(
         Path(actor.last['ui']['project']['path']).resolve() == expected
         and (expected / 'project.edi').is_file()
     ), 'Required: unsaved native setup autonomous save uses original suggested folder.'
-    assert not any(
-        row['name'] in {'saveAs.folder', 'saveAs.zip', 'saveAs.copy'}
-        and row['visible']
-        and row['enabled']
-        for row in actor.last['ui']['controls']
-    ), (
-        'Native Save settles its ordinary owner instead of leaving the unanswerable format '
-        'dialog pending'
+    # Save acceptance writes before Qt finishes closing the original dialog.
+    actor.until(
+        lambda value: (
+            not any(
+                row['name'] in {'saveAs.folder', 'saveAs.zip', 'saveAs.copy'}
+                and row['visible']
+                and row['enabled']
+                for row in value['ui']['controls']
+            )
+        )
     )
     actor.until(lambda row: not row['ui']['project']['calculating'])
     before = actor.last['ui']['project']
