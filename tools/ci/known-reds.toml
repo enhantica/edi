@@ -27240,10 +27240,10 @@ setup_error = "AssertionError tests/conftest.py:490"
 nodeid = "tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[native]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The setup stops on the public release upload check, which dev already fails."
+reason = "The native pin reader requests the private-workflow fixture, which stops at the public upload review before the pin is read."
 issue = "515"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t75_round2_pins.py:41"
+error = "AssertionError tests/system/py/test_e09_t75_round2_pins.py:40"
 
 [[test]]
 nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[save-archive-success-visible-native-native-result]"
@@ -28274,3 +28274,39 @@ reason = "The PDF draws the chart title in its picture and needs a searchable ca
 expires = 2027-01-15
 error = "Failed tests/system/app/test_surface_roughness_messages.py:116"
 issue = "pending-pdf-chart-caption"
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_pack_observes_the_actual_linked_dependency"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Public CI omits private native reuse. The fixture refuses to skip it because the public upload review still lacks producer entries."
+issue = "515"
+expires = 2027-01-15
+setup_error = "AssertionError tests/conftest.py:490"
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[cache-cli]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Public CI omits private native reuse. The fixture refuses to skip it because the public upload review still lacks producer entries."
+issue = "515"
+expires = 2027-01-15
+setup_error = "AssertionError tests/conftest.py:490"
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[cache-tests]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Public CI omits private native reuse. The fixture refuses to skip it because the public upload review still lacks producer entries."
+issue = "515"
+expires = 2027-01-15
+setup_error = "AssertionError tests/conftest.py:490"
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[parent-member]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Public CI omits private native reuse. The fixture refuses to skip it because the public upload review still lacks producer entries."
+issue = "515"
+expires = 2027-01-15
+setup_error = "AssertionError tests/conftest.py:490"
