@@ -322,26 +322,33 @@ def transitions(trace):
     }
 
 
-def solver_input_values(press):
+def solver_input_values(press, ordinal):
     live = press['values']
     pending = press['input']
-    if pending['stage'] != 'effect.preferred_orientation' or not re.fullmatch(
-        r'Step \d+: Preferred orientations r', press.get('caption', '')
+    axes = {9: (1, 0, 0), 10: (0, 1, 0), 11: (0, 0, 1)}
+    if (
+        ordinal not in axes
+        or pending['stage'] != 'effect.preferred_orientation'
+        or pending['kind'] != 'first'
+        or press.get('caption') != f'Step {ordinal - 2}: Preferred orientations r'
     ):
         return live
-    prepared = pending['values']
-    additions = prepared.keys() - live.keys()
-    fields = {'index_h', 'index_k', 'index_l', 'march_r', 'march_random_fract'}
-    roots = {path.rpartition('.')[0] for path in additions}
-    if len(roots) == 1:
-        root = next(iter(roots))
-        if root.startswith('experiment.preferred_orientation[') and additions == {
-            f'{root}.{field}' for field in fields
-        }:
-            # The named correction tests a candidate absent from the live project.
-            # Existing values must still come from the screen, even for this Fit.
-            return live | {path: prepared[path] for path in additions}
-    return live
+    # Co2SiO4 tries the three neutral axial corrections in candidates absent from
+    # its live project. Every existing value still has to come from the screen.
+    index_h, index_k, index_l = axes[ordinal]
+    root = 'experiment.preferred_orientation[cosio]'
+    candidate = {
+        f'{root}.index_h': index_h,
+        f'{root}.index_k': index_k,
+        f'{root}.index_l': index_l,
+        f'{root}.march_r': 1,
+        f'{root}.march_random_fract': 0,
+    }
+    if candidate.keys() & live.keys() or candidate.keys() & set(pending['free']) != {
+        f'{root}.march_r'
+    }:
+        return live
+    return live | candidate
 
 
 def check_solver(start, expected, free, calls, issues):
@@ -368,7 +375,7 @@ def fit_writes(trace, solvers, writes, issues):
     allowed = set()
     consumed = set()
     presses = [i for i, row in enumerate(trace) if row.get('control') == FIT]
-    for start, stop in pairwise([*presses, len(trace)]):
+    for ordinal, (start, stop) in enumerate(pairwise([*presses, len(trace)]), 1):
         press = trace[start]
         boundaries = trace[start:stop]
         clicks = [row for row in boundaries if row['kind'] == 'fit']
@@ -380,7 +387,7 @@ def fit_writes(trace, solvers, writes, issues):
         if not (press['input'] and len(clicks) == 1 and begins and publication and result):
             issues.append(f'Fit press at observation {start} lacks its actual start and result')
             continue
-        expected = solver_input_values(press)
+        expected = solver_input_values(press, ordinal)
         if not clicks[0]['pointer'] or (
             press['values'] != begins[0]['values'] or expected != press['input']['values']
         ):
