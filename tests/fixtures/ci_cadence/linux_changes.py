@@ -20,6 +20,7 @@ def recorded(part, command):
 APP_BUILD = 'Build the app host, the test runner and the image comparator'
 NATIVE_BUILD = 'Build the native code once (core-build, then edi_tests in the same tree)'
 BROWSER = 'pixi run --skip-deps wasm-parallel-check'
+TWO_THREADS = 'The two-thread witness (ThreadSanitizer)'
 
 CHANGES = {
     # Every full run reads the list of known reds, the candidate too (ADR-0147).
@@ -126,6 +127,8 @@ CHANGES = {
                 ),
             ],
         },
+        # PR #790: the two-thread witness outgrew the test shard; see OWN_STEPS.
+        ('test-linux', TWO_THREADS): {'dropped': True},
         ('test-linux', 'Fetch the tiny speech model for the voice input tests'): {
             'if': [
                 (
@@ -223,6 +226,7 @@ TASKS = {
 
 # Work that left an accepted step and has its own step now: workflow, job, step and command.
 OWN_STEPS = [
+    ('ci.yml', 'two-threads-linux', TWO_THREADS, 'pixi run --skip-deps tsan-worker'),
     (
         'ci.yml',
         'test-linux',

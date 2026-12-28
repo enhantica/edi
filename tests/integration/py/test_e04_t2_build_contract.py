@@ -272,6 +272,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'system durations · Linux',
             'app inputs · Linux · onboarding',
             'app inputs · Linux · watchdog',
+            'two threads · Linux',
             'motif · Linux',
             'compile · Linux',
             'compile · Windows',

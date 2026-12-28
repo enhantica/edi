@@ -32,6 +32,7 @@ from tests.fixtures.ci_cadence.linux_changes import (
     FAST_BUILD_STEPS,
     FAST_JOBS,
     OWN_STEPS,
+    TWO_THREADS,
 )
 from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value
 from tests.integration.py.ci_runner_contract import self_hosted_runners
@@ -1481,7 +1482,7 @@ MOVED_GATES = [
     ('system', 'linux-64', None),
     ('system-macos', 'osx-arm64', None),
     ('app-wasm', 'linux-64', 'Check the parallel engine in the browser'),
-    ('test-linux', 'linux-64', 'The two-thread witness (ThreadSanitizer)'),
+    ('test-linux', 'linux-64', TWO_THREADS),
     ('test-linux', 'linux-64', "The app group's Python tests (tests/integration/app)"),
     ('test-macos', 'osx-arm64', "The app group's Python tests (tests/integration/app)"),
 ]
@@ -1517,7 +1518,7 @@ def moved_gate_required(workflow, event, target, *, release=False):
                 return False
             step = steps[0]
             command = {
-                'The two-thread witness (ThreadSanitizer)': 'pixi run --skip-deps tsan-worker',
+                TWO_THREADS: 'pixi run --skip-deps tsan-worker',
                 "The app group's Python tests (tests/integration/app)": (
                     'pixi run --skip-deps group-app'
                 ),
@@ -1594,6 +1595,7 @@ def reaches_current_gate(jobs, event, key, title, route):
         'system': 'build-linux',
         'system-macos': 'build-macos',
         'test-linux': 'build-linux',
+        'two-threads-linux': 'crysta-sdk',
         'test-macos': 'build-macos',
         'test-webassembly': 'build-webassembly',
     }[key]
@@ -1603,7 +1605,8 @@ def reaches_current_gate(jobs, event, key, title, route):
     if not title:
         return True
     program = {
-        'test-linux': 'tsan-worker' if 'ThreadSanitizer' in title else 'group-app',
+        'test-linux': 'group-app',
+        'two-threads-linux': 'pixi run --skip-deps tsan-worker',
         'test-macos': 'group-app',
         'test-webassembly': 'wasm-parallel-check --ci-timing-only',
     }[key]
@@ -1615,7 +1618,6 @@ def reaches_current_gate(jobs, event, key, title, route):
     }
     outputs = {
         ('shard', 'app_tiers'): 'true',
-        ('shard', 'tsan'): 'true',
         ('site', 'outcome'): 'success',
         ('build', 'outcome'): 'success',
         ('onboarding', 'outcome'): 'success',
@@ -1623,7 +1625,11 @@ def reaches_current_gate(jobs, event, key, title, route):
     return (
         len(steps) == 1
         and not steps[0].get('continue-on-error')
-        and program in steps[0].get('run', '')
+        and (
+            steps[0].get('run', '').strip() == program
+            if key == 'two-threads-linux'
+            else program in steps[0].get('run', '')
+        )
         and active(steps[0], event, outputs=outputs, bindings=bindings)
     )
 
@@ -1632,6 +1638,8 @@ def check_moved_gate(workflow, event, target):
     jobs = workflow['jobs']
     key, platform, title = target
     key = 'test-webassembly' if key == 'app-wasm' else key
+    if key == 'test-linux' and title == TWO_THREADS:
+        key = 'two-threads-linux'
     scheduled = event == 'schedule'
     fast = event in {'pull_request', 'push'}
     event = 'workflow_dispatch' if scheduled else event
