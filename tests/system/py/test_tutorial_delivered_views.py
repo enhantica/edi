@@ -1,5 +1,6 @@
 """Owner 37570e232 to 9d8a4cae6: app readouts, shared drawing and complete view toolbars."""
 
+import csv
 import json
 import re
 from copy import deepcopy
@@ -15,6 +16,18 @@ from tests.integration.py.test_tutorial_empty_project import api
 from tests.system.py.test_tutorial_pattern_toolbar import app_buttons, assert_app_toolbar
 
 REFERENCE = json.loads((ROOT / 'tests/fixtures/tutorial_cases/app_chart.json').read_text())
+with (ROOT / 'data/palettes/main.tsv').open(newline='') as table:
+    MAIN = {
+        (row['role'], row['index']): row['light'] for row in csv.DictReader(table, delimiter='\t')
+    }
+# ADR-0084 gives the first experiment position 0 and the first structure position 2.
+HOVER_COLOURS = {
+    'meas.0': MAIN['figure', '0'],
+    'calc': MAIN['total_calculation', '0'],
+    'bkg': MAIN['background', '0'],
+    'resid': MAIN['difference', '0'],
+    'bragg.0': MAIN['figure', '2'],
+}
 
 
 @pytest.fixture(scope='module')
@@ -63,6 +76,8 @@ def delivered_views(tmp_path_factory):
     assert len(frames) == 2, 'Gate 9: the native page retains both actual view documents'
     reference = {
         **REFERENCE,
+        # The browser codec projects this app coordinate to seven significant figures.
+        'tick': REFERENCE['tick'] | {'x': float(f'{REFERENCE["tick"]["x"]:.7g}')},
         'hover_button': next(
             button['tips'][0] for button in app_buttons() if button['id'].endswith('.hover')
         ),
@@ -102,9 +117,7 @@ def test_hover_box_matches_the_app_readout_including_miller_indices(
 def test_bragg_ticks_use_the_actual_app_structure_colour(surface, delivered_views):
     ticks = [row for row in delivered_views[surface]['traces'] if row.get('yaxis') == 'y2']
     assert ticks, 'Gate 9: the real browser draws Bragg ticks from the measured case'
-    expected = next(
-        row['light'] for row in REFERENCE['styles'] if row['key'] == REFERENCE['tick']['style']
-    )
+    expected = HOVER_COLOURS[REFERENCE['tick']['style']]
 
     assert all(
         (row.get('marker') or {}).get('color', (row.get('line') or {}).get('color', '')).lower()
@@ -120,13 +133,12 @@ def test_hover_lines_and_segments_have_the_apps_semantic_colours(surface, target
     boxes = delivered_views[surface]['hovers'][target].get('boxes', [])
     boxes = [box for box in boxes if all(line['text'] in box['text'] for line in lines)]
     assert boxes, 'Gate 9: hover colour checks observe one complete app readout'
-    colours = {row['key']: row['light'] for row in REFERENCE['styles']}
     for line in lines:
         segments = line['segments'] or [{'text': line['text'], 'style': line['style']}]
         for segment in segments:
             if not segment['style']:
                 continue
-            colour = colours[segment['style']].lstrip('#')
+            colour = HOVER_COLOURS[segment['style']].lstrip('#')
             rgb = 'rgb(' + ', '.join(str(int(colour[i : i + 2], 16)) for i in (0, 2, 4)) + ')'
             assert any(
                 span['text'] == segment['text'] and rgb in {span['colour'], span['fill']}
@@ -144,9 +156,7 @@ def test_bragg_structure_labels_have_the_app_structure_icon_and_colour(surface, 
     ]
     reference = references['ed:structure']
     expected_icon = (reference['path_sha256'], reference['viewBox'])
-    colour = next(
-        row['light'] for row in REFERENCE['styles'] if row['key'] == REFERENCE['tick']['style']
-    )
+    colour = HOVER_COLOURS[REFERENCE['tick']['style']]
     rgb = 'rgb(' + ', '.join(str(int(colour[i : i + 2], 16)) for i in (1, 3, 5)) + ')'
     assert any(
         label['colour'] == rgb
@@ -241,7 +251,11 @@ def test_report_and_native_notebook_parameter_tables_share_stripes_and_padding(d
             for row in delivered_views['report']['tables']
             if row['headers'] == table['headers']
         ]
-        assert matches, 'Gate 9: the HTML report contains the same parameter table vocabulary'
+        assert matches, (
+            'Gate 9: the HTML report contains the same parameter table vocabulary. '
+            f'Notebook headers: {table["headers"]}; '
+            f'report headers: {[row["headers"] for row in delivered_views["report"]["tables"]]}'
+        )
         assert any(
             row['cells'] == table['cells'] and row['stripes'] == table['stripes']
             for row in matches
