@@ -72,32 +72,7 @@ PROBE = ROOT / 'build/app/assistant-ui-probe/assistant_real_owner_probe'
 PLAYBACK_SECONDS = 600
 PLAYBACK_POLL_SECONDS = 0.25
 
-WATCH_SCRIPT = """
-(function (scenario, paths) {
-    const project = Session.project;
-    const named = name => testAppObjects.snapshot().find(o => o.objectName === name);
-    const button = named('statusBar.fit.button');
-    const watch = Qt.createQmlObject(
-        'import QtQml; QtObject { property var log; property var snapshot }',
-        button, 'fitSequenceObserver');
-    watch.objectName = 'fitSequenceObserver';
-    watch.log = {clicks: [], results: {}};
-    const table = project.parameters;
-    const pattern = project.currentExperiment.pattern;
-
-    function sampledPattern(withAxis) {
-        const curve = [];
-        const axis = [];
-        const count = pattern.count;
-        const stride = Math.max(1, Math.floor(count / 41));
-        for (let row = 0; row < count; row += stride) {
-            const index = pattern.index(row, 0);
-            curve.push(pattern.data(index, 260));
-            if (withAxis)
-                axis.push(pattern.data(index, 257));
-        }
-        return withAxis ? {curve, axis} : {curve};
-    }
+MODEL_READBACK = """
     function selection(independent, values = null, valuePaths = null) {
         const selected = [];
         const count = table.count;
@@ -114,6 +89,54 @@ WATCH_SCRIPT = """
         }
         return selected.sort();
     }
+    function relations() {
+        const {aliases, constraints} = project.analysis;
+        const bindings = Array.from({length: aliases.count}, (_, i) =>
+            [aliases.text(i, 'id'), aliases.text(i, 'parameter')]);
+        const ties = Array.from({length: constraints.count}, (_, i) =>
+            [constraints.text(i, 'id'), constraints.text(i, 'expression'),
+             constraints.text(i, 'enabled')]);
+        const enabled = ties.filter(tie => tie[2] === 'true').map(tie => tie[1]).sort();
+        return {aliases: bindings.sort(), enabled, constraints: ties.sort()};
+    }
+"""
+
+SCIENCE_SNAPSHOT = f"""(() => {{
+    const project = Session.project;
+    const table = project.parameters;
+    {MODEL_READBACK}
+    const values = {{}};
+    const free = selection(false, values);
+    return {{free, values, relations: relations()}};
+}})()"""
+
+WATCH_SCRIPT = """
+(function (scenario, paths) {
+    const project = Session.project;
+    const named = name => testAppObjects.snapshot().find(o => o.objectName === name);
+    const button = named('statusBar.fit.button');
+    const watch = Qt.createQmlObject(
+        'import QtQml; QtObject { property var log; property var snapshot }',
+        button, 'fitSequenceObserver');
+    watch.objectName = 'fitSequenceObserver';
+    watch.log = {clicks: [], results: {}};
+    const table = project.parameters;
+    const pattern = project.currentExperiment.pattern;
+    WATCH_MODEL_READBACK
+
+    function sampledPattern(withAxis) {
+        const curve = [];
+        const axis = [];
+        const count = pattern.count;
+        const stride = Math.max(1, Math.floor(count / 41));
+        for (let row = 0; row < count; row += stride) {
+            const index = pattern.index(row, 0);
+            curve.push(pattern.data(index, 260));
+            if (withAxis)
+                axis.push(pattern.data(index, 257));
+        }
+        return withAxis ? {curve, axis} : {curve};
+    }
     function parameterValues() {
         const values = {};
         const remaining = new Set(paths);
@@ -125,16 +148,6 @@ WATCH_SCRIPT = """
         }
         return values;
     }
-    function relations() {
-        const {aliases, constraints} = project.analysis;
-        const bindings = Array.from({length: aliases.count}, (_, i) =>
-            [aliases.text(i, 'id'), aliases.text(i, 'parameter')]);
-        const ties = Array.from({length: constraints.count}, (_, i) =>
-            [constraints.text(i, 'id'), constraints.text(i, 'expression'),
-             constraints.text(i, 'enabled')]);
-        const enabled = ties.filter(tie => tie[2] === 'true').map(tie => tie[1]).sort();
-        return {aliases: bindings.sort(), enabled, constraints: ties.sort()};
-    }
     function mixedCheckpoint(samples) {
         const values = {};
         const independent = selection(true, values);
@@ -145,6 +158,9 @@ WATCH_SCRIPT = """
     const twoStages = scenario === 'twoStages';
     const mixed = scenario === 'mixed';
     const correlated = scenario === 'correlated';
+    const starts = scenario === 'starts';
+    const retry = scenario === 'retry';
+    const observePresses = twoStages || starts || retry || scenario === 'presses';
     if (scenario === 'curve') {
         watch.snapshot = () => sampledPattern(false);
         return true;
@@ -156,9 +172,11 @@ WATCH_SCRIPT = """
         watch.snapshot = () => mixedCheckpoint(sampledPattern(true));
     } else if (correlated) {
         watch.snapshot = () => ({values: parameterValues()});
+    } else if (starts) {
+        watch.log.before = {values: parameterValues()};
     }
 
-    const status = twoStages ? named('statusBar.fit.values') : null;
+    const status = observePresses ? named('statusBar.fit.values') : null;
     const progress = twoStages || mixed || correlated ? named('statusBar.fit.progress') : null;
     let position = null;
     let pressed = null;
@@ -174,13 +192,28 @@ WATCH_SCRIPT = """
         }
         progress.visibleChanged.connect(recordStageLabel);
         progress.textChanged.connect(recordStageLabel);
+    }
+    function inside(control, scenePoint) {
+        const point = scenePoint ? control.mapFromItem(null, scenePoint.x, scenePoint.y) : null;
+        return point !== null && point.x >= 0 && point.x < control.width
+            && point.y >= 0 && point.y < control.height;
+    }
+    if (observePresses) {
         Session.assistant.actionPointerMoved.connect(point => { position = point; });
         Session.assistant.actionPointerPressed.connect(() => { pressed = position; });
     }
-    function insideButton(scenePoint) {
-        const point = scenePoint ? button.mapFromItem(null, scenePoint.x, scenePoint.y) : null;
-        return point !== null && point.x >= 0 && point.x < button.width
-            && point.y >= 0 && point.y < button.height;
+    if (retry) {
+        const undo = named('appBar.button.undo');
+        let armedUndo = false;
+        watch.log.undoClicks = [];
+        Session.assistant.actionPointerPressed.connect(() => {
+            armedUndo = undo.visible && undo.enabled && inside(undo, pressed);
+        });
+        undo.clicked.connect(() => {
+            watch.log.undoClicks.push({afterFits: watch.log.clicks.length, pointer: armedUndo});
+            armedUndo = false;
+            pressed = null;
+        });
     }
     function displayedBoxes() {
         const rows = new Map();
@@ -258,10 +291,12 @@ WATCH_SCRIPT = """
         const click = {};
         if (progress)
             click.stageLabel = progress.visible ? progress.text : '';
-        if (twoStages) {
+        if (observePresses) {
             click.visible = button.visible && status.visible;
-            click.pointer = insideButton(pressed);
+            click.pointer = inside(button, pressed);
             pressed = null;
+        }
+        if (twoStages) {
             if (watch.log.clicks.length === 1) {
                 click.values = {};
                 click.curve = sampledPattern(false).curve;
@@ -270,6 +305,10 @@ WATCH_SCRIPT = """
             const {boxes, list} = displayedBoxes();
             click.boxes = boxes;
             click.selectedBoxes = selectedBoxes(list);
+        } else if (observePresses) {
+            if (retry || (starts && !watch.log.clicks.length))
+                click.values = {};
+            click.free = selection(false, click.values || null, paths);
         } else if (mixed) {
             click.values = {};
             click.free = selection(false, click.values, paths);
@@ -325,7 +364,8 @@ WATCH_SCRIPT = """
 
 
 def watch_script(scenario, paths=(), *, interruption=''):
-    return WATCH_SCRIPT.replace('WATCH_INTERRUPTION', interruption) + (
+    script = WATCH_SCRIPT.replace('WATCH_MODEL_READBACK', MODEL_READBACK)
+    return script.replace('WATCH_INTERRUPTION', interruption) + (
         f'({json.dumps(scenario)}, {json.dumps(paths)})'
     )
 
@@ -569,10 +609,10 @@ def playback_reply(actor):
     return replies(actor).get('visible-fit') if sent.exists() else None
 
 
-def await_playback(actor, observe):
+def await_playback(actor, observe, *, seconds=PLAYBACK_SECONDS):
     # Keep the application event loop free while it plays the staged actions.
     # A full inspect is useful at a boundary and expensive during playback.
-    deadline = time.monotonic() + PLAYBACK_SECONDS
+    deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         assert actor.process.poll() is None, 'The desktop host must stay alive through playback'
         if observed := observe(actor):
