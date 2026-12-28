@@ -170,6 +170,9 @@ saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches 
   pull request holds one copy of each, and two while a run is saving.
 - crysta's caches leave out what a complete build did not use. Each `dev` merge had added 0.2 GB of objects that no
   later build read: the Windows SDK's cache went from 0.4 to 0.6 and 0.9 GB in two merges on 24 December 2026.
+  Used means read or written since the job listed crysta's source, before it restored the cache. A cache left with
+  less than a tenth of its results is named in the log and not saved: until 28 December 2026 the time came from the
+  runner's event file, which it writes again before every step, so `dev` saved caches without a single result.
 - The budget, at each cache's size limit: `dev` holds the Linux and macOS app caches (1 GB each), the Windows app cache
   (0.4 GB), the three native caches (0.4 GB each), the browser compiler cache (2 GB), the browser toolchain and
   crysta's own caches (about 0.4 GB on 2026-12-18): 6.0 GB, and the browser toolchain, not measured yet. `main`'s Pixi

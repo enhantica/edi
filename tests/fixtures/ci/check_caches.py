@@ -187,6 +187,47 @@ def test_a_hit_keeps_a_compiler_cache_entry_and_an_unused_one_goes(tmp_path, mon
     assert [hits(name) for name in ('used', 'fresh', 'unused')] == [True, True, False]
 
 
+def test_unused_results_are_counted_from_a_file_no_later_step_writes():
+    """The runner writes its event file again before every step, so each result looked unused."""
+    steps = load_workflow(WORKFLOWS.parent / 'actions/store/action.yml')['runs']['steps']
+    check = next(step for step in steps if step.get('id') == 'entries')
+    assert '--used-since "$CRYSTA_SOURCE_MARK_LIST"' in check['run']
+    assert 'event' not in check['run'] + str(check['env'])
+    (save,) = [step for step in steps if step.get('uses', '').startswith('actions/cache/save@')]
+    assert "steps.entries.outputs.save != 'false'" in save['if']
+
+
+@pytest.mark.parametrize(('used', 'saved'), [(0, False), (3, False), (4, True), (40, True)])
+def test_a_cache_that_lost_nearly_all_its_results_is_named_and_not_saved(
+    used, saved, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.syspath_prepend(WORKFLOWS.parents[1] / 'tools/ci')
+    entries = importlib.import_module('ccache_entries')
+    cache, started, output = tmp_path / 'cache', tmp_path / 'started', tmp_path / 'output'
+    for number in range(40):
+        path = cache / '0' / f'{number:x}'[-1] / f'{number:030}R'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    started.touch()
+
+    def drop(root: Path, _since: Path) -> None:
+        for path in sorted(root.rglob('*R'))[used:]:
+            path.unlink()
+
+    class Source:
+        blobs = frozenset()
+
+    monkeypatch.setattr(entries, 'drop_unused', drop)
+    monkeypatch.setattr(entries, 'safe', lambda _entry, _source: True)
+    monkeypatch.setattr(entries.source_lists, 'Source', Source)
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    monkeypatch.setattr('sys.argv', ['ccache_entries', str(cache), '--used-since', str(started)])
+    assert entries.main() == 0
+    said = capsys.readouterr().out
+    assert (f'NOT SAVED: {used} of 40 compiler results are left' in said) is not saved
+    assert (output.read_text() if output.exists() else '') == ('' if saved else 'save=false\n')
+
+
 def test_a_pull_request_keeps_the_two_crysta_caches_its_next_push_reads():
     for name, workflow, job in (
         (SDK, 'crysta-sdk.yml', 'build'),

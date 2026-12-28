@@ -577,7 +577,7 @@ jobs:
         name: Use the same compiler cache root in each Python job
         run: echo "CCACHE_BASEDIR=$RUNNER_TEMP/crysta" >> "$GITHUB_ENV"
       # Only a complete hit skips the preparation: it is qualified for the exact pin, locked toolchain, recipe and
-      # dependency graph.
+      # dependency graph. The recipe is this file with its comments, so an edit here starts a new cache.
       - id: warm-cache
         name: Restore the prepared Python compiler cache
         uses: actions/cache/restore@v4
