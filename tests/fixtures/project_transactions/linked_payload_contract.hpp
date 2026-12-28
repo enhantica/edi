@@ -312,7 +312,9 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     jobs.clear();
     downloadedArchive.clear();
     downloadArchiveSource.clear();
-    const QScopedValueRollback acceptDownload(boundaryDownload, route == "web-download");
+    const bool previousDownload = boundaryDownload;
+    boundaryDownload = route == "web-download";
+    const auto restoreDownload = qScopeGuard([&] { boundaryDownload = previousDownload; });
     PolicyQuestions questions(session);
     requestPolicySave(session, route, destination);
     turn();

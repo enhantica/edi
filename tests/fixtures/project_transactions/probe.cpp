@@ -4,7 +4,6 @@
 #include "crysta/model.hpp"
 // clang-format on
 #include <QCoreApplication>
-#include <QScopedValueRollback>
 #include <QDir>
 #include <QDirIterator>
 #include <QElapsedTimer>
