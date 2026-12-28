@@ -1378,8 +1378,11 @@ TestCase {
                 return Ui.rendered(item) && labels === expectedLabels;
             }, 3000, "The first, middle and last report rows must render all seven complete reflection values, including row " + index);
         }
-        const chart = Review.find(witness.preview, "report.singleCrystal");
-        verify(chart !== null && actual.mapToItem(witness.preview, 0, 0).y > chart.mapToItem(witness.preview, 0, chart.height).y, "The rendered report reflection table must follow its single-crystal chart");
+        tryVerify(() => {
+            const chart = Review.find(witness.preview, "report.singleCrystal");
+            return chart !== null && chart.height > 0 && actual.height > 0 &&
+                actual.mapToItem(witness.preview, 0, 0).y > chart.mapToItem(witness.preview, 0, chart.height).y;
+        }, 10000, "The finished report reflection table is laid out after its single-crystal chart");
         const files = savedReportFiles(witness);
         const savedTable = reportReflectionTable(SettingsProof.htmlModel(files.html), expected);
         const html = SettingsProof.htmlEvolutionFacts(files.html);

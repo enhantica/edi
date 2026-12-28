@@ -2689,9 +2689,7 @@ Rectangle {
             const axes = named("axes"), layer = named("layer"), labels = rowLabels(), origin = layer.mapToItem(chart, 0, 0);
             compare(axes.axisY.visible, false, "Labelled rows hide the whole y axis so it reserves no numeric-scale gutter");
             compare(labels.length, expected.length, "Sparse rows show exactly one icon-and-name label for each independent dataset");
-            const colours = Approved.colours(SettingsProof, "earth", "measured", expected.length, dark, {
-                scan: true
-            });
+            const colours = Approved.patternColours(SettingsProof, Preferences.colourScheme, expected.length, dark);
             for (let i = 0; i < expected.length; ++i) {
                 const matches = labelFor(labels, expected[i]);
                 compare(matches.length, 1, "Every row uses its independent file, datablock or scan value with unit");
@@ -2706,7 +2704,7 @@ Rectangle {
                     parent = parent.parent;
                 const icons = experimentIcons(parent);
                 compare(icons.length, 1, "Every labelled row draws its experiment icon");
-                compare(String(icons[0].color).toLowerCase(), chart.mode === "map" && i === Session.project.currentExperimentIndex && !Preferences.chartHighlightSelected ? String(Style.Colors.themeAccent).toLowerCase() : colours[i], "The experiment icon uses the same independent dataset colour as its row label");
+                compare(icons[0].color, Session.project.scan ? Style.Colors.blue : rgb(colours[i]), "Scan file flasks share the theme blue and joint dataset flasks keep their own pattern colour");
                 verify(icons[0].mapToItem(chart, icons[0].width, 0).x <= label.mapToItem(chart, 0, 0).x, "The experiment icon precedes the name outside the y axis");
             }
         }
@@ -3091,9 +3089,7 @@ Rectangle {
             choose(axisControl("y"), 0);
             const axes = named("axes");
             verify(axes.axisY.visible && axes.axisY.labelsVisible, "The Map retains a numeric axis when rows use physical scan values");
-            checkDatasetTicks([100, 250, 700], Approved.colours(SettingsProof, "earth", "measured", 3, data.dark, {
-                scan: true
-            }));
+            checkDatasetTicks([100, 250, 700], Approved.patternColours(SettingsProof, "main", 3, data.dark));
         }
         function checkDatasetTicks(rows, colours) {
             const layer = named("layer"), axes = named("axes"), ticks = named("rowTicks"), origin = layer.mapToItem(chart, 0, 0);
@@ -3147,7 +3143,7 @@ Rectangle {
             } else
                 scan = open(data.mode);
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-            Preferences.scanStackedPalette = "earth";
+            Approved.setScheme(Preferences, "main");
             ready(scan);
             const selector = axisControl("y");
             if (selector.count > 1)
@@ -3156,27 +3152,22 @@ Rectangle {
                 compare(selector.currentIndex, 0, "A joint fit starts in its sole datablock ordering");
             const rows = data.kind === "value" ? [100, 250, 700] : data.kind === "file" ? [0, 1, 2] : [0, 1];
             compare(named("axes").axisY.visible, data.mode === "map" && data.kind === "value", "Only a Map ordered by physical values keeps the numeric y axis");
-            for (const palette of ["earth", "classic"]) {
-                Preferences.scanStackedPalette = palette;
+            for (const palette of Approved.activeSchemes) {
+                Approved.setScheme(Preferences, palette);
                 surface.Window.window.update();
-                verify(waitForRendering(chart), "A changed Stacked colour choice redraws ticks on both scan views");
-                checkDatasetTicks(rows, Approved.colours(SettingsProof, palette, "measured", rows.length, data.dark, {
-                    scan: true
-                }));
+                verify(waitForRendering(chart), "The shared figure palette redraws ticks on both scan views");
+                checkDatasetTicks(rows, Approved.patternColours(SettingsProof, palette, rows.length, data.dark));
             }
             const pointer = named("pointer");
             mouseDrag(pointer, pointer.width * .2, pointer.height * .15, pointer.width * .6, pointer.height * .7, Qt.LeftButton);
             verify(waitForRendering(chart), "Actual zoom redraws dataset ticks at their new row coordinates");
-            checkDatasetTicks(rows, Approved.colours(SettingsProof, "classic", "measured", rows.length, data.dark, {
-                scan: true
-            }));
+            const colours = Approved.patternColours(SettingsProof, Preferences.colourScheme, rows.length, data.dark);
+            checkDatasetTicks(rows, colours);
             // Put the first and last rows exactly at the viewport boundaries.
             chart.zoomY = [rows[0], rows[rows.length - 1]];
             surface.Window.window.update();
             verify(waitForRendering(chart), "The boundary viewport has a completed frame");
-            checkDatasetTicks(rows, Approved.colours(SettingsProof, "classic", "measured", rows.length, data.dark, {
-                scan: true
-            }));
+            checkDatasetTicks(rows, colours);
         }
         function test_dataset_ticks_survive_label_thinning_data() {
             return test_current_row_tracks_async_coordinates_data();
@@ -3285,9 +3276,7 @@ Rectangle {
             exposeStack();
             const toggle = data.mode === "stacked" ? named("toolbar.reverse") : named("toolbar.direction");
             verify(toggle !== undefined && toggle.enabled, "Stacked exposes reversal and Map exposes the named direction selector");
-            const colours = Approved.colours(SettingsProof, "earth", "measured", 3, data.dark, {
-                scan: true
-            }), location = Globals.Vars.settingsFile;
+            const colours = Approved.patternColours(SettingsProof, "main", 3, data.dark), location = Globals.Vars.settingsFile;
 
             for (const reversed of [true, false, true]) {
                 const toggle = data.mode === "stacked" ? named("toolbar.reverse") : named("toolbar.direction");

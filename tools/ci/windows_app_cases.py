@@ -208,7 +208,7 @@ def main() -> int:
         print(f'{verdict}: exit {code}, {seconds:.0f} s, {ran} case(s): {shlex.join(arguments)}')
     found = sorted(dumps.glob('*.dmp'))
     for dump in found:
-        print(f'windows_app_cases: dump {dump} ({dump.stat().st_size} bytes)')
+        print(f'windows_app_cases: dump {dump.name} ({dump.stat().st_size} bytes)', flush=True)
     return 1 if failed or found else 0
 
 

@@ -71,8 +71,12 @@ WebAddressSession {
     function submitFolder(address, copy) {
         const dialog = openAddress("data");
         const storage = storageControls(dialog)[0];
-        if (storage.checked !== copy)
+        if (storage.checked !== copy) {
+            verify(waitForPolish(dialog.contentItem), "The address dialog finishes layout before input");
+            app.update();
+            verify(waitForRendering(dialog.contentItem), "The storage choice renders before input");
             click(storage);
+        }
         compare(storage.checked, copy, "The downloaded folder uses the selected storage policy");
         submitAddress(dialog, address);
         return dialog;
