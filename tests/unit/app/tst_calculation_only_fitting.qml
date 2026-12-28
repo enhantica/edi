@@ -355,11 +355,26 @@ TestCase {
     function test_measured_and_mixed_projects() {
         open(true);
         measuredControls(true);
-        verify(Session.project.createExperiment(), "The mixed control adds a real calculation-only experiment beside measured data");
+        const project = Session.project;
+        verify(project.createExperiment(), "The mixed control adds a real calculation-only experiment beside measured data");
         ready();
-        verify(Session.project.currentExperiment.calculationOnly, "The mixed witness selects its calculation-only experiment");
-        verify(control("statusBar.fit.button").clickable && Session.project.fit.available, "Measured data anywhere in the project enables fitting even when the selected experiment is calculation-only");
-        Session.project.currentExperimentIndex = 0;
+        const calculation = project.currentExperiment;
+        const fitButton = control("statusBar.fit.button");
+        verify(calculation.calculationOnly, "The mixed witness selects its calculation-only experiment");
+        compare(project.analysis.fittingMode, "single", "The mixed project starts in Single");
+        verify(!fitButton.clickable && !project.fit.available, "Single cannot fit the selected experiment without data");
+        compare(project.fit.unavailableReason, `${calculation.name} has no measured data: load its data, or select another experiment to fit`,
+                "The Fit button explains how to fit another experiment in Single");
+        // ADR-0081 §5: only Single limits the fit to the shown experiment.
+        for (const mode of ["joint", "independent"]) {
+            project.analysis.fittingMode = mode;
+            ready();
+            compare(project.analysis.fittingMode, mode, "The mixed project uses the requested mode");
+            compare(project.currentExperiment, calculation, "Changing modes keeps the calculation-only experiment selected");
+            verify(fitButton.clickable && project.fit.available, "The measured experiment remains fit-eligible in " + mode);
+        }
+        project.analysis.fittingMode = "single";
+        project.currentExperimentIndex = 0;
         ready();
         running.clear();
         Session.project.fit.start();
