@@ -34,6 +34,7 @@ class AssistantWidgetInput final : public QObject {
         QPointer<QQuickItem> target;
         int scrollDirection = 0; // One ordinary wheel detent (+1/-1), only at the sidebar gutter.
         bool visualOnlyDisabledTarget = false;
+        bool opening = false; // In a menu just opened: the press waits until the menu shows it.
         int option = -1; // Actual finite ComboBox option.
         QString value; // Actual numeric spelling, declaration text or popup search; never executable input.
         std::function<bool()> current;
