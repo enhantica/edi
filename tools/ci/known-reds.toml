@@ -19674,120 +19674,12 @@ error = "tests/unit/app/tst_scan_table_widths.qml(308) () Undo and replacement m
 issue = "506"
 
 [[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_experiment_analysis_scan_sharing"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2550) (mixed-analysis-map) 'Shared scan charts open real independently specified measured data before fitting: <path> _peak.broad_gauss_u is not a name in experiment"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_joint_labels_outside_axis"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2132) (map-dark) The experiment icon and its name share the independent dataset colour"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_joint_rows_and_common_d"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2187) (map) 'Each bank's independently placed peak aligns at physical d"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_joint_user_chosen_axes"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2277) (map-mixed) 'Every native-axis witness opens independently calibrated real joint experiments: <path> _peak.broad_gauss_u is not a name in experiment schema #' r"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_map_edge_bands"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(926) (datablock-smooth-dark) A dataset's unsupported column stays empty through its whole band in both modes"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_owner_axis_name"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(476) (pattern) Real input opens the requested scan selector: chart.toolbar.xaxis"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_owner_excluded_regions"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1491) (map-scan) Every included-range toggle uses the sidebar's eraser icon"
-issue = "506"
-
-[[test]]
 nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_owner_indicator"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1445) (evolution-dark) 'Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_owner_selector_widths"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2253) (map) 'Every toolbar combobox fits its own longest entry and normal arrow/padding, with at most one pixel of rounding room"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_owner_toolbar_centred"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1248) (map) 'The wrapped button line shares the chart and dataset selector's horizontal centre"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_owner_zoom_samples"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1285) (map) 'Real pointer zoom selects a known interior measured-data interval' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_preferences_four_choices_remembered"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2321) () 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_preferences_four_colour_choices"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2321) (dark) 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(1490) (evolution-dark) 'Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame"
 issue = "506"
 
 [[test]]
