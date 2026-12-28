@@ -7697,9 +7697,9 @@ struct AssistantViewModel::State {
         std::size_t eligible=0;
         for(int row=0;row<filter->rowCount();++row) {
             auto* item=filter->parameterAt(row);
-            // Free touches the shown fittable set; Fixed also clears free
-            // flags whose current native eligibility has become blocked.
-            if(!item || (entry->free ? !item->isFittable() : (!item->isFittable() && !item->isFree())))continue;
+            // Free touches the shown fittable set; Fixed clears every free flag shown, also where the parameter can no
+            // longer be fitted, and leaves the rows already fixed as they are.
+            if(!item || (entry->free ? !item->isFittable() : !item->isFree()))continue;
             std::size_t matches=0;
             for(std::size_t at=range.first;at<range.second;++at) {
                 const auto& expected=run->parameter_entries[at];
@@ -7709,7 +7709,10 @@ struct AssistantViewModel::State {
             if(matches!=1)return false;
             ++eligible;
         }
-        return eligible>1 && eligible==range.second-range.first;
+        const auto begin=run->parameter_entries.begin();
+        const auto changing=std::count_if(begin+static_cast<std::ptrdiff_t>(range.first),begin+static_cast<std::ptrdiff_t>(range.second),
+            [](const auto& each){return each.free || each.parameter->isFree();});
+        return eligible>1 && eligible==static_cast<std::size_t>(changing);
     }
     void widget_free_group(const std::shared_ptr<NativeWidget>& run,bool opened,
             const QPointer<QQuickItem>& originalHeader={},const QPointer<QObject>& originalMenu={},
