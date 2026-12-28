@@ -845,6 +845,7 @@ void ProjectViewModel::retire() noexcept {
     stopPropagationSearch();
     if (retired_) return;
     retired_ = true;
+    pattern_export_->stop();  // before its reads end below
     emit closed();
     // A run still in its worker may write yet: its end settles what was set aside for it (the destructor).
     if (cleared_for_run_ && !(fit_ && fit_->running())) {
