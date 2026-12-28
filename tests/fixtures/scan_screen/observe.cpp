@@ -326,15 +326,15 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
             (*result)["selectorUsable"] = control && control->isVisible() && control->isEnabled();
             const QString mode = result->value("mode").toString();
             if (mode != "read") {
-                const QString label = mode == "every" ? "Every pattern, fit waits for the display"
+                const QString requestedLabel = mode == "every" ? "Every pattern, fit waits for the display"
                     : mode == "second" ? "About once a second"
                     : mode == "adaptive" ? "Adaptive" : mode == "end" ? "Only at the end" : QString();
-                const qsizetype index = options.indexOf(label);
-                if (!combo || label.isEmpty() || index < 0 ||
+                const qsizetype index = options.indexOf(requestedLabel);
+                if (!combo || requestedLabel.isEmpty() || index < 0 ||
                     !combo->setProperty("currentIndex", static_cast<int>(index)) ||
                     !QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, static_cast<int>(index))) ||
-                    combo->property("currentText").toString() != label) {
-                    (*result)["error"] = "Could not select the exact scan pattern update label: " + label;
+                    combo->property("currentText").toString() != requestedLabel) {
+                    (*result)["error"] = "Could not select the exact scan pattern update label: " + requestedLabel;
                     publish(*result);
                     return;
                 }
