@@ -133,6 +133,57 @@ def test_macos_test_uses_its_build_result():
     assert active(step, event, **route), 'macOS still reports its C++ tests'
 
 
+# The jobs that read each archive of a platform's build job.
+READERS = [
+    ('build-linux', 'app_archive', 'app-inputs-linux', {}),
+    ('build-linux', 'app_archive', 'test-linux', {}),
+    ('build-linux', 'app_archive', 'system', {}),
+    ('build-linux', 'app_archive', 'builders', {}),
+    ('build-linux', 'app_archive', 'cif', {'needs.changes.outputs.cif': 'true'}),
+    ('build-linux', 'moc_archive', 'static-linux', {}),
+    ('build-macos', 'app_archive', 'test-macos', {}),
+    ('build-macos', 'app_archive', 'system-macos', {'needs.changes.outputs.macos_only': 'true'}),
+    ('build-macos', 'app_archive', 'cif-macos', {'needs.changes.outputs.macos_only': 'true'}),
+    ('build-macos', 'moc_archive', 'static-macos', {'needs.changes.outputs.static_macos': '1'}),
+]
+
+
+@pytest.mark.parametrize(('build', 'archive', 'job', 'plan'), READERS, ids=[r[2] for r in READERS])
+def test_a_red_build_starts_the_jobs_whose_archive_it_kept(build, archive, job, plan):
+    event = 'workflow_dispatch'
+    route = ci_route(CI, event, bindings={'inputs.scheduled': True})
+    route['bindings'] |= plan
+    kept = f'needs.{build}.outputs.{archive}'
+
+    def starts(result, upload, **context):
+        bound = {**route, 'bindings': route['bindings'] | {kept: upload}}
+        return active(CI[job], event, states={build: result}, **bound, **context)
+
+    assert starts('success', 'success')
+    assert starts('failure', 'success'), 'Another red step of the build does not hold the job back'
+    assert not starts('failure', 'success', cancelled=True)
+    for upload in ('failure', 'skipped', ''):
+        assert not starts('failure', upload), 'Without the archive the job does not start'
+    route['bindings']['needs.changes.outputs.mode'] = 'content'
+    if not job.startswith('test-'):
+        assert not starts('failure', 'success'), 'The archive selects no job of another route'
+
+
+@pytest.mark.parametrize('build', ['build-linux', 'build-macos'])
+def test_each_archive_output_is_the_result_of_its_upload(build):
+    steps = {step.get('id'): step for step in CI[build]['steps'] if step.get('id')}
+    for ident, output, name in (
+        ('app-archive', 'app_archive', 'edi-app-test-'),
+        ('moc-archive', 'moc_archive', '${{ steps.moc.outputs.artifact }}'),
+    ):
+        assert CI[build]['outputs'][output] == f'${{{{ steps.{ident}.outcome }}}}'
+        assert steps[ident]['uses'] == './.github/actions/store'
+        assert steps[ident]['with']['artifact'].startswith(name)
+        assert steps[ident]['with']['if-no-files-found'] == 'error'
+        assert not steps[ident].get('continue-on-error')
+    assert not steps['observer'].get('continue-on-error'), 'A failed observer makes the build red'
+
+
 @pytest.mark.parametrize('selected', [True, False])
 def test_fast_checks_use_the_declared_predecessor_receipts(selected):
     event, ref = 'push', 'refs/heads/dev'

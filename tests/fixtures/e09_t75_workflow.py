@@ -76,6 +76,13 @@ def active(node, event, ref=None, outputs=None, states=None, **context):
     if isinstance(needs, str):
         needs = [needs]
     states = dict.fromkeys(needs, 'success') | (states or {})
+    # A job that passed kept its archives. A red one names them in the scenario's bindings.
+    archives = {
+        f'needs.{job}.outputs.{name}': 'success' if state == 'success' else ''
+        for job, state in states.items()
+        for name in ('app_archive', 'moc_archive')
+    }
+    context['bindings'] = archives | (context.get('bindings') or {})
     return bool(expression_value(value, event, ref, outputs, states, **context))
 
 
