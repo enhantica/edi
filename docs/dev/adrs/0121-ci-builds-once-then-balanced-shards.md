@@ -22,7 +22,7 @@ unequal time, since a few files hold most of the run time.
 2. **Shards are balanced by committed test times**, never by file count: the longest tests first, each to the shard
    with the least time so far, a test without a time counted as the mean. crysta's shards read its
    `tests/per-pr-runtimes.tsv` (`tools/ci/crysta_pytest.py`).
-3. **The shard count comes from one committed table**, `tools/ci/ci-shards.json` (Linux 4,
+3. **The shard count comes from one committed table**, `tools/ci/ci-shards.json` (Linux 6,
    Windows 2, macOS 4, WebAssembly 1). Static analysis runs on Linux alone (ADR-0147).
 4. **Acceptance:** each platform's critical path, its build plus its slowest shard, is at most what it was before,
    measured on CI. The system tier stays nightly and release-only, in its own jobs.
@@ -81,8 +81,9 @@ unequal time, since a few files hold most of the run time.
   module setup over that module's measured nodes. `tools/ci/ci_shard.py` balances the remaining
   steps using the platform timings in `tools/ci/ci-shards.json`. On a pull request, Linux runs
   the CLI projects and lessons in a dedicated part. On night cadence, the walkthrough plans,
-  built-in lesson results, assistant UI suite and TSan have separate parts without core or app
-  slices, so the shared parts can complete their work within the job budget. The local walkthrough
+  built-in lesson results, ordinary assistant UI cases and slow shown Auto fit cases have separate parts
+  without core or app slices, so the shared parts can complete their work within the job budget. The
+  two-thread check runs in its own job (ADR-0147). The local walkthrough
   replay took 278.11 seconds. The built-in lessons took 996.12 seconds, including their existing
   failures and timeout paths, so the planner rounds that workload to 1,000 seconds.
 - `static · <platform> · k/N` starts after its platform's build on a desktop platform, and takes the native

@@ -21,6 +21,7 @@ DECLARE_REAL(rename);
 struct report_fault {
     struct report_fault* previous;
     char* directory;
+    char* descriptor_directory;
     char* kind;
     char* log;
 };
@@ -38,7 +39,14 @@ void edi_report_fault_configure(const char* directory, const char* kind, const c
     }
     struct report_fault* next = malloc(sizeof(*next));
     if (!next) abort();
-    *next = (struct report_fault){configurations, strdup(directory), strdup(kind), log ? strdup(log) : NULL};
+    *next = (struct report_fault){
+        .previous = configurations,
+        .directory = strdup(directory),
+        // F_GETPATH and /proc/self/fd see the native path even through a /var or other parent alias.
+        .descriptor_directory = realpath(directory, NULL),
+        .kind = strdup(kind),
+        .log = log ? strdup(log) : NULL,
+    };
     if (!next->directory || !next->kind || (log && !next->log)) abort();
     configurations = next;
     atomic_store_explicit(&active, next, memory_order_release);
@@ -91,7 +99,7 @@ static int staged_settings(const char* path) {
     return size > 0 && settings_bytes(bytes, (size_t)size);
 }
 static int target(const struct report_fault* fault, int fd, char* path, const void* buffer, size_t size) {
-    const char* directory = fault->directory;
+    const char* directory = fault->descriptor_directory ? fault->descriptor_directory : fault->directory;
     const char* kind = fault->kind;
     if (!strcmp(kind, "settings") || !strcmp(kind, "scan-rename") || !strcmp(kind, "scan-clear") ||
         !fault_descriptor_path(fd, path, PATH_MAX)) return 0;

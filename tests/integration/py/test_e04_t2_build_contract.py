@@ -568,17 +568,19 @@ def assert_app_group_prerequisites(steps):
                 'Only the app-group restore requires successful configuration'
             )
             for assistant_ui in (False, True):
-                assert active(
-                    voice,
-                    'push',
-                    outputs={('apphost', 'outcome'): outcome},
-                    bindings={
-                        **bindings,
-                        'steps.shard.outputs.assistant_ui': str(assistant_ui).lower(),
-                    },
-                ) is ((selected or assistant_ui) and outcome == 'success'), (
-                    'Both the app group and the separate assistant UI shard stage voice fixtures'
-                )
+                for slow_ui in (False, True):
+                    assert active(
+                        voice,
+                        'push',
+                        outputs={('apphost', 'outcome'): outcome},
+                        bindings={
+                            **bindings,
+                            'steps.shard.outputs.assistant_ui': str(assistant_ui).lower(),
+                            'steps.shard.outputs.assistant_ui_slow': str(slow_ui).lower(),
+                        },
+                    ) is ((selected or assistant_ui or slow_ui) and outcome == 'success'), (
+                        'The app group and both assistant UI parts stage voice fixtures'
+                    )
 
 
 def test_crysta_build_and_prefix_are_isolated_by_environment(tmp_path):
@@ -861,28 +863,39 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
         'The workflow passes full or fast cadence to the actual shard planner'
     )
     with redirect_stdout(StringIO()) as output:
-        matrix_result = ci_shard.main(['matrix', platform, cadence])
+        assert ci_shard.main(['matrix', platform, cadence]) == 0, (
+            'The platform planner publishes its matrix'
+        )
     matrix = json.loads(output.getvalue())
-    assert matrix_result == 0 and matrix and len(matrix) == len(set(matrix)), (
+    assert matrix and len(matrix) == len(set(matrix)), (
         'The platform planner publishes distinct shard rows'
     )
+    linux_night = full and platform == 'Linux'
+    if linux_night:
+        assert len(matrix) == 54, 'Linux night has 52 base parts and two app hand-backs'
     observed_long_nodes = []
-    for shard in matrix:
+    slow_parts = 0
+    for index, shard in enumerate(matrix):
         with redirect_stdout(StringIO()) as output:
             result = ci_shard.main(['steps', platform, shard, cadence])
         assert result == 0, f'The actual App planner publishes steps for shard {shard}'
         switches = dict(line.split('=', 1) for line in output.getvalue().splitlines())
         # Actions evaluates an undeclared step output as an empty string.
         switches.setdefault('tsan', '')
+        slow_parts += switches['assistant_ui_slow'] == 'true'
         if long_node := switches['long_app_node']:
+            assert index >= len(matrix) - 2, 'The long app hand-backs stay in the last parts'
             observed_long_nodes.append(long_node)
             assert switches['app'] == 'true'
             assert switches['app_nightly'] == switches['scan_save'] == 'false'
         yield {f'steps.shard.outputs.{key}': value for key, value in switches.items()}
+    assert slow_parts == int(linux_night), (
+        'Exactly one Linux night part runs the slow shown Auto fit cases'
+    )
     groups = json.loads((ROOT / 'tests/test-groups.json').read_text(encoding='utf-8'))['groups']
-    expected_long_nodes = groups['app-long']['nodes'] if full and platform == 'Linux' else []
-    assert sorted(observed_long_nodes) == sorted(expected_long_nodes), (
-        'Every declared long app case runs once on its full Linux workflow route'
+    expected_long_nodes = groups['app-long']['nodes'] if linux_night else []
+    assert observed_long_nodes == expected_long_nodes, (
+        'Each long app case runs once, in declaration order, on the full Linux route'
     )
 
 
@@ -894,6 +907,9 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
         assert len(matches) == 1, f'The desktop test job declares one {task} step'
         checks[task] = matches[0]
     checks['images'] = next(step for step in steps if step.get('name') == APP_IMAGE_UPLOAD_TITLE)
+    checks['slow shown'] = next(
+        step for step in steps if step.get('name') == 'Check the slow shown Auto fit cases'
+    )
     checks['long app'] = next(
         step for step in steps if step.get('name') == 'Long app history case'
     )
@@ -925,7 +941,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             and platform == 'Linux'
             and any(
                 switches[f'steps.shard.outputs.{unit}'] == 'true'
-                for unit in ('replay', 'replay_lessons', 'assistant_ui')
+                for unit in ('replay', 'replay_lessons', 'assistant_ui', 'assistant_ui_slow')
             )
         )
         app_tiers = full and not dedicated
@@ -953,6 +969,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             'tsan-worker': False,
             'images': native_due,
             'long app': bool(long_node) and full and platform == 'Linux',
+            'slow shown': switches['steps.shard.outputs.assistant_ui_slow'] == 'true',
         }
         for task, step in checks.items():
             assert (
@@ -1376,6 +1393,7 @@ def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):
     env = {
         **os.environ,
         'PATH': str(tmp_path) + os.pathsep + os.environ['PATH'],
+        'LC_ALL': 'C',
         'FAST': 'true',
         'REUSED': 'false',
     }
@@ -1395,10 +1413,15 @@ def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):
     assert previous != build['run'], 'The fast target list contains the assistant executable'
     prior = run(previous)
     assert prior.returncode == 0, f'The original fast App build is valid: {prior.stderr}'
-    missing = run(witness['run'])
-    assert missing.returncode == 127 and 'edi_assistant_ui_tests' in missing.stderr, (
-        'Omitting the assistant target leaves the real witness command without its executable'
+    executable = 'build/app/app/edi_assistant_ui_tests'
+    assert not (tmp_path / executable).exists(), (
+        'The original fast build leaves the assistant witness executable absent'
     )
+    missing = run(witness['run'])
+    assert missing.returncode != 0 and missing.stderr.rstrip().endswith((
+        f'{executable}: No such file or directory',
+        f'{executable}: not found',
+    )), 'Omitting the assistant target refuses the real witness command for its missing executable'
 
     built = run(build['run'])
     assert built.returncode == 0, f'The corrected fast build emits its targets: {built.stderr}'

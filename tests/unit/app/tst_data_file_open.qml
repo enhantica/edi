@@ -154,7 +154,8 @@ TestCase {
             const id = project.startedDataLoad();
             tryVerify(() => loadProgress("three_points.xye"), 3000,
                       "The held read first shows its accessible progress on Experiment");
-            Ui.click(test, Probe, app, "appBar.tab.home");
+            // The held load deliberately keeps the status bar updating while the Home tab is usable.
+            Ui.click(test, Probe, app, "appBar.tab.home", true);
             tryCompare(Globals.Vars, "appBarCurrentIndex", 0, 3000, "The user reaches Home while the local file is still held");
             verify(loadProgress("three_points.xye"), "Home still shows accessible status-bar progress for the same file");
             const stop = Ui.control(Probe, app, "statusBar.fit.button");

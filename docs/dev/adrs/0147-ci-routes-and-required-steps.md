@@ -62,8 +62,9 @@ and two nightlies a day waited for each other.
   its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
-- Linux's night cadence has 53 test parts. The 51 base parts in `ci-shards.json` include dedicated parts for the
-  walkthroughs, lesson results and assistant UI. The planner adds one part for each of the two cases in the
+- Linux's night cadence has 54 test parts. The 52 base parts in `ci-shards.json` include dedicated parts for the
+  walkthroughs, lesson results, ordinary assistant UI cases and slow shown Auto fit cases. The planner adds one
+  part for each of the two cases in the
   `app-long` group in `tests/test-groups.json`. The ThreadSanitizer check runs once in its own job,
   `two threads · Linux`. The pull request plan has six parts.
   The shared parts are assigned Python and Qt Quick files and other test steps by the measured times in ADR-0121. The
@@ -158,6 +159,8 @@ saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches 
   each kind for each branch and pull request, and none of a closed pull request or a deleted branch. The caches stay
   under 9 GB: above that the pull requests' caches go first, then those of other branches and of `next-*`, oldest
   first, so `dev` keeps its own.
+- The release's web build on `main` saves its compiler cache too (0.14 GB): `main` reads no cache of `dev`, and a
+  build stopped at its limit can then be run again from what it compiled.
 - A pull request that builds crysta saves two compiler caches: the Linux SDK's (0.1 GB) and the Python tests' (0.2 GB).
   Its next push needs them: 77 later pushes from 21 to 24 December 2026 changed the input of 5 % of the SDK's 322
   objects (the median), where a build from `dev`'s newest crysta commit had to compile 88 %. A header most files

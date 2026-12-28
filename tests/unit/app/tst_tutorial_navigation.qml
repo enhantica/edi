@@ -851,8 +851,12 @@ TestCase {
             const expected = data.kind === "sidebar" ? names.filter(name =>
                 ["sideBar.tab.basic", "sideBar.tab.extras"].includes(name) === (id === "interface")) : names;
             const indices = expected.map(name => {
-                const found = steps.findIndex(step => step.target === name &&
-                    (step.page === data.page || step.check === "page:" + data.page));
+                const found = steps.findIndex(step => {
+                    // Getting around introduces Project by taking the learner there from Home.
+                    if (name === "appBar.tab.project" && id === "interface")
+                        return step.page === "home" && step.target === "home.start" && step.check === "page:project";
+                    return step.target === name && (step.page === data.page || step.check === "page:" + data.page);
+                });
                 verify(found >= 0, "Every applicable page tab and key group has its own written step: " + data.page + " " + name);
                 return found;
             }).sort((a, b) => a - b);
@@ -1684,7 +1688,7 @@ TestCase {
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         let index = 0;
         if (data.tutorial !== "interface") {
-            const target = data.tutorial === "lesson-2.1" ? "linkedStructure.scale.0" : "experimentType";
+            const target = data.tutorial === "lesson-2.1" ? "linkedStructure.scale.0" : "experiments.createDialog.type";
             const example = data.tutorial === "lesson-2.1" ? "pd-neut-cwl_lbco_simulation" : "pd-neut-cwl_lbco-hrpt";
             index = steps.findIndex(step => step.target === target && !step.check);
             verify(index >= 0, "Each scientific lesson has its independently identified explanation with no action check");
@@ -2061,42 +2065,62 @@ TestCase {
     function test_cold_tour_project_handoff_data() {
         return [{tag: "interface", id: "interface"}, {tag: "tour-sidebar", id: "tour-sidebar"}];
     }
+    Component {
+        id: pendingReport
+        Binding {
+            property: "active"
+            value: false
+        }
+    }
+
     function test_cold_tour_project_handoff(data) {
         const entry = scripts().find(tutorial => tutorial.id === data.id);
         const index = entry.steps.findIndex(step => step.page === "project" && step.target === "appBar.tab.structure");
         verify(index >= 0, "The tour has the Project card that offers the Structure tab");
-        OnboardingProbe.startClock();
-        observeColdTutorialCard(entry.steps[index], () => {
-            verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The cold handoff uses the tour's real measured LBCO project");
-            panel.begin(entry, false);
-            panel.open();
-            selectAuthoredStep(index);
-            panel.show();
-        }, data.id);
-        let tab;
-        tryVerify(() => {
-            tab = Ui.control(Probe, app, "appBar.tab.structure");
-            if (tab && tab.enabled)
-                return true;
-            OnboardingProbe.advanceClock(100);
-            OnboardingProbe.incubate(app);
-            return false;
-        }, 5000, "Structure becomes actionable as soon as its page is ready");
-        let readyAtPress;
-        const observePress = () => {
-            if (tab.pressed)
-                readyAtPress = [app.pagesBuilt, app.pagesWanted];
-        };
-        tab.pressedChanged.connect(observePress);
+        // Keep only the last page pending so the earlier tab receives a cold click
+        // independently of how quickly a runner can incubate the rest of the workflow.
+        const report = app.pageLoaders[app.pageLoaders.length - 1];
+        const hold = pendingReport.createObject(test, {target: report});
+        verify(hold !== null, "The cold action can hold the production Report loader");
         try {
-            press(tab, "First offered Structure action");
+            OnboardingProbe.startClock();
+            observeColdTutorialCard(entry.steps[index], () => {
+                verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The cold handoff uses the tour's real measured LBCO project");
+                panel.begin(entry, false);
+                panel.open();
+                selectAuthoredStep(index);
+                panel.show();
+            }, data.id);
+            let tab;
+            tryVerify(() => {
+                tab = Ui.control(Probe, app, "appBar.tab.structure");
+                if (tab && tab.enabled)
+                    return true;
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return false;
+            }, 5000, "Structure becomes actionable as soon as its page is ready");
+            let readyAtPress;
+            const observePress = () => {
+                if (tab.pressed)
+                    readyAtPress = [app.pagesBuilt, app.pagesWanted];
+            };
+            tab.pressedChanged.connect(observePress);
+            try {
+                press(tab, "First offered Structure action");
+            } finally {
+                tab.pressedChanged.disconnect(observePress);
+            }
+            console.info("COLD_TUTORIAL_ACTION " + JSON.stringify({id: data.id, readyAtPress}));
+            verify(readyAtPress && readyAtPress[0] < readyAtPress[1], "The Structure pointer press reaches its ready tab during page preparation");
+            progress(index + 2, entry.steps.length);
+            compare(app.appBarCentralTabs.currentIndex, AppState.Page.Structure, "The first offered Structure action actually opens that page");
+            verify(report.wanted && !report.active,
+                   "Report is still wanted and held while the earlier Structure tab opens");
         } finally {
-            tab.pressedChanged.disconnect(observePress);
+            hold.when = false;
+            hold.destroy();
         }
-        console.info("COLD_TUTORIAL_ACTION " + JSON.stringify({id: data.id, readyAtPress}));
-        verify(readyAtPress && readyAtPress[0] < readyAtPress[1], "The Structure pointer press reaches its ready tab during page preparation");
-        progress(index + 2, entry.steps.length);
-        compare(app.appBarCentralTabs.currentIndex, AppState.Page.Structure, "The first offered Structure action actually opens that page");
     }
 
     function test_cold_tour_workflow_pointer() {

@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Window
 import QtTest
 import TooltipAcceptance 1.0
 
@@ -10,6 +11,7 @@ import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
+import "../../unit/app/UiInteraction.js" as Ui
 
 // The groups of a sidebar tab with one of them open (edi ADR-0017 §3): every title stays while all fits; where it does
 // not, two or more folded groups below the open one are a line of icons, and where that is not enough, those above as
@@ -145,6 +147,18 @@ Item {
             mouseClick(group(name).titleArea);
             settle();
         }
+        function pressDrawnControl(item) {
+            const point = Ui.pointerAfterFrame(this, root.Window.window, item);
+            mouseClick(item, point.x, point.y);
+        }
+        function pressEmptyLine(line, y, x = column.width - 60) {
+            // The blank part of the strip belongs to SideBarLine's MouseArea.
+            const rest = line.children[0].children.find(item => item.acceptedButtons === Qt.LeftButton);
+            verify(rest, "The empty strip has its folding input surface");
+            const at = rest.mapFromItem(column, x, y);
+            const point = Ui.pointerAfterFrame(this, root.Window.window, rest, at);
+            mouseClick(rest, point.x, point.y);
+        }
         function settle() {
             tryVerify(() => !column.groups.some(each => each.folding), 3000);
             wait(20);
@@ -258,23 +272,40 @@ Item {
         function test_the_chevron_and_the_empty_line_fold() {
             const line = findChild(column, "sideBar.lineAbove");
             press("moments");
-            mouseClick(findChild(line, "sideBar.lineAbove.fold"));
+            pressDrawnControl(findChild(line, "sideBar.lineAbove.fold"));
             settle();
             compare(column.groups.filter(each => !each.collapsed).length, 0);
             compare(column.above.length, 0);
             compare(box(group("moments")).y, 6 * root.title, "every title is back");
 
             press("moments");
-            mouseClick(column, column.width - 60, root.title / 2);
+            pressEmptyLine(line, root.title / 2);
             settle();
             verify(group("moments").collapsed);
             compare(column.above.length, 0);
 
             press("sites");
             compare(names(column.below), "adp magnetic moments");
-            mouseClick(column, column.width - 60, column.height - root.title / 2);
+            pressEmptyLine(findChild(column, "sideBar.lineBelow"), column.height - root.title / 2);
             settle();
             verify(group("sites").collapsed);
+        }
+
+        function test_first_drawn_icon_line_folds() {
+            column.animated = Qt.binding(() => RenderingInfo.keepsLayers);
+            const line = findChild(column, "sideBar.lineAbove");
+            const fold = () => findChild(line, "sideBar.lineAbove.fold");
+            verify(!fold()?.visible, "The chevron begins hidden");
+            try {
+                Ui.pressFirstDrawn(this, root.Window.window, fold,
+                    () => mouseClick(group("moments").titleArea), "sidebar chevron");
+                tryVerify(() => column.groups.every(each => each.collapsed), 2000,
+                          "One first-frame click folds the open group without opening another");
+                tryVerify(() => column.above.length === 0, 2000, "The first drawn click removes the icon line");
+            } finally {
+                // A failed press can leave a different group animating.
+                if (column.underway) column.settle();
+            }
         }
 
         function test_the_tooltip_is_the_title() {
@@ -458,7 +489,9 @@ Item {
             compare(findChild(line, "sideBar.lineAbove.more").text, "+4");
             compare(group("g0").opacity, 1);
             compare(group(`g${line.shown}`).opacity, 0);
-            mouseClick(findChild(line, "sideBar.lineAbove.more"));
+            const more = findChild(line, "sideBar.lineAbove.more");
+            const point = more.mapToItem(column, more.width / 2, more.height / 2);
+            pressEmptyLine(line, point.y, point.x);
             settle();
             compare(column.above.length, 0, "it folds, as the chevron does");
         }
