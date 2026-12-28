@@ -12745,6 +12745,35 @@ private slots:
         for (const auto& state : edi::report_file_states(project, {})) QCOMPARE(state.state, std::string("current"));
     }
 
+    // The axis one save draws its charts on is that save's alone, as the colour scheme is: the row is judged by the axis
+    // the project names, and is out of date once the project names another (ADR-0036 §7).
+    void aReportSavedOnAnotherAxisStaysCurrent_data() {
+        QTest::addColumn<QString>("axis");
+        for (const char* axis : {"d_spacing", "q", "sin_theta_over_lambda"}) QTest::newRow(axis) << QString::fromLatin1(axis);
+    }
+    void aReportSavedOnAnotherAxisStaysCurrent() {
+        QFETCH(QString, axis);
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string folder = root.filePath(QStringLiteral("project")).toStdString();
+        edi::save_project(edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project"), folder);
+        edi::Project project = edi::load_project(folder);
+        project.calculate();
+        project.report_html = true;
+        edi::ReportOverrides overrides;
+        overrides.x_axis = axis.toStdString();
+        QVERIFY(edi::report_to_json(edi::build_report(project, edi::effective_report_options(project, overrides))) !=
+                edi::report_to_json(edi::build_report(project, edi::effective_report_options(project))));
+        edi::save_report(project, overrides, {});
+        const auto state = [](const edi::Project& of) { return edi::report_file_states(of, {}).at(0).state; };
+        QCOMPARE(state(project), std::string("current"));
+        edi::Project again = edi::load_project(folder);
+        again.calculate();
+        QCOMPARE(state(again), std::string("current"));
+        again.pattern_x_axis = again.pattern_x_axis.value_or("native") == "native" ? "d_spacing" : "native";
+        QCOMPARE(state(again), std::string("out of date"));
+    }
+
     // The category editor writes one cell of a loop anew. The unset `?` and `.` beside it, and texts that only look like
     // them, keep their bytes, in the edited text and in the project saved from it.
     void anEditedCellKeepsTheCellsBesideIt() {

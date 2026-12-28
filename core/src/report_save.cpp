@@ -72,13 +72,15 @@ ReportOptions report_file_options(ReportOptions options) {
     options.structure_marks.clear();
     options.correlation_experiment = 0;
     options.element_colours = ColorScheme::Jmol;
+    options.x_axis = options.project_x_axis;
     return options;
 }
 
 bool chooses_presentation(const ReportOptions& options) {
     return options.colour_scheme != kDefaultColourScheme ||
            !options.colour_positions.empty() ||
-           options.correlation_experiment != 0 || options.element_colours != ColorScheme::Jmol;
+           options.correlation_experiment != 0 || options.element_colours != ColorScheme::Jmol ||
+           options.x_axis != options.project_x_axis;
 }
 
 std::string iso_utc_from_star(const std::string& stamp) {

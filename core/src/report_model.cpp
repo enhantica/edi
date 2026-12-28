@@ -1374,7 +1374,8 @@ ReportOptions effective_report_options(const Project& project, const ReportOverr
     }
     options.correlation_level =
         overrides.correlation_threshold ? overrides.correlation_threshold : project.correlation_threshold;
-    options.x_axis = pattern_axis_from_token(overrides.x_axis.value_or(project.pattern_x_axis.value_or("native")));
+    options.project_x_axis = pattern_axis_from_token(project.pattern_x_axis.value_or("native"));
+    options.x_axis = overrides.x_axis ? pattern_axis_from_token(*overrides.x_axis) : options.project_x_axis;
     options.embed_libraries = overrides.html_offline.value_or(project.report_html_offline.value_or(false));
     const auto scheme_named = [](const std::string& name) {
         const std::optional<ColourScheme> scheme = colour_scheme_from_name(name);

@@ -100,9 +100,11 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
    each surface gives them explicitly: the app its Preferences' scheme and the experiment its Analysis page shows,
    Python its `colour_scheme` and `correlation_experiment` keywords and the CLI its `--colour-scheme` and
    `--correlation-experiment` flags, by default the default scheme and the first experiment. A row's digest is of the
-   report the project makes with those defaults, whatever the surface chose, and every surface judges a row by it
+   report the project makes with those defaults and the x axis it names, whatever the surface chose, and every surface
+   judges a row by it
    (`report_file_options`), so a report is out of date only when the project changed since it was saved (the owner,
-   2026-10-14). Each format names the edi version that wrote it, and the digest leaves that version out, so an update
+   2026-10-14). A report saved on another axis than the project's before that rule stays out of date until it is saved
+   again. Each format names the edi version that wrote it, and the digest leaves that version out, so an update
    of edi alone changes no report's state (the owner, 2026-12-16). `analysis/analysis.edi` holds the correlation threshold (`_correlation_chart.threshold`; absent,
    diffraction-lib's automatic rule) and the charts' x axis (`_pattern_chart.x_axis`, `native` or `d_spacing`). crysta
    checks every value, reads and writes both files; a project save writes `reports/report.edi` only when its text

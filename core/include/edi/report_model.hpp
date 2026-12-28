@@ -43,6 +43,7 @@ struct ReportOptions {
     /// shows the experiment it is on: the app's shown experiment, else the first.
     std::size_t correlation_experiment = 0;
     PatternAxis x_axis = PatternAxis::Native;  ///< the charts' x axis: 2θ or TOF, d, Q or sinθ/λ
+    PatternAxis project_x_axis = PatternAxis::Native;  ///< the axis the project names, whatever `x_axis` was chosen
     bool residual = true;                     ///< the residual pane
     bool bragg_ticks = true;                  ///< the Bragg tick rows
     std::string generated;                    ///< the report's time; empty: now, in UTC

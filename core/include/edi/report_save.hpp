@@ -39,11 +39,11 @@ void write_report_file(const std::string& project_path, const std::string& name,
 std::string cif_report_file(const std::string& text);
 
 /// The options a saved report's row records its digest with and is judged by (ADR-0036 §7): `options` with the default
-/// colour scheme, Jmol element colours and the first experiment's correlations. A report is then out of date only when
-/// the project changed, whatever schemes or experiment the surface that saved it chose.
+/// colour scheme, Jmol element colours, the first experiment's correlations and the x axis the project names. A report is
+/// then out of date only when the project changed, whatever schemes, experiment or axis the surface that saved it chose.
 ReportOptions report_file_options(ReportOptions options);
 
-/// Whether `options` choose another colour scheme, element colours or correlations' experiment than
+/// Whether `options` choose another colour scheme, element colours, correlations' experiment or x axis than
 /// report_file_options.
 bool chooses_presentation(const ReportOptions& options);
 

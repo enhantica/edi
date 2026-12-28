@@ -3547,6 +3547,48 @@ private slots:
         QCOMPARE(project.history_.undo_steps().size(), undo_depth - 1);
         QVERIFY(!project.editRefusalPersistent());
     }
+    // Q and sinθ/λ are axes of the session, which no project file names: a report saved on one is still current, here and
+    // in the project opened again.
+    void reportSavedOnASessionAxisStaysCurrent_data() {
+        QTest::addColumn<QString>("axis");
+        for (const char* axis : {"native", "d_spacing", "q", "sin_theta_over_lambda"})
+            QTest::newRow(axis) << QString::fromLatin1(axis);
+    }
+    void reportSavedOnASessionAxisStaysCurrent() {
+        QFETCH(QString, axis);
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        const auto opened = [&copy](Session& session) {
+            return session.openProject(QUrl::fromLocalFile(copy.path())) &&
+                   QTest::qWaitFor([&] { return !session.project()->calculating() && session.project()->readyForEdit(); }, 30000);
+        };
+        const auto states = [](const ReportViewModel& report) {
+            QStringList found;
+            for (const SavedReport& row : report.savedReports()) found.append(row.format + QLatin1Char(' ') + row.state);
+            found.sort();
+            return found;
+        };
+        const QStringList current{QStringLiteral("html current"), QStringLiteral("pdf current")};
+        {
+            Session session(nullptr);
+            QVERIFY(opened(session));
+            ReportViewModel& report = *session.project()->report();
+            report.setEmbedLibraries(false);
+            report.setWritesPdf(true);
+            session.project()->setPatternXAxis(axis);
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QSignalSpy failures(&report, &ReportViewModel::saveFailed);
+            report.prepareSave();
+            report.saveReport(QStringLiteral("sans-serif"));
+            QCOMPARE(failures.count(), 0);
+            QCOMPARE(states(report), current);
+        }
+        Session session(nullptr);
+        QVERIFY(opened(session));
+        ReportViewModel& report = *session.project()->report();
+        report.prepareSave();  // the report made whole, by which the rows are judged
+        QCOMPARE(states(report), current);
+    }
     void viewSettingsRefusedDuringTrial() {
         ProjectViewModel project(model(), nullptr);
         candidate(project);
