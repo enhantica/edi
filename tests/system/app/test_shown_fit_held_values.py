@@ -728,10 +728,17 @@ def assert_selected_second_attempt(trace, solvers, presses):
         'The second attempt must start from the restored opening values plus the published scale'
     )
     end = presses[4] if len(presses) > 4 else len(trace)
-    assert any(
-        row['kind'] == 'fit-result' and ', second attempt · ' in row['caption']
-        for row in trace[second:end]
-    ), 'The fourth Fit must be the named second attempt of the selected Co2SiO4 fit'
+    settled = next((row for row in trace[second:end] if row['kind'] == 'fit-result'), None)
+    assert settled and ', second attempt · ' in settled['caption'], (
+        'The fourth Fit must be the named second attempt of the selected Co2SiO4 fit'
+    )
+    press = trace[second]
+    calls = solvers[press['solverCount'] : settled['solverCount']]
+    issues = []
+    check_solver(second, result, set(press['input']['free']), calls, issues)
+    assert not issues, (
+        f'The second solver must use the restored opening values and scale: {issues}'
+    )
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='Solver observation uses Linux linking')
