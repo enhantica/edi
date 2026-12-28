@@ -1,5 +1,6 @@
 """Observe actual saved HTML plot data and layout in an installed browser."""
 
+import argparse
 import contextlib
 import json
 import os
@@ -48,6 +49,8 @@ const structureFacts = () => [...document.querySelectorAll('.structure-figure')]
     clearColours: structureClears.get(canvas) || []}))}));
 window.addEventListener('error', e => errors.push(String(e.message)));
 window.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+if (REQUIRE_STRUCTURE) document.addEventListener('webglcontextcreationerror',
+  e => errors.push('WebGL: ' + e.statusMessage), true);
 const observeLoaded = () => {
   const deadline = performance.now() + RENDER_TIMEOUT;
   const report = async ready => {
@@ -55,6 +58,7 @@ const observeLoaded = () => {
       .filter(plot => plot.closest('.evolution-figure'));
     const result = {selectors: document.querySelectorAll('.evolution-figure select').length,
       viewport: innerWidth, errors, ready, structures: structureFacts(),
+      structureInstrumentation: REQUIRE_STRUCTURE,
       patterns: [...document.querySelectorAll('.js-plotly-plot')]
         .filter(plot => plot.closest('.pattern-figure')).map(plot => ({
         traces: (plot.data || []).map(trace => ({
@@ -223,6 +227,7 @@ def observe(
     require_structure_rendering=False,
     extra_observer=None,
     viewports=('wide', 'narrow'),
+    diagnostics=None,
 ):
     if type(render_timeout_ms) is not int or not 0 < render_timeout_ms <= 5000:
         raise ValueError('The browser drawing deadline must be an integer from 1 to 5000 ms')
@@ -249,7 +254,6 @@ def observe(
     )
     if not browser:
         raise RuntimeError('The actual HTML layout observer requires Firefox or Chromium')
-    temporary = Path(tempfile.mkdtemp(prefix='edi-evolution-browser-'))
     documents = {
         '/' + name: (
             _observed_html(
@@ -293,34 +297,51 @@ def observe(
     server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    profile = temporary / 'profile'
-    profile.mkdir()
-    url = f'http://127.0.0.1:{server.server_port}/'
-    args, environment, use_display = _browser_launch(
-        browser, profile, url, require_structure_rendering
-    )
-    with (temporary / 'browser.log').open('w') as log:
-        process = subprocess.Popen(
-            args, stdout=log, stderr=log, env=environment, start_new_session=use_display
-        )
-        try:
-            # Allow browser startup and both frames to load on slower CI runners.
-            # Each page still has its own drawing deadline.
-            results = receive_pages(received, process, time.monotonic() + 60, viewports)
-        finally:
-            _stop_browser(process, use_display)
-            server.shutdown()
-            server.server_close()
-            shutil.rmtree(temporary)
-    return results
+    try:
+        with tempfile.TemporaryDirectory(prefix='edi-evolution-browser-') as directory:
+            profile = Path(directory) / 'profile'
+            profile.mkdir()
+            url = f'http://127.0.0.1:{server.server_port}/'
+            args, environment, use_display = _browser_launch(
+                browser, profile, url, require_structure_rendering
+            )
+            with (Path(directory) / 'browser.log').open('w+b') as log:
+                try:
+                    process = subprocess.Popen(
+                        args,
+                        stdout=log,
+                        stderr=log,
+                        env=environment,
+                        start_new_session=use_display,
+                    )
+                    try:
+                        # Allow browser startup and both frames to load on slower CI runners.
+                        # Each page still has its own drawing deadline.
+                        return receive_pages(received, process, time.monotonic() + 60, viewports)
+                    finally:
+                        _stop_browser(process, use_display)
+                finally:
+                    if diagnostics is not None:
+                        log.seek(0, os.SEEK_END)
+                        log.seek(max(0, log.tell() - 8192))
+                        diagnostics['browser_log'] = log.read().decode('utf-8', errors='replace')
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('html', type=Path)
+    parser.add_argument('--structure', action='store_true')
+    args = parser.parse_args()
+    diagnostics = {}
     try:
         result = observe(
-            Path(sys.argv[1]).read_text(encoding='utf-8'),
-            require_structure_rendering=sys.argv[2:] == ['--structure'],
+            args.html.read_text(encoding='utf-8'),
+            require_structure_rendering=args.structure,
+            diagnostics=diagnostics,
         )
     except (OSError, RuntimeError, ValueError, queue.Empty, subprocess.TimeoutExpired) as error:
         result = {'error': type(error).__name__ + ': ' + str(error)}
-    print(json.dumps(result))
+    print(json.dumps(result | diagnostics))

@@ -889,16 +889,20 @@ Rectangle {
                 }
             }
             verify(laCount > 0 && baCount > laCount * 2, "Both occupancies have geometry, with the larger share assigned to Ba");
-            const browser = SettingsProof.htmlEvolutionFacts(url, true);
-            verify(!browser.error, "An actual browser opens the saved HTML and draws its structure: " + browser.error);
+            const browser = SettingsProof.htmlStructureFacts(url);
+            const browserLog = "\nBrowser output:\n" + (browser.browser_log || "(empty)");
+            verify(!browser.error, "An actual browser opens the saved HTML and draws its structure: "
+                   + browser.error + browserLog);
             const asRgb = hex => "rgb(" + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(", ") + ")";
             const expected = legendNames.map((text, i) => ({text, color: asRgb(jmolLegend[i]), icon: true}));
             for (const viewport of ["wide", "narrow"]) {
                 const actual = browser[viewport];
-                verify(actual.ready && actual.structures.length === 1 && actual.structures[0].canvases.some(canvas => canvas.draws > 0),
-                       "The actual browser draws the native structure in the " + viewport + " report");
+                const diagnostics = "\nPage errors: " + JSON.stringify(actual?.errors || []) + browserLog;
+                verify(actual?.structureInstrumentation && actual.ready && actual.structures.length === 1
+                       && actual.structures[0].canvases.some(canvas => canvas.draws > 0),
+                       "The actual browser draws the native structure in the " + viewport + " report" + diagnostics);
                 const observed = actual.structures[0].legend.map(row => ({text: row.text, color: row.color, icon: row.icon}));
-                compare(observed, expected, "The " + viewport + " browser DOM retains the element legend");
+                compare(observed, expected, "The " + viewport + " browser DOM retains the element legend" + diagnostics);
             }
         }
         function test_report_after_project_save_adopts_rounded_values_and_stays_current() {
