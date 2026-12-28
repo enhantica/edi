@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """The system parts take whole files, and every test runs in exactly one part."""
 
+import json
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -68,3 +72,56 @@ def test_a_file_time_stands_for_its_tests_and_counts_in_the_average():
     parts = system_split.split(tests, seconds, 2, [], set())
     assert parts[0] == [tests[0]]
     assert sorted(parts[1]) == sorted(tests[1:])
+
+
+def test_repeated_cif_part_collects_the_same_cases_after_the_cache_changes(tmp_path):
+    groups_file = ROOT / 'tests/test-groups.json'
+    files = json.loads(groups_file.read_text())['groups']['weekly-only']['paths']
+    expected = set()
+    for file in files:
+        path = tmp_path / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('def test_a(): pass\ndef test_b(): pass\n')
+        expected.update(f'{file}::{case}' for case in ('test_a', 'test_b'))
+    shutil.copyfile(groups_file, tmp_path / 'tests/test-groups.json')
+    tools = tmp_path / 'tools/ci'
+    tools.mkdir(parents=True)
+    for name in ('selector_files.py', 'ci-shards.json'):
+        shutil.copyfile(ROOT / 'tools/ci' / name, tools / name)
+    (tmp_path / 'conftest.py').write_text(
+        'def pytest_addoption(parser):\n'
+        '    parser.addoption("--durations-path")\n'
+        '    parser.addoption("--store-durations", action="store_true")\n'
+    )
+
+    cache = tmp_path / 'build/test-durations.json'
+    env = {
+        **os.environ,
+        'PATH': os.pathsep.join((str(Path(sys.executable).parent), os.environ['PATH'])),
+        'PYTHONPATH': str(ROOT),
+        'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
+        'PYTEST_ADDOPTS': '--collect-only',
+        'EDI_TEST_DURATIONS': str(cache),
+        'EDI_TEST_LIST': '',
+        'EDI_OUTCOMES': '',
+    }
+
+    def collect(part, attempt):
+        result = subprocess.run(
+            ['bash', str(ROOT / 'tools/ci/system-tests-part.sh'), str(part), '2', 'cif'],
+            cwd=tmp_path,
+            env={**env, 'GITHUB_RUN_ATTEMPT': str(attempt)},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+        assert result.returncode == 0, 'The CIF runner must collect a part: ' + result.stderr
+        return [line for line in result.stdout.splitlines() if line.startswith('tests/')]
+
+    first, second = collect(1, 1), collect(2, 1)
+    assert first and second and sorted(first + second) == sorted(expected), (
+        'The first attempt must assign every CIF case to exactly one part'
+    )
+    cache.write_text(json.dumps({second[0]: 100.0}))
+    assert collect(1, 2) == first, 'New durations must leave a repeated CIF part unchanged'

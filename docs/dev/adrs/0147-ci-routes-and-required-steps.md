@@ -40,8 +40,10 @@ and two nightlies a day waited for each other.
   The build jobs list a cohort only on its platforms, and a release owes macOS every other test of the candidate's
   Linux list. The system tier and the CIF matrices run on macOS in the macOS full run (`system · macOS`,
   `CIF · macOS`). The report requires every CIF part when the platform's build lists CIF cases. The Linux and macOS CIF
-  part counts account for the different CI timings, with initial estimates in `tools/ci/system-seconds.json` from
+  part counts account for the different CI timings, with estimates in `tools/ci/system-seconds.json` from
   [Linux](https://github.com/enhantica/edi/actions/runs/52215689324) and [macOS](https://github.com/enhantica/edi/actions/runs/52215706291).
+  Every CIF part reads only the timing estimates committed at the run's revision. New measurements are kept as
+  artifacts, so re-running a part cannot move cases between parts that have already run.
   A test whose own skip mark rules macOS out counts only where it passed on another platform.
 - Each handoff between jobs (test lists, outcomes, built wheels and sites, selector builds, crysta's qualification)
   counts only as kept by its producer job's latest execution, in its name's attempt or in that execution's time.

@@ -8,7 +8,8 @@
 # (both) or `builders` (the files that compile an app of their own, ci-shards.json `builders`). tools/ci/system_split.py gives whole files to the parts, so that each observer of the app is built once,
 # balancing the parts by the recorded durations in $EDI_TEST_DURATIONS (default build/test-durations.json). A test with no
 # recorded time counts as the average, so a new test needs no list kept by hand; with no file at
-# all the parts are balanced by count. The run writes its own tests' durations to
+# all the parts are balanced by count. The CIF tier uses only the committed estimates so that
+# a rerun selects the same cases. The run writes its own tests' durations to
 # build/test-durations-<tier>-<part>.json, which CI keeps as an artifact and merges on main
 # (tools/ci/merge_test_durations.py).
 #
@@ -23,6 +24,11 @@ case "$part$parts" in *[!0-9]*) echo "system-tests-part: part and parts must be 
 mkdir -p build
 recorded="${EDI_TEST_DURATIONS:-build/test-durations.json}"
 own="build/test-durations-$tier-$part.json"
+split_seconds="$own"
+if [ "$tier" = cif ]; then
+  recorded=""
+  split_seconds=""
+fi
 if [ -f "$recorded" ]; then cp "$recorded" "$own"; else echo '{}' > "$own"; fi
 files_of() {
   local paths
@@ -68,7 +74,7 @@ if [ -n "${EDI_TEST_LIST:-}" ]; then  # the build job's list
   export EDI_OUTCOME_PART="$tier"
   exec python -m pytest -p tools.ci.outcomes -q "$@" --collect-only
 fi
-export EDI_OUTCOME_PART="$tier $part/$parts" EDI_SYSTEM_PART="$part/$parts" EDI_SYSTEM_SECONDS="$own"
+export EDI_OUTCOME_PART="$tier $part/$parts" EDI_SYSTEM_PART="$part/$parts" EDI_SYSTEM_SECONDS="$split_seconds"
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
   # Observers compile copies of the same app under pytest's folders: with relative paths the compiler cache
   # serves one copy's objects to the next. An app needs more room than the core cache's limit; nothing is saved.
