@@ -4,6 +4,7 @@
 #include "crysta/model.hpp"
 // clang-format on
 #include <QCoreApplication>
+#include <QScopedValueRollback>
 #include <QDir>
 #include <QDirIterator>
 #include <QElapsedTimer>
@@ -97,6 +98,7 @@ void sealCommitted(const QString&);
 void sealStorageCommitted();
 bool boundaryDownload = false;
 QByteArray downloadedArchive;  // the last archive handed to the browser as a download
+QString downloadArchiveSource;
 void sealAfterCore(const QString&);
 void sealBeforeCopy(const QString&, const QString&);
 void sealAfterCopy(const QString&);
@@ -1945,6 +1947,7 @@ void write_project_archive_fresh(const std::string& source, const std::string& t
 }  // namespace edi::detail
 namespace edi {
 std::string project_archive_bytes(const std::string& source) {
+    if (boundaryDownload) downloadArchiveSource = QString::fromStdString(source);
     sealBeforeArchiveBytes();
     return transaction_real_archive_bytes(source);
 }
