@@ -237,10 +237,15 @@ Rectangle {
                         failures.push("Global UI choices changed the separately owned report model");
                 }
             }
-            let figures = null;
-            frozen.grabFigures(value => figures = value);
-            tryVerify(() => figures !== null, 15000, "The actual light PDF copies finish grabbing their report figures");
-            const pixels = BoundaryProof.figureColours(figures, style.light);
+            let pixels = null;
+            frozen.grabFigures(grabs => {
+                // The renderer retains grab results. Read their images in the callback, as the PDF writer does.
+                const images = {};
+                for (const name of Object.keys(grabs))
+                    images[name] = grabs[name]?.image ?? null;
+                pixels = BoundaryProof.figureColours(images, style.light);
+            });
+            tryVerify(() => pixels !== null, 15000, "The actual light PDF copies finish grabbing their report figures");
             const keys = Object.keys(pixels).filter(key => key.startsWith("evolution-"));
             compare(keys.length, series.length, "The PDF observer reaches every actual evolution image copy");
             if (!keys.every(key => pixels[key] > 0))
