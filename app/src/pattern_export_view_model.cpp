@@ -16,6 +16,7 @@
 #include "edi/pattern_export.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/report_save.hpp"
+#include "edi/scan_demand.hpp"
 #include "experiment_models.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
@@ -240,6 +241,9 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
         QString target;   // the name it then takes
         QByteArray archive;
         bool unpacked = false;  // the browser's zip could not be made
+        // Every wait of this job for something to arrive asks this: a Cancel, the project closing and the app quitting
+        // all cancel the ticket, and the thread that waits for this one can bring no answer.
+        const edi::ScanWaitCancel stop([&token] { return token.cancelled(); });
         try {
             if (!parent.isEmpty()) {
                 // Refused before any work: a save never replaces or adds to what is there.
