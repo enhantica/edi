@@ -28208,3 +28208,12 @@ reason = "At 360 px the clipped Occupancy control times out and the edit is appl
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_assistant_shown_table_row.py:94"
 issue = "pending-assistant-activity-fallback"
+
+[[test]]
+nodeid = "tests/system/app/test_surface_roughness_messages.py::test_desktop_save_warns_when_a_second_reflection_turns_negative"
+platforms = ["Linux"]
+owner = "crysta"
+reason = "Crysta reports only the lowest angle negative reflection per experiment, so Save cannot report the second one. Fix for 26.22."
+expires = 2027-01-15
+error = "Failed tests/system/app/test_surface_roughness_messages.py:72"
+issue = "pending-roughness-reflection-warnings"

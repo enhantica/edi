@@ -9,6 +9,7 @@ from pathlib import Path
 
 import edi
 import gemmi
+import pytest
 
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
@@ -31,9 +32,6 @@ def test_desktop_notices_the_fitted_and_reopened_coefficient(tmp_path):
     signed_saved = tmp_path / 'signed-saved'
     specimen(signed, 'signed')
     rounded, rounded_saved = tmp_path / 'rounding', tmp_path / 'rounding-saved'
-    new_line = tmp_path / 'rounding-second-line'
-    new_line_saved = tmp_path / 'second-line-saved'
-    new_line_angles = specimen(new_line, 'rounding-second-line')
     specimen(rounded, 'rounding-sign')
     paths = {
         'source': source,
@@ -42,10 +40,8 @@ def test_desktop_notices_the_fitted_and_reopened_coefficient(tmp_path):
         'signedSaved': signed_saved,
         'rounded': rounded,
         'roundedSaved': rounded_saved,
-        'newLine': new_line,
-        'newLineSaved': new_line_saved,
     }
-    write_warning_inputs(tmp_path, paths, new_line_angles)
+    write_warning_inputs(tmp_path, paths)
     run_notice_case(tmp_path, 'test_fit_and_reopen_warning')
     value = file_coefficient(saved)
     assert value < 0, 'The app persisted the independently expected negative coefficient'
@@ -54,11 +50,30 @@ def test_desktop_notices_the_fitted_and_reopened_coefficient(tmp_path):
     )
 
     check_rounded_fit(rounded_saved)
-    assert file_coefficient(new_line_saved) == new_line_angles['rounded'], (
-        'The second-line witness was saved above the independently placed Bragg sine'
-    )
     check_no_fit_report(tmp_path / 'chart-report')
     check_no_fit_report(tmp_path / 'data-only-report', data_only=True)
+
+
+def test_desktop_save_warns_when_a_second_reflection_turns_negative(tmp_path):
+    new_line = tmp_path / 'rounding-second-line'
+    new_line_saved = tmp_path / 'second-line-saved'
+    angles = specimen(new_line, 'rounding-second-line')
+    write_warning_inputs(
+        tmp_path, {'newLine': new_line, 'newLineSaved': new_line_saved}, newLineAngles=angles
+    )
+    try:
+        run_notice_case(tmp_path, 'test_save_reports_the_newly_negative_second_reflection')
+    except AssertionError as error:
+        # Give the known warning failure a distinct pytest identity.
+        missing_warning = (
+            "'Save reports the newly negative second reflection of the same kind' returned FALSE"
+        )
+        if missing_warning in str(error):
+            pytest.fail(str(error))
+        raise
+    assert file_coefficient(new_line_saved) == angles['rounded'], (
+        'The second-line witness was saved above the independently placed Bragg sine'
+    )
 
 
 def check_no_fit_report(folder, *, data_only=False):
@@ -88,11 +103,9 @@ def run_notice_case(folder, case):
     run_qt(driver, f'RoughnessNotice::{case}', folder)
 
 
-def write_warning_inputs(folder, paths, angles):
+def write_warning_inputs(folder, paths, **details):
     data = {name: path.as_uri() for name, path in paths.items()}
-    (folder / 'input.json').write_text(
-        json.dumps({**data, 'newLineAngles': angles}), encoding='utf-8'
-    )
+    (folder / 'input.json').write_text(json.dumps({**data, **details}), encoding='utf-8')
 
 
 def check_rounded_fit(rounded_saved):

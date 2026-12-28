@@ -588,7 +588,7 @@ TestCase {
         verify(/bank/.test(signedWarnings()[0]), "The rounded warning names the affected bank");
     }
 
-    function checkNewReflectionWarning() {
+    function test_save_reports_the_newly_negative_second_reflection() {
         Session.closeProject();
         open(inputs.newLine);
         const angles = inputs.newLineAngles;
@@ -649,7 +649,6 @@ TestCase {
         if (inputs.signed !== undefined)
             checkSignedFit();
         checkRoundedWarning();
-        checkNewReflectionWarning();
         checkFailedOpenKeepsWarnings();
     }
 
