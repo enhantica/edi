@@ -515,7 +515,10 @@ ExperimentWorkflowSession {
                 compare(savedState(project), remaining, "The stale check cannot change the surviving experiment or Undo");
                 return;
             }
-            tryVerify(() => !!selection(), 15000, "Releasing the held file probe lets the real selection dialog open");
+            tryVerify(() => {
+                settle();
+                return !!selection();
+            }, 15000, "Releasing the held file probe lets the real selection dialog open");
             const choice = selection();
             compare(choice.title, "Load " + setting.length + " datasets as", "The background check admits the full file selection");
             const copy = findChild(choice.contentItem, "datasets.copy");

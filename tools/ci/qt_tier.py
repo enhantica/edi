@@ -10,6 +10,7 @@ group of tests/test-groups.json when a run takes only that group's files (the ca
 
 A process for each file means a crash or a hang costs that file alone. Qt Test's own report gives
 the outcome of each data row; a function has the worst outcome of its rows (ADR-0147).
+Files that schedule named data rows list and record each selected row separately.
 """
 
 from __future__ import annotations
@@ -48,13 +49,21 @@ OWN = ('initTestCase', 'cleanupTestCase')
 PIECE = 360
 
 
-def parse(report: str) -> tuple[dict[str, tuple[str, str]], bool]:
-    """Each function's outcome and messages, and whether the runner reached the end."""
+def parse(report: str, selected: str = '') -> tuple[dict[str, tuple[str, str]], bool]:
+    """Read outcomes, retaining the exact tag for a separately scheduled data row."""
     found: dict[str, tuple[str, str]] = {}
+    suite, _, selector = selected.partition('::')
+    selected_name, _, selected_tag = selector.partition(':')
+    selected_function = f'{suite}::{selected_name}'
     current = None
     for line in report.splitlines():
         if match := RESULT.match(line):
             kind, function, row, rest = match.groups()
+            if function == selected_function:
+                if row != selected_tag:
+                    current = None
+                    continue
+                function = selected
             outcome = OUTCOME.get(kind, 'failed')
             before, text = found.get(function, ('passed', ''))
             if outcome != 'passed':
@@ -100,12 +109,35 @@ def unloaded(case: Path) -> str:
     return f'{case.stem}::compile'
 
 
+def data_rows(case: Path) -> dict[str, list[str]]:
+    roster = ci_shard.table().get('qt_data_rows', {}).get(case.name)
+    return {} if roster is None else json.loads((ROOT / roster).read_text(encoding='utf-8'))
+
+
+def selectors(runner: str, case: Path) -> list[str]:
+    listed = functions(runner, case)
+    rows = data_rows(case)
+    missing = rows.keys() - {name.partition('::')[2] for name in listed}
+    if missing:
+        raise NotLoadedError(
+            f'{case.name} lists no function for the data rows: {", ".join(sorted(missing))}'
+        )
+    expanded = []
+    for function in listed:
+        tags = rows.get(function.partition('::')[2])
+        if tags:
+            expanded.extend(f'{function}:{tag}' for tag in tags)
+        else:
+            expanded.append(function)
+    return expanded
+
+
 def listing(runner: str, files: list[Path]) -> list[tuple[str, bool]]:
     """Every function of these files; a file that does not load is one test, red in its part."""
 
     def one(case: Path) -> tuple[list[str], bool]:
         try:
-            return functions(runner, case), True
+            return selectors(runner, case), True
         except NotLoadedError as error:
             print(f'qt-tier: {error}'.rstrip(), flush=True)
             return [unloaded(case)], False
@@ -154,12 +186,15 @@ def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, flo
     """Each file's pieces and the seconds of each; a new file counts as the average."""
     average = mean(seconds.values()) if seconds else 1.0
     limited = limits()
+    minimum_pieces = ci_shard.table().get('qt_file_pieces', {})
     units = []
     for case in found:
         took = seconds.get(case.name, average)
-        if case.name in limited:
-            took = limited[case.name]['limit'] * limited[case.name]['functions']
-        count = max(1, math.ceil(took / PIECE))
+        settings = limited.get(case.name, {})
+        if settings:
+            extra = sum(len(tags) - 1 for tags in data_rows(case).values())
+            took = settings['limit'] * (settings['functions'] + extra)
+        count = max(minimum_pieces.get(case.name, 1), math.ceil(took / PIECE))
         units += [((case, piece, count), took / count) for piece in range(count)]
     return units
 
@@ -170,7 +205,12 @@ def split(
     """Longest piece first, each to the part with the least, which starts at its `start`."""
     parts: list[list[Unit]] = [[] for _ in range(count)]
     units = sorted(pieces(found, seconds), key=lambda u: (-u[1], u[0][0].name, u[0][1]))
-    placements = ci_shard.app_parts([took for _, took in units], start or [0.0] * count)
+    forced_pieces = ci_shard.table().get('qt_file_pieces', {})
+    placements = ci_shard.app_parts(
+        [took for _, took in units],
+        start or [0.0] * count,
+        spread=[case.name if case.name in forced_pieces else None for (case, _, _), _ in units],
+    )
     for index, (unit, _) in zip(placements, units, strict=True):
         parts[index].append(unit)
     return parts
@@ -227,7 +267,8 @@ def execute(
         except subprocess.TimeoutExpired:
             status = None
         text = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
-    done, ended = parse(text)
+    selected = batch[0] if len(batch) == 1 and ':' in batch[0].partition('::')[2] else ''
+    done, ended = parse(text, selected)
     # Without the closing line the last function may have had more data rows.
     if not ended and done:
         done.pop(next(reversed(done)))
@@ -262,6 +303,16 @@ def all_listed(case: Path, found: dict[str, tuple[str, str, float]], known: dict
     )
 
 
+def invocation_limit(case: Path, *, separately: bool) -> float | None:
+    """Apply Qt's configured function timeout outside each independently scheduled process."""
+    limit = limits().get(case.name, {}).get('limit')
+    if limit is None and separately:
+        configured = os.environ.get('QTEST_FUNCTION_TIMEOUT', '').strip()
+        if configured.isdecimal() and (milliseconds := int(configured)) > 0:
+            return milliseconds / 1000
+    return limit
+
+
 def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) -> tuple[int, bool]:
     """Run one file or piece; how many functions ended, and whether all of them are well.
 
@@ -270,16 +321,21 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
     """
     case = unit[0]
     try:
-        expected = functions(runner, case)[unit[1] :: unit[2]]
+        expected = selectors(runner, case)[unit[1] :: unit[2]]
     except NotLoadedError as error:
         print(f'qt-tier: {error}'.rstrip(), flush=True)
         if target:
             target.start(name(case, unloaded(case)))
             record(target, case, {unloaded(case): ('failed', str(error), 0.0)})
         return 1, False
-    limit = limits().get(case.name, {}).get('limit')
-    # A piece names its functions; a whole file runs as it is.
-    batches = [[function] for function in expected] if limit else [expected if unit[2] > 1 else []]
+    # A piece names its functions; individually scheduled selectors keep their own deadline.
+    separately = bool(data_rows(case)) or case.name in ci_shard.table().get('qt_file_pieces', {})
+    limit = invocation_limit(case, separately=separately)
+    batches = (
+        [[function] for function in expected]
+        if separately or limit is not None
+        else [expected if unit[2] > 1 else []]
+    )
     if target:
         for function in expected:
             target.start(name(case, function))

@@ -6552,23 +6552,23 @@ def test_failed_clear_preserves_original_disk_cause_then_new_conversation_is_dur
             'native authority.'
         )
         actor.until(lambda row: row['ui']['state'] == 'idle' and not row['ui']['can_cancel'])
+        actor.until(lambda row: bool(row['ui']['messages'] and _conversation_history_files(actor)))
         expected = {row['id']: row for row in actor.last['ui']['messages']}
-        history_poll(
-            lambda: (
-                set(expected).issubset(canonical_row_map(gate.disk()))
-                and not (old_ids & set(canonical_row_map(gate.disk())))
-            )
-        )
+        (replacement,) = _conversation_history_files(actor)
+        assert replacement != gate.target, 'The new conversation owns a separate history file'
+
+        def durable_rows():
+            rows = json.loads(replacement.read_bytes())
+            ids = set(canonical_row_map(rows))
+            return rows if set(expected) <= ids and not old_ids & ids else None
+
+        durable = history_poll(durable_rows)
         for row in expected.values():
-            assert_canonical_disk_row(gate.disk(), row)
-        _assert_saved_outcome(
-            gate.disk(),
-            actor.responses()[0],
-            actor.last['ui']['work_report'],
-        )
-        assert not old_ids & set(canonical_row_map(gate.disk())), (
-            'A later accepted full snapshot cannot resurrect pre-Clear canonical rows'
-        )
+            assert_canonical_disk_row(durable, row)
+        _assert_saved_outcome(durable, actor.responses()[0], actor.last['ui']['work_report'])
+        original = (gate.folder / f'history-before-{gate.epoch}.json').read_bytes()
+
+        assert gate.target.read_bytes() == original, 'Original history bytes survive separately'
     finally:
         gate.finish()
 

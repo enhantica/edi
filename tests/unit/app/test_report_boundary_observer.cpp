@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QColor>
 #include <QImage>
+#include <QLibrary>
 #include <QDir>
 #include <QDirIterator>
 #include <QCryptographicHash>
@@ -30,6 +31,25 @@
 #include <filesystem>
 #include <fstream>
 #include "edi/report_save.hpp"
+
+namespace {
+void report_fault(const QByteArray& directory = {}, const QByteArray& kind = {}, const QByteArray& receipt = {}) {
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    using Configure = void (*)(const char*, const char*, const char*);
+    static const auto configure = reinterpret_cast<Configure>(QLibrary::resolve(
+        QDir(qEnvironmentVariable("EDI_REPORT_ACCEPTANCE_PRELOADED")).filePath("faults.so"),
+        "edi_report_fault_configure"));
+    if (!configure) qFatal("Cannot configure the preloaded report failure witness");
+    configure(directory.isNull() ? nullptr : directory.constData(),
+              kind.isNull() ? nullptr : kind.constData(),
+              receipt.isNull() ? nullptr : receipt.constData());
+#else
+    Q_UNUSED(directory);
+    Q_UNUSED(kind);
+    Q_UNUSED(receipt);
+#endif
+}
+}
 
 class ReportBoundaryProof : public QObject {
     Q_OBJECT
@@ -84,11 +104,9 @@ public:
             bool cleared = false;
             std::string kept;
             if (late) {
-                qputenv("EDI_REPORT_FAULT_DIR",
-                        QByteArray::fromStdString((root / "analysis").string()));
-                qputenv("EDI_REPORT_FAULT_KIND", clearing ? "scan-clear" : "scan-rename");
-                qputenv("EDI_REPORT_FAULT_LOG",
-                        QByteArray::fromStdString((root / "failure-receipt").string()));
+                report_fault(QByteArray::fromStdString((root / "analysis").string()),
+                             clearing ? "scan-clear" : "scan-rename",
+                             QByteArray::fromStdString((root / "failure-receipt").string()));
             }
             if (route == "writeRun") {
                 edi_app::ScanSession::Run run;
@@ -262,12 +280,11 @@ public:
         } catch (const std::exception&) { return false; }
     }
     Q_INVOKABLE void armFailure(const QUrl& location, const QString& kind) const {
-        qputenv("EDI_REPORT_FAULT_DIR", QDir(location.toLocalFile()).filePath("reports").toUtf8());
-        qputenv("EDI_REPORT_FAULT_KIND", kind.toUtf8());
-        qputenv("EDI_REPORT_FAULT_LOG", QDir(location.toLocalFile()).filePath("failure-receipt").toUtf8());
+        report_fault(QDir(location.toLocalFile()).filePath("reports").toUtf8(), kind.toUtf8(),
+                     QDir(location.toLocalFile()).filePath("failure-receipt").toUtf8());
     }
     Q_INVOKABLE void clearFailure() const {
-        qunsetenv("EDI_REPORT_FAULT_DIR"); qunsetenv("EDI_REPORT_FAULT_KIND"); qunsetenv("EDI_REPORT_FAULT_LOG");
+        report_fault();
     }
     Q_INVOKABLE QVariantList reopenedStates(const QUrl& location) const {
         QVariantList out;

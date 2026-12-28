@@ -12,7 +12,12 @@ def sources():
     root = Path(__file__).resolve().parent
     return {
         name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-        for name in ('CMakeLists.txt', 'recorded_curl.c', 'offline_guard.c')
+        for name in (
+            'CMakeLists.txt',
+            'recorded_curl.c',
+            'offline_guard.c',
+            '../project_output/fault_interpose.h',
+        )
     }
 
 

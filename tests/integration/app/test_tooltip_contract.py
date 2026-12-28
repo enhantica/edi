@@ -97,6 +97,7 @@ def test_native_result_controls_reject_foreign_failed_skipped_or_absent_rows(tmp
 def test_native_lifecycle_controls_reject_wrong_ack_totals_and_crashes(tmp_path):
     actor = NativeActor.__new__(NativeActor)
     actor.timeout = 20
+    actor.limits = {}
     actor.reader = io.StringIO('QDEBUG : NATIVE_OWNER_READY foreign\n')
     actor.process = SimpleNamespace(poll=lambda: None)
     with pytest.raises(AssertionError, match='ADR-0076'):
@@ -249,7 +250,7 @@ ACTOR_STARTUP = {
     'tst_tutorial_navigation.qml': (
         'default',
         'gateTurnSelector',
-        'fa8e9db5a3ac225d511be29f3b45d63fd2841f60a431ca16d4d79fa25930846f',
+        '99cc8d3652c84c4650292a657db72430e01bf6f98a72f0168a2ef74308b9f609',
     ),
     'tst_untitled_work.qml': (
         'direct',
@@ -349,14 +350,14 @@ def escape_diagnostics(escape, shared_startup):
     return expected
 
 
-# Windows permit paths and the portable runner/log reader extend the same protocol.
-# The controls above still reject foreign acknowledgements, missing rows and crashes.
+# The portable permit and log reader keep the same protocol when a late row
+# needs a fresh host for the remaining rows or has a measured time limit of its own.
 NATIVE_PROTOCOL_REGRESSION = {
     'tests/unit/app/NativeTurn.js': (
         '59cb4cdb2caafb7e155924a34df819c843abccaddba02e0f0243f8fd43b425ce'
     ),
     'tests/integration/app/native_actor.py': (
-        '7f12e54cb4ebd258a98acda81fad7b34d4e799f0a36095a7eca4fda177f2e219'
+        'b80738413e38d736c6072d36088dd32260d1b3a06fe39a0d5ec9206a85a3f7d3'
     ),
 }
 

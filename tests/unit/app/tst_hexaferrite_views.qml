@@ -50,26 +50,55 @@ TestCase {
         const expectedAuthors = "Ada Example and Lin Example";
         const expectedSummary = "Joint neutron time-of-flight and synchrotron X-ray powder diffraction";
         Session.project.authors = expectedAuthors;
-        const opening = Date.now();
-        Ui.click(test, Probe, app, "appBar.tab.report");
-        tryVerify(() => Ui.control(Probe, app, "report.preview") !== null, 15000,
-                  "Opening the Report tab exposes the actual preview");
-        const top = Ui.control(Probe, app, "report.preview");
-        const original = Ui.page(app).item;
-        verify(waitForRendering(top), "The Report preview reaches a rendered frame");
-        const title = findChild(top, "report.preview.title");
-        verify(title && Ui.rendered(title), "Packet item 3: the first rendered frame paints the title");
-        compare(title.text.replace(/\u00a0/g, " ").replace(/\u2060/g, ""), expectedTitle, "The first frame names the actual tutorial project");
-        for (const expected of [expectedAuthors, expectedSummary])
-            verify(Render.texts(top).some(item => Ui.rendered(item) && item.text.replace(/\u00a0/g, " ").replace(/\u2060/g, "") === expected),
-                   "Packet item 3: the first frame paints the authored metadata: " + expected);
-        verify(Render.texts(top).some(item => Ui.rendered(item) && /Project summary$/.test(item.text)),
-               "The summary heading is already visible in the first frame");
         const tablesReady = record => record.categories && record.categories.some(category =>
             category.rows.length > 0 || (category.table?.row_count ?? category.table?.rows?.length ?? 0) > 0);
-        verify(!(top.model.experiments ?? []).some(tablesReady),
-               "The first populated header arrives before the experiment tables, even if their headings already exist");
-        console.info("HEXAFERRITE_REPORT_FIRST_FRAME_MS " + (Date.now() - opening));
+        const plain = text => text.replace(/\u00a0/g, " ").replace(/\u2060/g, "");
+        const opening = Date.now();
+        let initialFrame, completeFrame;
+        const observeFrame = () => {
+            const preview = Ui.control(Probe, app, "report.preview");
+            if (!preview || completeFrame)
+                return;
+            // Observe as its leading content enters the viewport during the swipe.
+            const at = preview.mapToItem(app.contentItem, Math.min(preview.width / 4, 80), 12);
+            if (at.x < 0 || at.x >= app.contentItem.width || at.y < 0 || at.y >= app.contentItem.height)
+                return;
+            const title = findChild(preview, "report.preview.title");
+            const text = Render.texts(preview).filter(Ui.rendered).map(item => plain(item.text));
+            const frame = {
+                elapsed: Date.now() - opening,
+                title: title && Ui.rendered(title) ? plain(title.text) : "",
+                authors: text.includes(expectedAuthors),
+                summary: text.includes(expectedSummary),
+                heading: text.some(line => /Project summary$/.test(line)),
+                tables: (preview.model.experiments ?? []).some(tablesReady)
+            };
+            if (!initialFrame)
+                initialFrame = frame;
+            if (frame.title === expectedTitle && frame.authors && frame.summary && frame.heading)
+                completeFrame = frame;
+        };
+        app.frameSwapped.connect(observeFrame);
+        try {
+            Ui.click(test, Probe, app, "appBar.tab.report");
+            tryVerify(() => initialFrame !== undefined, 15000, "A rendered frame brings the real Report preview into view");
+            if (!completeFrame) {
+                // Continue observing only to report how long the incomplete frame was visible.
+                for (const until = Date.now() + 3000; !completeFrame && Date.now() < until;)
+                    wait(50);
+            }
+        } finally {
+            app.frameSwapped.disconnect(observeFrame);
+        }
+        console.info("HEXAFERRITE_REPORT_FRAMES " + JSON.stringify({first: initialFrame, complete: completeFrame ?? null}));
+        compare(initialFrame.title, expectedTitle, "The first rendered Report frame paints the authored title");
+        verify(initialFrame.authors && initialFrame.summary && initialFrame.heading,
+               "The first rendered Report frame paints the authors and Project summary");
+        verify(!initialFrame.tables, "The first populated header arrives before the experiment tables");
+        tryVerify(() => Ui.control(Probe, app, "report.preview") !== null && !Ui.moving(app.contentItem),
+                  15000, "Opening the Report tab brings the actual preview into the stationary viewport");
+        const top = Ui.control(Probe, app, "report.preview");
+        const original = Ui.page(app).item;
         const patternName = /^report\.pattern\.\d+$/;
         const patterns = () => Render.descendants(top).filter(item => patternName.test(item.objectName));
         compare(patterns().length, 0, "Opening at the title leaves offscreen pattern charts unbuilt");
@@ -85,9 +114,9 @@ TestCase {
             first = patterns().find(item => Ui.rendered(item));
             return first !== undefined;
         }, 15000, "Scrolling to a measured bank constructs its visible pattern chart");
-        Ui.click(test, Probe, app, "appBar.tab.analysis");
+        Ui.click(test, Probe, app, "appBar.tab.analysis", true);
         tryVerify(() => Ui.page(app).item !== original, 5000, "Navigating away selects a different workflow page");
-        Ui.click(test, Probe, app, "appBar.tab.report");
+        Ui.click(test, Probe, app, "appBar.tab.report", true);
         tryVerify(() => Ui.control(Probe, app, "report.preview") !== null, 15000,
                   "The unchanged Report is visible again");
         compare(Ui.page(app).item, original, "Reopening an unchanged Report keeps its page instance");
@@ -98,7 +127,7 @@ TestCase {
 
         // A fresh worker must follow the demand for the final bank instead of walking
         // every preceding bank. The new project gives this part no warm preview.
-        Ui.click(test, Probe, app, "appBar.tab.project");
+        Ui.click(test, Probe, app, "appBar.tab.project", true);
         Session.closeProject();
         openTutorial();
         const liveReport = Session.project.report;
@@ -207,7 +236,7 @@ TestCase {
         for (const record of preview.model.experiments)
             oldTypes[record.id] = JSON.stringify(experimentType(record));
 
-        Ui.expandGroup(test, Probe, app, "group.reportContents");
+        Ui.expandGroup(test, Probe, app, "group.reportContents", true);
         scrollToBank(preview, "sxrd");
         let box;
         tryVerify(() => (box = Ui.control(Probe, app, "report.contents.data")) && box.enabled &&
@@ -244,7 +273,7 @@ TestCase {
         };
         report.hiddenChanged.connect(requestJump);
         try {
-            Ui.click(test, Probe, app, "report.contents.data");
+            Ui.click(test, Probe, app, "report.contents.data", true);
             tryVerify(() => firstPublications.some(batch => batch.banks.includes(priority)), 30000,
                       "The requested visible bank publishes its newly included measured Data");
             if (data.jump)
@@ -263,11 +292,12 @@ TestCase {
                 compare(state.old[name], oldTypes[name],
                         "While the visible bank updates, its offscreen peer retains the earlier Experiment type: " + name);
 
-            let slot;
-            tryVerify(() => {
+            const dataSlot = () => {
                 const heading = Render.texts(preview).find(item =>
                     /^\d+\.\d+\./.test(item.text) && item.text.trim().endsWith(" " + priority));
-                slot = Render.descendants(heading?.parent).find(item => item.modelData?.id === "data");
+                return Render.descendants(heading?.parent).find(item => item.modelData?.id === "data");
+            };
+            const showData = slot => {
                 if (!slot)
                     return false;
                 const at = slot.mapToItem(preview, 0, 0).y;
@@ -277,11 +307,13 @@ TestCase {
                 // Use the preview gutter so a pattern plot does not consume the wheel.
                 mouseWheel(preview, 8, preview.height / 2, 0, (at < 0 ? 120 : -120) * steps);
                 return false;
-            }, 15000, "Real wheel input brings the refreshed Data slot and its heading into the viewport");
+            };
+            tryVerify(() => showData(dataSlot()), 15000, "Real wheel input brings the refreshed Data slot and its heading into the viewport");
             // These counts come from the measured loops in the committed tutorial ZIP.
             const expectedPoints = priority === "sxrd" ? "147500" : "9951";
             tryVerify(() => {
-                if (!slot.item || !Ui.rendered(slot.item))
+                const slot = dataSlot();
+                if (!slot?.item || !Ui.rendered(slot.item))
                     return false;
                 const text = Render.texts(slot.item).filter(Ui.rendered).map(item =>
                     item.text.replace(/[,\s\u2060]+/g, ""));

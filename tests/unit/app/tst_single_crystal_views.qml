@@ -788,8 +788,9 @@ TestCase {
         const pattern = Review.find(Ui.page(appWindow), "chart");
         const patternPan = Review.find(pattern, "chart.toolbar.pan"), patternZoom = Review.find(pattern, "chart.toolbar.zoom");
         verify(patternPan !== null && patternZoom !== null && patternPan.checked && !patternZoom.checked, "The pattern chart must restore the move mode selected on the single-crystal chart");
-        mouseClick(patternZoom, patternZoom.width / 2, patternZoom.height / 2);
-        compare(Preferences.patternPointerMode, "zoom", "The pattern chart's zoom button must update the same saved pointer setting");
+        Ui.click(test, Probe, appWindow, patternZoom.objectName, true);
+        tryVerify(() => patternZoom.checked && !patternPan.checked && Preferences.patternPointerMode === "zoom", 2000,
+                  "The visible pattern Zoom button selects zoom and updates the same saved pointer setting");
         openSingleProject(data);
         const reopened = selectComparison();
         verify(toolbarControl(reopened, "zoom").checked && !toolbarControl(reopened, "pan").checked, "Reopening single crystal must restore the box-zoom mode selected on the pattern chart");
@@ -1681,13 +1682,15 @@ TestCase {
             if(candidates.length===1) preview=candidates[0];
             return candidates.length===1;
         },3000,"The reflection summary reaches the rendered Report preview");
-        // The line stands under the chart, below the part of the page shown first.
-        const line=Review.descendants(preview).find(item=>item.objectName==="singleCrystal.reliability");
-        verify(line!==undefined,"The Report states the reflections its fit used");
+        // The preview creates the figure and its label only when the view gets near it.
+        let line;
         tryVerify(()=>{
+            line=Review.descendants(preview).find(item=>item.objectName==="singleCrystal.reliability");
+            if (!madeNearView(preview, line))
+                return false;
             Ui.scrollIntoView(line);
             return Ui.exposed(line);
-        },3000,"The Report's displayed reflection fields finish layout and scroll into the page");
+        },10000,"The Report states the reflections its fit used and scrolls that line into view");
         compare(Admission.problem(line.text,expected),"","The rendered Report shows each independent count, merge mode, Rint and R-sigma at its own field");
     }
     function test_single_crystal_fit_popup_has_merge_factors_data() { return summaryCases(); }

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e04_t11_wasm import iteration_domains, solver_vehicles, written
+from tests.fixtures.e04_t11_wasm import iteration_domains, solver_vehicles
 from tests.fixtures.e04_t11_wasm.cli_domains import compare_current, vehicle
 from tests.fixtures.e04_t11_wasm.compare import compare
 
@@ -62,6 +62,8 @@ def test_numeric_gate_accepts_native_reference_and_rejects_every_perturbed_opera
 
 def historical_wasm(cli, fixture, old, source, project, evidence):
     """Exercise every frozen vector operand under the source-backed old conditions."""
+    from tests.fixtures.e04_t11_wasm import written  # noqa: PLC0415
+
     solver_vehicles.vehicle(source, project, old.get('chi_square_tolerance'))
     before = written.files(project)
     run = subprocess.run(
@@ -87,6 +89,9 @@ def test_catalogue_wasm_continuation_matches_current_native_work(tmp_path, case)
     if not cli_path:
         pytest.skip('real catalogue backend parity belongs to app WebAssembly qualification')
     assert reference, 'Catalogue WASM count parity requires the explicitly captured native work'
+    # The browser build lists this test without the native extension.
+    from tests.fixtures.e04_t11_wasm import written  # noqa: PLC0415
+
     fixture = written.admit(ROOT, case, Path(reference) / case)
     _, old, source, _, _ = written.inputs(ROOT, case)
     historical_wasm(

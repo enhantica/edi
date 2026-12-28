@@ -245,7 +245,7 @@ function click(testCase, probe, window, name, localLayout = false, advanceClock 
                        "I10/I19: the selected viewport finishes moving before the next input");
 }
 
-function expandGroup(testCase, probe, window, name) {
+function expandGroup(testCase, probe, window, name, localLayout = false) {
     let group = null;
     testCase.tryVerify(() => {
         // Discover a vertical scroll target only in the active horizontal pane.
@@ -255,7 +255,7 @@ function expandGroup(testCase, probe, window, name) {
     }, 2000, "I10/I19: the group exposure target belongs to the active visible pane: " + name);
     testCase.verify(group !== null, "I10/I19: the selected page owns the requested group: " + name);
     scrollIntoView(target(group));
-    if (group.collapsed) click(testCase, probe, window, name);
+    if (group.collapsed) click(testCase, probe, window, name, localLayout);
     testCase.tryVerify(() => !group.collapsed && Math.abs(group.height -
         (group.titleArea.height + group.spacing + group.contentHeight + group.bottomPadding)) < 0.01,
         2000, "I10/I19: group expansion finishes before its content is positioned or used: " + name);

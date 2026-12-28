@@ -193,6 +193,13 @@ CHANGES = {
 TASKS = {
     'cli-projects': [
         (
+            'python tools/checks/example_catalogue.py --check && ',
+            (
+                'python tools/checks/example_catalogue.py --check && '
+                'python tools/checks/collection_names.py && '
+            ),
+        ),
+        (
             'python tools/dev/example_metadata.py --check',
             (
                 'python tools/docs/python-reference.py --check && '

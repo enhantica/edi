@@ -449,8 +449,9 @@ TestCase {
             choose(field, data.token);
             tryCompare(field, "token", data.token, 1500, "Choosing the alternative changes the shown option: " + data.label);
             const selected = checkTypeOptions(popup, false);
-            const ok = popup.standardButton(Dialog.Ok) || popup.standardButton(Dialog.Save);
-            verify(ok && ok.enabled, "The selected experiment type can be created without data");
+            const ok = findChild(popup.footer, "experiments.createDialog.create");
+            verify(ok && ok.visible, "The Create dialog exposes its own Create button (ADR-0149)");
+            tryCompare(ok, "enabled", true, 2000, "The selected experiment type can be simulated with its valid instrument values");
             clickItem(ok);
             tryCompare(table, "count", index + 1, 2000, "Creating the selected type adds an Experiment row");
             checkTypeCell(exposed(rowAt(table, index), "experiments.type." + index), selected);

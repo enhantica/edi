@@ -715,6 +715,7 @@ def test_bootstrap_migrations_refuse_each_missing_tool_witness(tool):
         'axis-nonfirst',
         'axis-absent-zero',
         'axis-zero-absent',
+        'foreign-scan-path',
         *[f'catalogue-{index}' for index in range(21)],
         'status-results-banner',
         'native-forwarding-controls',
@@ -1775,6 +1776,10 @@ def test_catalogue_task_additions_cannot_replace_or_reorder_existing_work():
         [*actual, ('extra', 'true', {})],
         [('extra', 'true', {}), *actual],
         [*before, (name, command.replace('tools/checks/cli_projects.py', 'true'), settings)],
+        [
+            *before,
+            (name, command.replace('python tools/checks/collection_names.py && ', ''), settings),
+        ],
         [*before, (name, command.replace('fit_quality.py --check && ', ''), settings)],
         [*before, (name, command.replace('python-reference.py --check && ', ''), settings)],
         [*before, (name, command + ' || true', settings)],
