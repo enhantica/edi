@@ -4100,14 +4100,17 @@ private slots:
         if (!cancelled) QVERIFY(project->project().experiments.back()->instrument.setup_wavelength->placeholder);
     }
 
-    // Cancel and Escape end that wait at once: the calculation can finish while the dialog still fades out.
+    // Cancel and Escape end that wait at once: the calculation can finish while the dialog still fades out. One dismissed
+    // while its experiment is being made comes back with its choices and the reason when the calculation refuses it.
     void aDismissedCreateDialogMakesNoExperiment_data() {
         QTest::addColumn<bool>("escape");
         QTest::addColumn<QString>("then");
         QTest::newRow("Cancel") << false << QString();
         QTest::newRow("Escape") << true << QString();
         QTest::newRow("Cancel, then Create") << false << QStringLiteral("create");
+        QTest::newRow("Cancel, then the walkthrough's Next") << false << QStringLiteral("next");
         QTest::newRow("Cancel, then opened again") << false << QStringLiteral("open");
+        QTest::newRow("Refused as it is dismissed") << false << QStringLiteral("refused");
     }
     void aDismissedCreateDialogMakesNoExperiment() {
         QFETCH(bool, escape);
@@ -4124,7 +4127,7 @@ private slots:
         // The dialog as it is, but for a fade long enough to hold the whole calculation.
         QQmlComponent component(&engine);
         component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { width: 1400; height: 1000;"
-                          " property alias dialog: made; ExperimentTypeDialog { id: made; project: Session.project;"
+                          " property alias dialog: made; property alias walkthrough: panel; TutorialPanel { id: panel } ExperimentTypeDialog { id: made; project: Session.project;"
                           " exit: Transition { NumberAnimation { property: \"opacity\"; to: 0; duration: 5000 } } } }", QUrl());
         const std::unique_ptr<QObject> holder(component.create());
         QVERIFY2(holder, qPrintable(component.errorString()));
@@ -4135,30 +4138,81 @@ private slots:
         auto* dialog = holder->property("dialog").value<QObject*>();
         QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "openCreate"));
         QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 20000);
-        const auto click = [window](const QString& name, bool enabled = true) {
+        const auto named = [window](const QString& name) {
             const auto visit = [&](auto&& self, QQuickItem* item) -> QQuickItem* {
                 if (item->objectName() == name) return item;
                 for (auto* child : item->childItems())
                     if (auto* found = self(self, child)) return found;
                 return nullptr;
             };
-            auto* item = visit(visit, window->contentItem());
+            return visit(visit, window->contentItem());
+        };
+        const auto click = [&](const QString& name, bool enabled = true) {
+            auto* item = named(name);
             QVERIFY2(item && item->isVisible() && (item->isEnabled() || !enabled), qPrintable(name));
             QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
         };
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString instrument = root.filePath(QStringLiteral("made_up.irf"));
+        QVERIFY(write(instrument, "! made up\nWAVE 1.8 1.8 0\nPROF 7 0 0 0\n0.002 0.0007 0.014 0.002 0.010 0.004\n"));
+        const QList<int> blocks = project->newExperimentBlocks();
+        const InstrumentLoadPlan plan = project->planInstrumentLoad(instrument, blocks);
+        QVERIFY2(plan.error.isEmpty() && plan.sources.size() == 1, qPrintable(plan.error));
+        QVERIFY(project->loadInstrumentBanks(instrument, blocks, {plan.sources.front().bank}));
+        const auto shownInstrument = [&] { return named(QStringLiteral("experiments.createDialog.instrumentPath"))->property("fullText").toString(); };
+        QCOMPARE(shownInstrument(), instrument);
         // The calculation waits until the dialog is dismissed.
         const auto dismissed = std::make_shared<std::binary_semaphore>(0);
+        const auto calculated = std::make_shared<std::binary_semaphore>(0);
         const auto holding = std::make_shared<std::atomic_bool>(false);
-        const auto release = qScopeGuard([dismissed] { dismissed->release(); });
+        auto release = qScopeGuard([dismissed] { dismissed->release(); });
+        const auto hold = [&] {
+            project->assistantWorker().submit("hold calculation for the test", [dismissed, holding](const auto&, const auto&) {
+                holding->store(true);
+                (void)dismissed->try_acquire_for(std::chrono::seconds(20));
+                return edi::work::Delivery{};
+            });
+        };
         const std::size_t structures = project->project().structures.size();
-        project->assistantWorker().submit("hold calculation for the test", [dismissed, holding](const auto&, const auto&) {
-            holding->store(true);
-            (void)dismissed->try_acquire_for(std::chrono::seconds(20));
-            return edi::work::Delivery{};
-        });
+        QFile given(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"));
+        QVERIFY(given.open(QIODevice::ReadOnly));
+        const QByteArray lbco = given.readAll();
+        QVERIFY(lbco.contains("\nLa La "));
+        const QString phase = root.filePath(QStringLiteral("lbco.edi"));
+        if (then == QStringLiteral("refused")) {
+            // The calculation knows no neutron scattering length for this symbol.
+            QVERIFY(write(phase, QByteArray(lbco).replace("\nLa La ", "\nLa La+3 ")));
+            QVERIFY2(project->loadStructure(QUrl::fromLocalFile(phase)), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(project->project().structures.size() > structures && rests(), 60000);
+            hold();
+            QTRY_VERIFY_WITH_TIMEOUT(holding->load(), 5000);
+            click(QStringLiteral("experiments.createDialog.create"));
+            QCOMPARE(project->project().experiments.size(), std::size_t{1});
+            QVERIFY(project->newExperimentWaiting());
+            const QPointer<ExperimentViewModel> asked(project->newExperimentTarget());
+            // Refused, but not told yet, as the dialog is dismissed.
+            project->assistantWorker().submit("after the calculation", [calculated](const auto&, const auto&) {
+                calculated->release();
+                return edi::work::Delivery{};
+            });
+            release.dismiss();
+            dismissed->release();
+            QVERIFY(calculated->try_acquire_for(std::chrono::seconds(20)));
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!project->newExperimentWaiting() && rests(), 60000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 10000);
+            QVERIFY(asked && project->newExperimentTarget() == asked);
+            QVERIFY(project->project().experiments.empty());
+            QVERIFY(!project->newExperimentRefusal().isEmpty());
+            QCOMPARE(named(QStringLiteral("experiments.createDialog.refusal"))->property("text").toString(), project->newExperimentRefusal());
+            QCOMPARE(shownInstrument(), instrument);
+            return;
+        }
+        QVERIFY(write(phase, lbco));
+        hold();
         QTRY_VERIFY_WITH_TIMEOUT(holding->load(), 5000);
-        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
-                 qPrintable(session->lastError()));
+        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(phase)), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->project().structures.size() > structures, 60000);
         QVERIFY(project->calculating());
         click(QStringLiteral("experiments.createDialog.create"));
@@ -4167,17 +4221,21 @@ private slots:
         else click(QStringLiteral("experiments.createDialog.cancel"));
         QVERIFY(project->calculating() && project->project().experiments.empty());
         QVERIFY(dialog->property("visible").toBool());
+        release.dismiss();
         dismissed->release();
         QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
         QVERIFY(dialog->property("visible").toBool());
+        QCOMPARE(shownInstrument(), instrument);
         if (then == QStringLiteral("create")) {
             click(QStringLiteral("experiments.createDialog.create"), false);
             QTest::keyClick(window, Qt::Key_Return);
         }
+        if (then == QStringLiteral("next"))
+            QVERIFY(QMetaObject::invokeMethod(holder->property("walkthrough").value<QObject*>(), "perform", Q_ARG(QVariant, QStringLiteral("experiment"))));
         if (then == QStringLiteral("open")) {
-            const QPointer<ExperimentViewModel> old(project->newExperimentTarget());
-            QVERIFY(old && QMetaObject::invokeMethod(dialog, "openCreate"));
-            QVERIFY(project->newExperimentTarget() && project->newExperimentTarget() != old);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "openCreate"));
+            QVERIFY(project->newExperimentTarget());
+            QVERIFY(project->newExperimentInstrumentFile().isEmpty() && shownInstrument().isEmpty());
             QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 20000);
             QVERIFY(project->project().experiments.empty());
             click(QStringLiteral("experiments.createDialog.create"));

@@ -81,12 +81,6 @@ bool ProjectViewModel::cancelNewExperiment() {
     return true;
 }
 
-void ProjectViewModel::stopNewExperimentWait() {
-    if (!new_ || !new_->waits) return;
-    new_->waits.reset();
-    announceNew();
-}
-
 void ProjectViewModel::forgetNewExperiment() { closeNew(false); }
 
 void ProjectViewModel::closeNew(bool created) {
