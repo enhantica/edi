@@ -44,13 +44,15 @@ RED = {'failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'
 SELF = 'Report'
 UNCHANGED = 'App inputs unchanged, so the app is not built or tested'
 STAGES = ('build', 'test', 'static')
+# A platform job that only the full run has; its own `--ran` check misses it when it is gone.
+FULL_ONLY = 'two threads'
 FINAL = ('passed', 'failed', 'skipped')
 
 
 def on_platform(name: str, platform: str) -> bool:
     """Whether a job builds or checks the named platform."""
     parts = name.split(' · ')
-    return len(parts) >= 2 and parts[0] in STAGES and parts[1] == platform
+    return len(parts) >= 2 and parts[0] in {*STAGES, FULL_ONLY} and parts[1] == platform
 
 
 def jobs(repo: str, run: str, attempt: str, token: str) -> list[dict]:
@@ -574,6 +576,8 @@ def main() -> int:
         # A platform with no static parts (Windows, macOS) always skips its static job.
         no_static = not ci_shard.static_count(ci_shard.table(), args.platform)
         allowed_skips = {'static'} if args.mode == 'core' or no_static else set()
+        if args.mode == 'core':
+            allowed_skips.add(FULL_ONLY)
     return summarize(
         found,
         advisory=set(args.advisory),

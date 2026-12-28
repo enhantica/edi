@@ -13,9 +13,9 @@
     "macOS": ["cpp_unit", "consumer", "surface_checks"]
   },
   "full_shards": {"Linux": 32, "WebAssembly": 3},
-  "night_shards": {"Linux": 52},
+  "night_shards": {"Linux": 51},
   "pr_apart": {"Linux": "cli_projects"},
-  "night_apart": {"Linux": ["replay", "replay_lessons", "assistant_ui", "tsan"]},
+  "night_apart": {"Linux": ["replay", "replay_lessons", "assistant_ui"]},
   "system_together": [
     [
       "tests/system/py/test_scan_correlation_save_stability.py",
@@ -56,7 +56,6 @@
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},
     "consumer": {"seconds": {"Linux": 5, "macOS": 22, "Windows": 23}},
     "surface_checks": {"seconds": {"Linux": 6, "macOS": 11, "Windows": 15}},
-    "tsan": {"when": "push", "seconds": {"Linux": 750}},
     "cli_projects": {"seconds": {"Linux": 393, "macOS": 284, "Windows": 390}},
     "assistant": {"app": true, "seconds": {"Linux": 280, "macOS": 222}},
     "assistant_ui": {"app": true, "seconds": {"Linux": 420, "macOS": 340}},

@@ -28,6 +28,7 @@
     "native · Linux",
     "build · Linux",
     "test · Linux",
+    "two threads · Linux",
     "static · Linux",
     "report · Linux",
     "native · macOS",
@@ -65,6 +66,7 @@
     "native · Linux",
     "build · Linux",
     "test · Linux",
+    "two threads · Linux",
     "static · Linux",
     "report · Linux",
     "native · macOS",
@@ -557,6 +559,16 @@
        "nightly"
       ]
      }
+    }
+   },
+   "two threads · Linux": {
+    "if": [
+     [
+      "!cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))"
+     ]
+    ],
+    "steps": {
+     "The two-thread witness (ThreadSanitizer)": {}
     }
    },
    "static · Linux": {
@@ -2492,6 +2504,13 @@
    "step": "Every test this change adds has a recorded runtime",
    "date": "2026-12-24",
    "reason": "the job recorded runtimes runs it beside lint, so a missing runtime no longer holds the builds"
+  },
+  {
+   "workflow": "ci.yml",
+   "job": "test · Linux",
+   "step": "The two-thread witness (ThreadSanitizer)",
+   "date": "2026-12-28",
+   "reason": "the check runs in its own job, two threads · Linux; beside the tests it met their limit"
   }
  ],
  "other_workflows": {

@@ -1260,7 +1260,7 @@ jobs:
     timeout-minutes: 3  # only runs with a red report have finished; the longest took 2.5 minutes
     name: report · Linux
     if: ${{ !cancelled() && needs.changes.outputs.macos_only != 'true' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    needs: [changes, native-linux, build-linux, app-inputs-linux, test-linux, static-linux]
+    needs: [changes, native-linux, build-linux, app-inputs-linux, test-linux, two-threads-linux, static-linux]
     runs-on: *linux
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
@@ -1506,6 +1506,30 @@ jobs:
           path: ~/.cache/edi-ccache
           key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
+
+  # Compiles crysta's and edi's core for ThreadSanitizer in a job of its own: beside the tests it met their 30 minutes.
+  two-threads-linux:
+    timeout-minutes: 50
+    name: two threads · Linux
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    environment: crysta-source
+    needs: [changes, crysta-sdk, lint]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    runs-on: *linux
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps:
+      - *machine
+      - *native-checkout
+      - uses: ./.github/actions/setup-pixi
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: linux-64-tsan
+      - *crysta-source
+      - name: The two-thread witness (ThreadSanitizer)
+        run: pixi run --skip-deps tsan-worker
 
   native-macos:
     timeout-minutes: 64
@@ -3548,7 +3572,7 @@ jobs:
   report:
     timeout-minutes: 5
     name: Report
-    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, builders, system-macos, cif-macos, selector-receipt, selector-receipt-desktop, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
+    needs: [changes, crysta-sdk, lint, motif-check, native-linux, build-linux, app-inputs-linux, test-linux, two-threads-linux, static-linux, report-linux, native-macos, build-macos, test-macos, static-macos, report-macos, audit, system, builders, system-macos, cif-macos, selector-receipt, selector-receipt-desktop, selector, cif, system-time, system-durations, notebooks, cli-native, docs, native-windows, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app, qualify-app-linux, portable, fast-gate, prune-caches]
     if: always()
     runs-on: ubuntu-24.04
     steps:
