@@ -63,6 +63,6 @@ def test_offline_fit_card_displays_native_table(offline_fit_replay):
     expected, (_, rendered) = offline_fit_replay
     titles = assert_displayed(expected, rendered)
     # What is ticked is fitted at once. Without a ticked scale no second try follows (ADR-0171).
-    assert titles == [f'Step 1: {expected["steps"][0]["text"]}'], (
+    assert titles == ['Step 1: All selected parameters at once'], (
         'The Lorentz-X replay must show its one step and name what that step fits'
     )

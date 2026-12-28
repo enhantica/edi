@@ -49,9 +49,8 @@ def test_chatgpt_capture_displays_native_table(case, native_capture_replays):
     titles = assert_displayed(observed, rendered)
     # Each archived project has a ticked scale. ADR-0171 rule 2 tries the ticked set together,
     # then retries from the start with scales alone before bringing back the ticked set.
-    selected = observed['steps'][0]['text']
     assert list(dict.fromkeys(titles))[:3] == [
-        f'Step 1: {selected}',
+        'Step 1: All selected parameters at once',
         'Step 2: Scale',
-        f'Step 3: {selected}, second attempt',
+        'Step 3: All selected parameters at once, second attempt',
     ], f'The native card must distinguish the two attempts and their scale-first step for {case}'

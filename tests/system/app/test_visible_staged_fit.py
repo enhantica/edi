@@ -699,12 +699,11 @@ def observed(observations, name):
 
 def selected_stage_titles(report):
     fits = report['fits']
-    # The initial report step and the app heading both use FitWords::stage for first_fit.
-    selected = report['steps'][0]['text']
+    names = {'first_fit': 'All selected parameters at once', 'structure.scale': 'Scale'}
     titles = []
     for number, fit in zip(fit_stage_numbers(fits), fits, strict=True):
         stage = report['stages'][fit['stage_index']]
-        name = {'first_fit': selected, 'structure.scale': 'Scale'}[fit['stage']]
+        name = names[fit['stage']]
         if fit['stage'] == 'first_fit' and stage.get('part') == 2:
             name += ', second attempt'
         titles.append(f'Step {number}: {name}')
@@ -1587,7 +1586,7 @@ def test_refits_the_rejected_profile_stage_with_lorentz_y_held(mixed_site_playba
     )
     labels = check_stage_labels(trace, fits)
     title, note = labels[1]
-    assert labels[0][0] == title == f'Step 1: {report["steps"][0]["text"]}', (
+    assert labels[0][0] == title == 'Step 1: All selected parameters at once', (
         'The rejected fit and its retry share the All selected parameters heading'
     )
     assert re.search(r'\bY\b', note, re.IGNORECASE) and re.search(
