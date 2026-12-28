@@ -12508,19 +12508,24 @@ struct AssistantViewModel::State {
             run->stays = run->phase == VisibleSequence::Phase::Undo && !run->edited && native_superseding == 0 && run->fit &&
                 native_call && native_call->record == run->record && !native_call->retiring && native_owner(native_call->receipt) &&
                 run->project == project && project->stagedUndoReady();
+            const bool rejected = run->fit && run->fit->stagedRejected();
             run->phase = VisibleSequence::Phase::Final;
             if (run->fit) run->fit->abandonStagedSequence(run->stays);
             if (visible_sequence == run) visible_sequence.reset();
             if (native_fit == run->fit) native_fit.clear();  // its last step may have failed to start
             const auto record = run->record;
-            visible_sequence_restore_then(run, [this, run, record, reason](bool restored) {
+            visible_sequence_restore_then(run, [this, run, record, reason, rejected](bool restored) {
                 if (!native_call || native_call->record != record) return;
                 try {
                     auto said = reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason;
                     Object outcome{{"status", "refused"}, {"stages", run->stages}, {"restored", restored}};
                     if (run->stays) {
                         if (!said.endsWith(QLatin1Char('.'))) said += QLatin1Char('.');
-                        said += QLatin1Char(' ') + QObject::tr("The rejected trial is still on the project. Call undo_fit to go back to the project before Auto fit.");
+                        said += QLatin1Char(' ') + (rejected ? QObject::tr("The rejected trial is still on the project.")
+                                                             : QObject::tr("The last result Auto fit showed is still on the project."));
+                        // Asked now: an edit made since is the newest step, and the Undo is not offered then.
+                        if (run->project == project && project->stagedUndoReady())
+                            said += QLatin1Char(' ') + QObject::tr("Call undo_fit to go back to the project before Auto fit.");
                         outcome["accepted_restored"] = false;
                     }
                     outcome["message"] = bounded_error(said);
@@ -12552,7 +12557,7 @@ struct AssistantViewModel::State {
                 throw std::runtime_error("The project changed while Auto fit was shown; its result was not adopted");
             run->phase = VisibleSequence::Phase::Undo;
             if (!project->fitUndoAvailable()) {
-                if (run->waits++ >= 100) throw std::runtime_error("A rejected trial of Auto fit could not be undone");
+                if (run->waits++ >= 100) throw std::runtime_error("A result of Auto fit could not be undone");
                 visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
                 return;
             }

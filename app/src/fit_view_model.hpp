@@ -335,6 +335,8 @@ class FitViewModel : public QObject {
     // Asked before a staged fit's result, or the sequence's, is taken: while true it is kept and asked for again.
     void holdStagedResults(std::function<bool()> waits) { staged_waits_ = std::move(waits); }
     bool offerStagedUndo();
+    // Whether the last fit's result was rejected; a second try also goes back from one that was kept.
+    bool stagedRejected() const;
     bool showStagedBackground();
     // The values to set before the next fit (FitJob::sequence_values).
     std::vector<std::pair<std::string, double>> stagedValues() const;

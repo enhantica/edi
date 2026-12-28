@@ -1285,6 +1285,8 @@ bool FitViewModel::offerStagedUndo() {
     return true;
 }
 
+bool FitViewModel::stagedRejected() const { return job_ && job_->sequence_trial() == edi::FitTrial::Rejected; }
+
 // The background the sequence estimated for an experiment that holds none, before its first fit.
 bool FitViewModel::showStagedBackground() {
     if (!job_) return false;
