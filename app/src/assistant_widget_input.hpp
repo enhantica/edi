@@ -195,6 +195,8 @@ class AssistantWidgetInput final : public QObject {
     QPointF center_;
     QPointF shown_;      // where the visible pointer was last moved
     int shown_moves_ = 0;  // pointer moves repeated because the target moved before its press
+    int lost_presses_ = 0;  // presses repeated because their button let go before the release
+    bool button_pressed_ = false;  // the target is a button that took the last press
     QPointF press_point_;  // where the press went, so its release goes to the same place
     bool cleanup_release_ = false;
     bool pointer_inside_ = false;  // the last pointer movement in the window was this helper's

@@ -513,7 +513,7 @@ std::uint64_t AssistantWidgetInput::start(Request request) {
     const auto id = ++serial_;
     choice_popup_.clear(); choice_content_.clear(); choice_row_.clear(); search_header_.clear(); search_editor_.clear(); choice_text_=std::move(optionText);
     center_ = center; step_ = Step::Move; draft_ = false; commit_prepared_ = false; armed_ = false; tooltip_waits_ = 0; settling_.reset(); breaks_ = clock_.changes(); choice_open_waits_ = 0;
-    shown_moves_ = 0;
+    shown_moves_ = lost_presses_ = 0;
     announceStart(original, id);
     return id;
 }
@@ -1010,6 +1010,8 @@ void AssistantWidgetInput::advancePress(const std::shared_ptr<Request>& request,
     if (!mouse(QEvent::MouseButtonPress, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton, geometryTarget.data())) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The real control did not receive its press"), true); return; }
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if (!self || serial_ != id || request_ != request) return;
+    // False for a right click, or when an item inside the button took the press.
+    button_pressed_ = request->target && request->target->inherits("QQuickAbstractButton") && request->target->property("pressed").toBool();
     // The click is shown only once the control has it.
     emit pointerPressed();
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
@@ -1043,6 +1045,13 @@ void AssistantWidgetInput::advancePressScroll(const std::shared_ptr<Request>& re
 void AssistantWidgetInput::advanceRelease(const std::shared_ptr<Request>& request, std::uint64_t id) {
     const QPointer<AssistantWidgetInput> self(this);
     if (request->kind == Kind::FileLoadCue) { if(self)self->stop(request,id,true, {}, false); return; }
+    // A button that lost the press, as when the keyboard focus leaves it, does not click on the release: press again.
+    if (pressed_ && button_pressed_ && !request->target->property("pressed").toBool()) {
+        if (++lost_presses_ > 5) { fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The button lost its press, so it was not clicked"), false); return; }
+        takeBack(request, id);
+        if (self && serial_ == id && request_ == request) timer_.start(navigation_ms);
+        return;
+    }
     if (request->kind != Kind::ParameterFilter && request->kind != Kind::StagedText && request->kind != Kind::Choose && request->kind != Kind::SearchChoice && request->kind != Kind::FormText) {
         commit_prepared_ = true; // Exact finish is owed even if preparation reenters/cancels.
         if (!request->prepareCommit()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The native input could not be prepared"), false); return; }
