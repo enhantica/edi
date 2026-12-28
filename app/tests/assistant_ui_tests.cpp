@@ -7586,6 +7586,7 @@ private slots:
             std::optional<FitValues> restored;
         };
         FitValues sequenceStart, lastKept;
+        QMap<qsizetype, FitValues> fitStarts, publishedFits;
         bool keptAwaitsPublication = false;
         QMap<int, UndoClick> undoClicks;  // by position among the Fit and Undo presses
         QStringList jumped;  // values on screen at a click that its fit does not start from
@@ -7603,6 +7604,11 @@ private slots:
                 auto undoClick = undoClicks.find(press);
                 if (undoClick != undoClicks.end()) undoClick->restored = fitValues(*model->assistantProject());
             }, Qt::QueuedConnection);
+            connect(model, &edi_app::ProjectViewModel::recalculated, &observer, [&, model] {
+                if (!std::exchange(keptAwaitsPublication, false)) return;
+                lastKept = fitValues(*model->assistantProject());
+                publishedFits.insert(endClicks.constLast(), lastKept);
+            });
             connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&, contentItem = window.contentItem()](const QPointF& point) {
                 pointer = point;
                 auto* table = namedItem(contentItem, "parameters.list");
@@ -7628,10 +7634,11 @@ private slots:
                 };
                 chosen = opened;
                 opened = on("parameters.category");
-                // The next actual step sees the published fit, before that step can change it.
-                if (std::exchange(keptAwaitsPublication, false)) lastKept = fitValues(*model->assistantProject());
+                QVERIFY2(!keptAwaitsPublication, "An accepted Fit publishes its values before the next shown press");
                 if (on("statusBar.fit.button")) {
-                    if (clicks.isEmpty()) sequenceStart = lastKept = fitValues(*model->assistantProject());
+                    const auto values = fitValues(*model->assistantProject());
+                    if (clicks.isEmpty()) sequenceStart = lastKept = values;
+                    fitStarts.insert(clicks.size(), values);
                     clicks << "fit";
                     fitClicked = true;
                 }
@@ -7895,6 +7902,7 @@ private slots:
                 QVERIFY2(report.value("project_restored").toBool(), "The offset limit hands back the restored project");
             } else QVERIFY2(report.value("status").toString() != "handed_back", "This fixture keeps a fitted result");
             int rejected = 0, restarts = 0;
+            QVERIFY2(!keptAwaitsPublication, "Every accepted Fit publishes its own result before settlement");
             for (qsizetype i = 0; i < ends.size(); ++i) {
                 const auto press = endClicks.at(i);
                 const bool actualUndo = clicks.value(press + 1) == "undo";
@@ -7925,6 +7933,24 @@ private slots:
                     return name.endsWith(", second attempt");
                 });
                 QVERIFY2(rejected > 0 && attempts == 1, "The selected Co2SiO4 fixture rejects trials and shows one second attempt");
+                QVERIFY2(endClicks.size() >= 4 && barTexts.value(3).endsWith(", second attempt"),
+                         "The fourth Fit is the second attempt of the selected Co2SiO4 run");
+                const auto scale = endClicks.at(2);
+                const auto second = endClicks.at(3);
+                const auto openingUndo = undoClicks.constFind(int(scale - 1));
+                QVERIFY2(clicks.value(scale - 1) == "undo" && openingUndo != undoClicks.cend() &&
+                             openingUndo->restored && *openingUndo->restored == sequenceStart,
+                         "The delivered Undo before the scale Fit restores the opening project");
+                QVERIFY2(fitGroups.value(2) == "structure.scale" && fitStarts.value(scale) == sequenceStart,
+                         "The scale Fit starts from the actual restored opening values");
+                auto expected = sequenceStart;
+                const QString scalePath = QStringLiteral("experiment.linked_structures[cosio].scale");
+                const auto published = publishedFits.constFind(scale);
+                QVERIFY2(published != publishedFits.cend() && published->contains(scalePath) &&
+                             expected.contains(scalePath), "The scale Fit publishes its own result before the second attempt");
+                expected[scalePath] = published->value(scalePath);
+                QVERIFY2(*published == expected && fitStarts.value(second) == expected,
+                         "The second attempt starts from the opening project with only the published scale changed");
             }
             if (QString::fromUtf8(QTest::currentDataTag()) == "LBCO keeps its trials")
                 QVERIFY2(rejected == 0 && undone == 0, "The LBCO fixture keeps all its fits without Undo");
