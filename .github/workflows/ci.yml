@@ -2030,7 +2030,8 @@ jobs:
     name: system · macOS · ${{ matrix.part }}/24
     if: ${{ !cancelled() && needs.build-macos.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' }}
     environment: crysta-source
-    needs: [changes, build-macos]
+    # After the app's tests, which would otherwise wait among 60 parts for one of the few machines.
+    needs: [changes, build-macos, test-macos]
     env:
       APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
       APP_PLATFORM: macOS
@@ -2055,7 +2056,8 @@ jobs:
     name: CIF · macOS · ${{ matrix.part }}/36
     if: ${{ !cancelled() && needs.build-macos.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' }}
     environment: crysta-source
-    needs: [changes, build-macos]
+    # After the app's tests, which would otherwise wait among 60 parts for one of the few machines.
+    needs: [changes, build-macos, test-macos]
     env:
       APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
       APP_PLATFORM: macOS
