@@ -1,8 +1,8 @@
-name: Mac Start
+name: Mac Report
 
 on:
   push:
-    branches: [scratch/mac-start-proof]
+    branches: [scratch/mac-report-proof]
 
 permissions:
   contents: read
@@ -18,16 +18,16 @@ env:
   CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
 
 jobs:
-  start:
-    name: Mac Start · ${{ matrix.part }}
+  report:
+    name: Mac Report · ${{ matrix.part }}
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2]
     if: github.repository == 'enhantica/edi'
     runs-on: macos-15
     environment: crysta-source
-    timeout-minutes: 45
+    timeout-minutes: 60
     env: &recorded-inputs
       CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
       EDI_WERROR: 'ON'
@@ -38,7 +38,7 @@ jobs:
       - &clock
         name: Note when this job has to end
         shell: bash
-        run: echo "JOB_END=$(($(date +%s) + 43 * 60))" >> "$GITHUB_ENV"
+        run: echo "JOB_END=$(($(date +%s) + 58 * 60))" >> "$GITHUB_ENV"
       - &checkout
         uses: actions/checkout@v5
         with:
@@ -82,7 +82,7 @@ jobs:
       - &app
         uses: actions/download-artifact@v4
         with:
-          name: edi-app-test-macOS-1
+          name: edi-app-test-macOS-${{ env.APP_ATTEMPT }}
           path: build/edi-app-artifact
           run-id: ${{ env.APP_RUN }}
           github-token: ${{ github.token }}
@@ -104,18 +104,18 @@ jobs:
         name: Take the scripts from this branch
         shell: bash
         run: git archive "$GITHUB_SHA" .github/mac-start | tar -xf -
-      - name: Press Start with the app as it is and count the crashes
+      - name: Show and scroll a long Report 30 times and count the crashes
         env:
-          PROOF: '1'
+          ROUNDS: '30'
         run: |
           set -e
           source tools/ci/app-platform.sh
-          app_capture_platform mac-start
-          pixi run --frozen -e app --skip-deps python -u .github/mac-start/start.py "$PWD/build/app/app/edi_app"
+          app_capture_platform mac-report
+          pixi run --frozen -e app --skip-deps python -u .github/mac-start/shown.py "$PWD/build/app/app/edi_app"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mac-start-proof-${{ matrix.part }}
+          name: mac-report-proof-${{ matrix.part }}
           path: build/mac-start/
           retention-days: 7
           if-no-files-found: ignore
