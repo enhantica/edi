@@ -11,10 +11,10 @@ permissions:
 # The app to prove: its run, that run's attempt, the edi commit it was built from and that commit's crysta source.
 # Fill in all four, then push.
 env:
-  APP_RUN: 'FILL'
+  APP_RUN: '52354036540'
   APP_ATTEMPT: '1'
-  APP_SHA: FILL
-  CRYSTA_SOURCE_SHA: FILL
+  APP_SHA: 62ae078598c641075c3bd75134f20e82e96fac25
+  CRYSTA_SOURCE_SHA: 2f5fbbb268c5b8c107dd03dd9259ade3d348b6dd
   CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
 
 jobs:
