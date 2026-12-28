@@ -132,7 +132,6 @@
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
 #include "edi/fit_reading.hpp"
-#include "edi/fit_sequence.hpp"
 #include "edi/bruker_data.hpp"
 #include "edi/instrument_data.hpp"
 #include "edi/gsas_data.hpp"
@@ -19804,29 +19803,6 @@ std::vector<const Parameter*> estimated_background_values(const ExperimentBase& 
         }
     }
     return values;
-}
-
-std::uint64_t background_rows_digest(const ExperimentBase& experiment) {
-    return points_digest(experiment);
-}
-
-std::map<std::string, std::uint64_t> fitted_backgrounds(const Project& project) {
-    std::map<std::string, std::uint64_t> found;
-    if (project.fit_result.members.empty()) return found;
-    Project& read = const_cast<Project&>(project);  // only read
-    std::set<std::string> names = varied_by_fit(read);
-    for (const std::string& changed : changed_since_fit(project)) names.erase(changed);
-    std::set<const Parameter*> fitted;
-    for (const NamedSlot& slot : named_slots(read))
-        if (names.contains(slot.unique_name)) fitted.insert(slot.parameter);
-    for (const auto& experiment : project.experiments)
-        if (std::ranges::any_of(
-                experiment->background,
-                [&](const auto& point) { return fitted.contains(&point->intensity); }) ||
-            std::ranges::any_of(experiment->background_terms,
-                                [&](const auto& term) { return fitted.contains(&term->coef); }))
-            found.emplace(experiment->name.value(), points_digest(*experiment));
-    return found;
 }
 
 void set_background_estimate_max_terms(ExperimentBase& experiment, std::optional<int> max_terms) {

@@ -1478,17 +1478,11 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
                                  ? tr("The point of %1 at %2 was not measured: no fit takes it").arg(name, from)
                                  : tr("The points of %1 from %2 to %3 were not measured: no fit takes them").arg(name, from, to));
     }
-    if (outcome.background_estimated) {
-        const QString said = outcome.fitted_background_replaced
-                                 ? tr("Background of %1 estimated automatically and its fitted "
-                                      "values were replaced")
-                                       .arg(name)
-                                 : tr("Background of %1 estimated automatically").arg(name);
+    if (outcome.background_estimated)
         emit information(outcome.background_note.empty()
-                             ? said
-                             : said + QStringLiteral(": ") +
-                                   QString::fromStdString(outcome.background_note));
-    } else if (outcome.background_kept)
+                             ? tr("Background of %1 estimated automatically").arg(name)
+                             : tr("Background of %1 estimated automatically: %2").arg(name, QString::fromStdString(outcome.background_note)));
+    else if (outcome.background_kept)
         emit information(tr("Background of %1 kept as it was; it is recorded as the estimate for the new data and estimates again "
                             "when the data or the settings change").arg(name));
     else if (!outcome.background_note.empty())
@@ -7421,20 +7415,12 @@ edi::DataLoadOptions ProjectViewModel::optionsFor(const std::optional<LoadChoice
     return options;
 }
 
-// The estimates of the background and the scale calculate the whole project: not while another
-// experiment lacks its data. `fitted` are the fitted backgrounds of the project before the load,
-// found again by their rows: a load can rename.
-static edi::DataLoadOutcome apply_load(edi::Project& project, std::size_t at,
-                                       edi::DataLoadOptions options,
-                                       const std::map<std::string, std::uint64_t>& fitted) {
-    const std::uint64_t rows = edi::background_rows_digest(*project.experiments[at]);
+// The estimates of the background and the scale calculate the whole project: not while another experiment lacks its data.
+static edi::DataLoadOutcome apply_load(edi::Project& project, std::size_t at, edi::DataLoadOptions options) {
     const bool waits = (options.background || options.scale) && !uncalculated_notice(project).isEmpty();
     const bool background = options.background;
     if (waits) options.background = options.scale = false;
     edi::DataLoadOutcome outcome = edi::apply_load_options(project, at, options);
-    outcome.fitted_background_replaced =
-        outcome.background_estimated &&
-        std::ranges::any_of(fitted, [rows](const auto& one) { return one.second == rows; });
     if (waits && !background) outcome.scaled.emplace();
     if (waits && background) {
         outcome.background_kept = false;
@@ -7470,10 +7456,9 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     // Preparing is named after a second of its own; reading, when named, stays until then.
     load_timer_.start();
     const QPointer<ProjectViewModel> self(this);
-    run_in_background([self, id, cancelled, next, produced = std::move(produced),
-                       patterns = std::move(patterns), choices = std::move(choices), linked,
-                       origin, places, rereads = std::move(rereads), files = std::move(files),
-                       fitted = edi::fitted_backgrounds(*project_)] {
+    run_in_background([self, id, cancelled, next, produced = std::move(produced), patterns = std::move(patterns),
+                       choices = std::move(choices), linked, origin, places, rereads = std::move(rereads),
+                       files = std::move(files)] {
         LoadNotes notes;
         QString error;
         try {
@@ -7487,7 +7472,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 edi::DataLoadOptions options = optionsFor(choices, patterns[k], bank);
                 if (choices)
                     options.essentials = takeNewFields(*next->experiments[at], *choices, patterns[k], std::move(options.essentials));
-                notes.emplace_back(bank.name.value(), apply_load(*next, at, options, fitted));
+                notes.emplace_back(bank.name.value(), apply_load(*next, at, options));
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
@@ -7598,7 +7583,6 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
     LoadNotes notes;
     try {
         edi::check_new_scan_files(*plan.next);
-        const auto fitted = edi::fitted_backgrounds(*project_);
         for (const std::size_t at : plan.produced) {
             if (at >= plan.next->experiments.size()) continue;
             const edi::BraggPdExperiment& bank = *plan.next->experiments[at];
@@ -7607,7 +7591,7 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
                 options.background = widget_file_input_->background;
                 options.excluded_regions = widget_file_input_->excluded_regions;
             }
-            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, options, fitted));
+            notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, options));
         }
     } catch (const std::exception& refusal) {
         if (self && !retired_) {
@@ -12885,14 +12869,25 @@ void copy_project_settings(edi::Project& to, const edi::Project& from) {
 
 }  // namespace
 
-void ProjectViewModel::refreshBackgroundEstimates(
-    edi::Edit::AppliedResult* applied_result, const std::map<std::string, std::uint64_t>& before) {
-    // An experiment whose background a fit gave its values loses them to the new estimate; it is
-    // said in the messages (the owner, 2026-10-21).
-    std::vector<std::string> fitted;
-    for (const auto& experiment : project_->experiments)
-        if (edi::background_estimate_due(*experiment) && before.contains(experiment->name.value()))
-            fitted.push_back(experiment->name);
+void ProjectViewModel::refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result) {
+    // An experiment whose background a fit refined (a free point or term) loses those values to the new
+    // estimate; it is said in the messages (the owner, 2026-10-21).
+    std::vector<std::string> refined;
+    for (const auto& experiment : project_->experiments) {
+        if (!edi::background_estimate_due(*experiment)) {
+            continue;
+        }
+        bool free = false;
+        for (const auto& point : experiment->background) {
+            free = free || point->intensity.free.get();
+        }
+        for (const auto& term : experiment->background_terms) {
+            free = free || term->coef.free.get();
+        }
+        if (free) {
+            refined.push_back(experiment->name);
+        }
+    }
     std::vector<std::pair<std::string, std::string>> reasons;
     bool refreshed = false;
     try {
@@ -12910,7 +12905,7 @@ void ProjectViewModel::refreshBackgroundEstimates(
     for (const auto& [name, reason] : reasons) {
         postAutoModelReason(name, reason);
     }
-    for (const std::string& name : fitted) {
+    for (const std::string& name : refined) {
         if (refreshed) {
             emit information(tr("%1: the measured data or the estimate settings changed, so the background was "
                                 "estimated again and its fitted values were replaced.")
@@ -13011,9 +13006,6 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
     const bool restores = restoring || (fit_ != nullptr && fit_->restoring());
     try {
         if (!applying_view_ && !applying_setting_) noteShownBeforeEdit();
-        const auto fitted = restores || (adjusting_ && !structural)
-                                ? std::map<std::string, std::uint64_t>{}
-                                : edi::fitted_backgrounds(*project_);
         const int missing = missing_parts(*project_);
         const std::uint64_t asked = preview_->newest_request();
         if (!calculated_once_ && !uncalculated_ && !applying_view_)
@@ -13046,7 +13038,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         // stands whatever the estimate does; a refusal is reported.
         if (!restores && edi::background_estimates_due(*project_)) {
             pending_structural_ = true;
-            refreshBackgroundEstimates(applied_result, fitted);
+            refreshBackgroundEstimates(applied_result);
             if (!self || retired_) { result.message = applied_warning; return result; }
         }
         // An admitted edit while a scan dataset is shown (edi ADR-0017 §19): a project-wide setting goes to the
