@@ -22,6 +22,7 @@ from tests.fixtures.e09_t75_workflow import (
     ci_jobs,
     ci_route,
     crysta_plan,
+    expression_value,
     load_workflow,
 )
 from tests.fixtures.native_process import environment_bash
@@ -700,6 +701,7 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         TEST_JOBS,
         public_build_boundary,
         public_system_app_route,
+        require_macos_system_after_app,
         require_public_steps,
         selects_sdk,
     )
@@ -725,9 +727,10 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         assert job['strategy']['matrix'] == {'part': list(range(1, count + 1))}, (
             f'{name} runs every part on the full macOS route'
         )
-        assert active(job, 'workflow_dispatch', **full_macos) and not active(
-            job, 'workflow_dispatch', **candidate
-        ), f'{name} belongs exclusively to the full macOS route'
+        require_macos_system_after_app(job, full_macos, APP_JOBS['osx-arm64'])
+        assert not active(job, 'workflow_dispatch', **candidate), (
+            f'{name} belongs exclusively to the full macOS route'
+        )
     for name, count in (('system', 24), ('cif', 20)):
         job = jobs[name]
         assert_core_failure_reporting(job)
@@ -996,3 +999,66 @@ def test_fast_app_witness_retains_the_required_app_checks_and_full_assistant_sui
         assert 'steps.shard.outputs.assistant_ui' in ui['if'] and (
             "steps.apphost.outcome == 'success'" in ui['if']
         ), f'{platform} runs the UI suite after restoring its app executable'
+
+    assert_full_mac_assistant_part(jobs, ui)
+
+
+def assert_full_mac_assistant_part(jobs, ui):
+    from tools.ci import ci_shard  # noqa: PLC0415 - inspect the actual planner
+
+    full = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.macos_full': True})
+    bindings = full['bindings']
+    cadence = bindings['needs.changes.outputs.macos_cadence']
+    plan = ci_shard.plan(ci_shard.table(), 'macOS', cadence)
+    dedicated = [
+        part for part in plan if part['units'] == ['assistant_ui'] and part['core_shard'] == 'none'
+    ]
+    assert len(plan) == 5 and dedicated == [plan[-1]], (
+        'A full Mac run keeps four core parts and gives assistant UI the fifth part'
+    )
+    assert sum('assistant_ui' in part['units'] for part in plan) == 1, (
+        'Every assistant interface test is owed by one Mac part'
+    )
+    part = dedicated[0]
+    assert part['app'] and not part['app_python'], (
+        'The fifth Mac part uses the app artifact and leaves general app tests to the other parts'
+    )
+    job = jobs['test-macos']
+    assert job['timeout-minutes'] == int(job['env']['JOB_MINUTES']) == 240, (
+        'The Mac app parts give the job and outcome recorder the same 240-minute budget'
+    )
+    switches = {
+        **bindings,
+        'runner.os': 'macOS',
+        'env.APP_PLATFORM': 'macOS',
+        'env.CI_CADENCE': cadence,
+        'steps.shard.outputs.assistant_ui': 'true',
+        'steps.shard.outputs.app': 'true',
+        'steps.shard.outputs.app_tiers': 'false',
+    }
+    fetch = next(step for step in job['steps'] if step.get('id') == 'app-artifact')
+    restore = next(step for step in job['steps'] if step.get('id') == 'apphost')
+    assert not fetch.get('continue-on-error') and not restore.get('continue-on-error'), (
+        'A fifth part that cannot fetch or verify its app cannot report green'
+    )
+    assert active(
+        fetch, 'workflow_dispatch', bindings=switches, outputs={('inputs', 'run'): 'true'}
+    ), 'The fifth Mac part fetches its own platform artifact'
+    assert active(
+        restore,
+        'workflow_dispatch',
+        bindings=switches,
+        outputs={
+            ('app-artifact', 'outcome'): 'success',
+            ('app-group-configure', 'outcome'): 'skipped',
+        },
+    ), 'The Mac part restores the app even without a general app-group configuration'
+    assert active(
+        ui, 'workflow_dispatch', bindings=switches, outputs={('apphost', 'outcome'): 'success'}
+    ), 'The fifth Mac part runs the required assistant UI after restoring the app'
+    assert (
+        expression_value(
+            ui['env']['EDI_ASSISTANT_UI_CASES'], 'workflow_dispatch', bindings=switches
+        )
+        == 'all'
+    ), 'The fifth Mac part runs both ordinary and shown assistant interface cases'
