@@ -503,6 +503,10 @@ bool ParameterFilterModel::shows(ParameterItem* parameter) const {
     return rowOf(parameter) >= 0;
 }
 
+bool ParameterFilterModel::inDatablock(const ParameterItem* parameter) const {
+    return parameter != nullptr && matches_datablock(datablock_filter_, parameter->blockKind(), parameter->blockName());
+}
+
 bool ParameterFilterModel::shownByGroup(bool free, int group) const {
     // What a fit can vary is always shown, and so is a value marked free (the owner, 2026-10-26).
     return free || group <= 0 || group > static_cast<int>(shown_groups_.size()) || shown_groups_[group - 1];
@@ -529,12 +533,29 @@ void ParameterFilterModel::setVariability(Variability variability) {
     }
 }
 
+QList<ParameterItem*> ParameterFilterModel::shownUnder(const QString& category) const {
+    QList<ParameterItem*> shown;
+    if (sourceModel() == nullptr) return shown;
+    const int role = sourceModel()->roleNames().key("parameter");
+    for (int row = 0; row < sourceModel()->rowCount(); ++row) {
+        if (!acceptsRow(row, {}, category)) continue;
+        if (auto* item = qobject_cast<ParameterItem*>(sourceModel()->data(sourceModel()->index(row, 0), role).value<QObject*>())) {
+            shown.append(item);
+        }
+    }
+    return shown;
+}
+
 bool ParameterFilterModel::filterAcceptsRow(int source_row, const QModelIndex& source_parent) const {
+    return acceptsRow(source_row, source_parent, category_filter_);
+}
+
+bool ParameterFilterModel::acceptsRow(int source_row, const QModelIndex& source_parent, const QString& category) const {
     const QModelIndex index = sourceModel()->index(source_row, 0, source_parent);
     const QHash<int, QByteArray> roles = sourceModel()->roleNames();
     const auto value = [&](const char* name) { return sourceModel()->data(index, roles.key(name)); };
     if (!matches_datablock(datablock_filter_, value("blockKind").toString(), value("blockName").toString()) ||
-        !matches_group(category_filter_, value("blockKind").toString(), value("category").toString(), value("name").toString())) {
+        !matches_group(category, value("blockKind").toString(), value("category").toString(), value("name").toString())) {
         return false;
     }
     const bool free = value("free").toBool();
