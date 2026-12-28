@@ -637,7 +637,7 @@ jobs:
           key: ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   python-full:
-    timeout-minutes: 150
+    timeout-minutes: 60
     needs: [plan, python-full-cache]
     if: >-
       ${{ !cancelled() && needs.plan.result == 'success' &&
@@ -693,7 +693,7 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
       - name: Hidden numerical suite with coverage (Python tiers)
-        timeout-minutes: 140
+        timeout-minutes: 48
         env:
           COVERAGE_CORE: sysmon
           CRYSTA_PYTEST_GROUP: ${{ matrix.select }}

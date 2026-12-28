@@ -43,7 +43,7 @@
     "tests/system/py/test_thread_selector.py"
   ],
   "crysta_python_full": {
-    "Linux": {"others": 2, "nightly": 6},
+    "Linux": {"others": 4, "nightly": 10},
     "macOS": {"others": 6}
   },
   "static": ["Linux", "WebAssembly"],

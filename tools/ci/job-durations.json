@@ -99,7 +99,7 @@
     "crysta.yml/asan": {"limit": 150, "why": "compiles two files at a time on Linux since 25 December, not measured since; 86.3 minutes with more"},
     "crysta.yml/cpp-full": {"limit": 120, "why": "not measured without a compiler cache; run 51779238665 reached 60 minutes there while still compiling"},
     "crysta.yml/avx512": {"limit": 90, "why": "most parts reached their limit of 43 minutes on 27 and 28 December; 28.4 minutes before that"},
-    "crysta.yml/python-full": {"limit": 150, "why": "no nightly part ended within 44 minutes on 27 and 28 December, compiling took 28 of them; 29 minutes for the whole job before that"},
+    "crysta.yml/python-full": {"limit": 60, "why": "no nightly part ended within 44 minutes on 27 and 28 December, 28 of them spent compiling; 29 minutes for the whole job before that"},
     "crysta.yml/portable": {"limit": 150, "why": "new; no green run yet"},
     "crysta.yml/wheels": {"limit": 120, "why": "started by hand; no recent run"},
     "dev-nightly.yml/download-host": {"limit": 5, "why": "no green run yet"},
