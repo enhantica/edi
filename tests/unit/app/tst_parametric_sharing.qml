@@ -191,16 +191,19 @@ TestCase {
             AppSizes.appWidth = window.width;
             table.width = 900;
             const theme = dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
+            const themeInk = () => sharedMark ? AppColors.shared : Style.Colors.textReadOnly;
             verify(SettingsProof.beginAnimationClock(), "The theme transition uses the test animation clock");
             try {
                 Style.Colors.theme = theme;
                 tryCompare(Style.Colors, "isDarkPalette", dark, 1000, "The selected palette is active");
                 verify(SettingsProof.stepAnimationClock(1), "The palette transition starts");
-                verify(SettingsProof.stepAnimationClock(1000), "The palette transition finishes before reading value ink");
+                tryVerify(() => SettingsProof.stepAnimationClock(100) &&
+                    [cell, field].every(value => String(value.color) === String(themeInk())), 2000,
+                    "Both rendered value inks reach the exact active theme token while the clock is still advancing");
             } finally {
                 SettingsProof.endAnimationClock();
             }
-            const ink = sharedMark ? AppColors.shared : Style.Colors.textReadOnly;
+            const ink = themeInk();
             if (sharedMark)
                 verify(ink.b > ink.g && ink.g > ink.r, "The Shared token is indigo in the active theme");
             const mode = dark ? " in dark mode" : " in light mode";
