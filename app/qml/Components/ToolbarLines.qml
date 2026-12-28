@@ -156,7 +156,7 @@ Item {
                         fontIcon: entry.modelData.fontIcon ?? ""
                         toolTip: entry.modelData.toolTip ?? ""
                         checked: entry.modelData.checked ?? false
-                        alert: entry.modelData.alert ?? false
+                        highlighted: entry.modelData.highlighted ?? false
                         onClicked: entry.modelData.clicked()
 
                         // A button drawn with a letter (view along a, b, c) has no icon: its letter, in its colour.

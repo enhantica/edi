@@ -478,7 +478,7 @@ and `stepMaximum`. The step is shown whole: where one row would cut it, the fiel
   (`textLoop`). At the tab's top right, **Show** (a toolbar combo box) chooses *Editable*, the default, which shows the
   block's input categories and can be edited, or *Everything*, which adds the measured data and the program's
   output (the categories crysta's dictionary marks as output) and is read-only. Show is one application setting, the same on every Text
-  tab and in Preferences > Appearance, saved with the preferences, not the project. **✓**, right of Show, is
+  tab and in Preferences > Appearance, saved with the preferences, not the project. The **apply button**, right of Show, is
   enabled only while the text differs from the block's; it applies the edit as opening a file holding it would: the
   project's files are saved to a scratch folder, the block's file replaced by the edit with the output categories it
   did not show added back, and the folder opened with every check an open runs (`edi::project_with_file_text`).
@@ -487,10 +487,9 @@ and `stepMaximum`. The step is shown whole: where one row would cut it, the fiel
   calibrated profile, terms and refinement state. Use the scan
   controls to select a dataset or locate a missing folder.
   A refused edit changes nothing, stays in the view, and the reason shows under the controls. An applied edit
-  replaces the project in one Undo step. Under Everything ✓ is disabled and its tooltip says to switch Show to
-  Editable. Leaving an unapplied edit (another block, page or Show choice) asks "Discard changes?": Apply applies it
-  as ✓ does and leaves, a refused apply staying on the text; Don't apply drops it; Cancel keeps it and returns to it.
-  ✓ is red with a white check while enabled, and Show and ✓ float over the text's top right. One category's items
+  replaces the project in one Undo step. Under Everything the button is disabled. Leaving an unapplied edit (another block, page or Show choice) asks "Discard changes?": Apply applies it
+  as the button does and leaves, a refused apply staying on the text; Don't apply drops it; Cancel keeps it and returns to it.
+  Show and the button float over the text. One category's items
   follow each other without blank lines, one blank line between categories. A scan project's text applies too: an
   edit reaches its template as a page's edit does, and changing scan order or extraction rules refreshes its listing.
 - **Continue is a pill** (the owner, 2026-09-29), on every page and tab that shows it: the base button's own
@@ -508,8 +507,9 @@ and `stepMaximum`. The step is shown whole: where one row would cut it, the fiel
   (`TextTab.underContinue: false`).
 
 **The Text tab's controls and heading (the owner, 2026-12-18).** On every sidebar Text tab the Show selector and a
-square apply button, the selector's height, with the icon set's apply glyph and the tooltip "Apply the text to the
-project", sit at the left of the top row. The tab never shows the `#\#CIF_2.0` line a save writes first: `BlockText`
+square apply button, exactly the selector's height, sit at the left of the top row. The button has the save icon and the
+colours of the application bar's Save, changed and unchanged (the owner, 2026-12-28, in place of the check mark). It
+applies the text to the open project and writes no file, which its tooltip says. The tab never shows the `#\#CIF_2.0` line a save writes first: `BlockText`
 drops it, and an apply of a text without it gets the file's heading back (`ProjectViewModel::applyText`), so a CIF2
 list still reads. The app bar's Save is enabled by an unapplied edit as by any change and applies the Text tab first;
 a text the reader refuses stops the save, the tab comes back showing the edit with the reason, and the edit is kept. A

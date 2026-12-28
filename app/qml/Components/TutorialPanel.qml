@@ -2269,7 +2269,7 @@ Popup {
             return qsTr("Choose %1 in the highlighted list first.").arg(panel.optionLabel(subject, value));
         case "field":
             if (target === "text.apply")
-                return qsTr("Click the check mark above the Text editor to apply your edit.");
+                return qsTr("Click the save button above the Text editor to apply your edit.");
             if (target === "appBar.button.undo")
                 return qsTr("Click Undo in the app bar first.");
             if (subject === "onlineLoad.field.id")
