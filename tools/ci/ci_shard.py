@@ -55,10 +55,11 @@ def long_app_group() -> dict:
 
 
 def long_app_nodes(platform: str, cadence: str) -> tuple[str, ...]:
+    """Read only for a full run: a job that checks out tools/ci alone asks for pull request counts."""
+    if cadence not in {'night', 'push'}:
+        return ()
     group = long_app_group()
-    if platform == group['platform'] and cadence in {'night', 'push'}:
-        return tuple(group['nodes'])
-    return ()
+    return tuple(group['nodes']) if platform == group['platform'] else ()
 
 
 def count(data: dict, platform: str, cadence: str = 'pr') -> int:
