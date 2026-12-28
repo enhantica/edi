@@ -376,26 +376,56 @@ TestCase {
         }
         return path.reverse();
     }
+    function observeMarkup(item) {
+        const inline = [];
+        let unaccounted = false;
+        const record = value => inline.push(value.trim().toLowerCase());
+        const readStyle = style => style.split(";").map(declaration => {
+            if (!declaration.trim()) return declaration;
+            const property = /^(\s*)([-\w]+)(\s*:\s*)(.*)$/.exec(declaration);
+            if (property?.[2].toLowerCase() === "color") {
+                record(property[4]);
+                return property[1] + property[2] + property[3];
+            }
+            if (!property || !/^(font-(family|size|style|weight)|text-decoration|vertical-align|white-space)$/i.test(property[2]))
+                unaccounted = true;
+            return declaration;
+        }).join(";");
+        const text = item.text.replace(/<[a-z][\w:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi, tag => {
+            const element = /^<([\w:-]+)/.exec(tag)[1].toLowerCase();
+            return tag.replace(/(\s)([\w:-]+)(\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g,
+                (attribute, space, key, equals, double, single, bare) => {
+                    const name = key.toLowerCase(), value = double ?? single ?? bare;
+                    const quote = double !== undefined ? '"' : single !== undefined ? "'" : "";
+                    if (name === "href" && element === "a")
+                        record(String(item.linkColor));
+                    if (name === "style")
+                        return space + key + equals + quote + readStyle(value) + quote;
+                    if (name === "color" && element === "font") {
+                        record(value);
+                        return space + key + equals + quote + quote;
+                    }
+                    if (/color|^(background|link|vlink|alink|text)$/.test(name))
+                        unaccounted = true;
+                    return attribute;
+                });
+        });
+        return {text, inline, unaccounted};
+    }
     function textScene() {
         const root = Ui.windowRoot(appWindow);
         return Review.textItems(root).map(item => {
-            const inline = [];
             // Styled chart legends and rich selector labels encode some ink in markup.
             // Compare those pigments independently and retain the rest of the text verbatim.
-            const text = [Text.StyledText, Text.RichText, Text.AutoText].includes(item.textFormat)
-                ? item.text.replace(/(<font color=["']|<span style=["']color:\s*)([^"';<>]+)(?=["';])/gi,
-                    (_, prefix, ink) => {
-                        inline.push(ink.trim().toLowerCase());
-                        return prefix;
-                    })
-                : item.text;
-            return {item, inline, key: JSON.stringify([text, item.font.family, item.font.pixelSize,
+            const {text, inline, unaccounted} = [Text.StyledText, Text.RichText, Text.AutoText].includes(item.textFormat)
+                ? observeMarkup(item) : {text: item.text, inline: [], unaccounted: false};
+            return {item, inline, unaccounted, key: JSON.stringify([text, item.font.family, item.font.pixelSize,
                 item.font.bold, item.font.styleName, rendererPath(item, root)])};
         }).sort((a, b) => a.key.localeCompare(b.key));
     }
     function inlineMatches(entry, light, dark) {
         const expected = inlinePairs(entry.item);
-        return entry.inline.length === light.length && entry.inline.length === expected.length
+        return !entry.unaccounted && entry.inline.length === light.length && entry.inline.length === expected.length
             && entry.inline.every((ink, i) => light[i] === expected[i][0] && ink === expected[i][dark ? 1 : 0]);
     }
     function entryMatches(entry, pinned, dark) {
@@ -461,6 +491,7 @@ TestCase {
             if (unexpected.length)
                 console.info("Unexpected light text ink: " + JSON.stringify(unexpected.slice(0, 30).map(entry => ({
                     text: entry.item.text.slice(0, 100), ink: String(entry.item.color), key: entry.key,
+                    inline: entry.inline, unaccounted: entry.unaccounted,
                     kind: kind(entry.item), parent: kind(entry.item.parent)
                 }))));
         }
@@ -615,6 +646,22 @@ TestCase {
         verify(!accepts(witness, "#1a1a1a", "#f2f2f2"), "Constant wrong inline ink fails on ordinary text");
         witness.text = '<font color="magenta">meas</font>';
         verify(!accepts(witness, "#1a1a1a", "#f2f2f2"), "A named inline colour cannot bypass the observer");
+        witness.textFormat = Text.RichText;
+        witness.text = '<span title="literal color: red" style="font-weight:bold; color:#bada55">meas</span>';
+        compare(rendered(witness).inline, ["#bada55"], "Only the later CSS colour is recorded as ink");
+        verify(!accepts(witness, "#1a1a1a", "#f2f2f2"), "A colour after another style property must still fail");
+        witness.text = '<span style="font-weight:bold; background:#bada55">meas</span>';
+        verify(!accepts(witness, "#1a1a1a", "#f2f2f2"), "An unaccounted inline background must fail");
+        witness.objectName = "sideBar.note.invite";
+        witness.text = 'Nothing here yet. What would you like this tab to hold? <a href="idea">Share your idea</a>';
+        witness.color = "#858585";
+        witness.linkColor = "#00a3e3";
+        verify(allowedLight(rendered(witness)), "The invitation link takes its own light ink");
+        witness.color = "#00a3e3";
+        verify(!allowedLight(rendered(witness)), "Link ink cannot colour the surrounding invitation");
+        witness.color = "#858585";
+        witness.linkColor = "#bada55";
+        verify(!allowedLight(rendered(witness)), "The exact invitation fragment cannot carry arbitrary ink");
 
         const figure = createTemporaryObject(printInkWitness, appWindow.contentItem);
         const axis = findChild(figure, "structure.toolbar.a").children[0];
@@ -657,7 +704,7 @@ TestCase {
         secondary: ["#696969", "#b1b1b1"],
         disabled: ["#c4c4c4", "#5a5a5a"],
         fitted: ["#4a7a1c", "#c5e1a5"],
-        link: ["#0073ad", "#4ec1ef"],
+        inviteLink: ["#00a3e3", "#4ec1ef"], // WorkflowPage's invitation uses the accent on its link.
         alert: ["#b52a2a", "#ff9b9b"],
         fitButton: ["#f2f2f2", "#1a1a1a"],
         check: ["#ffffff", "#ffffff"],
@@ -775,6 +822,7 @@ TestCase {
         const field = fieldRole(item);
         if (mark || field) return [mark ?? field];
         if (item.titled && !item.currentRow || type === "EmptyStateLabel" || type === "TabNote"
+            || item.objectName === "sideBar.note.invite"
             || parent?.objectName === "parameters.freeHeader" && !parent.currentRow)
             return [ink.title];
         const line = owner(item, node => kind(node) === "IconLine");
@@ -807,12 +855,15 @@ TestCase {
         if (line?.objectName === "mainArea.blocks.line" && /^\d+$/.test(item.text))
             return [ink.secondary];
         const pairs = textPairs.slice();
-        if (item.font.pixelSize === 13 && owner(item, node => node.objectName === "group.magnetic_analysis"))
-            pairs.push(ink.secondary);
+        if (type === "Label" && [
+            "Several Crystal rows match. Choose the parent you want to analyse.",
+            "Choose the Crystal parent to analyse this structure's propagation vectors.",
+            "Find magnetic space groups of the crystal for the selected propagation vectors.",
+            "Load the matching Crystal parent to analyse this magnetic structure."
+        ].includes(item.text) && owner(item, node => node.objectName === "group.magnetic_analysis"))
+            return [ink.secondary];
         if (owner(item, node => /^recentProjects\.status\.\d+$/.test(node.objectName)))
             pairs.push(ink.fitted);
-        if (/<a href=/.test(item.text) && typeof item.linkActivated === "function")
-            pairs.push(ink.link);
         const disabledControl = node => !node.enabled && (typeof node.pressed === "boolean" &&
             typeof node.clicked === "function" ||
             /^(ToolbarComboBox|ColourMapComboBox|NumberBox|SearchableComboBox)$/.test(kind(node)));
@@ -836,6 +887,8 @@ TestCase {
             return [ink.secondary];
         if (item.objectName === "chart.title.y" && />meas<\/font>/.test(item.text))
             return [inReportFigure(item) ? printPair(ink.measured) : ink.measured];
+        if (item.objectName === "sideBar.note.invite" && /<a href="idea">Share your idea<\/a>/.test(item.text))
+            return [ink.inviteLink];
         return [];
     }
 }
