@@ -166,15 +166,55 @@ def parameter_rows(actor, *, saved=True, by_block=False):
     return rows
 
 
-def as_saved(actor, project, *, by_block=False):
+def project_space_groups(project):
+    groups = {}
+    for path in (project / 'structures').glob('*.edi'):
+        block = gemmi.cif.read(str(path)).sole_block()
+        name = gemmi.cif.as_string(block.find_value('_space_group.name_h_m') or '')
+        group = gemmi.find_spacegroup_by_name(name)
+        assert group is not None, f'{block.name} must declare a recognized space group'
+        groups[block.name] = group.xhm()
+    return groups
+
+
+def check_saved_space_groups(project, authored_groups):
+    assert project_space_groups(project) == authored_groups, (
+        'Save must preserve the authored space group of every structure'
+    )
+
+
+def checked_cell_ties(rows, paths_in_model, authored_groups):
+    observed = {row['path']: row for row in rows}
+    assert len(rows) == len(paths_in_model) and observed.keys() == paths_in_model, (
+        'Read every parameter of the open model exactly once'
+    )
+    ties = {}
+    for structure, group in authored_groups.items():
+        assert gemmi.SpaceGroup(group).crystal_system_str() == 'tetragonal', (
+            f'The hand-back fixture must author tetragonal symmetry for {structure}'
+        )
+        a = f'structures[{structure}].cell.length_a'
+        b = f'structures[{structure}].cell.length_b'
+        assert a in observed and b in observed, f'Read both live cell lengths for {structure}'
+        assert observed[b]['value'] == observed[a]['value'], (
+            f'Live cell length b must equal a under the authored symmetry of {structure}'
+        )
+        if observed[a]['free']:
+            ties[b] = a
+    return ties
+
+
+def as_saved(actor, project, *, authored_groups=None):
     """The open model with the digits its file keeps.
 
     A value whose uncertainty the file states ends at that uncertainty's last digit. The file
     states it for a free value and for one a declared relation defines.
     The position of a background point is a setting, not a parameter, and is written exactly.
     Opening calculates what a relation defines from the saved values it names.
+    A cell length tied by symmetry to a free length follows its rounded value and uncertainty.
     """
-    if by_block:
+    if authored_groups is not None:
+        check_saved_space_groups(project, authored_groups)
         paths_in_model = set(
             native.qml(
                 actor,
@@ -190,6 +230,7 @@ def as_saved(actor, project, *, by_block=False):
         model = science(actor)
         paths_in_model = model['values'].keys()
         rows = parameter_rows(actor)
+    cell_ties = checked_cell_ties(rows, paths_in_model, authored_groups or {})
     aliases = dict(model['relations']['aliases'])
     sides = [text.split('=', 1) for text in model['relations']['enabled']]
     defined = {aliases[left.strip()] for left, _ in sides}
@@ -211,8 +252,11 @@ def as_saved(actor, project, *, by_block=False):
         tied, names, {names[left.strip()]: tree(right.strip()) for left, right in sides}
     )
     values = {path: triplet[0] for path, triplet in tied.items()}
-    assert values.keys() == paths_in_model, 'Read every parameter of the open model'
-    return {**model, 'values': values, 'su': {path: row[1] for path, row in saved.items()}}
+    uncertainties = {path: triplet[1] for path, triplet in saved.items()}
+    for follower, leader in cell_ties.items():
+        values[follower] = values[leader]
+        uncertainties[follower] = uncertainties[leader]
+    return {**model, 'values': values, 'su': uncertainties}
 
 
 def ceb6_mode_moments(project):
@@ -347,22 +391,22 @@ def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending, monke
         project, subset = shown.mixed_site_project(tmp_path), [*shown.PROFILE, shown.LA_ADP]
     else:
         project, subset = shown.fitted_project(tmp_path), [shown.SCALE, shown.BACKGROUND]
+    authored_groups = project_space_groups(project) if hand_back else None
     with shown.shown_fit(tmp_path, project, subset) as actor:
         titles = seed_history(actor, LONG_HISTORY if ending == 'long' else 2, modified=modified)
         observer = shown.watch_script('history', interruption=HAND_BACK_IDLE if hand_back else '')
         assert native.qml(actor, observer), 'Observe the native project through the shown fit'
         before, start = science(actor, by_block=hand_back), history(actor)
-        before_file = as_saved(actor, project, by_block=hand_back)
+        before_file = as_saved(actor, project, authored_groups=authored_groups)
         shown.submit(actor)
         if hand_back:
             outcome = settle_hand_back(actor)
         else:
             outcome = shown.settle(actor)
             playback_idle(actor)
-        expected = 'handed_back' if hand_back else 'completed'
-        assert outcome.get('adopted') and shown.fit_report(outcome)['status'] == expected, (
-            'The test must reach the requested ending and keep a real fit'
-        )
+        assert outcome.get('adopted') and shown.fit_report(outcome)['status'] == (
+            'handed_back' if hand_back else 'completed'
+        ), 'The test must reach the requested ending and keep a real fit'
         if ending == 'long':
             trace = native.qml(actor, shown.LOG)
             assert (
@@ -383,8 +427,10 @@ def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending, monke
         assert science(actor, by_block=hand_back) == fitted and history(actor) == finish, (
             'One Redo restores the complete adopted fit and marks it modified again'
         )
-        fitted_file = as_saved(actor, project, by_block=hand_back)
+        fitted_file = as_saved(actor, project, authored_groups=authored_groups)
         assert actor.command('save')['reply']['saved'], 'Save the user edits and the adopted fit'
+        if authored_groups is not None:
+            check_saved_space_groups(project, authored_groups)
         step(actor, 'undo')
         check_older_steps(actor, titles)
         reopen(actor, project)
