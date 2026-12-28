@@ -180,6 +180,7 @@ TestCase {
         tryVerify(() => app.pagesBuilt > 0 && app.pagesBuilt === app.pagesWanted, 5000,
             "The Experiment page is built for the shipped example: " + data.tag);
         Ui.click(test, Probe, app, "appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, app);
         const project = Session.project;
         // A scan's experiment rows are runs. Its templates come from the selected experiment or its banks.
         const banks = project.scan ? project.bankLabels : [];
@@ -193,8 +194,8 @@ TestCase {
                 project.currentExperimentIndex = index;
             else if (banks.length)
                 project.currentBank = index;
-            tryVerify(() => name && project.currentExperiment?.name === name, 5000,
-                "Each loaded experiment or scan bank can be selected: " + data.tag + " " + name);
+            tryVerify(() => name && project.currentExperiment?.name === name && project.readyForEdit(), 5000,
+                "Each loaded experiment or scan bank is selected and ready: " + data.tag + " " + name);
             checkExperiment(Ui.page(app), project.currentExperiment, missing);
         }
         verify(missing.length === 0, "Every type-declared parameter is visible in its Experiment group: " + missing.join(", "));

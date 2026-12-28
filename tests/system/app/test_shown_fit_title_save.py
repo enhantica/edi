@@ -53,7 +53,7 @@ def test_save_takes_the_typed_title_and_none_of_the_shown_fit(tmp_path):
             actor, '(() => { AppState.open(AppState.Page.Project); return true; })()'
         ), 'The user can open the Project page'
         actor.until(lambda _row: native.qml(actor, TITLE_SHOWN))
-        observer = shown.WATCH.replace('return true;', f'{TYPE_AND_SAVE}\nreturn true;')
+        observer = shown.watch_script('history', interruption=TYPE_AND_SAVE)
         assert native.qml(actor, observer), 'Follow the shown fit up to the first box it ticks'
         before, files = past.science(actor), written(project)
 

@@ -5,6 +5,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import PatternPolishAcceptance 1.0
+import TooltipAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
@@ -55,16 +56,28 @@ TestCase {
         table = Ui.find(Ui.page(appWindow), "parameters.list", true);
         verify(table !== null && table.sourceModel !== null, "The real Analysis table exposes its production parameter filter");
     }
-    function open(rule, narrowValue = false) {
+    function open(rule, narrowColumn = "") {
         location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/fit_tables/five"));
-        if (narrowValue) {
-            const ref = expected.rules[rule][0];
+        if (narrowColumn !== "") {
+            const rows = expected.rules[rule];
+            const index = narrowColumn === "value" ? 0 : rows.findIndex(row =>
+                row.block === "wish_2_9" && row.name === "decay_beta_0");
+            verify(index >= 0, "The narrow numeric witness names an independent fixture row");
+            const ref = rows[index];
             const file = "experiments/" + ref.block + ".edi";
             const text = SettingsProof.text(location, file);
             const pattern = new RegExp("^_peak\\." + ref.name + "\\s+\\S+", "m");
             verify(pattern.test(text), "The constructed value seam addresses an existing saved asymmetry parameter");
-            verify(SettingsProof.write(location, file, text.replace(pattern, "_peak." + ref.name + " " + expected.narrow_value.token)), "The disposable project receives the authored small decimal for the narrow-column comparison");
-            expected.rules[rule][0] = Object.assign({}, ref, expected.narrow_value);
+            // The uncertainty's discarded digits distinguish a full-value tooltip from
+            // an exact scientific rendering, which the app has no reason to annotate.
+            const narrow = narrowColumn === "value" ? expected.narrow_value : {
+                token: "0.0053200000(512345)", su: 0.0000512345,
+                su_text: rule === "iucr_19" ? "0.00006" : "0.000052",
+                su_scientific: rule === "iucr_19" ? "6e-5" : "5.2e-5"
+            };
+            verify(SettingsProof.write(location, file, text.replace(pattern, "_peak." + ref.name + " " + narrow.token)),
+                   "The disposable project receives a precise authored number for the narrow-column comparison");
+            rows[index] = Object.assign({}, ref, narrow);
         }
         verify(Session.openProject(location), "The saved NCAF five-bank project opens through the actual application loader");
         Session.project.suRule = rule;
@@ -94,7 +107,8 @@ TestCase {
         verify(waitForPolish(table), "The filtered NCAF table finishes layout before numeric checks");
     }
     function reference(parameter, rule) {
-        const found = expected.rules[rule].find(row => row.block === parameter.blockName && "peak." + row.name === parameter.uid);
+        const found = expected.rules[rule].find(row =>
+            row.block === parameter.blockName && "instrument_profile." + row.name === parameter.uid);
         verify(found !== undefined, "Every shown TOF asymmetry parameter has an independent saved-decimal reference");
         compare(parameter.value, found.value, "The numeric reference addresses the actual saved parameter value");
         compare(parameter.hasUncertainty && parameter.uncertainty > 0, found.su !== null, "The numeric reference independently distinguishes positive uncertainties from blank uncertainty cells");
@@ -229,7 +243,7 @@ TestCase {
         return cases;
     }
     function test_cells(data) {
-        open(data.rule, data.column === "value" && (data.layout === "narrow" || data.layout === "resize"));
+        open(data.rule, data.column === "value" && (data.layout === "narrow" || data.layout === "resize") ? "value" : "");
         if (data.layout === "wide" || data.layout === "resize")
             widths("wide");
         if (data.layout === "resize") {
@@ -255,6 +269,25 @@ TestCase {
             SettingsProof.tooltipOwnedBy(tip, cell) && tip.visible && tip.opened && tip.opacity >= 0.99 &&
             tip.contentItem?.visible && Render.texts(tip.contentItem).some(label => label.text.split("\n").includes(text)));
     }
+    function hoverFullNumber(cell, expected, message) {
+        verify(TooltipClock.movePointer(appWindow.contentItem, 1, 1), "Each hover starts outside the numeric table");
+        tryVerify(() => {
+            Ui.scrollIntoView(cell);
+            const point = Ui.clickPoint(cell);
+            return point !== null && TooltipClock.movePointer(cell, point.x, point.y) && cell.hovered;
+        }, 2000, "The real pointer reaches the narrowed cell after its viewport is aligned");
+        let tooltip;
+        tryVerify(() => {
+            tooltip = SettingsProof.tooltipObjects(cell).find(tip =>
+                SettingsProof.tooltipOwnedBy(tip, cell) && TooltipClock.isTooltip(tip));
+            return tooltip && (tooltip.visible || TooltipClock.arm(tooltip));
+        }, 2000, "The shortened cell requests its own tooltip: " + cell.text + " from " + cell.fullText);
+        if (!tooltip.visible)
+            verify(TooltipClock.advance(tooltip.delay), "The hovered cell waits its actual tooltip delay");
+        tryVerify(() => tooltipShows(cell, expected), 3000, message + "; expected " + expected + ", tooltip " + tooltip.text);
+        mouseMove(appWindow.contentItem, 1, 1);
+        tryVerify(() => !tooltipShows(cell, expected), 2000, "Leaving the numeric cell removes its full-value tooltip");
+    }
     function test_full_hover_data() {
         const cases = [];
         for (const rule of ["iucr_19", "iucr_99"])
@@ -267,7 +300,7 @@ TestCase {
         return cases;
     }
     function test_full_hover(data) {
-        open(data.rule, data.column === "value");
+        open(data.rule, data.column);
         widths("narrow");
         const rows = Probe.rows(table.sourceModel);
         let cell = null, ref = null;
@@ -275,17 +308,23 @@ TestCase {
             const candidate = reference(rows[index].parameter, data.rule);
             const rendered = cellAt(index, data.column);
             const token = chosen(candidate, data.column);
-            if (token !== "" && ownWidth(rendered, token, columnPixelSize(data.column)) > room(rendered) + 0.01) {
+            const roundedUncertainty = data.column === "su" && candidate.su !== Ui.numericText(token);
+            if ((data.column === "value" || roundedUncertainty) && token !== "" &&
+                ownWidth(rendered, token, columnPixelSize(data.column)) > room(rendered) + 0.01) {
                 cell = rendered;
                 ref = candidate;
                 break;
             }
         }
         verify(cell !== null && ref !== null, "The full-hover witness reaches an actual overflowing saved NCAF number under the current font metrics");
+        const width = cell.width;
         Ui.scrollIntoView(cell);
         verify(waitForPolish(appWindow.contentItem), "The scrolled numeric hover target completes its actual layout");
         appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "The numeric hover target reaches a settled rendered frame");
+        const binding = createTemporaryObject(widthOverride, cell, {target: cell, property: "width", value: width});
+        verify(binding !== null, "The selected delegate accepts its measured narrow width after scrolling");
+        tryCompare(cell, "width", width, 2000, "The actual hover target is still at the selected narrow width");
         const token = chosen(ref, data.column);
         const expectedSize = columnPixelSize(data.column);
         compare(cell.font.pixelSize, expectedSize, "The narrow NCAF cell keeps the font assigned to its column");
@@ -303,14 +342,7 @@ TestCase {
             return;
         }
         Preferences.toolTipLevel = "All";
-        const point = Ui.clickPoint(cell);
-        verify(point !== null, "The actual narrow numeric cell exposes a real hover target");
-        mouseMove(cell, point.x, point.y);
-        tryCompare(cell, "hovered", true, 2000, "Real pointer input reaches the numeric cell before observing its tooltip");
-        const raw = String(ref.su);
-        tryVerify(() => tooltipShows(cell, raw), 3000, "Hovering the read-only uncertainty shows its complete plain value");
-        mouseMove(appWindow.contentItem, 1, 1);
-        tryVerify(() => !tooltipShows(cell, raw), 2000, "Leaving the numeric cell removes its rendered full-value tooltip");
+        hoverFullNumber(cell, String(ref.su), "Hovering the read-only uncertainty shows its complete plain value");
     }
     function reportTexts() {
         Ui.click(test, Probe, appWindow, "appBar.tab.report");
@@ -324,23 +356,32 @@ TestCase {
         const texts = [];
         // The Report always uses IUCr 19. Project Save follows the selected project rule.
         for (const ref of expected.rules.iucr_19) {
-            const found = actual.filter(row => row.unique_name.includes(ref.block) && row.unique_name.endsWith("peak." + ref.name));
+            const found = actual.filter(row =>
+                row.datablock === ref.block && row.uid === "instrument_profile." + ref.name);
             compare(found.length, 1, "Each independent bank and asymmetry identity addresses exactly one Report parameter");
             const row = found[0];
-            const bracket = ref.saved.slice(ref.value_text.length);
-            const exponentForm = ref.value_scientific.replace("e", bracket + "e");
-            compare(row.text, Ui.shorterRoundedNumber(ref.saved, exponentForm),
-                    "The Report keeps the independently rounded bracketed text in its shorter form");
+            compare(row.value, ref.value, "The Report model retains the independently authored number");
+            // Value cells use file precision. The unsplit text uses the item's five-significant-digit
+            // display format for a value without an uncertainty.
+            if (ref.su === null) {
+                compare(row.su, null, "A parameter without a saved uncertainty has no uncertainty in the Report model");
+                compare(row.text, String(Number(ref.value.toPrecision(5))), "The unsplit Report text uses display precision without an uncertainty");
+            } else {
+                const bracket = ref.saved.slice(ref.value_text.length);
+                const exponentForm = ref.value_scientific.replace("e", bracket + "e");
+                compare(row.text, Ui.shorterRoundedNumber(ref.saved, exponentForm),
+                        "The unsplit Report text keeps the independently rounded bracketed uncertainty");
+            }
             compare(row.value_cell, chosen(ref, "value"), "The Report shows the independently rounded value in its shorter form");
-            compare(row.su_cell, chosen(ref, "su"), "The Report shows the independently rounded uncertainty in its own shorter form");
-            texts.push([row.text, row.value_cell, row.su_cell]);
+            compare(row.su_cell ?? "", chosen(ref, "su"), "The Report shows the independently rounded uncertainty or leaves it blank");
+            texts.push([row.text, row.value_cell, row.su_cell ?? ""]);
         }
         return texts;
     }
     function savedTexts(rule) {
         for (const ref of expected.rules[rule]) {
             const text = SettingsProof.text(location, "experiments/" + ref.block + ".edi");
-            const token = text.match(new RegExp("^_peak\\." + ref.name + "\\s+(\\S+)", "m"));
+            const token = text.match(new RegExp("^_instrument_profile\\." + ref.name + "\\s+(\\S+)", "m"));
             verify(token !== null, "The saved project retains every independently inventoried asymmetry parameter");
             compare(token[1], ref.saved, "Saving retains the s.u. rule's complete decimal text without display-only scientific conversion");
         }
@@ -478,32 +519,19 @@ TestCase {
             verify(waitForPolish(appWindow.contentItem), "The scrolled LATP uncertainty target completes its actual layout");
             appWindow.update();
             verify(waitForRendering(appWindow.contentItem), "The LATP uncertainty target reaches a settled rendered frame");
-            const point = Ui.clickPoint(cell);
-            verify(point !== null, "Every actual LATP uncertainty exposes a real hover target");
-            mouseMove(cell, point.x, point.y);
-            tryCompare(cell, "hovered", true, 2000, "Real pointer input reaches each LATP cell before inspecting its own tooltip");
-            tryVerify(() => tooltipShows(cell, ref.full_su), 3000, "Hovering compact LATP uncertainties exposes their full authored values beyond the rule-rounded mantissa");
-            mouseMove(appWindow.contentItem, 1, 1);
-            tryVerify(() => !tooltipShows(cell, ref.full_su), 2000, "Leaving each LATP cell removes its own rendered full-uncertainty tooltip");
+            hoverFullNumber(cell, ref.full_su, "Hovering the compact LATP uncertainty shows its full authored value");
             binding.when = false;
         }
     }
-    function sidebarContainer() {
-        const workflow = Render.descendants(Ui.page(appWindow)).find(item => typeof item.pageName === "string" && typeof item.placeSideBar === "function");
-        verify(workflow !== undefined, "The active page contains its real production workflow component");
-        const contents = workflow.sideBar;
-        verify(contents !== undefined, "Every tested workflow page exposes its actual sidebar content");
-        for (let index = 0; index < contents.length; ++index)
-            if (contents[index].continueButton !== undefined && contents[index].parent)
-                return contents[index].parent;
-        fail("Every workflow sidebar has its actual rendered container");
-    }
-    function sidebarWidth() {
-        const sidebar = sidebarContainer();
+    function sidebarWidth(page) {
+        Ui.waitForWorkflowPage(test, appWindow);
+        const sidebar = Ui.find(Ui.page(appWindow), "workflow." + page + ".sidebarHost", true);
+        verify(sidebar !== null, "The active workflow page exposes its real sidebar host");
         const left = sidebar.mapToItem(appWindow.contentItem, 0, 0).x;
         const right = sidebar.mapToItem(appWindow.contentItem, sidebar.width, 0).x;
         verify(left > 0 && Math.abs(right - appWindow.contentItem.width) <= 1,
-               "The landscape sidebar uses the real right edge of the application viewport");
+               "The landscape sidebar uses the real right edge of the application viewport: " +
+               left + " to " + right + " in " + appWindow.contentItem.width);
         verify(sidebar.width > 0 && sidebar.width <= appWindow.contentItem.width / 2 + 1,
                "The landscape sidebar leaves at least half the width for the main tab row and view");
         return sidebar.width;
@@ -519,10 +547,14 @@ TestCase {
         let previous = 0;
         for (const width of [1300, 1320, 1500, 1800, 2000]) {
             settleWindowWidth(width);
-            const next = sidebarWidth();
+            const next = sidebarWidth(data.page);
             verify(next >= previous, "The Auto sidebar never shrinks as the landscape window grows");
-            if (width === 1320)
-                verify(next - previous <= 11, "Twenty logical pixels cannot add more than ten pixels of sidebar width");
+            if (width === 1320) {
+                const mainReserve = AppSizes.mainTabsWidth + 2 * Style.Sizes.fontPixelSize + Style.Sizes.borderThickness;
+                const envelope = windowWidth => Math.min(windowWidth / 2, windowWidth - mainReserve);
+                verify(next - previous <= Math.round(envelope(width) - envelope(1300)) + 1,
+                    "The sidebar gains at most the room allowed after leaving the widest main tab bar and margins");
+            }
             if (width === 2000)
                 compare(next, previous, "A large window stops widening the sidebar after the fixed columns and breathing room fit");
             previous = next;
@@ -531,16 +563,27 @@ TestCase {
     function shownColumns(item) {
         return Render.cells(item).filter(cell => cell.visible && cell.width > 0);
     }
-    function assertAlignedColumns(target, header) {
-        const row = shownColumns(target.itemAtIndex(0));
-        verify(header.length > 0, "The real table renders its column headings");
-        compare(row.length, header.length, "Every shown heading labels a real visible column");
-        header.forEach((cell, index) => {
-            const x = item => item.mapToItem(target, 0, 0).x;
-            verify(Math.abs(x(cell) - x(row[index])) < 1 && Math.abs(cell.width - row[index].width) < 1,
-                   "Visible cells share the same geometric boundary as their headings");
-        });
+    function assertAlignedColumns(target) {
+        function row() {
+            const delegate = target.itemAtIndex(0);
+            if (target !== table)
+                return shownColumns(delegate);
+            const value = findChild(delegate, "parameters.value.0");
+            return value ? value.parent.children.filter(cell => cell.visible && cell.width > 0 &&
+                       typeof cell.horizontalAlignment === "number") : [];
+        }
+        const x = item => item.mapToItem(target, 0, 0).x;
+        function matches() {
+            const header = shownColumns(target.headerItem);
+            const cells = row();
+            return header.length > 0 && cells.length === header.length && header.every((cell, index) =>
+                Math.abs(x(cell) - x(cells[index])) < 1 && Math.abs(cell.width - cells[index].width) < 1);
+        }
+        tryVerify(matches, 2000, "The visible headings and their row cells reach the same geometry after layout: " +
+                  JSON.stringify(shownColumns(target.headerItem).map(cell => [cell.text, x(cell), cell.width])) + " and " +
+                  JSON.stringify(row().map(cell => [cell.objectName, x(cell), cell.width])));
     }
+
     function settleWindowWidth(width) {
         appWindow.width = width;
         tryCompare(appWindow.contentItem, "width", width, 2000, "The actual window delivers the requested width to its content");
@@ -549,17 +592,18 @@ TestCase {
     }
     function test_analysis_adds_each_column_in_priority_order() {
         open("iucr_19");
-        const order = ["", "Name", "Start", "Value", "s.u.", "Change", "Min", "Max", "Free"];
-        const base = ["Name", "Value", "s.u.", "Free"];
-        const priority = ["", "Start", "Min", "Max", "Change"]; // The row number heading is blank.
+        const order = ["", "Name", "Start", "Value", "Unit", "s.u.", "Change", "Min", "Max", "Shared", "Free"];
+        const base = ["", "Name", "Value", "s.u.", "Shared", "Free"]; // The row number heading is blank.
+        const priority = ["Unit", "Start", "Min", "Max", "Change"];
         const smallestLandscape = Math.ceil(AppSizes.sideBarBelowWidth);
         verify(smallestLandscape > 0 && smallestLandscape < 1800, "The visible Analysis tabs establish a usable landscape transition");
         let step = 0;
         for (let width = smallestLandscape; width <= 1800; width += 10) {
             settleWindowWidth(width);
             table.forceLayout();
+            assertAlignedColumns(table);
             const header = shownColumns(table.headerItem);
-            const columns = header.map(item => item.text);
+            const columns = header.map(item => item.text === "" && item.keepsAlignment ? "Unit" : item.text);
             let expected = base.concat(priority.slice(0, step));
             if (width !== smallestLandscape && columns.length > expected.length) {
                 verify(step < priority.length, "There are no columns beyond the full Analysis layout");
@@ -567,7 +611,6 @@ TestCase {
             }
             expected = order.filter(label => expected.includes(label));
             compare(columns, expected, "Only the next priority column joins the Analysis base as room grows at " + width);
-            assertAlignedColumns(table, header);
         }
         compare(step, priority.length, "The widened Analysis table has added each optional column individually");
     }
@@ -583,13 +626,13 @@ TestCase {
         adp.forceLayout();
         const header = shownColumns(adp.headerItem);
         const wide = header.map(item => item.text);
-        assertAlignedColumns(adp, header);
+        assertAlignedColumns(adp);
         compare(wide.length, 10, "Atomic displacement shows row number, ID, type, Iso/eq and six tensor components");
         settleWindowWidth(960);
         adp.forceLayout();
         const narrow = shownColumns(adp.headerItem);
         compare(narrow.map(item => item.text), wide, "Atomic displacement keeps all headings and rows when space shrinks");
-        assertAlignedColumns(adp, narrow);
+        assertAlignedColumns(adp);
     }
     function test_free_success_colour_data() {
         return ["Light", "Dark"].map(theme => ({

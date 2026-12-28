@@ -3,6 +3,7 @@
 import json
 import re
 import shutil
+import time
 
 import gemmi
 import pytest
@@ -16,6 +17,28 @@ from tests.system.py import test_e11_t5_dev_native_integration as native
 
 # Leave one slot for the fit under the 20-entry limit in ADR-0149.
 LONG_HISTORY = 19
+# Close the completed report before the history probe enumerates the window's controls.
+HAND_BACK_IDLE = """
+    const assistantToggle = named('assistant.toggle');
+    function recordIdleAfterPlayback() {
+        Qt.callLater(() => {
+            if (!watch.log.clicks.length || watch.log.idle || Session.assistant.state !== 'idle'
+                    || project.calculating || project.fit.running || project.undoBlocked !== '')
+                return;
+            if (window.assistantPanelShown && assistantToggle.enabled)
+                assistantToggle.clicked();
+            if (window.assistantPanelVisible)
+                return;
+            watch.log.idle = true;
+            console.log('Shown hand-back playback is idle');
+        });
+    }
+    Session.assistant.stateChanged.connect(recordIdleAfterPlayback);
+    project.calculatingChanged.connect(recordIdleAfterPlayback);
+    project.fit.runningChanged.connect(recordIdleAfterPlayback);
+    project.undoBlockedChanged.connect(recordIdleAfterPlayback);
+    window.assistantPanelVisibleChanged.connect(recordIdleAfterPlayback);
+"""
 STOP_AFTER_STAGE_UNDO = """
     named('appBar.button.undo').clicked.connect(() => {
         if (!watch.log.clicks.length || watch.log.stop)
@@ -73,9 +96,19 @@ def seed_history(actor, count, *, modified, redo=False):
     return titles
 
 
-def science(actor):
-    snapshot = native.qml(actor, shown.FINAL_SNAPSHOT)
-    return {name: snapshot[name] for name in ('values', 'free', 'relations')}
+def science(actor, *, by_block=False):
+    if by_block:
+        rows = parameter_rows(actor, saved=False, by_block=True)
+        return science_of(actor, rows)
+    return native.qml(actor, shown.SCIENCE_SNAPSHOT)
+
+
+def science_of(actor, rows):
+    return {
+        'values': {row['path']: row['value'] for row in rows},
+        'free': sorted(row['path'] for row in rows if row['free']),
+        'relations': native.qml(actor, shown.RELATIONS_SNAPSHOT),
+    }
 
 
 def playback_idle(actor):
@@ -88,20 +121,52 @@ def playback_idle(actor):
     )
 
 
-def parameter_rows(actor):
+def parameter_blocks(actor):
     return native.qml(
         actor,
         """(() => {
             const table = Session.project.parameters;
-            return Array.from({length: table.count}, (_, i) => table.item(i, 'parameter'))
-                .map(item => ({path: item.path, name: item.fullName, value: item.value,
-                               su: item.hasUncertainty ? item.uncertainty : null,
-                               free: item.free}));
+            const starts = [];
+            const count = table.count;
+            let last = '';
+            for (let row = 0; row < count; ++row) {
+                const block = table.text(row, 'blockKind') + ':' + table.text(row, 'blockName');
+                if (row === 0 || block !== last)
+                    starts.push(row);
+                last = block;
+            }
+            starts.push(count);
+            return starts;
         })()""",
     )
 
 
-def as_saved(actor, project):
+def parameter_rows(actor, *, saved=True, by_block=False):
+    boundaries = parameter_blocks(actor) if by_block else [0, None]
+    fields = 'path: item.path, value: item.value, free: item.free'
+    if saved:
+        fields += ', name: item.fullName, su: item.hasUncertainty ? item.uncertainty : null'
+    rows = []
+    for start, stop in zip(boundaries[:-1], boundaries[1:], strict=True):
+        end = 'table.count' if stop is None else str(stop)
+        rows.extend(
+            native.qml(
+                actor,
+                f"""(() => {{
+                const table = Session.project.parameters;
+                const rows = [];
+                for (let row = {start}; row < {end}; ++row) {{
+                    const item = table.item(row, 'parameter');
+                    rows.push({{{fields}}});
+                }}
+                return rows;
+            }})()""",
+            )
+        )
+    return rows
+
+
+def as_saved(actor, project, *, by_block=False):
     """The open model with the digits its file keeps.
 
     A value whose uncertainty the file states ends at that uncertainty's last digit. The file
@@ -109,11 +174,25 @@ def as_saved(actor, project):
     The position of a background point is a setting, not a parameter, and is written exactly.
     Opening calculates what a relation defines from the saved values it names.
     """
-    model = science(actor)
+    if by_block:
+        paths_in_model = set(
+            native.qml(
+                actor,
+                """(() => {
+                const table = Session.project.parameters;
+                return Array.from({length: table.count}, (_, row) => table.text(row, 'path'));
+            })()""",
+            )
+        )
+        rows = parameter_rows(actor, by_block=True)
+        model = science_of(actor, rows)
+    else:
+        model = science(actor)
+        paths_in_model = model['values'].keys()
+        rows = parameter_rows(actor)
     aliases = dict(model['relations']['aliases'])
     sides = [text.split('=', 1) for text in model['relations']['enabled']]
     defined = {aliases[left.strip()] for left, _ in sides}
-    rows = parameter_rows(actor)
     rule = declared_rule(project)
     saved = {
         row['path']: saved_triplet(
@@ -132,7 +211,7 @@ def as_saved(actor, project):
         tied, names, {names[left.strip()]: tree(right.strip()) for left, right in sides}
     )
     values = {path: triplet[0] for path, triplet in tied.items()}
-    assert values.keys() == model['values'].keys(), 'Read every parameter of the open model'
+    assert values.keys() == paths_in_model, 'Read every parameter of the open model'
     return {**model, 'values': values, 'su': {path: row[1] for path, row in saved.items()}}
 
 
@@ -167,12 +246,17 @@ def ceb6_mode_moments(project):
     }
 
 
-def check_reopened_science(actor, expected):
-    actual = science(actor)
+def check_reopened_science(actor, expected, *, by_block=False):
+    if by_block:
+        rows = parameter_rows(actor, by_block=True)
+        actual = science_of(actor, rows)
+    else:
+        actual = science(actor)
+        rows = parameter_rows(actor)
     assert actual['values'] == pytest.approx(expected['values'], rel=1e-9, abs=1e-12), (
         'The reopened project must retain the saved model at file precision'
     )
-    su = {row['path']: row['su'] for row in parameter_rows(actor)}
+    su = {row['path']: row['su'] for row in rows}
     assert su == pytest.approx(expected['su'], rel=1e-9, abs=1e-12), (
         'The reopened project must retain the uncertainties at file precision'
     )
@@ -197,7 +281,9 @@ def reopen(actor, project):
         'Open the saved project again through the normal desktop path'
     )
     actor.until(lambda row: not row['ui']['project']['calculating'])
-    assert native.qml(actor, shown.WATCH), 'Read the reopened project through its live models'
+    assert native.qml(actor, shown.watch_script('history')), (
+        'Read the reopened project through its live models'
+    )
     assert not history(actor)['redo'], (
         'Opening a saved project must not revive discarded Redo entries'
     )
@@ -223,10 +309,39 @@ def hand_back_project(folder):
     return project
 
 
+def settle_hand_back(actor):
+    # Give the full 60-fit sequence time while retaining the ordinary limit between clicks.
+    deadline = time.monotonic() + shown.PLAYBACK_SECONDS
+    idle = False
+    with (actor.folder / 'host.stderr').open('rb') as events:
+
+        def observe(host):
+            nonlocal deadline, idle
+            lines = events.readlines()
+            if any(line.startswith(b'app: click statusBar.fit.button') for line in lines):
+                deadline = time.monotonic() + shown.PLAYBACK_SECONDS
+            idle = idle or any(
+                line.rstrip().endswith(b'Shown hand-back playback is idle') for line in lines
+            )
+            reply = shown.playback_reply(host)
+            if reply and (idle or not reply['value'].get('adopted')):
+                return reply
+            if time.monotonic() >= deadline:
+                raise AssertionError(
+                    'The shown hand-back stopped making progress before it settled'
+                )
+            return None
+
+        return shown.await_playback(actor, observe, seconds=23 * 60)['value']
+
+
 @pytest.mark.parametrize('modified', [False, True], ids=['clean', 'modified'])
 @pytest.mark.parametrize('ending', ['accepted', 'hand-back', 'long'])
-def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending):
-    if ending == 'hand-back':
+def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending, monkeypatch):
+    hand_back = ending == 'hand-back'
+    if hand_back:
+        # Use the same test pace as the assistant matrix for the 60-fit witness.
+        monkeypatch.setenv('EDI_TEST_ASSISTANT_ACTION_PACE', '0.2')
         project, subset = hand_back_project(tmp_path), None
     elif ending == 'long':
         project, subset = shown.mixed_site_project(tmp_path), [*shown.PROFILE, shown.LA_ADP]
@@ -234,15 +349,18 @@ def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending):
         project, subset = shown.fitted_project(tmp_path), [shown.SCALE, shown.BACKGROUND]
     with shown.shown_fit(tmp_path, project, subset) as actor:
         titles = seed_history(actor, LONG_HISTORY if ending == 'long' else 2, modified=modified)
-        assert native.qml(actor, shown.WATCH), 'Observe the native project through the shown fit'
-        before, start = science(actor), history(actor)
-        before_file = as_saved(actor, project)
+        observer = shown.watch_script('history', interruption=HAND_BACK_IDLE if hand_back else '')
+        assert native.qml(actor, observer), 'Observe the native project through the shown fit'
+        before, start = science(actor, by_block=hand_back), history(actor)
+        before_file = as_saved(actor, project, by_block=hand_back)
         shown.submit(actor)
-        outcome = shown.settle(actor)
-        playback_idle(actor)
-        report = shown.fit_report(outcome)
-        expected = 'handed_back' if ending == 'hand-back' else 'completed'
-        assert outcome.get('adopted') and report['status'] == expected, (
+        if hand_back:
+            outcome = settle_hand_back(actor)
+        else:
+            outcome = shown.settle(actor)
+            playback_idle(actor)
+        expected = 'handed_back' if hand_back else 'completed'
+        assert outcome.get('adopted') and shown.fit_report(outcome)['status'] == expected, (
             'The test must reach the requested ending and keep a real fit'
         )
         if ending == 'long':
@@ -250,36 +368,36 @@ def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending):
             assert (
                 len(trace['clicks']) > 2 and science(actor)['relations'] != before['relations']
             ), 'The long case must exercise several shown fits and a kept relation'
-        fitted, finish = science(actor), history(actor)
+        fitted, finish = science(actor, by_block=hand_back), history(actor)
         assert fitted != before and finish['modified'], (
             'Adoption must publish changed project contents and mark them modified'
         )
         step(actor, 'undo')
-        assert science(actor) == before, (
+        assert science(actor, by_block=hand_back) == before, (
             'One Undo restores the original values, flags and relations'
         )
         assert history(actor) == {**start, 'redo': True}, (
             'One Undo reconnects to the original revision and its saved or modified mark'
         )
         step(actor, 'redo')
-        assert science(actor) == fitted and history(actor) == finish, (
+        assert science(actor, by_block=hand_back) == fitted and history(actor) == finish, (
             'One Redo restores the complete adopted fit and marks it modified again'
         )
-        fitted_file = as_saved(actor, project)
+        fitted_file = as_saved(actor, project, by_block=hand_back)
         assert actor.command('save')['reply']['saved'], 'Save the user edits and the adopted fit'
         step(actor, 'undo')
         check_older_steps(actor, titles)
         reopen(actor, project)
         assert history(actor)['title'] == titles[-1], 'The saved title belongs to the user'
-        check_reopened_science(actor, fitted_file)
+        check_reopened_science(actor, fitted_file, by_block=hand_back)
         step(actor, 'undo')
         # The file holds what each value and uncertainty started from, not the earlier Free
         # boxes and relations (ADR-0149), so those stay as they were saved.
         kept = {name: fitted_file[name] for name in ('free', 'relations')}
-        check_reopened_science(actor, {**before_file, **kept})
+        check_reopened_science(actor, {**before_file, **kept}, by_block=hand_back)
         assert not history(actor)['undo'], 'Only the last kept fit is reconstructed on open'
         step(actor, 'redo')
-        check_reopened_science(actor, fitted_file)
+        check_reopened_science(actor, fitted_file, by_block=hand_back)
 
 
 @pytest.mark.parametrize('modified', [False, True], ids=['clean', 'modified'])
@@ -297,7 +415,7 @@ def test_discarded_shown_fit_leaves_history_and_redo_intact(tmp_path, modified, 
         )
     with shown.shown_fit(tmp_path, project, subset) as actor:
         titles = seed_history(actor, 2, modified=modified, redo=True)
-        observer = shown.WATCH.replace('return true;', f'{interrupt}\nreturn true;')
+        observer = shown.watch_script('history', interruption=interrupt)
         assert native.qml(actor, observer), 'Observe the shown fit and the requested interruption'
         before, start = science(actor), history(actor)
         shown.submit(actor)
@@ -355,7 +473,7 @@ EDIT_NEW_RELATION = """
             return;
         const original = constraints.text(row, 'expression');
         const wanted = original + ' + 0.125';
-        watch.log.relationEdit = {original, wanted, live: snapshot().relations};
+        watch.log.relationEdit = {original, wanted, live: relations()};
         watch.log.relationEdit.accepted = constraints.setText(row, 'expression', wanted);
     }));
 """
@@ -398,7 +516,7 @@ def test_editing_a_playback_relation_preserves_its_dependencies_and_history(tmp_
     ]
     with shown.shown_fit(tmp_path, project, subset) as actor:
         titles = seed_history(actor, 1, modified=True)
-        observer = shown.WATCH.replace('return true;', f'{EDIT_NEW_RELATION}\nreturn true;')
+        observer = shown.watch_script('history', interruption=EDIT_NEW_RELATION)
         assert native.qml(actor, observer), (
             'Follow the relation editor on its actual Constraints page'
         )

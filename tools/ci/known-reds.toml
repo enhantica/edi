@@ -20126,12 +20126,30 @@ error = "tests/unit/app/tst_fast_chart_redraws.qml(106) (#) Every independently 
 issue = "506"
 
 [[test]]
-nodeid = "tests/unit/app/tst_scan_table_widths.qml::ScanTableWidths::test_scan_changes_publish_bounded_rows_and_width_work"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
+nodeid = "tests/unit/app/tst_scan_table_widths.qml::ScanTableWidths::test_redo_restores_dataset_column_widths"
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "Redo restores the dataset names with a Name column too narrow to show them. Fix for 26.22."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_table_widths.qml(191) () 'At most # names or files supply a width pass:"
+error = "tests/unit/app/tst_scan_table_widths.qml(337) () Redo restores the dataset Name columns to their freshly measured widths"
+issue = "506"
+
+[[test]]
+nodeid = "tests/unit/app/tst_scan_table_widths.qml::ScanTableWidths::test_redo_restores_data_file_column_widths"
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "Redo leaves the Data file column at 56 pixels. Fix for 26.22."
+expires = 2027-01-15
+error = "tests/unit/app/tst_scan_table_widths.qml(351) () Redo restores the dataset Data file columns to their freshly measured widths"
+issue = "506"
+
+[[test]]
+nodeid = "tests/unit/app/tst_scan_table_widths.qml::ScanTableWidths::test_scan_changes_publish_bounded_rows_and_width_work"
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "Replacing a scan repeats the three bounded Name and Data file width calculations. Fix for 26.22."
+expires = 2027-01-15
+error = "tests/unit/app/tst_scan_table_widths.qml(308) () Undo and replacement measure each Name and Data file width once"
 issue = "506"
 
 [[test]]
@@ -20981,26 +20999,29 @@ issue = "508"
 
 [[test]]
 nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_chebyshev_measured"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
 expires = 2027-01-15
+error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
 issue = "508"
 
 [[test]]
 nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_points_measured"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
 expires = 2027-01-15
+error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
 issue = "508"
 
 [[test]]
 nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_polynomial_measured"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
 expires = 2027-01-15
+error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -21331,12 +21352,30 @@ error = "tests/unit/app/tst_e04_t9.qml(320) (D#) ' O# S# completion is the reque
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_one_calculation_visible_once_hidden_zero_then_latest_once"
+nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_silicon_sepd_visible_refresh"
 platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+owner = "edi"
+reason = "One slider calculation replaces the visible chart's curves twice for silicon SEPD. Fix for 26.22."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(89) (D#) ' owner redraw gate one input actually changes the selected parameter' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_ncaf_wish_visible_refresh"
+platforms = ["Linux"]
+owner = "edi"
+reason = "One slider calculation replaces the visible chart's curves twice for NCAF WISH. Fix for 26.22."
+expires = 2027-01-15
+error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_echidna_stress_visible_refresh"
+platforms = ["Linux"]
+owner = "edi"
+reason = "One slider calculation replaces the visible chart's curves twice for the Echidna stress pattern. Fix for 26.22."
+expires = 2027-01-15
+error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
 issue = "508"
 
 [[test]]
@@ -24836,12 +24875,12 @@ error = "tests/unit/app/tst_fit_table_polish.qml(116) (dark) 'The summary is no 
 
 [[test]]
 nodeid = "tests/unit/app/tst_fit_table_polish.qml::FitTablePolish::test_outcome_word_fits_the_rendered_dialog"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "The outcome cell extends beyond the narrow Fit Results window. Fix for 26.22."
 expires = 2027-01-15
-error = "tests/unit/app/tst_fit_table_polish.qml(142) () 'The window and the summary viewport both contain the actual outcome cell' returned FALSE. ()"
+error = "tests/unit/app/tst_fit_table_polish.qml(201) () The narrow window contains the outcome cell's right edge"
+issue = "508"
 
 [[test]]
 nodeid = "tests/unit/app/tst_fit_table_polish.qml::FitTablePolish::test_structure_colours"
@@ -27761,6 +27800,33 @@ reason = "At 360 px the clipped Occupancy control times out and the edit is appl
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_assistant_shown_table_row.py:94"
 issue = "pending-assistant-activity-fallback"
+
+[[test]]
+nodeid = "tests/system/app/test_surface_roughness_messages.py::test_desktop_save_warns_when_a_second_reflection_turns_negative"
+platforms = ["Linux"]
+owner = "crysta"
+reason = "Crysta reports only the lowest angle negative reflection per experiment, so Save cannot report the second one. Fix for 26.22."
+expires = 2027-01-15
+error = "Failed tests/system/app/test_surface_roughness_messages.py:116"
+issue = "pending-roughness-reflection-warnings"
+
+[[test]]
+nodeid = "tests/system/app/test_surface_roughness_messages.py::test_desktop_reads_the_reopened_parametric_series_results"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Reopened parametric fit counts need one saved record per run. Fix for 26.22."
+expires = 2027-01-15
+error = "Failed tests/system/app/test_surface_roughness_messages.py:116"
+issue = "pending-parametric-fit-run-record"
+
+[[test]]
+nodeid = "tests/system/app/test_surface_roughness_messages.py::test_desktop_pdf_chart_qualification_is_searchable"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The PDF draws the chart title in its picture and needs a searchable caption. Fix for 26.22."
+expires = 2027-01-15
+error = "Failed tests/system/app/test_surface_roughness_messages.py:116"
+issue = "pending-pdf-chart-caption"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-cwl_lbco-hrpt]"

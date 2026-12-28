@@ -1,5 +1,4 @@
 import QtQuick
-import "ApprovedPalette.js" as Approved
 import QtQuick.Controls
 import QtTest
 import "ExampleProjects.js" as Examples
@@ -10,7 +9,6 @@ import EasyApplication.Gui.Style as Style
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
 import "RenderedTable.js" as Render
-import "TooltipSettings.js" as TooltipSettings
 import "MeasuredLoad.js" as MeasuredLoad
 
 // Oracle: development hub 's owner quotations and FINAL feedback, not screenshots
@@ -21,6 +19,7 @@ TestCase {
     name: "E04T4FinalIdeas"
     when: windowShown
     property var appWindow
+    property string originalTextMode
     Component {
         id: application
         Main {}
@@ -28,6 +27,7 @@ TestCase {
 
     function init() {
         failOnWarning(/.*/);
+        originalTextMode = Preferences.textShow;
         Session.closeProject();
         appWindow = application.createObject(null);
         verify(appWindow !== null, " gate 1: run the production application");
@@ -36,6 +36,7 @@ TestCase {
         tryVerify(() => Ui.control(Probe, appWindow, "home.about") !== null, 2000, " gate 1: each fresh window reaches Home before its independent case");
     }
     function cleanup() {
+        Preferences.textShow = originalTextMode;
         Session.closeProject();
         verify(waitForRendering(appWindow.contentItem), " gate 1: settle before destroying the window");
         appWindow.destroy();
@@ -79,7 +80,7 @@ TestCase {
     }
 
     function test_about_description_and_documentation() {
-        compare(ApplicationInfo.docsUrl, "https://docs.easydiffraction.org/app/", "idea 4: documentation points to the app documentation");
+        compare(ApplicationInfo.docsUrl, "https://easydiffraction.org/", "Documentation points to the EasyDiffraction site");
         Ui.click(test, Probe, appWindow, "home.about");
         const description = findChild(appWindow, "about.description");
         verify(description !== null, "idea 1: About exposes its description");
@@ -106,21 +107,25 @@ TestCase {
     }
     function test_main_tabs_and_project_block_names() {
         open();
-        const expected = [["project", "description", "lbco_hrpt_s2", "archive"], ["structure", "view", "lbco", "ed:structure"], ["experiment", "chart", "hrpt", "ed:experiment"]];
+        const expected = [["project", "mainArea.project.tab.description", "Project", "ed:project"], ["structure", "mainArea.tab.structure", "Structure", "ed:structure"], ["experiment", "mainArea.tab.pattern", "Pattern", "ed:pattern"]];
         expected.forEach(row => {
             pane(row[0], "basic");
-            const tab = named(Ui.page(appWindow), "mainArea." + row[0] + ".tab." + row[1]);
-            compare(tab.text, row[2], "ideas 6–8/23 final feedback: main tab is the datablock name");
+            const tab = named(Ui.page(appWindow), row[1]);
+            compare(tab.text, row[2], "The main tab names the view");
             compare(tab.fontIcon, row[3], "idea 23: main tab includes its datablock icon");
         });
         pane("project", "basic");
         const location = named(Ui.page(appWindow), "project.location");
         compare(location.text, decodeURIComponent(String(Qt.resolvedUrl("../../fixtures/e04_t4/uniform")).replace(/^file:\/\//, "")), "idea 21: project Location always displays the opened directory");
         ["structures", "experiments"].forEach(kind => {
-            const list = named(Ui.page(appWindow), "project." + kind);
+            const name = "project." + kind;
+            const list = Ui.find(Ui.page(appWindow), name, true);
+            verify(list !== null, "Project provides the " + kind + " inventory");
+            Ui.scrollIntoView(list);
             const label = kind === "structures" ? "Structures (1)" : "Experiments (1)";
-            verify(Ui.text(Ui.page(appWindow)).indexOf(label) >= 0, "idea 22: project lists are named with datablock counts");
-            verify(Ui.text(list).indexOf(kind === "structures" ? "lbco" : "hrpt") >= 0, "idea 22: project lists show datablock names");
+            tryVerify(() => Ui.text(list.parent.parent).split("\n").includes(label), 2000, "The visible list is labelled " + label);
+            const line = named(list, name + ".0");
+            compare(line.segments[1].text, kind === "structures" ? "lbco" : "hrpt", "The visible list shows its authored datablock name");
         });
     }
     function test_selector_is_shared_across_all_tabs() {
@@ -129,14 +134,14 @@ TestCase {
             let selector = null;
             ["basic", "extras", "text"].forEach(tier => {
                 pane(page, tier);
-                const current = named(Ui.page(appWindow), "sideBar.blocks");
-                verify(Ui.exposed(current), "idea 9: selector is always visible outside foldable groups");
+                const current = named(Ui.page(appWindow), "mainArea.blocks");
+                verify(Ui.exposed(current), "The main-area selector is visible from every sidebar tab");
                 if (selector !== null)
                     compare(current, selector, "idea 9: one selector serves all sidebar tabs");
                 selector = current;
                 if (page === "experiment") {
                     Session.project.currentExperimentIndex = 1;
-                    tryCompare(current, "currentIndex", 1, 2000, "idea 9: selecting a non-first experiment stays synchronized");
+                    tryCompare(current, "blockIndex", 1, 2000, "idea 9: selecting a non-first experiment stays synchronized");
                     compare(current.currentText, "second", "idea 9: selector displays the selected block name");
                 }
             });
@@ -163,34 +168,47 @@ TestCase {
             });
         });
     }
-    function test_text_fills_sidebar_with_floating_continue() {
+    function test_everything_text_fills_the_sidebar() {
         open();
+        Preferences.textShow = "everything";
         ["project", "structure", "experiment", "analysis", "report"].forEach(page => {
             pane(page, "text");
             const text = named(Ui.page(appWindow), "text.view");
             verify(text.readOnly, "idea 5: .edi text remains read-only");
-            let viewport = text.parent;
-            while (typeof viewport.contentY !== "number" && viewport.parent)
-                viewport = viewport.parent;
-            verify(viewport.height > appWindow.height / 2, "idea 5 final feedback: editor fills the available sidebar height");
-            verify(viewport.clip, "idea 5: text scrolls inside its sidebar viewport");
-            const button = Review.find(Ui.page(appWindow), "sideBar.continue");
-            if (page !== "report") {
-                verify(button !== null && Ui.exposed(button), "idea 5: Continue stays visible");
-                const bottom = viewport.mapToItem(appWindow.contentItem, 0, viewport.height).y;
-                const buttonBottom = button.mapToItem(appWindow.contentItem, 0, button.height).y;
-                verify(bottom >= buttonBottom, "idea 5 final feedback: text extends beneath floating Continue");
-            }
+            const viewport = text.tutorialContent;
+            const frame = text.tutorialFrame;
+            const workflow = Ui.page(appWindow);
+            const show = named(workflow, "text.show");
+            const textPane = named(workflow, "sideBar.content.text");
+            verify(viewport.clip && viewport.height > 0, "The text scrolls inside its available clipped viewport");
+            verify(viewport.mapToItem(frame, 0, 0).y >= show.mapToItem(frame, 0, show.height).y,
+                   "The scrollable text starts below the visible Show control");
+            verify(Review.find(workflow, "sideBar.continue") === null, "The workflow leaves the retired Continue strip free");
+            const bottom = viewport.mapToItem(textPane, 0, viewport.height).y;
+            closeEnough(bottom, textPane.height - Style.Sizes.fontPixelSize,
+                        page + " text fills the sidebar to its standard bottom margin");
         });
     }
-    function test_disabled_manual_background_and_url_actions() {
+    function test_create_and_estimate_actions_and_disabled_url() {
         open();
-        [["structure", "structures", "structures.define"], ["experiment", "experiments", "experiments.define"], ["experiment", "background", "background.autodetect"]].forEach(row => {
+        const project = Session.project;
+        tryCompare(project, "calculating", false, 10000);
+        [["structure", "structures"], ["experiment", "experiments"]].forEach(row => {
             pane(row[0], "basic");
-            const item = named(group(row[1]), row[2]);
-            compare(item.enabled, false, "ideas 13/17: requested unfinished action is visible and disabled");
-            verify(item.text.length > 0 && item.width > 0, "ideas 13/17: disabled actions have visible labels and occupied layout space");
+            const name = row[1] + ".create";
+            const item = named(group(row[1]), name);
+            verify(item.enabled && item.text.startsWith("Create") && item.width > 0,
+                   "The visible Create action is available for " + row[1]);
+            Ui.click(test, Probe, appWindow, name);
+            const dialog = findChild(appWindow, name + "Dialog");
+            verify(dialog !== null, "Create opens the corresponding dialog");
+            tryCompare(dialog, "opened", true, 2000);
+            dialog.close();
+            tryCompare(dialog, "visible", false, 2000);
         });
+        const estimate = named(group("background"), "background.estimate");
+        verify(estimate.enabled && estimate.width > 0, "Manual background points can be estimated from the measured data");
+        compare(estimate.text, "Estimate", "The action uses the visible Estimate label");
         pane("project", "basic");
         Ui.expandGroup(test, Probe, appWindow, "group.getStarted");
         Ui.click(test, Probe, appWindow, "project.load");
@@ -214,7 +232,7 @@ TestCase {
         verify(positions[3].y > positions[0].y, "idea 14: fourth selector occupies the second row");
     }
     function test_measured_data_and_increment_summary() {
-        [["uniform", "0.125"], ["irregular", "0.125–0.375"]].forEach(row => {
+        [["uniform", "0.125"], ["irregular", "0.1250–0.3750"]].forEach(row => {
             Session.closeProject();
             open(row[0]);
             pane("experiment", "info");
@@ -329,8 +347,6 @@ TestCase {
         appWindow.width = 1280;
         pane("experiment", "info");
         const table = named(group("data"), "data.list");
-        const priorLevel = TooltipSettings.level(Preferences);
-        TooltipSettings.setLevel(Preferences, "All");
         try {
             for (const width of [1280, 360]) {
                 appWindow.width = width;
@@ -364,11 +380,10 @@ TestCase {
                     }
                     const completeValues = index === 0 ? full : ["0", "1"];
                     for (const [offset, expected] of completeValues.entries())
-                        checkFullMeasuredValue(cells[offset + 2], expected, index === 0);
+                        checkFullMeasuredValue(cells[offset + 2], expected);
                 }
             }
         } finally {
-            TooltipSettings.setLevel(Preferences, priorLevel);
             appWindow.width = 1280;  // the next window opens at the width this one had
         }
         const target = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "exact-positions");
@@ -383,15 +398,11 @@ TestCase {
         checkVisiblePositions(data.positions);
     }
 
-    function checkFullMeasuredValue(cell, expected, hoverRequired) {
+    function checkFullMeasuredValue(cell, expected) {
         const point = Ui.clickPoint(cell);
         verify(point, "The measured value that fits its column exposes a pointer target");
         const screen = cell.mapToItem(appWindow.contentItem, point.x, point.y);
-        if (hoverRequired) {
-            mouseMove(appWindow.contentItem, screen.x, screen.y);
-            tryVerify(() => SettingsProof.tooltipObjects(cell).some(tip => tip.visible && numericToken(tip.text) === expected),
-                      2000, "Hover shows the full authored value even though its rounded token fits");
-        }
+        verify(cell.clickOpensMenu, "The measured cell offers the menu that shows the complete value");
         verify(!cell.popupOpen, "The measured value's menu starts closed");
         mouseClick(appWindow.contentItem, screen.x, screen.y);
         tryCompare(cell, "popupOpen", true, 2000, "The pointer click opens this measured cell's menu");
@@ -505,18 +516,16 @@ TestCase {
     function test_peak_has_no_subtitles_and_family_rows() {
         open();
         pane("experiment", "basic");
-        const box = group("peak");
+        const box = group("peak_profile");
         const text = Ui.text(box);
         verify(text.indexOf("Broadening") < 0 && text.indexOf("Asymmetry") < 0, "idea 18 withdrawn: neither broadening nor asymmetry subtitle remains");
-        const u = named(box, "peak.broad_gauss_u");
-        const v = named(box, "peak.broad_gauss_v");
-        const w = named(box, "peak.broad_gauss_w");
-        const x = named(box, "peak.broad_lorentz_x");
-        const y = named(box, "peak.broad_lorentz_y");
-        closeEnough(u.mapToItem(box, 0, 0).y, v.mapToItem(box, 0, 0).y, "Gaussian U/V share a row");
-        closeEnough(v.mapToItem(box, 0, 0).y, w.mapToItem(box, 0, 0).y, "Gaussian V/W share a row");
-        closeEnough(x.mapToItem(box, 0, 0).y, y.mapToItem(box, 0, 0).y, "Lorentzian X/Y share a row");
-        verify(x.mapToItem(box, 0, 0).y > u.mapToItem(box, 0, 0).y, "final peak feedback: Gaussian and Lorentzian families have distinct rows");
+        const widths = ["broad_gauss_u", "broad_gauss_v", "broad_gauss_w",
+                        "broad_lorentz_x", "broad_lorentz_y", "broad_lorentz_z"]
+            .map(name => named(box, "instrument_profile." + name).mapToItem(box, 0, 0));
+        for (let index = 1; index < widths.length; ++index) {
+            closeEnough(widths[index].y, widths[0].y, "The six CW instrument widths share one row");
+            verify(widths[index].x > widths[index - 1].x, "The widths follow their published U V W X Y Z order");
+        }
     }
     function test_plural_loops_and_linked_structure_icons() {
         open();
@@ -524,7 +533,7 @@ TestCase {
         const linked = group("linked_structure");
         compare(linked.title, "Linked structures (1)", "idea 19: linked-structure loop title is plural");
         const icon = named(linked, "linkedStructure.color.0");
-        compare(icon.icon, "ed:link-or-open-a-url", "The linked row uses the sidebar group icon");
+        compare(icon.icon, "ed:structure", "The linked row uses its structure’s datablock icon");
         const linkedColor = String(icon.iconColor);
         pane("structure", "basic");
         const structures = group("structures");
@@ -538,13 +547,15 @@ TestCase {
         const structureIcon = named(group("structures"), "structures.color.0");
         compare(structureIcon.icon, "ed:structure", "idea 12: structure table has a datablock icon");
         const structureColor = String(structureIcon.iconColor);
-        // Before: one upstream orange shade. After: shared published structure palette.
-        compare(structureColor.toLowerCase(), Approved.colours(Probe, Approved.getScheme(Preferences), "structures", Math.max(Session.project.structures.count, 1), Style.Colors.isDarkPalette)[0], "idea 12: first structure follows its published contrast-safe palette shade");
+        const palette = Preferences.colourScheme === "colourBlindSafe" ? "colour-blind-safe" : "main";
+        const figures = Probe.readFile("data/palettes/" + palette + ".tsv").trim().split(/\r?\n/)
+            .map(line => line.split("\t")).filter(columns => columns[0] === "figure");
+        const shadeColumn = Style.Colors.isDarkPalette ? 3 : 2;
+        compare(structureColor.toLowerCase(), figures[2][shadeColumn].toLowerCase(), "idea 12: first structure follows its published contrast-safe palette shade");
         pane("experiment", "basic");
         const experimentIcon = named(group("experiments"), "experiments.color.0");
         compare(experimentIcon.icon, "ed:experiment", "idea 12: experiment table has a datablock icon");
-        // Before: one upstream blue shade. After: shared published experiment palette.
-        compare(String(experimentIcon.iconColor).toLowerCase(), Approved.colours(Probe, Approved.getScheme(Preferences), "measured", Math.max(Session.project.experiments.count, 1), Style.Colors.isDarkPalette)[0], "idea 12: first experiment follows its published contrast-safe palette shade");
+        compare(String(experimentIcon.iconColor).toLowerCase(), figures[0][shadeColumn].toLowerCase(), "idea 12: first experiment follows its published contrast-safe palette shade");
         verify(String(experimentIcon.iconColor) !== structureColor, "idea 12: structure and experiment colours are distinct");
         pane("analysis", "basic");
         const rows = Probe.rows(Session.project.parameters);
@@ -554,7 +565,7 @@ TestCase {
         const pieces = helper.pieces(occupancy.parameter);
         compare(pieces[0].icon, "ed:structure", "idea 12: Analysis name starts with the datablock icon");
         compare(String(pieces[0].color), structureColor, "idea 12: Analysis reuses the datablock colour");
-        verify(pieces.some(piece => piece.icon === "atom") && pieces.some(piece => piece.icon === "fill"), "idea 12: atom occupancy name includes atom and occupancy icons");
+        verify(pieces.some(piece => piece.icon === "ed:atom-sites") && pieces.some(piece => piece.icon === "ed:occupancy"), "idea 12: atom occupancy name includes atom and occupancy icons");
         verify(pieces.some(piece => piece.text === occupancy.parameter.rowLabel), "idea 12: Analysis name includes its atom label");
         helper.destroy();
     }
@@ -627,21 +638,25 @@ TestCase {
         verify(Session.loadWarnings.count >= 3, "idea 26 final widening: example has calculator, minimizer and another unsupported-value message");
         Session.closeProject();
         verify(Examples.bundled(this, Session, "pd-neut-cwl_lbco-hrpt"), "The first-Save check opens a bundled measured example");
+        Examples.waitForOpen(this, Session, "pd-neut-cwl_lbco-hrpt");
         verify(Session.needsSaveAs, "final saving feedback: an example's first Save requires Save as");
     }
-    function test_messages_status_counts_unviewed_messages() {
+    function test_messages_status_retains_viewed_messages() {
         open("messages");
         pane("project", "basic");
         const status = findChild(appWindow, "statusBar.warnings");
         verify(status !== null, "idea 24: Messages counter is always present");
-        compare(Number(status.valueText), Session.loadWarnings.unviewedCount, "idea 24: status counter counts not-yet-viewed messages");
+        const messageCount = Session.loadWarnings.count;
+        compare(Number(status.valueText), messageCount, "The status counter matches the messages list");
+        verify(status.alert && Session.loadWarnings.unviewedCount > 0, "The alert marks unread messages");
         const point = Ui.clickPoint(status);
         verify(point !== null, "idea 24: Messages counter is actionable");
         mouseClick(status, point.x, point.y);
         const dialog = findChild(appWindow, "warnings");
         tryCompare(dialog, "opened", true, 2000, "idea 24: opening displays the message list");
         tryCompare(Session.loadWarnings, "unviewedCount", 0, 2000, "idea 24: opening marks the warnings viewed");
-        compare(Number(status.valueText), 0, "idea 24: the not-viewed count is zero after viewing messages");
+        compare(status.alert, false, "Viewing messages clears the alert");
+        compare(Number(status.valueText), messageCount, "Viewing messages keeps them in the count");
     }
     function test_save_roundtrip_and_modified_state() {
         open();

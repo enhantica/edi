@@ -199,6 +199,10 @@ sites:
   - file: tests/system/app/test_surface_roughness_messages.py
     generated_projects: surface_roughness/project.py
     why: The desktop opens the fitted project and independently named scan datasets staged by the gate.
+  - file: tests/system/app/test_visible_staged_fit.py
+    generated_projects: fit_quality/negative_scale.py
+    why: A plain fit records a negative scale diagnostic before the desktop runs a refused width trial.
+    assertion_feed: The authored negative scale and the rendered report of the separate width trial.
   - file: tests/system/py/test_surface_roughness.py
     generated_projects: surface_roughness/project.py
     why: Exact independently generated specimens check overlapping peaks, dormant fit flags, and terminal and reopened warnings.

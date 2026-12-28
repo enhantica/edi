@@ -9,7 +9,6 @@ from tests.system.app.test_visible_staged_fit import (
     FIT_CONTROL,
     LOG,
     UNDO_CONTROL,
-    WATCH,
     await_playback,
     control_name,
     native,
@@ -18,6 +17,7 @@ from tests.system.app.test_visible_staged_fit import (
     submit,
     visible_pair,
     visible_selection_after_undo,
+    watch_script,
 )
 
 
@@ -29,7 +29,8 @@ def profile_playbacks(tmp_path_factory):
         folder = root / kind
         project = determined_pattern(folder / 'project', kind)
         with shown_fit(folder, project, subset) as actor:
-            assert native.qml(actor, WATCH), (
+            observer = watch_script('retry', [X]) if kind == 'zero' else watch_script('presses')
+            assert native.qml(actor, observer), (
                 'Observe the actual Free flags and values before the visible Fit clicks'
             )
             submit(actor)
