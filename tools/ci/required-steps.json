@@ -2492,6 +2492,13 @@
    "step": "Every test this change adds has a recorded runtime",
    "date": "2026-12-24",
    "reason": "the job recorded runtimes runs it beside lint, so a missing runtime no longer holds the builds"
+  },
+  {
+   "workflow": "ci.yml",
+   "job": "test · Linux",
+   "step": "The two-thread witness (ThreadSanitizer)",
+   "date": "2026-12-28",
+   "reason": "the check runs in its own job, two threads · Linux; beside the tests it met their limit"
   }
  ],
  "other_workflows": {
