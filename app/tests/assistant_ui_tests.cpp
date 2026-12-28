@@ -7042,7 +7042,7 @@ private slots:
         struct FitClick {
             QString group, kind, title;
             int number = 0;
-            QSet<QString> boxes, inputBoxes, keptBoxes;
+            QSet<QString> boxes, inputBoxes;
             QStringList staleValues;
             std::optional<double> cell, keptCell;
             bool mixedSiteTie = false;
@@ -7089,23 +7089,53 @@ private slots:
                      !groups.value("profile.shape").isEmpty() && !groups.value("structure.effects").isEmpty() &&
                      !groups.value("structure.displacements").isEmpty(),
                  "The authored HRPT input exercises separate profile and structure groups");
-        groups["profile.cell"].unite(scale | background);
-        groups["profile.shape"].unite(scale);
-        groups["structure.scale"] = scale | background;
-        groups["structure.effects"].unite(background);
-        groups["structure.displacements"].unite(background);
-        // La leads the mixed-site tie.
-        QSet<QString> jointSelection;
-        for (const auto& group : std::as_const(groups)) jointSelection.unite(group);
-        QVERIFY2((marked - jointSelection) == QSet<QString>{QStringLiteral("structure.atom_sites[Ba].adp_iso")},
+        // Every fit of the run in order, from the fixture's own terms and ADR-0171. The profile's groups come first, each
+        // beside what the profile kept, then the structure's with the profile fixed, each with the scale and background.
+        // This pattern does not determine the orientation's r beside the displacements, so their retry holds it (rule 12)
+        // and everything together is fitted without it. The term held is then asked again, and as it stays held,
+        // everything is fitted once more from the project's own values. La leads the mixed-site tie.
+        struct FitStep {
+            QString group, kind;
+            QSet<QString> own;   // the terms the report gives the group
+            QSet<QString> free;  // the boxes ticked at its Fit click
+            QSet<QString> held{};
+        };
+        const auto cell = groups.value("profile.cell") | scale | background, shape = groups.value("profile.shape");
+        const auto orientation = groups.value("structure.effects"), displacements = groups.value("structure.displacements");
+        const auto intensity = scale | background, everything = cell | shape | orientation | displacements;
+        QCOMPARE(orientation.size(), 1);
+        QVERIFY2((marked - everything) == QSet<QString>{QStringLiteral("structure.atom_sites[Ba].adp_iso")},
                  "The fixture's only marked follower is the Ba displacement");
-        // This pattern does not determine the orientation's r beside the displacements, so their retry holds it, and no
-        // other term is ever held by a group. The first joint Fit frees all the rest. As r stays held, everything is
-        // fitted once more from the project's own values, r too (ADR-0171, rule 12).
-        const auto orientations = groups.value("structure.effects") - background;
-        QCOMPARE(orientations.size(), 1);
-        const QString orientation = *orientations.cbegin();
-        const QList<QSet<QString>> jointAttempts{jointSelection - orientations, jointSelection};
+        const QList<FitStep> steps{
+            {"profile.cell", "first", cell, cell},
+            {"profile.shape", "first", shape, cell | shape},
+            {"structure.scale", "first", scale, intensity},
+            {"structure.effects", "first", orientation, intensity | orientation},
+            {"structure.displacements", "first", displacements, intensity | orientation | displacements},
+            {"structure.displacements", "retry", displacements, intensity | displacements, orientation},
+            {"everything", "first", everything - orientation, everything - orientation},
+            {"weak_terms", "first", orientation, everything},
+            {"everything", "first", everything, everything},
+        };
+        const auto described = [](const QString& group, const QString& kind, const QSet<QString>& terms, const QString& held = {}) {
+            QStringList names(terms.cbegin(), terms.cend());
+            names.sort();
+            return group + " " + kind + ": " + names.join(", ") + (held.isEmpty() ? QString() : "; holds " + held);
+        };
+        QStringList reported, ticked;
+        for (const auto& step : steps) {
+            QStringList held;
+            for (const auto& path : step.held) held << path + " as undetermined:" + path;
+            reported << described(step.group, step.kind, step.own, held.join(", "));
+            ticked << described(step.group, step.kind, step.free);
+        }
+        // Where a run leaves the list, or nothing.
+        const auto difference = [](const QStringList& actual, const QStringList& expected) {
+            for (qsizetype i = 0; i < std::max(actual.size(), expected.size()); ++i)
+                if (actual.value(i) != expected.value(i))
+                    return QStringLiteral("fit %1 is\n  %2\nand not\n  %3").arg(i + 1).arg(actual.value(i, "none"), expected.value(i, "none"));
+            return QString();
+        };
         const QString project = storage.filePath("project");
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", staged_call(untied_lbco(), project)}}};
         const auto run = [&](bool shown, Seen& seen) {
@@ -7125,7 +7155,7 @@ private slots:
                     if (!inputs || !inputs->project) return;
                     FitClick click{.group = QString::fromStdString(inputs->name), .kind = QString::fromStdString(inputs->kind),
                                    .title = fit->stepText(), .number = inputs->number, .boxes = {}, .inputBoxes = {},
-                                   .keptBoxes = {}, .staleValues = {}, .cell = {}, .keptCell = {},
+                                   .staleValues = {}, .cell = {}, .keptCell = {},
                                    .mixedSiteTie = hasMixedSiteTie(*model->assistantProject())};
                     const auto* table = model->parameters();
                     QMap<QString, double> values;
@@ -7154,8 +7184,6 @@ private slots:
                     if (fit->stepText() != click.title + QStringLiteral(" · accepted")) return;
                     if (const auto* accepted = fit->stagedAccepted(); accepted && !accepted->structures.empty())
                         click.keptCell = accepted->structures.front()->cell.length_a.value.get();
-                    if (const auto* free = fit->stagedFree())
-                        for (const auto& path : *free) click.keptBoxes.insert(QString::fromStdString(path));
                 });
                 connect(fit, &edi_app::FitViewModel::goodnessOfFitChanged, &observer, [&, fit] {
                     const auto text = fit->goodnessOfFit();
@@ -7311,39 +7339,32 @@ private slots:
                          qPrintable(played.at(i) + " / " + fitted.join('\n')));
         }
 
-        // Each run on its own: what the groups held and why, and both joint attempts with all their terms.
+        // Each report on its own names every fit of the list, and nothing else.
         for (const auto* seen : {&ordinary, &shown}) {
-            const QString which = seen == &shown ? "shown: " : "ordinary: ";
-            const auto steps = seen->result.value("stages").toArray();
-            int attempts = 0;
-            bool heldOrientation = false;
+            const QString which = seen == &shown ? "shown report: " : "ordinary report: ";
+            const auto ran = seen->result.value("stages").toArray();
+            QStringList actual;
             for (const auto& value : seen->result.value("fits").toArray()) {
                 const auto row = value.toObject();
-                const auto name = row.value("stage").toString();
-                const auto held = row.value("held").toArray();
-                const auto step = steps.at(row.value("stage_index").toInt()).toObject();
-                if (name == "everything" && row.value("kind").toString() == "first") {
-                    QSet<QString> tried;
-                    for (const auto& path : step.value("tried").toArray()) tried.insert(path.toString());
-                    QVERIFY2(attempts < jointAttempts.size() && held.isEmpty(), qPrintable(which + "a joint attempt too many, or one that holds a term"));
-                    const auto& expected = jointAttempts.at(attempts++);
-                    QVERIFY2(tried == expected, qPrintable(which + QStringLiteral("joint attempt %1: missing ").arg(attempts) +
-                                                           QStringList((expected - tried).values()).join(", ") + "; extra " +
-                                                           QStringList((tried - expected).values()).join(", ")));
-                }
-                if (held.isEmpty()) continue;
-                QVERIFY2(!heldOrientation && name == "structure.displacements" && row.value("kind").toString() == "retry" &&
-                             held == QJsonArray{orientation} && step.value("reason").toString() == "undetermined:" + orientation,
-                         qPrintable(which + name + " " + row.value("kind").toString() + " holds " + QJsonDocument(held).toJson(QJsonDocument::Compact) + ": " + step.value("reason").toString()));
-                heldOrientation = true;
+                const auto step = ran.at(row.value("stage_index").toInt()).toObject();
+                QSet<QString> own;
+                for (const auto& path : step.value("tried").toArray()) own.insert(path.toString());
+                QStringList held;
+                for (const auto& path : row.value("held").toArray()) held << path.toString() + " as " + step.value("reason").toString();
+                actual << described(row.value("stage").toString(), row.value("kind").toString(), own, held.join(", "));
             }
-            QVERIFY2(heldOrientation, qPrintable(which + "the displacements hold the orientation's r"));
-            QVERIFY2(attempts == jointAttempts.size(), qPrintable(which + QStringLiteral("%1 joint attempts").arg(attempts)));
+            const auto other = difference(actual, reported);
+            QVERIFY2(other.isEmpty(), qPrintable(which + other));
             const auto held = seen->result.value("held").toArray();
-            QVERIFY2(held.size() == 1 && held.at(0).toObject().value("path").toString() == orientation &&
+            QVERIFY2(held.size() == 1 && held.at(0).toObject().value("path").toString() == *orientation.cbegin() &&
                          held.at(0).toObject().value("rule").toString() == "undetermined",
                      qPrintable(which + QJsonDocument(held).toJson(QJsonDocument::Compact)));
         }
+        // And so do the boxes on screen at each Fit click.
+        QStringList clicked;
+        for (const auto& click : std::as_const(shown.fits)) clicked << described(click.group, click.kind, click.boxes);
+        const auto other = difference(clicked, ticked);
+        QVERIFY2(other.isEmpty(), qPrintable("Fit clicks: " + other));
 
         // Show actions ON: each actual fit, including a retry or a restart, has its own click and chat entry.
         const auto shownStages = shown.result.value("stages").toArray();
@@ -7366,20 +7387,8 @@ private slots:
         }
         QCOMPARE(rowNames.size(), shown.titles.size());
         qInfo().noquote() << "Step names:" << rowNames.join(" / ");
-        QList<QJsonObject> ordinaryJointFits;
-        for (const auto& value : ordinary.result.value("fits").toArray()) {
-            const auto row = value.toObject();
-            if (row.value("stage").toString() == "everything") ordinaryJointFits << row;
-        }
-        QVERIFY2(!ordinaryJointFits.isEmpty(), "The ordinary HRPT run fits the profile and structure together");
-        qsizetype jointFit = 0;
         int previous = -1, number = 0;
-        bool together = false, displacementFit = false, profileFit = false, orientationFit = false;
-        QStringList displacementTries;
         std::optional<double> profileCell;
-        QSet<QString> keptProfile, keptStructure, profileTerms, structureTerms;
-        QSet<QString> jointStart;  // what the joint Fit and its retries begin with
-        int attempts = 0;
         for (qsizetype i = 0; i < shownFits.size(); ++i) {
             const auto row = shownFits.at(i).toObject();
             const auto& click = shown.fits.at(i);
@@ -7402,73 +7411,16 @@ private slots:
             QVERIFY2(click.staleValues.isEmpty() && click.cell.has_value(),
                      qPrintable(title + ": missing or different parameter values: " + click.staleValues.join(", ")));
 
-            // A group is fitted beside the terms already kept in its own pass; only the retry that holds r frees one less.
-            together = together || click.group == "everything";
-            if (click.group == "everything") {
-                QVERIFY2(jointFit < ordinaryJointFits.size(), "Each shown joint Fit has an ordinary counterpart");
-                const auto& ordinaryRow = ordinaryJointFits.at(jointFit);
-                const auto heldRows = ordinaryRow.value("held").toArray();
-                QCOMPARE(row.value("kind"), ordinaryRow.value("kind"));
-                QCOMPARE(row.value("held").toArray(), heldRows);
-                QSet<QString> held;
-                for (const auto& path : heldRows) held.insert(path.toString());
-                QVERIFY2((held - jointSelection).isEmpty(), "A joint retry only holds terms in the fixture's joint Fit");
-                if (jointFit == 0) QCOMPARE(click.kind, QStringLiteral("first"));
-                if (click.kind == "first") {
-                    QVERIFY2(held.isEmpty(), "A joint attempt starts with its whole selection");
-                    if (attempts == 0) QCOMPARE(keptProfile | keptStructure, jointAttempts.first());
-                    jointStart = jointAttempts.at(attempts++);
-                    QCOMPARE(title.contains("second attempt"), attempts == 2);
-                }
-                const auto expected = jointStart - held;
-                QVERIFY2(click.boxes == expected,
-                         qPrintable(title + ": extra " + QStringList((click.boxes - expected).values()).join(", ") +
-                                    "; missing " + QStringList((expected - click.boxes).values()).join(", ")));
-                ++jointFit;
+            QCOMPARE(title.contains("second attempt"), i == shownFits.size() - 1);
+            if (click.group.startsWith("profile.")) {
+                if (click.keptCell) profileCell = click.keptCell;
+            } else if (click.group.startsWith("structure.")) {
+                QVERIFY2(profileCell.has_value() && *profileCell != initialCell && click.cell == profileCell,
+                         qPrintable(title + ": the fixed cell still shows the changed value kept by the profile"));
             }
-            if (click.group == "weak_terms")
-                QVERIFY2(click.boxes == jointSelection, qPrintable(title + ": missing " + QStringList((jointSelection - click.boxes).values()).join(", ")));
-            const bool inProfile = click.group.startsWith("profile.");
-            if (!together && (inProfile || click.group.startsWith("structure."))) {
-                QVERIFY2(groups.contains(click.group), qPrintable(title + ": the HRPT fixture has no such group"));
-                auto& kept = inProfile ? keptProfile : keptStructure;
-                auto& terms = inProfile ? profileTerms : structureTerms;
-                const auto& own = groups.value(click.group);
-                // Only the click whose own report row holds the orientation's r leaves it out.
-                const bool holds = row.value("held").toArray() == QJsonArray{orientation};
-                const auto expected = (own | kept) - (holds ? orientations : QSet<QString>());
-                if (click.group == "structure.displacements") displacementTries << click.kind;
-                QVERIFY2(click.boxes == expected,
-                         qPrintable(title + ": extra " + QStringList((click.boxes - expected).values()).join(", ") +
-                                    "; missing " + QStringList((expected - click.boxes).values()).join(", ")));
-                terms.unite(own);
-                if (click.keptCell) {
-                    QVERIFY2((click.keptBoxes & terms) == expected, qPrintable(title + ": it keeps other terms than it fitted"));
-                    kept = expected;
-                }
-                if (inProfile) {
-                    if (click.keptCell) profileCell = click.keptCell;
-                    profileFit = profileFit || click.boxes.contains(cellPath);
-                } else {
-                    QVERIFY2(profileCell.has_value() && *profileCell != initialCell && click.cell == profileCell,
-                             qPrintable(title + ": the fixed cell still shows the changed value kept by the profile"));
-                }
-                if (click.group == "structure.effects" && click.kind == "first")
-                    orientationFit = orientationFit || std::ranges::any_of(click.boxes, [](const auto& path) { return path.endsWith(".march_r"); });
-            }
-            if (!displacementFit && click.group == "structure.displacements") {
-                QVERIFY2(click.mixedSiteTie, "The La and Ba displacement relation is enabled before the first displacement Fit");
-                QVERIFY2(click.boxes.contains("structure.atom_sites[La].adp_iso") &&
-                             !click.boxes.contains("structure.atom_sites[Ba].adp_iso"),
-                         "The displacement Fit frees the mixed site's La box and holds its Ba follower");
-                displacementFit = true;
-            }
+            if (click.group == "structure.displacements")
+                QVERIFY2(click.mixedSiteTie, "The La and Ba displacement relation is enabled before the displacement Fits");
         }
-        QVERIFY2(profileFit && orientationFit && displacementFit && together,
-                 "HRPT fits its cell in the profile, orientation and B in the structure, and the groups together");
-        QCOMPARE(displacementTries, (QStringList{"first", "retry"}));
-        QCOMPARE(jointFit, ordinaryJointFits.size());
-        QCOMPARE(attempts, jointAttempts.size());
         // The displacements are named by the dictionary's title.
         const auto displacement = QString::fromStdString(edi::category_label("atom_site_aniso"));
         for (const auto& name : {QStringLiteral("Preferred orientations r"), displacement, QStringLiteral("All parameters at once")})
