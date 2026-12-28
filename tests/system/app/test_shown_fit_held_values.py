@@ -132,7 +132,6 @@ WATCH = r"""
             : testAppObjects.snapshot().find(o => o.objectName && hit(o, point));
         pressed = control ? control.objectName : '';
         snapshot('press', {control: pressed,
-            caption: pressed === fit.objectName ? project.fit.stepText : '',
             solverCount: testAppObjects.solverCalls().length,
             input: pressed === fit.objectName || pressed === undo.objectName
                 ? testAppObjects.pendingFit() : {}});
@@ -322,7 +321,7 @@ def transitions(trace):
     }
 
 
-def solver_input_values(press, ordinal):
+def solver_input_values(press, ordinal, caption):
     live = press['values']
     pending = press['input']
     axes = {9: (1, 0, 0), 10: (0, 1, 0), 11: (0, 0, 1)}
@@ -330,7 +329,7 @@ def solver_input_values(press, ordinal):
         ordinal not in axes
         or pending['stage'] != 'effect.preferred_orientation'
         or pending['kind'] != 'first'
-        or press.get('caption') != f'Step {ordinal - 2}: Preferred orientations r'
+        or caption != f'Step {ordinal - 2}: Preferred orientations r · rejected'
     ):
         return live
     # Co2SiO4 tries the three neutral axial corrections in candidates absent from
@@ -387,7 +386,7 @@ def fit_writes(trace, solvers, writes, issues):
         if not (press['input'] and len(clicks) == 1 and begins and publication and result):
             issues.append(f'Fit press at observation {start} lacks its actual start and result')
             continue
-        expected = solver_input_values(press, ordinal)
+        expected = solver_input_values(press, ordinal, trace[result]['caption'])
         if not clicks[0]['pointer'] or (
             press['values'] != begins[0]['values'] or expected != press['input']['values']
         ):
