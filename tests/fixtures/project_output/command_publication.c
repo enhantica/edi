@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,12 @@
 static int ready_fd;
 static int resume_fd;
 static int contender_fd;
+static _Atomic int contender_enabled = 1;
+_Static_assert(ATOMIC_INT_LOCK_FREE == 2, "Command fault arming must be lock-free");
+
+void edi_command_publication_set_contender_enabled(int enabled) {
+    atomic_store_explicit(&contender_enabled, enabled, memory_order_relaxed);
+}
 static int edit_at_lock;
 
 DECLARE_REAL(close);
@@ -353,7 +360,8 @@ int FAULT(close)(int fd) {
 
 int FAULT(flock)(int fd, int operation) {
     int (*original)(int, int) = CACHED_REAL(flock);
-    const char* lock_file = setting_contender_lock;
+    const char* lock_file = atomic_load_explicit(&contender_enabled, memory_order_relaxed)
+        ? setting_contender_lock : NULL;
     struct stat target, handle;
     if (lock_file && (operation & LOCK_EX) && stat(lock_file, &target) == 0 &&
         fstat(fd, &handle) == 0 && target.st_dev == handle.st_dev && target.st_ino == handle.st_ino) {

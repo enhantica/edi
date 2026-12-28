@@ -1,7 +1,10 @@
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE
+#else
+#define _GNU_SOURCE
 #endif
 #define _POSIX_C_SOURCE 200809L
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -9,6 +12,11 @@
 #include <string.h>
 #include <sys/uio.h>
 #include <unistd.h>
+
+static void arm_scan_fault(void) {
+    void (*arm)(void) = dlsym(RTLD_DEFAULT, "edi_scan_fault_arm");
+    if (arm) arm();
+}
 
 int main(int argc, char** argv) {
     if (argc != 4) return 2;
@@ -42,13 +50,13 @@ int main(int argc, char** argv) {
         if (fd < 0) return 3;
         if (!strcmp(operation, "read")) {
             char buffer[64];
-            setenv("SCAN_FAULT_ARMED", "1", 1);
+            arm_scan_fault();
             result = (int)read(fd, buffer, sizeof buffer);
         } else if (!strcmp(operation, "fread")) {
             FILE* stream = fdopen(fd, "r");
             char buffer[64];
             if (!stream) return 3;
-            setenv("SCAN_FAULT_ARMED", "1", 1);
+            arm_scan_fault();
             size_t count = fread(buffer, 1, sizeof buffer, stream);
             int error = ferror(stream), saved = errno;
             fclose(stream);

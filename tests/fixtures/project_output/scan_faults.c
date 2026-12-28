@@ -15,11 +15,16 @@ DECLARE_REAL(unlink);
 DECLARE_REAL(remove);
 DECLARE_REAL(rename);
 static const char* receipt_path;
-static const char* armed;
+static _Atomic int armed;
+_Static_assert(ATOMIC_INT_LOCK_FREE == 2, "Scan fault arming must be lock-free");
 static const char* source_path;
 static const char* short_read;
 static const char* remove_path;
 static const char* rename_path;
+
+void edi_scan_fault_arm(void) {
+    atomic_store_explicit(&armed, 1, memory_order_relaxed);
+}
 
 __attribute__((constructor)) static void load_fixture(void) {
     LOAD_REAL(read);
@@ -28,7 +33,7 @@ __attribute__((constructor)) static void load_fixture(void) {
     LOAD_REAL(remove);
     LOAD_REAL(rename);
     receipt_path = fault_setting("SCAN_FAULT_RECEIPT");
-    armed = fault_setting("SCAN_FAULT_ARMED");
+    if (getenv("SCAN_FAULT_ARMED")) edi_scan_fault_arm();
     source_path = fault_setting("SCAN_FAULT_READ_PATH");
     short_read = fault_setting("SCAN_FAULT_PREFIX");
     remove_path = fault_setting("SCAN_FAULT_REMOVE_PATH");
@@ -45,7 +50,7 @@ static void receipt(const char* text) {
     if (fd >= 0) { write(fd, text, strlen(text)); close(fd); }
 }
 static int read_source(int fd) {
-    if (!armed) return 0;
+    if (!atomic_load_explicit(&armed, memory_order_relaxed)) return 0;
     char path[4096];
     return fault_descriptor_path(fd, path, sizeof(path)) && matches(path, source_path);
 }
