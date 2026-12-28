@@ -148,14 +148,14 @@ void EntryTableModel::setHeldRows(const QList<int>& rows) {
     if (self) emit heldRowsChanged();
 }
 
-void EntryTableModel::leaveRow(int row) {
+void EntryTableModel::leaveRow(int row, bool may_ask) {
     Entry* entry = entryAt(row);
     // A new row that is not complete waits on; Save and a fit say what it lacks.
     if (entry == nullptr || (entry->key == nullptr && entry->typed && !filled(entry->values))) return;
-    settle(entry, false);
+    settle(entry, false, may_ask);
 }
 
-void EntryTableModel::settle(Entry* entry, bool confirmed) {
+void EntryTableModel::settle(Entry* entry, bool confirmed, bool may_ask) {
     if (asking() || held(*entry)) return;
     const auto same = std::ranges::find_if(stored_, [&](const Row& row) { return entry->key != nullptr && row.key == entry->key; });
     if ((entry->key == nullptr && !entry->typed && !suggests()) || (same != stored_.end() && same->values == entry->values)) {
@@ -165,7 +165,7 @@ void EntryTableModel::settle(Entry* entry, bool confirmed) {
     }
     if (!confirmed) {
         if (const Question ask = question(entry->key, entry->values, entry->typed); !ask.text.isEmpty()) {
-            if (unattended_) return;  // the row waits
+            if (unattended_ || !may_ask) return;  // the row waits
             asking_ = entry;
             raise(ask);
             return;

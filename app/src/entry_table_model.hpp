@@ -37,8 +37,9 @@ class EntryTableModel : public RowTableModel {
     Q_INVOKABLE bool complete(int row) const;
     // A new row that came with a suggestion: complete before anything is typed.
     Q_INVOKABLE bool suggested(int row) const;
-    // The row is checked and applied. A new row nothing was typed into, and which has no suggestion, goes away.
-    Q_INVOKABLE void leaveRow(int row);
+    // The row is checked and applied. A new row nothing was typed into, and which has no suggestion, goes away. Without
+    // `may_ask`, a row that has something to ask waits as it is.
+    Q_INVOKABLE void leaveRow(int row, bool may_ask = true);
     // A new row goes away, a changed one has the project's values again. False when the row had nothing typed.
     Q_INVOKABLE bool dropRow(int row);
     // Every typed row left, before Save or a fit: false when one of them is still not applied.
@@ -104,7 +105,7 @@ class EntryTableModel : public RowTableModel {
     void forget(const Entry* entry);
     bool untouched(const Entry& entry) const { return entry.key == nullptr && !entry.typed && !suggests(); }
     bool held(const Entry& entry) const;
-    void settle(Entry* entry, bool confirmed);
+    void settle(Entry* entry, bool confirmed, bool may_ask = true);
     void show();
 
     qsizetype columns_ = 0;

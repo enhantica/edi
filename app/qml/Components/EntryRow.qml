@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 
 import edi.app
@@ -86,13 +87,19 @@ TableRow {
     }
     onOnScreenChanged: if (!onScreen)
         leave()
+    // The page its cells were typed on: left for another one, the row waits, as its question would open over that one.
+    property int page: -1
     // Left: no cell of it has the cursor any more. Another window in front is no leaving.
-    onEditingChanged: Qt.callLater(row.settle)
+    onEditingChanged: {
+        if (editing)
+            page = EaGlobals.Vars.appBarCurrentIndex;
+        Qt.callLater(row.settle);
+    }
     function settle() {
         // The row's focus scope keeps the focus its cell gave up.
         const gone = pressedAway ? !fields.some(field => field.activeFocus) : !editing && Window.active;
         pressedAway = false;
         if (gone && waiting && !refused)
-            entries.leaveRow(index);
+            entries.leaveRow(index, page === EaGlobals.Vars.appBarCurrentIndex);
     }
 }
