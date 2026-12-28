@@ -52,6 +52,26 @@ function clickPoint(control) {
     return right > left && bottom > top ? {x: (left + right) / 2, y: (top + bottom) / 2} : null;
 }
 
+// A newly enabled item can already have a geometry before its viewport has painted it.
+function pointerAfterFrame(testCase, window, item) {
+    const ready = () => {
+        if (!item || !item.enabled || !clickPoint(item))
+            return false;
+        for (let ancestor = item; ancestor; ancestor = ancestor.parent) {
+            if (ancestor.moving === true || ancestor.folding === true || ancestor.underway === true
+                || testCase.isPolishScheduled(ancestor))
+                return false;
+        }
+        return true;
+    };
+    const name = item?.objectName || String(item);
+    testCase.tryVerify(ready, 2000, "The pointer target and its layout settle: " + name);
+    window.update();
+    testCase.verify(testCase.waitForRendering(window.contentItem, 2000), "The settled pointer target draws a frame: " + name);
+    testCase.verify(ready(), "The drawn pointer target stays ready for input: " + name);
+    return clickPoint(item);
+}
+
 function exposed(control) {
     return clickPoint(control) !== null;
 }

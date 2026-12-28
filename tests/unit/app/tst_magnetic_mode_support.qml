@@ -78,9 +78,9 @@ Item {
             Session.closeProject();
             Turn.end(selector, message => test.warn(message));
         }
-        function tap(control) {
+        function tap(control, point = null) {
             tryVerify(() => control && control.enabled && Ui.exposed(control), 1000, "The real control is enabled and exposed: " + control?.objectName);
-            const point = Ui.clickPoint(control);
+            point = point ?? Ui.clickPoint(control);
             let delay = 0;
             for (let parent = control.parent; parent; parent = parent.parent)
                 if (typeof parent.pressDelay === "number")
@@ -107,9 +107,9 @@ Item {
             const name = "structures.structure." + index;
             const chip = () => Probe.visualObjectsNamed(table, name)[0];
             tryVerify(() => !!chip(), 1200, "The Crystal row supplies its real Structure chip");
-            host.update();
-            verify(waitForRendering(host.contentItem), "The Structure row is rendered before input");
-            tap(chip());
+            const target = chip();
+            const point = Ui.pointerAfterFrame(test, host, target);
+            tap(target, point);
             const menu = findChild(chip(), name + ".menu");
             tryCompare(menu, "opened", true, 2000, "The Structure chip opens its dropdown");
             const magnetic = menu.itemAt(1);

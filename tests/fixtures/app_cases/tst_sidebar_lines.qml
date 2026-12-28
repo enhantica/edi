@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Window
 import QtTest
 import TooltipAcceptance 1.0
 
@@ -10,6 +11,7 @@ import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
+import "../../unit/app/UiInteraction.js" as Ui
 
 // The groups of a sidebar tab with one of them open (edi ADR-0017 §3): every title stays while all fits; where it does
 // not, two or more folded groups below the open one are a line of icons, and where that is not enough, those above as
@@ -145,6 +147,10 @@ Item {
             mouseClick(group(name).titleArea);
             settle();
         }
+        function pressDrawnControl(item) {
+            const point = Ui.pointerAfterFrame(this, root.Window.window, item);
+            mouseClick(item, point.x, point.y);
+        }
         function settle() {
             tryVerify(() => !column.groups.some(each => each.folding), 3000);
             wait(20);
@@ -258,13 +264,14 @@ Item {
         function test_the_chevron_and_the_empty_line_fold() {
             const line = findChild(column, "sideBar.lineAbove");
             press("moments");
-            mouseClick(findChild(line, "sideBar.lineAbove.fold"));
+            pressDrawnControl(findChild(line, "sideBar.lineAbove.fold"));
             settle();
             compare(column.groups.filter(each => !each.collapsed).length, 0);
             compare(column.above.length, 0);
             compare(box(group("moments")).y, 6 * root.title, "every title is back");
 
             press("moments");
+            Ui.pointerAfterFrame(this, root.Window.window, column);
             mouseClick(column, column.width - 60, root.title / 2);
             settle();
             verify(group("moments").collapsed);
@@ -272,6 +279,7 @@ Item {
 
             press("sites");
             compare(names(column.below), "adp magnetic moments");
+            Ui.pointerAfterFrame(this, root.Window.window, column);
             mouseClick(column, column.width - 60, column.height - root.title / 2);
             settle();
             verify(group("sites").collapsed);
@@ -458,7 +466,7 @@ Item {
             compare(findChild(line, "sideBar.lineAbove.more").text, "+4");
             compare(group("g0").opacity, 1);
             compare(group(`g${line.shown}`).opacity, 0);
-            mouseClick(findChild(line, "sideBar.lineAbove.more"));
+            pressDrawnControl(findChild(line, "sideBar.lineAbove.more"));
             settle();
             compare(column.above.length, 0, "it folds, as the chevron does");
         }

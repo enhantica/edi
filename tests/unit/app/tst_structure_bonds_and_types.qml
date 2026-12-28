@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import QtTest
 import edi.app
@@ -6,7 +7,6 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
-
 Item {
     id: surface
     width: 1200
@@ -236,8 +236,7 @@ Item {
             verify(editor.text !== before, "The isotope edit changes the actual atom row");
             const apply = findChild(page, "text.apply");
             tryCompare(apply, "enabled", true, 1000, "Changing the isotope enables the real Text Apply");
-            let point;
-            tryVerify(() => (point = Ui.clickPoint(apply)) !== null, 3000, "The real Apply button becomes exposed after the Text tab settles");
+            const point = Ui.pointerAfterFrame(test, surface.Window.window, apply);
             mouseClick(apply, point.x, point.y);
             tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === symbol, 3000, "Applying Text puts the typed isotope in the atom table model");
         }
