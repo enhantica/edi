@@ -60,9 +60,9 @@ function joint(proof, root, independent, axes = "tof") {
         const wavelength=[1.54,1.87][row];
         text=text.slice(0,header);
         if(cwl) {
-            text=text.replace("_experiment_type.beam_mode time-of-flight", '_experiment_type.beam_mode "constant wavelength"').replace("_peak.type tof-pseudo-voigt","_peak.type cwl-tch-pseudo-voigt");
-            text=text.replace(/^_instrument.calib_d_to_tof_.*\n/gm,"").replace(/^_instrument.setup_twotheta_bank.*\n/gm,"").replace(/^_peak.broad_.*\n/gm,"");
-            text+="_instrument.setup_wavelength "+wavelength+"\n_instrument.calib_twotheta_offset 0\n_peak.broad_gauss_u 0\n_peak.broad_gauss_v 0\n_peak.broad_gauss_w .15\n_peak.broad_lorentz_x 0\n_peak.broad_lorentz_y 0\n";
+            text=text.replace("_experiment_type.beam_mode time-of-flight", '_experiment_type.beam_mode "constant wavelength"').replace("_peak_profile.function tof_pseudo_voigt", "_peak_profile.function cwl_tch_pseudo_voigt");
+            text=text.replace(/^_instrument.calib_d_to_tof_.*\n/gm,"").replace(/^_instrument.setup_twotheta_bank.*\n/gm,"").replace(/^_instrument_profile\.broad_.*\n/gm, "");
+            text+="_instrument.setup_wavelength "+wavelength+"\n_instrument.calib_twotheta_offset 0\n_instrument_profile.broad_gauss_u 0\n_instrument_profile.broad_gauss_v 0\n_instrument_profile.broad_gauss_w .15\n_instrument_profile.broad_lorentz_x 0\n_instrument_profile.broad_lorentz_y 0\n";
         }
         text+="loop_\n_data."+(cwl?"two_theta":"time_of_flight")+"\n_data.intensity_meas\n_data.intensity_meas_su\n";
         for(let index=0;index<=128;++index) {
