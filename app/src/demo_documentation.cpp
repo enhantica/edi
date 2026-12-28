@@ -301,6 +301,17 @@ bool DemoDriver::prepareDocumentationInputs(const QJSValue& declaration, QJSValu
     return true;
 }
 
+bool DemoDriver::startLoad(ProjectViewModel& project, const std::function<bool()>& load) {
+    QString question;
+    const auto asked = QObject::connect(&project, &ProjectViewModel::oneWayAsked, this,
+                                        [&question](int, const QString& name) { question = name; });
+    const bool started = load();
+    QObject::disconnect(asked);
+    if (started || question.isEmpty()) return started;
+    auto* ok = locate(question + ".ok", false);
+    return ok != nullptr && QMetaObject::invokeMethod(ok, "click") && project.startedDataLoad() != 0;
+}
+
 std::optional<bool> DemoDriver::documentationAction(const QString& action) {
     if (action.startsWith("examples.open.") || action.startsWith("open-cli-project:") ||
         action.startsWith("open-project:")) {
@@ -387,18 +398,8 @@ std::optional<bool> DemoDriver::documentationAction(const QString& action) {
         }
         return true;
     }
-    // A load over data already in the project asks before it replaces them (edi ADR-0149): the walkthrough's user agrees.
     const auto loaded = [this](ProjectViewModel& project, const std::function<bool()>& load) {
-        QString question;
-        const auto asked = QObject::connect(&project, &ProjectViewModel::oneWayAsked, this,
-                                            [&question](int, const QString& name) { question = name; });
-        bool started = load();
-        QObject::disconnect(asked);
-        if (!started && !question.isEmpty()) {
-            auto* ok = locate(question + ".ok", false);
-            started = ok != nullptr && QMetaObject::invokeMethod(ok, "click") && project.startedDataLoad() != 0;
-        }
-        return wait_for_load_question(project, started) != LoadWait::refused;
+        return wait_for_load_question(project, startLoad(project, load)) != LoadWait::refused;
     };
     if (action.startsWith("import-data:")) {
         auto* session = session_for(window_);

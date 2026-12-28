@@ -6,7 +6,8 @@
 # fails, as CI recorded it (KnownRed in known_reds.py): for pytest the exception class and the frame it fails at, for
 # a Qt Quick function its file(line) and wording; a browser check has none. Only that failure is the known red; any
 # other failure of the test is red, and an entry without `error` (or a `setup_error`) matches no failure. Fill them from
-# a run's saved outcomes, whose failed rows carry the identity CI saw (`phase` and `error`).
+# a run's saved outcomes, whose failed rows carry the identity CI saw (`phase` and `error`). A Python wrapper that
+# reports several different native errors at the same line can also require the specific `message_contains` text.
 
 [[test]]
 nodeid = "tests/integration/app/test_sequential_pattern_drawing.py::test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill[fills]"
@@ -2412,87 +2413,6 @@ expires = 2027-01-15
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-scan-replace-copy-fresh-folder-linked]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The saved scan does not keep the name of the folder it was read from; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:141"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-scan-replace-link-fresh-folder-linked]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The saved scan does not keep the name of the folder it was read from; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:141"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-copy-all]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-copy-linked]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-download-all]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-download-linked]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-folder-all]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-folder-linked]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-save-all]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[protected-current]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -2896,19 +2816,41 @@ issue = "493"
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:dark]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "The card's small header text has a contrast of 4.3 (light) and 3.8 (dark) in the colours ADR-0120 gives, below the 4.5 the test asks."
+reason = "The approved dark callout header title, drag grip and step counter give 3.83:1 contrast against the callout background. The owner will review these colours in 26.22."
+issue = "493"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#c9a46a","#5e4522"],["tutorial.progress","Step 1 of 41","#c9a46a","#5e4522"],["tutorial.title","Workflow tabs","#c9a46a","#5e4522"]]'
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:dark-footer]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The approved dark Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
 issue = "493"
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#c9a46a","#5e4522"],["","#8e7042","#5e4522"],["","#c9a46a","#5e4522"]]'
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:light]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "The card's small header text has a contrast of 4.3 (light) and 3.8 (dark) in the colours ADR-0120 gives, below the 4.5 the test asks."
+reason = "The approved light callout header title, drag grip and step counter give 4.26:1 contrast against the callout background. The owner will review these colours in 26.22."
+issue = "493"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#9a6a20","#fff2dc"],["tutorial.progress","Step 1 of 41","#9a6a20","#fff2dc"],["tutorial.title","Workflow tabs","#9a6a20","#fff2dc"]]'
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:light-footer]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The approved light Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
 issue = "493"
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#9a6a20","#fff2dc"],["","#d1b587","#fff2dc"],["","#9a6a20","#fff2dc"]]'
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[disabled_tabs_have_exact_text_and_enabled_tabs_are_specific]"
@@ -3580,18 +3522,20 @@ issue = "493"
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-1.1-2]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+reason = "Lesson 1.1 reveals Examples automatically and gives no earlier instruction to open it. Present in v26.20; for 26.22."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+message_contains = "silent reveal cannot replace instruction: examples.search in group.examples"
 issue = "493"
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-1.1-3]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+reason = "Lesson 1.1 reveals Examples automatically and gives no earlier instruction to open it. Present in v26.20; for 26.22."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+message_contains = "silent reveal cannot replace instruction: examples.open.pd-neut-cwl_lbco-hrpt in group.examples"
 issue = "493"
 
 [[test]]
@@ -17567,231 +17511,6 @@ error = "IoError tests/system/py/test_joint_bank_ties.py:36"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-save-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-zip-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-cwl-unchanged-web-zip-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-scan-replace-copy-fresh-folder-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The saved scan does not keep the name of the folder it was read from; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:141"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-scan-replace-link-fresh-folder-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The saved scan does not keep the name of the folder it was read from; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:141"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-unchanged-web-copy-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-unchanged-web-copy-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-unchanged-web-download-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-unchanged-web-download-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-unchanged-web-folder-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-unchanged-web-folder-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-unchanged-web-save-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-unchanged-web-save-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-unchanged-web-zip-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[powder-tof-unchanged-web-zip-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-cwl-unchanged-web-copy-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-cwl-unchanged-web-copy-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-cwl-unchanged-web-download-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-cwl-unchanged-web-download-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-cwl-unchanged-web-folder-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-cwl-unchanged-web-folder-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-cwl-unchanged-web-save-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-cwl-unchanged-web-save-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-cwl-unchanged-web-zip-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-cwl-unchanged-web-zip-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A file given to the browser is copied into the project, never linked; the test expects a link."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-existing-copy-zip-linked]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -17820,96 +17539,6 @@ issue = "498"
 
 [[test]]
 nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-fresh-zip-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A linked time-of-flight single-crystal file is not admitted; a repair is written."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-web-copy-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A linked time-of-flight single-crystal file is not admitted; a repair is written."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-web-copy-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A linked time-of-flight single-crystal file is not admitted; a repair is written."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-web-download-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A linked time-of-flight single-crystal file is not admitted; a repair is written."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-web-download-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A linked time-of-flight single-crystal file is not admitted; a repair is written."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-web-folder-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A linked time-of-flight single-crystal file is not admitted; a repair is written."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-web-folder-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A linked time-of-flight single-crystal file is not admitted; a repair is written."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-web-save-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A linked time-of-flight single-crystal file is not admitted; a repair is written."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-web-save-linked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A linked time-of-flight single-crystal file is not admitted; a repair is written."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:133"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-web-zip-all]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "A linked time-of-flight single-crystal file is not admitted; a repair is written."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_linked_experiment_payloads.py:128"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-web-zip-linked]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "A linked time-of-flight single-crystal file is not admitted; a repair is written."
@@ -25090,22 +24719,44 @@ issue = "493"
 expires = 2027-01-15
 
 [[test]]
-nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable"
+nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable:light"
 platforms = ["Linux"]
-owner = "slot A"
-reason = "The card's small header text has a contrast of 4.3 (light) and 3.8 (dark) in the colours ADR-0120 gives, below the 4.5 the test asks."
+owner = "slot C"
+reason = "The approved light callout header title, drag grip and step counter give 4.26:1 contrast against the callout background. The owner will review these colours in 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1541) (dark) 'Actual callout text retains the normal-text #.#:# readability contrast in both themes:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1600) (light) 'The callout header retains #.#:# contrast:"
+message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#9a6a20","#fff2dc"],["tutorial.progress","Step 1 of 41","#9a6a20","#fff2dc"],["tutorial.title","Workflow tabs","#9a6a20","#fff2dc"]]'
 
 [[test]]
-nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_real_action_advances_without_next"
+nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable:light-footer"
 platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+owner = "slot C"
+reason = "The approved light Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1603) (automatic-background) The user's input opens the actual background choices"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1596) (light-footer) 'The callout footer glyphs retain #.#:# contrast:"
+message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#9a6a20","#fff2dc"],["","#d1b587","#fff2dc"],["","#9a6a20","#fff2dc"]]'
+
+[[test]]
+nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable:dark"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The approved dark callout header title, drag grip and step counter give 3.83:1 contrast against the callout background. The owner will review these colours in 26.22."
+issue = "493"
+expires = 2027-01-15
+error = "tests/unit/app/tst_tutorial_navigation.qml(1600) (dark) 'The callout header retains #.#:# contrast:"
+message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#c9a46a","#5e4522"],["tutorial.progress","Step 1 of 41","#c9a46a","#5e4522"],["tutorial.title","Workflow tabs","#c9a46a","#5e4522"]]'
+
+[[test]]
+nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable:dark-footer"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The approved dark Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
+issue = "493"
+expires = 2027-01-15
+error = "tests/unit/app/tst_tutorial_navigation.qml(1596) (dark-footer) 'The callout footer glyphs retain #.#:# contrast:"
+message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#c9a46a","#5e4522"],["","#8e7042","#5e4522"],["","#c9a46a","#5e4522"]]'
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_explanation_waits_for_next"
@@ -25114,7 +24765,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1626) (lesson-#.#) 'Each scientific lesson has its independently identified explanation with no action check' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1650) (lesson-#.#) 'Each scientific lesson has its independently identified explanation with no action check' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_named_parameter_rows_survive_view_changes"
@@ -25139,7 +24790,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1764) () The written step resolves one currently visible control, including dialog fields"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1788) () The written step resolves one currently visible control, including dialog fields"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_status_strip_stays_fixed_and_drives_the_same_tutorial"
@@ -25156,7 +24807,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2429) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2453) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_table_lifecycle_emits_no_qml_runtime_errors"
@@ -25197,7 +24848,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2912) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2936) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_analysis_order_and_every_filter_control_are_explained"
@@ -25206,7 +24857,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2944) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2968) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_next_runs_fit_before_results_pattern_and_correlations"
@@ -25215,7 +24866,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1793) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1817) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_rightmost_strip_does_not_move_when_fit_status_appears"
@@ -25232,7 +24883,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3081) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3105) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_project_text_apply_is_explained_exactly_once"
@@ -25241,7 +24892,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3285) () The tour explains the text apply button exactly once across all pages"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3309) () The tour explains the text apply button exactly once across all pages"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_disabled_tabs_have_exact_text_and_enabled_tabs_are_specific"

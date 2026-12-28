@@ -68,6 +68,7 @@
 #include "fit_view_model.hpp"
 #include <QtQml/qqmlextensionplugin.h>
 #include "assistant_history.hpp"
+#include "assistant_markdown.hpp"
 #include "assistant_view_model.hpp"
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
@@ -2362,6 +2363,52 @@ private slots:
         QCOMPARE(card->property("tables").toString(),
                  QString("| Step | Kept |\n| --- | --- |\n| Step 1: Scale | 3 of 3 |\n| Step 2: Background | 1 of 1 |\n| Step 3: All parameters at once | 4 of 4 |\n\n"
                          "| Agreement | Rwp |\n| --- | --- |\n| Final fit | 4.2 % |\n"));
+    }
+    void formattingLongFitReportPublishesOneDocumentChange() {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nTextEdit { width: 560; height: 360; wrapMode: TextEdit.Wrap }", QUrl());
+        QScopedPointer<QObject> editorObject(component.create());
+        auto* editor = qobject_cast<QQuickItem*>(editorObject.data());
+        QVERIFY2(editor, qPrintable(component.errorString()));
+        QQuickWindow window;
+        editor->setParentItem(window.contentItem());
+        window.resize(600, 400);
+        window.show();
+        auto* target = editor->property("textDocument").value<QQuickTextDocument*>();
+        QVERIFY2(target && target->textDocument(), "The real TextEdit must expose its live document");
+
+        constexpr int reportRows = 60;
+        QString source = "| Step | Kept | Outcome |\n| --- | --- | --- |\n";
+        for (int step = 1; step <= reportRows; ++step)
+            source += QStringLiteral("| Step %1 | 2 of 3 | accepted |\n").arg(step);
+        const QColor original("#dce8f1"), changed("#a5c2d8"), base("#f8f6f0");
+        edi_app::AssistantMarkdown markdown(editor);
+        markdown.setEditor(editor);
+        markdown.setDocument(target);
+        markdown.setMarkdown(true);
+        markdown.setTableBaseColor(base);
+        markdown.setTableShadeColor(original);
+        markdown.setSource(source);
+
+        auto* document = target->textDocument();
+        const auto frames = document->rootFrame()->childFrames();
+        QCOMPARE(frames.size(), 1);
+        auto* table = qobject_cast<QTextTable*>(frames.first());
+        QVERIFY2(table, "The fit steps must be rendered as a native text table");
+        QCOMPARE(table->rows(), reportRows + 1);
+        QCOMPARE(table->columns(), 3);
+        QCOMPARE(table->cellAt(2, 0).format().background().color(), original);
+        QCOMPARE(table->cellAt(reportRows, 2).format().background().color(), original);
+        QCOMPARE(table->cellAt(1, 0).format().background().color(), base);
+
+        QSignalSpy changes(document, &QTextDocument::contentsChange);
+        QVERIFY2(changes.isValid(), "Observe the live document's layout change notification");
+        markdown.setTableShadeColor(changed);
+        QCOMPARE(table->cellAt(2, 0).format().background().color(), changed);
+        QCOMPARE(table->cellAt(reportRows, 2).format().background().color(), changed);
+        QCOMPARE(table->cellAt(1, 0).format().background().color(), base);
+        QCOMPARE(changes.size(), 1);
     }
     // Reports older conversations saved as plain text, each with every parameter's value.
     void savedFitReportIsShownAsTables_data() {

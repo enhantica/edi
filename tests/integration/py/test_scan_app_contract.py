@@ -1108,16 +1108,21 @@ def create_dialog_check(text):
         'Create wiring: the dialog owns the project that opened it'
     )
     dialog = source('qml/Pages/Experiment/ExperimentTypeDialog.qml')
-    open_create = block(dialog, 'function openCreate(')
     return (
-        'return [true,false].map(takes=>{'
-        'const group={project:{takesChanges:()=>takes}};'
-        'let called=0,creating=false,experiment={},experimentIndex=4;'
-        'const open=()=>called++;'
-        + open_create
+        'return [[true,null],[true,"existing draft"],[false,null]].map(([takes,target])=>{'
+        'const calls=[];'
+        'const project={takesChanges:()=>takes,newExperimentTarget:target,'
+        'newExperimentValues:["wavelength"],openNewExperiment(){'
+        'calls.push(["draft"]);this.newExperimentTarget="new draft";}};'
+        'const group={project};'
+        'const valueFields={fill:(...args)=>calls.push(["fill",...args])};'
+        'let creating=false,experiment={},experimentIndex=4,finished=true;'
+        'const open=()=>calls.push(["open"]);'
+        + block(dialog, 'function begin(')
+        + block(dialog, 'function openCreate(')
         + ';const typeDialog={openCreate};'
         + property_value(create, 'onClicked')
-        + ';return [called,creating,experiment,experimentIndex];});'
+        + ';return [calls,creating,experiment,experimentIndex,finished];});'
     )
 
 
@@ -1202,8 +1207,12 @@ console.log(JSON.stringify([openState(),[
     ):
         program = program.replace(marker, handler)
     opened, loaded = javascript(program)
-    assert opened == [[1, True, None, -1], [0, False, {}, 4]], (
-        'Create wiring: the enabled button opens a clean Create dialog for a new experiment, '
+    assert opened == [
+        [[['draft'], ['fill', ['wavelength'], False], ['open']], True, None, -1, False],
+        [[['open']], True, None, -1, False],
+        [[], False, {}, 4, True],
+    ], (
+        'Create wiring: the real begin fills a fresh draft, preserves an existing draft, '
         'and a project that takes no changes opens and resets nothing'
     )
     # test_create_collects_until_create presses Create and OK of Type in the real dialogs.
@@ -1228,30 +1237,47 @@ def test_type_selectors_live_in_explorer_and_follow_selected_row():
     dialog = source('qml/Pages/Experiment/ExperimentTypeDialog.qml')
     program = (
         """
-function exercise(remembered) {
+function exercise(remembered, visible=false, cancellable=true) {
     const calls=[];
+    const draft={id:'draft'};
+    const pending=[];
     const row={index:2,experiment:{id:'clicked row'}};
     const project={currentExperiment:{id:'previous group'},currentExperimentIndex:0,
+        newExperimentTarget:draft,
+        cancelNewExperiment() {
+            calls.push(['cancel draft']);
+            if(cancellable) this.newExperimentTarget=null;
+            return cancellable;
+        },
         selectExperimentGroup(index) {
             calls.push(['select group',index]);
             this.currentExperiment=remembered ? {id:'remembered bank'} : null;
             this.currentExperimentIndex=7;
         }};
-    let creating=true,experimentIndex=-1;
-    const dialog={project,get experimentIndex(){return experimentIndex}};
-    const Qt={binding:expression=>expression};
+    let creating=true,experimentIndex=-1,finished=false;
+    const dialog={project,experiment:()=>draft,get experimentIndex(){return experimentIndex},
+        reopen:function(asked) DIALOG_REOPEN};
+    const Qt={binding:expression=>expression,
+        callLater:(callback,target)=>pending.push([callback,target])};
     const open=()=>calls.push(['open',creating,experimentIndex,dialog.experiment().id]);
+    function settle() DIALOG_SETTLE
     const typeDialog={openType:function(experiment,index) DIALOG_OPEN};
     const group={openType:function(row,experiment) EXPLORER_OPEN};
     CLICK;
+    if(pending.length) {
+        const [callback,target]=pending[0];
+        return [calls,creating,finished,pending.length,callback===dialog.reopen,target.id];
+    }
     project.currentExperiment={id:'replacement bank'};
     const replacement=dialog.experiment().id;
     project.currentExperimentIndex=8;
     project.currentExperiment={id:'other bank'};
     return [calls,replacement,dialog.experiment().id];
 }
-console.log(JSON.stringify([exercise(true),exercise(false)]));
+console.log(JSON.stringify([exercise(true),exercise(false),exercise(true,true),exercise(true,true,false)]));
 """
+        .replace('DIALOG_REOPEN', function_body(dialog, 'reopen'))
+        .replace('DIALOG_SETTLE', function_body(dialog, 'settle'))
         .replace('DIALOG_OPEN', function_body(dialog, 'openType'))
         .replace('EXPLORER_OPEN', function_body(explorer, 'openType'))
         .replace('CLICK', property_value(cell, 'onClicked'))
@@ -1267,9 +1293,16 @@ console.log(JSON.stringify([exercise(true),exercise(false)]));
             'replacement bank',
             'clicked row',
         ],
+        [
+            [['select group', 2], ['cancel draft'], ['open', False, 7, 'remembered bank']],
+            'replacement bank',
+            'remembered bank',
+        ],
+        [[['select group', 2], ['cancel draft']], True, False, 1, True, 'draft'],
     ], (
         'The clicked Type cell selects its group before opening on its remembered bank or row '
-        'fallback. The popup follows a replacement in that slot without following another bank.'
+        'fallback and follows replacements in that slot. A visible draft must cancel before Type '
+        'opens, or keep Create active and schedule its own reopen while the draft is committed.'
     )
     component = block(dialog, 'ExperimentTypeGroup {')
     assert 'experiments.typeDialog.type' in property_value(component, 'objectName'), (

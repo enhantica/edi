@@ -349627,7 +349627,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_is_next_to_its_named_control:9-sideBar.tab.extras@1200x800]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_is_next_to_its_named_control:9-sideBar.tab.extras@1440x1000]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_is_one_opaque_curve_outline]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:dark-footer]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:dark]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:light-footer]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:light]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_uses_amber:dark]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_uses_amber:light]
@@ -356124,7 +356126,9 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_alias
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_aliases.py::test_short_names_select_the_same_explicit_declared_setting[P 21/c]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_aliases.py::test_short_names_select_the_same_explicit_declared_setting[P21/c]
 0.000	tests/unit/py/test_publication_observer_closure.py::test_every_relative_and_absolute_static_input_is_observed
+0.000	tests/unit/py/test_publication_observer_closure.py::test_libcxx_overloads_keep_the_shared_error_pointer_delegate
 0.000	tests/unit/py/test_publication_observer_closure.py::test_two_possible_delegate_imports_refuse_ambiguous_binding
+0.000	tests/unit/py/test_publication_observer_closure.py::test_two_wrappers_cannot_replace_the_same_typed_import
 0.000	tests/unit/py/test_publication_observer_closure.py::test_unprovable_publication_imports_refuse_without_a_receipt[missing]
 0.000	tests/unit/py/test_publication_observer_closure.py::test_unprovable_publication_imports_refuse_without_a_receipt[no-import]
 0.000	tests/unit/py/test_publication_observer_closure.py::test_unprovable_publication_imports_refuse_without_a_receipt[overload]
