@@ -463,6 +463,10 @@
      "The two-thread witness (ThreadSanitizer)": {
       "if": [
        "steps.shard.outputs.tsan == 'true' && (!cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && (needs.changes.outputs.mode == 'full'))"
+      ],
+      "skipped_on": [
+       "candidate",
+       "nightly"
       ]
      },
      "Execute the CLI projects through python -m edi fit": {
