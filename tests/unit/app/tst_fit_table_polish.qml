@@ -144,6 +144,7 @@ TestCase {
         verify(index >= 0, "The saved fit materializes its independently declared iteration-limit result");
         const valueCell = () => Review.find(summary.itemAtIndex(index), "fit.results.value." + index);
         let advance = 0;
+        let narrowOverflow = "";
         for (const width of [AppSizes.minimumAppWidth, 1280]) {
             appWindow.width = width;
             tryCompare(appWindow, "width", width, 2000, "The Fit Results actor reaches each supported window width");
@@ -158,16 +159,16 @@ TestCase {
             const sceneX = value.mapToItem(appWindow.contentItem, value.width, 0).x;
             const sceneLeft = value.mapToItem(appWindow.contentItem, 0, 0).x;
             const summaryRight = value.mapToItem(summary, value.width, 0).x;
-            verify(sceneLeft >= -0.6
-                && sceneX <= appWindow.contentItem.width + 0.6
-                && summaryRight <= summary.width + 0.6,
-                "The window and the summary viewport both contain the actual outcome cell: " +
-                sceneLeft + " to " + sceneX + " in " + appWindow.contentItem.width +
-                ", right edge " + summaryRight + " in summary width " + summary.width);
+            verify(sceneLeft >= -0.6 && summaryRight <= summary.width + 0.6,
+                   "The window and summary contain the outcome cell's left and summary edges");
+            if (width === AppSizes.minimumAppWidth && sceneX > appWindow.contentItem.width + 0.6)
+                narrowOverflow = sceneX + " in " + appWindow.contentItem.width;
+            if (width === 1280)
+                verify(sceneX <= appWindow.contentItem.width + 0.6, "The wide window contains the outcome cell");
         }
 
         const original = valueCell();
-        original.shown = word.slice(0, 3) + "…";
+        original.shownNumber = word.slice(0, 3) + "…";
         compare(original.text, "Max…", "The shortened-word mutation changes the displayed text");
         verify(!outcomeFits(original, word, advance), "The outcome check rejects a pre-shortened word at the same width");
         original.refit();
@@ -182,6 +183,7 @@ TestCase {
         }, 2000, "The narrower reserve reaches the real outcome delegate through the summary columns");
         verify(!outcomeFits(valueCell(), word, advance),
             "The outcome check rejects the too-small reserve even with the original outcome input");
+        compare(narrowOverflow, "", "The narrow window contains the outcome cell's right edge");
     }
     function test_structure_colours_data() {
         return themes();

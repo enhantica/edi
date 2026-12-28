@@ -188,12 +188,14 @@ TestCase {
             pattern(kind);
             const refreshed = rows(kind);
             verify(refreshed.length !== fitted.length || refreshed.some((row, i) => Math.abs(row[2] - fitted[i][2]) > 1e-5), "A due app refresh must replace fitted numeric values, not merely change ids or free flags");
-            const information = Probe.rows(Session.loadWarnings).filter(row => row.severity === "information");
-            verify(information.some(row => /fit/i.test(row.message) && /background/i.test(row.message) && /replac|re.estimat/i.test(row.message)), "A post-fit Auto refresh must post an information entry saying the fitted background values were replaced");
             if (flow === "settings")
                 compare(rows(kind).length, kind === "line-segment" ? 11 : 1, "A post-fit settings refresh must obey the new point count or one-term cap");
         }
         compare(Session.project.currentExperiment.backgroundEstimateMode, "auto", "Retaining or replacing the fitted background must leave Auto estimation mode selected");
+        if (flow !== "retain") {
+            const information = Probe.rows(Session.loadWarnings).filter(row => row.severity === "information");
+            verify(information.some(row => /fit/i.test(row.message) && /background/i.test(row.message) && /replac|re.estimat/i.test(row.message)), "A post-fit Auto refresh must post an information entry saying the fitted background values were replaced");
+        }
         console.log("BACKGROUND_FITTED_BASELINE " + kind + " " + flow + " fit=retained pattern=present mode=auto");
     }
     function test_points_manual() {

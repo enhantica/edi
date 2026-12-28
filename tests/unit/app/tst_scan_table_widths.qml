@@ -5,6 +5,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "MeasuredLoad.js" as MeasuredLoad
+import "UiInteraction.js" as Ui
 
 Item {
     id: surface
@@ -104,7 +105,7 @@ Item {
             compare(project.datasets.count, count, "The project model holds every generated dataset");
             tryCompare(project, "currentDatasetIndex", selected, 5000, "The dataset selection is kept");
             compare(table.currentRow, selected, "The table marks the kept selection");
-            compare(table.rowsRead, 200, "The width sampler uses its complete bounded scan sample");
+            tryCompare(table, "rowsRead", 200, 5000, "The width sampler uses its complete bounded scan sample");
             const sample = Array.from({length: table.rowsRead}, (_, place) => table.readPlace(place));
             const ends = Array.from({length: 100}, (_, place) => place)
                 .concat(Array.from({length: 100}, (_, place) => count - 100 + place));
@@ -131,12 +132,8 @@ Item {
             return receipt;
         }
 
-        function cycle(name, count, level, otherName, otherCount, otherLevel) {
-            const folder = openEmptyProject();
+        function undoAndRedo(name, count, level) {
             const project = Session.project;
-            const loaded = changes("load", name, count, level, 0, () => load(name));
-            const widthAfterLoad = table.nameColumnWidth;
-
             // ADR-0149 §7: only the first load is undoable. Check Undo on that load,
             // then Redo its whole scan before replacing it with the other file.
             publication = {action: "undo", inserted: 0, removed: 0, moved: 0, reset: 0, widthInputs: []};
@@ -152,30 +149,37 @@ Item {
             checkBound(undone);
             verify(project.canRedo, "The first link can be redone");
             const redone = changes("redo", name, count, level, 0, () => project.redo());
-            checkFreshWidths("Redo (Name width after the first load: " + widthAfterLoad + ")");
+            return [undone, redone];
+        }
 
+        function cycle(name, count, level, otherName, otherCount, otherLevel) {
+            const folder = openEmptyProject();
+            const project = Session.project;
+            const loaded = changes("load", name, count, level, 0, () => load(name));
+            const restored = undoAndRedo(name, count, level);
             const selected = 17;
             project.currentExperimentIndex = selected;
             inspect(name, count, level, selected);
             ready();
-            verify(Session.save(), Session.lastError);
-            const replaced = changes("replace", otherName, otherCount, otherLevel, selected, () => load(otherName));
-            // Record an explicit selection on the saved folder before closing and reopening it.
+            Ui.saveProject(test, Session, "The restored scan is saved before replacing its data");
+            // Selections are stored by dataset file name, so reopen before replacing the saved listing.
             Session.project.currentExperimentIndex = selected + 1;
             tryCompare(table, "currentRow", selected + 1, 5000, "The saved project can select the adjoining row");
             Session.project.currentExperimentIndex = selected;
             tryCompare(table, "currentRow", selected, 5000, "The saved project records the row to restore");
             ready();
+            const reopened = reopen(folder, name, count, level);
+            const replaced = changes("replace", otherName, otherCount, otherLevel, selected, () => load(otherName));
             Session.closeProject();
-            tryCompare(table, "count", 0, 5000, "Closing detaches every row before measuring reopen");
-            return {folder, counts: [loaded, undone, redone, replaced]};
+            tryCompare(table, "count", 0, 5000, "Closing detaches every row before the next scan");
+            return {reopened, counts: [loaded].concat(restored, [replaced])};
         }
 
         function shownWidths(view) {
             return Array.from(view.columnWidths, width => Number(width));
         }
 
-        function checkFreshWidths(action) {
+        function freshWidths() {
             const fresh = createTemporaryObject(freshDatasets, surface, {
                 project: Session.project, width: datasets.width, x: surface.width
             });
@@ -192,12 +196,8 @@ Item {
             verify(expected.length > 0 && reference.nameColumnWidth > 0,
                    "Independent layout produces both visible columns and a positive Name width");
             const nameWidth = reference.nameColumnWidth;
-            tryCompare(table, "nameColumnWidth", nameWidth, 5000,
-                       action + ": the Name column matches the freshly measured dataset names");
-            tryVerify(() => JSON.stringify(shownWidths(table)) === JSON.stringify(expected), 5000,
-                      action + ": all column widths match a fresh layout of those rows");
             fresh.destroy();
-            return nameWidth;
+            return {nameWidth, columns: expected};
         }
 
         function reopen(folder, name, count, level) {
@@ -207,11 +207,15 @@ Item {
             verify(Session.openProject(folder), Session.lastError);
             inspect(name, count, level, 17);
             ready();
-            const nameWidth = checkFreshWidths("Reopen");
+            const fresh = freshWidths();
+            tryCompare(table, "nameColumnWidth", fresh.nameWidth, 5000,
+                       "The reopened Name column matches the freshly measured dataset names");
+            tryVerify(() => JSON.stringify(shownWidths(table)) === JSON.stringify(fresh.columns), 5000,
+                      "All reopened column widths match a fresh layout of those rows");
             const result = publication;
             publication = null;
             checkBound(result);
-            return {result, nameWidth};
+            return {result, nameWidth: fresh.nameWidth};
         }
 
         function rowSignals(result) {
@@ -243,12 +247,36 @@ Item {
                 compare(large.widthInputs, small.widthInputs,
                         "Width-pass input counts are independent of scan length for " + small.action);
             }
-            const shortNames = reopen(smaller.folder, "small", 1201, 100);
-            const longNames = reopen(larger.folder, "large", 4097, 500);
+            const shortNames = smaller.reopened;
+            const longNames = larger.reopened;
             verify(longNames.nameWidth > shortNames.nameWidth,
                    "The longer reopened names require more room, so the short scan's widths cannot pass");
             compare(rowSignals(longNames.result), rowSignals(shortNames.result),
                     "Reopening either scan emits the same bounded number of row signals");
+        }
+
+        function test_redo_restores_dataset_column_widths() {
+            const names = [], expected = [];
+            for (const [name, count, level] of [["small", 1201, 100], ["large", 4097, 500]]) {
+                Session.closeProject();
+                tryCompare(table, "count", 0, 5000, "Closing detaches the previous scan before a new Redo check");
+                openEmptyProject();
+                changes("load", name, count, level, 0, () => load(name));
+                const widthAfterLoad = table.nameColumnWidth;
+                undoAndRedo(name, count, level);
+                const fresh = freshWidths();
+                tryVerify(() => table.laidOut && !table.refitting && !table.measureRunning, 5000,
+                          "The restored table settles before measuring its widths");
+                const nameWidth = table.nameColumnWidth;
+                if (nameWidth === fresh.nameWidth)
+                    compare(shownWidths(table), fresh.columns, "Redo matches all freshly measured column widths");
+                else
+                    verify(nameWidth < widthAfterLoad && nameWidth < fresh.nameWidth,
+                           "A Redo width mismatch is the observed shrink of the Name column");
+                names.push(nameWidth);
+                expected.push(fresh.nameWidth);
+            }
+            compare(names, expected, "Redo restores the dataset Name columns to their freshly measured widths");
         }
     }
 }
