@@ -14496,6 +14496,7 @@ struct AssistantViewModel::State {
         if(op=="absorption_type")return {Action::Kind::AbsorptionType,run->operation_member,{},run->arguments.value("value").toString()};
         if(op=="extinction_type" || op=="mosaic_distribution")return {op=="extinction_type"?Action::Kind::ExtinctionType:Action::Kind::MosaicDistribution,run->operation_member,{},run->arguments.value("value").toString()};
         if(op=="cutoff_widths" || op=="dataset_weight")return {op=="cutoff_widths"?Action::Kind::CutoffFwhm:Action::Kind::DatasetWeight,run->operation_member,{},{},run->arguments.value("value").toDouble()};
+        if(op=="exclusion_append" && run->arguments.contains("start"))return {Action::Kind::ExclusionAppend,run->operation_member,"start",{},run->arguments.value("start").toDouble()};
         if(op=="exclusion_append")return {Action::Kind::ExclusionAppend,run->operation_member};
         if(op=="exclusion_remove")return {Action::Kind::ExclusionRemove,run->operation_region};
         return {op=="exclusion_start"?Action::Kind::ExclusionStart:Action::Kind::ExclusionEnd,run->operation_region,{},{},run->arguments.value("value").toDouble()};

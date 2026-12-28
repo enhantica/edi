@@ -2409,6 +2409,8 @@ private slots:
         row("relation-flag-text", "edit_relation", {{"id", "c1"}, {"operation", "constraint_enabled"}, {"value", "yes"}}, "invalid");
         row("experiment-select", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "select"}}, "ok");
         row("experiment-region", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "exclusion_start"}, {"region", "r1"}, {"value", 10.5}}, "ok");
+        row("experiment-region-append", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "exclusion_append"}, {"start", 0}}, "ok");
+        row("experiment-region-start-text", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "exclusion_append"}, {"start", "0"}}, "invalid_range/value");
         row("experiment-cutoff-text", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "cutoff_widths"}, {"value", "8"}}, "invalid_range/value");
         row("experiment-phase-flag", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "phase_enabled"}, {"phase", "lbco"}, {"value", 1}}, "unsupported_input/value");
         row("experiment-operation", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "rename"}}, "unsupported_input/field");
@@ -7571,6 +7573,42 @@ private slots:
         qInfo("tied rows read %d, boxes given back %d", seen, freed);
     }
 
+    // One bound a call: with its start given, a region that ends before the first measured point, at 10 degrees, is kept.
+    void aRegionBelowTheDataIsSetBoundByBound_data() {
+        QTest::addColumn<bool>("shown");
+        QTest::newRow("shown") << true;
+        QTest::newRow("ordinary") << false;
+    }
+    void aRegionBelowTheDataIsSetBoundByBound() {
+        QFETCH(bool, shown);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        project.experiments.front()->excluded_regions.clear();
+        edi::save_project_as(project, storage.filePath("project").toStdString());
+        const auto edit = [](QJsonObject arguments) {
+            arguments["experiment"] = "hrpt";
+            return QJsonObject{{"tool", "edit_experiment"}, {"arguments", arguments}};
+        };
+        const QJsonArray tools{edit({{"operation", "exclusion_append"}, {"start", 0}}),
+                               edit({{"operation", "exclusion_end"}, {"region", "1"}, {"value", 5}})};
+        std::vector<std::pair<double, double>> kept;
+        QList<QJsonObject> out;
+        toolAnswers(storage.filePath("project"), storage.filePath("answers"), tools, shown, out, {},
+                    [&](QQuickWindow&, edi_app::Session& session) {
+            // An edit that leaves no point goes back once it is calculated.
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating() && session.project()->viewSettled(), 30000);
+            QTest::qWait(200);
+            kept = edi::excluded_region_ranges(session.project()->assistantProject()->experiments.front()->excluded_regions);
+        });
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), tools.size());
+        for (const auto& answer : out)
+            QVERIFY2(answer.value("status").toString() == "completed", QJsonDocument(answer).toJson().constData());
+        QCOMPARE(kept, (std::vector<std::pair<double, double>>{{0, 5}}));
+    }
     // After an accepted fit, a trial that cannot be fitted is taken back by a click on the app bar's Undo: the accepted
     // values and free flags are on the project again before the assistant is told, and no fit follows by itself.
     // When Undo stays covered beyond its allowed wait, the automatic click takes nothing back. The next tool,
