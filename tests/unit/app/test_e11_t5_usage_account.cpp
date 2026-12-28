@@ -344,6 +344,17 @@ class UsageContextSwitch final : public QObject {
     void equalColumnsChanged();
 };
 
+// Nonspanning fixed widths return the context value without resizing it.
+constexpr auto fixedWidthTableInputs =
+    "property var fittedWidths: [];"
+    "property var columnTypes: [];"
+    "property string defaultColumnType: \"\";"
+    "property var contentWidths: [];"
+    "property bool kindFloors: false;"
+    "property var columnKinds: [];"
+    "property bool spansWidth: false;"
+    "property FontMetrics metrics: FontMetrics {} ";
+
 class UsageAccountProof final : public QObject {
     Q_OBJECT
     QQmlEngine* engine_;
@@ -1705,9 +1716,9 @@ class UsageAccountProof final : public QObject {
             QQmlComponent component(engine_);
             const QByteArray id = scenario == "id-precedence" ? "columns" : "storageHost";
             component.setData(
-                "import QtQml\nimport edi.app\nQtObject { id: " + id +
-                    "; required property var proof; property bool recordDestruction: false;"
-                    "property var fittedWidths: []; " +
+                "import QtQuick\nimport edi.app\nQtObject { id: " + id +
+                    "; required property var proof; property bool recordDestruction: false;" +
+                    fixedWidthTableInputs +
                     (reentry ? QByteArray() : QByteArray("property bool equalColumns: true; ")) +
                     "property var captureColumns: function() { return "
                     "ApplicationInfo.tableColumnWidths(); }"
@@ -1939,10 +1950,10 @@ class UsageAccountProof final : public QObject {
                          "the offered external value is the real typed QObject list");
             QQmlComponent component(engine_);
             component.setData(
-                "import QtQml\nimport edi.app\nQtObject { property var fittedWidths: [];"
-                "property bool equalColumns: true;"
-                "property var captureColumns: function() { return "
-                "ApplicationInfo.tableColumnWidths(); } }",
+                QByteArray("import QtQuick\nimport edi.app\nQtObject { ") + fixedWidthTableInputs +
+                    "property bool equalColumns: true;"
+                    "property var captureColumns: function() { return "
+                    "ApplicationInfo.tableColumnWidths(); } }",
                 QUrl("file:///e11-context-conversion-lifetime.qml"));
             QSignalSpy warnings(engine_, &QQmlEngine::warnings);
             prerequisite(warnings.isValid(), "actual conversion warnings are observed");
