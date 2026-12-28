@@ -539,8 +539,8 @@ function pointerAfterFrame(testCase, window, item, at = null) {
     return drawn;
 }
 
-// Arm before exposing the control. Press from the first frame callback that
-// observes it visible, enabled and inside the window, without a polish wait.
+// Software-rendered CI presses at the first callback seeing the exposed target.
+// A threaded callback alone cannot identify the frame's captured item state.
 function pressFirstDrawn(testCase, window, target, reveal, name) {
     let frame = 0;
     let first = null;
