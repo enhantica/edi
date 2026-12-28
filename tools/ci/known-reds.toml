@@ -25430,82 +25430,64 @@ error = "tests/unit/app/tst_stability_feedback.qml(220) () '#-#-# Home ruling: t
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_reset_literal_types_and_boundaries"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(30) () '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(30) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_color_coercion_and_same_engine_throw_identity"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(34) () '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(34) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_translation_and_actual_binding_dependencies"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(38) () '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(38) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_projection_catch_reentry_and_detached_owner_lifetime"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(43) () '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(43) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_null_member_receiver_descriptions"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(48) () '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(48) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_actual_context_lookup_and_notifications"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(52) \"stage\":\"factory-admission\",\"trace_index\":#,\"value\":"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(52) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_dot_and_name_lookup_order"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(58) () '"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_native_context_storage_lifetime"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "514"
-expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(139) (list-owner-destroyed) '"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_native_context_conversion_lifetime"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "514"
-expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(154) (native-reference-gc) '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(58) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_calculation_only_fitting.qml::CalculationOnlyFitting::test_measured_and_mixed_projects"
@@ -26638,7 +26620,7 @@ expires = 2027-01-15
 nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[first_ties_fallback_and_live_projection]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account view tests fail with the account panel in a pending state."
+reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
 issue = "514"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:232"
@@ -26647,7 +26629,7 @@ error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_contr
 nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[account_plan_priority_and_codepoint_vs_word_head]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account view tests fail with the account panel in a pending state."
+reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
 issue = "514"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:232"
@@ -26656,7 +26638,7 @@ error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_contr
 nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[credits_only_empty_identity_and_delimiter_plan]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account view tests fail with the account panel in a pending state."
+reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
 issue = "514"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:232"
@@ -26665,7 +26647,7 @@ error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_contr
 nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[bucket_id_other_missing_duration_and_empty_plan]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account view tests fail with the account panel in a pending state."
+reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
 issue = "514"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:232"

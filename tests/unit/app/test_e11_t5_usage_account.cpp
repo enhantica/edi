@@ -51,16 +51,18 @@ namespace {
 struct UsageChecks {
     int checks = 0;
     int failures = 0;
+    QString failure;
     void require(bool condition, const QString& name) {
         ++checks;
         if (condition) return;
         ++failures;
+        failure = name;
         QTest::qFail(name.toUtf8().constData(), __FILE__, __LINE__);
     }
     QVariantMap result() const {
         return {{"ok", failures == 0},
                 {"checks", checks},
-                {"error", QStringLiteral("%1 usage relation failures").arg(failures)}};
+                {"error", failures == 1 ? failure : QStringLiteral("%1 usage relation failures").arg(failures)}};
     }
 };
 // Members are destroyed in reverse: Popup/queued context, then toggle, then host.
