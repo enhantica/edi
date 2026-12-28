@@ -2904,6 +2904,16 @@ error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#c9a46a","#5e4522"],["tutorial.progress","Step 1 of 41","#c9a46a","#5e4522"],["tutorial.title","Workflow tabs","#c9a46a","#5e4522"]]'
 
 [[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:dark-footer]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The approved dark Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
+issue = "493"
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#c9a46a","#5e4522"],["","#8e7042","#5e4522"],["","#c9a46a","#5e4522"]]'
+
+[[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:light]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -2912,6 +2922,16 @@ issue = "493"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#9a6a20","#fff2dc"],["tutorial.progress","Step 1 of 41","#9a6a20","#fff2dc"],["tutorial.title","Workflow tabs","#9a6a20","#fff2dc"]]'
+
+[[test]]
+nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:light-footer]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The approved light Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
+issue = "493"
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#9a6a20","#fff2dc"],["","#d1b587","#fff2dc"],["","#9a6a20","#fff2dc"]]'
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[disabled_tabs_have_exact_text_and_enabled_tabs_are_specific]"
@@ -25367,8 +25387,18 @@ owner = "slot C"
 reason = "The approved light callout header title, drag grip and step counter give 4.26:1 contrast against the callout background. The owner will review these colours in 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1585) (light) 'The callout header retains #.#:# contrast:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1600) (light) 'The callout header retains #.#:# contrast:"
 message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#9a6a20","#fff2dc"],["tutorial.progress","Step 1 of 41","#9a6a20","#fff2dc"],["tutorial.title","Workflow tabs","#9a6a20","#fff2dc"]]'
+
+[[test]]
+nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable:light-footer"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The approved light Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
+issue = "493"
+expires = 2027-01-15
+error = "tests/unit/app/tst_tutorial_navigation.qml(1596) (light-footer) 'The callout footer glyphs retain #.#:# contrast:"
+message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#9a6a20","#fff2dc"],["","#d1b587","#fff2dc"],["","#9a6a20","#fff2dc"]]'
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable:dark"
@@ -25377,8 +25407,18 @@ owner = "slot C"
 reason = "The approved dark callout header title, drag grip and step counter give 3.83:1 contrast against the callout background. The owner will review these colours in 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1585) (dark) 'The callout header retains #.#:# contrast:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1600) (dark) 'The callout header retains #.#:# contrast:"
 message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#c9a46a","#5e4522"],["tutorial.progress","Step 1 of 41","#c9a46a","#5e4522"],["tutorial.title","Workflow tabs","#c9a46a","#5e4522"]]'
+
+[[test]]
+nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable:dark-footer"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The approved dark Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
+issue = "493"
+expires = 2027-01-15
+error = "tests/unit/app/tst_tutorial_navigation.qml(1596) (dark-footer) 'The callout footer glyphs retain #.#:# contrast:"
+message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#c9a46a","#5e4522"],["","#8e7042","#5e4522"],["","#c9a46a","#5e4522"]]'
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_explanation_waits_for_next"
@@ -25387,7 +25427,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1635) (lesson-#.#) 'Each scientific lesson has its independently identified explanation with no action check' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1650) (lesson-#.#) 'Each scientific lesson has its independently identified explanation with no action check' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_named_parameter_rows_survive_view_changes"
@@ -25412,7 +25452,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1773) () The written step resolves one currently visible control, including dialog fields"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1788) () The written step resolves one currently visible control, including dialog fields"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_status_strip_stays_fixed_and_drives_the_same_tutorial"
@@ -25429,7 +25469,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2438) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2453) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_table_lifecycle_emits_no_qml_runtime_errors"
@@ -25470,7 +25510,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2921) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2936) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_analysis_order_and_every_filter_control_are_explained"
@@ -25479,7 +25519,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2953) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2968) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_next_runs_fit_before_results_pattern_and_correlations"
@@ -25488,7 +25528,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1802) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1817) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_rightmost_strip_does_not_move_when_fit_status_appears"
@@ -25505,7 +25545,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3090) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3105) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_project_text_apply_is_explained_exactly_once"
@@ -25514,7 +25554,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3294) () The tour explains the text apply button exactly once across all pages"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3309) () The tour explains the text apply button exactly once across all pages"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_disabled_tabs_have_exact_text_and_enabled_tabs_are_specific"

@@ -1547,7 +1547,8 @@ TestCase {
         }
     }
     function test_callout_text_is_readable_data() {
-        return test_callout_uses_amber_data();
+        const themes = test_callout_uses_amber_data();
+        return themes.concat(themes.map(row => ({tag: row.tag + "-footer", theme: row.theme, footer: true})));
     }
     function test_callout_text_is_readable(data) {
         const saved = Style.Colors.theme;
@@ -1556,8 +1557,16 @@ TestCase {
             start("interface");
             verify(waitForRendering(outline().shape), "The single callout shape is painted in the selected theme");
             const title = one(panel, "tutorial.title");
-            const labels = Render.texts(panel.contentItem).filter(item => Ui.rendered(item));
-            verify(labels.includes(title), "The contrast check includes the actual rendered title");
+            const visible = Render.texts(panel.contentItem).filter(item => Ui.rendered(item));
+            verify(visible.includes(title), "The contrast check includes the actual rendered title");
+            const footerLabels = new Set();
+            for (const action of ["stop", "back", "next"]) {
+                const button = one(panel, "tutorial." + action);
+                const labels = Render.descendants(button).filter(item => visible.includes(item));
+                verify(labels.length > 0, "The contrast check includes the glyph of each footer button");
+                labels.forEach(label => footerLabels.add(label));
+            }
+            const labels = visible.filter(label => footerLabels.has(label) === Boolean(data.footer));
             const headerFailures = [], failures = [];
             // Collect every low-contrast label so a known heading cannot hide a second fault.
             for (const label of labels) {
@@ -1576,12 +1585,18 @@ TestCase {
                 const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
                 if (ratio >= 4.5)
                     continue;
-                if (label.parent === title.parent)
+                if (data.footer)
+                    failures.push([label.text, String(ink), String(background)]);
+                else if (label.parent === title.parent)
                     headerFailures.push([label.objectName, label.text, String(ink), String(background)]);
                 else
                     failures.push({text: label.text, ink: String(ink), background: String(background), ratio});
             }
-            verify(failures.length === 0, "The callout instruction and buttons retain 4.5:1 contrast: " + JSON.stringify(failures));
+            if (data.footer) {
+                verify(failures.length === 0, "The callout footer glyphs retain 4.5:1 contrast: " + JSON.stringify(failures.sort()));
+                return;
+            }
+            verify(failures.length === 0, "The rest of the callout retains 4.5:1 contrast: " + JSON.stringify(failures));
             verify(headerFailures.length === 0, "The callout header retains 4.5:1 contrast: " + JSON.stringify(headerFailures.sort()));
         } finally {
             Style.Colors.theme = saved;
