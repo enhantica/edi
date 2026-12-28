@@ -410,6 +410,20 @@ TestCase {
             && current.every((entry, index) => entryMatches(entry, light[index], dark));
     }
     function test_every_text_theme_and_font(data) {
+        if (data.page !== "report") {
+            verifyTextThemeAndFont(data);
+            return;
+        }
+        // Keep Contents and Export open together while sampling the preview.
+        const autoCollapse = Preferences.autoCollapse;
+        Preferences.autoCollapse = false;
+        try {
+            verifyTextThemeAndFont(data);
+        } finally {
+            Preferences.autoCollapse = autoCollapse;
+        }
+    }
+    function verifyTextThemeAndFont(data) {
         open();
         tryVerify(() => Ui.preparingWorkflowTabs(appWindow).length === 0
                 && Ui.find(Ui.windowRoot(appWindow), "statusBar.opening") === null,
