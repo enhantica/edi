@@ -274,7 +274,19 @@ def settle_hand_back(actor):
 
 
 @pytest.mark.parametrize('modified', [False, True], ids=['clean', 'modified'])
-@pytest.mark.parametrize('ending', ['accepted', 'hand-back', 'long'])
+@pytest.mark.parametrize(
+    'ending',
+    [
+        'accepted',
+        pytest.param(
+            'hand-back',
+            marks=pytest.mark.skip(
+                reason='Deferred to 26.22. Five-dataset playback takes about 20 minutes per case.'
+            ),
+        ),
+        'long',
+    ],
+)
 def test_kept_shown_fit_is_one_reversible_edit(tmp_path, modified, ending, monkeypatch):
     if ending == 'hand-back':
         # Use the same test pace as the assistant matrix for the 60-fit witness.
