@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import defaultdict
 from itertools import pairwise
 
 import pytest
@@ -28,11 +29,20 @@ WATCH = r"""
     watch.objectName = 'shownFitValuesObserver';
     watch.log = [];
     const read = () => testAppObjects.fitValues();
+    function freePaths() {
+        const free = new Set();
+        for (let i = 0; i < table.count; ++i) {
+            const item = table.item(i, 'parameter');
+            if (item && item.free)
+                free.add(item.path);
+        }
+        return Array.from(free).sort();
+    }
     const log = (kind, fields = {}) => watch.log.push(Object.assign({kind}, fields));
     function snapshot(kind, details = {}) {
         const values = read();
         const fields = details.fields ?? openedFields();
-        log(kind, Object.assign({values, fields}, details));
+        log(kind, Object.assign({values, fields, free: freePaths()}, details));
     }
 
     let current = read();
@@ -56,6 +66,7 @@ WATCH = r"""
                 continue;
             bound.push(item);
             item.valueChanged.connect(changed);
+            item.freeChanged.connect(() => snapshot('free'));
         }
     }
 
@@ -130,10 +141,14 @@ WATCH = r"""
     });
     assistant.actionPointerHidden.connect(() => { point = null; });
     assistant.actionPointerPressed.connect(() => {
+        const objects = testAppObjects.snapshot();
+        const editorCell = objects.find(o => /^parameters\.value\.\d+$/.test(o.objectName)
+            && o.item && hit(o, point) && testAppObjects.itemCenterExposed(o));
         const control = hit(fit, point) ? fit : hit(undo, point) ? undo
-            : testAppObjects.snapshot().find(o => o.objectName && hit(o, point));
+            : editorCell || objects.find(o => o.objectName && hit(o, point));
         pressed = control ? control.objectName : '';
-        snapshot('press', {control: pressed,
+        snapshot('press', {control: pressed, editPath: control && control === editorCell
+            ? editorCell.item.path : '',
             solverCount: testAppObjects.solverCalls().length,
             input: pressed === fit.objectName || pressed === undo.objectName
                 ? testAppObjects.pendingFit() : {}});
@@ -264,13 +279,20 @@ def checked_editor_observer(tmp_path_factory, expected_app_source):
 
 
 def observe_fit(folder, example, expected_source, *, show_actions=True):
-    with shown.shown_fit(
-        folder, unchecked_project(folder, example), None, show_actions=show_actions
-    ) as actor:
+    project = unchecked_project(folder, example)
+    return observe_project_fit(
+        folder, project, None, expected_source, initially_ticked=False, show_actions=show_actions
+    )
+
+
+def observe_project_fit(
+    folder, project, subset, expected_source, *, initially_ticked, show_actions=True
+):
+    with shown.shown_fit(folder, project, subset, show_actions=show_actions) as actor:
         verify_app_source(actor, expected_source)
         before = native.qml(actor, shown.SCIENCE_SNAPSHOT)
-        assert before['values'] and before['free'] == [], (
-            'The full measured project must begin with every original Free box clear'
+        assert before['values'] and bool(before['free']) is initially_ticked, (
+            'The desktop project must open with the authored Free-box selection'
         )
         if show_actions:
             assert native.qml(actor, WATCH), (
@@ -287,7 +309,8 @@ def observe_fit(folder, example, expected_source, *, show_actions=True):
             return final, outcome
         calls = native.qml(actor, 'testAppObjects.solverCalls()')
         trace = read_trace(actor)
-    trace.append({'kind': 'after', 'values': final})
+        free = native.qml(actor, shown.SCIENCE_SNAPSHOT)['free']
+    trace.append({'kind': 'after', 'values': final, 'free': free})
     (folder / 'shown-fit-values.json').write_text(
         json.dumps(
             {
@@ -541,6 +564,108 @@ def report_rows(report):
         name: [tuple(row.get(key) for key in keys) for row in report[name]]
         for name, keys in columns.items()
     }
+
+
+def repeated_retry_steps(trace, presses):
+    issues = []
+    writes = transitions(trace)
+    for ordinal, (start, stop) in enumerate(pairwise([-1, *presses, len(trace)])):
+        undos = []
+        held = {
+            path
+            for row in trace[start + 1 : stop + 1]
+            for path in (row.get('input') or {}).get('held', [])
+        }
+        openings = defaultdict(list)
+        edits = defaultdict(list)
+        before = []
+        for i in range(start + 1, stop):
+            row = trace[i]
+            if row['kind'] == 'undo':
+                undos.append(i)
+            if row.get('control') == UNDO:
+                before = []
+                continue
+            if (path := row.get('editPath')) in held:
+                openings[path].append(i)
+            for path in held & writes.get(i, set()):
+                if shown_editor_write(trace, i, stop, path, before):
+                    edits[path].append((i, trace[i - 1]['values'].get(path), row['values'][path]))
+            before = row.get('fields', before)
+        if undos and ordinal == 0:
+            issues.append(f'Undo clicks before the first Fit at {undos}')
+        elif len(undos) > 1:
+            issues.append(f'After Fit {ordinal}: repeated Undo clicks at {undos}')
+        issues.extend(
+            f'After Fit {ordinal}: repeated shown steps for {path}, '
+            f'cell presses {openings[path]}, writes {edits[path]}'
+            for path in sorted(openings.keys() | edits.keys())
+            if len(openings[path]) > 1 or len(edits[path]) > 1
+        )
+    return issues
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Solver observation uses Linux linking')
+@pytest.mark.parametrize(
+    ('example', 'held'),
+    [
+        pytest.param(None, shown.PROFILE[1], id='LBCO-HRPT-mixed-site'),
+        pytest.param('pd-neut-cwl_cosio-d20_2k', shown.PROFILE[1], id='Co2SiO4-2K-ticked'),
+        pytest.param(
+            'sc-neut-cwl_tb2ti2o7-heidi',
+            'experiment.extinction.domain_radius',
+            id='Tb2Ti2O7-HEiDi-ticked',
+        ),
+    ],
+)
+def test_held_retry_reaches_fit_without_repeating_shown_steps(
+    tmp_path, example, held, checked_editor_observer
+):
+    if example is None:
+        project = shown.mixed_site_project(tmp_path)
+        subset = [*shown.PROFILE, shown.LA_ADP]
+    else:
+        project = shown.CASES / example / 'project'
+        subset = None
+    trace, solvers, outcome = observe_project_fit(
+        tmp_path, project, subset, checked_editor_observer, initially_ticked=example is not None
+    )
+    presses = [i for i, row in enumerate(trace) if row.get('control') == FIT]
+    issues = repeated_retry_steps(trace, presses)
+    assert not issues, (
+        f'Each Fit can have one following Undo and one step per held value. {issues}'
+    )
+    fits = shown.fit_report(outcome).get('fits', [])
+    assert len(presses) == len(fits) and len(presses) >= 2, (
+        f'The original selected trial and its held retry must both reach a visible Fit and '
+        f'appear in the report. Observed {len(presses)} Fit presses. {outcome.get("message", "")}'
+    )
+    actual = [row for row in trace if row['kind'] in {'fit', 'undo'}]
+    assert sum(row['kind'] == 'fit' for row in actual) == len(presses) and all(
+        row['pointer'] for row in actual
+    ), 'Every recorded Fit and Undo must be delivered to its original button'
+    first, second = (trace[i] for i in presses[:2])
+    assert (
+        held in first['input']['free']
+        and held in second['input']['held']
+        and set(second['input']['held']) == set(fits[1]['held'])
+    ), f'The second visible Fit must hold the originally free {held}'
+    boundaries = trace[presses[1] : presses[2] if len(presses) > 2 else None]
+    clicks = [row for row in boundaries if row['kind'] == 'fit' and row['pointer']]
+    result = next((row for row in boundaries if row['kind'] == 'fit-result'), None)
+    assert len(clicks) == 1 and result is not None, (
+        'The held retry must deliver one real Fit click and publish its result'
+    )
+    calls = solvers[second['solverCount'] : result['solverCount']]
+    assert calls and all(
+        call['values'].get(held) == second['values'].get(held) == 0
+        and held not in call['provider']
+        for call in calls
+    ), (
+        f'The retry solver must start with {held} held at the displayed zero. '
+        f'Screen {second["values"].get(held)}, solver '
+        f'{[(call["values"].get(held), call["provider"].get(held)) for call in calls]}'
+    )
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='Solver observation uses Linux linking')
