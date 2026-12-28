@@ -63,8 +63,10 @@ void require_freetype_engine();
 // and rebuild the window in one engine: if the window goes between two steps, the class of an ObjectModel (the
 // contentModel of a TabBar or SwipeView) can be freed while it is still referenced, and a later collection crashes.
 // Fixed in Qt after 6.12.0. The app keeps the steps, since a whole collection stops the window for up to 0.3 s; while
-// it builds pages, configure_engine holds collections back.
+// a workflow page loads, configure_engine holds collections back.
 void finish_each_garbage_collection();
+// Tells the engine's controller of a workflow page's Loader: garbage collections are held back while it loads.
+void add_workflow_page(QObject* loader);
 
 }  // namespace edi_app
 
