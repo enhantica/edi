@@ -84,6 +84,10 @@ struct SequenceWrites {
 std::map<std::string, SequenceWrites> sequence_writes(Project& live);
 void write_sequence_values(Project& live, Project& from, std::map<std::string, SequenceWrites>& own,
                            const std::set<std::string>& leaving = {});
+// Gives the start of a sequence that is not adopted back: values and uncertainties, the "not set" marks that setting a
+// value took away, and the list of fitted names.
+void restore_sequence_start(Project& live, Project& start, std::map<std::string, SequenceWrites>& own,
+                            const std::set<std::string>& leaving);
 
 // Takes back the estimated backgrounds shown on the live project where nobody has edited them since; `bare` is the
 // project without them.
@@ -522,8 +526,7 @@ struct FitJob::State {
         // the ones someone has edited since.
         if (outcome.start && report.status != FitStatus::DONE) {
             Project start(*outcome.start);
-            write_sequence_values(self->live, start, outcome.own, outcome.rules);
-            self->live.fit_result.shown_fitted_names = start.fit_result.shown_fitted_names;
+            restore_sequence_start(self->live, start, outcome.own, outcome.rules);
             report.shown_start_restored = true;
             if (outcome.bare) remove_backgrounds(self->live, *outcome.bare, outcome.own);
         }
@@ -1173,6 +1176,19 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
     }
 }
 
+void restore_sequence_start(Project& live, Project& start, std::map<std::string, SequenceWrites>& own,
+                            const std::set<std::string>& leaving) {
+    write_sequence_values(live, start, own, leaving);
+    const auto before = parameters_by_path(start);
+    for (const auto& entry : parameter_entries(live)) {
+        const auto was = before.find(entry.path);
+        const auto held = own.find(entry.path);
+        if (entry.parameter && was != before.end() && held != own.end() && still_owned(*entry.parameter, held->second).value)
+            entry.parameter->placeholder = was->second->placeholder;
+    }
+    live.fit_result.shown_fitted_names = start.fit_result.shown_fitted_names;
+}
+
 // The list of the fit whose values the live project shows now: the marks of its uncertainties go by it.
 void show_fitted_names(Project& live, const Project& shown) {
     std::vector<std::string> names;
@@ -1332,15 +1348,7 @@ bool FitJob::abandon_sequence(bool leave) {
     if (state_->steps->shown && !leave) {
         // The shown values go back to the start's; the caller calculates the pattern again.
         Project start(*state_->steps->start);
-        write_sequence_values(state_->live, start, state_->steps->own, state_->steps->rules);
-        // Setting a value also took its "not set" mark away.
-        const auto before = parameters_by_path(start);
-        for (const auto& entry : parameter_entries(state_->live))
-            if (const auto was = before.find(entry.path); entry.parameter && was != before.end())
-                if (const auto own = state_->steps->own.find(entry.path);
-                    own != state_->steps->own.end() && still_owned(*entry.parameter, own->second).value)
-                    entry.parameter->placeholder = was->second->placeholder;
-        state_->live.fit_result.shown_fitted_names = start.fit_result.shown_fitted_names;
+        restore_sequence_start(state_->live, start, state_->steps->own, state_->steps->rules);
         if (state_->steps->bare) remove_backgrounds(state_->live, *state_->steps->bare, state_->steps->own);
     }
     state_->steps.reset();
