@@ -61,6 +61,7 @@
 #include "assistant_runtime_config.hpp"
 #endif
 #include "edi/categories.hpp"
+#include "edi/fit_notes.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
@@ -2426,6 +2427,43 @@ private slots:
         QVERIFY2(!rwp.isEmpty() && tables.contains(rwp + " %"), qPrintable(rwp));
         QCOMPARE(tables.contains("| Held | At | Why |"), table.contains("Held by a rule | Rule"));
     }
+    // A report of several datasets says first how they were fitted, then has its table, live and from a saved conversation.
+    void severalDatasetsSayHowTheyWereFitted_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<QString>("said");
+        QTest::newRow("joint") << "joint" << "The datasets were fitted jointly: ";
+        QTest::newRow("independent") << "independent" << "The datasets were fitted independently: ";
+    }
+    void severalDatasetsSayHowTheyWereFitted() {
+        QFETCH(QString, mode);
+        QFETCH(QString, said);
+        edi::FitSequenceStageOutcome scales;
+        scales.name = "structure.scale";
+        scales.status = "accepted";
+        scales.chi_square_before = 4.0;
+        scales.chi_square_after = 1.5;
+        scales.fits = {{.kind = "first", .chi_square = 1.5}};
+        edi::FitSequenceReport report;
+        report.experiments = {"bank1", "bank2"};
+        report.mode = mode.toStdString();
+        report.stages = {scales};
+        const auto live = edi_app::FitViewModel::stagedTables(report, {});
+        QVERIFY2(live.startsWith(said) && live.contains("\n\n| Step | ") && live.contains("\n| Step 1: "), qPrintable(live));
+        QCOMPARE(edi_app::FitViewModel::savedTables(live, {}), live);
+        // The plain text says the same, and names the two halves of a group apart, also for one dataset.
+        const auto name = live.section("| Step 1: ", 1).section(" |", 0, 0);
+        QVERIFY(!name.isEmpty());
+        scales.part = 1;
+        scales.scope = "bank1";
+        report.stages = {scales, scales};
+        report.stages.back().part = 2;
+        const auto saved = edi_app::FitViewModel::savedTables(QString::fromStdString(edi::fit_sequence_report_text(report)), {});
+        for (const auto& tables : {edi_app::FitViewModel::stagedTables(report, {}), saved})
+            QVERIFY2(tables.startsWith(said) && tables.contains("| Step 1: " + name + ", part 1 |") && tables.contains("| Step 2: " + name + ", part 2 |"), qPrintable(tables));
+        // One dataset has no mode to tell.
+        report.experiments = {"bank1"};
+        QVERIFY(edi_app::FitViewModel::stagedTables(report, {}).startsWith("| Step | "));
+    }
     void closingClickNamesItsOwnSubset() {
         // The last fit begins with everything and is tried again without a width: only the second click has a subset.
         edi::FitSequenceStageOutcome outcome;
@@ -2440,6 +2478,73 @@ private slots:
         QCOMPARE(clicks.at(0).name, QString("Step 9: All parameters at once"));
         QCOMPARE(clicks.at(0).ended, QString("rejected: hrpt: peak width not above zero"));
         QCOMPARE(clicks.at(1).name, QString::fromUtf8("Step 9: All parameters at once · retry, Y held · scale"));
+        // Weak terms it kept have a row in the report and are no step: they are named with it, and the next step follows it.
+        edi::FitSequenceStageOutcome weak, last;
+        weak.name = "weak_terms";
+        weak.kept_weak = true;
+        weak.status = last.status = "accepted";
+        weak.tried = weak.accepted = {y};
+        weak.chi_square_after = last.chi_square_after = 1.5;
+        weak.chi_square_before = 1.75;
+        weak.rwp = 0.05;
+        last.name = "structure.scale";
+        last.fits = {{.kind = "first", .chi_square = 1.5}};
+        edi::FitSequenceReport report;
+        report.stages = {outcome, weak, last};
+        const auto rows = edi_app::FitViewModel::stagedTables(report, {}).split('\n').filter("| Step ").mid(1);
+        QCOMPARE(rows.size(), 3);
+        QVERIFY2(rows.at(1).startsWith("| Step 1: ") && rows.at(1).contains("; weak, but needed: "), qPrintable(rows.at(1)));
+        QVERIFY2(rows.at(2).startsWith("| Step 2: ") && !rows.at(2).contains("weak"), qPrintable(rows.at(2)));
+        const auto steps = edi::fit_steps(edi::Project(), report);
+        QCOMPARE(steps.size(), std::size_t(2));
+        QCOMPARE(steps.back().number, 2);
+        // Two notes to a step that was taken back, then two steps the limit of fits refused: the same numbers in the card,
+        // in the table and in the saved report, each note with its own comparison, and the hand-back at the first refused.
+        auto other = weak;
+        other.tried = {scale};
+        other.chi_square_before = 1.95;
+        for (auto* row : {&outcome, &weak, &other}) {
+            row->status = "undone";
+            row->accepted.clear();
+        }
+        outcome.reason = "higher_end";
+        edi::FitSequenceStageOutcome refused;
+        refused.name = "structure.cell";
+        refused.status = "undone";
+        refused.reason = "too_many_fits";
+        report.stages = {outcome, weak, other, last, refused, refused};
+        report.status = "handed_back";
+        report.reason = "too_many_fits";
+        const auto again = edi::fit_steps(edi::Project(), report);
+        QCOMPARE(again.size(), std::size_t(4));
+        QCOMPARE(again.back().number, 4);
+        const auto text = QString::fromStdString(edi::fit_sequence_report_text(report));
+        for (const auto& tables : {edi_app::FitViewModel::stagedTables(report, {}), edi_app::FitViewModel::savedTables(text, {})}) {
+            const auto shown = tables.split('\n').filter("| Step ").mid(1);
+            QVERIFY2(!shown.isEmpty() && shown.last().startsWith("| Step 4: "), qPrintable(tables));
+            QVERIFY2(tables.contains("1.75 without") && tables.contains("1.95 without") && tables.count("weak, but needed: ") == 2, qPrintable(tables));
+        }
+        QCOMPARE(report.handed_back_at(), &report.stages.at(4));
+        report.stages.resize(3);
+        report.stages.back().reason = report.reason;
+        QVERIFY(!report.handed_back_at());  // never at a note
+        // With the project given back whole, no step is named.
+        report.stages = {last, refused};
+        QCOMPARE(report.handed_back_at(), &report.stages.at(1));
+        report.project_restored = true;
+        QVERIFY(!report.handed_back_at());
+        // A single crystal's note has its own factor, also from the saved text.
+        edi::FitSequenceReport crystal;
+        crystal.family = edi::FitSequenceFamily::SingleCrystalCw;
+        crystal.status = "completed";
+        crystal.rp = 0.04;
+        crystal.rwp = 0.05;
+        crystal.stages = {last, weak};
+        const auto written = QString::fromStdString(edi::fit_sequence_report_text(crystal));
+        for (const auto& tables : {edi_app::FitViewModel::stagedTables(crystal, {}), edi_app::FitViewModel::savedTables(written, {})})
+            QVERIFY2(tables.contains(QString::fromUtf8("1.50 with, wR(F²) 5")) && !tables.contains("Rwp"), qPrintable(tables));
+        const auto card = edi::fit_steps(edi::Project(), crystal);
+        QVERIFY(card.size() == 1 && card.front().reason.find("wR(F²) 5") != std::string::npos);
     }
     void researchToolReadsOnlyTheCatalogue() {
         // Every provider is offered the same research tool, and its bundled pages and citations need no network.
@@ -4218,6 +4323,7 @@ private slots:
                      "The unsuccessful displacement trial must leave the starting project in place");
             QVERIFY2(live.aliases.empty() && live.constraints.empty(), "Hand-back takes the shown aliases and constraint back");
             QVERIFY2(stagedState(live) == before, "Hand-back restores the starting values, free marks and relations");
+            QCOMPARE(project->fit()->status(), QString("Failed"));
         } else if (replayRelation) {
             QCOMPARE(answer.value("status").toString(), QString("edited"));
             QVERIFY2(hasMixedSiteTie(live), "The shown relation editor must keep the actual mixed-site tie");
