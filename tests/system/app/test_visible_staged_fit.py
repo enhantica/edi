@@ -166,7 +166,8 @@ WATCH_SCRIPT = """
     const correlated = scenario === 'correlated';
     const starts = scenario === 'starts';
     const retry = scenario === 'retry';
-    const observePresses = twoStages || starts || retry || scenario === 'presses';
+    const hiddenBank = scenario === 'hiddenBank';
+    const observePresses = twoStages || starts || retry || hiddenBank || scenario === 'presses';
     if (scenario === 'curve') {
         watch.snapshot = () => sampledPattern(false);
         return true;
@@ -207,6 +208,25 @@ WATCH_SCRIPT = """
     if (observePresses) {
         Session.assistant.actionPointerMoved.connect(point => { position = point; });
         Session.assistant.actionPointerPressed.connect(() => { pressed = position; });
+    }
+    if (hiddenBank) {
+        const list = named('parameters.list');
+        const filter = list.sourceModel;
+        const clear = named('parameters.clearFilters');
+        watch.snapshot = () => {
+            const listed = new Set(Array.from({length: list.count}, (_, i) =>
+                filter.text(i, 'path')));
+            return {datablock: filter.datablockFilter, name: filter.nameFilter,
+                    category: filter.categoryFilter, variability: filter.variability,
+                    paths: paths.filter(path => listed.has(path))};
+        };
+        watch.log.filterResets = [];
+        clear.clicked.connect(() => {
+            const reset = {pointer: clear.visible && inside(clear, pressed),
+                           beforeFits: watch.log.clicks.length};
+            watch.log.filterResets.push(reset);
+            Qt.callLater(() => { reset.after = watch.snapshot(); });
+        });
     }
     if (retry) {
         const undo = named('appBar.button.undo');
@@ -873,6 +893,103 @@ def test_one_app_undo_restores_the_original_numbers_and_free_flags(two_stage_pla
     assert undone['can_undo'] == before['can_undo'], (
         'Playback must leave no extra Undo entries after the adopted sequence is undone'
     )
+
+
+def select_good_datablock(actor):
+    picker = 'parameters.datablock'
+    actor.until(lambda row: native._unique_input_control(row, 'appBar.tab.analysis', fully=True))
+    actor.command('click', name='appBar.tab.analysis')
+    actor.until(lambda row: native._unique_input_control(row, picker, fully=True))
+    picker_item = native.control_expression(picker, exposed=True)
+    choice = native.qml(
+        actor, f'{picker_item}.model.findIndex(row => row.key === "experiment:good")'
+    )
+    assert choice is not None and choice > 0, (
+        'The Datablock picker must offer the first bank apart from All datablocks'
+    )
+    actor.command('click', name=picker)
+    actor.until(lambda _row: native.qml(actor, f'{picker_item}.popup.visible'))
+    highlighted = f'{picker_item}.highlightedIndex === {choice}'
+    for _ in range(choice + 1):
+        if native.qml(actor, highlighted):
+            break
+        actor.command('manual_key', key='down')
+    assert native.qml(actor, highlighted), 'The real Datablock menu must highlight the good bank'
+    actor.command('manual_key', key='return')
+
+
+@pytest.mark.parametrize('search', ['', 'calib_twotheta_offset'], ids=['datablock', 'with-search'])
+def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, search):
+    good_offset = 'experiments[good].instrument.calib_twotheta_offset'
+    other_offset = 'experiments[troubled].instrument.calib_twotheta_offset'
+    selected = [
+        good_offset,
+        other_offset,
+        'structures[fe].atom_sites[Fe].adp_iso',
+    ]
+    project = tmp_path / 'joint-convergent'
+    write_files(project, cell_fit.project_files(project.name))
+
+    with shown_fit(tmp_path, project, selected) as actor:
+        select_good_datablock(actor)
+        assert native.qml(actor, watch_script('hiddenBank', selected)), (
+            'Observe the actual filter and Fit controls without changing the table selection'
+        )
+        if search:
+            actor.command('click', name='parameters.nameFilter')
+            actor.command('manual_text', text=search)
+        initial = {
+            'datablock': 'experiment:good',
+            'name': search,
+            'category': '',
+            'variability': 0,
+            'paths': [good_offset],
+        }
+        actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT) == initial)
+        before = actor.last['ui']['project']
+        before_state = state(before)
+        assert all(not before_state[path][1] for path in selected), (
+            'The requested Free boxes must start unchecked, including the hidden offset'
+        )
+
+        submit(actor)
+        outcome = settle(actor)
+        report = fit_report(outcome)
+        assert outcome.get('adopted') and report['status'] == 'completed', (
+            f'Shown Auto fit must adopt the joint result with a selected Datablock. Got {outcome}'
+        )
+        await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
+        trace = native.qml(actor, LOG)
+        assert trace['filterResets'] == [
+            {
+                'pointer': True,
+                'beforeFits': 0,
+                'after': initial | {'datablock': '', 'name': '', 'paths': selected},
+            }
+        ], 'One shown Clear all filters click must reveal the requested rows before fitting'
+        assert report['fitting_mode'] == 'joint' and [fit['stage'] for fit in report['fits']] == [
+            'first_fit'
+        ], 'The measured two-bank fixture needs one joint Fit'
+        assert trace['clicks'] == [{'visible': True, 'pointer': True, 'free': selected}], (
+            'The shown Fit must use exactly the requested Free boxes across both banks'
+        )
+        assert sorted(row['path'] for row in report['parameters']) == selected, (
+            'The kept result must include both offsets and the requested atomic displacement'
+        )
+
+        fitted = actor.until(lambda row: not row['ui']['project']['calculating'])['ui']['project']
+        fitted_state = state(fitted)
+        assert all(fitted_state[path][1] for path in selected), (
+            'The adopted joint fit must leave each of the requested boxes checked'
+        )
+        assert fitted_state[other_offset][0] != before_state[other_offset][0], (
+            'The adopted fit must change the offset of the bank hidden at the start'
+        )
+        actor.command('click', name='appBar.button.undo')
+        undone = actor.until(lambda row: not row['ui']['project']['calculating'])['ui']['project']
+        assert state(undone) == before_state and undone['can_undo'] == before['can_undo'], (
+            'One toolbar Undo must restore all values and Free flags without leaving fit edits'
+        )
 
 
 def observe_hand_back(tmp_path):
