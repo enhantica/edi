@@ -13,9 +13,9 @@
     "macOS": ["cpp_unit", "consumer", "surface_checks"]
   },
   "full_shards": {"Linux": 32, "WebAssembly": 3},
-  "night_shards": {"Linux": 52},
+  "night_shards": {"Linux": 53},
   "pr_apart": {"Linux": "cli_projects"},
-  "night_apart": {"Linux": ["replay", "replay_lessons", "assistant_ui", "tsan"]},
+  "night_apart": {"Linux": ["replay", "replay_lessons", "assistant_ui", "assistant_ui_slow", "tsan"]},
   "system_together": [
     [
       "tests/system/py/test_scan_correlation_save_stability.py",
@@ -59,7 +59,8 @@
     "tsan": {"when": "push", "seconds": {"Linux": 750}},
     "cli_projects": {"seconds": {"Linux": 393, "macOS": 284, "Windows": 390}},
     "assistant": {"app": true, "seconds": {"Linux": 280, "macOS": 222}},
-    "assistant_ui": {"app": true, "seconds": {"Linux": 1450, "macOS": 1350}},
+    "assistant_ui": {"app": true, "seconds": {"Linux": 1300, "macOS": 1700}},
+    "assistant_ui_slow": {"app": true, "seconds": {"Linux": 1100, "macOS": 1320}},
     "wiring": {"app": true, "seconds": {"Linux": 69, "macOS": 111}},
     "voice": {"app": true, "seconds": {"Linux": 71, "macOS": 57}},
     "qml": {"app": true, "seconds": {"Linux": 13, "macOS": 19}},
