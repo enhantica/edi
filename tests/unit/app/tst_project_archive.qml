@@ -398,19 +398,22 @@ TestCase {
             RecentProjects.remember(SettingsProof.localPath(input));
             RecentProjects.refresh();
             clickControl("appBar.tab.project");
-            let group;
-            tryVerify(() => {
-                group = Ui.control(Probe, app, "group.recentProjects");
-                return group !== null;
-            }, 4000, "Recent projects is present after the replaced project's real page finishes loading");
-            if (group.collapsed)
-                mouseClick(group.titleArea, group.titleArea.width / 2, group.titleArea.height / 2);
+            Ui.waitForWorkflowPage(test, app);
+            Ui.expandGroup(test, Probe, app, "group.recentProjects");
             let index = -1;
             for (let i = 0; i < RecentProjects.rows.count; ++i)
                 if (RecentProjects.rows.get(i).path === SettingsProof.localPath(input))
                     index = i;
             verify(index >= 0, "The exact downloaded ZIP appears in Recent projects");
-            clickControl("recentProjects.path." + index);
+            const name = "recentProjects.path." + index;
+            tryVerify(() => {
+                const row = Ui.find(Ui.page(app), name, true);
+                if (!row)
+                    return false;
+                Ui.scrollIntoView(row);
+                return Ui.clickPoint(row) !== null;
+            }, 4000, "The downloaded Recent project row clears the sidebar viewport before input");
+            clickControl(name);
         }
         tryVerify(() => Session.hasProject && Session.project.name === expected.name, 4000, "The real control finishes loading the name recorded in the downloaded ZIP");
         tryCompare(Session.project, "calculating", false, 15000, "The downloaded project's own calculation settles after opening");

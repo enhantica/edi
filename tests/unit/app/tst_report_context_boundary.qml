@@ -23,7 +23,6 @@ Rectangle {
     TestCase {
         name: "ReportContextBoundary"
         when: windowShown
-        property var reference: Approved.reference(SettingsProof)
         property var page
         property var frozen
         property var browserExport
@@ -61,6 +60,26 @@ Rectangle {
             copy.generated = "";
             return copy;
         }
+        function sharedModel(document) {
+            // ADR-0036 keeps rendering projections in HTML, outside the public JSON shape.
+            const copy = normalized(document);
+            for (const row of [...copy.structures, ...(copy.evolution ?? [])])
+                delete row.browser;
+            for (const row of copy.experiments) {
+                delete row.pattern.browser;
+                // HTML supplies these arrays to its renderer as traces; shared series keep their kind.
+                row.pattern.series = row.pattern.series.map(series => ({kind: series.kind}));
+                row.pattern.hover = row.pattern.hover.map(readout => {
+                    if (Array.isArray(readout))
+                        return readout;
+                    return readout.values[0].map((value, point) => value === null ? "" :
+                        readout.parts.map((part, column) => part + (readout.values[column]?.[point] ?? "")).join(""));
+                });
+                if (row.single_crystal)
+                    delete row.single_crystal.browser;
+            }
+            return copy;
+        }
         function same(left, right) {
             function order(value) {
                 if (Array.isArray(value))
@@ -78,7 +97,7 @@ Rectangle {
         function test_all_report_surfaces_use_identical_stored_inputs_data() {
             const cases = [];
             for (const browser of [false, true])
-                for (const scheme of reference.schemes.map(row => row.id))
+                for (const scheme of Approved.activeSchemes)
                     for (const shown of [0, 1])
                         cases.push({
                             tag: (browser ? "browser-" : "desktop-") + scheme + "-bank" + shown,
@@ -109,6 +128,7 @@ Rectangle {
                 const resource = SettingsProof.webExport(page, Session.project.report, preview);
                 browserExport = resource;
                 verify(resource !== null, "The browser Export resource receives the same actual report model");
+                page.saving = Qt.binding(() => resource.saving);
                 resource.saveReport();
             } else
                 Session.project.report.saveReport("PT Sans");
@@ -120,16 +140,19 @@ Rectangle {
             const expected = normalized(facts.python_model), failures = [];
             const canonical = normalized(facts.canonical_model);
             canonical.contents = canonical.contents.filter(item => item.included);
-            if (!same(normalized(facts.python_display), canonical))
+            if (!same(sharedModel(facts.python_display), sharedModel(canonical)))
                 failures.push("The implicit notebook display differs from its documented default inputs");
-            if (BoundaryProof.reportDigest(Session.project.report) !== BoundaryProof.jsonDigest(facts.python_model_json))
-                failures.push("Explicit report inputs produce different app and Python digests");
+            if (!same(normalized(BoundaryProof.fullModel(Session.project.report)), expected))
+                failures.push("Explicit report inputs produce different public app and Python models");
             expected.contents = expected.contents.filter(item => item.included);
-            for (const route of ["python_html", "python_save_html", "python_save", "cli_output", "cli_save"])
-                if (!same(normalized(facts[route]), expected))
-                    failures.push(route + " differs from the Python model");
-            if (!same(app, expected))
-                failures.push("App report differs from Python/CLI at scheme=" + data.scheme + ", shown=" + data.shown);
+            const html = normalized(facts.python_html);
+            if (!same(sharedModel(html), sharedModel(expected)))
+                failures.push("The HTML report changes the public Python model");
+            for (const route of ["python_save_html", "python_save", "cli_output", "cli_save"])
+                if (!same(normalized(facts[route]), html))
+                    failures.push(route + " differs from the Python HTML, including its rendering projections");
+            if (!same(app, html))
+                failures.push("App HTML differs from Python/CLI at scheme=" + data.scheme + ", shown=" + data.shown);
             if (!facts.python_check.every(row => row[1] === "current") || facts.cli_check.code !== 0)
                 failures.push("The same app-saved rows are stale through Python/CLI check: " + JSON.stringify(facts.python_check) + "; " + JSON.stringify(facts.cli_check));
             compare(failures.length, 0, "The app, display, Python model/writers/check and CLI writers/check reproduce one report from identical stored settings and explicit scheme/bank inputs for every Preferences scheme and shown bank, including browser Export; actual " + failures.join("; "));
@@ -151,25 +174,33 @@ Rectangle {
             verify(SettingsProof.write(location, "reports/report.edi", "_edi.schema_version 3\n_report.excluded \"charts reflections data correlations\"\n"), "The fixed-style witness renders evolution alone, leaving the unrelated 3D and pattern producers to their own gates");
             const report = BoundaryProof.privateReport(location);
             verify(report !== null, "A separately owned report remains alive when the Session project changes");
+            tryCompare(report, "complete", true, 15000, "The independently owned report finishes the complete report build");
             compare(BoundaryProof.colourObserverControl(), 5, "The figure-colour observer reaches five exact independent coloured pixels and excludes one white pixel");
             const original = normalized(BoundaryProof.fullModel(report));
             const style = original.pattern_styles.find(row => row.key === "meas.0");
-            verify(style !== undefined && original.evolution.length === 6, "The supplied report contains its own measured style and all six independent series");
+            verify(style !== undefined && Array.isArray(original.evolution), "The supplied report contains its own measured style and Evolution series");
+            // The retained results CSV has six background intensities and the reduced chi-square column.
+            const series = [1, 2, 3, 4, 5, 6].map(point => "bank.background.P" + point + ".intensity");
+            series.push("fit_result.reduced_chi_square");
+            compare(original.evolution.map(row => row.name), series, "Evolution includes every independently named result series in the fixture");
             Style.Colors.theme = data.theme;
             frozen = previewFactory.createObject(parent, {
                 width: 1000,
                 height: 900,
+                everything: true,
                 report
             });
             verify(frozen !== null && waitForPolish(frozen), "The actual native preview renders the separately owned report");
+            tryVerify(() => Render.descendants(frozen).filter(item => item.objectName === "report.evolution").length === series.length,
+                15000, "The full preview finishes laying out every Evolution chart, including offscreen figures");
             const failures = [];
             for (const input of ["tests/fixtures/report_options/pairs", "tests/fixtures/report_context/long-scan"]) {
                 verify(Session.openProject(Probe.repoUrl(input)), "The live Session changes independently of the fixed report renderer");
                 tryCompare(Session.project, "calculating", false, 15000, "The unrelated project finishes opening");
-                for (const scheme of reference.schemes.map(row => row.id)) {
+                for (const scheme of Approved.activeSchemes) {
                     Approved.setScheme(Preferences, scheme);
                     const charts = Render.descendants(frozen).filter(item => item.objectName === "report.evolution");
-                    compare(charts.length, 6, "The native observer reaches every actual report evolution chart");
+                    compare(charts.length, series.length, "The native observer reaches every actual report evolution chart");
                     const expected = String(style.light).toLowerCase();
                     for (const chart of charts) {
                         const layer = findChild(chart, "evolution.points");
@@ -186,7 +217,7 @@ Rectangle {
             tryVerify(() => figures !== null, 15000, "The actual light PDF copies finish grabbing their report figures");
             const pixels = BoundaryProof.figureColours(figures, style.light);
             const keys = Object.keys(pixels).filter(key => key.startsWith("evolution-"));
-            compare(keys.length, 6, "The PDF observer reaches all six actual evolution image copies");
+            compare(keys.length, series.length, "The PDF observer reaches every actual evolution image copy");
             if (!keys.every(key => pixels[key] > 0))
                 failures.push("A light PDF evolution copy lacks the supplied model's light series colour: " + JSON.stringify(pixels));
             compare(failures.length, 0, "Every native and light PDF evolution renderer reads the fixed model's styles while the open project's count and every Preferences scheme change; actual " + failures.slice(0, 4).join("; ") + "; total=" + failures.length);

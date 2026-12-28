@@ -20603,24 +20603,6 @@ error = "tests/unit/app/tst_report_completion.qml(141) (structure) 'The actual R
 issue = "507"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_context_boundary.qml::ReportContextBoundary::test_all_report_surfaces_use_identical_stored_inputs"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_context_boundary.qml(119) <path>\", \"inputs\":"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_context_boundary.qml::ReportContextBoundary::test_native_evolution_and_pdf_read_only_the_supplied_report_styles"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_context_boundary.qml(157) (dark) 'The supplied report contains its own measured style and all six independent series' returned FALSE. ()"
-issue = "507"
-
-[[test]]
 nodeid = "tests/unit/app/tst_report_data_options.qml::ReportDataOptions::test_optional_groups_and_data_defaults"
 platforms = ["Linux"]
 owner = "slot C"
@@ -26368,15 +26350,6 @@ reason = "The build of the examples host runs past its ten minutes; where it doe
 issue = "509"
 expires = 2027-01-15
 error = "AssertionError tests/integration/app/test_e04_t1_projects.py:67"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_archive.qml::ProjectArchive::test_web_zip_lifecycle"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "After a save to a ZIP file an Undo step is left or the project counts as changed; the test expects neither."
-issue = "498"
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_archive.qml(39) (recent-empty) 'The actual project action is enabled in its settled viewport: recentProjects.path.#' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_analysis_filters.qml::AnalysisFilters::test_rebuild_consistency"
