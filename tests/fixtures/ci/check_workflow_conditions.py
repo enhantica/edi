@@ -16,6 +16,7 @@ from tests.fixtures.e09_t75_workflow import (
     ci_route,
     condition_text,
     load_workflow,
+    selector_archive_guard,
 )
 from tools.ci import run_report
 
@@ -150,6 +151,7 @@ READER_PLANS = {
     ('build-linux', 'app_archive', 'system'): {},
     ('build-linux', 'app_archive', 'builders'): {},
     ('build-linux', 'app_archive', 'cif'): {'needs.changes.outputs.cif': 'true'},
+    ('build-linux', 'app_archive', 'selector'): {},
     ('build-linux', 'moc_archive', 'static-linux'): {},
     ('build-macos', 'app_archive', 'test-macos'): {},
     ('build-macos', 'app_archive', 'system-macos'): {'needs.changes.outputs.macos_only': 'true'},
@@ -175,7 +177,11 @@ def test_a_red_build_starts_the_jobs_whose_archive_it_kept(build, archive, job):
 
     def starts(result, upload, **context):
         bound = {**route, 'bindings': route['bindings'] | {kept: upload}}
-        return active(reader, event, states={build: result}, **bound, **context)
+        states = {build: result}
+        if job == 'selector':
+            receipt_runs = active(CI['selector-receipt'], event, **bound, **context)
+            states['selector-receipt'] = 'success' if receipt_runs else 'skipped'
+        return active(reader, event, states=states, **bound, **context)
 
     assert starts('success', 'success')
     assert starts('failure', 'success'), 'Another red step of the build does not hold the job back'
@@ -216,11 +222,35 @@ def test_a_red_build_starts_the_jobs_whose_archive_it_kept(build, archive, job):
             )
 
     assert not starts('failure', 'success', cancelled=True)
-    for upload in ('failure', 'skipped', ''):
-        assert not starts('failure', upload), 'Without the archive the job does not start'
+    if job == 'selector':
+        check_selector_missing_archive(reader, downloads, starts, kept, full)
+    else:
+        for upload in ('failure', 'skipped', ''):
+            assert not starts('failure', upload), 'Without the archive the job does not start'
     route['bindings']['needs.changes.outputs.mode'] = 'content'
     if not job.startswith('test-'):
         assert not starts('failure', 'success'), 'The archive selects no job of another route'
+
+
+def check_selector_missing_archive(reader, downloads, starts, kept, full):
+    guard = selector_archive_guard(reader, downloads)
+    assert not archive_expression(condition_text(guard), full), (
+        'A kept archive bypasses the selector diagnostic'
+    )
+    diagnostic = subprocess.run(
+        ['bash', '-c', guard['run']], capture_output=True, text=True, timeout=5, check=False
+    )
+    assert diagnostic.returncode == 1 and (
+        '::error::The Linux build job stored no app in this run' in diagnostic.stdout
+    ), 'The real guard step fails with a specific missing-archive diagnostic'
+    for upload in ('failure', 'skipped', ''):
+        assert starts('failure', upload), 'The selector starts to report the missing archive'
+        context = full | {kept: upload}
+        assert archive_expression(condition_text(guard), context)
+        failed_guard = context | {'success()': False, 'failure()': True}
+        assert all(
+            not archive_expression(condition_text(step), failed_guard) for step in downloads
+        ), 'The selector cannot fetch an archive after the guard fails'
 
 
 @pytest.mark.parametrize('build', ['build-linux', 'build-macos'])
