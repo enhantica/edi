@@ -89,6 +89,8 @@ EaElements.Menu {
     }
     width: Math.max(freeRow.implicitWidth, fixedRow.implicitWidth, mixedRow.implicitWidth)
     padding: 0
+    // The base menu sets its own vertical padding, which `padding` does not replace.
+    verticalPadding: 0
 
     // Keep the content margins inside the full-width clickable rows. A tutorial arrow can reach a row from
     // outside the menu without crossing its frame or covering another row.
