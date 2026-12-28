@@ -117,12 +117,9 @@ EaElements.ParamTextField {
     onTextChanged: ApplicationInfo.editorTextChanged()
     Component.onCompleted: ApplicationInfo.parameterEditorCompleted()
 
-    // The base text field owns the popup (edi ADR-0076 point 6): the value in full while shown smaller or with fewer digits
-    // than it has, whatever room there is, then the hint,
-    // else the item's label and `.edi` name (edi ADR-0051). A warning steps it aside and shows instead. The mark's
-    // words stay under the value where the level hides help: what the mark means is data about the value.
+    // The base text field owns the popup (edi ADR-0076 point 6): the hint, else the item's label and `.edi` name (edi ADR-0051). A warning steps it aside and shows instead. Never the
+    // value in full: a click shows every digit (the owner, 2026-12-27).
     warned: warningText !== ""
-    dataNote: valueBadge.title
     // The popup opens under the field, where the tooltips would cover it.
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
     ToolTip.text: {
@@ -131,8 +128,6 @@ EaElements.ParamTextField {
         const help = hint !== "" ? hint : item !== null ? item.toolTip : "";
         return valueBadge.title === "" ? help : help === "" ? valueBadge.title : help + "\n" + valueBadge.title;
     }
-    fullText: item !== null ? NumberText.plainFull(item.value) : valueText
-    shortened: !popupOpen && !activeFocus && (NumberText.hidesDigits(item, pageValue) || contentWidth > room)
     WarningToolTip {
         text: field.warningText
         requested: field.warned && !field.popupOpen && (field.hovered || field.activeFocus)

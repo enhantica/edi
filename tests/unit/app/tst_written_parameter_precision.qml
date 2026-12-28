@@ -19,11 +19,11 @@ Item {
     }
     Component {
         id: cellFactory
-        ParameterCell { x: 40; y: 50; width: 360; height: 40 }
+        ParameterCell { objectName: "precision.cell"; x: 40; y: 50; width: 360; height: 40 }
     }
     Component {
         id: fieldFactory
-        ParameterField { x: 40; y: 130; width: 360; height: 40; label: "" }
+        ParameterField { objectName: "precision.field"; x: 40; y: 130; width: 360; height: 40; label: "" }
     }
     TestCase {
         id: test
@@ -183,20 +183,20 @@ Item {
             compare(SettingsProof.text(loaded.directory, loaded.file), loaded.source, "Display-only transitions never rewrite the source file");
             compare(Session.project.modified, false, "Display-only precision conversion cannot make the project dirty");
         }
-        function test_rounded_value_is_visible_on_hover_with_help_off_data() {
+        function test_rounded_value_has_help_on_hover_and_full_value_on_click_data() {
             return [
                 {tag: "table-padding", component: cellFactory, full: "2401", shown: 2400},
                 {tag: "field-six-digits", component: fieldFactory, full: "14123.74567", shown: 14123.7}
             ];
         }
-        function test_rounded_value_is_visible_on_hover_with_help_off(data) {
+        function test_rounded_value_has_help_on_hover_and_full_value_on_click(data) {
             const value = Number(data.full);
             const loaded = open({token: data.full + "()", value, su: 0, hasSu: false, free: true,
                                  rule: "iucr_99", written: Number(value.toPrecision(6))});
             const level = Tooltips.level(Preferences);
             const delay = Preferences.toolTipDelay;
             try {
-                Tooltips.setLevel(Preferences, "Off");
+                Tooltips.setLevel(Preferences, "All");
                 Preferences.toolTipDelay = 0;
                 const control = createTemporaryObject(data.component, surface, {item: loaded.item});
                 verify(control && waitForPolish(control), "The real value control is laid out for hover");
@@ -215,13 +215,17 @@ Item {
                 verify(control.fullMetrics.advanceWidth(control.text) < control.room &&
                        control.font.pixelSize === control.fullMetrics.font.pixelSize,
                        "The rounded token fits without reducing the font");
-                compare(Tooltips.level(Preferences), "Off", "Help tooltips are disabled");
                 verify(TooltipClock.movePointer(surface, 10, 10), "Hover starts away from the rounded value");
                 verify(TooltipClock.movePointer(control, control.width / 2, control.height / 2),
                        "The real pointer moves over the rounded value");
                 tryVerify(() => SettingsProof.tooltipObjects(control).some(tip => TooltipClock.isTooltip(tip) &&
-                          tip.visible && SettingsProof.tooltipOwnedBy(tip, control) && tip.text.includes(data.full)),
-                          3000, "Hover shows the exact stored number even when the visible token fits");
+                          tip.visible && SettingsProof.tooltipOwnedBy(tip, control) && tip.text === loaded.item.toolTip),
+                          3000, "Hover shows the editable parameter's help alone");
+                const popup = Ui.parameterPopup(test, control);
+                const editor = Ui.parameterValue(test, control, popup);
+                Ui.focusParameter(test, editor);
+                tryCompare(editor, "text", data.full, 2000, "Clicking reveals every stored digit in the value editor");
+                popup.close();
             } finally {
                 Tooltips.setLevel(Preferences, level);
                 Preferences.toolTipDelay = delay;

@@ -123,6 +123,18 @@ TestCase {
     function test_outcome_word_fits_the_rendered_dialog() {
         const dialog = open({dark: false}, true), summary = table(dialog, "list");
         const word = "Max iterations";
+        const generated = Qt.createQmlObject("import edi.app; GeneratedGroup {}", appWindow.contentItem);
+        verify(generated !== null, "The saved result also reaches the generated Analysis group");
+        try {
+            generated.categoryId = "fit_result";
+            generated.source = Session.project.analysis.text;
+            let exitReason;
+            tryVerify(() => (exitReason = findChild(generated, "generated.fit_result.exit_reason")) !== null,
+                      2000, "The generated result exposes the program's saved exit reason");
+            tryCompare(exitReason, "fieldValue", word, 2000, "The generated field spells out the saved iteration-limit token");
+        } finally {
+            generated.destroy();
+        }
         const index = Probe.rows(summary.sourceModel).findIndex(row => row.outcome === "maxIterations");
         verify(index >= 0, "The saved fit materializes its independently declared iteration-limit result");
         const valueCell = () => Review.find(summary.itemAtIndex(index), "fit.results.value." + index);

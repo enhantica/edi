@@ -68,11 +68,12 @@ without computing any of them itself.
   An explicit conversion to Crystal removes the magnetic basis. Save refuses a project that would lose a typed basis.
 - **Form factors.** The moments table chooses each site's ion, shared by its atom type. The Magnetic form factors group
   on Extra has one row per magnetic atom type: the type and its ion, read only; the
-  approximation, ⟨j0⟩ alone, the dipole ⟨j0⟩ + C₂⟨j2⟩ or beyond the dipole up to ⟨j6⟩; and the coefficients it uses,
+  approximation, Spin only (⟨j₀⟩), Dipole (⟨j₀⟩ + C₂⟨j₂⟩) or Extended (⟨j₀⟩ + C₂⟨j₂⟩ + C₄⟨j₄⟩ + C₆⟨j₆⟩), whose words
+  alone stand in the table (the owner, 2026-12-27); and the coefficients it uses,
   edited and fitted like any other parameter. A coefficient the approximation does not use, or whose term the ion's
   table lacks, is greyed out. C₂'s tooltip gives the Landé g it stands for, C₂ = 2/g − 1. The core holds a type's
   form factor as a keyed row (`magnetic_form_factor`) only once an edit or a file declares it; a row back at the
-  defaults (its own ion, ⟨j0⟩, every coefficient 0 and fixed) is removed, so the file says nothing it does not need.
+  defaults (its own ion, ⟨j₀⟩, every coefficient 0 and fixed) is removed, so the file says nothing it does not need.
 - **Crystal or Magnetic.** The Structures table has a column after Type: Crystal or Magnetic, for an atom-based
   structure. Create makes Crystal, and a Crystal
   structure shows no magnetic group, the moments included. Switching to Magnetic sets the grey group of the current

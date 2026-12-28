@@ -37,6 +37,10 @@ Column {
             return text;
         return Session.display(`${group.categoryId}.${name}`, Number(text));
     }
+    // An ID or a label is a name, also where its item is a whole number.
+    function showsNumber(name: string, kind: string): bool {
+        return kind === "number" && !/(^|_)(id|label)$/.test(name);
+    }
     function isWhole(text: string): bool {
         return /^-?[0-9]+$/.test(text);
     }
@@ -148,7 +152,7 @@ Column {
                 // a real value a number, a choice a fixed text, a flag (true, false) a short one; a parameter's name and
                 // any other value (a symmetry operation, a site's label, an ID) is a name: its own text's width, left,
                 // never cut while there is room. Its texts sit in one list per row, so it is measured from its rows.
-                readonly property var dataKinds: categoryData.cells.map(cell => cell.kind === "number" && !/(^|_)(id|label)$/.test(cell.name) ? "number" : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
+                readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? "number" : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
                 columnKinds: ["index"].concat(dataKinds)
 
                 header: EaComponents.ListViewHeader {
@@ -167,7 +171,12 @@ Column {
                             // Aligned as its column's content: numbers right, text left.
                             horizontalAlignment: table.dataKinds[index] === "number" ? Text.AlignRight : Text.AlignLeft
                             // The label alone, as every table header; its units and what it holds are its tooltip.
-                            text: modelData
+                            // A name with an index draws it below the line (FactorText).
+                            readonly property string title: modelData
+                            fullText: title
+                            readonly property bool indexed: FactorText.has(title)
+                            textFormat: indexed ? Text.RichText : Text.PlainText
+                            text: indexed ? FactorText.rich(title) : title
                             ToolTip.text: [description, units !== "" ? qsTr("Units: %1").arg(units) : ""].filter(t => t !== "").join(" ")
                         }
                     }
@@ -273,11 +282,11 @@ Column {
                                 TextCell {
                                     required property var modelData
                                     readonly property string cellText: row.values[modelData.column] ?? ""
-                                    readonly property bool isNumber: modelData.kind === "number" && cellText !== "" && isFinite(Number(cellText)) && !(categoryData.output && group.isWhole(cellText))
+                                    readonly property bool isNumber: group.showsNumber(modelData.name, modelData.kind) && cellText !== "" && isFinite(Number(cellText)) && !(categoryData.output && group.isWhole(cellText))
 
                                     objectName: `generated.${group.categoryId}.${modelData.name}.${row.index}`
                                     horizontalAlignment: Text.AlignHCenter
-                                    accepts: modelData.kind === "number" ? "number" : "text"
+                                    accepts: group.showsNumber(modelData.name, modelData.kind) ? "number" : "text"
                                     uid: isNumber ? modelData.uid : ""
                                     displayed: categoryData.output
                                     value: isNumber ? Number(cellText) : cellText

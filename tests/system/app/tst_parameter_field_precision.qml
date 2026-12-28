@@ -83,7 +83,7 @@ TestCase {
         return expected;
     }
 
-    function hoverAfterEdit(control, full, shown) {
+    function checkAfterEdit(control, full, shown) {
         app.contentItem.forceActiveFocus();
         tryCompare(control, "activeFocus", false, 2000, "Hover checks the real input after it leaves editing focus");
         Ui.scrollIntoView(control);
@@ -92,14 +92,24 @@ TestCase {
         verify(control.fullMetrics.advanceWidth(control.text) < control.room &&
                control.font.pixelSize === control.fullMetrics.font.pixelSize,
                "The shortened display fits at its normal size with room to spare");
-        compare(Tooltips.level(Preferences), "Off", "Help tooltips remain Off after the edit");
+        checkHoverIsClosed(control);
+        const popup = Ui.parameterPopup(test, control);
+        const editor = Ui.parameterValue(test, control, popup);
+        Ui.focusParameter(test, editor);
+        tryCompare(editor, "text", full, 2000, "Clicking the edited control shows every stored digit");
+        popup.close();
+        tryCompare(popup, "opened", false, 2000, "The precision check leaves the edited control's popup closed");
+    }
+
+    function checkHoverIsClosed(control) {
+        compare(Tooltips.level(Preferences), "Off", "Hover texts are disabled at None");
         const point = Ui.clickPoint(control);
-        verify(point !== null, "The edited control is exposed to a real pointer");
+        verify(point !== null, "The parameter has an exposed pointer target");
         mouseMove(app.contentItem, 10, app.contentItem.height / 2);
         mouseMove(control, point.x, point.y);
-        tryVerify(() => SettingsProof.tooltipObjects(control).some(tip => tip.visible &&
-                  SettingsProof.tooltipOwnedBy(tip, control) && String(tip.text).includes(full)), 2500,
-                  "Hovering the edited control shows every stored digit even with help tooltips Off");
+        tryCompare(control, "hovered", true, 2000, "The pointer reaches the real parameter control");
+        verify(!SettingsProof.tooltipObjects(control).some(tip => tip.visible &&
+                  SettingsProof.tooltipOwnedBy(tip, control)), "The parameter's hover text stays closed at None");
     }
 
     function test_display_and_full_precision_data() {
@@ -142,12 +152,7 @@ TestCase {
 
         Ui.scrollIntoView(field);
         verify(waitForPolish(app), "The field can be hovered within the real viewport");
-        const point = Ui.clickPoint(field);
-        verify(point !== null, "The parameter field has an exposed pointer target");
-        mouseMove(field, point.x, point.y);
-        tryVerify(() => SettingsProof.tooltipObjects(app).some(tip => tip.visible &&
-                  String(tip.text).includes(data.full)), 2500,
-                  "Hovering the rounded field displays every authored digit even with help tooltips Off");
+        checkHoverIsClosed(field);
 
         field.forceActiveFocus(Qt.TabFocusReason);
         tryCompare(field, "activeFocus", true, 2000, "Focus reaches the actual field without editing it");
@@ -160,7 +165,7 @@ TestCase {
         tryCompare(field, "text", data.full, 2000, "The focused page field starts editing from the original full value");
         const edited = editOneDigit(field, item, data.full);
         const shortened = data.hasSu ? Number(Number(edited).toFixed(8)) : data.noSu;
-        hoverAfterEdit(field, edited, shortened);
+        checkAfterEdit(field, edited, shortened);
         project.undo();
         tryCompare(item, "value", Number(data.full), 2000, "One Undo restores the exact page-field value");
 
@@ -183,7 +188,7 @@ TestCase {
                 "The popup commits the same precise edit as the page field");
         if (editPopup.opened)
             editPopup.close();
-        tryCompare(editPopup, "opened", false, 2000, "The popup closes before hovering the idle table cell");
-        hoverAfterEdit(cell, edited, shortened);
+        tryCompare(editPopup, "opened", false, 2000, "The edit popup closes before checking the idle table cell");
+        checkAfterEdit(cell, edited, shortened);
     }
 }

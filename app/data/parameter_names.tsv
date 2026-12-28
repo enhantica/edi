@@ -19,15 +19,15 @@ atom_site_aniso.adp_33	Anisotropic displacement parameter %1	%1	%1
 atom_site_aniso.adp_12	Anisotropic displacement parameter %1	%1	%1
 atom_site_aniso.adp_13	Anisotropic displacement parameter %1	%1	%1
 atom_site_aniso.adp_23	Anisotropic displacement parameter %1	%1	%1
-atom_site_moment.crystalaxis_x	Magnetic moment component along a	Mx	Moment Mx
-atom_site_moment.crystalaxis_y	Magnetic moment component along b	My	Moment My
-atom_site_moment.crystalaxis_z	Magnetic moment component along c	Mz	Moment Mz
-atom_site_moment.spherical_modulus	Magnetic moment size |M|	|M|	Moment |M|
-atom_site_moment.spherical_polar	Magnetic moment polar angle θ, from the Cartesian z axis (along c*)	θ	Angle θ
-atom_site_moment.spherical_azimuthal	Magnetic moment azimuthal angle φ, about z from the Cartesian x axis (along a)	φ	Angle φ
-magnetic_form_factor.j2_coefficient	Magnetic form factor weight C₂ of the ⟨j₂⟩ term	C₂	Weight C₂
-magnetic_form_factor.j4_coefficient	Magnetic form factor weight C₄ of the ⟨j₄⟩ term	C₄	Weight C₄
-magnetic_form_factor.j6_coefficient	Magnetic form factor weight C₆ of the ⟨j₆⟩ term	C₆	Weight C₆
+atom_site_moment.crystalaxis_x	Magnetic moment component along a	Mx	Mx
+atom_site_moment.crystalaxis_y	Magnetic moment component along b	My	My
+atom_site_moment.crystalaxis_z	Magnetic moment component along c	Mz	Mz
+atom_site_moment.spherical_modulus	Magnetic moment size |M|	|M|	|M|
+atom_site_moment.spherical_polar	Magnetic moment polar angle θ, from the Cartesian z axis (along c*)	θ	θ
+atom_site_moment.spherical_azimuthal	Magnetic moment azimuthal angle φ, about z from the Cartesian x axis (along a)	φ	φ
+magnetic_form_factor.j2_coefficient	Magnetic form factor weight C₂ of the ⟨j₂⟩ term	C₂	C₂
+magnetic_form_factor.j4_coefficient	Magnetic form factor weight C₄ of the ⟨j₄⟩ term	C₄	C₄
+magnetic_form_factor.j6_coefficient	Magnetic form factor weight C₆ of the ⟨j₆⟩ term	C₆	C₆
 instrument_profile.rise_alpha_0	Back-to-back exponential rise rate α₀ (constant term)	α₀	Rise α₀
 instrument_profile.rise_alpha_1	Back-to-back exponential rise rate α₁ (1/d term)	α₁	Rise α₁
 instrument_profile.decay_beta_0	Back-to-back exponential decay rate β₀ (constant term)	β₀	Decay β₀

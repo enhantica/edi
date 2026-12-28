@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtTest
+import TooltipAcceptance 1.0
 
 import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
@@ -277,18 +278,42 @@ Item {
         }
 
         function test_the_tooltip_is_the_title() {
-            const level = EaGlobals.Vars.toolTipLevel;
-            EaGlobals.Vars.toolTipLevel = "None";
-            press("sites");
-            for (const [name, text] of [["structures", "Structures (1)"], ["cell", "Cell"], ["adp", "Atomic displacement (30)"]]) {
-                mouseMove(group(name).titleArea);
-                tryVerify(() => group(name).iconToolTip.item !== null && group(name).iconToolTip.item.visible, 2000, `${name} shows its tooltip`);
-                compare(group(name).iconToolTip.item.text, text);
-                compare(group(name).titleArea.Accessible.name, text);
+            const originalLevel = Preferences.toolTipLevel;
+            const originalDelay = Preferences.toolTipDelay;
+            const delay = 1370;
+            try {
+                Preferences.toolTipDelay = delay;
+                press("sites");
+                for (const level of ["All", "Off"]) {
+                    Preferences.toolTipLevel = level;
+                    for (const [name, title] of [["structures", "Structures (1)"], ["cell", "Cell"], ["adp", "Atomic displacement (30)"]]) {
+                        const target = group(name);
+                        mouseMove(target.titleArea);
+                        tryVerify(() => target.iconToolTip.item?.requested === true, 2000,
+                                  name + " requests the icon title on hover");
+                        const tip = target.iconToolTip.item;
+                        compare(tip.delay, delay, name + " uses the delay selected in Preferences");
+                        verify(!tip.visible, name + " starts with its tooltip closed");
+                        if (level === "All") {
+                            verify(TooltipClock.arm(tip), name + " starts the configured hover timer");
+                            verify(TooltipClock.advance(delay - 1), name + " reaches the instant before the hover deadline");
+                            verify(!tip.visible, name + " stays closed until the configured delay elapses");
+                            verify(TooltipClock.advance(1), name + " reaches the hover deadline");
+                            tryCompare(tip, "opened", true, 2000, name + " opens when the configured delay elapses");
+                            compare(tip.text, title, name + " shows the title and its count");
+                        } else {
+                            verify(!TooltipClock.arm(tip), name + " starts no hover timer at None");
+                            verify(!tip.opened, name + " keeps its hover text closed at None");
+                        }
+                        compare(target.titleArea.Accessible.name, title, name + " keeps its accessible title at either level");
+                        mouseMove(column, column.width - 1, column.height / 2);
+                        tryVerify(() => target.iconToolTip.item === null, 2000, name + " releases its tooltip when the pointer leaves");
+                    }
+                }
+            } finally {
+                Preferences.toolTipLevel = originalLevel;
+                Preferences.toolTipDelay = originalDelay;
             }
-            mouseMove(column, column.width / 2, column.height / 2);
-            tryVerify(() => group("adp").iconToolTip.item === null, 2000);
-            EaGlobals.Vars.toolTipLevel = level;
         }
 
         // The table ends where its group does, and the group at the line below: no row is left out and no strip is empty.

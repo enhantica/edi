@@ -20,7 +20,7 @@ the ac plane and along b.
 
 ## Fit result
 
-EasyDiffraction gives Rwp 5.49% and reduced χ² 45.62. FullProf gives Rwp 5.52% and reduced χ²
+EasyDiffraction gives R<sub>wp</sub> 5.49% and reduced χ² 45.62. FullProf gives R<sub>wp</sub> 5.52% and reduced χ²
 46.8 for all 400 points. The main Ho component lies along c and is about 9 μB in both fits.
 The [provenance](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-cwl_ho2banio5-d1b/PROVENANCE.md)
 lists the six fitted coefficients, the conversion to a common domain and the parameters

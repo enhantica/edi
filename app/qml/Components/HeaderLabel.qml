@@ -17,6 +17,8 @@ AdaptiveLabel {
     property bool withUnits: false
     // A tooltip of the header's own, before the item's label and `.edi` name; empty: those alone.
     property string toolTipText: ""
+    // The unit's name in words, after the item's name in the tooltip, where the title shows a symbol alone.
+    property string unitName: ""
 
     readonly property string units: uid !== "" ? Session.units(uid, variant) : ""
     readonly property string unitsText: withUnits && units !== "" ? ` (${units})` : ""
@@ -34,5 +36,5 @@ AdaptiveLabel {
     horizontalAlignment: Text.AlignHCenter
 
     // The base label owns the popup (edi ADR-0076 point 6): the help, and the whole header while another form shows.
-    ToolTip.text: uid === "" ? toolTipText : toolTipText !== "" ? `${toolTipText} (${Session.tooltip(uid, variant)})` : Session.tooltip(uid, variant)
+    ToolTip.text: uid === "" ? toolTipText : toolTipText !== "" ? `${toolTipText} (${Session.tooltip(uid, variant)})` : unitName !== "" ? qsTr("%1, in %2").arg(Session.tooltip(uid, variant)).arg(unitName) : Session.tooltip(uid, variant)
 }

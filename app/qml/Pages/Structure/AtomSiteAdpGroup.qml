@@ -140,6 +140,7 @@ Column {
                 SearchableComboBox {
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSiteAdp.type.${row.index}`
+                    indexed: true
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
                     model: group.adps ? group.adps.types : []

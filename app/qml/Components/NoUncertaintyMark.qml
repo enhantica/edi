@@ -40,7 +40,7 @@ Item {
     HoverHandler {
         id: hover
     }
-    // The icon says nothing alone, so its reason shows at every tooltip level, as data does. Made only while hovered: a
+    // The icon says nothing alone, so its reason is its hover text. Made only while hovered: a
     // table has many cells.
     Loader {
         active: hover.hovered && mark.visible
@@ -48,7 +48,6 @@ Item {
             parent: mark
             text: mark.reason
             requested: true
-            data: true
         }
     }
 }

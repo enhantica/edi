@@ -11,7 +11,7 @@ Displacement parameters describe the attenuation of coherent scattering by the d
 
 $$T_{\rm iso}(s)=\exp(-B_{\rm iso}s^2)=\exp(-8\pi^2U_{\rm iso}s^2),\qquad B_{\rm iso}=8\pi^2U_{\rm iso}.$$
 
-Both Biso and Uiso have units Å². An equal numerical value in the two forms does not represent equal displacement. `adp_type` chooses `Biso` or `Uiso`; `adp_iso` carries the corresponding value.
+Both B<sub>iso</sub> and U<sub>iso</sub> have units Å². An equal numerical value in the two forms does not represent equal displacement. `adp_type` chooses `Biso` or `Uiso`; `adp_iso` carries the corresponding value.
 
 ## Anisotropic forms {#eq-anisotropic-adp}
 

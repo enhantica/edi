@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include <QCoreApplication>
 #include <QScopeGuard>
 
 #include "crysta/dictionary_items.hpp"
@@ -160,10 +161,43 @@ QString item_label(const std::string& uid, const std::string& name, bool known) 
     return forms != nullptr && !forms->long_text.isEmpty() ? forms->long_text : label_case(shown);
 }
 
+// The item whose options a result item repeats the token of, so it shows that option's label; empty for any other item.
+std::string repeated_item(const std::string& uid) {
+    if (uid == "fit_result.descent") return "minimizer.descent";
+    if (uid == "fit_result.profile_function") return "peak_profile.function";
+    if (uid == "fit_result.background_function") return "background.type";
+    return {};
+}
+
+struct ResultWord {
+    std::string token;
+    std::string label;
+};
+
+// The words of a result item whose tokens are no dictionary options: what ended the fit, and what it minimized, as the
+// minimizer's settings and the fit's outcome name them (FitOutcomes).
+std::vector<ResultWord> result_words(const std::string& uid) {
+    const auto outcome = [](const char* word) { return QCoreApplication::translate("FitOutcomes", word).toStdString(); };
+    if (uid == "fit_result.stopping_rule") {
+        // In the report's words.
+        std::vector<ResultWord> words;
+        for (const edi::DisplayOption& rule : edi::stopping_rules()) words.push_back({rule.token, rule.label});
+        return words;
+    }
+    if (uid == "fit_result.objective_name") return {{"chi_square", edi::label("fit_result_bank.chi_square")}};
+    if (uid == "fit_result.exit_reason" || uid == "fit_result_bank.exit_reason")
+        return {{"done", outcome("Success")},           {"max_iter", outcome("Max iterations")},
+                {"no_step", outcome("No step")},        {"not_physical", outcome("Not physical")},
+                {"cancelled", outcome("Stopped")},      {"superseded", outcome("Superseded")},
+                {"error", outcome("Failed")}};
+    return {};
+}
+
 // A calculated cell holding a parameter's unique name is named as the Analysis table names the parameter; a
 // calculated choice or flag is text to read and copy, not a disabled control (edi ADR-0118).
 QString item_kind(const std::string& uid, const std::string& dtype, bool output) {
     return output && names_parameter(uid)                   ? QStringLiteral("parameter")
+           : output && (!repeated_item(uid).empty() || !result_words(uid).empty()) ? QStringLiteral("readout")
            : output && (dtype == "enum" || dtype == "bool") ? QStringLiteral("readout")
            : dtype == "enum"                                ? QStringLiteral("choice")
            : dtype == "bool"                                ? QStringLiteral("flag")
@@ -189,10 +223,19 @@ OptionListModel* GeneratedCategory::selectorOptions(const std::string& uid) {
     OptionListModel*& held = options_by_uid_[QString::fromStdString(uid)];
     if (held == nullptr) {
         std::vector<std::string> tokens;
+        held = new OptionListModel(this);
+        if (const std::vector<ResultWord> words = result_words(uid); !words.empty()) {
+            std::vector<std::string> labels;
+            for (const ResultWord& word : words) {
+                tokens.push_back(word.token);
+                labels.push_back(word.label);
+            }
+            held->setOptions(tokens, {}, labels);
+            return held;
+        }
         for (const edi::DisplayOption& option : edi::options(uid)) {
             tokens.push_back(option.token);
         }
-        held = new OptionListModel(this);
         held->setItemOptions(uid, tokens);
     }
     return held;
@@ -292,7 +335,9 @@ void GeneratedCategory::read() {
         descriptions_.append(QString::fromStdString(known ? edi::shown_description(uid) : std::string()));
         // The control the dictionary's type asks for: a selector shows its options, as every designed selector does.
         const std::string dtype = edi::item_dtype(uid);
-        options_.append(dtype == "enum" ? selectorOptions(uid) : nullptr);
+        const std::string repeated = repeated_item(uid);
+        options_.append(!repeated.empty() ? selectorOptions(repeated)
+                        : dtype == "enum" || !result_words(uid).empty() ? selectorOptions(uid) : nullptr);
         kinds_.append(item_kind(uid, dtype, output_));
         if (edi::item_is_set_by_program("_" + uid)) {
             set_by_program_.append(QString::fromStdString(name));

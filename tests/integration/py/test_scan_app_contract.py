@@ -337,6 +337,9 @@ def search_filter_script(shared, delegate=None):
 ""};
 const selector = control; const EaStyle = {Sizes: {comboBoxHeight:
 24}};
+control.indexed = true;
+control.blocksTextRole = "label";
+const FactorText = {rich: value => value.replace("Rwp", "R<sub>wp</sub>")};
 Object.defineProperty(control, 'searchThreshold', {get: () => THRESHOLD}
 
 );
@@ -350,13 +353,16 @@ FUNCTIONS
 let output=[];
 for (const size of [10,11]) {
  control.count=size;
- for (const term of ["SiO", "absent"]) {
+ for (const term of ["SiO", "absent", "Rwp", "sub"]) {
   const text=term; searchField.text=term; ASSIGN;
-  const shown=[0, 16].map(titleHeight=>evaluateRow("CoSiO cooling.dat", titleHeight));
+  const shown=[0, 16].map(titleHeight=>evaluateRow("CoSiO Rwp cooling.dat", titleHeight));
   output.push([control.searchable, ...shown]);
  }
 }
-function evaluateRow(text, titleHeight) {
+function evaluateRow(value, titleHeight) {
+ const entry = {model: {modelData: value, label: value}};
+ const plainText = PLAIN_TEXT;
+ const text = ROW_TEXT;
  const matching = MATCHING;
  return !!(VISIBLE) && (HEIGHT)>0 && (OPACITY)>0;
 }
@@ -367,6 +373,8 @@ return output;})()"""
         'FILTER': property_value(shared, 'filter'),
         'FUNCTIONS': search_functions(shared),
         'ASSIGN': property_value(field, 'onTextChanged'),
+        'PLAIN_TEXT': property_value(delegate, 'plainText', default='value'),
+        'ROW_TEXT': property_value(delegate, 'text'),
         'MATCHING': property_value(delegate, 'matching') if 'matching:' in delegate else 'true',
         'VISIBLE': property_value(delegate, 'visible', default='true'),
         'HEIGHT': property_value(delegate, 'height', default='24'),
@@ -380,6 +388,10 @@ return output;})()"""
 SEARCH_FILTER_ROWS = [
     [False, True, True],
     [False, True, True],
+    [False, True, True],
+    [False, True, True],
+    [True, True, True],
+    [True, False, False],
     [True, True, True],
     [True, False, False],
 ]
@@ -1784,13 +1796,21 @@ def test_search_accepts_direct_field_and_state_compositions():
         )
         .replace('opacity: matching ? 1 : 0', 'opacity: 1')
         .replace(
-            'readonly property bool matching: control.matches(text)',
-            'readonly property bool matching: control.matches(text)\n        visible: matching',
+            'readonly property bool matching:',
+            'visible: matching\n        readonly property bool matching:',
         )
     )
-    assert visible_delegate != delegate, 'Search wiring: the control supplies visibility filtering'
+    assert property_value(visible_delegate, 'visible') == 'matching', (
+        'Search wiring: the alternative hides rows with the same predicate as the shipped control'
+    )
     assert_search(shared)
     assert_search(direct, visible_delegate)
+    rich_search = delegate.replace('control.matches(plainText)', 'control.matches(text)', 1)
+    assert rich_search != delegate, 'Search wiring: the test changes the live search predicate'
+    with pytest.raises(
+        AssertionError, match='the shared field and delegate filter above ten items'
+    ):
+        assert_search(shared, rich_search)
     order = block(shared, 'function searchOrder(')
     shown = block(shared, 'function shownRows(')
     program = (

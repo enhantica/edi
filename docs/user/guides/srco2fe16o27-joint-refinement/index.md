@@ -18,7 +18,7 @@ python tools/cli_projects/build_srco2fe16o27_superhrpd.py in5078sup2.zip srco2fe
 python -m edi calc srco2fe16o27
 ```
 
-| Pattern            | Released TOPAS Rwp | Edi start Rwp |
+| Pattern            | Released TOPAS R<sub>wp</sub> | Edi start R<sub>wp</sub> |
 | ------------------ | -----------------: | ------------: |
 | High-angle neutron |             7.037% |        6.871% |
 | 90° neutron        |             3.854% |        3.858% |

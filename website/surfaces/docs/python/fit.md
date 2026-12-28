@@ -47,7 +47,7 @@ The facade also supports `on_start`, scan-specific `on_scan_start` and `on_file_
 
 ## Read the result
 
-For a powder single or joint fit, inspect Rwp and reduced χ² alongside the pattern, uncertainties and correlations. [Read the result](results.md) explains the returned values. A finished minimization alone does not establish that the structural model is appropriate.
+For a powder single or joint fit, inspect R<sub>wp</sub> and reduced χ² alongside the pattern, uncertainties and correlations. [Read the result](results.md) explains the returned values. A finished minimization alone does not establish that the structural model is appropriate.
 
 ## Prepare a report
 

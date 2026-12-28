@@ -41,25 +41,11 @@ Item {
         id: progressHover
     }
     Loader {
-        readonly property bool showsHelp: bar.toolTipHelp !== "" && EaGlobals.Vars.toolTipAllowed(false, !bar.enabled)
-        active: progressHover.hovered && (showsHelp || bar.displayText !== "")
-        sourceComponent: showsHelp ? progressHelp : progressData
-    }
-    component ProgressToolTip: EaElements.ToolTip {
-        parent: bar
-        requested: true
-    }
-    Component {
-        id: progressHelp
-        ProgressToolTip {
+        active: progressHover.hovered && (bar.toolTipHelp !== "" || bar.displayText !== "")
+        sourceComponent: EaElements.ToolTip {
+            parent: bar
+            requested: true
             text: EaGlobals.Vars.toolTipComposed(bar.toolTipHelp, bar.displayText, true)
-        }
-    }
-    Component {
-        id: progressData
-        ProgressToolTip {
-            text: bar.displayText
-            data: true
         }
     }
     property string fontFamily: EaStyle.Fonts.fontFamily

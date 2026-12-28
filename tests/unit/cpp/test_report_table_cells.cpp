@@ -133,12 +133,12 @@ TEST_CASE("A report's text that is not a number stays whole") {
 
 TEST_CASE("A report's web table links and wraps names and aligns numbers") {
     edi::ReportTable table;
-    table.columns = {"name", "value", "note"};
+    table.columns = {"name", "Rwp", "H_G"};
     table.rows = {{"a_b_c", "1.5", "x"}, {"d", "10"}};
     table.links = {{"https://example.org/?p=1&q=2", "", ""}};
     const std::string head =
         "<table class=\"wide-table\">\n<thead>\n<tr><th>name</th><th class=\"numeric-header\">"
-        "value</th><th>note</th></tr>\n</thead>\n<tbody>\n";
+        "R<sub>wp</sub></th><th>H<sub>G</sub></th></tr>\n</thead>\n<tbody>\n";
     const std::string link =
         "<a href=\"https://example.org/?p=1&amp;q=2\" target=\"_blank\" rel=\"noopener\">";
     // The value column has two characters before the point (10) and one after it (1.5); the second

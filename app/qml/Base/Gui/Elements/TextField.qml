@@ -111,18 +111,13 @@ T.TextField {
     property string fullText: text
     property bool shortened: false
     property bool toolTipSelfExplanatory: false
-    // A line about the value itself (a parameter's mark, spelled out), shown under the full text at every tooltip
-    // level: data, as the full text is, never help.
-    property string dataNote: ""
 
     // The field's one tooltip, asked for from the hover handler, which reports hover on a disabled field too: help
-    // (ToolTip.text) and the full text. While `warned`, the warning of the caller that set it shows instead. Where the
-    // tooltip level hides help, the full text, and the note, show alone and at once: they are data.
+    // (ToolTip.text) and the full text. While `warned`, the warning of the caller that set it shows instead.
     EaElements.ToolTip {
-        text: data ? (control.dataNote !== "" ? control.fullText + "\n" + control.dataNote : control.fullText) : EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
-        data: (control.shortened || control.dataNote !== "") && !EaGlobals.Vars.toolTipAllowed(control.toolTipSelfExplanatory, !control.enabled)
+        text: EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened)
         requested: mouseHoverHandler.hovered && !control.warned
-        selfExplanatory: control.toolTipSelfExplanatory
+        selfExplanatory: control.toolTipSelfExplanatory && !control.shortened
     }
 
     // HoverHandler to react on hover events

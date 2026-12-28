@@ -78,11 +78,21 @@ TestCase {
                 continue;
             header.uid = item.uid;
             field.uid = item.uid;
-            for (const [surface, text] of [["table", header.text], ["field", field.label]]) {
-                const expected = Captions.significant(item.display_name) ? item.display_name : Captions.expected(text);
+            for (const [surface, text] of [["table", header.plainText], ["field", field.label]]) {
+                const indexed = /^j([0246])(?=\s)/.exec(item.display_name);
+                const expected = indexed ? "j" + "₀₁₂₃₄₅₆"[Number(indexed[1])] + item.display_name.slice(2)
+                    : Captions.significant(item.display_name) ? item.display_name : Captions.expected(text);
                 if (!text || text !== expected)
                     offenders.push(item.uid + " " + surface + ": " + text);
             }
+        }
+        header.uid = "fit_result.prof_wr_factor";
+        header.width = 300;
+        tryCompare(header, "text", "R<sub>wp</sub>", 2000, "The real adaptive heading draws the weighted profile index below the line");
+        const indexed = [["Rint", "R<sub>int</sub>"], ["Ueq", "U<sub>eq</sub>"], ["H_G", "H<sub>G</sub>"], ["F_M⊥", "F<sub>M⊥</sub>"]];
+        for (const [plain, rich] of indexed) {
+            verify(FactorText.has(plain), "The shared display recognizes the approved index in " + plain);
+            compare(FactorText.rich(plain), rich, "The indexed symbol has the exact rich-text spelling");
         }
         header.destroy();
         field.destroy();

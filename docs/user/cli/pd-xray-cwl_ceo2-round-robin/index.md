@@ -37,7 +37,7 @@ An instrument scientist does this once per instrument configuration and exports 
 ## The sample uses it
 
 The sample has that file loaded, and a fit leaves the instrument as the file gives it. Size L and Size G are free with
-the scale, the zero, the cell, the background, the B iso of Ce and O and the two coefficients of the surface roughness:
+the scale, the zero, the cell, the background, the B<sub>iso</sub> of Ce and O and the two coefficients of the surface roughness:
 **15 parameters**. Lesson 3.17 does this from an empty project.
 
 The file in the project comes from an earlier fit of the standard. To use your own, fit the standard, save its instrument
@@ -49,10 +49,10 @@ within 6 %. The sample's size comes out as 227 Å; the round robin's paper gives
 model.
 
 The sample is a flat plate in reflection, and its low-angle lines are weaker than the model gives without a roughness.
-Fitted without one, B iso takes up that loss and goes negative, −0.24 Å² for Ce and −0.31 Å² for O, at a reduced χ² of
-3.02. With the Pitschke model both are positive, 0.19 Å² and 0.26 Å², at 2.54. Read them with care: B iso and the
+Fitted without one, B<sub>iso</sub> takes up that loss and goes negative, −0.24 Å² for Ce and −0.31 Å² for O, at a reduced χ² of
+3.02. With the Pitschke model both are positive, 0.19 Å² and 0.26 Å², at 2.54. Read them with care: B<sub>iso</sub> and the
 roughness act on the same angular trend, and the values depend on the fitted range. Fitted from 38°, without
-the two lowest reflections, B iso of Ce is −0.03(4) Å². [Surface roughness](../../guides/surface-roughness.md) explains the models.
+the two lowest reflections, B<sub>iso</sub> of Ce is −0.03(4) Å². [Surface roughness](../../guides/surface-roughness.md) explains the models.
 
 ## Run it
 
@@ -74,5 +74,5 @@ The reduced χ² of the whole run, 3.62, is over both patterns. Each fit has its
 ## What is checked
 
 `expected.json` holds the point count and the size of the free set (references), and regression pins of the whole run,
-of each experiment's χ² and Rwp, and of the sample's two size terms, two B iso and two roughness coefficients
+of each experiment's χ² and R<sub>wp</sub>, and of the sample's two size terms, two B<sub>iso</sub> and two roughness coefficients
 (`tools/checks/cli_projects.py`). The size they give is compared with the round robin's in `PROVENANCE.md`.

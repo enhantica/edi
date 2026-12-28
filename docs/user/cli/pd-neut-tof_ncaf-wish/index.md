@@ -21,7 +21,7 @@ All three read the same files, in `docs/user/cli/pd-neut-tof_ncaf-wish/project`.
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, Biso 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. The peaks start about 30 % narrower than they fit, with the shape moved towards Gaussian.
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure. The peaks start about 30 % narrower than they fit, with the shape moved towards Gaussian.
 
 ## Sources
 

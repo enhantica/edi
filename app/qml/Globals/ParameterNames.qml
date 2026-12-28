@@ -178,7 +178,10 @@ QtObject {
     }
 
     function segments(item) {
-        const pieces = ApplicationInfo.nameSegments(item);
+        // B iso and U iso draw their index below the line (FactorText).
+        const pieces = item && item.name === "adp_iso" ? ApplicationInfo.nameSegments(item).map(piece => piece.text ? Object.assign({}, piece, {
+                "factors": true
+            }) : piece) : ApplicationInfo.nameSegments(item);
         if (!isModeAmplitude(item))
             return pieces;
         return pieces.map(piece => piece.elides ? Object.assign({}, piece, {

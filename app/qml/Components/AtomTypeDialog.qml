@@ -225,6 +225,20 @@ AppDialog {
             dialog.chosenKey = isotopeModel.get(0).key;
         dialog.markChosen();
     }
+    // The publication of a neutron table in full; empty for a table it does not know.
+    function publicationOf(source: string): string {
+        return source === "rauch2003ext" ? qsTr("H. Rauch & W. Waschkowski, Neutron Scattering Lengths, ILL Neutron Data Booklet, 2nd ed. (2003), with newer measurements for nine elements") : source === "sears1992" ? qsTr("V. F. Sears, Neutron scattering lengths and cross sections, Neutron News 3(3), 26–37 (1992)") : "";
+    }
+    // Which table the values come from and where it is changed: the help of the b_c column's title (ADR-0151 §3).
+    readonly property string valuesHelp: {
+        if (valuesSource === "")
+            return "";
+        if (valuesSource === "structure")
+            return qsTr("This structure's own scattering lengths") + "\n" + qsTr("Change them in Structure, Extra, Scattering lengths");
+        const publication = publicationOf(valuesSource);
+        const name = Session.optionLabel("scattering_source.neutron_scattering_length", valuesSource);
+        return (publication === "" ? name : publication) + "\n" + qsTr("Change it in Experiment, Extra, Scattering source");
+    }
     // The chosen type's row, set with the rows.
     property int chosenIndex: -1
     function markChosen() {
@@ -452,28 +466,6 @@ AppDialog {
                 text: dialog.chosenEntry ? dialog.chosenEntry.name.toLowerCase() : ""
             }
         }
-        // Whose numbers the b_c and cross-section columns hold, at the heading's right: nothing is written under the
-        // table (ADR-0151 §3).
-        EaElements.Label {
-            id: valuesLabel
-            objectName: "atomType.valuesSource"
-            // It keeps clear of the element's name and is shortened where both do not fit.
-            x: isotopeArea.x + isotopeArea.width - width
-            width: Math.max(0, Math.min(implicitWidth, isotopeArea.width - chosenRow.width - dialog.em))
-            elide: Text.ElideRight
-            anchors.verticalCenter: chosenRow.verticalCenter
-            visible: dialog.valuesSource !== ""
-            color: EaStyle.Colors.textSecondary
-            font.pixelSize: EaStyle.Sizes.textMinorPixelSize
-            text: dialog.valuesSource === "structure" ? qsTr("Values: this structure's own scattering lengths") : qsTr("Values: %1").arg(dialog.valuesSource)
-            HoverHandler {
-                id: valuesHover
-            }
-            EaElements.ToolTip {
-                text: valuesLabel.text
-                requested: valuesHover.hovered && valuesLabel.truncated
-            }
-        }
         Item {
             id: tableArea
             y: searchField.height + dialog.em
@@ -627,8 +619,8 @@ AppDialog {
             readonly property real incoherentWidth: dialog.columnWidth("incoherent")
             readonly property real absorptionWidth: dialog.columnWidth("absorption")
             readonly property real tableWidth: isotopeTable.numberColumnWidthFor(99) + keyWidth + abundanceWidth + lengthWidth + incoherentWidth + absorptionWidth + 5 * EaStyle.Sizes.tableColumnSpacing + 2 * isotopeTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
-            // The line over the table: the chosen tile, the longest element name and whose values these are.
-            readonly property real headingWidth: EaStyle.Sizes.comboBoxHeight + chosenRow.spacing + dialog.widestText(dialog.elements.filter(entry => dialog.typed[entry.symbol]).map(entry => entry.name), nameMetrics) + dialog.em + (valuesLabel.visible ? valuesLabel.implicitWidth : 0)
+            // The line over the table: the chosen tile, and the longest element name.
+            readonly property real headingWidth: EaStyle.Sizes.comboBoxHeight + chosenRow.spacing + dialog.widestText(dialog.elements.filter(entry => dialog.typed[entry.symbol]).map(entry => entry.name), nameMetrics)
             readonly property real fullWidth: Math.max(tableWidth, headingWidth)
             // What the window leaves beside the smallest tiles, where a wider table scrolls sideways; where that would
             // not show a name with its abundance, the whole content scrolls instead.
@@ -682,7 +674,9 @@ AppDialog {
                             readonly property bool keepsAlignment: true
                             horizontalAlignment: Text.AlignHCenter
                             textFormat: Text.RichText
+                            objectName: "atomType.header.length"
                             text: dialog.columnTitles.length
+                            ToolTip.text: dialog.valuesHelp
                         }
                         EaComponents.ListViewLabel {
                             readonly property bool keepsAlignment: true

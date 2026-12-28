@@ -104,7 +104,7 @@ Column {
                 entryRow: row
                 entryRole: "start"
                 prompt: Session.label("excluded_region.start").toLowerCase()
-                number: true
+                numberCell: true
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.start.${row.index}`
                 uid: "excluded_region.start"
@@ -116,7 +116,7 @@ Column {
                 entryRow: row
                 entryRole: "end"
                 prompt: Session.label("excluded_region.end").toLowerCase()
-                number: true
+                numberCell: true
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.end.${row.index}`
                 uid: "excluded_region.end"

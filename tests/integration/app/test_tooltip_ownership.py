@@ -700,45 +700,6 @@ def check_combo_popup(census, component, ordinary):
             census.failure(tip, 'ADR-0076 ComboBox popup must classify its own warning')
 
 
-def list_label_loads_one_popup(census, component, ordinary):
-    if len(ordinary) != 2:
-        return False
-    help_tip, data_tip = sorted(
-        ordinary, key=lambda tip: census.effective(tip, 'data')[0] == ['true']
-    )
-    control = component.root.props.get('id', [])
-    if not control or any(
-        tip.parent is None
-        or tip.parent.kind != 'Component'
-        or tip.parent.parent is not component.root
-        or census.effective(tip, 'parent')[0] != control
-        for tip in ordinary
-    ):
-        return False
-    help_id = help_tip.parent.props.get('id', [])
-    data_id = data_tip.parent.props.get('id', [])
-    if len(help_id) != 1 or len(data_id) != 1 or help_id == data_id:
-        return False
-    branches = set(help_id + data_id)
-    loaders = [
-        node
-        for node in component.nodes
-        if node.kind == 'Loader' and branches.intersection(node.props.get('sourceComponent', []))
-    ]
-    if len(loaders) != 1 or loaders[0].parent is not component.root:
-        return False
-    loader = loaders[0]
-    choice = loader.props.get('sourceComponent', [])
-    return (
-        census.effective(help_tip, 'data')[0] in ([], ['false'])
-        and census.effective(data_tip, 'data')[0] == ['true']
-        and len(choice) == 5
-        and choice[1:] == ['?', *help_id, ':', *data_id]
-        and choice[0] in loader.props
-        and bool(loader.props.get('active'))
-    )
-
-
 def contract_owner_issues(inventory):
     # These are the declared base entrances, not a second whole-application census.
     # The separate ancestry and ownership gates retain all wrappers and prior sites.
@@ -764,10 +725,6 @@ def contract_owner_issues(inventory):
         ]
         if 'toolTipWarning' in inputs:
             check_combo_popup(census, component, ordinary)
-        elif component.name == 'ListViewLabel' and list_label_loads_one_popup(
-            census, component, ordinary
-        ):
-            continue
         elif len(ordinary) != 1:
             census.failure(component.root, 'ADR-0076 base declares exactly one ordinary popup')
         if 'warned' not in inputs:
@@ -805,24 +762,21 @@ def test_contract_bases_declare_inputs_and_yield_to_the_warning_owner():
 def check_list_label_loader_contract(clean):
     label_path = 'base/Gui/Components/ListViewLabel.qml'
     label = clean[label_path].split('ToolTip {', 1)[0] + (
-        'Loader { property bool showsHelp: control.ToolTip.text !== ""; '
-        'active: control.hovered; sourceComponent: showsHelp ? helpTip : dataTip } '
-        'component CellToolTip: ToolTip { parent: control; requested: true } '
-        'Component { id: helpTip; CellToolTip { text: control.ToolTip.text } } '
-        'Component { id: dataTip; CellToolTip { text: control.fullText; data: true } } }'
+        'Loader { active: control.hovered; sourceComponent: ToolTip { '
+        'parent: control; requested: true; text: control.fullText + control.ToolTip.text } } }'
     )
     assert not contract_owner_issues({**clean, label_path: label}), (
-        'ADR-0076 one loader may choose between the label help and data popups'
+        'ADR-0076 one loaded popup may compose the full label and its help'
     )
-    for replacement in (
-        label.replace('data: true', 'data: false'),
-        label[:-1] + 'Loader { active: control.hovered; sourceComponent: dataTip } }',
-        label[:-1] + 'ToolTip { text: control.fullText; requested: true } }',
-    ):
-        assert any(
-            'exactly one ordinary popup' in issue
-            for issue in contract_owner_issues({**clean, label_path: replacement})
-        ), 'ADR-0076 label branches must stay distinct and share their only popup loader'
+    duplicate = label[:-1] + 'ToolTip { text: control.fullText; requested: true } }'
+    assert any(
+        'exactly one ordinary popup' in issue
+        for issue in contract_owner_issues({**clean, label_path: duplicate})
+    ), 'ADR-0076 an extra popup for the full label is rejected'
+    data_only = label.replace('requested: true;', 'requested: true; data: true;')
+    assert data_tooltip_paths(Census({label_path: data_only})) == [label_path], (
+        'ADR-0076 even a single popup cannot opt out of its level or delay'
+    )
 
 
 def test_contract_input_and_warning_boundary_controls():
@@ -1016,9 +970,23 @@ def test_selector_may_first_say_why_a_ruled_out_option_was_refused():
         )
 
 
+def data_tooltip_paths(census):
+    return sorted({
+        component.path
+        for component in census.components
+        for node in component.nodes
+        if census.tip(node) and 'data' in node.props
+    })
+
+
 def test_help_has_one_element_owner_and_refusal_priority():
     inventory = sources()
-    failures = Census(inventory).run()
+    census = Census(inventory)
+    failures = census.run()
+    legacy = data_tooltip_paths(census)
+    assert not legacy, 'ADR-0076 hover text cannot opt out of its level or delay: ' + ', '.join(
+        legacy
+    )
     assert not failures, (
         'Every control has one element-owned help route and refusal priority:\n'
         + '\n'.join(failures)

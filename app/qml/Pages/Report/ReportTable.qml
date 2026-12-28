@@ -100,15 +100,15 @@ Flickable {
         Component {
             id: textForm
             EaComponents.ListViewLabel {
-                readonly property bool factor: FactorText.has(cell.text)
+                // The name of a quantity with its index (FactorText); a value, which can be a user's name, as written.
+                readonly property string quantity: table.keyValue && cell.column === 0 ? FactorText.quantity(cell.text) : ""
                 width: cell.width
                 leftPadding: table.padding
                 rightPadding: table.padding
                 horizontalAlignment: Text.AlignLeft
                 elide: Text.ElideRight
-                // An agreement factor with its subscript (FactorText).
-                textFormat: factor ? Text.RichText : Text.PlainText
-                text: factor ? FactorText.rich(cell.text) : cell.text
+                textFormat: quantity !== "" ? Text.RichText : Text.PlainText
+                text: quantity !== "" ? quantity : cell.text
                 // A value cut at the preview's width shows whole on hover (a narrow window's Experiments row).
                 fullText: cell.text
             }
@@ -210,8 +210,10 @@ Flickable {
                     rightPadding: table.padding
                     horizontalAlignment: table.layout[index] && table.layout[index].numeric ? Text.AlignHCenter : Text.AlignLeft
                     elide: Text.ElideRight
-                    textFormat: Text.PlainText
-                    text: modelData
+                    readonly property string quantity: FactorText.quantity(modelData)
+                    textFormat: quantity !== "" ? Text.RichText : Text.PlainText
+                    text: quantity !== "" ? quantity : modelData
+                    fullText: modelData
                 }
             }
         }
