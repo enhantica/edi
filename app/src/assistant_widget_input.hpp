@@ -168,6 +168,7 @@ class AssistantWidgetInput final : public QObject {
     Gate gate_;
     QMetaObject::Connection draft_watch_;  // the focused editor's own notice of an unfinished text
     std::optional<qint64> settling_;  // when a press first had to wait for its target
+    bool popup_moved_focus_ = false;  // popupMovesFocus() at the last look
     quint64 breaks_ = 0;  // clock_.changes() at the last look: what was pressed or tried before another one is void
     // Frames waited for a ComboBox popup to open after its release, before it is opened directly.
     int choice_open_waits_ = 0;
@@ -189,6 +190,8 @@ class AssistantWidgetInput final : public QObject {
     bool revealChoice();
     bool revealSearchEditor();
     bool searchEditorOwned() const;
+    bool popupMovesFocus() const;
+    bool waitForPopupFocus();
     bool choiceKeyboardOwned() const;
     const QString failed_ = QStringLiteral("The visible action could not be completed; inspect the current project");
     const QString interrupted_ = QStringLiteral("Visible action interrupted");

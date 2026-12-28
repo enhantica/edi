@@ -103,6 +103,19 @@ def control_error(target, verb, argument):
     return '' if same else 'the action belongs to another control'
 
 
+def missing_download_steps(steps, index, argument):
+    kind = argument.partition(':')[0]
+    expected = [
+        'structures.load' if kind == 'structure' else 'experiments.load',
+        'structures.load.web' if kind == 'structure' else 'experiments.load.experimentWeb',
+        'onlineLoad.search',
+        'onlineLoad.row.0',
+    ]
+    # A download must follow four independently visible controls.
+    observed = [row['target'] for row in steps[max(0, index - 3) : index + 1]]
+    return expected if observed != expected else []
+
+
 def visible_action_errors(steps):  # noqa: PLR0912, PLR0914 - independently classified card commands
     # These operations require multiple separately editable GUI controls under the
     # visible-step rule; their aggregated payload is not one group-header action.
@@ -192,7 +205,13 @@ def visible_action_errors(steps):  # noqa: PLR0912, PLR0914 - independently clas
                 'unclassified operation requires a visible-control contract',
                 check,
             ))
-        if ';' in check or verb in composite:
+        # On the confirmation card the constraint is the outcome of one real OK click.
+        confirms_constraint = (
+            verb == 'constraint'
+            and target == 'entry.question.ok'
+            and re.fullmatch(r'[\w.-]+:[^=;]+=[^=;]+', argument)
+        )
+        if ';' in check or (verb in composite and not confirms_constraint):
             errors.append((index, 'composite action', check))
         if verb == 'examples-search' and (
             step['target'] != 'examples.search' or not argument.strip()
@@ -255,19 +274,8 @@ def visible_action_errors(steps):  # noqa: PLR0912, PLR0914 - independently clas
                 errors.append((index, 'estimate settings and Apply share a step', check))
         if verb == 'structures' and int(check.split(':', 1)[1]) > 1:
             errors.append((index, 'multiple Create actions', check))
-        if verb == 'download':
-            kind = check.split(':', 2)[1]
-            expected = [
-                'structures.load' if kind == 'structure' else 'experiments.load',
-                'structures.load.web' if kind == 'structure' else 'experiments.load.experimentWeb',
-                'onlineLoad.search',
-                'onlineLoad.row.0',
-            ]
-            # This is the independently declared four-control workflow, not the
-            # generated controller's claim that one download has completed.
-            observed = [row['target'] for row in steps[max(0, index - 3) : index + 1]]
-            if observed != expected:
-                errors.append((index, 'web load lacks four visible steps', expected))
+        if verb == 'download' and (expected := missing_download_steps(steps, index, argument)):
+            errors.append((index, 'web load lacks four visible steps', expected))
     return errors
 
 
@@ -349,9 +357,11 @@ def test_search_choices_and_fit_actions_stay_on_their_own_controls():
         {'target': 'parameters.category', 'check': 'pick:parameters.category=Magnetic moments'},
         {'target': 'statusBar.fit.button', 'check': 'fit-running'},
         {'target': 'statusBar.fit.button', 'check': 'fit-stopped'},
+        {'target': 'entry.question.ok', 'check': 'constraint:biso_Ba:biso_Ba = biso_La'},
     ]
     assert not visible_action_errors(cards), (
-        'Search, one choice, fit start and fit stop are each a separate visible action'
+        'Search, one choice, fit start, fit stop and constraint confirmation '
+        'are separate visible actions'
     )
     for card in cards:
         assert visible_action_errors([{**card, 'target': 'project.title'}]), (

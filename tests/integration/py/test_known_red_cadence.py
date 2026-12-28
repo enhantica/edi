@@ -41,6 +41,7 @@ def entry(node, expiry=None):
     ('nodes', 'selected', 'plugin', 'exitcode', 'reports', 'runner'),
     [
         (['test_calls[old]'], 'test_calls[old]', True, 0, True, 'Linux'),
+        (['test_calls[new]'], 'test_calls[new]', True, 1, False, 'Linux'),
         (['test_calls[old]'], 'test_calls', True, 1, True, 'Linux'),
         (['test_calls'], 'test_calls[old]', True, 1, False, 'Linux'),
         (['test_setup'], 'test_setup', True, 1, False, 'Linux'),
@@ -61,6 +62,7 @@ def test_registry_normalizes_only_exact_known_call_failures(
         ''.join(
             entry(f'tests/test_control.py::{node}', expiry)
             + 'error="AssertionError tests/test_control.py:9"\n'
+            + 'message_contains="AssertionError: old"\n'
             for node in nodes
         )
     )
