@@ -12458,6 +12458,12 @@ struct AssistantViewModel::State {
         qCInfo(lcApp, "fit sequence: rolled back%s", complete ? "" : " in part");
         return complete;
     }
+    // Whether the trial whose Undo could not be clicked stays on the project.
+    bool visible_sequence_may_stay(const std::shared_ptr<VisibleSequence>& run) {
+        return !run->edited && native_superseding == 0 && run->fit && !run->fit->stagedSequenceCancelled() && native_call &&
+            native_call->record == run->record && !native_call->retiring && native_owner(native_call->receipt) &&
+            run->project == project && project->stagedUndoReady();
+    }
     // Rolls the playback's writes back once the project takes edits again (a step's change may still be being
     // published), then tells `then` whether all of them went back.
     void visible_sequence_restore_then(const std::shared_ptr<VisibleSequence>& run, std::function<void(bool)> then, int tries = 100) {
@@ -12469,6 +12475,15 @@ struct AssistantViewModel::State {
             if (project && tries > 0 && (fitting || !project->criticalEditRefusal(false, true).isEmpty())) {
                 visible_sequence_restore_then(run, std::move(then), tries - 1);
                 return;
+            }
+            // A Stop, an edit of the user's or a disconnect since the Undo failed takes the trial back after all.
+            if (run->stays) {
+                run->stays = visible_sequence_may_stay(run);
+                if (run->fit) run->fit->abandonStagedSequence(run->stays);
+                if (!run->stays) {
+                    visible_sequence_restore_then(run, std::move(then), tries);
+                    return;
+                }
             }
             const bool restored = !run->stays && visible_sequence_rollback(run);
             if (run->stays && run->project) run->project->endShownFit(false);
@@ -12515,12 +12530,10 @@ struct AssistantViewModel::State {
             qCInfo(lcApp, "fit sequence: failed: %s", qPrintable(reason));
             // Without the click on Undo nothing goes back: the trial stays, in one Undo step of its own. A Stop and an edit of
             // the user's still take the values back.
-            run->stays = run->phase == VisibleSequence::Phase::Undo && !run->edited && native_superseding == 0 && run->fit &&
-                native_call && native_call->record == run->record && !native_call->retiring && native_owner(native_call->receipt) &&
-                run->project == project && project->stagedUndoReady();
+            run->stays = run->phase == VisibleSequence::Phase::Undo && visible_sequence_may_stay(run);
             const bool rejected = run->fit && run->fit->stagedRejected();
             run->phase = VisibleSequence::Phase::Final;
-            if (run->fit) run->fit->abandonStagedSequence(run->stays);
+            if (run->fit && !run->stays) run->fit->abandonStagedSequence();
             if (visible_sequence == run) visible_sequence.reset();
             if (native_fit == run->fit) native_fit.clear();  // its last step may have failed to start
             const auto record = run->record;
