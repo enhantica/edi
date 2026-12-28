@@ -110,6 +110,36 @@ RELATIONS_SNAPSHOT = f"""(() => {{
     return relations();
 }})()"""
 
+FREE_CLICK_WATCH = r"""
+    function watchFreeClicks(assistant, hit, record) {
+        let point = null;
+        let disconnect = () => {};
+        assistant.actionPointerMoved.connect(p => { point = p; });
+        assistant.actionPointerHidden.connect(() => { point = null; });
+        assistant.actionPointerPressed.connect(() => {
+            disconnect();
+            disconnect = () => {};
+            const box = testAppObjects.snapshot().find(o =>
+                /^parameters\.free\.\d+$/.test(o.objectName) && o.visible && o.enabled
+                && hit(o, point));
+            if (!box) return;
+            let row = box.parent;
+            while (row && !/^parameters\.row\.\d+$/.test(row.objectName)) row = row.parent;
+            if (!row || !row.parameter) return;
+            const path = row.path;
+            const control = box.objectName;
+            const before = box.checked && row.parameter.free;
+            const clicked = () => {
+                disconnect();
+                if (row.path === path && box.objectName === control)
+                    record({path, control, before, after: box.checked || row.parameter.free});
+            };
+            box.clicked.connect(clicked);
+            disconnect = () => { if (box) box.clicked.disconnect(clicked); };
+        });
+    }
+"""
+
 WATCH_SCRIPT = """
 (function (scenario, paths) {
     const project = Session.project;
@@ -123,6 +153,7 @@ WATCH_SCRIPT = """
     const table = project.parameters;
     const pattern = project.currentExperiment.pattern;
     WATCH_MODEL_READBACK
+    WATCH_FREE_CLICKS
 
     function sampledPattern(withAxis) {
         const curve = [];
@@ -198,6 +229,11 @@ WATCH_SCRIPT = """
         const point = scenePoint ? control.mapFromItem(null, scenePoint.x, scenePoint.y) : null;
         return point !== null && point.x >= 0 && point.x < control.width
             && point.y >= 0 && point.y < control.height;
+    }
+    if (mixed) {
+        watch.log.freeClicks = [];
+        watchFreeClicks(Session.assistant, inside, event =>
+            watch.log.freeClicks.push(Object.assign({afterFits: watch.log.clicks.length}, event)));
     }
     if (observePresses) {
         Session.assistant.actionPointerMoved.connect(point => { position = point; });
@@ -389,6 +425,7 @@ WATCH_SCRIPT = """
 
 def watch_script(scenario, paths=(), *, interruption=''):
     script = WATCH_SCRIPT.replace('WATCH_MODEL_READBACK', MODEL_READBACK)
+    script = script.replace('WATCH_FREE_CLICKS', FREE_CLICK_WATCH)
     return script.replace('WATCH_INTERRUPTION', interruption) + (
         f'({json.dumps(scenario)}, {json.dumps(paths)})'
     )
@@ -1539,14 +1576,27 @@ def visible_selection_after_undo(gap, undo):
     )
 
 
-def visible_held_selection(gap):
+def visible_held_selection(gap, clicks, after_fits, held):
     edits = [event for event in gap if SELECTION_CONTROL.match(control_name(event))]
+    delivered = [event for event in clicks if event['afterFits'] == after_fits]
     return (
         not any(control_name(event) == UNDO_CONTROL for event in gap)
         and len(edits) == 2
         and control_name(edits[0]) == control_name(edits[1])
         and control_name(edits[0]).startswith('parameters.free.')
         and visible_pair(edits)
+        and len(delivered) == 1
+        and delivered[0]['control'] == control_name(edits[0])
+        and held_box_click(delivered[0], held)
+    )
+
+
+def held_box_click(event, held):
+    return (
+        event['path'] == held
+        and re.fullmatch(r'parameters\.free\.\d+', event['control']) is not None
+        and event['before'] is True
+        and event['after'] is False
     )
 
 
@@ -1755,7 +1805,7 @@ def test_refits_the_rejected_profile_stage_with_lorentz_y_held(mixed_site_playba
         'The held retry has one delivered attempt and completion on the visible Fit control'
     )
     gap = ui[fit_events[1] + 1 : fit_events[2]]
-    assert visible_held_selection(gap), (
+    assert visible_held_selection(gap, trace['freeClicks'], 1, y), (
         'The first retry visibly fixes only the held Free box without undoing the trial'
     )
     trial = trace['results'].get('1')
@@ -1791,7 +1841,7 @@ def check_closing_rollbacks(live, trace, late, fit_count):
     fit_events = [i for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL]
     assert len(fit_events) == 2 * fit_count, 'The work report records each actual Fit'
     gap = ui[fit_events[-3] + 1 : fit_events[-2]]
-    assert visible_held_selection(gap), (
+    assert visible_held_selection(gap, trace['freeClicks'], fit_count - 1, PROFILE[1]), (
         'The closing trial continues with one delivered Free-box change and no intervening Undo'
     )
     tail = ui[fit_events[-1] + 1 :]

@@ -24,6 +24,7 @@ WATCH = r"""
     const undo = named('appBar.button.undo');
     if (!fit || !undo || !testAppObjects.beginSolverTrace())
         return false;
+    WATCH_FREE_CLICKS
 
     const watch = Qt.createQmlObject('import QtQml; QtObject { property var log }', fit);
     watch.objectName = 'shownFitValuesObserver';
@@ -140,6 +141,7 @@ WATCH = r"""
         lastFields = key;
     });
     assistant.actionPointerHidden.connect(() => { point = null; });
+    watchFreeClicks(assistant, hit, event => snapshot('free-click', event));
     assistant.actionPointerPressed.connect(() => {
         const control = hit(fit, point) ? fit : hit(undo, point) ? undo
             : testAppObjects.snapshot().find(o => o.objectName && hit(o, point));
@@ -176,7 +178,7 @@ WATCH = r"""
     snapshot('before');
     return true;
 })()
-"""
+""".replace('WATCH_FREE_CLICKS', shown.FREE_CLICK_WATCH)
 LOG = 'testAppObjects.snapshot().find(o => o.objectName === "shownFitValuesObserver").log'
 
 
@@ -483,17 +485,64 @@ def editor_writes(trace, writes):
     return allowed
 
 
-def undo_writes(trace, writes, editors, reference, issues):
+def accepted_publications(trace, solvers):
+    kept = {}
+    for i, row in enumerate(trace):
+        if row['kind'] != 'fit-result' or not row['caption'].endswith(' · accepted'):
+            continue
+        if not row['solverCount']:
+            continue
+        expected = solvers[row['solverCount'] - 1]['result']
+        for observed in trace[i:]:
+            if observed['kind'] == 'press':
+                break
+            if observed['values'] == expected:
+                kept[i] = expected
+                break
+    return kept
+
+
+def undo_checkpoint(trace, publications, start, limit, next_values, editors, issues):
+    next_result = next((row for row in trace[limit:] if row['kind'] == 'fit-result'), None)
+    last_kept = next(
+        (
+            i
+            for i in range(start - 1, -1, -1)
+            if trace[i]['kind'] == 'fit-result' and trace[i]['caption'].endswith(' · accepted')
+        ),
+        None,
+    )
+    if last_kept is None or (next_result and ', second attempt' in next_result['caption']):
+        target = trace[0]['values']
+    elif last_kept in publications:
+        target = publications[last_kept]
+    else:
+        issues.append(f'Undo at {start} has no witnessed publication for its accepted baseline')
+        return None
+    thereafter = target.copy()
+    for i, path in sorted(editors):
+        if start < i < limit:
+            thereafter[path] = trace[i]['values'][path]
+    if thereafter != next_values:
+        issues.append(
+            f'Undo at {start} did not lead from its published baseline to the next input'
+        )
+    return target
+
+
+def undo_writes(trace, solvers, writes, editors, reference, issues):
     allowed = set()
+    publications = accepted_publications(trace, solvers)
     undo_presses = [i for i, row in enumerate(trace) if row.get('control') == UNDO]
     for start, stop in pairwise([*undo_presses, len(trace)]):
         fit = next((i for i in range(start + 1, stop) if trace[i].get('control') == FIT), None)
         limit = fit if fit is not None else stop
         next_fit = trace[limit] if fit is not None else {'values': reference, 'input': {}}
-        target = next_fit['values'].copy()
-        for i, path in sorted(editors, reverse=True):
-            if start < i < limit:
-                target[path] = trace[i - 1]['values'][path]
+        target = undo_checkpoint(
+            trace, publications, start, limit, next_fit['values'], editors, issues
+        )
+        if target is None:
+            continue
         prior = next(
             (row for row in reversed(trace[:start]) if row.get('control') == FIT),
             None,
@@ -540,7 +589,7 @@ def inspect_steps(trace, solvers, final_values):
     writes = transitions(trace)
     editors = editor_writes(trace, writes)
     allowed = fit_writes(trace, solvers, writes, issues) | editors
-    allowed |= undo_writes(trace, writes, editors, final_values, issues)
+    allowed |= undo_writes(trace, solvers, writes, editors, final_values, issues)
     unexpected = [
         (i, path, trace[i - 1]['values'].get(path), trace[i]['values'].get(path))
         for i, paths in writes.items()
@@ -560,6 +609,26 @@ def report_rows(report):
         name: [tuple(row.get(key) for key in keys) for row in report[name]]
         for name, keys in columns.items()
     }
+
+
+def assert_report_parameters(report, reference):
+    shown_rows, quiet_rows = (source['parameters'] for source in (report, reference))
+    number_keys = ('start', 'value', 'su')
+    assert report['scope'] == reference['scope'], (
+        'The shown report must preserve the fitted datasets'
+    )
+    assert len(shown_rows) == len(quiet_rows) and shown_rows, (
+        'The shown report must include every fitted parameter from the quiet report'
+    )
+    for shown_row, quiet_row in zip(shown_rows, quiet_rows, strict=True):
+        assert shown_row.keys() == quiet_row.keys() and all(
+            shown_row[key] == quiet_row[key] for key in quiet_row.keys() - set(number_keys)
+        ), f'The shown parameter row must preserve its identity, unit and dataset: {quiet_row}'
+        for key in number_keys:
+            expected = quiet_row[key]
+            assert shown_row[key] == (
+                None if expected is None else pytest.approx(expected, rel=1e-10, abs=1e-12)
+            ), f'The shown parameter {quiet_row["path"]} must preserve its reported {key}'
 
 
 def repeated_retry_steps(trace, presses):
@@ -630,9 +699,46 @@ def assert_first_held_continuation(trace, solvers, start, stop, held):
         seen <= before and free - {held} <= seen
         for before, seen in pairwise([free, *observed_free])
     ), 'Only the held Free box may clear between the continuing trial and its retry'
+    clicks = [row for row in gap if row['kind'] == 'free-click']
+    assert len(clicks) == 1 and shown.held_box_click(clicks[0], held), (
+        'The continuation must click the original held Free box and turn it off'
+    )
     assert any(
         start < i < stop and path == held for i, path in editor_writes(trace, transitions(trace))
     ), 'The continuation sets the held value in its original field before the retry'
+
+
+def assert_selected_second_attempt(trace, solvers, presses):
+    assert len(presses) >= 4, 'The selected Co2SiO4 run must reach its authored second attempt'
+    opening = trace[0]['values']
+    scale, second = presses[2:4]
+    clicks = [row for row in trace[presses[1] : scale] if row['kind'] == 'undo' and row['pointer']]
+    assert len(clicks) == 1 and clicks[0]['values'] == opening, (
+        'Undo of the first attempt must visibly restore the opening project before the scale Fit'
+    )
+    assert (
+        trace[scale]['values'] == opening and trace[scale]['input']['stage'] == 'structure.scale'
+    ), 'The scale Fit must take its starting values from the exact restored opening project'
+    published = accepted_publications(trace, solvers)
+    result = next((values for i, values in published.items() if scale < i < second), None)
+    assert result and changed(opening, result) == {'experiment.linked_structures[cosio].scale'}, (
+        'Only the actual scale Fit can change a number before the second attempt'
+    )
+    assert trace[second]['values'] == result, (
+        'The second attempt must start from the restored opening values plus the published scale'
+    )
+    end = presses[4] if len(presses) > 4 else len(trace)
+    settled = next((row for row in trace[second:end] if row['kind'] == 'fit-result'), None)
+    assert settled and ', second attempt · ' in settled['caption'], (
+        'The fourth Fit must be the named second attempt of the selected Co2SiO4 fit'
+    )
+    press = trace[second]
+    calls = solvers[press['solverCount'] : settled['solverCount']]
+    issues = []
+    check_solver(second, result, set(press['input']['free']), calls, issues)
+    assert not issues, (
+        f'The second solver must use the restored opening values and scale: {issues}'
+    )
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='Solver observation uses Linux linking')
@@ -682,6 +788,8 @@ def test_held_retry_reaches_fit_without_repeating_shown_steps(
         and set(second['input']['held']) == set(fits[1]['held'])
     ), f'The second visible Fit must hold the originally free {held}'
     assert_first_held_continuation(trace, solvers, presses[0], presses[1], held)
+    if example == 'pd-neut-cwl_cosio-d20_2k':
+        assert_selected_second_attempt(trace, solvers, presses)
     boundaries = trace[presses[1] : presses[2] if len(presses) > 2 else None]
     clicks = [row for row in boundaries if row['kind'] == 'fit' and row['pointer']]
     result = next((row for row in boundaries if row['kind'] == 'fit-result'), None)
@@ -735,6 +843,7 @@ def test_shown_auto_fit_changes_values_only_through_visible_steps(
         'Pacing the value edits must preserve the settled scientific result of the same Auto fit'
     )
     reference = shown.fit_report(ordinary)
+    assert_report_parameters(report, reference)
     assert report_rows(report) == report_rows(reference), (
         'Showing and editing values must preserve the order, terms and outcome of each fit row'
     )
