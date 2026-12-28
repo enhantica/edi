@@ -6053,6 +6053,7 @@ std::optional<FitSequenceInputs> FitSequenceRun::next_inputs() const {
         inputs.added = stage->added.empty() ? stage->tried : stage->added;
         if (!stage->subsets.empty()) inputs.subset = stage->subsets.back();
         inputs.held = stage->retry_removed;
+        inputs.part = stage->part;
     }
     const auto rows = state_->report.in_order();
     inputs.number = 1 + static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const auto* row) { return row->status != "skipped"; }));

@@ -112,7 +112,7 @@ QString handed_back_text(const edi::FitSequenceReport& sequence, const QList<Par
     for (const auto* stage : sequence.in_order()) {
         if (stage->status != "skipped") ++number;
         if (stage->status == "handed_back" && !stage->name.empty())
-            at = FitViewModel::stagedName(number, stage->name, stage->added.empty() ? stage->tried : stage->added, items);
+            at = FitViewModel::stagedName(number, stage->name, stage->part, stage->added.empty() ? stage->tried : stage->added, items);
     }
     return at.isEmpty() ? FitViewModel::tr("Handed back") : FitViewModel::tr("Handed back at %1").arg(at);
 }
@@ -832,7 +832,7 @@ void FitViewModel::setStagedText(const QString& text, const QString& end) {
 
 void FitViewModel::announceStagedFit(const edi::FitSequenceInputs& inputs) {
     const auto& items = owner_.registry_->items();
-    const auto name = stagedName(inputs.number, inputs.name, inputs.added, items);
+    const auto name = stagedName(inputs.number, inputs.name, inputs.part, inputs.added, items);
     if (name != staged_name_) {
         staged_name_ = name;
         emit stagedNameChanged();
@@ -923,9 +923,12 @@ QString staged_said(const std::string& reason, const QList<ParameterItem*>& item
 }
 }  // namespace
 
-QString FitViewModel::stagedName(int number, const std::string& stage, const std::vector<std::string>& added,
+QString FitViewModel::stagedName(int number, const std::string& stage, int part, const std::vector<std::string>& added,
                                  const QList<ParameterItem*>& items) {
-    return tr("Step %1: %2").arg(number).arg(QString::fromStdString(words_of(items).stage(stage, added)));
+    const auto name = tr("Step %1: %2").arg(number).arg(QString::fromStdString(words_of(items).stage(stage, added)));
+    // A fit of everything has no halves: its second part is another attempt from the start.
+    if (stage == "first_fit" || stage == "everything") return part == 2 ? name + tr(", second attempt") : name;
+    return part > 0 ? name + tr(", part %1").arg(part) : name;
 }
 
 // One click of a stage: the stage's name, and a note when the click differs from the stage's own first fit.
@@ -940,11 +943,7 @@ QString FitViewModel::stagedClick(const QString& name, const std::string& kind, 
 // Every click of a stage as the chat's steps and the closing table show it. The last one ends the stage, so it carries
 // the stage's result; one before it, a trial that was not kept or a dataset's own cell fit, carries its own.
 QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const edi::FitSequenceStageOutcome& outcome, const QList<ParameterItem*>& items) {
-    auto name = stagedName(number, outcome.name, outcome.added.empty() ? outcome.tried : outcome.added, items);
-    // A fit of everything has no halves: its second part is another attempt from the start.
-    const bool whole = outcome.name == "first_fit" || outcome.name == "everything";
-    if (outcome.part > 0 && !whole) name += tr(", part %1").arg(outcome.part);
-    else if (outcome.part == 2) name += tr(", second attempt");
+    const auto name = stagedName(number, outcome.name, outcome.part, outcome.added.empty() ? outcome.tried : outcome.added, items);
     QList<StagedClick> clicks;
     const auto subset = [&](std::size_t click) { return click < outcome.subsets.size() ? outcome.subsets[click] : std::vector<std::string>(); };
     for (std::size_t i = 0; i + 1 < outcome.fits.size(); ++i) {

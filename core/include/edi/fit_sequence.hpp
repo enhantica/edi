@@ -252,6 +252,7 @@ struct FitSequenceInputs {
     std::vector<std::string> added{}, subset{};  ///< as its outcome has them, the subset this fit's own
     std::vector<std::string> held{};             ///< what the stage's earlier fits left held
     int number = 0;                    ///< its stage's place among those that ran
+    int part = 0;                      ///< its stage's, as its outcome has it
 };
 
 /// The sequence one stage, or one fit, at a time, so a caller can show each before the next starts. Every fit runs on
