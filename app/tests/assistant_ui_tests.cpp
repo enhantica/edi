@@ -7840,8 +7840,19 @@ private slots:
             QCOMPARE(named, int(clicks.count("fit")));
             // Each click has one step in the chat and one row in its table, under the name the status bar gave it.
             QCOMPARE(barTexts.size(), clicks.count("fit"));
-            QCOMPARE(steps.size(), barTexts.size());
-            QCOMPARE(tableRows.size(), barTexts.size());
+            if (exhausted) {
+                // The offset-only hand-back also describes the two groups that had nothing left to fit.
+                QCOMPARE(barTexts.size(), 1);
+                QCOMPARE(steps.size(), 3);
+                QCOMPARE(tableRows.size(), 3);
+                QCOMPARE(steps.at(1), QStringLiteral("Step 2: 2θ offset (undone: nothing left to fit)"));
+                QCOMPARE(steps.at(2), QStringLiteral("Step 3: 2θ offset (undone: nothing left to fit)"));
+                QCOMPARE(tableRows.at(1), QStringLiteral("Step 2: 2θ offset"));
+                QCOMPARE(tableRows.at(2), QStringLiteral("Step 3: 2θ offset"));
+            } else {
+                QCOMPARE(steps.size(), barTexts.size());
+                QCOMPARE(tableRows.size(), barTexts.size());
+            }
             qInfo().noquote() << "clicks shown as:" << tableRows.join(" / ");
             // The table keeps its filters between clicks.
             QVERIFY(watched);
