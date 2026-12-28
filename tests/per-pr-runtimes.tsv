@@ -342975,10 +342975,10 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_native_download_transp
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_native_download_transport_reference.py::test_native_tutorial_overwrite_requires_the_explicit_flag[True]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_native_download_transport_reference.py::test_native_wrong_digest_refuses_without_a_destination_file
 UNMEASURED:failed-in-this-run	tests/system/py/test_newest_project_census.py::test_every_committed_project_file_has_no_retired_positional_reference
-0.270	tests/system/py/test_nightly_app_handoff.py::test_failed_observer_does_not_starve_the_nightly_system_shards[build-linux-Linux]
-0.300	tests/system/py/test_nightly_app_handoff.py::test_failed_observer_does_not_starve_the_nightly_system_shards[build-macos-macOS]
-0.250	tests/system/py/test_nightly_app_handoff.py::test_nightly_archive_readers_require_their_own_kept_upload[build-linux-Linux]
-0.290	tests/system/py/test_nightly_app_handoff.py::test_nightly_archive_readers_require_their_own_kept_upload[build-macos-macOS]
+0.240	tests/system/py/test_nightly_app_handoff.py::test_failed_observer_does_not_starve_the_nightly_system_shards[build-linux-Linux]
+0.220	tests/system/py/test_nightly_app_handoff.py::test_failed_observer_does_not_starve_the_nightly_system_shards[build-macos-macOS]
+0.280	tests/system/py/test_nightly_app_handoff.py::test_nightly_archive_readers_require_their_own_kept_upload[build-linux-Linux]
+0.230	tests/system/py/test_nightly_app_handoff.py::test_nightly_archive_readers_require_their_own_kept_upload[build-macos-macOS]
 0.130	tests/system/py/test_nightly_app_handoff.py::test_optional_tutorial_observer_has_a_separate_handoff_from_the_required_app[build-linux]
 0.210	tests/system/py/test_nightly_app_handoff.py::test_optional_tutorial_observer_has_a_separate_handoff_from_the_required_app[build-macos]
 0.030	tests/system/py/test_nightly_app_handoff.py::test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt[project-inventory]

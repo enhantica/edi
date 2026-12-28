@@ -19,13 +19,17 @@ from pathlib import Path
 
 import yaml
 
-from tests.fixtures.e09_t75_workflow import ci_route, resolve_runner_matrix
+from tests.fixtures.e09_t75_workflow import (
+    ARCHIVE_OUTPUTS,
+    ARCHIVE_PRODUCERS,
+    archive_step_context,
+    ci_route,
+    resolve_runner_matrix,
+)
 from tests.fixtures.fast_ci.workflow import run_shell
 from tests.fixtures.native_process import environment_bash
 
 ROOT = Path(__file__).resolve().parents[3]
-ARCHIVE_PRODUCERS = ('build-linux', 'build-macos')
-ARCHIVE_OUTPUTS = ('app_archive', 'moc_archive')
 
 
 def planned_shard_rows(matrix, bindings):
@@ -356,7 +360,49 @@ def job_contexts(
             for platform in counts['shards']
             if 'static_' + platform.lower() in workflow['jobs']['changes']['outputs']
         })
-    bindings.update(producer_receipt_bindings(workflow))
+    common = {
+        'github.event_name': event,
+        'github.repository': 'enhantica/edi',
+        'vars.CRYSTA_SOURCE': '',
+        'github.workflow': workflow.get('name', ''),
+        'github.ref': (
+            'refs/pull/' + ('79' if branch == 'slot-a' else '80') + '/merge'
+            if event == 'pull_request'
+            else 'refs/heads/' + branch
+        ),
+        'github.ref_name': ('79/merge' if branch == 'slot-a' else '80/merge')
+        if event == 'pull_request'
+        else branch,
+        'github.event.pull_request.number': (79 if branch == 'slot-a' else 80)
+        if event == 'pull_request'
+        else '',
+        'github.event.pull_request.head.repo.full_name': 'enhantica/edi'
+        if event == 'pull_request'
+        else '',
+        'github.event.pull_request.head.repo.fork': False if event == 'pull_request' else '',
+        'github.event.pull_request.head.sha': '79' * 20 if event == 'pull_request' else '',
+        'github.event.pull_request.base.sha': '78' * 20 if event == 'pull_request' else '',
+        'github.sha': '79' * 20,
+        'github.token': 'trace-only-token',
+        'github.workspace': '/fixture/edi',
+        'github.base_ref': base if event == 'pull_request' else '',
+        'github.head_ref': branch if event == 'pull_request' else '',
+        'github.run_id': 790,
+        'github.run_number': 79,
+        'github.run_attempt': 2,
+        'github.event.schedule': scheduled,
+        'runner.temp': '/tmp/ci-selection-probe',
+        'inputs.core_only': False,
+        'inputs.static_capture': False,
+        'inputs.release': release,
+        **bindings,
+        'needs.changes.result': 'success',
+        **{f'needs.{name}.result': 'success' for name in workflow['jobs']},
+        'needs.changes.outputs.app_build': 'true',
+        'needs.changes.outputs.crysta_sha': '79' * 20,
+        'needs.changes.outputs.wasm_build': 'false',
+    }
+    common.update(producer_receipt_bindings(workflow, common))
     for key, declared_job in workflow['jobs'].items():
         job = declared_job
         include = job.get('strategy', {}).get('matrix', {}).get('include')
@@ -377,50 +423,9 @@ def job_contexts(
             ):
                 continue
             ctx = {
-                'github.event_name': event,
+                **common,
                 'github.job': key,
-                'github.repository': 'enhantica/edi',
-                'vars.CRYSTA_SOURCE': '',
-                'github.workflow': workflow.get('name', ''),
-                'github.ref': (
-                    'refs/pull/' + ('79' if branch == 'slot-a' else '80') + '/merge'
-                    if event == 'pull_request'
-                    else 'refs/heads/' + branch
-                ),
-                'github.ref_name': ('79/merge' if branch == 'slot-a' else '80/merge')
-                if event == 'pull_request'
-                else branch,
-                'github.event.pull_request.number': (79 if branch == 'slot-a' else 80)
-                if event == 'pull_request'
-                else '',
-                'github.event.pull_request.head.repo.full_name': 'enhantica/edi'
-                if event == 'pull_request'
-                else '',
-                'github.event.pull_request.head.repo.fork': False
-                if event == 'pull_request'
-                else '',
-                'github.event.pull_request.head.sha': '79' * 20 if event == 'pull_request' else '',
-                'github.event.pull_request.base.sha': '78' * 20 if event == 'pull_request' else '',
-                'github.sha': '79' * 20,
-                'github.token': 'trace-only-token',
-                'github.workspace': '/fixture/edi',
-                'github.base_ref': base if event == 'pull_request' else '',
-                'github.head_ref': branch if event == 'pull_request' else '',
-                'github.run_id': 790,
-                'github.run_number': 79,
-                'github.run_attempt': 2,
-                'github.event.schedule': scheduled,
-                'runner.temp': '/tmp/ci-selection-probe',
                 'strategy.job-index': index,
-                'inputs.core_only': False,
-                'inputs.static_capture': False,
-                'inputs.release': release,
-                **bindings,
-                'needs.changes.result': 'success',
-                **{f'needs.{name}.result': 'success' for name in workflow['jobs']},
-                'needs.changes.outputs.app_build': 'true',
-                'needs.changes.outputs.crysta_sha': '79' * 20,
-                'needs.changes.outputs.wasm_build': 'false',
                 **{'matrix.' + k: v for k, v in row.items()},
             }
             if planner and any(step.get('id') == 'shard' for step in job.get('steps', [])):
@@ -498,7 +503,7 @@ def shard_output_bindings(workflow, bindings):
     }
 
 
-def producer_receipt_bindings(workflow):
+def producer_receipt_bindings(workflow, context):
     bindings = {
         f'needs.{name}.outputs.{output}': value
         for name, producer in workflow['jobs'].items()
@@ -511,11 +516,10 @@ def producer_receipt_bindings(workflow):
         if output in producer.get('outputs', {})
     }
     for name in ARCHIVE_PRODUCERS:
-        if name in workflow['jobs']:
-            producer = workflow['jobs'][name]
-            bindings.update(
-                archive_output_bindings(name, producer, successful_step_bindings(producer, {}))
-            )
+        producer = workflow['jobs'].get(name, {})
+        if any(output in producer.get('outputs', {}) for output in ARCHIVE_OUTPUTS):
+            steps = archive_step_context(producer, context, value)
+            bindings.update(archive_output_bindings(name, producer, steps))
     return bindings
 
 

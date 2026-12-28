@@ -2,7 +2,6 @@
 """Nightly system coverage still receives an app when its optional observer fails."""
 
 import inspect
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -11,8 +10,20 @@ import pytest
 import yaml
 
 from tests.fixtures.e04_t1 import project_actor
+from tests.fixtures.e09_t75_workflow import (
+    ARCHIVE_OUTPUTS,
+    archive_readers,
+    archive_step_context,
+    ci_route,
+    condition_text,
+)
 from tests.integration.app.test_single_crystal_views import app_result
-from tests.system.py.ci_execution_contract import archive_output_bindings, render, value
+from tests.system.py.ci_execution_contract import (
+    archive_output_bindings,
+    producer_receipt_bindings,
+    render,
+    value,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 APP_CONSUMERS = {'build-linux': 'system', 'build-macos': 'test-macos'}
@@ -25,9 +36,7 @@ BUILD_PLATFORMS = [('build-linux', 'Linux'), ('build-macos', 'macOS')]
 
 
 def eligible(step, context):
-    condition = step.get('if') or 'success()'
-    qualified = re.search(r'\b(?:always|cancelled|failure|success)\(\)', condition)
-    return (qualified or context['success()']) and value(condition, context)
+    return value(condition_text(step), context)
 
 
 def app_steps(workflow, job):
@@ -84,10 +93,11 @@ def build_context(platform):
 def started_shards(jobs, job, producer, context, *, result='failure'):
     outputs = archive_output_bindings(job, producer, context)
     context = {**context, **outputs, f'needs.{job}.result': result}
-    shards = APP_SHARDS[job] | STATIC_SHARDS[job]
-    assert all(job in jobs[shard]['needs'] for shard in shards), (
-        'Every archive reader waits for the build that produces its inputs'
+    readers = archive_readers(jobs, job)
+    assert readers == {'app_archive': APP_SHARDS[job], 'moc_archive': STATIC_SHARDS[job]}, (
+        'The jobs downloading the producer archives must match the intended reader sets'
     )
+    shards = readers['app_archive'] | readers['moc_archive']
     return {shard for shard in shards if eligible(jobs[shard], context)}
 
 
@@ -102,16 +112,94 @@ def test_failed_observer_does_not_starve_the_nightly_system_shards(job, platform
     assert all(eligible(step, context) for step in (pack, upload, moc_upload)), (
         'A failed observer must still allow packing the app and publishing both archives'
     )
-    assert all(not eligible(step, {**context, 'cancelled()': True}) for step in (pack, upload)), (
-        'A cancelled app job must not publish the system-test inputs'
-    )
+    assert all(
+        not eligible(step, {**context, 'cancelled()': True}) for step in (pack, upload, moc_upload)
+    ), 'A cancelled app job must not publish the system-test inputs'
     assert not observer.get('continue-on-error') and not producer.get('continue-on-error'), (
         'The observer failure must remain a failed build in the run report'
     )
-    context |= {'steps.app-archive.outcome': 'success', 'steps.moc-archive.outcome': 'success'}
-    assert started_shards(jobs, job, producer, context) == APP_SHARDS[job] | STATIC_SHARDS[job], (
+    before_observer = context | {'success()': True, 'failure()': False}
+    scenario = archive_step_context(producer, before_observer, value, {'observer': 'failure'})
+    assert scenario['failure()'], 'An observer failure stays a failed step on the full route'
+    assert started_shards(jobs, job, producer, scenario) == APP_SHARDS[job] | STATIC_SHARDS[job], (
         'A red build with both uploads kept must leave all nightly archive readers eligible'
     )
+    for kind, expected in (('app', STATIC_SHARDS[job]), ('moc', APP_SHARDS[job])):
+        one_upload = archive_step_context(
+            producer, before_observer, value, {'observer': 'failure', f'{kind}-archive': 'failure'}
+        )
+        assert started_shards(jobs, job, producer, one_upload) == expected, (
+            'A failed observer and a failed upload leave only the other archive readers eligible'
+        )
+
+
+def check_green_archive_route(jobs, job, platform):
+    producer = jobs[job]
+    event = 'workflow_dispatch'
+    planned = ci_route(jobs, event, bindings={'inputs.scheduled': True})
+    context = {
+        **build_context(platform),
+        **planned['bindings'],
+        'success()': True,
+        'failure()': False,
+    }
+    if platform == 'macOS':
+        context['needs.changes.outputs.static_macos'] = '1'
+    prefix = f'needs.{job}.outputs.'
+    keys = [prefix + output for output in ARCHIVE_OUTPUTS]
+
+    def receipts(candidate, plan):
+        bound = producer_receipt_bindings({'jobs': candidate}, plan)
+        return tuple(bound.get(key, '') for key in keys)
+
+    assert receipts(jobs, context) == ('success', 'success'), (
+        'A green full producer publishes both archive receipts through their real upload steps'
+    )
+    for upload, expected in (('app-archive', ('', 'success')), ('moc-archive', ('success', ''))):
+        guarded = {
+            **producer,
+            'steps': [
+                {**step, 'if': f'failure() && ({condition_text(step)})'}
+                if step.get('id') == upload
+                else step
+                for step in producer['steps']
+            ],
+        }
+        assert receipts(jobs | {job: guarded}, context) == expected, (
+            'A failure-only upload cannot supply a receipt on a green full route'
+        )
+    for inputs in ({'inputs.pr_cadence': True}, {'inputs.core_only': True}):
+        planned = ci_route(jobs, event, bindings=inputs)
+        assert receipts(jobs, context | planned['bindings']) == ('', ''), (
+            'Fast and core routes have no archive receipts'
+        )
+
+
+def check_reader_controls(jobs, job):
+    reader = APP_CONSUMERS[job]
+    original = jobs[reader]
+    # Keep the archive download and dependency but restore the old result-only guard.
+    added = {**original, 'if': f"needs.{job}.result == 'success'"}
+    expected = archive_readers(jobs, job)
+    assert archive_readers(jobs | {'new-reader': added}, job) == {
+        **expected,
+        'app_archive': expected['app_archive'] | {'new-reader'},
+    }, 'The census detects a new reader even when its old guard would hold it after a red build'
+    no_download = {
+        **original,
+        'steps': [
+            step
+            for step in original['steps']
+            if not step.get('uses', '').startswith('actions/download-artifact@')
+        ],
+    }
+    assert archive_readers(jobs | {reader: no_download}, job) == {
+        **expected,
+        'app_archive': expected['app_archive'] - {reader},
+    }, 'A job with its download removed no longer counts as an archive reader'
+    no_dependency = {**original, 'needs': [name for name in original['needs'] if name != job]}
+    with pytest.raises(AssertionError, match=f'{reader} must depend on {job}'):
+        archive_readers(jobs | {reader: no_dependency}, job)
 
 
 @pytest.mark.parametrize(('job', 'platform'), BUILD_PLATFORMS)
@@ -119,6 +207,8 @@ def test_nightly_archive_readers_require_their_own_kept_upload(job, platform):
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
     jobs = workflow['jobs']
     producer = jobs[job]
+    check_green_archive_route(jobs, job, platform)
+    check_reader_controls(jobs, job)
     context = build_context(platform)
     for outcome in ('failure', 'skipped'):
         for unavailable, available, expected in (
