@@ -7752,7 +7752,7 @@ private slots:
         QPointF pointer;
         QStringList accepted, after;
         QStringList whileCovered;
-        int undone = 0, fits = 0, changes = 0, covers = 0, offered = 0, given = 0;
+        int undone = 0, fits = 0, changes = 0, covers = 0, offered = 0, given = 0, back = 0;
         bool pressed = false;
         std::unique_ptr<QSignalSpy> spy;
         QObject observer;
@@ -7770,12 +7770,25 @@ private slots:
             connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo] {
                 pressed = pressed || (fits == 2 && sceneBox(*undo).contains(pointer));
             });
-            // As when the assistant's panel hides at that moment: its focus goes back by a delayed call, before the release.
-            if (focus)
+            // As when the assistant's panel hides at that moment: its focus goes back by a delayed call, which comes before
+            // the release. It waits for the click, then the button that opens the assistant has the focus.
+            auto* opener = namedItem(window.contentItem(), "assistant.toggle");
+            QVERIFY(opener);
+            if (focus) {
+                auto* look = new QTimer(&observer);
+                look->setInterval(20);
+                connect(look, &QTimer::timeout, &observer, [&, look, opener] {
+                    if (!opener->hasActiveFocus()) return;
+                    back = 1;
+                    look->stop();
+                });
+                connect(undo, SIGNAL(clicked()), look, SLOT(start()));
                 connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo, win = &window] {
-                    if (given || fits != 2 || !sceneBox(*undo).contains(pointer)) return;
+                    if (given || fits != 2 || !sceneBox(*undo).contains(pointer) || win->property("assistantPanelVisible").toBool()) return;
+                    undo->forceActiveFocus(Qt::MouseFocusReason);  // as the press gives it, also where buttons take none
                     given += int(QMetaObject::invokeMethod(win, "restoreAssistantFocus"));
                 });
+            }
             if (covered)
                 connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer,
                         [&, undo, contentItem = window.contentItem()](const QPointF& point) {
@@ -7825,6 +7838,7 @@ private slots:
         QCOMPARE(fits, 2);
         QVERIFY(pressed);
         QCOMPARE(given, int(focus));
+        QCOMPARE(back, int(focus));
         QCOMPARE(offered, 0);
         QCOMPARE(undone, 1);
         QCOMPARE(changes, 1);

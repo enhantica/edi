@@ -81,6 +81,7 @@
 #include <QStringList>
 #include <QSysInfo>
 #include <QThread>
+#include <QTimer>
 #include <QUrl>
 #include <QtGlobal>
 #include <algorithm>
@@ -2227,11 +2228,28 @@ QJSValue assistantGeometryArray(const PanelUsageFrame& frame, const QJSValueList
     const auto predicate = panelUsageRead(frame, number, "isFinite");
     return panelUsageTruth(panelUsageMemberCall(frame, values, "every", {predicate}));
 }
+// The assistant's own press has the focus until its click: a button that loses it does not click. The same request asks
+// again until the press has ended, however it ends, and is dropped with the window. Its last capture is what had the focus
+// then: the focus goes back only from there or from what holds it, not from what the click opened.
+bool assistantFocusWaits(const PanelUsageFrame& frame, uint operation, const std::function<QJSValue(uint)>& captured) {
+    const uint last = operation == 2 ? 4 : 5;
+    auto held = captured(last);
+    const auto focused = panelUsageContextRead(frame, "activeFocusItem");
+    const auto assistant = assistantContextField(frame, "Session", "assistant");
+    if (!panelUsageReady(frame)) return true;
+    if (!panelUsageTruth(assistant) || !panelUsageTruth(panelUsageMemberCall(frame, assistant, "holdsPress")))
+        return held.toQObject() && panelUsageTruth(focused) && !assistantContainsCall(frame, focused, held);
+    if (!panelUsageTruth(held)) held = focused;
+    QJSValueList request;
+    for (uint index = 0; index < last; ++index) request.append(captured(index));
+    const auto again = panelUsageClosure(frame, operation, request << held);
+    if (auto* window = panelUsageContextRead(frame, "window").toQObject(); window && panelUsageReady(frame))
+        QTimer::singleShot(50, window, [again] { (void)again.call(); });
+    return true;
+}
 void mainAssistantDelayed(const PanelUsageFrame& frame, uint operation,
                           const std::function<QJSValue(uint)>& captured) {
-    // The assistant's own press has the focus until its click: a button that loses it does not click.
-    const auto assistant = assistantContextField(frame, "Session", "assistant");
-    if (panelUsageReady(frame) && panelUsageTruth(assistant) && panelUsageTruth(panelUsageMemberCall(frame, assistant, "holdsPress"))) return;
+    if (assistantFocusWaits(frame, operation, captured)) return;
     if (operation == 2) {
         const auto epoch = captured(0), host = captured(1), project = captured(2), previous = captured(3);
         if (!assistantSameName(frame, epoch, "assistantFocusEpoch") || !assistantSameName(frame, host, "activeAssistantHost")) return;
@@ -2660,7 +2678,7 @@ void ApplicationInfo::rehostAssistant() const {
     const auto epoch = panelUsageContextRead(frame, "assistantFocusEpoch");
     const auto host = panelUsageContextRead(frame, "activeAssistantHost");
     const auto project = assistantContextField(frame, "Session", "project");
-    if (panelUsageReady(frame) && restore) panelUsageCallLater(frame, panelUsageClosure(frame, 2, {epoch, host, project, previous}));
+    if (panelUsageReady(frame) && restore) panelUsageCallLater(frame, panelUsageClosure(frame, 2, {epoch, host, project, previous, QJSValue()}));
 }
 void ApplicationInfo::focusAssistantOpener() const { assistantFocusOpener(panelUsageEngine(this)); }
 void ApplicationInfo::retireAssistantFocus() const {
@@ -2679,7 +2697,7 @@ void ApplicationInfo::restoreAssistantFocus() const {
         panelUsageContextWrite(frame, name, QJSValue(QJSValue::NullValue));
     const auto takeover = panelUsageContextRead(frame, "assistantManualTakeover");
     if (!panelUsageReady(frame) || panelUsageTruth(takeover)) return;
-    panelUsageCallLater(frame, panelUsageClosure(frame, 3, {previous, page, host, project, epoch}));
+    panelUsageCallLater(frame, panelUsageClosure(frame, 3, {previous, page, host, project, epoch, QJSValue()}));
 }
 bool ApplicationInfo::assistantHomeFocusCovered() const {
     const auto frame = panelUsageEngine(this);
