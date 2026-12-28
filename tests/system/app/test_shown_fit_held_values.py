@@ -1,7 +1,10 @@
 """Follow value edits, Fit and Undo through the original shown Auto fit."""
 
 import json
+import os
+import re
 import shutil
+import subprocess
 import sys
 from itertools import pairwise
 
@@ -78,7 +81,8 @@ WATCH = r"""
         const fields = [];
         for (const editor of testAppObjects.snapshot()) {
             if (!/^parameters\.value\.\d+\.popup\.value$/.test(editor.objectName)
-                    || !editor.item || !exposed(editor) || editor.readOnly)
+                    || !editor.item || editor.readOnly
+                    || !testAppObjects.itemCenterExposed(editor))
                 continue;
             let number = null;
             try { number = Number.fromLocaleString(Qt.locale(), editor.text); } catch (error) {}
@@ -153,10 +157,94 @@ def unchecked_project(tmp_path, example):
     return project
 
 
-def observe_fit(folder, example, *, show_actions=True):
+@pytest.fixture(scope='module')
+def expected_app_source():
+    source = os.environ.get('EDI_EXPECTED_APP_SOURCE')
+    if source is None:
+        source = subprocess.check_output(
+            ['git', 'rev-parse', 'HEAD'], cwd=shown.ROOT, text=True
+        ).strip()
+    assert re.fullmatch(r'[0-9a-f]{40}', source), (
+        'Use the full clean commit in EDI_EXPECTED_APP_SOURCE for an app from another checkout'
+    )
+    return source
+
+
+def verify_app_source(actor, expected):
+    source = native.qml(
+        actor, 'testAppObjects.buildRevision ? testAppObjects.buildRevision() : null'
+    )
+    assert source == expected, (
+        'The running app must carry the requested clean source stamp. '
+        f'Expected {expected}; observed {source!r}'
+    )
+
+
+def read_trace(actor):
+    count = native.qml(actor, f'{LOG}.length')
+    return [
+        event
+        for start in range(0, count, 32)
+        for event in native.qml(actor, f'{LOG}.slice({start}, {start + 32})')
+    ]
+
+
+def observe_editor_control(folder, expected_source):
+    path = 'experiment.instrument_profile.broad_lorentz_y'
+    requested = 0.03125
+    call_id = 'visible-single-edit'
+    call = native.tool_call('set_parameters', call_id, values=[{'path': path, 'value': requested}])
+    project = unchecked_project(folder, 'pd-neut-cwl_lbco-hrpt')
+    with shown.shown_fit(folder, project, None) as actor:
+        verify_app_source(actor, expected_source)
+        actor.configure_turns([[call]])
+        assert native.qml(actor, WATCH), 'Observe the same original popup editor used by Auto fit'
+        actor.until(lambda _row: native.qml(actor, 'Session.assistant.draftAdmissionReady'))
+        assert native.qml(actor, 'Session.assistant.submitDraft("Set Lorentz-Y to 0.03125.")'), (
+            'Send one ordinary shown assistant request that changes a real parameter'
+        )
+        reply = shown.await_playback(
+            actor,
+            lambda host: (
+                shown.replies(host).get(call_id)
+                if host.trace.with_suffix('.sent.jsonl').exists()
+                else None
+            ),
+        )
+        shown.await_playback(
+            actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle'
+        )
+        trace = read_trace(actor)
+    (folder / 'editable-field.json').write_text(
+        json.dumps({'source': expected_source, 'trace': trace, 'reply': reply}, indent=2),
+        encoding='utf-8',
+    )
+    first_write = next(
+        (i for i, row in enumerate(trace) if row['values'][path] == requested), None
+    )
+    assert reply['success'] and first_write and trace[-1]['values'][path] == requested, (
+        'The ordinary shown control must change the original Lorentz-Y value once it is sent'
+    )
+    assert any(
+        field['path'] == path for row in trace[:first_write] for field in row.get('fields', [])
+    ), 'The observer must see the original opened field before the ordinary value changes'
+
+
+@pytest.fixture(scope='module')
+def checked_editor_observer(tmp_path_factory, expected_app_source):
+    with pytest.MonkeyPatch.context() as environment:
+        environment.setenv('EDI_TEST_ASSISTANT_ACTION_PACE', '0.05')
+        observe_editor_control(
+            tmp_path_factory.mktemp('shown-value-editor-control'), expected_app_source
+        )
+        yield expected_app_source
+
+
+def observe_fit(folder, example, expected_source, *, show_actions=True):
     with shown.shown_fit(
         folder, unchecked_project(folder, example), None, show_actions=show_actions
     ) as actor:
+        verify_app_source(actor, expected_source)
         before = native.qml(actor, shown.SCIENCE_SNAPSHOT)
         assert before['values'] and before['free'] == [], (
             'The full measured project must begin with every original Free box clear'
@@ -175,15 +263,18 @@ def observe_fit(folder, example, *, show_actions=True):
         if not show_actions:
             return final, outcome
         calls = native.qml(actor, 'testAppObjects.solverCalls()')
-        count = native.qml(actor, f'{LOG}.length')
-        trace = [
-            event
-            for start in range(0, count, 32)
-            for event in native.qml(actor, f'{LOG}.slice({start}, {start + 32})')
-        ]
+        trace = read_trace(actor)
     trace.append({'kind': 'after', 'values': final})
     (folder / 'shown-fit-values.json').write_text(
-        json.dumps({'trace': trace, 'solvers': calls, 'outcome': outcome}, indent=2),
+        json.dumps(
+            {
+                'source': expected_source,
+                'trace': trace,
+                'solvers': calls,
+                'outcome': outcome,
+            },
+            indent=2,
+        ),
         encoding='utf-8',
     )
     return trace, calls, outcome
@@ -390,9 +481,10 @@ def report_rows(report):
     ['pd-neut-cwl_lbco-hrpt', 'pd-neut-cwl_cosio-d20'],
     ids=['LBCO-HRPT', 'Co2SiO4'],
 )
-def test_shown_auto_fit_changes_values_only_through_visible_steps(tmp_path, example, monkeypatch):
-    monkeypatch.setenv('EDI_TEST_ASSISTANT_ACTION_PACE', '0.05')
-    trace, solvers, outcome = observe_fit(tmp_path, example)
+def test_shown_auto_fit_changes_values_only_through_visible_steps(
+    tmp_path, example, checked_editor_observer
+):
+    trace, solvers, outcome = observe_fit(tmp_path, example, checked_editor_observer)
     report = shown.fit_report(outcome)
     fits = [event for event in trace if event['kind'] == 'fit']
     undos = [event for event in trace if event['kind'] == 'undo']
@@ -405,7 +497,9 @@ def test_shown_auto_fit_changes_values_only_through_visible_steps(tmp_path, exam
     assert len(report['fits']) == len(fits), 'Every real Fit keeps its corresponding report row'
     quiet_folder = tmp_path / 'quiet'
     quiet_folder.mkdir()
-    quiet, ordinary = observe_fit(quiet_folder, example, show_actions=False)
+    quiet, ordinary = observe_fit(
+        quiet_folder, example, checked_editor_observer, show_actions=False
+    )
     changes, issues = inspect_steps(trace, solvers, quiet)
     assert not changes and not issues, (
         f'Every value needs a real edit, the restored trial, or its own Fit result; '

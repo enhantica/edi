@@ -38,6 +38,7 @@
 #include <type_traits>
 #include "engine_setup.hpp"
 #include "edi/io.hpp"
+#include "edi/version.hpp"
 #include "edi/worker.hpp"
 #include "example_list_model.hpp"
 #include <condition_variable>
@@ -518,6 +519,8 @@ extern "C" edi::FitResultBase observe_joint(edi::Project* project, const edi::It
 }
 #endif
 
+QRectF exposed_rect(QQuickItem* item);
+
 // Tests-only readonly view of the FIRST native QObject/visual traversal above.
 // No app registry, state setter, retention cache or JavaScript equality set.
 class ReadOnlyAppObjects final:public QObject {
@@ -528,6 +531,15 @@ class ReadOnlyAppObjects final:public QObject {
 public:
     explicit ReadOnlyAppObjects(QQuickWindow* window, edi_app::Session* session, QObject* parent)
         : QObject(parent), window_(window), session_(session) {}
+
+    Q_INVOKABLE QString buildRevision() const {
+        return QString::fromLatin1(edi::build_commit());
+    }
+
+    Q_INVOKABLE bool itemCenterExposed(QQuickItem* item) const {
+        return item && window_ && item->window() == window_ && item->isEnabled() &&
+               exposed_rect(item).contains(item->boundingRect().center());
+    }
 
     Q_INVOKABLE QVariantMap fitValues() const {
         auto* model = session_ ? session_->project() : nullptr;
