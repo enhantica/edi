@@ -198,7 +198,8 @@ TestCase {
         tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 3000, "Selecting an experiment must finish its own dataset projection");
         Session.project.correlations.level = 0;
         Session.project.correlations.maxParameters = 3;
-        if (Ui.page(appWindow).pageViewItem.currentKey !== "correlations")
+        tryVerify(() => control("mainArea.tab.correlations")?.enabled, 2000, "The selected dataset exposes its Correlations tab");
+        if (!control("mainArea.tab.correlations").checked)
             click("mainArea.tab.correlations");
         const chart = control("correlations");
         verify(chart !== null, "The selected experiment must have the production Correlations chart");
@@ -222,6 +223,8 @@ TestCase {
         const input = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/scan-" + data.mode));
         verify(Session.openProject(input), "The scan fits a disposable copy without changing its committed independent fixture");
         click("appBar.tab.analysis");
+        Ui.waitForWorkflowPage(test, appWindow);
+        tryVerify(() => control("mainArea.tab.correlations") !== null, 2000, "The Analysis page shows the Correlations tab");
         verify(!control("mainArea.tab.correlations").enabled, "The Correlations tab is disabled until a scan fit has a matrix");
         tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 3000, "The scan witness must finish its initial experiment projection before fitting");
         Session.project.fit.start();
@@ -245,7 +248,7 @@ TestCase {
                 Session.project.currentExperimentIndex = index;
                 tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 3000, "The non-template dataset completes its actual reopened projection");
                 compare(Session.project.correlations.labels.length, 0, "Only the effective first template matrix persists; other live dataset matrices remain memory-only");
-                tryVerify(() => !control("mainArea.tab.correlations").enabled && Ui.page(appWindow).pageViewItem.currentKey === "pattern",
+                tryVerify(() => control("mainArea.tab.correlations")?.enabled === false && control("mainArea.tab.pattern")?.checked,
                     2000, "Without a persisted matrix the Correlations tab is disabled and the Pattern page is visible");
                 verify(Session.project.correlations.emptyText.toLowerCase().includes("template"), "The reopened non-template dataset explains the template-only persistence rule");
             }
@@ -256,29 +259,43 @@ TestCase {
         verify(Session.createProject("empty-experiment", "Data file layout witness"), "The data-file witness must create a project");
         verify(Session.project.createStructure(), "The data-file witness must create a structure");
         verify(Session.project.createExperiment(), "The data-file witness must create an experiment");
+        tryVerify(() => Session.project.readyForEdit(), 10000, "The newly created experiment is ready to load measurements");
         click("appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, appWindow);
         Ui.expandGroup(test, Probe, appWindow, "group.experiments");
-        const empty = control("experiments.loadData.0");
-        verify(empty !== null && empty.enabled && empty.text === "Load" && empty.caretVisible,
-               "An empty experiment offers its in-cell Load data action");
+        const loadName = "experiments.loadData.0";
+        tryVerify(() => {
+            const item = Ui.find(Ui.page(appWindow), loadName, true);
+            if (item)
+                Ui.scrollIntoView(item);
+            return control(loadName) !== null;
+        }, 2000, "The empty experiment's Load action is visible in the Datasets cell");
+        const empty = control(loadName);
+        verify(empty.enabled && empty.text === "Load" && empty.caretVisible,
+               "An empty experiment offers its enabled Load caption and caret");
         verify(empty.width > 0, "The empty experiment's Load action has usable width in its column");
-        open("docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project");
+        open("tests/fixtures/correlations/scan-sequential");
         click("appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, appWindow);
         Ui.expandGroup(test, Probe, appWindow, "group.datasets");
         const list = control("datasets.list");
         verify(list !== null, "The Datasets group shows its own production ListView");
         verify(Ui.text(list).includes("Data file"), "The Datasets table labels the data column");
-        compare(list.columns[5], -1, "Data file declares the free-width column in the Datasets table");
-        compare(list.fillerIndex, 5, "Data file owns the Datasets table's free width");
-        verify(list.columnWidths[5] > 0, "The file column has positive rendered width");
+        verify(Session.project.scan, "The fixture supplies multiple rows of the actual Datasets group");
+        compare(list.columns[4], list.fileColumnWidth, "A scan shares available width with its Data file column");
+        compare(list.columnWidths[4], list.fileColumnWidth, "The Data file column uses its allocated rendered width");
+        verify(list.columnWidths[4] >= list.fileLeast && list.fileLeast > 0,
+               "The rendered file column preserves its measured minimum width");
         const loaded = control("datasets.file.0");
         verify(loaded !== null && loaded.text.length > 0, "A loaded dataset shows its actual data filename");
         const filename = loaded.text;
         compare(loaded.horizontalAlignment, Text.AlignLeft, "The data filename stays left aligned");
-        compare(filename, Probe.rows(Session.project.datasets)[0].file, "The rendered name matches the loaded dataset");
+        compare(filename, Session.project.datasets.text(0, "fileLabel"), "The rendered filename matches the first loaded dataset");
         compare(String(loaded.color), String(Style.Colors.themeForeground), "The filename uses the normal text color");
         const saved = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
-        verify(Session.saveAs(saved), "The measured experiment must save for reload");
+        verify(Session.saveAs(saved) || Session.lastError === "", "The measured experiment must save for reload");
+        tryVerify(() => !Session.needsSaveAs && Session.projectLocation === SettingsProof.localPath(saved) &&
+                  Session.projectDirectoryExists(Session.projectLocation), 10000, "Save As publishes the measured project at the requested destination");
         verify(Session.openProject(saved), "The saved measured experiment must reopen");
         click("appBar.tab.experiment");
         Ui.expandGroup(test, Probe, appWindow, "group.datasets");
