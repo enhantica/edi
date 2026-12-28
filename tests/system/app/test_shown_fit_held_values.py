@@ -132,6 +132,7 @@ WATCH = r"""
             : testAppObjects.snapshot().find(o => o.objectName && hit(o, point));
         pressed = control ? control.objectName : '';
         snapshot('press', {control: pressed,
+            caption: pressed === fit.objectName ? project.fit.stepText : '',
             solverCount: testAppObjects.solverCalls().length,
             input: pressed === fit.objectName || pressed === undo.objectName
                 ? testAppObjects.pendingFit() : {}});
@@ -321,9 +322,29 @@ def transitions(trace):
     }
 
 
-def check_solver(start, press, calls, issues):
-    expected = press['values']
-    free = set(press['input']['free'])
+def solver_input_values(press):
+    live = press['values']
+    pending = press['input']
+    if pending['stage'] != 'effect.preferred_orientation' or not re.fullmatch(
+        r'Step \d+: Preferred orientations r', press.get('caption', '')
+    ):
+        return live
+    prepared = pending['values']
+    additions = prepared.keys() - live.keys()
+    fields = {'index_h', 'index_k', 'index_l', 'march_r', 'march_random_fract'}
+    roots = {path.rpartition('.')[0] for path in additions}
+    if len(roots) == 1:
+        root = next(iter(roots))
+        if root.startswith('experiment.preferred_orientation[') and additions == {
+            f'{root}.{field}' for field in fields
+        }:
+            # The named correction tests a candidate absent from the live project.
+            # Existing values must still come from the screen, even for this Fit.
+            return live | {path: prepared[path] for path in additions}
+    return live
+
+
+def check_solver(start, expected, free, calls, issues):
     if not calls:
         issues.append(f'Fit press at observation {start} reached no solver')
     if sum(call['iterations'] > 0 for call in calls) > 1:
@@ -341,7 +362,6 @@ def check_solver(start, press, calls, issues):
                 f'Fit at {start} solver inputs differ: values {sorted(moved | wrong_start)}, '
                 f'Free {sorted(set(provider) ^ free)}'
             )
-    return free
 
 
 def fit_writes(trace, solvers, writes, issues):
@@ -360,15 +380,17 @@ def fit_writes(trace, solvers, writes, issues):
         if not (press['input'] and len(clicks) == 1 and begins and publication and result):
             issues.append(f'Fit press at observation {start} lacks its actual start and result')
             continue
-        if not clicks[0]['pointer'] or not (
-            press['values'] == begins[0]['values'] == press['input']['values']
+        expected = solver_input_values(press)
+        if not clicks[0]['pointer'] or (
+            press['values'] != begins[0]['values'] or expected != press['input']['values']
         ):
             issues.append(f'Fit at observation {start} differs from its actual input project')
         first_solver = press['solverCount']
         last_solver = trace[result]['solverCount']
         consumed.update(range(first_solver, last_solver))
         calls = solvers[first_solver:last_solver]
-        free = check_solver(start, press, calls, issues)
+        free = set(press['input']['free'])
+        check_solver(start, expected, free, calls, issues)
         if calls:
             allowed.update(result_writes(trace, writes, publication, stop, free, calls[-1]))
     for index, solver in enumerate(solvers):
