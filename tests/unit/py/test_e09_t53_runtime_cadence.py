@@ -154,15 +154,18 @@ def test_owner_cadence_has_only_quick_and_full_entry_points() -> None:
     ], 'Both hand-back variants retain a long-app declaration'
     table = ci_shard.table()
     for cadence in ('night', 'push'):
-        parts = [
-            part for part in ci_shard.plan(table, 'Linux', cadence) if part.get('long_app_node')
-        ]
+        plan = ci_shard.plan(table, 'Linux', cadence)
+        parts = [part for part in plan if part.get('long_app_node')]
         assert sorted(part['long_app_node'] for part in parts) == sorted(long_app['nodes']), (
             f'Every long app case has one dedicated {cadence} part'
         )
-        assert all(part['app'] and not part['app_python'] for part in parts), (
-            'Long app parts use the app build and leave the ordinary app tiers to their own parts'
-        )
+        assert all(
+            part['app'] and part['core_shard'] == 'none' and not part['app_python']
+            for part in parts
+        ), 'Long app parts use the app build in isolation'
+        assert all(
+            part['app'] and part['app_python'] for part in plan if part['core_shard'] != 'none'
+        ), 'Ordinary full Linux app parts must keep the app tiers'
     assert (
         groups['browser']['tiers'],
         groups['browser']['paths'],
