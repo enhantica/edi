@@ -697,7 +697,8 @@ jobs:
           pixi run -e app --skip-deps app-build-recovery
 
   test-linux:
-    timeout-minutes: 30
+    # In a full run each part of the assistant's interface tests needs about an hour; the others still stop as before 30.
+    timeout-minutes: ${{ needs.changes.outputs.test_cadence == 'night' && 80 || 30 }}
     name: test · Linux · ${{ matrix.shard }}
     if: ${{ !cancelled() && (needs.build-linux.result == 'success' || needs.build-linux.outputs.app_archive == 'success') && (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -873,19 +874,26 @@ jobs:
           pixi run -e app --skip-deps app-test-load-attempts || status=1
           pixi run -e app --skip-deps app-test-online-search || status=1
           exit $status
-      # The assistant's interface tests take most of the assistant's time, so they are a unit of their own. On macOS they
-      # end well before the job does.
+      # The assistant's interface tests take most of the assistant's time, so they are a unit of their own. They end well
+      # before the job does. In a Linux full run they are three units, each in its own part.
       - name: Check the assistant's interface
-        timeout-minutes: ${{ runner.os == 'macOS' && 205 || 360 }}
+        timeout-minutes: ${{ runner.os == 'macOS' && 205 || 70 }}
         if: ${{ steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_CI_APP_TRANSFER: '1'
           EDI_ASSISTANT_UI_CASES: ${{ env.APP_PLATFORM == 'Linux' && env.CI_CADENCE == 'night' && 'ordinary' || 'all' }}
         run: pixi run -e app --skip-deps app-test-assistant-ui
       - name: Check the slow shown Auto fit cases
+        timeout-minutes: 70
         if: ${{ steps.shard.outputs.assistant_ui_slow == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_ASSISTANT_UI_CASES: shown
+        run: pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
+      - name: Check the shown Auto fit sequence cases
+        timeout-minutes: 70
+        if: ${{ steps.shard.outputs.assistant_ui_sequence == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
+        env:
+          EDI_ASSISTANT_UI_CASES: sequence
         run: pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
       # The integration tests whose wiring vectors run on the real app skip in the core job, which has no app. They
       # run here, on every run, on the test runner just built from this commit; without it they fail.
@@ -1433,6 +1441,13 @@ jobs:
         run: |
           parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_ui_slow)
           python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check the slow shown Auto fit cases' --test-shards "$parts"
+      - name: Check the shown Auto fit sequence cases
+        if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_ui_sequence)
+          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check the shown Auto fit sequence cases' --test-shards "$parts"
       - name: The app group's Python tests (tests/integration/app)
         timeout-minutes: 147
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && (env.APP_PLATFORM == 'macOS' || env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night') }}

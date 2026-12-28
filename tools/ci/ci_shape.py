@@ -549,6 +549,12 @@ def job_cap(key: str, table: dict) -> int | None:
     return table['unmeasured'].get(key, {}).get('limit')
 
 
+# The Linux tests' limit: the longer one is for the night's parts, the assistant's among them.
+NIGHT_LIMIT = re.compile(
+    r"\$\{\{ needs\.changes\.outputs\.test_cadence == 'night' && (\d+) \|\| (\d+) }}"
+)
+
+
 def runner_timeouts(filename: str, workflow: dict) -> list[str]:
     """Every runner job's timeout is at most 1.5 times its longest measured successful duration."""
     table = json.loads(DURATIONS.read_text(encoding='utf-8'))
@@ -565,6 +571,13 @@ def runner_timeouts(filename: str, workflow: dict) -> list[str]:
                 arms = re.findall(r"== '([a-z0-9-]+)' && (\d+)", timeout)
                 arms.append(('linux-64', re.findall(r'\d+', timeout)[-1]))
                 limits = {f'{filename}/{key} · {name}': int(limit) for name, limit in arms}
+        if (filename, key) == ('ci.yml', 'test-linux') and (
+            match := NIGHT_LIMIT.fullmatch(str(timeout))
+        ):
+            limits = {
+                f'{filename}/{key} · night': int(match[1]),
+                f'{filename}/{key}': int(match[2]),
+            }
         for name, limit in limits.items():
             if type(limit) is not int or not 0 < limit < 360:
                 found.append(
@@ -590,6 +603,8 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
 
     def bounded(key: str) -> None:
         timeout = jobs.get(key, {}).get('timeout-minutes')
+        if key == 'test-linux' and (match := NIGHT_LIMIT.fullmatch(str(timeout))):
+            timeout = max(int(match[1]), int(match[2]))
         if not isinstance(timeout, int) or isinstance(timeout, bool) or not 0 < timeout < 360:
             found.append(f'{key} needs an explicit timeout below the hosted runner limit')
 

@@ -62,8 +62,8 @@ and two nightlies a day waited for each other.
   its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
-- Linux's night cadence has 54 test parts. The 52 base parts in `ci-shards.json` include dedicated parts for the
-  walkthroughs, lesson results, ordinary assistant UI cases and slow shown Auto fit cases. The planner adds one
+- Linux's night cadence has 55 test parts. The 53 base parts in `ci-shards.json` include dedicated parts for the
+  walkthroughs, the lesson results and three groups of assistant UI cases, each of which the report requires. The planner adds one
   part for each of the two cases in the
   `app-long` group in `tests/test-groups.json`. The ThreadSanitizer check runs once in its own job,
   `two threads · Linux`. The pull request plan has six parts.

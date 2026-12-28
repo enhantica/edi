@@ -74,6 +74,7 @@
     "installers.yml/wait-for-test-feed": {"limit": 23, "why": "waits for the published feed, up to 21 minutes"}
   },
   "unmeasured": {
+    "ci.yml/test-linux · night": {"limit": 80, "why": "no green full run yet; at 30 the part with the assistant's interface tests was cut in every one. By the times of their cases its three parts need about 60 each, set-up included"},
     "ci.yml/builders": {"limit": 120, "why": "for now; 30 is the rule. A browser app takes over an hour with two compilers, and with four the machine was shut down. The first full run whose parts all end gives the times, and the limit goes back to 30"},
     "ci.yml/cif": {"limit": 90, "why": "runs in a release candidate only; none has passed with these parts yet"},
     "ci.yml/cif-macos": {"limit": 120, "why": "no green run yet; the test step may take 85 minutes, and the set-up before it and the uploads after it need the rest"},

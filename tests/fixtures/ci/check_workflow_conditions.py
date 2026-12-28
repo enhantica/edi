@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -426,6 +427,111 @@ if sys.argv[1].endswith('run_report.py'):
 sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0], run_name='__main__')
 """
+
+
+ASSISTANT_PARTS = {
+    'assistant_ui': "Check the assistant's interface",
+    'assistant_ui_slow': 'Check the slow shown Auto fit cases',
+    'assistant_ui_sequence': 'Check the shown Auto fit sequence cases',
+}
+
+
+@pytest.mark.parametrize('unit', ASSISTANT_PARTS)
+@pytest.mark.parametrize(
+    ('conclusion', 'expected'), [('success', 0), ('cancelled', 1), ('skipped', 1), (None, 1)]
+)
+def test_the_linux_night_report_requires_each_assistant_part(tmp_path, unit, conclusion, expected):
+    root = WORKFLOWS.parents[1]
+
+    def planned(*arguments: str) -> list[str]:
+        done = subprocess.run(
+            [sys.executable, 'tools/ci/ci_shard.py', *arguments],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return json.loads(done.stdout)
+
+    parts = planned('unit-matrix', 'Linux', 'night', unit)
+    assert len(parts) == 1, 'Each group has one part'
+    others = [
+        planned('unit-matrix', 'Linux', 'night', other)
+        for other in ASSISTANT_PARTS
+        if other != unit
+    ]
+    assert parts not in others, 'and shares it with no other group'
+    name = ASSISTANT_PARTS[unit]
+    steps = [] if conclusion is None else [{'name': name, 'conclusion': conclusion}]
+    result = 'success' if conclusion == 'success' else 'cancelled'
+    jobs = [{'name': f'test · Linux · {parts[0]}', 'conclusion': result, 'steps': steps}]
+    script = tmp_path / 'report.py'
+    script.write_text(REPORT_WITH_JOBS, encoding='utf-8')
+    shim = tmp_path / 'python3'
+    shim.write_text(
+        '#!/bin/sh\n'
+        f'case "$1" in *run_report.py) exec "{sys.executable}" "{script}" "$@" ;; esac\n'
+        f'exec "{sys.executable}" "$@"\n',
+        encoding='utf-8',
+    )
+    shim.chmod(0o755)
+    step = next(s for s in CI['report-linux']['steps'] if s.get('name') == name)
+    env = os.environ | {
+        'PATH': f'{tmp_path}{os.pathsep}{os.environ["PATH"]}',
+        'FOUND_JOBS': json.dumps(jobs),
+        'APP_PLATFORM': 'Linux',
+        'GITHUB_REPOSITORY': 'enhantica/edi',
+        'GITHUB_RUN_ID': '1',
+        'GITHUB_TOKEN': 'fixture-token',
+        'GITHUB_STEP_SUMMARY': str(tmp_path / 'summary.md'),
+    }
+    done = subprocess.run(
+        ['bash', '-e', '-o', 'pipefail', '-c', step['run']],
+        cwd=root,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    print(done.stdout, done.stderr)
+    assert done.returncode == expected, 'A group that was cut or did not run is red'
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='the script runs on Linux and macOS')
+def test_the_assistant_groups_run_every_function_once(tmp_path):
+    root = WORKFLOWS.parents[1]
+    declared = re.findall(
+        r'^    void (\w+)\(\) \{',
+        (root / 'app/tests/assistant_ui_tests.cpp').read_text(encoding='utf-8'),
+        re.MULTILINE,
+    )
+    names = [name for name in dict.fromkeys(declared) if not name.endswith('_data')]
+    listing = tmp_path / 'functions'
+    listing.write_text(''.join(f'{name}()\n' for name in names), encoding='utf-8')
+    runner = tmp_path / 'runner'
+    runner.write_text(
+        f'#!/bin/sh\n[ "$1" = -functions ] && exec cat "{listing}"\nprintf "%s\\n" "$@"\n',
+        encoding='utf-8',
+    )
+    runner.chmod(0o755)
+
+    def ran(mode: str) -> list[str]:
+        done = subprocess.run(
+            ['bash', 'tools/ci/app-test-assistant-ui.sh', str(runner)],
+            cwd=root,
+            env=os.environ | {'EDI_ASSISTANT_UI_CASES': mode},
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return done.stdout.splitlines()
+
+    groups = [ran(mode) for mode in ('ordinary', 'shown', 'sequence')]
+    assert all(groups)
+    together = [line for group in groups for line in group]
+    assert sorted(together) == sorted(ran('all'))
+    assert len(together) == len(set(together))
+    assert {line.split(':')[0] for line in together} - {'--companion-suites'} == set(names)
 
 
 @pytest.mark.parametrize(
