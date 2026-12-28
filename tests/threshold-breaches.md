@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **50** | — | 135.570 s | 0 |
-| **total** | **342** | | **214** | | | **0** |
+| `system` | 77 | 5.0 s | **53** | — | 135.570 s | 0 |
+| **total** | **342** | | **217** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -414,3 +414,15 @@ These cases run the authored Lesson 3.5 field checks in the native Qt host. The 
 - 20.270 s — `tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.5-34]`
 - 10.040 s — `tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.5-37]`
 - 7.060 s — `tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.5-37]`
+
+## Held-value retry replays on Linux
+
+These cases run the production shown Auto fit through the numerical solver and desktop controls.
+The per-case JUnit durations include setup, call and teardown on stamped app `d19266adc`.
+Each fixture ran in its own serial pytest invocation, with at most two tests-lane app
+programs live on the shared machine. Remove a row when the same complete replay
+is measured below the 5 s system bound.
+
+- 442.412 s — `tests/system/app/test_shown_fit_held_values.py::test_held_retry_reaches_fit_without_repeating_shown_steps[Co2SiO4-2K-ticked]`
+- 278.204 s — `tests/system/app/test_shown_fit_held_values.py::test_held_retry_reaches_fit_without_repeating_shown_steps[Tb2Ti2O7-HEiDi-ticked]`
+- 230.058 s — `tests/system/app/test_shown_fit_held_values.py::test_held_retry_reaches_fit_without_repeating_shown_steps[LBCO-HRPT-mixed-site]`

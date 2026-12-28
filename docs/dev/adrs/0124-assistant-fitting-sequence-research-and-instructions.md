@@ -114,15 +114,23 @@ project. Source comments that name this ADR for a stage, a limit or a held value
     without the click.
   - Before each click the Free boxes, the relations and the values are exactly what that fit starts from, the stages
     kept before it included; a relation a stage adds is on the project first.
-  - A fit's values and pattern are shown when it ends. When the sequence does not keep them (a physical check, a strong
-    correlation, χ² no lower), the pointer clicks Undo and the kept values are back; only then are the boxes or the
-    relations changed and Fit clicked again. The one fit of everything starts over from the project's own values by an
-    Undo click of its own; after a trial that was not kept that one Undo goes straight to those values with the kept
-    boxes, so one rejection is always one Undo, also when the trial ended where it began. The Undo takes back values;
-    it puts back the sequence's relations only when no independent value differs. The boxes stay as the trial had
-    them, so changing them is always the visible re-selection. A
-    stage undone for the relation it added
-    alone goes back the same way. Undo takes back the sequence's own values only: a value the user changed stays.
+  - A value a fit holds, when it differs from the one on screen, is set in its field by the shown step, after the boxes and
+    before Fit is clicked: the step the app shows for every value the assistant changes, with the field opened and the
+    pointer on it, and no key strokes. The field shows the new number before it closes; if it does not within the limit of
+    every shown step, the Auto fit ends there and no Fit follows, unless the user closed it. A fit that costs too much beside
+    the one before it goes back by one Undo to the result of that one, and a value the next fit holds is again set by its
+    own step, never by the Undo, also when it is the project's first value (2026-12-28).
+  - A fit's values and pattern are shown when it ends. When the sequence does not keep them (a physical check, a
+    strong correlation, χ² no lower) and the next fit starts from the kept values, the pointer clicks Undo and they
+    are back; only then are the boxes or the relations changed and Fit clicked again. Trial values that stay need no
+    Undo: the visible clicks are then those on the boxes, the relations and Fit (2026-12-28). A restart from the
+    project's own values, as the second fit of everything is, is a visible going back: an Undo click of its own, one
+    for each Fit however many steps come before it. After
+    a trial that was not kept that one Undo goes straight to those values with the kept boxes, so one rejection whose
+    values go back is always one Undo, also when the trial ended where it began. The Undo takes back values; it puts
+    back the sequence's relations only when no independent value differs. The boxes stay as the trial had them, so
+    changing them is always the visible re-selection. A stage undone for the relation it added alone goes back the same
+    way. Undo takes back the sequence's own values only: a value the user changed stays.
   - When the one fit of everything is undone and it had other boxes or relations than the kept ones, the kept boxes
     are ticked and Fit is clicked once more, from the kept values; its result is the one adopted, and its `refit` row
     is in `terminal_trials`. If this fit is undone too, the kept values stand. "Other" is judged from what the project
@@ -141,7 +149,9 @@ project. Source comments that name this ADR for a stage, a limit or a held value
     control that cannot be clicked ends the sequence; the change is never made without it.
   - Undo, after an ordinary fit that failed as well, is never done without its click. When it cannot be clicked the
     rejected trial stays on the project and the answer says so; `undo_fit` clicks it later. Stop, a disconnect and the
-    end of the turn still take the trial back at once.
+    end of the turn still take the trial back at once. An Auto fit ends there, and what it left is one Undo step, back to
+    the project before it; once it has ended, only that Undo takes it back (2026-12-28). The answer names `undo_fit` only
+    when that step is there: after an edit made meanwhile it is not.
   - A fit that is neither the stage's result nor rejected, a dataset's cell fit, is shown as any other.
   - The status bar, the chat's steps and the closing table show a stage by its number in this fit and what it adds, in
     the app's own words, such as "Stage 1: Scale, cell, 2θ offset" (the owner, 2026-12-21). The words come from one table

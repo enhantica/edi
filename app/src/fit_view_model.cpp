@@ -848,15 +848,15 @@ void FitViewModel::announceStagedFit(const edi::FitSequenceInputs& inputs) {
     setStagedText(text);
 }
 
-bool FitViewModel::abandonStagedSequence() {
+bool FitViewModel::abandonStagedSequence(bool leave) {
     setStagedText({});
     staged_fit_ended_ = {};
     staged_finishing_ = false;
     staged_flags_.clear();
     if (!job_ || !job_->sequence_begun()) return false;
     const bool shown = job_->sequence_shown();
-    if (job_->abandon_sequence()) {
-        if (shown) showSequenceStart();
+    if (job_->abandon_sequence(leave)) {
+        if (shown && !leave) showSequenceStart();
         return true;
     }
     staged_abandoning_ = true;
@@ -1285,6 +1285,8 @@ bool FitViewModel::offerStagedUndo() {
     return true;
 }
 
+bool FitViewModel::stagedRejected() const { return job_ && job_->sequence_trial() == edi::FitTrial::Rejected; }
+
 // The background the sequence estimated for an experiment that holds none, before its first fit.
 bool FitViewModel::showStagedBackground() {
     if (!job_) return false;
@@ -1296,14 +1298,8 @@ bool FitViewModel::showStagedBackground() {
 }
 
 // The values the next staged fit starts from, where they differ from those shown.
-bool FitViewModel::showStagedInputs() {
-    if (!job_) return false;
-    const ProjectViewModel::PublicationScope publication(owner_);
-    auto before = edi::capture_relations(project_);
-    if (!job_->show_sequence_inputs()) return false;
-    owner_.staged_writes_.push_back({owner_.newestStep(), std::move(before), edi::capture_relations(project_), {}, true});
-    showSequenceStart();
-    return true;
+std::vector<std::pair<std::string, double>> FitViewModel::stagedValues() const {
+    return job_ ? job_->sequence_values() : std::vector<std::pair<std::string, double>>{};
 }
 
 // One fit of a staged sequence has ended: the fit is idle again until the next press, and the status bar shows the

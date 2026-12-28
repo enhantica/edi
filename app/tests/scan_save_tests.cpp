@@ -47,6 +47,7 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSettings>
+#include "staged_fit_screen.hpp"
 #include "scan_layer.hpp"
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -1900,6 +1901,118 @@ private slots:
         }
         QVERIFY(!job.rebase_sequence({}, false));
         QVERIFY(job.abandon_sequence());
+    }
+
+    void shownAutoFitChangesNoValueSilently_data() {
+        QTest::addColumn<bool>("ticked");
+        QTest::addColumn<bool>("sets");
+        QTest::addColumn<bool>("undoes");
+        QTest::addColumn<QStringList>("known");  // what differs today, no more and no less
+        const QStringList none;
+        // The scales of several phases are fitted after the click, before the fit itself.
+        const auto scale = [](const char* fit, const char* experiment, const char* phase) {
+            return QStringLiteral("%1: experiment%2.linked_structures[%3].scale").arg(fit, experiment, phase);
+        };
+        QTest::newRow("sc-neut-cwl_cosio-heidi")
+            << false << true << true
+            << QStringList{scale("fit 1, structure.scale first", "s[heidi_2k5]", "cosio_2k5"), scale("fit 1, structure.scale first", "s[heidi_300k]", "cosio_300k"),
+                           scale("fit 1, structure.scale first", "s[heidi_55k]", "cosio_55k")};
+        QTest::newRow("pd-neut-cwl_lbco-hrpt") << false << true << false << none;
+        QTest::newRow("pd-neut-cwl_cosio-d20_2k") << false << true << true << none;
+        QTest::newRow("pd-neut-cwl_y2o3-spodi") << false << true << true << none;
+        QTest::newRow("pd-neut-tof_si-sepd") << false << true << true << none;
+        QTest::newRow("pd-neut-cwl_pbso4_beba-asymmetry") << true << true << true << none;
+        QTest::newRow("pd-neut-cwl_yap-spodi_3k")
+            << true << true << true
+            << QStringList{scale("fit 1, first_fit first", "", "Al2O3"), scale("fit 1, first_fit first", "", "YAlO3"),
+                           scale("fit 2, structure.scale first", "", "Al2O3"), scale("fit 2, structure.scale first", "", "YAlO3")};
+        // A chosen Lorentzian width that starts positive and that the second try holds at zero.
+        QTest::newRow("pd-neut-cwl_lamn-3t2") << true << true << true << none;
+    }
+    // Between two fits of a shown Auto fit a value changes only by the Undo or by a step that sets it, and the solver begins
+    // from what was shown at the click.
+    void shownAutoFitChangesNoValueSilently() {
+        QFETCH(bool, ticked);
+        QFETCH(bool, sets);
+        QFETCH(bool, undoes);
+        QFETCH(QStringList, known);
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto live = edi::load_project(std::string(EDI_SOURCE_DIR "/docs/user/cli/") + QTest::currentDataTag() + "/project");
+        live.path = project_dir.path().toStdString();
+        live.metadata.path = live.path;
+        if (!ticked)
+            for (const auto& slot : edi::named_slots(live)) slot.parameter->free = false;
+        edi::Parameter* width = nullptr;
+        if (QTest::currentDataTag() == std::string("pd-neut-cwl_lamn-3t2")) {
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter && entry.path == "experiment.instrument_profile.broad_lorentz_y") width = entry.parameter;
+            QVERIFY(width);
+            width->value = 0.05;
+            width->free = true;
+        }
+        // The app has the pattern, and with it an automatic background, before any fit.
+        auto pattern = edi::snapshot_for_work(live);
+        edi::publish(live, edi::calculate(pattern, edi::work::CancelToken{}));
+        const auto screen = edi_test::play_staged_fit(live, {});
+        QCOMPARE(screen.report.status, std::string("completed"));
+        QStringList differs;
+        for (const auto& line : screen.unexplained) {
+            QString row = QString::fromStdString(line);
+            differs << row.remove(QRegularExpression("( [-+.e0-9]+)? -> \\S+$"));
+        }
+        QCOMPARE(differs, known);
+        QCOMPARE(screen.unseen, 0);
+        QCOMPARE(!screen.set.empty(), sets);
+        QCOMPARE(screen.undos > 0, undoes);
+        if (!width) return;
+        QCOMPARE(screen.report.held.size(), std::size_t(1));
+        QCOMPARE(screen.report.held.front().path, std::string("experiment.instrument_profile.broad_lorentz_y"));
+        QCOMPARE(screen.report.held.front().value, 0.0);
+    }
+
+    // The "not set" mark that setting a value takes away comes back with the value, however the sequence ends.
+    void shownStartComesBackWithItsMark() {
+        for (const bool finishing : {false, true}) {
+            QTemporaryDir project_dir;
+            QVERIFY(project_dir.isValid());
+            auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+            live.path = project_dir.path().toStdString();
+            live.metadata.path = live.path;
+            edi::Parameter* term = nullptr;
+            for (const auto& entry : edi::parameter_entries(live)) {
+                if (!entry.parameter) continue;
+                entry.parameter->free = entry.path.ends_with(".scale");
+                if (entry.path.ends_with("broad_lorentz_y")) term = entry.parameter;
+            }
+            QVERIFY(term);
+            const double value = term->value.get();
+            term->placeholder = true;
+            QObject owner;
+            edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
+                QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
+            });
+            std::optional<edi::FitReport> done;
+            edi::FitJob job(live, worker, {.finished = [&done](const edi::FitReport& report) { done = report; }});
+            QVERIFY(job.begin_sequence({}));
+            QVERIFY(job.rebase_sequence({}, false));
+            bool ended = false;
+            QVERIFY(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>&) { ended = true; }));
+            QTRY_VERIFY_WITH_TIMEOUT(ended, 120000);
+            QVERIFY2(job.show_sequence_stage(), "The fit's values are shown");
+            const auto owned = job.sequence_owned();
+            edi::Edit::values({{term, value + 0.25}}, &live)();
+            job.sequence_wrote(owned);
+            QVERIFY(!term->placeholder && term->value.get() == value + 0.25);
+            if (finishing) {
+                QVERIFY(job.finish_sequence());
+                job.cancel();
+                QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
+                QCOMPARE(present(done).status, edi::FitStatus::CANCELLED);
+            } else QVERIFY(job.abandon_sequence());
+            QCOMPARE(term->value.get(), value);
+            QVERIFY(term->placeholder);
+        }
     }
 
     // A project without a background gets the one the standard fit estimates before its first shown fit, as rows of its
