@@ -157,9 +157,17 @@ def set_occupancy_from_chat(make_actor, tmp_path, label, width, *, clipped=False
             'The answer must explain why the occupancy control could not be shown'
         )
     details = open_activity_details(actor, ui['messages'], activity[0])
-    assert (
-        isinstance(details, str) and ('a step was done without showing it' in details) is clipped
-    ), 'The expanded chat row explicitly discloses a fallback only for the clipped control'
+    assert isinstance(details, str), 'The opened occupancy row must show its details label'
+    if clipped:
+        assert (
+            'Show actions could not show this click '
+            '(atomSite.occupancy.0 did not answer within 10 s), '
+            'so it ran without the visible click.'
+        ) in details.splitlines(), 'The clipped occupancy details show the complete fallback note'
+    else:
+        assert 'so it ran without the visible click.' not in details, (
+            'The reachable occupancy editor has no fallback note in its details'
+        )
 
 
 @pytest.mark.parametrize('width', [400, 1280], ids=['compact', 'wide'])
