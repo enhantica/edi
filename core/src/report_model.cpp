@@ -1565,6 +1565,7 @@ void add_parameters(ReportModel& model, const Project& project, const ActiveView
             row.category = place->second.category;
             row.entry = place->second.row_label;
             row.name = place->second.name;
+            if (!place->second.coefficient_label.empty()) row.label = place->second.coefficient_label;
         }
         add_cells(row, parameter, rule, type);
         // An s.u. the fit could not compute, and that of what follows from such a value, reads "undetermined", with one
@@ -1771,7 +1772,9 @@ std::unordered_map<const Parameter*, std::string> reader_names(const Project& pr
     std::unordered_map<const Parameter*, std::string> names;
     for (const ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {
         std::string shown;
-        if (entry.parameter->spec != nullptr) {
+        if (!entry.coefficient_label.empty()) {
+            shown = coefficient_name(entry.category, entry.coefficient_label);
+        } else if (entry.parameter->spec != nullptr) {
             const auto variant = variants.find(entry.parameter);
             shown = label(std::string(entry.parameter->spec->category) + "." + entry.parameter->spec->name,
                           variant != variants.end() ? variant->second : std::string());
@@ -1783,6 +1786,11 @@ std::unordered_map<const Parameter*, std::string> reader_names(const Project& pr
     return names;
 }
 }  // namespace
+
+std::string coefficient_name(const std::string& category, const std::string& basis) {
+    if (category == microstructure::kSizeCoefficientCategory) return "size " + basis;
+    return category == microstructure::kStrainCoefficientCategory ? "strain " + basis : basis;
+}
 
 std::vector<std::string> told_apart(const std::vector<ListedName>& list) {
     std::vector<std::string> names;
@@ -1808,7 +1816,7 @@ std::string placed_name(const FitTerm& term) {
     if (term.category.starts_with("atom_site")) kind = "atom";
     else if (term.category == "linked_structure" || term.category.starts_with(microstructure::kCategory)) kind = "phase";
     else if (kind.size() > 1 && kind[0] >= 'A' && kind[0] <= 'Z' && kind[1] >= 'a' && kind[1] <= 'z') kind[0] = static_cast<char>(kind[0] - 'A' + 'a');
-    return kind + " " + term.row + " " + term.shown;
+    return kind + " " + term.row + " " + coefficient_name(term.category, term.shown);
 }
 // The names of a list, a long one cut: "a, b, c, d, e and 7 more".
 std::string cut_list(const std::vector<std::string>& names) {
@@ -1817,6 +1825,16 @@ std::string cut_list(const std::vector<std::string>& names) {
     std::string text;
     for (std::size_t k = 0; k < shown; ++k) text.append(k == 0 ? "" : ", ").append(names[k]);
     return shown == names.size() ? text : text + " and " + std::to_string(names.size() - shown) + " more";
+}
+// All the names, since each point is to be found and removed, more than six in one group: "background points at 110°, 115°".
+std::string every_name(const std::vector<std::string>& names) {
+    if (names.size() <= 6) return cut_list(names);
+    std::string lead = "background point at ";
+    if (!std::ranges::all_of(names, [&lead](const std::string& name) { return name.starts_with(lead); })) lead = "background point ";
+    std::string text = lead;
+    text.insert(text.find(" point") + 6, "s");
+    for (std::size_t k = 0; k < names.size(); ++k) text.append(k == 0 ? "" : ", ").append(names[k], lead.size());
+    return text;
 }
 // How many combinations the parameters with data leave open: each point without data is one of the fit's.
 std::optional<std::size_t> directions_left(const UndeterminedNames& names, std::optional<std::size_t> directions) {
@@ -1844,7 +1862,7 @@ std::unordered_map<const Parameter*, FitTerm> placed_terms(const Project& projec
         const auto found = by_path.find(entry.path);
         if (!entry.parameter || found == by_path.end()) continue;
         FitTerm term = found->second;
-        if (!short_name || short_name(*entry.parameter).empty()) {
+        if (entry.coefficient_label.empty() && (!short_name || short_name(*entry.parameter).empty())) {
             const auto variant = variants.find(entry.parameter);
             term.shown = label_of(*entry.parameter, entry.name, variant != variants.end() ? variant->second : std::string());
         }
@@ -1866,7 +1884,9 @@ UndeterminedNames undetermined_names(const Project& project, const std::function
         else one.term.shown = label_of(parameter, "parameter");
         one.parameter = &parameter;
         one.by_rank = su_rank_undetermined(record, named.unique_name);
-        one.without_data = std::ranges::find(record.rank_without_data, named.unique_name) != record.rank_without_data.end();
+        // The point there is now had data or not, for all the fit says of the place it was moved from.
+        const auto without = std::ranges::find(record.rank_without_data, named.unique_name, [](const auto& each) { return each.first; });
+        one.without_data = without != record.rank_without_data.end() && without->second && without->second == one.term.position;
         const std::optional<double> before = parameter.start_value.get();
         one.kept_value = before && *before == parameter.value.get();
         list.push_back(std::move(one));
@@ -1902,7 +1922,7 @@ UndeterminedNames undetermined_names(const std::vector<UndeterminedParameter>& l
 std::vector<std::string> rank_notes(const UndeterminedNames& names, std::optional<std::size_t> directions) {
     std::vector<std::string> notes;
     if (!names.without_data.empty())
-        notes.push_back(cut_list(names.without_data) + ". " + without_data_advice(names.without_data.size(), names.kept_value));
+        notes.push_back(every_name(names.without_data) + ". " + without_data_advice(names.without_data.size(), names.kept_value));
     if (!names.ranked.empty()) notes.push_back(rank_text(names.ranked, directions_left(names, directions)) + ".");
     return notes;
 }

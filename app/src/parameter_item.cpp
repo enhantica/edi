@@ -315,7 +315,8 @@ const FitSays& fit_says(const edi::Project& project) {
         std::size_t count = 0;
         std::vector<edi::FittedParameter> members;
         std::vector<std::string> shown;
-        std::vector<std::string> rank, without;
+        std::vector<std::string> rank;
+        decltype(edi::FitResultRecord::rank_without_data) without;
         std::set<const edi::Parameter*> free;  // where the result does not say what its fit varied
         bool listed = false;
         std::uint64_t values = 0;

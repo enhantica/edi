@@ -3365,6 +3365,14 @@ private slots:
         QVERIFY(edi::parameter_table(outcome, &project).find(told) != std::string::npos);
         // Without the project the point has no position.
         QVERIFY(edi::parameter_table(outcome).find("background point 10. No data near it is used") != std::string::npos);
+        // Moved, it stands where the fit said nothing about the data.
+        last.position = 150.0;
+        const std::string moved = "background point at 150°. The data cannot determine it, so fix it.";
+        QCOMPARE(notes(), (std::vector<std::string>{moved}));
+        QCOMPARE(edi::rank_note_of(edi::undetermined_names(project, {}), last.intensity, 1), moved);
+        QVERIFY(edi::parameter_table(outcome, &project).find(moved) != std::string::npos);
+        last.position = 165.0;
+        QCOMPARE(notes(), (std::vector<std::string>{told}));
         region->second = 160.5;
         QCOMPARE(notes(), (std::vector<std::string>{told}));
         // A point the fit had data for keeps the general advice, whatever is excluded now.
@@ -3372,11 +3380,58 @@ private slots:
         project.fit_result.rank_without_data.clear();
         QCOMPARE(notes(), (std::vector<std::string>{"background point at 165°. The data cannot determine it, so fix it."}));
     }
+    // Every one of many points without data is named, as each is to be found and removed.
+    void allBackgroundPointsWithoutDataAreNamed() {
+        std::vector<edi::UndeterminedParameter> list;
+        for (int k = 0; k < 8; ++k) {
+            edi::UndeterminedParameter& one = list.emplace_back();
+            one.term.category = "background";
+            one.term.name = "intensity";
+            one.term.row = std::to_string(k + 1);
+            one.term.place = "background point at " + std::to_string(100 + 5 * k) + "°";
+            one.by_rank = one.without_data = one.kept_value = true;
+        }
+        QCOMPARE(edi::rank_notes(edi::undetermined_names(list), 8),
+                 (std::vector<std::string>{"background points at 100°, 105°, 110°, 115°, 120°, 125°, 130°, 135°. No data near them is used, so "
+                                           "they kept their values. Untick Free or remove the points."}));
+        for (auto& one : list) one.term.place.clear();
+        QVERIFY(edi::rank_notes(edi::undetermined_names(list), 8).front().starts_with("background points 1, 2, 3, 4, 5, 6, 7, 8. No data"));
+    }
+    // A size or strain coefficient is named with its basis label, with the project and without it.
+    void aBroadeningCoefficientIsNamedByItsBasis() {
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project");
+        edi::FitResultBase outcome;
+        outcome.rank_deficiency = 1;
+        project.fit_result.rank_undetermined.clear();
+        std::string phase;
+        for (const auto& row : project.experiments[0]->strain_coefficients) {
+            if (row->label.value() != "S400" && row->label.value() != "S004") continue;
+            phase = row->structure_id.value();
+            row->value.uncertainty = edi::Uncertainty::unknown();
+            for (const auto& slot : edi::named_slots(project))
+                if (slot.parameter == &row->value) project.fit_result.rank_undetermined.push_back(slot.unique_name);
+        }
+        for (const auto& entry : edi::parameter_entries(project)) {
+            if (entry.coefficient_label != "S400" && entry.coefficient_label != "S004") continue;
+            outcome.values[entry.path] = 1.0;
+            outcome.undetermined_columns.push_back(entry.path);
+        }
+        QCOMPARE(outcome.undetermined_columns.size(), std::size_t(2));
+        const std::string s400 = "phase " + phase + " strain S400";
+        const std::string s004 = "phase " + phase + " strain S004";
+        for (const auto& note : {edi::rank_notes(edi::undetermined_names(project, [](const edi::Parameter&) { return std::string("Value"); }), 1).front(),
+                                 edi::parameter_table(outcome, &project), edi::parameter_table(outcome)}) {
+            QVERIFY2(note.find(s400) != std::string::npos, note.c_str());
+            QVERIFY2(note.find(s004) != std::string::npos, note.c_str());
+        }
+        const edi::ReportModel report = edi::build_report(project, {});
+        QVERIFY(std::ranges::any_of(report.parameters, [&](const auto& row) { return row.entry == phase && row.label == "S400"; }));
+    }
     // Each value of a series is named with its dataset, and all their open directions are counted.
     void aSeriesNamesTheDatasetOfAnUndeterminedValue() {
         edi::FitResultBase outcome;
         const std::string width = "experiment.instrument_profile.broad_gauss_w";
-        const std::string scale = "experiment.linked_structure.scale";
+        const std::string scale = "experiment.linked_structures[lbco].scale";
         outcome.values = {{scale, 1.0}, {width, 0.2}};
         outcome.undetermined_columns = {scale, width};
         outcome.rank_deficiency = 3;
@@ -3389,8 +3444,11 @@ private slots:
             outcome.series_points.push_back(point);
         }
         const QString table = QString::fromStdString(edi::parameter_table(outcome));
-        QVERIFY2(table.contains(QStringLiteral("peak broadening W (b.xye), peak broadening W (a.xye). The data cannot separate them, so 3 of them must be fixed.")), qPrintable(table));
-        QVERIFY(!table.contains(QStringLiteral("scale (")));
+        const QString note = table.section(QStringLiteral("shows it:"), 1);
+        for (const char* name : {"peak broadening W (a.xye)", "peak broadening W (b.xye)", "phase lbco Scale"})
+            QCOMPARE(note.count(QString::fromUtf8(name), Qt::CaseInsensitive), 1);
+        QVERIFY2(note.contains(QStringLiteral(". The data cannot separate them, so 3 of them must be fixed.")), qPrintable(table));
+        QVERIFY(!note.contains(QStringLiteral("scale ("), Qt::CaseInsensitive));  // shared, so of no one dataset
     }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and how many must be fixed. cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.

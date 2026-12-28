@@ -327,12 +327,15 @@ struct ListedName {
 /// The names of a list, as many as it has entries: a short name that occurs once, and one that repeats as the marks
 /// name a partner, "2 coefficient (hrpt)".
 std::vector<std::string> told_apart(const std::vector<ListedName>& list);
+/// A size or strain coefficient by its basis label: "strain S400". Any other category gives `basis` as it is.
+std::string coefficient_name(const std::string& category, const std::string& basis);
 /// The undetermined parameters of the shown fit, told apart among all of them: those its rank names
 /// (su_rank_undetermined) and the others. Each is named with its row: "atom O B iso", "background point at 165°",
 /// "peak broadening U". `short_name` gives a parameter's short name.
 struct UndeterminedNames {
     std::vector<std::string> ranked, others;
-    /// Of those the rank names, the background points near which the fit used no data; not in `ranked`.
+    /// Of those the rank names, the background points near which the fit used no data and which stand where they stood
+    /// then; not in `ranked`.
     std::vector<std::string> without_data;
     bool kept_value = true;  ///< and each of these has the value it had before the fit
     /// The name of each parameter of the project, as in the lists above.

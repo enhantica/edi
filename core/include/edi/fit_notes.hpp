@@ -23,6 +23,7 @@ struct FitTerm {
     bool experiment = false;
     std::string symbol{};  ///< the name in a sentence when it is another one: "B" or "U" of an isotropic displacement
     std::string place{};   ///< a background point or term in a sentence, its row included: "background point at 165°"
+    std::optional<double> position{};  ///< and where the point stands now
 };
 using ShortName = std::function<std::string(const Parameter&)>;
 /// The parameters of `project`; `short_name` gives the names of the caller's tables, without it the dictionary's.

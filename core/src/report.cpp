@@ -71,6 +71,7 @@ std::string fixed(double value, int precision, int width = 0) {
 // dictionary has the name in it. Empty when the dictionary has none.
 struct PathItem {
     std::string uid, row, block;  // and the row's id and its structure's or experiment's name, where the path has them
+    std::string basis{};          // and the basis label of a size or strain coefficient, which ends its path
 };
 PathItem read_path(const std::string& path) {
     const std::size_t last = path.rfind('.');
@@ -105,11 +106,13 @@ PathItem read_path(const std::string& path) {
             if (std::string uid = item(head.substr(dot + 1, open - dot - 1)); !uid.empty()) {
                 return {uid, head.substr(open + 1, head.size() - open - 2), block(dot)};
             }
+            const std::string category = head.substr(dot + 1, open - dot - 1);
+            if (category == microstructure::kSizeCoefficientCategory || category == microstructure::kStrainCoefficientCategory)
+                return {category + ".value", head.substr(open + 1, head.size() - open - 2), block(dot), name};
         }
     }
     return {};
 }
-std::string item_of(const std::string& path) { return read_path(path).uid; }
 
 // A number of a fitted parameter: by its dictionary format, or to five decimals for a path the dictionary has
 // no item for.
@@ -1347,10 +1350,12 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         const double su = input.su.value_or(std::numeric_limits<double>::quiet_NaN());
         // The dictionary's label and units name the row; the identity path stays its identity.
         const auto uid_it = uids.find(path);
-        const std::string uid = uid_it != uids.end() ? uid_it->second : item_of(path);
+        const PathItem read = read_path(path);
+        const std::string uid = uid_it != uids.end() ? uid_it->second : read.uid;
         const auto variant_it = variants.find(path);
         const std::string variant = variant_it == variants.end() ? std::string() : variant_it->second;
         std::string name = uid.empty() ? std::string() : label(uid, variant);
+        if (!read.basis.empty()) name = coefficient_name(uid.substr(0, uid.find('.')), read.basis);
         if (const std::string units = uid.empty() ? std::string() : units_label(uid, variant); !units.empty()) {
             name += ", " + units;
         }
@@ -1377,14 +1382,18 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
                 if (term != terms.end()) {
                     one.term = term->second;
                 } else {
-                    const PathItem read = read_path(path);
                     const std::size_t dot = read.uid.find('.');
                     one.term = {path, read.uid.substr(0, dot), dot == std::string::npos ? std::string() : read.uid.substr(dot + 1),
-                                read.uid.empty() ? path : label(read.uid, {}), read.row, read.block, path.starts_with("experiment"), {}, {}};
+                                !read.basis.empty() ? read.basis : read.uid.empty() ? path : label(read.uid, {}), read.row, read.block, path.starts_with("experiment"), {}, {}};
                 }
                 one.by_rank = true;
                 one.dataset = input.dataset;
                 one.without_data = std::ranges::find(*input.without_data, path) != input.without_data->end();
+                // A point moved since is another place, of which the fit said nothing.
+                if (one.without_data && one.term.position) {
+                    const auto at = outcome.background_positions.find(path);
+                    one.without_data = at != outcome.background_positions.end() && at->second == *one.term.position;
+                }
                 one.kept_value = input.start && *input.start == value;
             }
         }
