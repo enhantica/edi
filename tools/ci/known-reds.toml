@@ -20135,33 +20135,6 @@ error = "tests/unit/app/tst_scan_table_widths.qml(191) () 'At most # names or fi
 issue = "506"
 
 [[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_coincident_dataset_identity"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4858) (file-stacked-selection) Clicking each dataset's Map pixels or Stacked row selects that exact dataset"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_dataset_ticks_all_y_modes"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The direct Qt software renderer leaves the first dataset tick undrawn. The same cases pass with the desktop OpenGL capture runner."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3113) (map-datablock-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_dataset_ticks_survive_label_thinning"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3113) (map) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
-issue = "506"
-
-[[test]]
 nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_experiment_analysis_scan_sharing"
 platforms = ["Linux"]
 owner = "slot C"
@@ -20276,51 +20249,6 @@ owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
 error = "tests/unit/app/tst_scan_view_content.qml(2321) (dark) 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_reverse_colour_group_and_memory"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The Stacked toolbar no longer offers colour reversal. The retained test still opens that control to check its retired setting."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(200) (stacked-light) 'The scan actor reaches its actual toolbar.reverse item' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_row_label_thinning"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4708) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_row_order_and_map_bands"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2751) (map-datablock-dark) 'The actual row selector offers file or datablock according to the independent datasets' names' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_stacked_height_changes_rise_not_rows"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3113) (file) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_tof_x_labels_never_touch"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4674) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
 issue = "506"
 
 [[test]]
