@@ -236,18 +236,23 @@ def filesystem_calls(trace, method):
     )
 
 
-def observe_publication_files(prefix, command, output, observer, native):
-    """Redirect the actual filesystem imports in private copies of every static input."""
-    names = {}
-    for receiver, method in [
+def publication_delegate_names(prefix, observer):
+    """Bind each compiler-selected filesystem import to its matching observer."""
+    darwin = sys.platform == 'darwin'
+    delegates = [
         ('publication_copy', 'copy'),
         ('publication_copy_file', 'copy_file'),
-        ('publication_copy_file_throwing', 'copy_file'),
         ('publication_rename', 'rename'),
-        ('publication_rename_throwing', 'rename'),
         ('publication_hard_link', 'create_hard_link'),
-    ]:
-        alias = ('_' if sys.platform == 'darwin' else '') + receiver
+    ]
+    if not darwin:
+        delegates += [
+            ('publication_copy_file_throwing', 'copy_file'),
+            ('publication_rename_throwing', 'rename'),
+        ]
+    names = {}
+    for receiver, method in delegates:
+        alias = ('_' if darwin else '') + receiver
         trace = run([
             str(prefix / 'bin/llvm-objdump'),
             '-dr',
@@ -255,23 +260,28 @@ def observe_publication_files(prefix, command, output, observer, native):
             str(observer),
         ])
         typed = filesystem_calls(trace, method)
-        tagged = {symbol for symbol in typed if re.search(r'B\d+[a-z0-9]+E', symbol)}
-        if len(typed) == 1 and tagged:
-            # libc++ (macOS) inlines the call into a hidden wrapper; follow it to the exported one.
-            inner = run([
-                str(prefix / 'bin/llvm-objdump'),
-                '-dr',
-                '--disassemble-symbols=' + next(iter(tagged)),
-                str(observer),
-            ])
-            typed = {s for s in filesystem_calls(inner, method) if f'__{method}E' in s}
         if len(typed) != 1:
             seen = sorted(set(re.findall(r'_+ZN[A-Za-z0-9_]*filesystem[A-Za-z0-9_]*', trace)))
             raise RuntimeError(
                 'Every filesystem observer has exactly its compiler-typed delegate: '
                 f'{alias} calls {seen}'
             )
-        names[next(iter(typed))] = alias
+        symbol = next(iter(typed))
+        if darwin and (
+            f'__{method}E' not in symbol or not re.search(r'P[A-Za-z0-9_]*10error_codeE$', symbol)
+        ):
+            raise RuntimeError(
+                f'The libc++ publication delegate must take an error pointer: {symbol}'
+            )
+        if symbol in names:
+            raise RuntimeError(f'Two filesystem observers claim the same typed import: {symbol}')
+        names[symbol] = alias
+    return names
+
+
+def observe_publication_files(prefix, command, output, observer, native):
+    """Redirect the actual filesystem imports in private copies of every static input."""
+    names = publication_delegate_names(prefix, observer)
     actual = set()
     originals = {}
     result = list(command)

@@ -1897,7 +1897,9 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
             if (const QString changed = project_->seriesFileChanged(operation.inputs, false); !changed.isEmpty())
                 throw edi::IoError(changed.toStdString());
         }
+        edi::EngineWarningReading reading;  // said once the save is published, and never for one that failed
         edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults, &fitRecords);
+        for (const std::string& warning : reading.take()) staged.scan.warnings << QString::fromStdString(warning);
         staged.project = std::move(copy);
     } catch (const std::exception& refusal) {
         if (!staged.root.isEmpty()) {
@@ -3131,6 +3133,7 @@ void Session::syncTextMessages() {
 }
 
 void Session::syncCalculationMessages() {
+    if (project_ != nullptr) project_->tellOpenedWarnings();
     // One message per distinct refusal: a project-wide refusal reaches every experiment's pattern alike.
     QStringList refusals;
     if (project_ != nullptr) {

@@ -523,6 +523,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool wroteRun = false;  // stageScan generated the run record in this staged tree
         bool includedData = false;  // the staged save included linked data
         QString included;           // the linked scan folder whose files it copied in, if it did
+        QStringList warnings;       // what the engine warned of on the rounded values and not before the save
     };
     // A processed scan's results written into the staged project's directory, and what the project will read there read
     // into `scan`, before the save is published. Why not, or empty.
@@ -530,6 +531,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The project takes a published staged save: `staged` is the staged copy, which already wrote `directory`. It works
     // there and holds the staged values and results, and a scan the listing `scan` read. Reads and writes no file.
     void takeStaged(const QString& directory, const edi::Project& staged, StagedScan scan);
+    // Once the values a project opened with are calculated, lists what the engine warned of there. Later calls do nothing.
+    void tellOpenedWarnings();
+    // Lists what the engine warned of during the fit, scan or first calculation that ended.
+    void tellEngineWarnings();
     // After a save adopted the template: a dataset read in flight took its values before, so it is dropped and the
     // selected dataset read again over the adopted template; `shown` when the shown one was not built again already.
     void viewAfterSave(bool shown);
@@ -966,7 +971,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool newExperimentReady() const { return !new_ || (!new_->refused_instrument && !new_->refused_data); }
     QString newExperimentDataRefusal() const { return new_ ? new_->data_refusal : QString(); }
     QString newExperimentRefusal() const { return new_ ? new_->refusal : QString(); }
-    bool newExperimentWaiting() const { return new_ && new_->creating; }
+    bool newExperimentWaiting() const { return new_ && (new_->creating || new_->waits); }
     // Duplicate experiment: a copy of the current experiment with its data (edi::experiment_copy) named
     // `<name>_copy`, selected. Refused in a scan project, as Create experiment is. One undoable step.
     Q_INVOKABLE bool duplicateExperiment();
@@ -2552,6 +2557,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     const StepExtra* heldFitOf(const std::string& file, const std::vector<const edi::History::Step*>& steps) const;
     // The undo steps, without the one with this id: the one going back.
     std::vector<const edi::History::Step*> stepsBut(edi::History::Id going) const;
+    QStringList engine_told_;  // what the engine warned of in the last fit and the saves since, listed once each
+    bool opened_told_ = false;  // tellOpenedWarnings has listed them
     std::string view_fitted_;  // the dataset viewDatasetNow shows as its own fit left it
     std::uint64_t view_last_start_ = 0;  // and that fit's last_start
     // The identity of the template a run is fitting from (ScanSession::templateIdentity), for its provenance.
@@ -2957,6 +2964,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<ChosenFiles> refused_data;
         QString instrument_refusal, data_refusal, refusal;
         bool creating = false;
+        std::shared_ptr<bool> waits;  // Create was pressed over a change still being calculated
         int load = 0;  // the load Create started
         std::function<bool()> again;  // the route now starting, which would start it again, and its files
         ChosenFiles again_files;

@@ -1,5 +1,6 @@
 """The value a table draws after a fit, with the software renderer and with OpenGL."""
 
+import json
 import os
 import re
 import shlex
@@ -58,6 +59,10 @@ def test_table_draws_the_fitted_value(case, drawn_tables):
         for line in output.splitlines()
         if marker in line and line.startswith(('PASS', 'FAIL', 'SKIP'))
     ]
-    assert len(rows) == 1 and rows[0].startswith('PASS'), (
-        'The table draws the value the fit gave: ' + '\n'.join(rows)
-    )
+    if len(rows) != 1 or not rows[0].startswith('PASS'):
+        prefix = 'TABLE_CELL_FRAME '
+        captures = [line.split(prefix, 1)[1] for line in output.splitlines() if prefix in line]
+        captures = [capture for capture in captures if json.loads(capture)['tag'] == case]
+        pytest.fail(
+            '\n'.join(['The table draws the value the fit gave: ' + '\n'.join(rows), *captures])
+        )

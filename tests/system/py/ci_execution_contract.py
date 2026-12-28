@@ -68,9 +68,12 @@ def shard_step_context(plan, row):
     selected.update(
         dict.fromkeys(chosen['units'], True), app=chosen['app'], app_tiers=chosen['app_python']
     )
-    return {
+    outputs = {
         f'steps.shard.outputs.{name}': str(needed).lower() for name, needed in selected.items()
     }
+    # PR #790 leaves the legacy step in place while the shard planner drops its output.
+    outputs.setdefault('steps.shard.outputs.tsan', '')
+    return outputs
 
 
 def actions_number(item):

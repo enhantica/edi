@@ -1730,7 +1730,6 @@ ReportModel build_report(const Project& input, const ReportOptions& options, con
             built.single_crystal->title = reliability_text(project, index);
         } else if (charts) {
             built.pattern = pattern_of(project, index, options, scan && scan->place ? *scan->place : index);
-            built.pattern.title = reliability_text(project, index);
         }
         model.experiments[index] = std::move(built);
     };

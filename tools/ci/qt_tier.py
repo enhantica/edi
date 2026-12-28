@@ -297,7 +297,7 @@ def all_listed(case: Path, found: dict[str, tuple[str, str, float]], known: dict
     """Whether every failure is a known red that failed where its entry says it does."""
     return all(
         (entry := known.get(name(case, function)))
-        and entry.matches('call', known_reds.qml_identity(message))
+        and entry.matches('call', known_reds.qml_identity(message), message)
         for function, (outcome, message, _) in found.items()
         if outcome == 'failed'
     )

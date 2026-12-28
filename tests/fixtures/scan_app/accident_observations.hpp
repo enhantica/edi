@@ -137,8 +137,12 @@ QJsonObject reset_state(const std::string& path) {
     auto scan = run(*view, "reset-scan", 0);
     const auto prior_scan = scientific_state(*view);
     view->setCurrentExperimentIndex(1);
-    settled(*view);
+    if (!until([&] { return view->currentExperimentIndex() == 1 && view->readyForEdit(); }) ||
+        !settled(*view))
+        throw std::runtime_error("The chosen dataset must finish loading before selecting Single");
     view->analysis()->setFittingMode("single");
+    if (view->analysis()->fittingMode() != "single")
+        throw std::runtime_error("The project must accept Single before the fit and its Undo");
     settled(*view);
     auto single = run(*view, "reset-single", 0);
     const auto prior_single = scientific_state(*view);

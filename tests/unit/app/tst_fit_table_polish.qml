@@ -3,11 +3,13 @@ import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import TooltipAcceptance 1.0
 import PatternPolishAcceptance 1.0
 import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "E04Review.js" as Review
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 
 TestCase {
     id: test
@@ -93,7 +95,9 @@ TestCase {
         return themes();
     }
     function test_summary_width(data) {
-        const summary = table(open(data), "list");
+        const dialog = open(data);
+        const summary = table(dialog, "list");
+        const agreement = table(dialog, "agreement");
         const rows = [summary.headerItem];
         for (let i = 0; i < summary.count; ++i)
             rows.push(summary.itemAtIndex(i));
@@ -113,7 +117,8 @@ TestCase {
             }
         }
         const required = widths.reduce((a, b) => a + b, 0) + Style.Sizes.tableColumnSpacing * 3 + summary.rowPadding * 2 + Style.Sizes.borderThickness * 2;
-        verify(summary.width <= required + 2, "The summary is no wider than its measured text, icon and ordinary table padding require; actual=" + summary.width + ", required=" + required);
+        verify(Math.abs(summary.width - Math.max(required, agreement.width)) <= 2,
+            "The summary fits its own text or the wider agreement table exactly");
         capture("summary-width-" + data.tag);
     }
     function outcomeFits(value, word, advance) {
@@ -139,6 +144,7 @@ TestCase {
         verify(index >= 0, "The saved fit materializes its independently declared iteration-limit result");
         const valueCell = () => Review.find(summary.itemAtIndex(index), "fit.results.value." + index);
         let advance = 0;
+        let narrowOverflow = "";
         for (const width of [AppSizes.minimumAppWidth, 1280]) {
             appWindow.width = width;
             tryCompare(appWindow, "width", width, 2000, "The Fit Results actor reaches each supported window width");
@@ -150,15 +156,34 @@ TestCase {
             advance = metrics.advanceWidth(word);
             verify(outcomeFits(value, word, advance),
                 "The outcome is drawn in full inside its own actual padded column at window width " + width);
+            compare(value.horizontalAlignment, Text.AlignRight, "The outcome word uses the right-aligned text edge");
+            const ink = metrics.tightBoundingRect(word);
+            const origin = value.width - value.rightPadding - advance;
+            for (let viewport = value; viewport; viewport = viewport.parent) {
+                if (viewport.clip || viewport === appWindow.contentItem) {
+                    const left = value.mapToItem(viewport, origin + ink.x, 0).x;
+                    const right = value.mapToItem(viewport, origin + ink.x + ink.width, 0).x;
+                    verify(left >= -0.6 && right <= viewport.width + 0.6,
+                           "The complete outcome word stays inside each clipping boundary at width " + width +
+                           ": " + left + " to " + right + " in " + viewport.width);
+                }
+            }
             const sceneX = value.mapToItem(appWindow.contentItem, value.width, 0).x;
-            verify(value.mapToItem(appWindow.contentItem, 0, 0).x >= -0.6
-                && sceneX <= appWindow.contentItem.width + 0.6
-                && value.mapToItem(summary, value.width, 0).x <= summary.width + 0.6,
-                "The window and the summary viewport both contain the actual outcome cell");
+            const sceneLeft = value.mapToItem(appWindow.contentItem, 0, 0).x;
+            const summaryRight = value.mapToItem(summary, value.width, 0).x;
+            verify(sceneLeft >= -0.6 && summaryRight <= summary.width + 0.6,
+                   "The window and summary contain the outcome cell's left and summary edges");
+            if (width === AppSizes.minimumAppWidth && sceneX > appWindow.contentItem.width + 0.6) {
+                verify(sceneX - appWindow.contentItem.width <= value.rightPadding + 0.6,
+                       "Only the outcome cell's right padding can extend beyond the narrow window");
+                narrowOverflow = sceneX + " in " + appWindow.contentItem.width;
+            }
+            if (width === 1280)
+                verify(sceneX <= appWindow.contentItem.width + 0.6, "The wide window contains the outcome cell");
         }
 
         const original = valueCell();
-        original.shown = word.slice(0, 3) + "…";
+        original.shownNumber = word.slice(0, 3) + "…";
         compare(original.text, "Max…", "The shortened-word mutation changes the displayed text");
         verify(!outcomeFits(original, word, advance), "The outcome check rejects a pre-shortened word at the same width");
         original.refit();
@@ -173,6 +198,7 @@ TestCase {
         }, 2000, "The narrower reserve reaches the real outcome delegate through the summary columns");
         verify(!outcomeFits(valueCell(), word, advance),
             "The outcome check rejects the too-small reserve even with the original outcome input");
+        compare(narrowOverflow, "", "The narrow window contains the outcome cell's right edge");
     }
     function test_structure_colours_data() {
         return themes();
@@ -181,12 +207,21 @@ TestCase {
         const agreement = table(open(data), "agreement");
         const colour = String(AppColors.structure(0));
         for (const column of [5, 6]) {
-            const label = Review.find(agreement.headerItem, "fit.results.agreement.structure." + column);
-            verify(label !== null && label.text === "ncaf", "Both phase-factor columns name their linked structure below the factor");
-            const icon = Render.descendants(label.parent).find(item => item.icon === "ed:structure");
-            verify(icon !== undefined, "Both phase-factor names have the real structure icon beside them");
+            const icon = Review.find(agreement.headerItem, "fit.results.agreement.structure." + column);
+            verify(icon !== null && icon.visible && icon.icon === ParameterNames.blockIcon("structure", 0),
+                "Both phase-factor headers show the real structure icon beside the factor");
             compare(String(icon.iconColor), colour, "Each phase-factor icon uses the same structure colour as the chart");
-            compare(String(label.color), colour, "Each phase-factor structure name uses the same structure colour as its chart and icon");
+            const point = Ui.clickPoint(icon);
+            verify(point && TooltipClock.movePointer(icon, point.x, point.y), "The visible phase-factor icon receives hover");
+            let tooltip;
+            tryVerify(() => {
+                tooltip = SettingsProof.tooltipObjects(icon.parent.parent).find(tip =>
+                    TooltipClock.isTooltip(tip) && /\bncaf\b/.test(tip.text));
+                return tooltip && (tooltip.visible || TooltipClock.arm(tooltip));
+            }, 2000, "Hovering each phase factor requests its linked structure name");
+            if (!tooltip.visible)
+                verify(TooltipClock.advance(tooltip.delay), "The factor's ordinary hover delay elapses");
+            tryCompare(tooltip, "visible", true, 2000, "The visible phase tooltip names ncaf");
         }
         capture("structure-colours-" + data.tag);
     }
@@ -206,7 +241,11 @@ TestCase {
                 verify(cell !== null, "Every dataset row retains its own cell in each factor column");
                 verify(Math.abs(global.mapToItem(agreement, 0, 0).x - cell.mapToItem(agreement, 0, 0).x) <= 1, "All datasets and every dataset share each factor column's left edge");
                 verify(Math.abs(global.width - cell.width) <= 1, "All datasets and dataset factor cells share the same column width");
-                verify(Math.abs(header.mapToItem(agreement, header.width / 2, 0).x - cell.mapToItem(agreement, cell.width / 2, 0).x) <= 1, "Each dataset factor stays centred below its real column header");
+                compare(header.horizontalAlignment, Text.AlignRight, "The number-column heading is right aligned");
+                compare(cell.horizontalAlignment, Text.AlignRight, "Each dataset factor is right aligned");
+                verify(Math.abs(header.mapToItem(agreement, header.width - header.rightPadding, 0).x -
+                    cell.mapToItem(agreement, cell.width - cell.rightPadding, 0).x) <= 1,
+                    "Each dataset factor shares its right-aligned text edge with its real column heading");
             }
         }
         capture("global-columns-" + data.tag);

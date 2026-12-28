@@ -37,51 +37,58 @@ public:
         }
         return result;
     }
-    Q_INVOKABLE QVariantList structure(const QString &directory) const {
+    Q_INVOKABLE QVariantList structures(const QString &directory) const {
         QVariantList result;
         const QDir structures(QDir(root()).absoluteFilePath(directory) + "/structures");
         const auto files = structures.entryList({"*.edi"}, QDir::Files, QDir::Name);
-        if (files.size() != 1) {
-            qCritical(" gate 3 oracle requires one independently loaded CLI structure");
-            return {};
+        for (const auto& file : files) {
+            try {
+                const auto reference = crysta::structure_from_edi_path(structures.filePath(file).toStdString());
+                result.append(QVariantMap{{"name", QString::fromStdString(reference.name.value())},
+                                          {"rows", structureRows(reference)}});
+            } catch (const std::exception& error) {
+                qCritical(" gate 3 crysta oracle refused %s: %s", qPrintable(file), error.what());
+                return {};
+            }
         }
-        try {
-            const auto reference = crysta::structure_from_edi_path(structures.filePath(files[0]).toStdString());
-            const auto freedom = crysta::cell_freedom(reference.space_group.get());
-            const std::array<const char *, 6> cellNames{
-                "length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma"};
-            for (std::size_t axis = 0; axis < 6; ++axis) {
-                const int leader = freedom.follows[axis];
-                const double value = freedom.is_fixed(axis) ? freedom.fixed[axis]
-                    : reference.cell.parameters[static_cast<std::size_t>(leader)].value();
-                result.append(QVariantMap{{"category", "cell"}, {"row", ""}, {"name", cellNames[axis]},
-                    {"independent", freedom.is_independent(axis)}, {"value", value}});
-            }
-            const auto constraints = reference.positional_constraints();
-            const std::array<const char *, 3> names{"fract_x", "fract_y", "fract_z"};
-            for (std::size_t site = 0; site < constraints.sites().size(); ++site) {
-                const auto &[label, position] = constraints.sites()[site];
-                const auto &atom = reference.atom_sites[site];
-                const std::array<double, 3> coordinates{atom.fract[0].value(), atom.fract[1].value(), atom.fract[2].value()};
-                std::vector<double> basics(position.n_basic());
-                std::set<std::size_t> seen;
-                std::array<bool, 3> independent{};
-                for (std::size_t axis = 0; axis < 3; ++axis) {
-                    if (position.axis_is_basic(axis)) {
-                        const auto basic = position.axis_basic_index(axis);
-                        independent[axis] = seen.insert(basic).second;
-                        if (independent[axis]) basics[basic] = position.axis_basic(axis, coordinates[axis]);
-                    }
-                }
-                const auto [x, y, z] = position.evaluate(basics);
-                const std::array<double, 3> implied{x, y, z};
-                for (std::size_t axis = 0; axis < 3; ++axis) {
-                    result.append(QVariantMap{{"category", "atom_site"}, {"row", QString::fromStdString(label)},
-                        {"name", names[axis]}, {"independent", independent[axis]}, {"value", implied[axis]}});
+        return result;
+    }
+
+private:
+    static QVariantList structureRows(const crysta::Structure& reference) {
+        QVariantList result;
+        const auto freedom = crysta::cell_freedom(reference);
+        const std::array<const char *, 6> cellNames{
+            "length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma"};
+        for (std::size_t axis = 0; axis < 6; ++axis) {
+            const int leader = freedom.follows[axis];
+            const double value = freedom.is_fixed(axis) ? freedom.fixed[axis]
+                : reference.cell.parameters[static_cast<std::size_t>(leader)].value();
+            result.append(QVariantMap{{"category", "cell"}, {"row", ""}, {"name", cellNames[axis]},
+                {"independent", freedom.is_independent(axis)}, {"value", value}});
+        }
+        const auto constraints = reference.positional_constraints();
+        const std::array<const char *, 3> names{"fract_x", "fract_y", "fract_z"};
+        for (std::size_t site = 0; site < constraints.sites().size(); ++site) {
+            const auto &[label, position] = constraints.sites()[site];
+            const auto &atom = reference.atom_sites[site];
+            const std::array<double, 3> coordinates{atom.fract[0].value(), atom.fract[1].value(), atom.fract[2].value()};
+            std::vector<double> basics(position.n_basic());
+            std::set<std::size_t> seen;
+            std::array<bool, 3> independent{};
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                if (position.axis_is_basic(axis)) {
+                    const auto basic = position.axis_basic_index(axis);
+                    independent[axis] = seen.insert(basic).second;
+                    if (independent[axis]) basics[basic] = position.axis_basic(axis, coordinates[axis]);
                 }
             }
-        } catch (const std::exception &error) {
-            qCritical(" gate 3 crysta oracle refused: %s", error.what());
+            const auto [x, y, z] = position.evaluate(basics);
+            const std::array<double, 3> implied{x, y, z};
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                result.append(QVariantMap{{"category", "atom_site"}, {"row", QString::fromStdString(label)},
+                    {"name", names[axis]}, {"independent", independent[axis]}, {"value", implied[axis]}});
+            }
         }
         return result;
     }

@@ -796,6 +796,11 @@ void AssistantMarkdown::formatPresentation() {
     else if (body_font.pointSizeF() > 0) mono_font.setPointSizeF(body_font.pointSizeF() * scale);
     document->setIndentWidth(line * 1.25);
         if (!current()) return;
+    // One edit for all formats: on its own, each of them lays the whole table it is in out again, a minute's work
+    // for the report of a long Auto fit.
+    QTextCursor formatting(document);
+    formatting.beginEditBlock();
+    const auto formatted = qScopeGuard([&formatting] { formatting.endEditBlock(); });
     // QTextDocument retains the semantic list/code/table structure. Relax only
     // parsed no-wrap block presentation, never inject characters into content.
     std::vector<std::pair<int, int>> anchors, code;

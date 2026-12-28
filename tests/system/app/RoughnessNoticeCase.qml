@@ -115,6 +115,30 @@ TestCase {
         compare(signedWarnings(), warnings, "The failed load keeps the current project's roughness warnings");
     }
 
+    function startSingleDatasetFit(project, index) {
+        const fit = project.fit;
+        project.currentExperimentIndex = index;
+        tryVerify(() => project.currentExperimentIndex === index && project.readyForEdit(), 8000,
+                  "The chosen dataset finishes loading before changing the fitting mode");
+        project.analysis.fittingMode = "single";
+        compare(project.analysis.fittingMode, "single", "The project accepts the Single mode");
+        tryVerify(() => project.readyForEdit() && fit.available, 8000,
+                  "The chosen dataset admits the single fit");
+        let startedScan;
+        const observe = () => {
+            if (fit.running)
+                startedScan = fit.scanning;
+        };
+        fit.runningChanged.connect(observe);
+        try {
+            fit.start();
+            tryVerify(() => startedScan !== undefined, 8000, "A new fit starts on the chosen dataset");
+        } finally {
+            fit.runningChanged.disconnect(observe);
+        }
+        compare(startedScan, false, "Fit runs on the chosen dataset alone");
+    }
+
     function checkCompletedScanRelink(project, input) {
         const fit = project.fit;
         const outcomes = () => Probe.rows(project.datasets).map(row => [row.name, row.fitOutcome]);
@@ -122,23 +146,21 @@ TestCase {
         const summary = () => results().filter(row => row[0] !== "Fitting time");
         const finalChi = () => fit.goodnessOfFit.split("→").pop().trim();
         AppState.open(AppState.Page.Analysis);
-        const status = findChild(window, "statusBar.fit.outcome");
-        tryVerify(() => status && status.visible && status.outcome === "notPhysical", 5000,
-                  "The completed scan displays its physical failure in the status bar");
+        let status;
+        tryVerify(() => {
+            status = findChild(window, "statusBar.fit.outcome");
+            return status && status.visible && status.outcome === "notPhysical";
+        }, 5000, "The completed scan displays its physical failure in the status bar");
         const before = outcomes();
         const scanSummary = summary();
-        const scanStatus = status.valueText;
+        compare(status.valueText, "Not physical", "The completed scan starts with current results");
         const ledger = SettingsProof.text(input.location, "analysis/results.csv");
         verify(before.every(row => row[1] !== "") && ledger.length > 0,
                "Both completed scan rows are visible and recorded");
 
         const healthy = before.findIndex(row => row[1] !== "notPhysical");
         verify(healthy >= 0, "One completed dataset has a physical fit");
-        project.currentExperimentIndex = healthy;
-        project.analysis.fittingMode = "single";
-        tryVerify(() => project.currentExperimentIndex === healthy && project.readyForEdit() && fit.available,
-                  8000, "A single fit is ready on the selected healthy dataset");
-        fit.start();
+        startSingleDatasetFit(project, healthy);
         tryVerify(() => !fit.running && project.readyForEdit() && !fit.scanSummary
                   && fit.iterations !== "" && fit.outcome !== "" && fit.outcome !== "notPhysical", 12000,
                   "The selected dataset acquires a recorded single fit of its own");
@@ -149,10 +171,12 @@ TestCase {
                "The single fit displays its final chi-square and Fit Results before relinking");
 
         function verifyScan(message) {
-            tryVerify(() => project.readyForEdit() && fit.scanSummary && fit.outcome === "notPhysical"
-                      && status.visible && status.valueText === scanStatus
-                      && JSON.stringify(summary()) === JSON.stringify(scanSummary)
-                      && JSON.stringify(outcomes()) === JSON.stringify(before), 8000, message);
+            tryVerify(() => project.readyForEdit() && fit.scanSummary && fit.outOfDate
+                      && status.visible, 8000, message);
+            compare(fit.outcome, "notPhysical", "The restored scan keeps its physical failure");
+            compare(status.valueText, "Outdated", "The earlier scan is marked outdated after the Single edit");
+            compare(summary(), scanSummary, "The restored scan keeps its Fit Results summary");
+            compare(outcomes(), before, "The restored scan keeps both dataset outcomes");
             compare(SettingsProof.text(input.location, "analysis/results.csv"), ledger,
                     "The stored scan rows survive byte for byte");
         }
@@ -180,10 +204,15 @@ TestCase {
             compare(project.fit.outcome, "notPhysical",
                     "Opening the persisted scan retains the overall physical failure");
             const rows = Probe.rows(project.fit.results);
-            const physical = rows.find(row => /notPhysical/i.test(String(row.outcome)));
-            verify(physical, "The results table reads the unsuccessful scan outcome from disk");
-            verify((physical.metric + " " + physical.value).includes(input.signedPoint),
-                   "The app's overall result names the point that decides the physical outcome");
+            const overall = rows.find(row => row.metric === "Overall status");
+            verify(overall, "Fit Results shows the scan's overall status");
+            compare(overall.outcome, "notPhysical", "Fit Results reads the unsuccessful scan outcome from disk");
+            const outcomes = Probe.rows(project.datasets);
+            compare(outcomes.length, 2, "The experiment selector lists both saved datasets");
+            compare(outcomes.filter(row => row.fitOutcome === "notPhysical").map(row => row.name),
+                    [input.signedPoint], "Only the named signed dataset carries the physical failure");
+            verify(outcomes.every(row => row.fitted && row.fitOutcome !== ""),
+                   "The experiment selector carries a recorded outcome for both datasets");
             const quality = rows.find(row => /goodness.of.fit range/i.test(String(row.metric)));
             verify(quality, "The scan reader separately labels the quality range over both points");
             const bounds = String(quality.value).split("–").map(Number);
@@ -212,16 +241,12 @@ TestCase {
         const index = Probe.rows(project.datasets).findIndex(row => row.name === "negative-02");
         verify(index >= 0, "The second dataset is in the experiment selector");
         verify(index !== project.templateIndex, "The fit is of a dataset other than the template");
-        project.currentExperimentIndex = index;
         project.includeDataOnSave = "linked";
-        project.analysis.fittingMode = "single";
-        tryVerify(() => project.readyForEdit() && project.fit.available, 8000,
-                  "Single fit is ready on the selected dataset");
-        project.fit.start();
+        startSingleDatasetFit(project, index);
         let dataset;
         tryVerify(() => {
             dataset = Probe.rows(project.datasets)[index];
-            return !project.fit.running && dataset.fitted && dataset.fitOutcome !== ""
+            return !project.fit.running && !project.fit.scanSummary && dataset.fitted && dataset.fitOutcome !== ""
                    && dataset.fitOutcome !== "notPhysical";
         }, 12000, "The selected dataset actually acquires its own physical fit outcome");
         SaveOutcome.verifySave(this, Session, () => Session.save(), "Save writes the dataset fit");
@@ -245,6 +270,8 @@ TestCase {
         compare(dataset.fitOutcome, earlier.outcome, "The saved dataset keeps its own outcome");
         verify(!dataset.isTemplate, "The reopened project holds a different dataset");
 
+        Ui.click(test, Probe, window, "appBar.tab.analysis");
+        Ui.click(test, Probe, window, "mainArea.tab.evolution");
         const evolution = project.evolution;
         evolution.xMode = 1;
         const parameters = Probe.rows(evolution.parameters);
@@ -253,16 +280,22 @@ TestCase {
         evolution.currentParameter = background;
         compare(evolution.count, 0, "Evolution cannot plot the saved values as the other dataset's fit");
         verify(!evolution.fitted, "The historical fit supplies no drawable Evolution values");
-        const note = findChild(window, "evolution.outOfDate");
-        verify(note, "The production Evolution chart has its notice label");
+        let note;
+        tryVerify(() => {
+            note = findChild(Ui.page(window), "evolution.outOfDate");
+            return !!note;
+        }, 5000, "The selected Evolution chart mounts its notice label");
         verify(!String(note.text).includes("as fitted"),
                "Evolution no longer labels a plot of the unchecked values");
 
         const qualification = earlier.name + ".xye, not checked on the saved values";
         verify(project.fit.status.includes(qualification),
                "The fitted status names whose numbers they are and says they are unchecked");
-        const status = findChild(window, "statusBar.fit.outcome");
-        verify(status && status.visible, "The reopened project displays the saved outcome");
+        let status;
+        tryVerify(() => {
+            status = findChild(window, "statusBar.fit.outcome");
+            return status && status.visible;
+        }, 5000, "The reopened project displays the saved outcome");
         compare(status.valueText, "Success, not checked",
                 "The visible historical outcome qualifies the successful fit");
         verify(status.ToolTip.text.includes(qualification),
@@ -345,7 +378,7 @@ TestCase {
         }
     }
 
-    function test_selector_and_saved_series_owners() {
+    function test_selector_owners() {
         const input = inputs.readers;
         open(input.banks);
         let rows = Probe.rows(Session.project.experiments);
@@ -377,12 +410,17 @@ TestCase {
         compare(dataset.fitOutcome, "notPhysical", "The banked dataset shows the physical failure over a limit");
         compare(Probe.rows(Session.project.experimentGroups)[0].fitOutcome, "notPhysical",
                 "The experiment group also preserves the more serious physical failure");
+    }
 
-        Session.closeProject();
+    function test_reopened_parametric_series_results() {
+        const input = inputs.seriesResults;
         open(input.series);
-        const button = findChild(window, "statusBar.fit.outcome");
-        tryVerify(() => button && button.visible && button.clickable, 5000,
-                  "The saved series offers its actual result window");
+        Ui.click(test, Probe, window, "appBar.tab.analysis");
+        let button;
+        tryVerify(() => {
+            button = findChild(window, "statusBar.fit.outcome");
+            return button && button.visible && button.clickable;
+        }, 5000, "The saved series offers its actual result window");
         button.clicked();
         let table;
         tryVerify(() => {
@@ -392,7 +430,7 @@ TestCase {
             return table && table.visible && table.count > 0;
         }, 5000, "The actual saved-series results window shows its metric table");
         const measures = input.measures;
-        rows = Probe.rows(Session.project.fit.results);
+        const rows = Probe.rows(Session.project.fit.results);
         const expected = [
             [/iterations/i, measures.iterations, false],
             [/observations|(?:data )?points/i, measures.observations, false],
@@ -410,7 +448,7 @@ TestCase {
             verify(Math.abs(Number(shown) - value) <= tolerance,
                    "The shown value belongs to the saved series at its shown precision");
         }
-        verify(!rows.some(row => /\bRwp\b|R.w.p./i.test(String(row.metric))),
+        verify(!rows.some(row => row.metric !== "Rwp range" && /\bRwp\b|R.w.p./i.test(String(row.metric))),
                "A whole-series window does not show a point's Rwp as its own");
     }
 
@@ -506,12 +544,7 @@ TestCase {
         const input = inputs.selectedBank;
         open(input.source);
         const project = Session.project;
-        project.currentExperimentIndex = 0;
-        project.analysis.fittingMode = "single";
-        compare(project.analysis.fittingMode, "single", "The actual mode fits only the shown bank");
-        tryVerify(() => project.readyForEdit() && project.fit.available, 8000,
-                  "The selected signed bank admits the Single fit");
-        project.fit.start();
+        startSingleDatasetFit(project, 0);
         verifySignedStatus();
         saveFitAs(input.source, input.saved);
         Session.closeProject();
@@ -557,7 +590,7 @@ TestCase {
         verify(/bank/.test(signedWarnings()[0]), "The rounded warning names the affected bank");
     }
 
-    function checkNewReflectionWarning() {
+    function test_save_reports_the_newly_negative_second_reflection() {
         Session.closeProject();
         open(inputs.newLine);
         const angles = inputs.newLineAngles;
@@ -572,12 +605,16 @@ TestCase {
                "The second reflection is still positive before Save");
         SaveOutcome.verifySave(this, Session, () => Session.saveAs(inputs.newLineSaved),
                                "Save As rounds the coefficient across the second reflection");
+        const saved = SettingsProof.text(inputs.newLineSaved, "experiments/bank.edi");
+        const coefficient = /^\s*_surface_roughness\.pitschke_a\s+([^\s]+)/m.exec(saved);
+        verify(coefficient && Number(coefficient[1]) === angles.rounded,
+               "The second-line witness was saved above the independently placed Bragg sine");
+        const repeated = signedWarnings().filter(message => namesAngle(message, angles.originalAngle));
+        compare(repeated, before.filter(message => namesAngle(message, angles.originalAngle)),
+               "Save does not repeat the already reported first reflection");
         tryVerify(() => signedWarnings().some(message => namesAngle(message, angles.angle) ||
                        /\((?:1\s+1\s+0|1\s+0\s+1|0\s+1\s+1)\)/.test(message)), 5000,
                   "Save reports the newly negative second reflection of the same kind");
-        const repeated = signedWarnings().filter(message => namesAngle(message, angles.originalAngle));
-        verify(repeated.length <= before.length && repeated.every(message => before.includes(message)),
-               "Save does not repeat the already reported first reflection");
     }
 
     function test_fit_and_reopen_warning() {
@@ -618,23 +655,22 @@ TestCase {
         if (inputs.signed !== undefined)
             checkSignedFit();
         checkRoundedWarning();
-        checkNewReflectionWarning();
         checkFailedOpenKeepsWarnings();
     }
 
-    function test_signed_calculation_report_charts() {
+    function exportSignedCalculationReport() {
         open(inputs.signedReport);
         const project = Session.project;
         tryCompare(project, "calculating", false, 15000,
                    "The no-fit signed calculation settles before the report captures the chart");
         AppState.open(AppState.Page.Report);
-        let page;
+        let page, preview;
         tryVerify(() => {
             page = Render.descendants(window.contentItem).find(item => item.pageName === "report");
-            return page && page.current;
-        }, 5000, "The real Report page opens on the no-fit signed calculation");
-        const preview = findChild(page, "report.preview");
-        verify(preview && waitForPolish(page) && waitForRendering(preview),
+            preview = page && page.current && findChild(page, "report.preview");
+            return !!preview;
+        }, 5000, "The real Report page mounts its preview for the no-fit signed calculation");
+        verify(waitForPolish(page) && waitForRendering(preview),
                "The finished report preview captures the live pattern figure");
         Ui.selectSidebarTab(test, page, "basic");
         Ui.expandGroup(test, Probe, window, "group.reportExport");
@@ -649,11 +685,36 @@ TestCase {
         tryVerify(() => SettingsProof.fileFacts(inputs.signedReport, htmlName).bytes > 0
             && SettingsProof.fileFacts(inputs.signedReport, pdfName).bytes > 0,
             15000, "The production action writes both chart-bearing reports");
+        return {htmlName, pdf: SettingsProof.pdfFacts(SettingsProof.childUrl(inputs.signedReport, pdfName))};
+    }
+
+    function powderChartPage(pdf) {
+        verify(!pdf.error, "The saved PDF can be read");
+        let inBank = false;
+        const chartPages = [];
+        for (const page of pdf.pages) {
+            const heading = page.lines.find(line => /^\d+(?:\.\d+)+\.\s+bank$/.test(line.text));
+            inBank = inBank || !!heading;
+            if (!inBank)
+                continue;
+            for (const image of page.image_draws) {
+                if (!heading || image.bounds[1] > heading.y)
+                    chartPages.push(page);
+            }
+        }
+        // The bank is the only experiment and comes after the structure.
+        compare(chartPages.length, 1, "The PDF draws the powder chart in the bank section");
+        return chartPages[0];
+    }
+
+    function test_signed_calculation_report_charts() {
+        const {htmlName, pdf} = exportSignedCalculationReport();
         const html = SettingsProof.htmlModel(SettingsProof.childUrl(inputs.signedReport, htmlName));
         const bank = html.experiments.find(item => item.id === "bank");
-        const pdf = SettingsProof.pdfFacts(SettingsProof.childUrl(inputs.signedReport, pdfName));
         if (inputs.dataOnly) {
-            verify(bank && !bank.pattern, "Selecting Data without Charts excludes the actual chart");
+            const markup = SettingsProof.text(inputs.signedReport, htmlName);
+            verify(bank && !/<div class="figure pattern-figure"/.test(markup),
+                   "Selecting Data without Charts excludes the actual chart");
             const part = bank.categories.find(category => category.id === "data");
             verify(part && (part.table.row_count ?? part.table.rows.length) > 0
                    && part.table.columns.some(label => /calc/i.test(label)),
@@ -669,12 +730,16 @@ TestCase {
             return;
         }
         verify(bank && bank.pattern, "The saved HTML includes the actual named bank's chart");
-        verify(/not.physical|negative.surface.roughness|"negative_roughness":true/i.test(JSON.stringify(bank.pattern)),
+        verify(bank.pattern.browser.annotations.some(note => note.xref === "paper" && note.yref === "paper"
+                && /not.physical.*negative.surface.roughness/i.test(note.text)),
                "The HTML pattern object carries its own physical qualification without a fit");
-        verify(!pdf.error && pdf.pages.some(page => page.image_draws.length > 0),
-               "The exported PDF actually renders report figures");
-        verify(pdf.pages.some(page => page.image_draws.length > 0
-            && /not.physical|negative.surface.roughness/i.test(page.text.replace(/\s+/g, " "))),
+        powderChartPage(pdf);
+    }
+
+    function test_signed_calculation_has_searchable_pdf_chart_caption() {
+        const {pdf} = exportSignedCalculationReport();
+        const chartPage = powderChartPage(pdf);
+        verify(/not.physical|negative.surface.roughness/i.test(chartPage.text.replace(/\s+/g, " ")),
             "The PDF names the physical qualification on the chart's page");
     }
 

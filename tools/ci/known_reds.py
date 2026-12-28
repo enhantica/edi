@@ -99,9 +99,10 @@ def row_matches(entry: KnownRed | None, row: dict) -> bool:
     """Whether a recorded failure is the entry's listed one, by what its producer saw."""
     if entry is None or row.get('outcome') != 'failed':
         return False
+    message = row.get('message') or ''
     if '.qml::' in row.get('id', ''):
-        return entry.matches('call', qml_identity(row.get('message', '')))
-    return entry.matches(row.get('phase', 'call'), row.get('error'))
+        return entry.matches('call', qml_identity(message), message)
+    return entry.matches(row.get('phase', 'call'), row.get('error'), message)
 
 
 # The CI checks a [[check]] entry may name, each read by its own check.
@@ -120,7 +121,8 @@ class KnownRed:
     conftest's, else the deepest), as `AssertionError tests/x.py:12`; for a Qt Quick function its
     `file(line)` and the message line before it, digits as `#`; a browser check has none. An
     entry matches only a failure that looks the same, so another failure of a listed test stays
-    red; an entry without one matches none, and a time limit is never listed.
+    red; an entry without one matches none, and a time limit is never listed. `message_contains`
+    can further restrict a shared assertion to the detailed failure it reports.
     """
 
     owner: str
@@ -129,10 +131,13 @@ class KnownRed:
     platforms: tuple[str, ...]
     setup_error: str | None = None
     error: str | None = None
+    message_contains: str | None = None
 
-    def matches(self, phase: str, error: str | None) -> bool:
+    def matches(self, phase: str, error: str | None, message: str = '') -> bool:
         """Whether a failure of this phase with this identity is the listed one."""
         if not error or timed_out(error):
+            return False
+        if self.message_contains and self.message_contains not in message:
             return False
         if self.setup_error is not None:
             return phase == 'setup' and error == self.setup_error
@@ -178,9 +183,12 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
     found = {}
     for row in rows:
         fields = ('nodeid', 'owner', 'reason', 'expires', 'platforms')
-        if not isinstance(row, dict) or set(row) - {'setup_error', 'issue', 'error'} != set(
-            fields
-        ):
+        if not isinstance(row, dict) or set(row) - {
+            'setup_error',
+            'issue',
+            'error',
+            'message_contains',
+        } != set(fields):
             raise ValueError('each test needs nodeid, owner, reason, expires and platforms')
         nodeid, owner, reason, expires, platforms = (row[key] for key in fields)
         if not isinstance(nodeid, str) or not node(nodeid) or nodeid in found:
@@ -205,19 +213,35 @@ def read_rows(rows: list, *, today: date | None = None) -> dict[str, KnownRed]:
         issue = row.get('issue')
         if issue is not None and not (isinstance(issue, str) and ISSUE_KEY.fullmatch(issue)):
             raise ValueError(f'{nodeid}: issue must be an edi issue number or pending-<name>')
-        setup_error = row.get('setup_error')
-        error = row.get('error')
-        for field, value in (('setup_error', setup_error), ('error', error)):
-            if value is not None and not (isinstance(value, str) and IDENTITY.fullmatch(value)):
-                raise ValueError(f'{nodeid}: {field} must be one line of how the test failed')
-            if isinstance(value, str) and timed_out(value):
-                raise ValueError(
-                    f'{nodeid}: a test stopped at its time limit is never a known red'
-                )
-        if nodeid.startswith('browser::') and (error or setup_error) is not None:
-            raise ValueError(f'{nodeid}: a browser check cannot tell its own failure apart')
-        found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms), setup_error, error)
+        setup_error, error, message_contains = failure_identity(nodeid, row)
+        found[nodeid] = KnownRed(
+            owner, reason, expires, tuple(platforms), setup_error, error, message_contains
+        )
     return found
+
+
+def failure_identity(nodeid: str, row: dict) -> tuple[str | None, str | None, str | None]:
+    """Check the recorded failure and any exact detail required alongside it."""
+    setup_error = row.get('setup_error')
+    error = row.get('error')
+    for field, value in (('setup_error', setup_error), ('error', error)):
+        if value is not None and not (isinstance(value, str) and IDENTITY.fullmatch(value)):
+            raise ValueError(f'{nodeid}: {field} must be one line of how the test failed')
+        if isinstance(value, str) and timed_out(value):
+            raise ValueError(f'{nodeid}: a test stopped at its time limit is never a known red')
+    if nodeid.startswith('browser::') and (error or setup_error) is not None:
+        raise ValueError(f'{nodeid}: a browser check cannot tell its own failure apart')
+    message_contains = row.get('message_contains')
+    if message_contains is not None and not (
+        (error or setup_error)
+        and isinstance(message_contains, str)
+        and message_contains.strip()
+        and IDENTITY.fullmatch(message_contains)
+    ):
+        raise ValueError(
+            f'{nodeid}: message_contains needs an exact failure identity and one line'
+        )
+    return setup_error, error, message_contains
 
 
 def read_checks(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]:
@@ -306,7 +330,9 @@ class Reporter:
             return False
         if str(report.longrepr).startswith('[XPASS(strict)]'):
             return False
-        return entry.matches(report.when, self.errors.get((report.nodeid, report.when)))
+        return entry.matches(
+            report.when, self.errors.get((report.nodeid, report.when)), str(report.longrepr)
+        )
 
     def pytest_runtest_logreport(self, report) -> None:
         """Record failures and check that every selected case reached teardown."""

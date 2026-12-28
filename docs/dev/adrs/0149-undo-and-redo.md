@@ -132,8 +132,9 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     banks it was made with, so data with other banks ask for it again. A file taken out or replaced takes the values it
     filled with it. If reading again would ask what was not answered, Create stops and asks it. Create takes exactly the
     files that were chosen: one that came into a copied folder since stays out, and a linked folder holding one is
-    refused, as a fit reads the whole folder. Create also waits for a running fit, another load and an edit still being
-    calculated, and says so. When the project is closed, replaced or set aside, the choices are forgotten.
+    refused, as a fit reads the whole folder. A Create pressed while an edit is still being calculated goes on by
+    itself once that is done, and Cancel ends the wait. During a fit or another load Create is refused, and the dialog
+    says why. When the project is closed, replaced or set aside, the choices are forgotten.
 
 ## Consequences
 
