@@ -2790,8 +2790,7 @@ jobs:
         run: >-
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_artifact.py
           --artifact build/edi-windows-app-artifact --work build/app-windows --attempt "$APP_ATTEMPT"
-      # Under the packaging environment, whose Qt the runner loads. A crash leaves a minidump, and each call's log
-      # names every click and step (tools/ci/windows_app_cases.py).
+      # Use the packaging environment's Qt. Keep minidumps in the runner's temp directory.
       - name: App cases on Windows
         id: windows-cases
         if: ${{ steps.shard.outputs.windows_cases == 'true' && (!cancelled() && steps.windows-build.outcome == 'success') }}
@@ -2800,14 +2799,14 @@ jobs:
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_cases.py
           --runner build/app-windows/app/edi_app_tests.exe --cases tests/windows-app-cases.txt
           --expected-commit "$GITHUB_SHA"
-          --dumps build/app-windows/cases/dumps --logs build/app-windows/cases/logs
-      - name: Upload the Windows app cases' logs and crash dumps
+          --dumps "$RUNNER_TEMP/edi-windows-case-dumps" --logs build/app-windows/cases/logs
+      - name: Upload the Windows app cases' logs
         if: ${{ steps.shard.outputs.windows_cases == 'true' && (!cancelled() && steps.windows-cases.outcome != 'skipped') }}
         uses: ./.github/actions/store
         with:
           artifact: app-windows-cases
           withhold: 'true'
-          path: build/app-windows/cases
+          path: build/app-windows/cases/logs/*.log
           if-no-files-found: ignore
           retention-days: 7
       - name: Keep every test's outcome
