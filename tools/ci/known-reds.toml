@@ -20192,9 +20192,9 @@ issue = "506"
 nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_gpu_backend"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
+reason = "The direct Qt tier uses the offscreen software renderer, which cannot satisfy the actual GPU API check."
 expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(128) () 'The real chart capture runs on an actual GPU rendering API' returned FALSE. ()"
+error = "tests/unit/app/tst_fast_chart_redraws.qml(132) () 'The real chart capture runs on an actual GPU rendering API' returned FALSE. ()"
 issue = "506"
 
 [[test]]
