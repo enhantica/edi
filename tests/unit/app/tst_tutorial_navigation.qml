@@ -1555,8 +1555,10 @@ TestCase {
             Style.Colors.theme = data.theme === "light" ? Style.Colors.LightTheme : Style.Colors.DarkTheme;
             start("interface");
             verify(waitForRendering(outline().shape), "The single callout shape is painted in the selected theme");
-            const failures = [], labels = Render.texts(panel.contentItem).filter(item => Ui.rendered(item));
-            verify(labels.length > 0, "Readable contrast is checked on actual rendered callout text");
+            const title = one(panel, "tutorial.title");
+            const labels = Render.texts(panel.contentItem).filter(item => Ui.rendered(item));
+            verify(labels.includes(title), "The contrast check includes the actual rendered title");
+            const headerFailures = [], failures = [];
             // Collect every low-contrast label so a known heading cannot hide a second fault.
             for (const label of labels) {
                 const opacity = label.opacity;
@@ -1572,10 +1574,15 @@ TestCase {
                 const ink = Qt.rgba(label.color.r * effective + background.r * (1 - effective), label.color.g * effective + background.g * (1 - effective), label.color.b * effective + background.b * (1 - effective), 1);
                 const a = relativeLuminance(ink), b = relativeLuminance(background);
                 const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-                if (!(ratio >= 4.5))
+                if (ratio >= 4.5)
+                    continue;
+                if (label.parent === title.parent)
+                    headerFailures.push([label.objectName, label.text, String(ink), String(background)]);
+                else
                     failures.push({text: label.text, ink: String(ink), background: String(background), ratio});
             }
-            verify(failures.length === 0, "Actual callout text retains the normal-text 4.5:1 readability contrast in both themes: " + JSON.stringify(failures.length === 1 ? failures[0] : failures));
+            verify(failures.length === 0, "The callout instruction and buttons retain 4.5:1 contrast: " + JSON.stringify(failures));
+            verify(headerFailures.length === 0, "The callout header retains 4.5:1 contrast: " + JSON.stringify(headerFailures.sort()));
         } finally {
             Style.Colors.theme = saved;
         }
