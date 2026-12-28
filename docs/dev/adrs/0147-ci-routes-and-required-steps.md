@@ -39,8 +39,10 @@ and two nightlies a day waited for each other.
 - `tools/ci/test-cohorts.json` names the cohorts that run on one platform only: lessons and the selector, on Linux.
   The build jobs list a cohort only on its platforms, and a release owes macOS every other test of the candidate's
   Linux list. The system tier and the CIF matrices run on macOS in the macOS full run (`system · macOS`,
-  `CIF · macOS`), listed and recorded under the same part names as on Linux. A test whose own skip mark rules macOS out counts only where
-  it passed on another platform.
+  `CIF · macOS`). The report requires every CIF part when the platform's build lists CIF cases. The Linux and macOS CIF
+  part counts account for the different CI timings, with initial estimates in `tools/ci/system-seconds.json` from
+  [Linux](https://github.com/enhantica/edi/actions/runs/52215689324) and [macOS](https://github.com/enhantica/edi/actions/runs/52215706291).
+  A test whose own skip mark rules macOS out counts only where it passed on another platform.
 - Each handoff between jobs (test lists, outcomes, built wheels and sites, selector builds, crysta's qualification)
   counts only as kept by its producer job's latest execution, in its name's attempt or in that execution's time.
 - The fast route builds Linux only; the macOS and Windows apps are built in the full routes. Its app build leaves QML
