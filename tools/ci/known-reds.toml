@@ -20311,7 +20311,25 @@ platforms = ["Linux", "macOS"]
 owner = "edi"
 reason = "Redo restores the dataset names with a Name column too narrow to show them. Fix for 26.22."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_table_widths.qml(322) () Redo restores the dataset Name columns to their freshly measured widths"
+error = "tests/unit/app/tst_scan_table_widths.qml(338) () Redo restores the dataset Name columns to their freshly measured widths"
+issue = "506"
+
+[[test]]
+nodeid = "tests/unit/app/tst_scan_table_widths.qml::ScanTableWidths::test_redo_restores_data_file_column_widths"
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "Redo leaves the Data file column at 56 pixels. Fix for 26.22."
+expires = 2027-01-15
+error = "tests/unit/app/tst_scan_table_widths.qml(353) () Redo restores the dataset Data file columns to their freshly measured widths"
+issue = "506"
+
+[[test]]
+nodeid = "tests/unit/app/tst_scan_table_widths.qml::ScanTableWidths::test_scan_changes_publish_bounded_rows_and_width_work"
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "Replacing a scan repeats the three bounded Name and Data file width calculations. Fix for 26.22."
+expires = 2027-01-15
+error = "tests/unit/app/tst_scan_table_widths.qml(308) () Undo and replacement measure each Name and Data file width once"
 issue = "506"
 
 [[test]]

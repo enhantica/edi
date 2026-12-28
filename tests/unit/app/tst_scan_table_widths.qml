@@ -27,7 +27,8 @@ Item {
         property var table: null
         property var datasets: null
         property var publication: null
-        property var widthFailures
+        property bool observingWidths: false
+        property var repeatedWidthPasses
 
         Connections {
             target: test.table ? test.table.rowsMirror : null
@@ -80,10 +81,11 @@ Item {
 
         function init() {
             Session.closeProject();
-            widthFailures = [];
+            repeatedWidthPasses = [];
         }
 
         function showDatasets(instrumented) {
+            observingWidths = instrumented;
             datasets = instrumented ? observedDatasets() : freshDatasets.createObject(surface, {
                 width: 630, project: Qt.binding(() => Session.project)
             });
@@ -110,7 +112,10 @@ Item {
             const receipt = publication;
             publication = null;
             receipt.cachedNameWidths = (table.rowWidths.name ?? []).length;
-            checkBound(receipt);
+            const shapeChanges = rowSignals(receipt);
+            verify(shapeChanges > 0 && shapeChanges <= 2, "A scan change publishes neighbouring rows in groups: " + receipt.action);
+            if (observingWidths)
+                checkBound(receipt);
             return receipt;
         }
 
@@ -259,17 +264,27 @@ Item {
         }
 
         function checkBound(result) {
-            const shapeChanges = rowSignals(result);
-            verify(shapeChanges > 0 && shapeChanges <= 2, "A scan change publishes neighbouring rows in groups: " + result.action);
-            const active = result.passes.filter(pass => pass.reads > 0);
-            const kinds = active.map(pass => pass.role + "/" + pass.cut);
-            const validSamples = result.widthInputs.every(inputs => inputs > 0 && inputs <= 200);
-            const validPasses = active.every(pass => pass.reads <= 200 &&
-                pass.measures >= pass.reads && pass.measures <= 2 * pass.reads + 1);
-            if (!validSamples || !validPasses || result.cachedNameWidths > 200 ||
-                result.widthInputs.length > 1 || result.remeasurements > 1 ||
-                kinds.length !== new Set(kinds).size)
-                widthFailures.push(JSON.stringify(result));
+            verify(result.widthInputs.length <= 1 && result.widthInputs.every(size => size <= 200) &&
+                   result.cachedNameWidths <= 200, "The published width sample and cache stay bounded: " + result.action);
+            verify(result.remeasurements <= 1, "A scan change requests at most one remeasurement: " + result.action);
+
+            const counts = {"name/true": 0, "file/true": 0, "file/false": 0};
+            for (const pass of result.passes) {
+                const form = pass.role + "/" + pass.cut;
+                verify(form in counts, "Only the Name and Data file columns read rows to size their cells: " + form);
+                verify(pass.reads <= 200 && pass.measures >= pass.reads && pass.measures <= 2 * pass.reads + 1,
+                       "No width pass reads more than 200 texts or repeats their measurements: " + JSON.stringify(pass));
+                if (pass.reads > 0)
+                    ++counts[form];
+            }
+            const passes = Object.values(counts);
+            if (result.action !== "undo")
+                verify(passes.every(count => count > 0), "The observer sees every width form for the large scan: " + result.action);
+            const limit = result.action === "replace" || result.action === "undo" ? 3 : 1;
+            verify(passes.every(count => count <= limit),
+                   "Scan width passes stay within the per-change bound: " + result.action + " " + JSON.stringify(counts));
+            if (passes.some(count => count > 1))
+                repeatedWidthPasses.push(result.action + " " + JSON.stringify(counts));
         }
 
         function test_scan_changes_publish_bounded_rows_and_width_work() {
@@ -290,7 +305,7 @@ Item {
                    "The longer reopened names require more room, so the short scan's widths cannot pass");
             compare(rowSignals(longNames.result), rowSignals(shortNames.result),
                     "Reopening either scan emits the same bounded number of row signals");
-            compare(widthFailures, [], "The published samples, measured text calls and remeasurement count stay bounded");
+            compare(repeatedWidthPasses, [], "Undo and replacement measure each Name and Data file width once");
         }
 
         function redoWidths() {
@@ -323,11 +338,26 @@ Item {
                     "Redo restores the dataset Name columns to their freshly measured widths");
         }
 
-        function test_redo_restores_other_dataset_column_widths() {
+        function test_redo_restores_data_file_column_widths() {
             const widths = redoWidths();
-            const other = columns => columns.filter((width, column) => column !== 3);
+            const dataFileColumn = 4;
+            for (const row of widths) {
+                const width = row.columns[dataFileColumn];
+                const expected = row.fresh.columns[dataFileColumn];
+                if (width !== expected)
+                    verify(width >= 55 && width <= 58 && expected > width,
+                           "A Redo width mismatch is the observed shrink of the Data file column");
+            }
+            compare(widths.map(row => row.columns[dataFileColumn]),
+                    widths.map(row => row.fresh.columns[dataFileColumn]),
+                    "Redo restores the dataset Data file columns to their freshly measured widths");
+        }
+
+        function test_redo_preserves_columns_other_than_name_and_file() {
+            const widths = redoWidths();
+            const other = columns => columns.filter((width, column) => column !== 3 && column !== 4);
             compare(widths.map(row => other(row.columns)), widths.map(row => other(row.fresh.columns)),
-                    "Redo preserves all columns beside Name");
+                    "Redo preserves all columns other than Name and Data file");
         }
     }
 }

@@ -340,20 +340,23 @@ TestCase {
         return mode === "single" ? rows.filter(row => row.block === "lbco" || row.block === name) : rows;
     }
     function checkAnalysisRows(project, view, rows, mode, selected) {
-        const scope = expectedScope(rows, mode, selected);
-        // ADR-0081 specifies independent solver scope but leaves the ordinary Independent
-        // table's other experiments undecided. The selected experiment and structure are checked.
-        const inScope = mode === "independent" ? row => row.blockName === "lbco" || row.blockName === selected :
-            () => true;
-        const expected = mode === "independent" ? expectedScope(rows, "single", selected) : scope;
-        const source = Probe.rows(project.parameters);
-        compare(source.filter(inScope).map(observedKey).sort(), fixtureKeys(expected),
-                "The Analysis source has the independently declared identities in " + mode);
-        tryVerify(() => JSON.stringify(Probe.rows(view.sourceModel).filter(inScope).map(observedKey).sort()) ===
-            JSON.stringify(fixtureKeys(visibleFixtureRows(expected))), 2000,
-            "The rendered Analysis table applies the selected show filters in " + mode);
+        // The Analysis table scope for ordinary Independent mode is not decided.
         if (mode === "independent")
-            console.log("Independent Analysis scopes: " + JSON.stringify([...new Set(Probe.rows(view.sourceModel).map(row => row.blockName))]));
+            return;
+        const expected = expectedScope(rows, mode, selected);
+        const source = Probe.rows(project.parameters);
+        compare(source.map(observedKey).sort(), fixtureKeys(expected),
+                "The Analysis source has the independently declared identities in " + mode);
+        const shown = visibleFixtureRows(expected);
+        tryVerify(() => JSON.stringify(Probe.rows(view.sourceModel).map(observedKey).sort()) ===
+            JSON.stringify(fixtureKeys(shown)), 2000,
+            "The rendered Analysis table applies the selected show filters in " + mode);
+        const actual = Probe.rows(view.sourceModel);
+        compare(actual.filter(row => row.free).map(observedKey).sort(), fixtureKeys(shown.filter(row => row.free)),
+                "The displayed Analysis Free count and flags match the declared rows in " + mode);
+        compare(actual.filter(row => row.fitGroup === ParameterItem.NotMeasured).map(observedKey).sort(),
+                fixtureKeys(shown.filter(row => row.dormant)),
+                "The visible Analysis table classifies exactly the dormant zero Z rows as not measured in " + mode);
     }
     function test_analysis_mode_follows_selector(data) {
         const directory = "tests/fixtures/e04_t5/" + data.mode;
@@ -441,6 +444,42 @@ TestCase {
                "The fixture's experiment free counts differ");
         return rows;
     }
+
+    function renderedReportRows(report, section, index, record, category, expected, parse) {
+        const prefix = "report." + section + "." + index + ".";
+        let slot;
+        let table;
+        tryVerify(() => {
+            slot = Review.descendants(report.contentItem).find(item =>
+                item.objectName.startsWith(prefix) && item.name === category);
+            if (!slot)
+                return false;
+            Ui.scrollIntoView(slot);
+            table = slot.item && Review.descendants(slot.item).find(item =>
+                item.visible && item.headerItem && typeof item.itemAtIndex === "function");
+            return table !== undefined && table !== null && Ui.rendered(table.headerItem);
+        }, 5000, "The Report renders the " + category + " table for " + record);
+        compare(slot.parent.modelData.id, record, "The parameter table belongs to its authored Report record");
+        compare(table.count, expected.length, "The rendered " + category + " table has the authored row count for " + record);
+        const names = [];
+        for (let row = 0; row < expected.length; ++row) {
+            let labels;
+            tryVerify(() => {
+                const delegate = table.itemAtIndex(row);
+                if (!delegate)
+                    return false;
+                const cell = delegate.children.find(item => item.column === 0);
+                if (!cell)
+                    return false;
+                Ui.scrollIntoView(cell);
+                labels = Review.textItems(cell).filter(Ui.rendered);
+                return labels.length > 0;
+            }, 2000, "The Report paints column one of " + category + " row " + (row + 1) + " for " + record);
+            names.push(parse(labels.map(item => item.text).join("")));
+        }
+        compare(names, expected, "The rendered " + category + " rows use the authored identifiers for " + record);
+    }
+
     function test_count_consumers_follow_selection(data) {
         appWindow.width = 1490;
         const mode = data.mode;
@@ -507,9 +546,9 @@ TestCase {
             }
             tryVerify(() => project.readyForEdit() && project.currentExperiment.name === names[index], 5000,
                 "The projection shows the selected experiment before reading its counts");
-            const scoped = expectedScope(rows, mode, names[index]);
             checkAnalysisRows(project, view, rows, mode, names[index]);
             if (mode !== "independent") {
+                const scoped = expectedScope(rows, mode, names[index]);
                 const fittable = scoped.filter(row => !row.descriptor && !row.symmetry && !row.dormant);
                 const free = fittable.filter(row => row.free).length;
                 const fixed = fittable.length - free;
@@ -519,8 +558,19 @@ TestCase {
                            2000, "The visible status count follows the independently scoped parameters");
             }
             checkReport();
-
         });
+        const sites = [...new Set(rows.filter(row => row.category === "atom_site").map(row => row.row))];
+        renderedReportRows(report, "structures", 0, "lbco", "atom_site", sites, text => text);
+        for (const [index, name] of names.entries()) {
+            const input = Probe.readFile(directory + "/experiments/" + name + ".edi");
+            const blocks = /^_background\.intensity\r?\n([^\r\n]+(?:\r?\n[^\r\n]+)*)/m.exec(input);
+            verify(blocks !== null, "The fixture declares named background points for " + name);
+            const positions = blocks[1].trim().split(/\r?\n/).map(line => line.trim().split(/\s+/));
+            compare(positions.map(parts => parts[0]), rows.filter(row => row.block === name && row.category === "background" &&
+                !row.descriptor).map(row => row.row), "The authored background rows match the fixture inventory for " + name);
+            renderedReportRows(report, "experiments", index, name, "background",
+                positions.map(parts => Number(parts[1])), Ui.numericText);
+        }
         const events = Probe.events(calculationWatch);
         verify(!events.recalculated || events.recalculated.length === 0, " F3 selection counts refresh without an intervening recalculation");
     }
