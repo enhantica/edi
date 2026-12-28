@@ -131,9 +131,10 @@ a page shown again with the report unchanged rebuilds nothing; a new model updat
 
 **The first report is shown as it is made.** The page has its title, summary and the names of every structure and
 experiment before anything is calculated, and each structure and experiment fills in when it is ready, without waiting
-for the others: the one filling most of the view first, so a reader who scrolls to a late one does not wait for all
-before it, and the rest in the report's order. One not made yet says so. A page that already has a report keeps it until
-the next one is whole, but for the part in view, and a save always builds a whole one.
+for the others. Before each one the view is looked at again: of those not made yet, the one filling most of it is made
+next, so a reader who scrolls to a late one does not wait for all before it. With none of them in view, the next in the
+report's order is made. One not made yet says so. A page that already has a report keeps it until the next one is whole,
+but for the part in view, and a save always builds a whole one.
 
 **A changed report shows the part in view first.** The report on view stays while the next one is made. The page says
 which structure or experiment it shows, by its name, when each report is begun and after every scroll; that one is made
