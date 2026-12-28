@@ -17,6 +17,7 @@
 #include <QDesktopServices>
 #include <QMetaMethod>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -34,6 +35,7 @@
 #include <QElapsedTimer>
 #include <QMouseEvent>
 #include <QRegularExpression>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
@@ -45,6 +47,7 @@
 #include <memory>
 #include <numbers>
 #include <tuple>
+#include <utility>
 #include "edi/display.hpp"
 #include "edi/project_archive.hpp"
 #ifndef __EMSCRIPTEN__
@@ -68,6 +71,7 @@
 #include "assistant_view_model.hpp"
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
+#include "recovery_copy.hpp"
 #include "session.hpp"
 #include "assistant_test_settings.hpp"
 #include "assistant_widget_input.hpp"
@@ -133,7 +137,8 @@ static int assistantToolPeer() {
     int turnCount = 0;  // a later turn of the same conversation gets ids of its own, as a real provider's
     QString turnId = QStringLiteral("load-turn");
     int threadCount = 0;  // and a later conversation an id of its own
-    QString threadId = QStringLiteral("load-thread");
+    const auto firstThread = qEnvironmentVariable("EDI_UI_THREAD_ID", "load-thread");
+    QString threadId = firstThread;
     const auto issue = [&] {
         const auto specification = sequence.isEmpty() ? Object{} : sequence.at(step).toObject();
         const auto tool = specification.value("tool").toString(qEnvironmentVariable("EDI_UI_TOOL", "load_data"));
@@ -231,7 +236,7 @@ static int assistantToolPeer() {
             result = {{"thread", Object{{"id", params.value("threadId")}, {"originator", "edi"}, {"updatedAt", 1764000000},
                 {"status", Object{{"type", "idle"}}}}}};
         } else if (method == "thread/start" || method == "thread/resume") {
-            if (method == "thread/start" && ++threadCount > 1) threadId = QStringLiteral("load-thread-%1").arg(threadCount);
+            if (method == "thread/start" && ++threadCount > 1) threadId = QStringLiteral("%1-%2").arg(firstThread).arg(threadCount);
             const auto receipt = qEnvironmentVariable("EDI_UI_POLICY_RECEIPT");
             // With EDI_UI_RECORD_RESULTS, one line per conversation started.
             if (qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS") && method == "thread/start") {
@@ -1554,15 +1559,119 @@ private slots:
 
 class AssistantUiTests : public QObject {
     Q_OBJECT
+    QString applicationName_;
+    QString caseData_;
+    QProcessEnvironment caseEnvironment_;
+
+    void verifyStartupRecovery() {
+#ifdef __EMSCRIPTEN__
+        QSKIP("Startup recovery copies belong to the desktop app");
+#else
+        QString copyId;
+        {
+            const auto copy = edi_app::RecoveryEntry::create();
+            QVERIFY2(copy, "The case must create a real recovery entry in its own folder");
+            copy->write(edi::empty_project("Startup recovery", {}));
+            copy->join();
+            QVERIFY2(QFileInfo::exists(QDir(copy->project()).filePath("project.edi")),
+                     "The entry must contain a persisted project before startup");
+            copyId = copy->id();
+        }  // Releasing the lock leaves the persisted copy for the next Session.
+
+        for (const bool firstStart : {true, false}) {
+            QQmlApplicationEngine engine;
+            edi_app::configure_engine(engine);
+            edi_app::test::assistant_defaults();
+            QQmlComponent component(&engine);
+            component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+            QScopedPointer<QObject> root(component.create());
+            QVERIFY2(root, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(root.data());
+            QVERIFY2(window, "The recovery offer needs the actual startup window");
+            auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+            QVERIFY2(session, "Each startup window needs its own Session");
+            QVERIFY2(session->recoveryOffers().size() == 1 && session->recoveryOffers().front().id == copyId,
+                     "Each Session must offer the same saved copy exactly once");
+
+            auto* dialog = window->findChild<QObject*>("recovery");
+            QVERIFY2(dialog, "The startup window exposes its recovery dialog");
+            QTRY_VERIFY2_WITH_TIMEOUT(dialog->property("opened").toBool() &&
+                                          dialog->property("offerId").toString() == copyId &&
+                                          dialog->property("modal").toBool() && !dialog->property("notice").toBool(),
+                                      "The window must show a modal offer for the saved copy", 10000);
+            if (!firstStart) break;
+
+            window->requestActivate();
+            QVERIFY2(QTest::qWaitForWindowActive(window), "The recovery window must accept pointer input");
+            QQuickItem* later = nullptr;
+            QTRY_VERIFY2_WITH_TIMEOUT(take(later, dialog->findChild<QQuickItem*>("recovery.later")) &&
+                                          later->isVisible() && later->isEnabled(),
+                                      "Not now must be a visible, enabled recovery button", 5000);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*later).center().toPoint());
+            QTRY_VERIFY2_WITH_TIMEOUT(!dialog->property("visible").toBool() && session->recoveryOffers().isEmpty(),
+                                      "Not now must release the offer and dismiss its modal", 5000);
+
+            auto* preferences = namedItem(window->contentItem(), "appBar.button.preferences");
+            QVERIFY2(preferences && preferences->isVisible() && preferences->isEnabled(),
+                     "The underlying window exposes its Preferences button");
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*preferences).center().toPoint());
+            auto* panel = window->findChild<QObject*>("preferences");
+            QVERIFY2(panel, "The startup window owns the Preferences dialog");
+            QTRY_VERIFY2_WITH_TIMEOUT(panel->property("opened").toBool(),
+                                      "Not now must free the window for a real Preferences click", 5000);
+        }
+#endif
+    }
+
 private slots:
     void initTestCase() {
         qputenv("QT_QUICK_CONTROLS_HOVER_ENABLED", "1");
         edi_app::use_fresh_settings();
-        QVERIFY(QDir().mkpath(edi_app::app_local_data_location()));
+        applicationName_ = QCoreApplication::applicationName();
+        caseEnvironment_ = QProcessEnvironment::systemEnvironment();
         const auto root = QString::fromUtf8(EDI_SOURCE_DIR);
         const auto cod = QUrl::fromLocalFile(root + "/tests/fixtures/online_sources/cod/").toString();
         const auto edb = QUrl::fromLocalFile(root + "/tests/fixtures/online_sources/easydiffraction/").toString();
         qputenv("EDI_ONLINE_SOURCES", ("cod=" + cod + ";easydiffraction=" + edb).toUtf8());
+    }
+
+    void init() {
+        // A retired project can still be writing its last selection to the shared INI file.
+#if EDI_WORKER_OWNER_THREAD
+        QCoreApplication::sendPostedEvents(QCoreApplication::instance(), QEvent::MetaCall);
+#else
+        QVERIFY2(QThreadPool::globalInstance()->waitForDone(10000), "Finish pending settings writes before clearing the store");
+#endif
+        // A restart inside this row keeps its settings. The next row starts without an account, project or history.
+        QSettings settings(edi_app::settings_store_path(), QSettings::IniFormat);
+        settings.clear();
+        settings.sync();
+        QVERIFY2(settings.status() == QSettings::NoError, "Each assistant case needs a fresh settings store");
+        const auto caseName = applicationName_ + '-' + QUuid::createUuid().toString(QUuid::Id128);
+        QCoreApplication::setApplicationName(caseName);
+        const auto path = edi_app::app_local_data_location();
+        QVERIFY2(QFileInfo(path).fileName() == caseName && QDir().mkpath(path), "Each assistant case needs its own local data folder");
+        caseData_ = path;
+        // Recovery otherwise uses the shared fresh-settings directory, even with separate assistant local data.
+        QVERIFY2(qputenv("EDI_APP_DATA_DIR", QFile::encodeName(caseData_)), "Each assistant case needs its own recovery folder");
+    }
+
+    void cleanup() {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const auto isCaseSetting = [](const QString& name) {
+            return name == QLatin1String("EDI_APP_DATA_DIR") || name.startsWith(QLatin1String("EDI_UI_")) ||
+                   name == QLatin1String("EDI_CODEX_DEVELOPMENT_EXECUTABLE") ||
+                   name == QLatin1String("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE") || name == QLatin1String("EDI_COPILOT_DEVELOPMENT_EXECUTABLE");
+        };
+        for (const auto& name : QProcessEnvironment::systemEnvironment().keys()) {
+            if (isCaseSetting(name) && !caseEnvironment_.contains(name)) qunsetenv(name.toLatin1());
+        }
+        for (const auto& name : caseEnvironment_.keys()) {
+            if (isCaseSetting(name)) qputenv(name.toLatin1(), caseEnvironment_.value(name).toLocal8Bit());
+        }
+        QCoreApplication::setApplicationName(applicationName_);
+        const auto path = std::exchange(caseData_, {});
+        QVERIFY2(path.isEmpty() || QDir(path).removeRecursively(), "An assistant case must remove its own local data");
     }
 #ifndef __EMSCRIPTEN__
 #if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
@@ -2444,11 +2553,15 @@ private slots:
     }
     void shownStepFallback_data() {
         QTest::addColumn<QString>("fault");
-        for (const auto* fault : {"absent", "covered", "disabled", "late", "mute", "working", "unrelated-motion"})
+        for (const auto* fault : {"absent", "covered", "disabled", "late", "mute", "working", "startup-recovery", "unrelated-motion"})
             QTest::newRow(fault) << QString::fromLatin1(fault);
     }
     void shownStepFallback() {
         QFETCH(QString, fault);
+        if (fault == "startup-recovery") {
+            verifyStartupRecovery();
+            return;
+        }
         // ADR-0057 times an unresponsive control separately from the whole item.
         // Observer wall time also includes event-loop stalls and ordinary fallback.
         const QString control = QStringLiteral("experiments.create");
@@ -2477,19 +2590,7 @@ private slots:
         QVERIFY2(QTest::qWaitForWindowActive(window), "Shown input needs the active app window");
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY2(session, "The fallback window owns a project session");
-        auto* recovery = window->findChild<QObject*>("recovery");
-        QVERIFY2(recovery, "Main exposes the untitled project recovery dialog");
-        while (!session->recoveryOffers().isEmpty()) {
-            const auto offer = session->recoveryOffers().front();
-            QTRY_VERIFY2_WITH_TIMEOUT(recovery->property("opened").toBool() &&
-                                          recovery->property("offerId").toString() == offer.id,
-                                      "The startup modal must be the recovery question for the offered copy", 10000);
-            QVERIFY2(recovery->property("modal").toBool() && !recovery->property("notice").toBool(),
-                     "Only the unsaved project recovery question can be answered here");
-            QVERIFY2(QMetaObject::invokeMethod(recovery, "reject"), "Choose Not now for the existing recovery copy");
-            QVERIFY2(!session->recoveryOffers().contains(offer), "Not now must release that recovery offer");
-        }
-        QTRY_VERIFY2(!recovery->property("visible").toBool(), "Recovery must release the window before workflow input");
+        QVERIFY2(session->recoveryOffers().isEmpty(), "The fallback row must start without recovery offers");
         const auto closeProject = qScopeGuard([session] {
             if (!session->hasProject()) return;
             session->closeProject();
@@ -4058,9 +4159,15 @@ private slots:
         const auto adp = std::ranges::find_if(stages, [](const auto& stage) { return stage.name == "structure.displacements" || stage.name == "first_fit"; });
         QVERIFY2(adp != stages.end() && !adp->tried.empty(), "The selected mixed-site displacement stage must try a fit");
         if (handBack) {
-            QCOMPARE(adp->status, std::string("handed_back"));
-            QVERIFY2(adp->accepted.empty() && run.report().relations_added.empty() && copy.constraints.empty(),
-                     "A stage with no accepted directions must hand its provisional tie back too");
+            // ADR-0124 distinguishes an undone stage from a run that gives the project back.
+            QVERIFY2(adp->status == "undone", adp->status.c_str());
+            QVERIFY2(adp->accepted.empty() && run.report().relations_added.empty() && run.accepted().aliases.empty() &&
+                         run.accepted().constraints.empty(),
+                     "An undone stage keeps neither fitted directions nor its provisional tie");
+            const auto& finished = run.finish(copy);
+            QVERIFY2(finished.status == "handed_back" && finished.project_restored,
+                     "A whole run that keeps nothing hands the project back");
+            QVERIFY2(stagedState(copy) == before, "The core hand-back preserves the starting values, free marks and relations");
         } else {
             QCOMPARE(adp->status, std::string("accepted"));
             QVERIFY2(adp->chi_square_after < adp->chi_square_before && hasMixedSiteTie(run.accepted()),
@@ -4106,11 +4213,11 @@ private slots:
         const auto report = answer.value("report").toObject();
         if (handBack) {
             QVERIFY2(appendPressed && fittedWithTie, "The real Constraints page supplied the tie to the trial fit");
-            QCOMPARE(report.value("status").toString(), QString("handed_back"));
+            QVERIFY2(report.value("status").toString() == "handed_back", QJsonDocument(answer).toJson().constData());
             QVERIFY2(report.value("project_restored").toBool() && !answer.value("adopted").toBool(),
                      "The unsuccessful displacement trial must leave the starting project in place");
             QVERIFY2(live.aliases.empty() && live.constraints.empty(), "Hand-back takes the shown aliases and constraint back");
-            QCOMPARE(stagedState(live), before);
+            QVERIFY2(stagedState(live) == before, "Hand-back restores the starting values, free marks and relations");
         } else if (replayRelation) {
             QCOMPARE(answer.value("status").toString(), QString("edited"));
             QVERIFY2(hasMixedSiteTie(live), "The shown relation editor must keep the actual mixed-site tie");
@@ -4305,20 +4412,27 @@ private slots:
         assistant->signIn();
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
-        int fileCues = 0;
+        bool fileCued = false, filePressed = false;
         QPointF pointer;
         QObject observer;
-        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
-        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
+        const auto pointsToFile = [&] {
             auto* entry = namedItem(window->contentItem(), "structures.load.file");
             if (!entry) entry = root->findChild<QQuickItem*>("structures.load.file");
-            if (entry && entry->isVisible() && entry->mapRectToScene(entry->boundingRect()).contains(pointer)) ++fileCues;
+            return entry && entry->isVisible() && entry->mapRectToScene(entry->boundingRect()).contains(pointer);
+        };
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) {
+            pointer = point;
+            fileCued |= pointsToFile();
+        });
+        connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
+            filePressed |= pointsToFile();
         });
         const auto loaded = [&] { return project->assistantProject()->structures.size() == before + 1; };
         assistant->send("Load the attached structure.");
         QTRY_VERIFY2_WITH_TIMEOUT(loaded(), qPrintable(assistant->lastError()), 20000);
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
-        QCOMPARE(fileCues, 1);
+        QVERIFY2(fileCued, "Show actions must point to the chooser for an attached structure");
+        QVERIFY2(!filePressed, "An attached structure uses the file cue without pressing the chooser");
         assistant->clearHistory();
     }
     // With Show actions on, the experiment is made by the Create experiment window (ADR-0149), whatever type was last
@@ -4785,6 +4899,15 @@ private slots:
         const QString probe = QString::fromLatin1(edi::token(
             project->assistantProject()->experiments.front()->experiment_type.effective_radiation_probe()));
         const QString other = probe == "neutron" ? QStringLiteral("xray") : QStringLiteral("neutron");
+        std::optional<double> cutoffBeforeProbe;
+        QObject cutoffObserver;
+        if (!measured) {
+            auto* original = project->currentExperiment();
+            QVERIFY2(original, "The cutoff belongs to the original experiment");
+            connect(original, &edi_app::ExperimentViewModel::cutoffFwhmChanged, &cutoffObserver, [&, original] {
+                cutoffBeforeProbe = original->cutoffFwhm();
+            });
+        }
 
         struct Call {
             QString tool;
@@ -4873,7 +4996,9 @@ private slots:
         } else {
             QCOMPARE(QString::fromStdString(held.structures.front()->name.value()), QString("perovskite"));
             QCOMPARE(atoms, (QStringList{"La1", "Ba", "Co"}));
-            QCOMPARE(held.experiments.front()->peak.cutoff_fwhm, 12.5);
+            // The new probe replaces the experiment with its defaults (ADR-0057). Read the cutoff on the original.
+            QVERIFY2(cutoffBeforeProbe.has_value(), "The original experiment must publish its cutoff edit before changing probe");
+            QCOMPARE(*cutoffBeforeProbe, 12.5);
             QCOMPARE(QString::fromLatin1(edi::token(held.experiments.front()->experiment_type.effective_radiation_probe())), other);
         }
         assistant->clearHistory();
@@ -4890,6 +5015,7 @@ private slots:
         QTest::newRow("reset-message-open") << "reset message open" << "first";
         QTest::newRow("saved-as-open") << "saveas open" << "copy";
         QTest::newRow("assistant-open") << "assistant open" << "created";
+        QTest::newRow("assistant-open-beside-recent") << "assistant open recent" << "created";
         QTest::newRow("without-project") << "none open" << "";
         QTest::newRow("start-again") << "start" << "first";
         QTest::newRow("reset-start-again") << "reset start" << "first";
@@ -4906,12 +5032,27 @@ private slots:
                                   std::filesystem::copy_options::recursive, copied);
             QVERIFY2(!copied, copied.message().c_str());
         }
-        const QString second = QStringLiteral("assistant-create-%1").arg(QUuid::createUuid().toString(QUuid::Id128).left(8));
-        const QString created = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + '/' + second;
+        const auto identity = QUuid::createUuid().toString(QUuid::Id128);
+        const QString second = QStringLiteral("assistant-create-%1").arg(identity.left(8));
+        const QString threadId = QStringLiteral("conversation-%1").arg(identity);
+        // The ordinary Create form uses the last project's parent, with Documents for a fresh recent list.
+        const bool recent = steps.contains("recent");
+        if (recent) {
+            QSettings settings(edi_app::settings_store_path(), QSettings::IniFormat);
+            settings.setValue("Projects/last", folder.filePath("first"));
+            settings.sync();
+            QVERIFY2(settings.status() == QSettings::NoError, "The recent project must be saved before opening the window");
+        }
+        const auto parent = recent ? folder.path() : QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+        const QString created = QDir(parent).filePath(second);
         const auto removeCreated = qScopeGuard([&] { QDir(created).removeRecursively(); });
         const QStringList environment{"EDI_UI_RECORD_RESULTS", "EDI_UI_OWNED_THREADS", "EDI_UI_RESUMABLE"};
         for (const auto& name : environment) qputenv(name.toLatin1(), "1");
-        const auto unset = qScopeGuard([&] { for (const auto& name : environment) qunsetenv(name.toLatin1()); });
+        qputenv("EDI_UI_THREAD_ID", threadId.toUtf8());
+        const auto unset = qScopeGuard([&] {
+            qunsetenv("EDI_UI_THREAD_ID");
+            for (const auto& name : environment) qunsetenv(name.toLatin1());
+        });
         const QString receipt = folder.filePath("peer");
         const auto tool = steps.contains("assistant")
             ? QJsonObject{{"tool", "create_project"}, {"arguments", QJsonObject{{"purpose", "Start the new project the user chose"},
@@ -4954,11 +5095,11 @@ private slots:
                    QTest::qWaitFor([&] { return session->project() && session->project()->readyForEdit(); }, 30000);
         };
         // The project in the saved record of the conversation.
-        const auto recorded = [&] {
+        const auto record = [&] {
             const auto index = QSettings(edi_app::settings_file_path(), QSettings::IniFormat).value("Assistant/Providers/chatgpt/sessions").toByteArray();
-            return QJsonDocument::fromJson(index).object().value("threads").toObject().value("load-thread").toObject()
-                .value("project").toObject().value("location").toString();
+            return QJsonDocument::fromJson(index).object().value("threads").toObject().value(threadId).toObject();
         };
+        const auto recorded = [&] { return record().value("project").toObject().value("location").toString(); };
         if (!steps.contains("none")) QVERIFY2(open("first"), qPrintable(session->lastError()));
         assistant->signIn();
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
@@ -4984,14 +5125,19 @@ private slots:
                                          "modelProvider", "model", "config", "baseInstructions", "developerInstructions"};
             for (const auto& line : sent) {
                 const auto params = QJsonDocument::fromJson(line.toUtf8()).object();
-                QCOMPARE(params.value("threadId").toString(), QString("load-thread"));
+                QCOMPARE(params.value("threadId").toString(), threadId);
                 for (const auto& key : params.keys()) QVERIFY2(settings.contains(key), qPrintable(key));
                 for (const QString& part : {folder.path(), QString("lbco"), QString("hrpt")})
                     QVERIFY2(!line.contains(part, Qt::CaseInsensitive), qPrintable(part));
             }
         };
         const QString location = expected.isEmpty() ? QString() : expected == "created" ? created : folder.filePath(expected);
-        const auto same = [&](const QString& path) { return QFileInfo(path).canonicalFilePath() == QFileInfo(location).canonicalFilePath(); };
+        const auto same = [&](const QString& path) {
+            if (location.isEmpty()) return path.isEmpty();
+            const auto actual = QFileInfo(path).canonicalFilePath();
+            return !actual.isEmpty() && actual == QFileInfo(location).canonicalFilePath();
+        };
+        QCOMPARE(record().value("thread").toString(), threadId);
         QVERIFY2(same(recorded()), qPrintable("recorded: " + recorded()));
         if (steps.contains("start")) {
             // The conversation comes back by itself; its project comes with it unless a Reset had closed it.
@@ -5010,7 +5156,7 @@ private slots:
         QSignalSpy asked(assistant, &edi_app::AssistantViewModel::sessionProjectRequested);
         const auto choose = [&] {
             QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
-            assistant->selectSession("load-thread");
+            assistant->selectSession(threadId);
         };
         choose();
         if (location.isEmpty()) {
@@ -5018,7 +5164,7 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(receipt + ".history"), qPrintable("not back: " + assistant->lastError()), 20000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
             QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
-            assistant->selectSession("load-thread");  // the choice saves its record once more
+            assistant->selectSession(threadId);  // the choice saves its record once more
             QCOMPARE(recorded(), QString());
             QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
             QVERIFY2(open("first"), qPrintable(session->lastError()));
@@ -5554,10 +5700,14 @@ private slots:
         using Input = edi_app::AssistantWidgetInput;
         Input input(*window);
         int presses = 0, prepares = 0, finishes = 0, clicksAtPrepare = -1;
+        bool pointedAtTarget = false;
         bool alive = true, done = false, delivered = false;
         QString diagnostic;
         auto cause = edi_app::ControlCause::None;
         QObject::connect(&input, &Input::pointerPressed, &input, [&] { ++presses; });
+        QObject::connect(&input, &Input::pointerMoved, &input, [&](const QPointF& point) {
+            pointedAtTarget |= target->mapRectToScene(target->boundingRect()).contains(point);
+        });
         Input::Request request;
         request.kind = fault == QLatin1String("cue") ? Input::Kind::FileLoadCue : Input::Kind::Navigate;
         request.target = target;
@@ -5585,7 +5735,8 @@ private slots:
             QCOMPARE(finishes, 1); QCOMPARE(clicks, 1);
         } else if (fault == QLatin1String("cue")) {
             QVERIFY2(delivered, qPrintable(diagnostic));
-            QCOMPARE(presses, 1); QCOMPARE(prepares, 0); QCOMPARE(finishes, 0); QCOMPARE(clicks, 0);
+            QVERIFY2(pointedAtTarget, "A file cue moves the visible pointer to the target");
+            QCOMPARE(presses, 0); QCOMPARE(prepares, 0); QCOMPARE(finishes, 0); QCOMPARE(clicks, 0);
         } else if (fault == QLatin1String("prepare-refused")) {
             // The press is out and the commit was begun, so finishCommit is still owed. Pins today's output.
             QVERIFY(!delivered);
