@@ -3665,7 +3665,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
         }
     }
     if(!current())return false;
-    if(!nativePrepared){emit projectAboutToChange();if(!current())return false;}
+    emit projectAboutToChange();if(!current())return false;
 #if EDI_APP_ASSISTANT
     if(nativePrepared && !assistant_->commitNativeProject(target))return false;
 #endif

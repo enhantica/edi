@@ -19,6 +19,7 @@
 #include <QJSEngine>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
+#include <QQmlIncubationController>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QElapsedTimer>
@@ -13025,8 +13026,17 @@ private slots:
     // A page let go while it is still being built goes at once; a finished one only when the event loop gets to it, as
     // the click that replaced the project may have come from it.
     void unfinishedPageGoesBeforeTheNextProject() {
+        QQmlIncubationController building;  // before the engine: it outlives the pages
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
+        // The pages are built only by `step`, the smallest piece at a time, so none is finished before it is seen.
+        engine.setIncubationController(&building);
+        int steps = 0;
+        const auto step = [&building, &steps] {
+            std::atomic<bool> on = false;
+            building.incubateWhile(&on);
+            if (++steps % 20 == 0) QCoreApplication::processEvents();
+        };
         engine.loadFromModule("edi.app", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
@@ -13052,7 +13062,8 @@ private slots:
             QElapsedTimer waited;
             waited.start();
             while ((loader->childItems().isEmpty() || finished(loader)) && waited.elapsed() < 30000)
-                QCoreApplication::processEvents(QEventLoop::AllEvents, 1);
+                step();
+            QCoreApplication::processEvents();
             QVERIFY(!loader->childItems().isEmpty() && !finished(loader));
             const QPointer<QQuickItem> unfinished = loader->childItems().constFirst();
             const QPointer<QObject> built = loader == experiment ? structure->property("item").value<QObject*>() : nullptr;
@@ -13068,7 +13079,13 @@ private slots:
             QVERIFY(gone);
             QCOMPARE(kept, loader == experiment);
         }
-        QTRY_VERIFY_WITH_TIMEOUT(std::ranges::all_of(loaders, finished), 60000);
+        QElapsedTimer waited;
+        waited.start();
+        while (!std::ranges::all_of(loaders, finished) && waited.elapsed() < 60000) {
+            building.incubateFor(50);
+            QCoreApplication::processEvents();
+        }
+        QVERIFY(std::ranges::all_of(loaders, finished));
     }
     // What adds, removes or replaces something is refused at once during a shown fit, before a file is read, and says so.
     void shownFitRefusesBeforeAnyWork() {

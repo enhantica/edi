@@ -4800,6 +4800,21 @@ private slots:
         const QString firstName = first->name();
         if (changed) first->setTitle("Changed before the new project");
         QTRY_COMPARE(first->modified(), changed);
+        // Each page is built for one project (edi ADR-0052): the open one's are let go before the new one shows.
+        const auto* const structure = [&]() -> QQuickItem* {
+            const auto loaders = window->property("pageLoaders").value<QJSValue>().toVariant().toList();
+            return loaders.size() == 5 ? qobject_cast<QQuickItem*>(loaders.at(1).value<QObject*>()) : nullptr;
+        }();
+        QVERIFY(structure);
+        const auto page = [structure] { return structure->property("item").value<QObject*>(); };
+        QTRY_VERIFY_WITH_TIMEOUT(page(), 60000);
+        const QPointer<QObject> firstPage = page();
+        int changes = 0;
+        int letGo = 0;
+        connect(session, &edi_app::Session::projectChanged, window, [&, structure] {
+            ++changes;
+            if (!structure->property("active").toBool()) ++letGo;
+        });
         // A folder that takes no writes: the save of the open project fails, as on a drive gone offline.
         const auto writable = QFile::permissions(saved);
         const auto unlock = qScopeGuard([&] {
@@ -4819,6 +4834,7 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(!result().isEmpty(), 30000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
             QCOMPARE(session->project(), first);  // the open project stays open
+            QCOMPARE(page(), firstPage.data());
             QVERIFY(!QFileInfo::exists(created));  // and nothing was created
             QVERIFY2(QFileInfo::exists(saved + "/project.edi"), qPrintable(QDir(folder.path()).entryList().join(", ")));
             QVERIFY2(result().contains("The open project " + firstName + " could not be saved, so it stays open and no "
@@ -4831,6 +4847,9 @@ private slots:
                                   qPrintable(assistant->lastError() + " / " + session->lastError() + " / " +
                                       (session->project() ? session->project()->name() : QString("no project"))), 30000);
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        QVERIFY(changes > 0);
+        QCOMPARE(letGo, changes);
+        QTRY_VERIFY_WITH_TIMEOUT(page() && !firstPage, 60000);
         QFile file(saved + "/project.edi");
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll().contains("Changed before the new project"), changed);  // saved in its folder
