@@ -12,6 +12,8 @@ import yaml
 from tests.fixtures.e04_t1 import project_actor
 from tests.fixtures.e09_t75_workflow import (
     ARCHIVE_OUTPUTS,
+    archive_download_context,
+    archive_downloads,
     archive_readers,
     archive_step_context,
     ci_route,
@@ -93,12 +95,24 @@ def build_context(platform):
 def started_shards(jobs, job, producer, context, *, result='failure'):
     outputs = archive_output_bindings(job, producer, context)
     context = {**context, **outputs, f'needs.{job}.result': result}
-    readers = archive_readers(jobs, job)
-    assert readers == {'app_archive': APP_SHARDS[job], 'moc_archive': STATIC_SHARDS[job]}, (
-        'The jobs downloading the producer archives must match the intended reader sets'
-    )
-    shards = readers['app_archive'] | readers['moc_archive']
-    return {shard for shard in shards if eligible(jobs[shard], context)}
+    downloads = archive_downloads(jobs, job)
+    assert {receipt: set(readers) for receipt, readers in downloads.items()} == {
+        'app_archive': APP_SHARDS[job],
+        'moc_archive': STATIC_SHARDS[job],
+    }, 'The jobs downloading the producer archives must match the intended reader sets'
+    started = set()
+    for receipt, readers in downloads.items():
+        for shard, steps in readers.items():
+            reader = jobs[shard]
+            if not eligible(reader, context):
+                continue
+            started.add(shard)
+            preceding = archive_download_context(reader, context, app_selected=True)
+            for step in steps:
+                assert eligible(step, preceding), (
+                    f'{shard} must run its {receipt} download when a red build kept the archive'
+                )
+    return started
 
 
 @pytest.mark.parametrize(('job', 'platform'), BUILD_PLATFORMS)
@@ -202,6 +216,32 @@ def check_reader_controls(jobs, job):
         archive_readers(jobs | {reader: no_dependency}, job)
 
 
+def check_core_download(jobs, job, context):
+    core = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.core_only': True})
+    test_shard = job.replace('build-', 'test-', 1)
+    reader = jobs[test_shard]
+    route = (
+        context
+        | core['bindings']
+        | {
+            'github.ref': core['ref'],
+            f'needs.{job}.result': 'success',
+            f'needs.{job}.outputs.app_archive': '',
+            'needs.app-inputs-linux.result': 'skipped',
+            'success()': job == 'build-macos',
+            'failure()': False,
+        }
+    )
+    assert eligible(reader, route), (
+        f'{test_shard} must still start for its core tests without an app archive'
+    )
+    without_app = archive_download_context(reader, route, app_selected=False)
+    for step in archive_downloads(jobs, job)['app_archive'][test_shard]:
+        assert not eligible(step, without_app), (
+            f'{test_shard} must skip its app download when only core tests are selected'
+        )
+
+
 @pytest.mark.parametrize(('job', 'platform'), BUILD_PLATFORMS)
 def test_nightly_archive_readers_require_their_own_kept_upload(job, platform):
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
@@ -210,6 +250,8 @@ def test_nightly_archive_readers_require_their_own_kept_upload(job, platform):
     check_green_archive_route(jobs, job, platform)
     check_reader_controls(jobs, job)
     context = build_context(platform)
+    check_core_download(jobs, job, context)
+
     for outcome in ('failure', 'skipped'):
         for unavailable, available, expected in (
             ('app', 'moc', STATIC_SHARDS[job]),

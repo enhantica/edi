@@ -9,6 +9,9 @@ import pytest
 from tests.fixtures.e09_t75_workflow import (
     ARCHIVE_PRODUCERS,
     active,
+    archive_download_context,
+    archive_downloads,
+    archive_expression,
     archive_readers,
     ci_route,
     condition_text,
@@ -167,13 +170,51 @@ def test_a_red_build_starts_the_jobs_whose_archive_it_kept(build, archive, job):
     route = ci_route(CI, event, bindings={'inputs.scheduled': True})
     route['bindings'] |= READER_PLANS.get((build, archive, job), {})
     kept = f'needs.{build}.outputs.{archive}'
+    reader = CI[job]
+    downloads = archive_downloads(CI, build)[archive][job]
 
     def starts(result, upload, **context):
         bound = {**route, 'bindings': route['bindings'] | {kept: upload}}
-        return active(CI[job], event, states={build: result}, **bound, **context)
+        return active(reader, event, states={build: result}, **bound, **context)
 
     assert starts('success', 'success')
     assert starts('failure', 'success'), 'Another red step of the build does not hold the job back'
+    full = archive_download_context(
+        reader,
+        route['bindings']
+        | {
+            'github.event_name': event,
+            'github.ref': route['ref'],
+            f'needs.{build}.result': 'failure',
+            kept: 'success',
+        },
+        app_selected=True,
+    )
+    for step in downloads:
+        assert archive_expression(condition_text(step), full), (
+            f'{job} must run its {archive} download after a red build with the archive kept'
+        )
+
+    if job in {'test-linux', 'test-macos'}:
+        core = ci_route(CI, event, bindings={'inputs.core_only': True})
+        states = {build: 'success'}
+        if job == 'test-linux':
+            states['app-inputs-linux'] = 'skipped'
+        assert active(reader, event, states=states, **core), (
+            f'{job} must still start for its core tests without an app archive'
+        )
+        without_app = archive_download_context(
+            reader,
+            core['bindings']
+            | {'github.event_name': event, 'github.ref': core['ref'], kept: ''}
+            | {f'needs.{name}.result': result for name, result in states.items()},
+            app_selected=False,
+        )
+        for step in downloads:
+            assert not archive_expression(condition_text(step), without_app), (
+                f'{job} must skip its app download when only core tests are selected'
+            )
+
     assert not starts('failure', 'success', cancelled=True)
     for upload in ('failure', 'skipped', ''):
         assert not starts('failure', upload), 'Without the archive the job does not start'

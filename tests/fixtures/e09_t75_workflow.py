@@ -184,10 +184,10 @@ def archive_receipts(expression, states, context, jobs):
     return receipts
 
 
-def archive_readers(jobs, producer):
+def archive_downloads(jobs, producer):
     """Find downloads bound to this producer, even when a reader loses its dependency."""
     bindings = {'app_archive': 'app_attempt', 'moc_archive': 'moc_artifact'}
-    readers = {receipt: set() for receipt in bindings}
+    downloads = {receipt: {} for receipt in bindings}
     for name, job in jobs.items():
         for step in job.get('steps', []):
             if not step.get('uses', '').startswith('actions/download-artifact@'):
@@ -206,8 +206,31 @@ def archive_readers(jobs, producer):
                     assert producer in ([needs] if isinstance(needs, str) else needs), (
                         f'{name} must depend on {producer} to download its {receipt}'
                     )
-                    readers[receipt].add(name)
-    return readers
+                    downloads[receipt].setdefault(name, []).append(step)
+    return downloads
+
+
+def archive_readers(jobs, producer):
+    downloads = archive_downloads(jobs, producer)
+    return {receipt: set(readers) for receipt, readers in downloads.items()}
+
+
+def archive_download_context(reader, route, *, app_selected):
+    needs = reader.get('needs', [])
+    if isinstance(needs, str):
+        needs = [needs]
+    platform = reader['env']['APP_PLATFORM']
+    # A red producer is a needs result. Earlier steps in the reader have succeeded.
+    return {
+        **{f'needs.{need}.result': 'success' for need in needs},
+        **{name: value for name, value in route.items() if not name.startswith('steps.')},
+        'runner.os': platform,
+        'env.APP_PLATFORM': platform,
+        'success()': True,
+        'failure()': False,
+        'steps.inputs.outputs.run': str(app_selected).lower(),
+        'steps.shard.outputs.app': str(app_selected).lower(),
+    }
 
 
 def download_attempts(steps):
