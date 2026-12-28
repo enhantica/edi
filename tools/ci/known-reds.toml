@@ -24332,6 +24332,7 @@ issue = "493"
 expires = 2027-01-15
 error = "tests/unit/app/tst_tutorial_navigation.qml(1604) (light) 'The callout header retains #.#:# contrast:"
 message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#9a6a20","#fff2dc"],["tutorial.progress","Step 1 of 41","#9a6a20","#fff2dc"],["tutorial.title","Workflow tabs","#9a6a20","#fff2dc"]]'
+single_failure = true
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable:light-footer"
@@ -24342,6 +24343,7 @@ issue = "493"
 expires = 2027-01-15
 error = "tests/unit/app/tst_tutorial_navigation.qml(1600) (light-footer) 'The callout footer glyphs retain #.#:# contrast:"
 message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#9a6a20","#fff2dc"],["","#d1b587","#fff2dc"],["","#9a6a20","#fff2dc"]]'
+single_failure = true
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable:dark"
