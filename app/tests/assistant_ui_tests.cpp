@@ -7331,10 +7331,10 @@ private slots:
                                                            QStringList((expected - tried).values()).join(", ") + "; extra " +
                                                            QStringList((tried - expected).values()).join(", ")));
                 }
-                if (attempts > 0 || held.isEmpty()) continue;
-                QVERIFY2(name == "structure.displacements" && held == QJsonArray{orientation} &&
-                             step.value("reason").toString() == "undetermined:" + orientation,
-                         qPrintable(which + name + " holds " + QJsonDocument(held).toJson(QJsonDocument::Compact) + ": " + step.value("reason").toString()));
+                if (held.isEmpty()) continue;
+                QVERIFY2(!heldOrientation && name == "structure.displacements" && row.value("kind").toString() == "retry" &&
+                             held == QJsonArray{orientation} && step.value("reason").toString() == "undetermined:" + orientation,
+                         qPrintable(which + name + " " + row.value("kind").toString() + " holds " + QJsonDocument(held).toJson(QJsonDocument::Compact) + ": " + step.value("reason").toString()));
                 heldOrientation = true;
             }
             QVERIFY2(heldOrientation, qPrintable(which + "the displacements hold the orientation's r"));
@@ -7401,7 +7401,7 @@ private slots:
             QVERIFY2(click.staleValues.isEmpty() && click.cell.has_value(),
                      qPrintable(title + ": missing or different parameter values: " + click.staleValues.join(", ")));
 
-            // A group starts beside terms already kept in its own pass. Retries and split fits may free fewer.
+            // A group is fitted beside the terms already kept in its own pass; only the displacements' retry frees one less.
             together = together || click.group == "everything";
             if (click.group == "everything") {
                 QVERIFY2(jointFit < ordinaryJointFits.size(), "Each shown joint Fit has an ordinary counterpart");
@@ -7425,19 +7425,24 @@ private slots:
                                     "; missing " + QStringList((expected - click.boxes).values()).join(", ")));
                 ++jointFit;
             }
+            if (click.group == "weak_terms")
+                QVERIFY2(click.boxes == jointSelection, qPrintable(title + ": missing " + QStringList((jointSelection - click.boxes).values()).join(", ")));
             const bool inProfile = click.group.startsWith("profile.");
             if (!together && (inProfile || click.group.startsWith("structure."))) {
                 QVERIFY2(groups.contains(click.group), qPrintable(title + ": the HRPT fixture has no such group"));
                 auto& kept = inProfile ? keptProfile : keptStructure;
                 auto& terms = inProfile ? profileTerms : structureTerms;
                 const auto& own = groups.value(click.group);
-                const auto expected = own | kept;
-                const bool whole = click.kind == "first" && !stage.contains("part");
-                QVERIFY2(whole ? click.boxes == expected : (click.boxes - expected).isEmpty(),
+                const bool holds = click.group == "structure.displacements" && click.kind == "retry";
+                const auto expected = (own | kept) - (holds ? orientations : QSet<QString>());
+                QVERIFY2(click.boxes == expected,
                          qPrintable(title + ": extra " + QStringList((click.boxes - expected).values()).join(", ") +
                                     "; missing " + QStringList((expected - click.boxes).values()).join(", ")));
                 terms.unite(own);
-                if (click.keptCell) kept = click.keptBoxes & terms;
+                if (click.keptCell) {
+                    QVERIFY2((click.keptBoxes & terms) == expected, qPrintable(title + ": it keeps other terms than it fitted"));
+                    kept = expected;
+                }
                 if (inProfile) {
                     if (click.keptCell) profileCell = click.keptCell;
                     profileFit = profileFit || click.boxes.contains(cellPath);
