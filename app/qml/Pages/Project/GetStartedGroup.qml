@@ -342,7 +342,6 @@ SideBarGroup {
         target: Session
         // The replaced project's popups and its create go as the replacement starts, before a new name can show
         // (AppState.retirePopup), so the next project's first Create finds nothing of them.
-        // The export chooser goes here too: the native prepared path publishes without projectAboutToChange.
         function onProjectReplacing() {
             group.settleCreate();
             group.retireExportPicker();
