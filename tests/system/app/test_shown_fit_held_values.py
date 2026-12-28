@@ -29,7 +29,11 @@ WATCH = r"""
     watch.log = [];
     const read = () => testAppObjects.fitValues();
     const log = (kind, fields = {}) => watch.log.push(Object.assign({kind}, fields));
-    const snapshot = (kind, fields = {}) => log(kind, Object.assign({values: read()}, fields));
+    function snapshot(kind, details = {}) {
+        const values = read();
+        const fields = details.fields ?? openedFields();
+        log(kind, Object.assign({values, fields}, details));
+    }
 
     let current = read();
     const bound = new WeakSet();
@@ -76,21 +80,37 @@ WATCH = r"""
         return p.x >= 0 && p.y >= 0 && p.x < control.width && p.y < control.height;
     }
 
-    const observedEditors = new WeakSet();
+    function popupUncovered(editor) {
+        // The parameter menu lives on the window overlay, outside the table.
+        let popup = editor;
+        while (popup && popup.objectName !== 'Menu') {
+            if (popup.opacity === 0)
+                return false;
+            popup = popup.parent;
+        }
+        if (!popup || !popup.parent || !testAppObjects.itemCenterExposed(editor))
+            return false;
+        const center = editor.mapToItem(popup.parent, editor.width / 2, editor.height / 2);
+        return popup.opacity > 0 && popup.parent.childAt(center.x, center.y) === popup;
+    }
+
+    const observedEditors = new WeakMap();
+    let nextEditorId = 0;
     function openedFields() {
         const fields = [];
         for (const editor of testAppObjects.snapshot()) {
             if (!/^parameters\.value\.\d+\.popup\.value$/.test(editor.objectName)
-                    || !editor.item || editor.readOnly
-                    || !testAppObjects.itemCenterExposed(editor))
+                    || !editor.item || editor.readOnly || !popupUncovered(editor))
                 continue;
+            if (!observedEditors.has(editor)) {
+                observedEditors.set(editor, ++nextEditorId);
+                const record = () => snapshot('field', {fields: openedFields()});
+                editor.textChanged.connect(record);
+                editor.visibleChanged.connect(record);
+            }
             let number = null;
             try { number = Number.fromLocaleString(Qt.locale(), editor.text); } catch (error) {}
-            fields.push({path: editor.item.path, number});
-            if (!observedEditors.has(editor)) {
-                observedEditors.add(editor);
-                editor.textChanged.connect(() => snapshot('field', {fields: openedFields()}));
-            }
+            fields.push({editor: observedEditors.get(editor), path: editor.item.path, number});
         }
         return fields;
     }
@@ -102,7 +122,7 @@ WATCH = r"""
         point = p;
         const fields = openedFields();
         const key = JSON.stringify(fields);
-        if (key !== lastFields && fields.length)
+        if (key !== lastFields)
             snapshot('field', {fields});
         lastFields = key;
     });
@@ -225,9 +245,10 @@ def observe_editor_control(folder, expected_source):
     assert reply['success'] and first_write and trace[-1]['values'][path] == requested, (
         'The ordinary shown control must change the original Lorentz-Y value once it is sent'
     )
-    assert any(
-        field['path'] == path for row in trace[:first_write] for field in row.get('fields', [])
-    ), 'The observer must see the original opened field before the ordinary value changes'
+    before = next((row['fields'] for row in reversed(trace[:first_write]) if 'fields' in row), [])
+    assert shown_editor_write(trace, first_write, len(trace), path, before), (
+        'The ordinary control must expose the field before the model write and show its new number'
+    )
 
 
 @pytest.fixture(scope='module')
@@ -373,26 +394,43 @@ def result_writes(trace, writes, publication, stop, free, call):
     return allowed
 
 
+def shown_editor_write(trace, write, stop, path, before):
+    opened = {field['editor'] for field in before if field['path'] == path}
+    number = trace[write]['values'].get(path)
+    if not opened or number is None or 'fields' not in trace[write]:
+        return False
+    for row in trace[write:stop]:
+        if row['values'].get(path) != number:
+            return False
+        if 'fields' not in row:
+            continue
+        fields = [
+            field for field in row['fields'] if field['path'] == path and field['editor'] in opened
+        ]
+        opened.intersection_update(field['editor'] for field in fields)
+        if not opened:
+            return False
+        if any(field['number'] == number for field in fields):
+            return True
+    return False
+
+
 def editor_writes(trace, writes):
     allowed = set()
     presses = [i for i, row in enumerate(trace) if row.get('control') == FIT]
     for start, end in pairwise([0, *presses]):
         pending = set(trace[end]['input'].get('held', []))
-        shown_values = set()
+        before = []
         for index in range(start + 1, end):
             row = trace[index]
             if row.get('control') == UNDO:
-                shown_values.clear()
-            shown_values.update(
-                (field['path'], field['number'])
-                for field in row.get('fields', [])
-                if field['number'] is not None
-                and row['values'].get(field['path']) != field['number']
-            )
+                before = []
+                continue
             for path in pending & writes[index]:
-                if (path, row['values'][path]) in shown_values:
+                if shown_editor_write(trace, index, end, path, before):
                     allowed.add((index, path))
                     pending.remove(path)
+            before = row.get('fields', before)
     return allowed
 
 
