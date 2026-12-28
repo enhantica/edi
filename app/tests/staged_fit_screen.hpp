@@ -64,6 +64,7 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
     const auto edit = [&](const edi::Edit& change) {
         const auto owned = job.sequence_owned();
         change();
+        edi::complete_relations(live);
         job.sequence_wrote(owned);
     };
     // Every value a parameter had on the project with something shown for it: a fit's result, or one that was set.
