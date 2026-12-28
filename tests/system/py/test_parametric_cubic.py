@@ -61,7 +61,7 @@ SEED_COLUMNS = (
 )
 
 
-def stage_scan_cubic(root, mode, pattern='p?.xy', *, shared_w=None):
+def stage_scan_cubic(root, mode, pattern='p?.xy', *, shared_w=None, outlier=100):
     shutil.copytree(FIXTURE / 'cubic', root)
     analysis = root / 'analysis/analysis.edi'
     text = analysis.read_text().split('loop_', 1)[0]
@@ -86,7 +86,7 @@ def stage_scan_cubic(root, mode, pattern='p?.xy', *, shared_w=None):
     poor_point = root / 'scan/p1.xy'
     lines = poor_point.read_text().splitlines()
     x, intensity, uncertainty = lines[8].split()
-    lines[8] = f'{x} {float(intensity) + 100} {uncertainty}'
+    lines[8] = f'{x} {float(intensity) + outlier} {uncertainty}'
     poor_point.write_text('\n'.join(lines) + '\n')
     return engine.Project.load(root)
 
@@ -355,11 +355,12 @@ def assert_published_start_cells(batch, chain, template_cell):
     )
 
 
-def add_first_pattern_scatter(pattern):
+def add_pattern_scatter(pattern):
+    scatter = Decimal('0.001')
     rows = (line.split() for line in pattern.read_text().splitlines())
     pattern.write_text(
         ''.join(
-            f'{x} {Decimal(y) + (-1) ** index * Decimal(su)} {su}\n'
+            f'{x} {Decimal(y) + (-1) ** index * scatter * Decimal(su)} {su}\n'
             for index, (x, y, su) in enumerate(rows)
         )
     )
@@ -367,12 +368,15 @@ def add_first_pattern_scatter(pattern):
 
 def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     root = tmp_path / 'scan'
-    project = stage_scan_cubic(root, 'sequential')
+    # Keep enough published scale digits to compare with the observer's raw starts.
+    project = stage_scan_cubic(root, 'sequential', outlier=1)
     template_scale = 1.8
     template_cell = Decimal('4.095')
     project.structures['phase'].cell.length_a.value = float(template_cell)
     project.experiments['zeta'].linked_structures['phase'].scale.value = template_scale
-    add_first_pattern_scatter(root / 'scan/p0.xy')
+    # Each predecessor needs a converged fit. Exact residuals can exhaust polish at roundoff.
+    for filename in POINT_FILES:
+        add_pattern_scatter(root / 'scan' / filename)
     assert project.analysis.sequential_fit.parallel_fits == 1, (
         'An omitted Parallel fits setting means a pure chain'
     )
