@@ -35,6 +35,7 @@
 #include <QElapsedTimer>
 #include <QMouseEvent>
 #include <QRegularExpression>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
@@ -70,6 +71,7 @@
 #include "assistant_view_model.hpp"
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
+#include "recovery_copy.hpp"
 #include "session.hpp"
 #include "assistant_test_settings.hpp"
 #include "assistant_widget_input.hpp"
@@ -1561,6 +1563,66 @@ class AssistantUiTests : public QObject {
     QString caseData_;
     QProcessEnvironment caseEnvironment_;
 
+    void verifyStartupRecovery() {
+#ifdef __EMSCRIPTEN__
+        QSKIP("Startup recovery copies belong to the desktop app");
+#else
+        QString copyId;
+        {
+            const auto copy = edi_app::RecoveryEntry::create();
+            QVERIFY2(copy, "The case must create a real recovery entry in its own folder");
+            copy->write(edi::empty_project("Startup recovery", {}));
+            copy->join();
+            QVERIFY2(QFileInfo::exists(QDir(copy->project()).filePath("project.edi")),
+                     "The entry must contain a persisted project before startup");
+            copyId = copy->id();
+        }  // Releasing the lock leaves the persisted copy for the next Session.
+
+        for (const bool firstStart : {true, false}) {
+            QQmlApplicationEngine engine;
+            edi_app::configure_engine(engine);
+            edi_app::test::assistant_defaults();
+            QQmlComponent component(&engine);
+            component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+            QScopedPointer<QObject> root(component.create());
+            QVERIFY2(root, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(root.data());
+            QVERIFY2(window, "The recovery offer needs the actual startup window");
+            auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+            QVERIFY2(session, "Each startup window needs its own Session");
+            QVERIFY2(session->recoveryOffers().size() == 1 && session->recoveryOffers().front().id == copyId,
+                     "Each Session must offer the same saved copy exactly once");
+
+            auto* dialog = window->findChild<QObject*>("recovery");
+            QVERIFY2(dialog, "The startup window exposes its recovery dialog");
+            QTRY_VERIFY2_WITH_TIMEOUT(dialog->property("opened").toBool() &&
+                                          dialog->property("offerId").toString() == copyId &&
+                                          dialog->property("modal").toBool() && !dialog->property("notice").toBool(),
+                                      "The window must show a modal offer for the saved copy", 10000);
+            if (!firstStart) break;
+
+            window->requestActivate();
+            QVERIFY2(QTest::qWaitForWindowActive(window), "The recovery window must accept pointer input");
+            QQuickItem* later = nullptr;
+            QTRY_VERIFY2_WITH_TIMEOUT(take(later, dialog->findChild<QQuickItem*>("recovery.later")) &&
+                                          later->isVisible() && later->isEnabled(),
+                                      "Not now must be a visible, enabled recovery button", 5000);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*later).center().toPoint());
+            QTRY_VERIFY2_WITH_TIMEOUT(!dialog->property("visible").toBool() && session->recoveryOffers().isEmpty(),
+                                      "Not now must release the offer and dismiss its modal", 5000);
+
+            auto* preferences = namedItem(window->contentItem(), "appBar.button.preferences");
+            QVERIFY2(preferences && preferences->isVisible() && preferences->isEnabled(),
+                     "The underlying window exposes its Preferences button");
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sceneBox(*preferences).center().toPoint());
+            auto* panel = window->findChild<QObject*>("preferences");
+            QVERIFY2(panel, "The startup window owns the Preferences dialog");
+            QTRY_VERIFY2_WITH_TIMEOUT(panel->property("opened").toBool(),
+                                      "Not now must free the window for a real Preferences click", 5000);
+        }
+#endif
+    }
+
 private slots:
     void initTestCase() {
         qputenv("QT_QUICK_CONTROLS_HOVER_ENABLED", "1");
@@ -1574,6 +1636,12 @@ private slots:
     }
 
     void init() {
+        // A retired project can still be writing its last selection to the shared INI file.
+#if EDI_WORKER_OWNER_THREAD
+        QCoreApplication::sendPostedEvents(QCoreApplication::instance(), QEvent::MetaCall);
+#else
+        QVERIFY2(QThreadPool::globalInstance()->waitForDone(10000), "Finish pending settings writes before clearing the store");
+#endif
         // A restart inside this row keeps its settings. The next row starts without an account, project or history.
         QSettings settings(edi_app::settings_store_path(), QSettings::IniFormat);
         settings.clear();
@@ -2292,7 +2360,7 @@ private slots:
             {"report_tables", "| Stage | Kept |\n| --- | --- |\n| scale | 3 of 3 |\n| 2: Background | 1 of 1 |\n| one fit | 4 of 4 |\n\n| Agreement | Rwp |\n| --- | --- |\n"
                               "| Final fit | 4.2 % |\n\n| Parameter | Value |\n| --- | --- |\n| a | 3.89 |\n\n[Open Report page](edi:report)\n"}});
         QCOMPARE(card->property("tables").toString(),
-                 QString("| Step | Kept |\n| --- | --- |\n| Step 1: Scale | 3 of 3 |\n| Step 2: Background | 1 of 1 |\n| Step 3: All parameters at once | 4 of 4 |\n\n"
+                 QString("| Step | Kept |\n| --- | --- |\n| Step 1: Scale | 3 of 3 |\n| Step 2: Background | 1 of 1 |\n| Step 3: One fit | 4 of 4 |\n\n"
                          "| Agreement | Rwp |\n| --- | --- |\n| Final fit | 4.2 % |\n"));
     }
     // Reports older conversations saved as plain text, each with every parameter's value.
@@ -2485,11 +2553,15 @@ private slots:
     }
     void shownStepFallback_data() {
         QTest::addColumn<QString>("fault");
-        for (const auto* fault : {"absent", "covered", "disabled", "late", "mute", "working", "unrelated-motion"})
+        for (const auto* fault : {"absent", "covered", "disabled", "late", "mute", "working", "startup-recovery", "unrelated-motion"})
             QTest::newRow(fault) << QString::fromLatin1(fault);
     }
     void shownStepFallback() {
         QFETCH(QString, fault);
+        if (fault == "startup-recovery") {
+            verifyStartupRecovery();
+            return;
+        }
         // ADR-0057 times an unresponsive control separately from the whole item.
         // Observer wall time also includes event-loop stalls and ordinary fallback.
         const QString control = QStringLiteral("experiments.create");
@@ -2518,19 +2590,7 @@ private slots:
         QVERIFY2(QTest::qWaitForWindowActive(window), "Shown input needs the active app window");
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY2(session, "The fallback window owns a project session");
-        auto* recovery = window->findChild<QObject*>("recovery");
-        QVERIFY2(recovery, "Main exposes the untitled project recovery dialog");
-        while (!session->recoveryOffers().isEmpty()) {
-            const auto offer = session->recoveryOffers().front();
-            QTRY_VERIFY2_WITH_TIMEOUT(recovery->property("opened").toBool() &&
-                                          recovery->property("offerId").toString() == offer.id,
-                                      "The startup modal must be the recovery question for the offered copy", 10000);
-            QVERIFY2(recovery->property("modal").toBool() && !recovery->property("notice").toBool(),
-                     "Only the unsaved project recovery question can be answered here");
-            QVERIFY2(QMetaObject::invokeMethod(recovery, "reject"), "Choose Not now for the existing recovery copy");
-            QVERIFY2(!session->recoveryOffers().contains(offer), "Not now must release that recovery offer");
-        }
-        QTRY_VERIFY2(!recovery->property("visible").toBool(), "Recovery must release the window before workflow input");
+        QVERIFY2(session->recoveryOffers().isEmpty(), "The fallback row must start without recovery offers");
         const auto closeProject = qScopeGuard([session] {
             if (!session->hasProject()) return;
             session->closeProject();
@@ -6194,8 +6254,10 @@ private slots:
         after.calculate();
     }
 
-    // ADR-0171 holds or frees a displacement tensor as a whole. FullProf fits both independent Y2 terms (SPODI
-    // reference, codes 28 and 29), even though the off-diagonal term is below two standard uncertainties.
+    // The shipped Y2O3 example with nothing selected: the user's Auto fit runs the standard sequence past its
+    // displacement stage, a tensor that is not positive definite being held, never handing the whole fit back. It
+    // converges, and the O1 coordinates and the Y1 and Y2 tensors are fitted. Y2's off-diagonal term is smaller than
+    // twice its uncertainty, so it is held at its start (ADR-0124, "Determined parameters").
     void autoFitOnY2o3FitsCoordinatesAndTensors() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
         QTemporaryDir storage;
@@ -6227,14 +6289,12 @@ private slots:
                 unfitted << QString::fromStdString(entry.path);
         }
         QVERIFY2(unfitted.isEmpty(), qPrintable(unfitted.join(", ")));
-        auto varied = edi::varied_by_fit(after);
-        std::erase_if(varied, [](const auto& name) { return !name.starts_with("y2o3.atom_site.Y2.adp_"); });
-        const std::set<std::string> independentY2{"y2o3.atom_site.Y2.adp_11", "y2o3.atom_site.Y2.adp_12"};
-        QVERIFY2(varied == independentY2, "The retained fit varied both independent Y2 tensor terms together");
-        for (const auto& slot : edi::named_slots(after)) {
-            if (independentY2.contains(slot.unique_name))
-                QVERIFY2(slot.parameter->free.get(), slot.unique_name.c_str());
-        }
+        bool undetermined_held = false;
+        for (const auto& entry : edi::parameter_entries(after))
+            if (entry.parameter && entry.path == "structure.atom_site_aniso[Y2].adp_12")
+                undetermined_held = !entry.parameter->free.get() && entry.parameter->value.get() == start[entry.path];
+        QVERIFY2(undetermined_held, "Y2's adp_12, below two s.u., is held at its start");
+        // Y1's tensor passes its check when O1's is held again at the end, so it is fitted too.
         bool y1_fitted = false;
         for (const auto& entry : edi::parameter_entries(after))
             if (entry.parameter && entry.path.starts_with("structure.atom_site_aniso[Y1].adp_") &&
