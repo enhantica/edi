@@ -25,6 +25,14 @@ target_include_directories(assistant_real_owner_probe PRIVATE
 target_link_libraries(assistant_real_owner_probe PRIVATE edi_app_module edi_app_moduleplugin
     edi_assistant_native ${_edi_test_gui_targets} Qt6::QuickTest Qt6::Test Qt6::Network)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Capture the project supplied to the actual solver, after Auto fit preparation.
+    foreach(_entry IN ITEMS 3fit 9fit_joint)
+        target_link_options(assistant_real_owner_probe PRIVATE
+            "LINKER:--wrap=_ZN3edi7Project${_entry}ERKSt8functionIFvRKNS_15IterationRecordEEERKS1_IFvRKNS_11FitPreambleEEERKS1_IFbvEE")
+    endforeach()
+endif()
+
 add_executable(assistant_research_probe research.cpp "${_edi_test_build_commit_cpp}"
     "${EDI_SOURCE}/tools/probes/edi_tests_main.cpp")
 add_dependencies(assistant_research_probe edi_app_build_commit)

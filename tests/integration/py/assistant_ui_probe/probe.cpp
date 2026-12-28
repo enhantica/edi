@@ -28,6 +28,7 @@
 #include "assistant_outgoing.hpp"
 #include <algorithm>
 #include <functional>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include "codex_agent.hpp"
@@ -458,13 +459,118 @@ std::vector<QObject*> objects(QObject* root) {
     };
     visit(root);return result;
 }
+QVariantMap native_fit_values(edi::Project& project) {
+    QVariantMap result;
+    for (const auto& entry : edi::parameter_entries(project))
+        result.insert(QString::fromStdString(entry.path), double(entry.parameter->value));
+    for (const auto& entry : edi::model_descriptors(project))
+        result.insert(QString::fromStdString(entry.path), entry.value);
+    return result;
+}
+
+#if defined(__linux__)
+#define EDI_SOLVER_SINGLE "_ZN3edi7Project3fitERKSt8functionIFvRKNS_15IterationRecordEEERKS1_IFvRKNS_11FitPreambleEEERKS1_IFbvEE"
+#define EDI_SOLVER_JOINT "_ZN3edi7Project9fit_jointERKSt8functionIFvRKNS_15IterationRecordEEERKS1_IFvRKNS_11FitPreambleEEERKS1_IFbvEE"
+
+namespace {
+std::atomic<bool> trace_solver{false};
+std::mutex solver_mutex;
+QVariantList solver_calls;
+using SolverEntry = edi::FitResultBase(edi::Project*, const edi::IterationCallback&,
+                                       const edi::PreambleCallback&, const edi::CancelCallback&);
+}
+
+extern "C" SolverEntry real_single asm("__real_" EDI_SOLVER_SINGLE);
+extern "C" SolverEntry real_joint asm("__real_" EDI_SOLVER_JOINT);
+extern "C" SolverEntry observe_single asm("__wrap_" EDI_SOLVER_SINGLE);
+extern "C" SolverEntry observe_joint asm("__wrap_" EDI_SOLVER_JOINT);
+
+namespace {
+// The adapter's own preamble runs after provider preparation, before descent.
+edi::FitResultBase observe_solver(SolverEntry& solve, edi::Project* project,
+                                  const edi::IterationCallback& iteration,
+                                  const edi::PreambleCallback& preamble,
+                                  const edi::CancelCallback& cancel) {
+    if (!trace_solver.load()) return solve(project, iteration, preamble, cancel);
+    QVariantMap entry;
+    auto outcome = solve(project, iteration, [&](const edi::FitPreamble& start) {
+        entry = native_fit_values(*project);
+        if (preamble) preamble(start);
+    }, cancel);
+    QVariantMap provider;
+    for (const auto& [path, value] : outcome.start)
+        provider.insert(QString::fromStdString(path), value);
+    std::lock_guard lock(solver_mutex);
+    solver_calls.append(QVariantMap{
+        {QStringLiteral("values"), entry}, {QStringLiteral("provider"), provider},
+        {QStringLiteral("result"), native_fit_values(*project)},
+        {QStringLiteral("iterations"), outcome.iterations}});
+    return outcome;
+}
+}
+extern "C" edi::FitResultBase observe_single(edi::Project* project, const edi::IterationCallback& iteration,
+                                            const edi::PreambleCallback& preamble, const edi::CancelCallback& cancel) {
+    return observe_solver(real_single, project, iteration, preamble, cancel);
+}
+extern "C" edi::FitResultBase observe_joint(edi::Project* project, const edi::IterationCallback& iteration,
+                                           const edi::PreambleCallback& preamble, const edi::CancelCallback& cancel) {
+    return observe_solver(real_joint, project, iteration, preamble, cancel);
+}
+#endif
+
 // Tests-only readonly view of the FIRST native QObject/visual traversal above.
 // No app registry, state setter, retention cache or JavaScript equality set.
 class ReadOnlyAppObjects final:public QObject {
     Q_OBJECT
     const QPointer<QQuickWindow> window_;
+    const QPointer<edi_app::Session> session_;
+
 public:
-    explicit ReadOnlyAppObjects(QQuickWindow* window,QObject* parent):QObject(parent),window_(window) {}
+    explicit ReadOnlyAppObjects(QQuickWindow* window, edi_app::Session* session, QObject* parent)
+        : QObject(parent), window_(window), session_(session) {}
+
+    Q_INVOKABLE QVariantMap fitValues() const {
+        auto* model = session_ ? session_->project() : nullptr;
+        if (!model || !model->assistantProject()) return {};
+        auto& project = *model->assistantProject();
+        return native_fit_values(project);
+    }
+
+    Q_INVOKABLE QVariantMap pendingFit() const {
+        auto* model = session_ ? session_->project() : nullptr;
+        if (!model) return {};
+        const auto inputs = model->fit()->stagedInputs();
+        if (!inputs || !inputs->project) return {};
+        QStringList free, held;
+        for (const auto& path : inputs->held) held.append(QString::fromStdString(path));
+        for (const auto& path : inputs->free)
+            free.append(QString::fromStdString(path));
+        return {{QStringLiteral("values"), native_fit_values(*inputs->project)},
+                {QStringLiteral("free"), free}, {QStringLiteral("held"), held},
+                {QStringLiteral("stage"), QString::fromStdString(inputs->name)},
+                {QStringLiteral("kind"), QString::fromStdString(inputs->kind)}};
+    }
+
+    Q_INVOKABLE bool beginSolverTrace() const {
+#if defined(__linux__)
+        std::lock_guard lock(solver_mutex);
+        solver_calls.clear();
+        trace_solver.store(true);
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    Q_INVOKABLE QVariantList solverCalls() const {
+#if defined(__linux__)
+        std::lock_guard lock(solver_mutex);
+        return solver_calls;
+#else
+        return {};
+#endif
+    }
+
     Q_INVOKABLE QVariantList snapshot() const {
         QVariantList result;
         if(!window_)return result;
@@ -893,7 +999,8 @@ int main(int argc,char** argv) {
     if(engine->rootObjects().isEmpty()) return 96;
     QPointer<QQuickWindow> window=qobject_cast<QQuickWindow*>(engine->rootObjects().front());
     if(!window) return 95;
-    engine->rootContext()->setContextProperty("testAppObjects",new ReadOnlyAppObjects(window,engine.get()));
+    auto* testAppObjects = new ReadOnlyAppObjects(window, observed, engine.get());
+    engine->rootContext()->setContextProperty("testAppObjects", testAppObjects);
     QQmlExpression initial_owner(qmlContext(window),window,"Session.assistant");
     auto* actual_main_assistant=initial_owner.evaluate().value<QObject*>();
     if(initial_owner.hasError() || singleton!=observed || actual_main_assistant!=observed->assistant()

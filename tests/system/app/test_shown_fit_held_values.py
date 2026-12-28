@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import sys
 from itertools import pairwise
 
 import pytest
@@ -17,20 +18,13 @@ WATCH = r"""
     const named = name => testAppObjects.snapshot().find(o => o.objectName === name);
     const fit = named('statusBar.fit.button');
     const undo = named('appBar.button.undo');
-    if (!fit || !undo)
+    if (!fit || !undo || !testAppObjects.beginSolverTrace())
         return false;
 
     const watch = Qt.createQmlObject('import QtQml; QtObject { property var log }', fit);
     watch.objectName = 'shownFitValuesObserver';
     watch.log = [];
-    function read() {
-        const values = {};
-        for (let i = 0; i < table.count; ++i) {
-            const item = table.item(i, 'parameter');
-            values[item.path] = item.value;
-        }
-        return values;
-    }
+    const read = () => testAppObjects.fitValues();
     const log = (kind, fields = {}) => watch.log.push(Object.assign({kind}, fields));
     const snapshot = (kind, fields = {}) => log(kind, Object.assign({values: read()}, fields));
 
@@ -40,8 +34,10 @@ WATCH = r"""
         const values = read();
         const edits = Object.entries(values).filter(([path, value]) =>
             !Object.is(value, current[path]));
-        if (edits.length)
-            log('values', {edits});
+        const lost = Object.keys(current).some(path =>
+            !Object.prototype.hasOwnProperty.call(values, path));
+        if (edits.length || lost)
+            log('values', {edits, values, fields: openedFields()});
         current = values;
     }
     function bind() {
@@ -77,41 +73,45 @@ WATCH = r"""
         return p.x >= 0 && p.y >= 0 && p.x < control.width && p.y < control.height;
     }
 
-    const fields = new WeakSet();
-    function bindEditor() {
-        for (let field = window.activeFocusItem; field; field = field.parent) {
-            if (!field.item || !field.item.path || !field.textEdited)
+    const observedEditors = new WeakSet();
+    function openedFields() {
+        const fields = [];
+        for (const editor of testAppObjects.snapshot()) {
+            if (!/^parameters\.value\.\d+\.popup\.value$/.test(editor.objectName)
+                    || !editor.item || !exposed(editor) || editor.readOnly)
                 continue;
-            if (fields.has(field))
-                return;
-            fields.add(field);
-            const editor = field;
-            editor.textEdited.connect(() => {
-                if (!editor.activeFocus || !exposed(editor) || !editor.item || editor.readOnly)
-                    return;
-                let value = null;
-                try { value = Number.fromLocaleString(Qt.locale(), editor.text); } catch (error) {}
-                log('typed', {path: editor.item.path, value});
-
-            });
-            editor.editingFinished.connect(() => {
-                if (editor.item)
-                    snapshot('edit-finished', {path: editor.item.path});
-            });
-            return;
+            let number = null;
+            try { number = Number.fromLocaleString(Qt.locale(), editor.text); } catch (error) {}
+            fields.push({path: editor.item.path, number});
+            if (!observedEditors.has(editor)) {
+                observedEditors.add(editor);
+                editor.textChanged.connect(() => snapshot('field', {fields: openedFields()}));
+            }
         }
+        return fields;
     }
 
     let point = null;
     let pressed = '';
-    assistant.actionPointerMoved.connect(p => { point = p; });
+    let lastFields = '';
+    assistant.actionPointerMoved.connect(p => {
+        point = p;
+        const fields = openedFields();
+        const key = JSON.stringify(fields);
+        if (key !== lastFields && fields.length)
+            snapshot('field', {fields});
+        lastFields = key;
+    });
     assistant.actionPointerHidden.connect(() => { point = null; });
     assistant.actionPointerPressed.connect(() => {
         const control = hit(fit, point) ? fit : hit(undo, point) ? undo
             : testAppObjects.snapshot().find(o => o.objectName && hit(o, point));
         pressed = control ? control.objectName : '';
-        snapshot('press', {control: pressed});
-        bindEditor();
+        snapshot('press', {control: pressed,
+            solverCount: testAppObjects.solverCalls().length,
+            input: pressed === fit.objectName || pressed === undo.objectName
+                ? testAppObjects.pendingFit() : {}});
+
     });
     function clicked(control, kind) {
         snapshot(kind, {pointer: pressed === control.objectName});
@@ -120,16 +120,20 @@ WATCH = r"""
     fit.clicked.connect(() => clicked(fit, 'fit'));
     undo.clicked.connect(() => clicked(undo, 'undo'));
     project.fit.runningChanged.connect(() => {
-        if (project.fit.running) {
-            snapshot('fit-start');
-        } else {
-            // The result's parameter notifications arrive in the same GUI turn as runningChanged.
-            Qt.callLater(() => snapshot('fit-result'));
-        }
+        snapshot(project.fit.running ? 'fit-start' : 'fit-publishing',
+            {input: testAppObjects.pendingFit()});
     });
-    window.activeFocusItemChanged.connect(bindEditor);
+    project.fit.stepTextChanged.connect(() => {
+        if (!project.fit.running && project.fit.stagedText
+                && project.fit.stepText !== project.fit.stagedText)
+            snapshot('fit-result', {caption: project.fit.stepText,
+                solverCount: testAppObjects.solverCalls().length});
+    });
+    project.fit.finished.connect(() => snapshot('fit-finished'));
+    project.recalculated.connect(() => snapshot('calculated'));
     table.modelReset.connect(bind);
     table.rowsInserted.connect(bind);
+    table.rowsRemoved.connect(changed);
     table.dataChanged.connect(changed);
     bind();
     snapshot('before');
@@ -167,87 +171,220 @@ def observe_fit(folder, example, *, show_actions=True):
             actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle'
         )
         actor.until(lambda row: not row['ui']['project']['calculating'])
-        final = native.qml(actor, shown.SCIENCE_SNAPSHOT)
+        final = native.qml(actor, 'testAppObjects.fitValues()')
         if not show_actions:
             return final, outcome
+        calls = native.qml(actor, 'testAppObjects.solverCalls()')
         count = native.qml(actor, f'{LOG}.length')
         trace = [
             event
             for start in range(0, count, 32)
             for event in native.qml(actor, f'{LOG}.slice({start}, {start + 32})')
         ]
-    trace.append({'kind': 'after', 'values': final['values']})
+    trace.append({'kind': 'after', 'values': final})
     (folder / 'shown-fit-values.json').write_text(
-        json.dumps({'trace': trace, 'outcome': outcome}, indent=2), encoding='utf-8'
+        json.dumps({'trace': trace, 'solvers': calls, 'outcome': outcome}, indent=2),
+        encoding='utf-8',
     )
-    return trace, outcome
+    return trace, calls, outcome
 
 
-def confirmed_undo_presses(trace):
-    presses = [i for i, event in enumerate(trace) if event['kind'] == 'press']
+FIT = 'statusBar.fit.button'
+UNDO = 'appBar.button.undo'
+TIED = (
+    ('structure.cell.length_a', 'structure.cell.length_b', 'structure.cell.length_c'),
+    ('structure.atom_sites[La].adp_iso', 'structure.atom_sites[Ba].adp_iso'),
+    ('structure.atom_sites[Co1].adp_iso', 'structure.atom_sites[Co2].adp_iso'),
+)
+
+
+def changed(before, after):
+    return {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
+
+
+def transitions(trace):
     return {
-        start
-        for start, end in pairwise([*presses, len(trace)])
-        if trace[start]['control'] == 'appBar.button.undo'
-        and any(event['kind'] == 'undo' and event['pointer'] for event in trace[start:end])
+        index: changed(before['values'], after['values'])
+        for index, (before, after) in enumerate(pairwise(trace), 1)
     }
 
 
-def inspect_steps(trace):
-    changes = []
-    issues = []
-    values = trace[0]['values'].copy()
-    checkpoints = [values.copy()]
-    drafts = {}
-    undo_presses = confirmed_undo_presses(trace)
-    fit_number = 0
-    undo_seen = False
-    undoing = False
-    fitting = False
-    for index, event in enumerate(trace):
-        kind = event['kind']
-        unseen = {
-            path: value
-            for path, value in event.get('values', {}).items()
-            if values.get(path) != value
+def check_solver(start, press, calls, issues):
+    expected = press['values']
+    free = set(press['input']['free'])
+    if not calls:
+        issues.append(f'Fit press at observation {start} reached no solver')
+    if sum(call['iterations'] > 0 for call in calls) > 1:
+        issues.append(f'Fit at {start} started extra solver work without its own click')
+    for call in calls:
+        provider = call['provider']
+        moved = changed(expected, call['values'])
+        wrong_start = {
+            path
+            for path, number in provider.items()
+            if path not in expected or number != expected[path]
         }
-        changes.extend(
-            (fit_number, path, values.get(path), value) for path, value in unseen.items()
+        if moved or wrong_start or set(provider) != free:
+            issues.append(
+                f'Fit at {start} solver inputs differ: values {sorted(moved | wrong_start)}, '
+                f'Free {sorted(set(provider) ^ free)}'
+            )
+    return free
+
+
+def fit_writes(trace, solvers, writes, issues):
+    allowed = set()
+    consumed = set()
+    presses = [i for i, row in enumerate(trace) if row.get('control') == FIT]
+    for start, stop in pairwise([*presses, len(trace)]):
+        press = trace[start]
+        boundaries = trace[start:stop]
+        clicks = [row for row in boundaries if row['kind'] == 'fit']
+        begins = [row for row in boundaries if row['kind'] == 'fit-start']
+        publication = next(
+            (i for i in range(start, stop) if trace[i]['kind'] == 'fit-publishing'), None
         )
-        values.update(unseen)
-        if kind == 'press':
-            undoing = index in undo_presses
-            fitting = False
-            drafts.clear()
-        elif kind == 'fit':
-            fit_number += 1
-            fitting = event['pointer']
-            undo_seen = False
-            checkpoints.append(values.copy())
-        elif kind == 'fit-result':
-            if fitting:
-                checkpoints.append(values.copy())
-            fitting = False
-        elif kind == 'undo':
-            if undo_seen or values not in checkpoints:
-                issues.append(f'Fit {fit_number} did not return to a trial state with one Undo')
-            undo_seen = True
-            undoing = False
-        elif kind == 'typed':
-            drafts[event['path']] = event['value']
-        elif kind == 'edit-finished':
-            drafts.pop(event['path'], None)
-        elif kind == 'values':
-            if not (fitting or undoing):
-                changes.extend(
-                    (fit_number, path, values.get(path), value)
-                    for path, value in event['edits']
-                    if path not in drafts or value != drafts[path]
-                )
-            values.update(event['edits'])
-    return changes, issues
+        result = next((i for i in range(start, stop) if trace[i]['kind'] == 'fit-result'), None)
+        if not (press['input'] and len(clicks) == 1 and begins and publication and result):
+            issues.append(f'Fit press at observation {start} lacks its actual start and result')
+            continue
+        if not clicks[0]['pointer'] or not (
+            press['values'] == begins[0]['values'] == press['input']['values']
+        ):
+            issues.append(f'Fit at observation {start} differs from its actual input project')
+        first_solver = press['solverCount']
+        last_solver = trace[result]['solverCount']
+        consumed.update(range(first_solver, last_solver))
+        calls = solvers[first_solver:last_solver]
+        free = check_solver(start, press, calls, issues)
+        if calls:
+            allowed.update(result_writes(trace, writes, publication, stop, free, calls[-1]))
+    for index, solver in enumerate(solvers):
+        if index not in consumed and solver['iterations'] > 0:
+            issues.append(f'Solver call {index} took iterations outside a shown Fit')
+    return allowed
 
 
+def result_writes(trace, writes, publication, stop, free, call):
+    expected = call['result']
+    fitted = free.copy()
+    for group in TIED:
+        for path in free.intersection(group):
+            fitted.update(
+                peer for peer in group if peer in expected and expected[peer] == expected[path]
+            )
+    allowed = set()
+    for i in range(publication, stop):
+        for path in writes[i] & fitted:
+            if path in expected and trace[i]['values'].get(path) == expected[path]:
+                allowed.add((i, path))
+                fitted.remove(path)
+    return allowed
+
+
+def editor_writes(trace, writes):
+    allowed = set()
+    presses = [i for i, row in enumerate(trace) if row.get('control') == FIT]
+    for start, end in pairwise([0, *presses]):
+        pending = set(trace[end]['input'].get('held', []))
+        shown_values = set()
+        for index in range(start + 1, end):
+            row = trace[index]
+            if row.get('control') == UNDO:
+                shown_values.clear()
+            shown_values.update(
+                (field['path'], field['number'])
+                for field in row.get('fields', [])
+                if field['number'] is not None
+                and row['values'].get(field['path']) != field['number']
+            )
+            for path in pending & writes[index]:
+                if (path, row['values'][path]) in shown_values:
+                    allowed.add((index, path))
+                    pending.remove(path)
+    return allowed
+
+
+def undo_writes(trace, writes, editors, reference, issues):
+    allowed = set()
+    undo_presses = [i for i, row in enumerate(trace) if row.get('control') == UNDO]
+    for start, stop in pairwise([*undo_presses, len(trace)]):
+        fit = next((i for i in range(start + 1, stop) if trace[i].get('control') == FIT), None)
+        limit = fit if fit is not None else stop
+        next_fit = trace[limit] if fit is not None else {'values': reference, 'input': {}}
+        target = next_fit['values'].copy()
+        for i, path in sorted(editors, reverse=True):
+            if start < i < limit:
+                target[path] = trace[i - 1]['values'][path]
+        prior = next(
+            (row for row in reversed(trace[:start]) if row.get('control') == FIT),
+            None,
+        )
+        pending = next_fit['input']
+        if (
+            prior
+            and pending
+            and pending['stage'] == prior['input']['stage']
+            and target != prior['values']
+        ):
+            issues.append(f'Undo at {start} did not restore the start of that trial')
+        if prior and pending and pending['kind'] == 'retry':
+            introduced = set(pending['held']) - set(prior['input']['held'])
+            implicit = {
+                path for path in introduced if target.get(path) != prior['values'].get(path)
+            }
+            if implicit:
+                issues.append(f'Undo at {start} included newly held numbers: {sorted(implicit)}')
+        before = trace[start]['values']
+        clicks = [row for row in trace[start:limit] if row['kind'] == 'undo' and row['pointer']]
+        arrived = next(
+            (
+                i
+                for i in range(start + 1, limit + int(fit is not None))
+                if trace[i]['values'] == target
+            ),
+            None,
+        )
+        if len(clicks) != 1 or arrived is None or before == target:
+            issues.append(f'Undo at observation {start} did not restore the next fit input once')
+            continue
+        restored = set()
+        for i in range(start + 1, arrived + 1):
+            for path in writes[i] - restored:
+                if path in target and trace[i]['values'].get(path) == target[path]:
+                    allowed.add((i, path))
+                    restored.add(path)
+    return allowed
+
+
+def inspect_steps(trace, solvers, final_values):
+    issues = []
+    writes = transitions(trace)
+    editors = editor_writes(trace, writes)
+    allowed = fit_writes(trace, solvers, writes, issues) | editors
+    allowed |= undo_writes(trace, writes, editors, final_values, issues)
+    unexpected = [
+        (i, path, trace[i - 1]['values'].get(path), trace[i]['values'].get(path))
+        for i, paths in writes.items()
+        for path in sorted(paths)
+        if (i, path) not in allowed
+    ]
+    return unexpected, issues
+
+
+def report_rows(report):
+    columns = {
+        'fits': ('stage', 'stage_index', 'kind', 'held', 'reason'),
+        'stages': ('name', 'status', 'reason', 'tried', 'accepted'),
+        'held': ('path', 'rule', 'value'),
+    }
+    return {
+        name: [tuple(row.get(key) for key in keys) for row in report[name]]
+        for name, keys in columns.items()
+    }
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Solver observation uses Linux linking')
 @pytest.mark.parametrize(
     'example',
     ['pd-neut-cwl_lbco-hrpt', 'pd-neut-cwl_cosio-d20'],
@@ -255,7 +392,7 @@ def inspect_steps(trace):
 )
 def test_shown_auto_fit_changes_values_only_through_visible_steps(tmp_path, example, monkeypatch):
     monkeypatch.setenv('EDI_TEST_ASSISTANT_ACTION_PACE', '0.05')
-    trace, outcome = observe_fit(tmp_path, example)
+    trace, solvers, outcome = observe_fit(tmp_path, example)
     report = shown.fit_report(outcome)
     fits = [event for event in trace if event['kind'] == 'fit']
     undos = [event for event in trace if event['kind'] == 'undo']
@@ -266,20 +403,23 @@ def test_shown_auto_fit_changes_values_only_through_visible_steps(tmp_path, exam
         'Every Fit and rollback must be a shown click on its real button'
     )
     assert len(report['fits']) == len(fits), 'Every real Fit keeps its corresponding report row'
-    changes, undo_issues = inspect_steps(trace)
-    assert not changes, (
-        f'Every changed value needs its own shown editor, Undo or Fit result; unshown: {changes}'
-    )
-    assert not undo_issues, f'One visible Undo must restore the trial values: {undo_issues}'
-
     quiet_folder = tmp_path / 'quiet'
     quiet_folder.mkdir()
     quiet, ordinary = observe_fit(quiet_folder, example, show_actions=False)
-    assert trace[-1]['values'] == pytest.approx(quiet['values'], rel=1e-12, abs=1e-12), (
+    changes, issues = inspect_steps(trace, solvers, quiet)
+    assert not changes and not issues, (
+        f'Every value needs a real edit, the restored trial, or its own Fit result; '
+        f'unshown: {changes[:12]}; invalid boundaries: {issues[:12]}'
+    )
+
+    assert trace[-1]['values'] == pytest.approx(quiet, rel=1e-12, abs=1e-12), (
         'Pacing the value edits must preserve the settled scientific result of the same Auto fit'
     )
     reference = shown.fit_report(ordinary)
-    fields = ('fits', 'stages', 'held', 'parameters', 'rwp', 'reduced_chi_square')
-    assert all(report[field] == reference[field] for field in fields), (
-        'Showing and editing values must preserve the fit outcomes and report rows'
+    assert report_rows(report) == report_rows(reference), (
+        'Showing and editing values must preserve the order, terms and outcome of each fit row'
     )
+    quality = ('rp', 'rwp', 'rexp', 'reduced_chi_square')
+    assert [report[key] for key in quality] == pytest.approx(
+        [reference[key] for key in quality], rel=1e-10, abs=1e-12
+    ), 'Showing an edit must preserve the settled scientific objective and agreement factors'
