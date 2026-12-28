@@ -88,12 +88,21 @@ def test_every_save_delegate_publishes_exact_planned_carried_record_content(
         assert row['originalUserSourceConserved'], (
             'Retiring a private browser/archive cache leaves the original user input bytes intact'
         )
-    if phase == 'copy' and mutation == 'same-size' and (
-        route == 'save-as' or route.startswith(('fresh-', 'existing-', 'assistant-'))
+    if (
+        phase == 'copy'
+        and mutation == 'same-size'
+        and (route == 'save-as' or route.startswith(('fresh-', 'existing-', 'assistant-')))
     ):
-        assert row['refused'] and not row['committed'] and row['destinationUnchanged'], (
-            'A late change to the source refuses the copy and leaves the destination intact'
+        assert row['boundaries'] in (
+            ['actual recursive tree copy'],
+            ['actual planned payload transfer'],
+        ), 'The late record change is injected by the real copy delegate'
+        assert row['refused'] and row['settled'] and not row['replanned'], (
+            'The original copy finishes refused without asking for a new plan'
         )
+        assert (
+            not row['committed'] and not row['destinationWritten'] and row['destinationUnchanged']
+        ), 'A refused copy never writes the user destination, including a write later rolled back'
     if (row['refused'] or row['replanned']) and not row['committed']:
         assert row['destinationUnchanged'], (
             'A record save refused before publication retains every previous user destination byte'
@@ -106,18 +115,18 @@ def test_every_save_delegate_publishes_exact_planned_carried_record_content(
         assert row['committed'] and not row['refused'] and not row['replanned'], (
             'Owned metadata rewrites alone permit a normal successful actual Save'
         )
+    if row['committed'] and not row['refused'] and not row['replanned']:
         if route == 'save':
             assert any(
-                publication['boundary'] == 'native rename frontier'
+                publication['boundary'] == 'successful whole-folder move'
                 for publication in row['recordPublications']
-            ), 'Plain Save publishes the new record at its native folder swap'
-        if route == 'save-archive':
-            record = gemmi.cif.read_string(
-                'data_saved_archive\n' + row['savedArchiveRecord']
-            ).sole_block()
+            ), 'Plain Save publishes the new record at its successful move into the destination'
+        if route in {'save', 'save-archive'}:
+            saved = row['savedRecord']
+            record = gemmi.cif.read_string('data_saved_project\n' + saved).sole_block()
             assert gemmi.cif.as_string(record.find_value('_metadata.description') or '') == (
                 'Independently authored live save description'
-            ), 'The saved ZIP contains the description edited after opening that ZIP'
-            assert carried(row['savedArchiveRecord']) == expected, (
-                'The saved ZIP preserves the complete carried record with the new description'
+            ), 'The published project.edi contains the description edited on the live project'
+            assert carried(saved) == expected, (
+                'The published project.edi keeps all carried content alongside the edit'
             )

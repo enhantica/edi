@@ -100,7 +100,8 @@ QByteArray downloadedArchive;  // the last archive handed to the browser as a do
 void sealAfterCore(const QString&);
 void sealBeforeCopy(const QString&, const QString&);
 void sealAfterCopy(const QString&);
-void sealBeforeRename(const QString&, const QString&);
+bool sealBeforeRename(const QString&, const QString&);
+void sealAfterRename(const QString&, bool);
 extern thread_local std::function<void(const QString&, const QString&)> beforeSaveMove;
 thread_local QString lateSaveDestination;
 thread_local QByteArray lateSaveBytes;
@@ -1959,9 +1960,10 @@ extern "C" void transaction_real_publish_fresh(const std::string&, const std::st
 namespace edi::detail {
 void publish_fresh_project_path(const std::string& source, const std::string& target) {
     ownerCoreAttempt();
-    sealBeforeRename(QString::fromStdString(source), QString::fromStdString(target));
+    const auto destination = QString::fromStdString(target);
+    const bool wholeFolder = sealBeforeRename(QString::fromStdString(source), destination);
     transaction_real_publish_fresh(source, target);
-    sealCommitted(QString::fromStdString(target));
+    sealAfterRename(destination, wholeFolder);
 }
 }  // namespace edi::detail
 edi::Project transaction_real_load_project(const std::string&, const edi::WarningSink&)
