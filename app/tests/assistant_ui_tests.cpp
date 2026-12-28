@@ -8398,7 +8398,8 @@ private slots:
         QCOMPARE(out.size(), 1);
         qInfo().noquote() << "order:" << order.join(' ');
         QVERIFY2(out.front().value("adopted").toBool(), QJsonDocument(out.front()).toJson(QJsonDocument::Compact).right(800).constData());
-        static const QRegularExpression tries("^click fit( (undo )?click fit)+( undo)?$");
+        // The last run fits nothing: it takes the result over, without a click.
+        static const QRegularExpression tries("^click fit( (undo )?click fit)+( undo)? fit$");
         QVERIFY2(tries.match(order.join(' ')).hasMatch(), qPrintable(order.join(' ')));
         QVERIFY2(order.mid(0, order.lastIndexOf("click")).contains("undo"), "A try goes back before the next one");
     }
@@ -8471,10 +8472,9 @@ private slots:
             after = stagedState(*session.project()->assistantProject());
         };
         QList<QJsonObject> out;
-        toolAnswers(project, storage.filePath("covered"),
-                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}},
-                     QJsonObject{{"tool", "undo_fit"}, {"arguments", QJsonObject{}}}},
-                    true, out, watch, settled, 300000);
+        QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}};
+        if (meanwhile != "stop") tools.append(QJsonObject{{"tool", "undo_fit"}, {"arguments", QJsonObject{}}});  // a Stop ends the turn
+        toolAnswers(project, storage.filePath("covered"), tools, true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         for (const auto& answer : out) qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact).right(500);
         QVERIFY2(!trial.isEmpty() && trial != before, "The fit offers the Undo of a trial");
@@ -8508,7 +8508,8 @@ private slots:
         QTest::newRow("another parameter") << "other";
         QTest::newRow("the field goes") << "gone";
         QTest::newRow("the field is covered") << "covered";
-        QTest::newRow("closed by the user") << "escape";
+        QTest::newRow("closed by the user's Escape") << "escape";
+        QTest::newRow("closed by the user's press") << "press";
     }
     void shownHeldValueChangesInItsOpenField() {
         QFETCH(QString, edit);
@@ -8595,6 +8596,7 @@ private slots:
                 QTimer::singleShot(0, assistant, [&, model, held, assistant, root] {
                     if (edit.isEmpty()) assistant->cancel();
                     else if (edit == "escape") QTest::keyClick(root, Qt::Key_Escape);
+                    else if (edit == "press") QTest::mouseClick(root, Qt::LeftButton, {}, namedItem(root->contentItem(), "statusBar.fit.button")->mapToScene({-200, 5}).toPoint());
                     else if (edit == "gone") {
                         QObject* popup = nullptr;
                         for (auto* item = open.data(); item && !popup; item = item->parentItem())
@@ -8644,7 +8646,7 @@ private slots:
             QCOMPARE(differ.size(), 3);
             for (const auto& row : differ) QVERIFY2(row.contains("cell.length_") && row.contains(" -> 3.8912 "), qPrintable(differ.join('\n')));
         } else QVERIFY2(differ.isEmpty(), qPrintable(differ.join('\n')));
-        QCOMPARE(fits, edit == "escape" ? 1 : 0);
+        QCOMPARE(fits, edit == "escape" || edit == "press" ? 1 : 0);
         const QString said = out.isEmpty() ? QString() : out.front().value("message").toString();
         if (edit == "gone") QVERIFY2(said.contains("did not show the new value"), qPrintable(said));
         if (edit == "covered") QVERIFY2(said.contains(field + " did not answer within"), qPrintable(said));
