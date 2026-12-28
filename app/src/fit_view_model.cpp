@@ -105,7 +105,7 @@ QString status_text(ShownStatus shown) {
     return shown.best_state ? FitViewModel::tr("Best state kept") : status_text(shown.status);
 }
 
-// A hand-back names the stage it stopped at; the stages before it are kept, or with nothing kept it is a failed fit.
+// A hand-back names the stage it stopped at; the stages before it are kept.
 QString handed_back_text(const edi::FitSequenceReport& sequence, const QList<ParameterItem*>& items) {
     int number = 0;
     QString at;
@@ -114,10 +114,6 @@ QString handed_back_text(const edi::FitSequenceReport& sequence, const QList<Par
         if (stage == sequence.handed_back_at())
             at = FitViewModel::stagedName(number, stage->name, stage->added.empty() ? stage->tried : stage->added, items);
     }
-    if (sequence.project_restored)
-        return !at.isEmpty()   ? FitViewModel::tr("Failed at %1").arg(at)
-               : sequence.rise ? FitViewModel::tr("Failed: %1").arg(QString::fromStdString(edi::FitWords::rule("objective_rose")))
-                               : FitViewModel::tr("Failed");
     return at.isEmpty() ? FitViewModel::tr("Handed back") : FitViewModel::tr("Handed back at %1").arg(at);
 }
 
@@ -3111,11 +3107,7 @@ void FitViewModel::presentUnadopted(const edi::FitReport& report, bool automatic
     if (report.shown_start_restored) showSequenceStart();
     if (owner_.retired_) return;
     if (unapplied) setProgress(QString(), QString(), tr("Fit not applied"), QStringLiteral("notApplied"));
-    else setProgress(QString(), QString(),
-                     report.sequence && report.sequence->project_restored && report.sequence->status == "handed_back"
-                         ? handed_back_text(*report.sequence, owner_.registry_->items())
-                         : status_text(report.status),
-                     outcome_key(report.status));
+    else setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
     if (owner_.retired_) return;
     setElapsed(duration(waited));
     if (owner_.retired_) return;

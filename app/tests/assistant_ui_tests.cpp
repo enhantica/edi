@@ -2491,12 +2491,10 @@ private slots:
         report.stages.resize(3);
         report.stages.back().reason = report.reason;
         QVERIFY(!report.handed_back_at());  // never at a note
-        // With nothing kept, it is the step whose last fit says why, unless the end as a whole was worse than the start.
-        outcome.fits.back().reason = "engine_refusal: no result";
-        report.stages = {last, outcome, weak, refused};
-        report.project_restored = true;
+        // With the project given back whole, no step is named.
+        report.stages = {last, refused};
         QCOMPARE(report.handed_back_at(), &report.stages.at(1));
-        report.rise.emplace();
+        report.project_restored = true;
         QVERIFY(!report.handed_back_at());
         // A single crystal's note has its own factor, also from the saved text.
         edi::FitSequenceReport crystal;
@@ -4288,7 +4286,7 @@ private slots:
                      "The unsuccessful displacement trial must leave the starting project in place");
             QVERIFY2(live.aliases.empty() && live.constraints.empty(), "Hand-back takes the shown aliases and constraint back");
             QVERIFY2(stagedState(live) == before, "Hand-back restores the starting values, free marks and relations");
-            QVERIFY2(project->fit()->status().startsWith("Failed at Step "), qPrintable(project->fit()->status()));
+            QCOMPARE(project->fit()->status(), QString("Failed"));
         } else if (replayRelation) {
             QCOMPARE(answer.value("status").toString(), QString("edited"));
             QVERIFY2(hasMixedSiteTie(live), "The shown relation editor must keep the actual mixed-site tie");

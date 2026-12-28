@@ -210,8 +210,8 @@ struct FitSequenceReport {
     std::vector<const FitSequenceStageOutcome*> in_order() const;
     /// Whether it is of a single crystal, whose factors are R(F²) and wR(F²).
     bool single_crystal() const { return family == FitSequenceFamily::SingleCrystalCw || family == FitSequenceFamily::SingleCrystalTof; }
-    /// The step a fit handed back stopped at: the first of those at its end refused for the report's reason or, with nothing
-    /// kept, the one whose last fit says why. Null for none, as when the kept end itself was worse than the start.
+    /// The step at which a fit that kept the steps before it was handed back: the first of those at its end refused for the
+    /// report's reason. Null for none, and when the project was given back whole.
     const FitSequenceStageOutcome* handed_back_at() const;
     std::vector<std::string> relations_added;
     std::optional<FitResultBase> result;  ///< the last accepted fit's own result, when one was accepted
