@@ -251478,6 +251478,7 @@ UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_a_named_script_c
 0.280	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[desktop-linux]
 0.280	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[desktop-macos]
 0.120	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[diagnostics]
+0.743	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[foreign-scan-path]
 2.470	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[linked-absolute]
 2.550	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[linked-fit]
 2.560	tests/system/py/test_ci_cadence.py::test_inventory_migration_refuses_every_dropped_successor[linked-parent]
