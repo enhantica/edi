@@ -2017,10 +2017,10 @@ jobs:
     runs-on: *macos
     steps: *system-steps
 
-  # The CIF matrices on macOS, in the weekly macOS full run only, split like the Linux ones.
+  # CIF cases run on Linux for release candidates and on macOS in its weekly full run (ADR-0147).
   cif-macos:
     timeout-minutes: 90  # runs in the macOS full run only, which has not passed yet
-    name: CIF · macOS · ${{ matrix.part }}/8
+    name: CIF · macOS · ${{ matrix.part }}/36
     if: ${{ !cancelled() && needs.build-macos.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' }}
     environment: crysta-source
     needs: [changes, build-macos]
@@ -2028,22 +2028,21 @@ jobs:
       APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
       APP_PLATFORM: macOS
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      SYSTEM_PARTS: 8
+      SYSTEM_PARTS: 36
       SYSTEM_TIER: cif
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
       JOB_MINUTES: 90
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+               19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
     runs-on: *macos
     steps: *system-steps
 
-  # The two CIF matrices: about 215,000 short cases that read files and need no screen. The candidate runs them on
-  # Linux; the weekly macOS full run runs them on macOS too (ADR-0147).
   # The files that compile an app of their own (ci-shards.json `builders`), a part for each app: the build alone can
   # take most of a part's time. A fixture that builds counts as setup, so setup has 105 minutes here.
   builders:
@@ -2073,7 +2072,7 @@ jobs:
 
   cif:
     timeout-minutes: 90  # runs in a release candidate only; none has passed with these parts yet
-    name: CIF · Linux · ${{ matrix.part }}/8
+    name: CIF · Linux · ${{ matrix.part }}/20
     if: ${{ !cancelled() && needs.build-linux.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.cif == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
     needs: [changes, build-linux]
@@ -2081,14 +2080,14 @@ jobs:
       APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
       APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      SYSTEM_PARTS: 8
+      SYSTEM_PARTS: 20
       SYSTEM_TIER: cif
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
       JOB_MINUTES: 90
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -2790,8 +2789,7 @@ jobs:
         run: >-
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_artifact.py
           --artifact build/edi-windows-app-artifact --work build/app-windows --attempt "$APP_ATTEMPT"
-      # Under the packaging environment, whose Qt the runner loads. A crash leaves a minidump, and each call's log
-      # names every click and step (tools/ci/windows_app_cases.py).
+      # Use the packaging environment's Qt. Keep minidumps in the runner's temp directory.
       - name: App cases on Windows
         id: windows-cases
         if: ${{ steps.shard.outputs.windows_cases == 'true' && (!cancelled() && steps.windows-build.outcome == 'success') }}
@@ -2800,14 +2798,14 @@ jobs:
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_cases.py
           --runner build/app-windows/app/edi_app_tests.exe --cases tests/windows-app-cases.txt
           --expected-commit "$GITHUB_SHA"
-          --dumps build/app-windows/cases/dumps --logs build/app-windows/cases/logs
-      - name: Upload the Windows app cases' logs and crash dumps
+          --dumps "$RUNNER_TEMP/edi-windows-case-dumps" --logs build/app-windows/cases/logs
+      - name: Upload the Windows app cases' logs
         if: ${{ steps.shard.outputs.windows_cases == 'true' && (!cancelled() && steps.windows-cases.outcome != 'skipped') }}
         uses: ./.github/actions/store
         with:
           artifact: app-windows-cases
           withhold: 'true'
-          path: build/app-windows/cases
+          path: build/app-windows/cases/logs/*.log
           if-no-files-found: ignore
           retention-days: 7
       - name: Keep every test's outcome

@@ -45,6 +45,7 @@ SELF = 'Report'
 UNCHANGED = 'App inputs unchanged, so the app is not built or tested'
 STAGES = ('build', 'test', 'static')
 FINAL = ('passed', 'failed', 'skipped')
+CIF_PARTS = {'Linux': 20, 'macOS': 36}
 
 
 def on_platform(name: str, platform: str) -> bool:
@@ -413,12 +414,27 @@ def gather(folder: Path) -> tuple[list[dict], list[dict]]:
     return expand_files(expected), parts
 
 
+def missing_cif_jobs(expected: list[dict], found: list[dict]) -> list[str]:
+    """Require every planned part on platforms whose build listed CIF cases."""
+    platforms = {row['platform'] for row in expected if row['part'] == 'cif'}
+    present = {job['name'] for job in found if result(job) != 'skipped'}
+    missing = []
+    for platform in sorted(platforms):
+        total = CIF_PARTS[platform]
+        for part in range(1, total + 1):
+            name = f'CIF · {platform} · {part}/{total}'
+            if name not in present:
+                missing.append(f'{name}: planned job is missing or skipped')
+    return missing
+
+
 def report_outcomes(args: argparse.Namespace, found: list[dict], executions: list[dict]) -> int:
     """Compare the lists with the records, save every outcome, and show what does not add up."""
     folder, head = Path(args.outcomes), os.environ.get('GITHUB_SHA', '')
     expected, parts = gather(folder)
     parts, unbound = bind(parts, executions, found)
     unbound += lists_problems(folder, found)
+    unbound += missing_cif_jobs(expected, found)
     previous = json.loads(Path(args.previous).read_text(encoding='utf-8')) if args.previous else []
     if args.one_platform:
         problems = account(expected, parts)[0]

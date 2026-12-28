@@ -94,6 +94,9 @@ Item {
             ChartBackendProof.watch(app.contentItem);
             startBacklog(fit, false);
             tryCompare(fit, "scanPatternUpdates", 162, 90000, "While the Pattern chart stays shown, every waiting file is drawn");
+            const showing = findChild(app, "statusBar.fit.showing");
+            verify(showing !== null, "The backlog actor reaches the real display-progress label");
+            tryCompare(showing, "visible", false, 3000, "Showing N of M has gone before the synchronized frame receipt is taken");
             settled();
             verify(waitForPolish(app, 2000), "The application stops requesting polish once the queued pattern presentations are complete");
             const frames = PatternProof.followFrames();

@@ -229,10 +229,22 @@ Item {
             verify(/^_experiment_type\.beam_mode[ \t]+(["'])constant wavelength\1[ \t]*$/m.test(editor.text),
                    "The CIF Text tab quotes the beam mode containing a space");
             verify(/_data\.intensity_meas\b/.test(editor.text), "Everything includes the actual measured data");
-            for (const tag of ["_data.d_spacing", "_data.intensity_calc", "_data.intensity_bkg", "_data.calc_status", "_pd_calc.component_intensities_net"])
-                verify(editor.text.includes(tag), "Everything exposes every required calculated-data column and both structure curves: " + tag);
+            const dataTags = editor.text.match(/^_data\.\w+/gm) ?? [];
+            for (const tag of ["_data.d_spacing", "_data.intensity_calc", "_data.intensity_bkg", "_data.calc_status", "_data.intensity_calc_nuclear"])
+                verify(dataTags.includes(tag), "Everything exposes each required calculated-data column: " + tag);
+            verify(!dataTags.includes("_data.intensity_calc_magnetic"), "The two nuclear structures do not add a magnetic column");
+            verify(!editor.text.includes("_pd_calc.component_intensities_net"), "Everything uses the current calculated-data tags");
+            const nuclear = dataTags.indexOf("_data.intensity_calc_nuclear");
+            const dataStart = editor.text.indexOf(dataTags[dataTags.length - 1]) + dataTags[dataTags.length - 1].length;
+            const dataBody = editor.text.slice(dataStart).replace(/^\r?\n/, "").split(/\r?\n[ \t]*\r?\n/)[0];
+            const dataRows = dataBody.trim().split(/\r?\n/);
             const points = Probe.rows(Session.project.currentExperiment.pattern);
             verify(points.length > 0, "The measured-data table has real calculated rows");
+            compare(dataRows.length, points.length, "Everything gives every measured point a calculated-data row");
+            for (const row of dataRows) {
+                const cells = row.match(/\[[^\]]*\]|\S+/g);
+                verify(/^\[\s*[-+\d.eE]+\s+[-+\d.eE]+\s*\]$/.test(cells[nuclear]), "Each nuclear list contains one numeric contribution per linked structure: " + cells[nuclear]);
+            }
             for (const point of points)
                 verify(Math.abs(point.residual - (point.intensityMeas - point.intensityCalc)) <= 1e-12 * Math.max(1, Math.abs(point.intensityCalc)), "The measured-data residual is the observed intensity less the calculated intensity");
             const everythingCategories = new Set((editor.text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
@@ -264,7 +276,9 @@ Item {
             tryCompare(editor, "readOnly", false, 1000, "Returning to Editable restores editing");
             tab.destroy();
             tab = null;
-            verify(Session.openExample("pd-neut-cwl_lbco_simulation"), "The experiment-type counterexample opens a real calculation-only project");
+            Session.closeProject();
+            const simulation = "pd-neut-cwl_lbco_simulation";
+            verify(Examples.fixture(Session, simulation), "The experiment-type counterexample opens the retained calculation-only project");
             verify(Session.project.currentExperiment.calculationOnly, "The counterexample holds no measured observations");
             const simulationEditor = openText(Session.project.currentExperiment);
             compare(simulationEditor.readOnly, false, "The calculation-only counterexample opens in Editable view");
@@ -486,11 +500,14 @@ Item {
                 report: report
             });
             verify(tab !== null, "The production report Export group loads for the ZIP project");
+            tab.collapsed = false;
             reportSaved.target = report;
             reportSaved.clear();
             const save = findChild(tab, "report.save");
-            verify(save !== null, "The actual Save report action is available");
-            click(save);
+            tryVerify(() => save !== null && save.enabled && Ui.exposed(save), 2000,
+                "The default-folded Export group is expanded before pressing Save report");
+            const point = Ui.clickPoint(save);
+            mouseClick(save, point.x, point.y);
             tryCompare(reportSaved, "count", 1, 5000, "Save report publishes a finished report");
             const members = proof.archiveMembers(archive);
             verify(members.some(name => /^reports\/.+\.html$/.test(name)), "Save report rewrites the opened ZIP with its HTML under reports");

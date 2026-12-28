@@ -34,7 +34,7 @@ import pytest
 import yaml
 from compression import zstd
 
-from tests.fixtures.e09_t75_workflow import STORE_ACTION, active, artifact_options
+from tests.fixtures.e09_t75_workflow import STORE_ACTION, active, artifact_options, source_ci_jobs
 from tests.fixtures.fast_ci.workflow import run_shell
 from tests.integration.py import test_crysta_source_archive as source_archive
 
@@ -786,6 +786,22 @@ def test_public_artifacts_exclude_engine_object_code_and_runner_names():
     assert not public_artifact_findings(workflows()), (
         'Public uploads expose reviewed evidence, exact qualified delivery products or same-run '
         'native transport, without runner identities or arbitrary binary directories'
+    )
+
+
+def test_windows_app_case_upload_contains_only_logs():
+    steps = source_ci_jobs()['test-windows']['steps']
+    paths = [
+        options['path']
+        for step in steps
+        if (options := artifact_options(step)).get('name') == 'app-windows-cases'
+    ]
+    assert paths == ['build/app-windows/cases/logs/*.log'], (
+        'The Windows app-case upload must select only per-call logs, even after a crash'
+    )
+    command = next(step['run'] for step in steps if step.get('id') == 'windows-cases')
+    assert '--dumps "$RUNNER_TEMP/edi-windows-case-dumps"' in command, (
+        'Windows crash dumps must stay in the runner temporary directory outside the log tree'
     )
 
 

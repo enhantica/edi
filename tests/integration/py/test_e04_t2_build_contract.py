@@ -236,6 +236,24 @@ def require_report(jobs):
     )
 
 
+def assert_cif_matrices(rows, workflow_jobs):
+    required = set()
+    for key, platform, count in (('cif', 'Linux', 20), ('cif-macos', 'macOS', 36)):
+        cif_names = {f'CIF · {platform} · {part}/{count}' for part in range(1, count + 1)}
+        assert {name for job_key, name, _ in rows if job_key == key} == cif_names, (
+            f'{platform} expands every planned CIF part with the right job name'
+        )
+        cif_job = workflow_jobs[key]
+        assert cif_job['env']['SYSTEM_PARTS'] == count, (
+            f'{platform} splits the cases into the same number of parts as the matrix'
+        )
+        assert cif_job['timeout-minutes'] == cif_job['env']['JOB_MINUTES'] == 90, (
+            f'{platform} keeps the CIF matrix job and runner limits aligned at 90 minutes'
+        )
+        required.update(cif_names)
+    return required
+
+
 def test_ci_job_names_state_area_and_platform_and_share_matrices():
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
         jobs,
@@ -264,7 +282,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         required |= {f'native · {platform}' for platform in desktop_platforms}
         for platform in ('Linux', 'macOS'):
             required |= {f'system · {platform} · {part}/24' for part in range(1, 25)}
-            required |= {f'CIF · {platform} · {part}/8' for part in range(1, 9)}
+        required |= assert_cif_matrices(rows, workflow_jobs)
         # The night builds of the app's own test programs, in parts of their own.
         required |= {f'app builders · Linux · {part}/5' for part in range(1, 6)}
         required |= {
