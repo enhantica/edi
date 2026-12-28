@@ -23868,96 +23868,6 @@ error = "AssertionError tests/system/py/test_features_reference.py:86"
 issue = "500"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_bragg_structure_labels_have_the_app_structure_icon_and_colour[pattern]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:149"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_bragg_structure_labels_have_the_app_structure_icon_and_colour[report]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:149"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_bragg_ticks_use_the_actual_app_structure_colour[pattern]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:107"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_bragg_ticks_use_the_actual_app_structure_colour[report]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:107"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_box_matches_the_app_readout_including_miller_indices[tick-pattern]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:89"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_box_matches_the_app_readout_including_miller_indices[tick-report]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:89"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_lines_and_segments_have_the_apps_semantic_colours[point-pattern]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:129"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_lines_and_segments_have_the_apps_semantic_colours[point-report]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:129"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_lines_and_segments_have_the_apps_semantic_colours[tick-pattern]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:120"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_lines_and_segments_have_the_apps_semantic_colours[tick-report]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:120"
-issue = "500"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_report_and_native_notebook_page_share_the_chart_spec_apart_from_document_typography"
 platforms = ["Linux"]
 owner = "slot A"
@@ -23969,9 +23879,9 @@ issue = "500"
 nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_report_and_native_notebook_parameter_tables_share_stripes_and_padding"
 platforms = ["Linux"]
 owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
+reason = "The complete report has no standalone free-parameter list, so its tables cannot match the notebook list’s column vocabulary in this fixture."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:201"
+error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:252"
 issue = "500"
 
 [[test]]
