@@ -18622,12 +18622,12 @@ error = "tests/unit/app/tst_table_geometry.qml(668) (reflections-#) The rendered
 issue = "505"
 
 [[test]]
-nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_ordinary_datablock_names_at_minimum_width"
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_ordinary_instrument_header_fits_at_minimum_width"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "At the supported 360 px window width the ordinary Experiments table's Instrument file header and rightmost controls overflow its viewport by about 57 px. The layout fix is deferred to 27.1."
+reason = "At the supported 360 px window width the ordinary Experiments table's Instrument file header extends past its viewport. The layout fix is deferred to 27.1."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(842) () 'The header cell experiments.header.instrument overflows the minimum-width table: #.# in # px' returned FALSE. ()"
+error = "tests/unit/app/tst_table_geometry.qml(923) () 'The header cell experiments.header.instrument overflows the minimum-width table: #.# in # px' returned FALSE. ()"
 issue = "pending-experiments-table-minimum-width"
 single_failure = true
 

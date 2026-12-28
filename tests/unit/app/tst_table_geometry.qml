@@ -799,6 +799,9 @@ Item {
         }
         function test_ordinary_datablock_names_at_minimum_width() { checkDatablockNamesFit({scan: false}); }
         function test_scan_datablock_names_with_extracts_at_minimum_width() { checkDatablockNamesFit({scan: true}); }
+        function test_ordinary_instrument_header_fits_at_minimum_width() {
+            checkDatablockNamesFit({scan: false, instrumentHeaderOnly: true});
+        }
 
         function openDatablockScan(names) {
             const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/scan-sequential"));
@@ -829,19 +832,20 @@ Item {
             compare(JSON.stringify(loadedRules), JSON.stringify(rules),
                 "The loaded scratch project retains each extract rule's id, target, pattern and required flag in order");
         }
-        function assertDatablockRowFits(table, row, header) {
+        function assertDatablockRowFits(table, row, header, separateEdge = "") {
             const cells = Render.cells(row).filter(cell => cell.visible);
             verify(cells.length > 0, "The minimum-width observation finds the actual " + header + " cells");
             let last = 0;
-            for (const cell of cells) {
+            for (const [index, cell] of cells.entries()) {
                 const left = cell.mapToItem(table, 0, 0).x;
                 const right = cell.mapToItem(table, cell.width, 0).x;
-                const name = cell.objectName || cell.text || String(cell);
+                const name = cell.objectName || cell.text || "column " + (index + 1);
                 verify(cell.width > 0 && left >= last - 0.6,
                     "Every visible " + header + " cell has width and does not overlap its neighbour: " + name);
-                verify(right <= table.width + 0.6,
-                    "The " + header + " cell " + name + " overflows the minimum-width table: "
-                    + right + " in " + table.width + " px");
+                if (name !== separateEdge)
+                    verify(right <= table.width + 0.6,
+                        "The " + header + " cell " + name + " overflows the minimum-width table: "
+                        + right + " in " + table.width + " px");
                 last = right;
             }
         }
@@ -888,7 +892,8 @@ Item {
                         "The production model owns both independent experiment names");
             }
             compare(Session.project.scan, data.scan, "The name actor uses the requested real project mode");
-            const widths = data.scan ? [1150, AppSizes.minimumAppWidth] : [1150, 930, AppSizes.minimumAppWidth];
+            const widths = data.instrumentHeaderOnly ? [AppSizes.minimumAppWidth] : data.scan
+                ? [1150, AppSizes.minimumAppWidth] : [1150, 930, AppSizes.minimumAppWidth];
             const owner = data.scan ? datasets : experiments;
             const prefix = data.scan ? "datasets" : "experiments";
             for (const width of widths) {
@@ -910,16 +915,22 @@ Item {
                 settleGeometry(table, group);
 
                 const atMinimum = width === AppSizes.minimumAppWidth;
-                if (atMinimum)
-                    assertDatablockRowFits(table, table.headerItem, "header");
+                if (data.instrumentHeaderOnly) {
+                    const instrument = Render.cells(table.headerItem)
+                        .find(cell => cell.visible && cell.objectName === "experiments.header.instrument");
+                    verify(instrument && instrument.width > 0, "The ordinary table renders the Instrument file header");
+                    const right = instrument.mapToItem(table, instrument.width, 0).x;
+                    verify(right <= table.width + 0.6,
+                        "The header cell experiments.header.instrument overflows the minimum-width table: "
+                        + right + " in " + table.width + " px");
+                    return;
+                }
                 if (data.scan)
                     assertExtractCells(table, table.headerItem, headings);
                 for (let index = 0; index < names.length; ++index) {
                     const name = names[index];
                     const row = table.itemAtIndex(index);
                     verify(row !== null && row.visible, "Each independently named block has a real visible row");
-                    if (atMinimum)
-                        assertDatablockRowFits(table, row, "row");
                     if (data.scan)
                         assertExtractCells(table, row, values);
                     const cell = Ui.find(row, prefix + ".name." + index);
@@ -950,6 +961,12 @@ Item {
                         + drawn + " in " + room + " px");
                     if (index === names.length - 1)
                         assertDatablockHover(cell, name);
+                }
+                if (atMinimum) {
+                    assertDatablockRowFits(table, table.headerItem, "header",
+                                           data.scan ? "" : "experiments.header.instrument");
+                    for (let index = 0; index < names.length; ++index)
+                        assertDatablockRowFits(table, table.itemAtIndex(index), "row");
                 }
                 group.destroy();
             }
