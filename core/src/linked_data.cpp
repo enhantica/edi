@@ -91,12 +91,14 @@ std::optional<ServedSeries> serve_series_blocks(const BraggPdExperiment& experim
             const std::lock_guard<std::mutex> held(where->lock);
             if (where->addresses.empty()) where->addresses = std::move(found);
         }
-        // The address in use, or empty when there is none left; `next` moves past one that could not be reached.
+        // The address in use, or empty when there is none left; `next` moves past one that could not be reached. An outage
+        // a cancelled read still brings moves nothing: other readers share the address, and the project may stay open.
         const auto current = [&where]() -> std::string {
             const std::lock_guard<std::mutex> held(where->lock);
             return where->at < where->addresses.size() ? where->addresses[where->at] : std::string();
         };
         const auto next = [&where](const std::string& failed) {
+            if (scan_wait_cancelled()) return false;
             const std::lock_guard<std::mutex> held(where->lock);
             if (where->at < where->addresses.size() && where->addresses[where->at] == failed) ++where->at;
             return where->at < where->addresses.size();

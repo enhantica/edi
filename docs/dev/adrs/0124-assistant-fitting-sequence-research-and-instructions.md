@@ -114,15 +114,16 @@ project. Source comments that name this ADR for a stage, a limit or a held value
     without the click.
   - Before each click the Free boxes, the relations and the values are exactly what that fit starts from, the stages
     kept before it included; a relation a stage adds is on the project first.
-  - A fit's values and pattern are shown when it ends. When the sequence does not keep them (a physical check, a strong
-    correlation, χ² no lower), the pointer clicks Undo and the kept values are back; only then are the boxes or the
-    relations changed and Fit clicked again. The one fit of everything starts over from the project's own values by an
-    Undo click of its own; after a trial that was not kept that one Undo goes straight to those values with the kept
-    boxes, so one rejection is always one Undo, also when the trial ended where it began. The Undo takes back values;
-    it puts back the sequence's relations only when no independent value differs. The boxes stay as the trial had
-    them, so changing them is always the visible re-selection. A
-    stage undone for the relation it added
-    alone goes back the same way. Undo takes back the sequence's own values only: a value the user changed stays.
+  - A fit's values and pattern are shown when it ends. When the sequence does not keep them (a physical check, a
+    strong correlation, χ² no lower) and the next fit starts from the kept values, the pointer clicks Undo and they
+    are back; only then are the boxes or the relations changed and Fit clicked again. Trial values that stay need no
+    Undo: the visible clicks are then those on the boxes, the relations and Fit (2026-12-28). A restart from the
+    project's own values, as the second fit of everything is, is a visible going back: an Undo click of its own. After
+    a trial that was not kept that one Undo goes straight to those values with the kept boxes, so one rejection whose
+    values go back is always one Undo, also when the trial ended where it began. The Undo takes back values; it puts
+    back the sequence's relations only when no independent value differs. The boxes stay as the trial had them, so
+    changing them is always the visible re-selection. A stage undone for the relation it added alone goes back the same
+    way. Undo takes back the sequence's own values only: a value the user changed stays.
   - When the one fit of everything is undone and it had other boxes or relations than the kept ones, the kept boxes
     are ticked and Fit is clicked once more, from the kept values; its result is the one adopted, and its `refit` row
     is in `terminal_trials`. If this fit is undone too, the kept values stand. "Other" is judged from what the project

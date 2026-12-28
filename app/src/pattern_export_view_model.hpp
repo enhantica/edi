@@ -76,6 +76,9 @@ class PatternExport : public QObject {
     Q_INVOKABLE void saveAll(const QUrl& folder, int plan = 0);
     // Stops the save; false, keeping it running, once its files are being put in place or downloaded.
     Q_INVOKABLE bool cancel();
+    /// Ends a save under way without a word, and leaves nothing of it: as the project closes, before its reads are cut
+    /// off. False once the save has passed its commit point: every file is there, and the folder takes its name.
+    bool stop();
     // The shown structure alone, by the CIF report's writer.
     Q_INVOKABLE QString structureName() const;
     Q_INVOKABLE void saveStructure(const QUrl& file);

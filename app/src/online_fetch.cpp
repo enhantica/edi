@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "edi/online_fetch.hpp"
+#include "edi/scan_demand.hpp"
 #include "web_fetch.hpp"
 
 namespace edi_app {
@@ -81,7 +82,7 @@ bool worker_reads_stopped() { return reads_stopped; }
 
 #ifndef Q_OS_WASM
 edi::online::FileReply download_to_file(const std::string& url, const std::string& path, std::uint64_t limit) {
-    return download_watched(url, path, limit, {});
+    return download_watched(url, path, limit, [](qint64, qint64) { return !edi::scan_wait_cancelled(); });
 }
 
 namespace {

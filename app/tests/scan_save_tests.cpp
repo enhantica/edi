@@ -13,6 +13,8 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #if defined(__linux__)
@@ -30,6 +32,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetricsF>
@@ -45,11 +48,16 @@
 #include <QScopeGuard>
 #include <QSettings>
 #include "scan_layer.hpp"
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QThreadPool>
+#include <QTimer>
 #include <QtTest/QtTest>
 #include <QtQml/qqmlextensionplugin.h>
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
+#include "online_fetch.hpp"
 #include "session.hpp"
 #include "assistant_data.hpp"
 #include "edi/assistant.hpp"
@@ -63,6 +71,7 @@
 #include "edi/parameter_walk.hpp"
 #include "edi/project_import.hpp"
 #include "edi/linked_data.hpp"
+#include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/scan_demand.hpp"
 #include "edi/project_archive.hpp"
@@ -5720,6 +5729,51 @@ private slots:
     }
 private:
     // The datasets of one HDF5 file outside the project, loaded as a linked series or copied in.
+    // Runs the current row in a process of its own and answers what went wrong there: an app that never ends is seen, and
+    // ended. Null inside that process, where the row itself runs.
+    static std::optional<QString> inItsOwnProcess() {
+        if (qEnvironmentVariableIsSet("EDI_TEST_OWN_PROCESS")) return std::nullopt;
+        QProcess process;
+        QProcessEnvironment with = QProcessEnvironment::systemEnvironment();
+        with.insert(QStringLiteral("EDI_TEST_OWN_PROCESS"), QStringLiteral("1"));
+        process.setProcessEnvironment(with);
+        process.setProcessChannelMode(QProcess::MergedChannels);
+        process.start(QCoreApplication::applicationFilePath(),
+                      {QStringLiteral("%1:%2").arg(QLatin1String(QTest::currentTestFunction()), QLatin1String(QTest::currentDataTag()))});
+        const bool ended = process.waitForFinished(60000);
+        if (!ended) {
+            process.kill();
+            process.waitForFinished();
+        }
+        const QString out = QString::fromLocal8Bit(process.readAll());
+        if (!ended) return QStringLiteral("it never ended\n") + out;
+        if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0) return QString();
+        return QStringLiteral("%1 %2\n").arg(process.exitStatus() == QProcess::NormalExit ? "exit code" : "crashed, signal").arg(process.exitCode()) + out;
+    }
+
+    // Closes the project, or ends the program in the order its main does: the event loop first, so no answer comes any
+    // more, then the reads, then the session. The milliseconds it took.
+    static qint64 leave(std::unique_ptr<edi_app::Session>& session, bool quit) {
+        QElapsedTimer took;
+        if (quit) {
+            QTimer::singleShot(0, qApp, [&took] {
+                took.start();
+                QCoreApplication::quit();
+            });
+            QCoreApplication::exec();
+            edi_app::stop_worker_reads();
+            QThreadPool::globalInstance()->clear();
+            QThreadPool::globalInstance()->waitForDone();
+            session.reset();
+        } else {
+            const QPointer<edi_app::ProjectViewModel> leaving(session->project());
+            took.start();
+            session->closeProject();
+            while (leaving && took.elapsed() < 50000) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        }
+        return took.elapsed();
+    }
+
     static QString openWithSeries(edi_app::Session& session, const QString& file, bool copy) {
         if (session.project() == nullptr &&
             !session.openProject(QUrl::fromLocalFile(
@@ -6664,19 +6718,165 @@ private slots:
         QCOMPARE(runFit(), QString());
     }
 
+    // The patterns of a linked HDF5 series, whose last one lies in a block of its own that the server never sends, or that
+    // it offers only as the whole file and then never sends. The project closes and the app quits within seconds, and no
+    // folder is left. Cancel ends the save as soon, and the project reads on: the next save has every pattern, also when
+    // the server answers the cancelled request with an outage at the last moment.
+    void aPatternSaveWaitsForNoSilentServer_data() {
+        QTest::addColumn<QString>("way");
+        QTest::addColumn<bool>("whole");
+        for (const char* way : {"close", "quit", "cancel"}) {
+            QTest::addRow("%s, a block", way) << QString::fromLatin1(way) << false;
+            QTest::addRow("%s, the whole file", way) << QString::fromLatin1(way) << true;
+        }
+        QTest::newRow("cancel, an outage for a block") << QStringLiteral("outage") << false;
+        QTest::newRow("cancel, an outage for the whole file") << QStringLiteral("outage") << true;
+    }
+    void aPatternSaveWaitsForNoSilentServer() {
+        QFETCH(QString, way);
+        QFETCH(bool, whole);
+        if (const auto wrong = inItsOwnProcess()) {
+            QVERIFY2(wrong->isEmpty(), qPrintable(*wrong));
+            return;
+        }
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        edi::online::set_cache_root(root.filePath(QStringLiteral("cache")).toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+
+        // The committed series of three patterns, moved so that the third begins the file's third block.
+        const QString committed = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5");
+        QFile file(committed);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        std::string bytes = file.readAll().toStdString();
+        const auto number = [](std::uint64_t value) {
+            std::string text;
+            for (int i = 0; i < 8; ++i) text += static_cast<char>(value >> (8 * i) & 0xff);
+            return text;
+        };
+        constexpr std::size_t kPatterns = 8224;  // where they are in the file
+        constexpr std::size_t kPattern = std::size_t{4} * 8;
+        constexpr std::size_t kFileEnd = 40;  // the superblock's field
+        constexpr auto kLastBlock = static_cast<std::size_t>(2 * edi::online::block_size);
+        const std::string three = bytes.substr(kPatterns, 3 * kPattern);
+        const std::size_t address = bytes.find(number(kPatterns));
+        QVERIFY(address != std::string::npos);
+        bytes.replace(address, 8, number(kLastBlock - 2 * kPattern));
+        bytes.replace(kFileEnd, 8, number(kLastBlock + kPattern));
+        bytes.resize(kLastBlock - 2 * kPattern);
+        bytes += three;
+
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        bool silent = true;
+        int held = 0;
+        QPointer<QTcpSocket> asking;  // the one held last
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            QTcpSocket* const socket = server.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+                const auto range = QRegularExpression(QStringLiteral("bytes=(\\d+)-(\\d+)")).match(QString::fromLatin1(socket->readAll()));
+                const std::size_t first = range.hasMatch() ? range.captured(1).toULongLong() : 0;
+                const std::size_t count = range.hasMatch() ? range.captured(2).toULongLong() - first + 1 : bytes.size();
+                const bool last = first == kLastBlock;
+                if (silent && (whole ? !range.hasMatch() : last)) {
+                    ++held;
+                    asking = socket;
+                    return;
+                }
+                const bool part = range.hasMatch() && !(whole && last);
+                const std::string body = part ? bytes.substr(first, count) : bytes;
+                socket->write(part ? QByteArray("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes ") + QByteArray::number(qulonglong(first)) + '-' +
+                                         QByteArray::number(qulonglong(first + count - 1)) + '/' + QByteArray::number(qulonglong(bytes.size())) + "\r\n"
+                                   : QByteArray("HTTP/1.1 200 OK\r\n"));
+                socket->write("Content-Length: " + QByteArray::number(qulonglong(body.size())) + "\r\n\r\n");
+                socket->write(body.data(), static_cast<qint64>(body.size()));
+            });
+        });
+
+        const QString path = root.filePath(QStringLiteral("project"));
+        {
+            edi::Project project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential");
+            edi::BraggPdExperiment& experiment = project.experiment();
+            const std::string table = edi::online::block_table_text(edi::online::block_table_of(bytes));
+            experiment.data_file = "series.h5";
+            experiment.data_path.clear();
+            experiment.data_url = "http://127.0.0.1:" + std::to_string(server.serverPort()) + "/series.h5";
+            experiment.data_digest = edi::online::sha256_hex(bytes);
+            experiment.data_bytes = bytes.size();
+            experiment.data_blocks = table;
+            experiment.data_blocks_digest = edi::online::sha256_hex(table);
+            experiment.data_member = edi::nexus::layout(committed.toStdString()).signal;
+            project.sequential_fit.file_pattern = "*";
+            edi::save_project(project, path.toStdString());
+        }
+        auto session = std::make_unique<edi_app::Session>(nullptr);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(path)), qPrintable(session->lastError()));
+        auto* project = session->project();
+        project->downloadCollectionData();
+        QTRY_VERIFY2_WITH_TIMEOUT(project->experiments()->rowCount() == 3 && project->readyForEdit() && !project->calculating(),
+                                  qPrintable(project->lastError()), 30000);
+        QCOMPARE(held, 0);
+        auto* writer = project->patternExport();
+        QSignalSpy saved(writer, &edi_app::PatternExport::saved);
+        QSignalSpy failed(writer, &edi_app::PatternExport::failed);
+        const QDir place(root.filePath(QStringLiteral("saved")));
+        QVERIFY(place.mkpath(QStringLiteral(".")));
+        const auto made = [&place] { return place.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); };
+        writer->saveAll(QUrl::fromLocalFile(place.path()));
+        QTRY_VERIFY2_WITH_TIMEOUT(writer->done() == 2 && held == 1,
+                                  qPrintable(QStringLiteral("%1 done, %2 held: %3").arg(writer->done()).arg(held).arg(project->lastError())), 30000);
+        if (way == QLatin1String("close") || way == QLatin1String("quit")) {
+            const qint64 took = leave(session, way == QLatin1String("quit"));
+            QVERIFY2(took < 5000, qPrintable(QStringLiteral("%1 ms").arg(took)));
+            QVERIFY2(made().isEmpty(), qPrintable(made().join(u',')));
+            return;
+        }
+        QVERIFY(writer->cancel());
+        if (way == QLatin1String("outage")) {
+            QVERIFY(asking);
+            asking->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n");
+            asking->flush();
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!writer->saving(), 5000);
+        QVERIFY2(made().isEmpty(), qPrintable(made().join(u',')));
+        QCOMPARE(saved.count() + failed.count(), 0);
+        silent = false;
+        writer->saveAll(QUrl::fromLocalFile(place.path()));
+        QTRY_COMPARE_WITH_TIMEOUT(saved.count() + failed.count(), 1, 30000);
+        QVERIFY2(failed.isEmpty(), qPrintable(failed.value(0).value(0).toString()));
+        QCOMPARE(QDir(place.filePath(made().value(0))).entryList(QDir::Files).size(), 3);
+    }
+
     // A scan linked online whose files are still downloading when a Save as with Copy data begins: the save fetches
     // the rest and checks each against the file list the project saved, so unchanged files are copied and the copy opens
     // without the cache, and a file whose bytes differ from that list is not saved.
+    // The same scan's patterns saved while its last file downloads. A server that never answers holds up no close and no
+    // quit: before, during and after that last read, asked for by the save itself or by the read ahead, they end within
+    // seconds and leave a folder with every pattern or none, the whole one once it takes its name. A file that is refused
+    // is told beside the others' patterns.
     void onlineScanCopiedWhileItsFilesDownload_data() {
         QTest::addColumn<bool>("differs");
         QTest::addColumn<bool>("fitted");
-        QTest::newRow("unchanged") << false << false;
-        QTest::newRow("differs from the list") << true << false;
-        QTest::newRow("fitted before the save") << false << true;
+        QTest::addColumn<QString>("patterns");
+        QTest::newRow("unchanged") << false << false << QString();
+        QTest::newRow("differs from the list") << true << false << QString();
+        QTest::newRow("fitted before the save") << false << true << QString();
+        QTest::newRow("patterns, one refused") << true << false << QStringLiteral("refused");
+        for (const char* way : {"close", "quit"})
+            for (const char* moment : {"before the last read", "during the last read", "during the read ahead", "after the last read",
+                                       "as the folder is named"})
+                QTest::addRow("patterns, %s %s", way, moment)
+                    << false << false << QStringLiteral("%1 %2").arg(QLatin1String(way), QLatin1String(moment));
     }
     void onlineScanCopiedWhileItsFilesDownload() {
         QFETCH(bool, differs);
         QFETCH(bool, fitted);
+        QFETCH(QString, patterns);
+        const bool leaves = !patterns.isEmpty() && patterns != QLatin1String("refused");
+        if (const auto wrong = leaves ? inItsOwnProcess() : std::nullopt) {
+            QVERIFY2(wrong->isEmpty(), qPrintable(*wrong));
+            return;
+        }
         QTemporaryDir cache;
         QTemporaryDir root;
         QVERIFY(cache.isValid() && root.isValid());
@@ -6733,7 +6933,9 @@ private slots:
         QStringList served;
         std::vector<std::function<void()>> waiting;
         bool holding = !fitted;
-        edi_app::Session session(nullptr);
+        bool writing = false;  // the patterns are being saved
+        auto owned = std::make_unique<edi_app::Session>(nullptr);
+        edi_app::Session& session = *owned;
         connect(&session, &edi_app::Session::projectChanged, &session, [&] {
             auto* project = session.project();
             if (!project || project->path() != source.path()) return;
@@ -6741,6 +6943,8 @@ private slots:
             project->setScanMemberFetcher([&](const QString&, const QString& name, const QString&, const auto& done) {
                 const auto found = files.find(name);
                 if (found == files.end()) return done({}, QStringLiteral("no such file"), false);
+                // The last file is not to be had until its patterns are read, so the save is the one that asks for it.
+                if (!patterns.isEmpty() && !patterns.endsWith(QLatin1String("read ahead")) && name == late && !writing) return done({}, QStringLiteral("not yet"), true);
                 QByteArray content = found->second;
                 if (differs && name == late) content.replace(content.indexOf('1'), 1, "2");
                 const auto answer = [&served, name, content, done] {
@@ -6768,6 +6972,47 @@ private slots:
         project->setIncludeDataOnSave(QStringLiteral("all"));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         const QString copy = root.filePath(QStringLiteral("copy"));
+        if (!patterns.isEmpty()) {
+            auto* writer = project->patternExport();
+            QSignalSpy saved(writer, &edi_app::PatternExport::saved);
+            QSignalSpy failed(writer, &edi_app::PatternExport::failed);
+            const QDir place(copy);
+            QVERIFY(place.mkpath(QStringLiteral(".")));
+            const auto made = [&place] { return place.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); };
+            const auto written = [&] { return QDir(place.filePath(made().value(0))).entryList(QDir::Files).size(); };
+            const auto demand = project->project().linked_scan_demand;
+            QTRY_COMPARE_WITH_TIMEOUT(demand->local_count(), demand->size() - 1, 60000);
+            const auto last = static_cast<int>(points.size()) - 1;
+            const auto answer = [](std::vector<std::function<void()>>& replies) {
+                for (const auto& reply : std::exchange(replies, {})) reply();
+            };
+            QVERIFY(!patterns.endsWith(QLatin1String("read ahead")) || !waiting.empty());
+            writing = true;
+            writer->saveAll(QUrl::fromLocalFile(copy));
+            if (!leaves) {
+                QTRY_VERIFY_WITH_TIMEOUT(writer->done() == last && !waiting.empty(), 60000);
+                answer(waiting);
+                QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 60000);
+                QVERIFY2(failed.first().first().toString().contains(late), qPrintable(failed.first().first().toString()));
+                QCOMPARE(made().size(), 1);
+                QCOMPARE(written(), last);
+                return;
+            }
+            const bool named = patterns.endsWith(QLatin1String("named"));
+            const bool answered = named || patterns.endsWith(QLatin1String("after the last read"));
+            const int done = patterns.endsWith(QLatin1String("before the last read")) ? last - 1 : last;
+            QTRY_VERIFY_WITH_TIMEOUT(writer->done() >= done && (done < last || !waiting.empty()), 60000);
+            if (answered) {
+                answer(waiting);
+                QTRY_VERIFY_WITH_TIMEOUT(named ? writer->finishing() || saved.count() > 0 : writer->done() > last, 60000);
+            }
+            const qint64 took = leave(owned, patterns.startsWith(QLatin1String("quit")));
+            QVERIFY2(took < 5000, qPrintable(QStringLiteral("%1 ms").arg(took)));
+            const auto folders = made();
+            QVERIFY2(folders.size() == (named ? 1 : 0) || (answered && folders.size() == 1), qPrintable(folders.join(u',')));
+            if (!folders.isEmpty()) QCOMPARE(written(), points.size());
+            return;
+        }
         // Answered once the save waits for it.
         holding = false;
         QTimer::singleShot(0, &session, [&waiting] {
