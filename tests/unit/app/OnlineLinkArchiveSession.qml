@@ -13,15 +13,25 @@ OnlineLoadSession {
         Session.closeProject();
         verify(Session.openProject(fixture.project), "The native save begins with a measured folder project");
         AppState.open(AppState.Page.Project);
-        settle();
+        Ui.waitForWorkflowPage(this, app, () => settle());
+        tryVerify(() => {
+            settle();
+            return app.pagesBuilt > 0;
+        }, 5000, "The live Project page is ready before locating Save As");
         Ui.expandGroup(this, Probe, app, "group.getStarted");
-        click(pageControl("project.saveAs"));
-        const panel = findChild(app, "project.saveAs.menu");
+        const save = pageControl("project.saveAs");
+        Ui.scrollIntoView(save);
+        const point = Ui.pointerAfterFrame(this, app, save);
+        mouseClick(save, point.x, point.y);
+        const panel = findChild(save, "project.saveAs.menu");
         verify(panel !== null, "Save as exposes the ordinary format chooser");
-        tryCompare(panel, "opened", true, 3000, "The project format chooser is shown");
-        const hdf5 = Array.from({length: panel.count}, (_, index) => panel.itemAt(index))
-                          .find(item => item.visible && /NeXus|HDF5/i.test(item.text));
-        verify(hdf5 !== undefined, "The native Save as chooser offers a NeXus project");
+        tryVerify(() => {
+            settle();
+            return panel.opened;
+        }, 3000, "The project format chooser is shown");
+        const hdf5 = findChild(panel, "project.saveAs.h5");
+        verify(hdf5 !== null && hdf5.visible && /NeXus|HDF5/i.test(hdf5.text),
+               "The native Save as chooser offers a NeXus project");
         click(hdf5);
         let dialogs;
         tryVerify(() => {
