@@ -111,7 +111,8 @@ background and the scale belong to the loaded data, in the order regions, backgr
    call — the assistant's admitted input, a non-local file — applies the defaults without asking: the assistant asks
    essential values beforehand through its own question cards (ADR-0058), and its admitted file is one the user
    already confirmed. A project set-up loads its data without the estimate and without the scale: it writes its own
-   scale and the background points it names, or else estimates once, after all its other values. When that estimate is
+   scale and the background points it names, or else estimates once, after all its other values and from the
+   measured pattern alone, so its points do not depend on whether a calculation is through. When that estimate is
    refused, the background stays empty and the set-up's scale stays. It makes one experiment, so a file with several
    detector banks or datasets is refused before anything is written. A set-up
    excludes exactly the regions it names, none when it names none, and its answer lists the detected regions left in.

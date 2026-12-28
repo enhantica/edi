@@ -13443,7 +13443,7 @@ struct AssistantViewModel::State {
         std::optional<ProjectViewModel::EditOutcome> estimated;
         if(adopted && creation->estimate_default && effect_current(created_target)) {
             const auto scope=begin_own_edit();
-            estimated=created_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
+            estimated=created_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get(),false,true);
             if(receiver && receiver->state_.get()==this) {
                 end_own_edit(scope);
                 if(effect_current(created_target) && native_call)native_refresh(*native_call);
@@ -13501,7 +13501,7 @@ struct AssistantViewModel::State {
         creation->adopted = creation->population->committed();
         std::optional<ProjectViewModel::EditOutcome> estimated;
         if(creation->adopted && creation->estimate_default && effect_current(completion_target)) {
-            estimated=completion_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get());
+            estimated=completion_target->estimateBackgroundFor(estimateMember,creation->estimate_outcome.get(),false,true);
         }
         if (!recipient || recipient->state_.get()!=this) return;
         end_own_edit(edit_scope);
@@ -16364,7 +16364,7 @@ struct AssistantViewModel::State {
                     const auto receipt=run->call.record->estimate_receipt;
                     if(!receipt)throw std::runtime_error("The original required Estimate outcome is unavailable");
                     if(!estimateMember)throw std::runtime_error("The original setup Estimate experiment is unavailable");
-                    const auto estimated=run->project->estimateBackgroundFor(estimateMember,receipt.get());
+                    const auto estimated=run->project->estimateBackgroundFor(estimateMember,receipt.get(),false,true);
                     if(!receiver || receiver->state_.get()!=this)return;
                     end_own_edit(scope);
                     if(!create_widget_owned(run))return;
