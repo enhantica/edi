@@ -88,7 +88,7 @@ def test_surfaces_call_the_dictionary_bridge_instead_of_their_own_tables():
             f'{relative} reaches the dictionary directly through its shared display bridge'
         )
     item = (ROOT / 'app/src/parameter_item.cpp').read_text()
-    assert 'edi::label(' in item and 'edi::units_label(' in item, (
+    assert 'edi::shown_label(' in item and 'edi::units_label(' in item, (
         'ParameterItem obtains the displayed parameter label and unit from the dictionary bridge'
     )
     table = (ROOT / 'app/src/parameter_table_model.cpp').read_text()

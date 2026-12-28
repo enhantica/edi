@@ -26830,3 +26830,93 @@ reason = "Fit policy refused the verified pre-ADR-0171 taurine SENJU project as 
 expires = 2027-01-15
 setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-cwl_lbco-hrpt]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The recorded sessions contain the old Auto fit report. Record the sessions again after the Auto fit changes are complete."
+expires = 2027-01-15
+error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:38"
+message_contains = "report schema differs from the verified recording. Archived only: ['one_fit', 'terminal_trials']."
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-tof_si-sepd]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The recorded sessions contain the old Auto fit report. Record the sessions again after the Auto fit changes are complete."
+expires = 2027-01-15
+error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:38"
+message_contains = "report schema differs from the verified recording. Archived only: ['one_fit', 'terminal_trials']."
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-xray-cwl_pbso4-lab]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The recorded sessions contain the old Auto fit report. Record the sessions again after the Auto fit changes are complete."
+expires = 2027-01-15
+error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:38"
+message_contains = "report schema differs from the verified recording. Archived only: ['one_fit', 'terminal_trials']."
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-xray-cwl_pbso4-d1a-lab]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The recorded sessions contain the old Auto fit report. Record the sessions again after the Auto fit changes are complete."
+expires = 2027-01-15
+error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:38"
+message_contains = "report schema differs from the verified recording. Archived only: ['one_fit', 'terminal_trials']."
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-tof_ferrite-austenite-beer_joint]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The recorded sessions contain the old Auto fit report. Record the sessions again after the Auto fit changes are complete."
+expires = 2027-01-15
+error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:38"
+message_contains = "report schema differs from the verified recording. Archived only: ['one_fit', 'terminal_trials']."
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[sc-neut-cwl_pr2nio4-5c2]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The recorded sessions contain the old Auto fit report. Record the sessions again after the Auto fit changes are complete."
+expires = 2027-01-15
+error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:38"
+message_contains = "report schema differs from the verified recording. Archived only: ['one_fit', 'terminal_trials']."
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[sc-neut-tof_taurine-senju]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The recorded sessions contain the old Auto fit report. Record the sessions again after the Auto fit changes are complete."
+expires = 2027-01-15
+error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:38"
+message_contains = "report schema differs from the verified recording. Archived only: ['one_fit', 'terminal_trials']."
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-tof_ferrite-austenite-beer_joint]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The joint ferrite and austenite recording contains the old Auto fit report. Record it again after the Auto fit changes are complete."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_assistant_sequence_recordings.py:56"
+message_contains = "'one_fit', 'parameters', 'project_restored', 'reason', 'reduced_chi_square'"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-tof_ferrite-austenite-beer_joint]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The joint ferrite and austenite recording contains the old Auto fit table. Record it again after the Auto fit changes are complete."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_assistant_sequence_recordings.py:335"
+message_contains = "higher_end chi_square_change"
+issue = "pending-assistant-capture-refresh"
