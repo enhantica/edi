@@ -96,7 +96,7 @@ struct FitSequenceStageOutcome {
     std::string scope;
     std::vector<std::string> tried;     ///< the group the stage added
     std::vector<std::string> accepted;  ///< what stayed of it
-    std::string status;                 ///< accepted, reduced, undone, skipped, handed_back
+    std::string status;                 ///< accepted, reduced, undone, skipped
     double chi_square_before = std::numeric_limits<double>::quiet_NaN();  ///< reduced chi-square
     double chi_square_after = std::numeric_limits<double>::quiet_NaN();
     /// The iterations of all the stage's fits together, and whether that is more than a stage should need (ADR-0124);
@@ -132,9 +132,11 @@ struct FitSequenceStageOutcome {
     std::vector<std::vector<std::string>> subsets{};
     /// Why a correction that was tried is off again although chi-square fell: uncertain, small or below_zero.
     std::string effect_off{};
-    /// Whether it counts as a step of the fit, the one rule for every step number. Not one that was skipped, nor the row of
-    /// weak terms the step before it kept because the fit is worse without them: it has no fit of its own.
-    bool is_step() const;
+    /// A note to the step before it, which kept these weak terms because the fit is worse without them. It stays one when
+    /// that step is undone, and in a saved report.
+    bool kept_weak = false;
+    /// Whether it counts as a step of the fit, the one rule for every step number: all but such a note and what was skipped.
+    bool is_step() const { return status != "skipped" && !kept_weak; }
 };
 
 struct FitSequenceParameter {
@@ -206,6 +208,8 @@ struct FitSequenceReport {
     std::vector<FitSequenceStageOutcome> stages;
     /// The groups in the order they ran.
     std::vector<const FitSequenceStageOutcome*> in_order() const;
+    /// The step a fit handed back stopped at, the first of those at its end refused for the report's reason; null for none.
+    const FitSequenceStageOutcome* handed_back_at() const;
     std::vector<std::string> relations_added;
     std::optional<FitResultBase> result;  ///< the last accepted fit's own result, when one was accepted
     /// A hand-back that kept nothing: the last fit's agreement, or that of the result given up, as a trial. The project

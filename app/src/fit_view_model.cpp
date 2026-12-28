@@ -111,7 +111,7 @@ QString handed_back_text(const edi::FitSequenceReport& sequence, const QList<Par
     QString at;
     for (const auto* stage : sequence.in_order()) {
         if (stage->is_step()) ++number;
-        if (stage->status == "handed_back" && !stage->name.empty())
+        if (stage == sequence.handed_back_at())
             at = FitViewModel::stagedName(number, stage->name, stage->added.empty() ? stage->tried : stage->added, items);
     }
     return at.isEmpty() ? FitViewModel::tr("Handed back") : FitViewModel::tr("Handed back at %1").arg(at);
@@ -1004,7 +1004,7 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
     else
         text = row({tr("Step"), tr("Kept"), tr("χ² before → after"), factor_name("fit_result.prof_wr_factor"), tr("Iterations"), tr("Outcome")}) + QStringLiteral("| --- | --- | --- | --- | --- | --- |\n");
     int number = 0;
-    const auto stage = [&](const edi::FitSequenceStageOutcome& outcome, const std::vector<std::string>& weak) {
+    const auto stage = [&](const edi::FitSequenceStageOutcome& outcome, const QString& weak) {
         const bool kept = outcome.status == "accepted" || outcome.status == "reduced";
         ++number;
         for (const auto& click : stagedClicks(number, outcome, items)) {
@@ -1013,15 +1013,15 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
             const auto count = !click.last || outcome.tried.empty() ? QStringLiteral("—") : tr("%1 of %2").arg(outcome.accepted.size()).arg(outcome.tried.size());
             text += row({click.name, count, click.change, (click.last && kept) || !click.rwp ? factor : tr("trial %1").arg(factor),
                          click.iterations < 0 ? QStringLiteral("—") : QString::number(click.iterations),
-                         click.last && !weak.empty() ? tr("%1; weak, but needed: %2").arg(click.ended, staged_held(weak, items)) : click.ended});
+                         click.last ? click.ended + weak : click.ended});
         }
     };
     for (auto at = rows.begin(); at != rows.end(); ++at) {
         if (!(*at)->is_step()) continue;
-        // The weak terms it kept follow it in rows of their own, which are no steps.
-        std::vector<std::string> weak;
+        // The weak terms it kept follow it in notes of their own.
+        QString weak;
         for (auto next = at + 1; next != rows.end() && !(*next)->is_step(); ++next)
-            if ((*next)->status != "skipped") weak.insert(weak.end(), (*next)->tried.begin(), (*next)->tried.end());
+            if ((*next)->kept_weak) weak += tr("; weak, but needed: %1").arg(QString::fromStdString(words_of(items).weak(**next)));
         stage(**at, weak);
     }
     // The agreement of what was kept, for each dataset and for all of them together; with nothing kept, that of the
@@ -1193,6 +1193,7 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
                 const auto detail = lines.at(i + 1).trimmed();
                 if (detail.startsWith(QLatin1String("Tried "))) stage.tried = paths(detail.mid(6));
                 else if (detail.startsWith(QLatin1String("Accepted "))) stage.accepted = paths(detail.mid(9));
+                else if (detail.startsWith(QLatin1String("Weak, but needed"))) stage.kept_weak = true;
                 else if (const auto held = detail.indexOf(QLatin1String("retry held ")); detail.startsWith(QLatin1String("Undid trial ")) && held >= 0) {
                     stage.undone = true;
                     stage.retry_removed = paths(detail.mid(held + 11));

@@ -2980,8 +2980,8 @@ struct FitSequenceRun::State : KeptResult {
     // The row of a kept fit that a later one took the place of.
     static void not_taken(FitSequenceStageOutcome& row, const std::string& why = "higher_end") {
         row.status = "undone";
-        // Why it held or refused something stays before it.
-        row.reason += (row.reason.empty() ? "" : "; ") + why;
+        // Why it held or refused something stays before it; a note says only why its fit without the terms was refused.
+        if (!row.kept_weak) row.reason += (row.reason.empty() ? "" : "; ") + why;
         row.accepted.clear();
     }
     // Why an effect that was fitted does not stay; empty when it does. The row says what was compared.
@@ -4663,6 +4663,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             if (!fitted_here && !refused.starts_with("engine_refusal")) told.insert(free.begin(), free.end());
             FitSequenceStageOutcome row;
             row.name = "weak_terms";
+            row.kept_weak = true;
             row.status = "accepted";
             row.tried = row.accepted = least;
             row.chi_square_after = was->fitted.result.reduced_chi_square;
@@ -6387,10 +6388,15 @@ std::vector<FitValueWarning> negative_displacements(Project& fitted,
     return warnings;
 }
 
-bool FitSequenceStageOutcome::is_step() const {
-    // A saved report names no fits, but has the iterations of each.
-    const bool kept_weak = name == "weak_terms" && status == "accepted" && fits.empty() && iterations == 0;
-    return status != "skipped" && !kept_weak;
+const FitSequenceStageOutcome* FitSequenceReport::handed_back_at() const {
+    const FitSequenceStageOutcome* at = nullptr;
+    if (status != "handed_back" || reason.empty()) return at;
+    for (auto row = stages.rbegin(); row != stages.rend(); ++row) {
+        if (!row->is_step()) continue;
+        if (row->status != "undone" || row->reason.find(reason) == std::string::npos) break;
+        at = &*row;
+    }
+    return at;
 }
 
 std::vector<const FitSequenceStageOutcome*> FitSequenceReport::in_order() const {
@@ -6498,6 +6504,7 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         add_known(row, "f_count", stage.f_count);
         add_known(row, "correlation", stage.correlation);
         add_known(row, "gain", stage.gain);
+        if (stage.kept_weak) row.emplace_back("kept_weak", true);
         stages.emplace_back(std::move(row));
     }
     json::Array fits;
@@ -6722,6 +6729,7 @@ void write_stage_row(std::ostream& out, const FitSequenceStageOutcome& stage) {
     if (!stage.accepted.empty()) {
         out << "  Accepted "; write_list(out, stage.accepted); out << "\n";
     }
+    if (stage.kept_weak) out << "  Weak, but needed by the step before\n";
     if (stage.gain) {
         out << "  A held parameter freed again, or a weak one kept: the sum of squares ";
         if (std::isfinite(*stage.gain))

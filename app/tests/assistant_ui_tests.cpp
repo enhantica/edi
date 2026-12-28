@@ -2444,9 +2444,12 @@ private slots:
         // Weak terms it kept have a row in the report and are no step: they are named with it, and the next step follows it.
         edi::FitSequenceStageOutcome weak, last;
         weak.name = "weak_terms";
+        weak.kept_weak = true;
         weak.status = last.status = "accepted";
         weak.tried = weak.accepted = {y};
         weak.chi_square_after = last.chi_square_after = 1.5;
+        weak.chi_square_before = 1.75;
+        weak.rwp = 0.05;
         last.name = "structure.scale";
         last.fits = {{.kind = "first", .chi_square = 1.5}};
         edi::FitSequenceReport report;
@@ -2458,6 +2461,36 @@ private slots:
         const auto steps = edi::fit_steps(edi::Project(), report);
         QCOMPARE(steps.size(), std::size_t(2));
         QCOMPARE(steps.back().number, 2);
+        // Two notes to a step that was taken back, then two steps the limit of fits refused: the same numbers in the card,
+        // in the table and in the saved report, each note with its own comparison, and the hand-back at the first refused.
+        auto other = weak;
+        other.tried = {scale};
+        other.chi_square_before = 1.95;
+        for (auto* row : {&outcome, &weak, &other}) {
+            row->status = "undone";
+            row->accepted.clear();
+        }
+        outcome.reason = "higher_end";
+        edi::FitSequenceStageOutcome refused;
+        refused.name = "structure.cell";
+        refused.status = "undone";
+        refused.reason = "too_many_fits";
+        report.stages = {outcome, weak, other, last, refused, refused};
+        report.status = "handed_back";
+        report.reason = "too_many_fits";
+        const auto again = edi::fit_steps(edi::Project(), report);
+        QCOMPARE(again.size(), std::size_t(4));
+        QCOMPARE(again.back().number, 4);
+        const auto text = QString::fromStdString(edi::fit_sequence_report_text(report));
+        for (const auto& tables : {edi_app::FitViewModel::stagedTables(report, {}), edi_app::FitViewModel::savedTables(text, {})}) {
+            const auto shown = tables.split('\n').filter("| Step ").mid(1);
+            QVERIFY2(!shown.isEmpty() && shown.last().startsWith("| Step 4: "), qPrintable(tables));
+            QVERIFY2(tables.contains("1.75 without") && tables.contains("1.95 without") && tables.count("weak, but needed: ") == 2, qPrintable(tables));
+        }
+        QCOMPARE(report.handed_back_at(), &report.stages.at(4));
+        report.stages.resize(3);
+        report.stages.back().reason = report.reason;
+        QVERIFY(!report.handed_back_at());  // never at a note
     }
     void researchToolReadsOnlyTheCatalogue() {
         // Every provider is offered the same research tool, and its bundled pages and citations need no network.
