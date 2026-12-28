@@ -89,6 +89,7 @@ int main(int argc, char* argv[]) {
         return *code;  // before the platform checks, so the refusal names the observer request
     }
     edi_app::select_freetype_engine(argc, argv);  // before the QGuiApplication reads the platform
+    edi_app::finish_each_garbage_collection();    // before the first QML engine
     GuardedApplication app(argc, argv);
     edi_app::use_neutral_formats();
 #if !defined(__EMSCRIPTEN__) && !defined(Q_OS_MACOS)
