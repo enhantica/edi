@@ -8,6 +8,7 @@ from pathlib import Path
 import edi
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from tests.fixtures.native_observer import set_native_observer
 
 

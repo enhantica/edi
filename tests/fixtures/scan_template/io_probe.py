@@ -9,6 +9,7 @@ from pathlib import Path
 
 import edi
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from tests.fixtures.native_observer import set_native_observer
 
 project_dir = Path(sys.argv[1]).resolve()

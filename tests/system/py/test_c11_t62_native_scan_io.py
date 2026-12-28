@@ -32,8 +32,9 @@ def native_observer(tmp_path_factory):
 PROBE = r"""
 import json, os, pathlib, runpy, sys
 import edi
+checkout, project, log, result, mode = sys.argv[1:]
+sys.path.insert(0, checkout)
 from tests.fixtures.native_observer import set_native_observer
-project, log, result, mode = sys.argv[1:]
 python_opens = []
 def audit(event, args):
     if event == 'open' and isinstance(args[0], (str, bytes)):
@@ -91,7 +92,7 @@ def _run(tmp_path, native_observer, mode, count=3):
         # Explicit dyld tuples preserve two-level binding; flat namespace is unnecessary.
         env.pop('DYLD_FORCE_FLAT_NAMESPACE', None)
     completed = subprocess.run(
-        [sys.executable, '-c', PROBE, str(target), str(log), str(result), mode],
+        [sys.executable, '-c', PROBE, str(ROOT), str(target), str(log), str(result), mode],
         capture_output=True,
         text=True,
         check=False,
