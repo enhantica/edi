@@ -115,6 +115,30 @@ TestCase {
         compare(signedWarnings(), warnings, "The failed load keeps the current project's roughness warnings");
     }
 
+    function startSingleDatasetFit(project, index) {
+        const fit = project.fit;
+        project.currentExperimentIndex = index;
+        tryVerify(() => project.currentExperimentIndex === index && project.readyForEdit(), 8000,
+                  "The chosen dataset finishes loading before changing the fitting mode");
+        project.analysis.fittingMode = "single";
+        compare(project.analysis.fittingMode, "single", "The project accepts the Single mode");
+        tryVerify(() => project.readyForEdit() && fit.available, 8000,
+                  "The chosen dataset admits the single fit");
+        let startedScan;
+        const observe = () => {
+            if (fit.running)
+                startedScan = fit.scanning;
+        };
+        fit.runningChanged.connect(observe);
+        try {
+            fit.start();
+            tryVerify(() => startedScan !== undefined, 8000, "A new fit starts on the chosen dataset");
+        } finally {
+            fit.runningChanged.disconnect(observe);
+        }
+        compare(startedScan, false, "Fit runs on the chosen dataset alone");
+    }
+
     function checkCompletedScanRelink(project, input) {
         const fit = project.fit;
         const outcomes = () => Probe.rows(project.datasets).map(row => [row.name, row.fitOutcome]);
@@ -134,11 +158,7 @@ TestCase {
 
         const healthy = before.findIndex(row => row[1] !== "notPhysical");
         verify(healthy >= 0, "One completed dataset has a physical fit");
-        project.currentExperimentIndex = healthy;
-        project.analysis.fittingMode = "single";
-        tryVerify(() => project.currentExperimentIndex === healthy && project.readyForEdit() && fit.available,
-                  8000, "A single fit is ready on the selected healthy dataset");
-        fit.start();
+        startSingleDatasetFit(project, healthy);
         tryVerify(() => !fit.running && project.readyForEdit() && !fit.scanSummary
                   && fit.iterations !== "" && fit.outcome !== "" && fit.outcome !== "notPhysical", 12000,
                   "The selected dataset acquires a recorded single fit of its own");
@@ -212,16 +232,12 @@ TestCase {
         const index = Probe.rows(project.datasets).findIndex(row => row.name === "negative-02");
         verify(index >= 0, "The second dataset is in the experiment selector");
         verify(index !== project.templateIndex, "The fit is of a dataset other than the template");
-        project.currentExperimentIndex = index;
         project.includeDataOnSave = "linked";
-        project.analysis.fittingMode = "single";
-        tryVerify(() => project.readyForEdit() && project.fit.available, 8000,
-                  "Single fit is ready on the selected dataset");
-        project.fit.start();
+        startSingleDatasetFit(project, index);
         let dataset;
         tryVerify(() => {
             dataset = Probe.rows(project.datasets)[index];
-            return !project.fit.running && dataset.fitted && dataset.fitOutcome !== ""
+            return !project.fit.running && !project.fit.scanSummary && dataset.fitted && dataset.fitOutcome !== ""
                    && dataset.fitOutcome !== "notPhysical";
         }, 12000, "The selected dataset actually acquires its own physical fit outcome");
         SaveOutcome.verifySave(this, Session, () => Session.save(), "Save writes the dataset fit");
@@ -506,12 +522,7 @@ TestCase {
         const input = inputs.selectedBank;
         open(input.source);
         const project = Session.project;
-        project.currentExperimentIndex = 0;
-        project.analysis.fittingMode = "single";
-        compare(project.analysis.fittingMode, "single", "The actual mode fits only the shown bank");
-        tryVerify(() => project.readyForEdit() && project.fit.available, 8000,
-                  "The selected signed bank admits the Single fit");
-        project.fit.start();
+        startSingleDatasetFit(project, 0);
         verifySignedStatus();
         saveFitAs(input.source, input.saved);
         Session.closeProject();

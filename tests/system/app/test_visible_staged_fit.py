@@ -24,6 +24,7 @@ from tests.fixtures.assistant_sequence.sequence_rule_projects import (
     write_files,
 )
 from tests.fixtures.auto_fit_cell import projects as cell_fit
+from tests.fixtures.fit_quality import negative_scale
 from tests.fixtures.online_links.http import serve_online_files
 from tests.integration.app.fit_report_view import (
     CARD_ROOTS,
@@ -720,12 +721,8 @@ def test_undetermined_profile_preserves_an_accepted_visible_background_fit(
 
 
 def test_wholly_refused_fit_does_not_link_to_the_report_page(tmp_path):
-    project = tmp_path / 'project'
-    shutil.copytree(ROOT / 'tests/fixtures/fit_quality/uncertainty', project)
-    bank = project / 'experiments/bank.edi'
-    bank.write_text(
-        bank.read_text(encoding='utf-8').replace('phase 0\n', 'phase -2\n'), encoding='utf-8'
-    )
+    project = tmp_path / negative_scale.PROJECT_NAME
+    write_files(project, negative_scale.project_files(project.name))
     earlier = edi.Project.load(project)
     earlier.analysis.fit()
     earlier.save()

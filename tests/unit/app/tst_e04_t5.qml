@@ -241,6 +241,7 @@ TestCase {
             const actual = () => Probe.rows(view.model).map(row => row.path).sort();
             tryVerify(() => JSON.stringify(actual()) === JSON.stringify(expected), 2000, " gate 5 table follows selector and retains shared structure in " + data.mode);
         });
+        tryVerify(() => project.readyForEdit(), 5000, "The last selected dataset finishes loading before restoring Joint");
         project.analysis.fittingMode = "joint";
         tryVerify(() => Probe.rows(view.model).length === allRows.length, 2000, " gate 5 switching back to joint restores all experiment rows");
     }
@@ -288,7 +289,10 @@ TestCase {
         const project = Session.project;
         project.analysis.fittingMode = "joint";
         project.currentExperimentIndex = data.start;
+        tryVerify(() => project.currentExperimentIndex === data.start && project.readyForEdit(), 5000,
+                  "The starting dataset finishes loading before its fitting mode is set");
         project.analysis.fittingMode = data.mode;
+        compare(project.analysis.fittingMode, data.mode, "The project accepts the mode whose parameter counts are checked");
         // Initial setup may edit the mode. From here on only selection and page
         // navigation occur; no edit, save or recalculation can repair the cache.
         Ui.click(test, Probe, appWindow, "appBar.tab.analysis");

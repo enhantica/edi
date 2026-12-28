@@ -220,7 +220,8 @@ Item {
             project.currentExperimentIndex = 1;
             tryCompare(project, "currentExperimentIndex", 1);
             startIs(0);
-            tryVerify(() => !project.calculating && project.fit.available, 30000);
+            tryVerify(() => !project.calculating && project.readyForEdit() && project.fit.available, 30000,
+                      "The chosen dataset finishes loading before the Single mode edit");
             compare(chip(line), Session.tag("fittingMode", "sequential").glyph);
             project.analysis.fittingMode = "single";
             const singleGlyph = Session.tag("fittingMode", "single").glyph;

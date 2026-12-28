@@ -293,7 +293,10 @@ ExperimentWorkflowSession {
 
     function fitZeroCountCopies(project, fixture) {
         project.currentExperimentIndex = 0;
+        tryVerify(() => project.currentExperimentIndex === 0 && project.readyForEdit(), 8000,
+                  "The copied scan template finishes loading before changing the fitting mode");
         project.analysis.fittingMode = "sequential";
+        compare(project.analysis.fittingMode, "sequential", "The copied scan accepts the Sequential mode");
         tryVerify(() => !project.calculating && project.readyForEdit(), 8000,
             "The copied scan and the selected fitting mode settle before Save");
         const constant = Probe.rows(project.currentExperiment.backgroundTerms).find(term => term.order === 0)?.coef;

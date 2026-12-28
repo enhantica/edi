@@ -444,9 +444,15 @@ QJsonObject single(const std::string& path, int index) {
     edi_app::Session session(nullptr);
     auto* view = loadOwned(session, path);
     view->setCurrentExperimentIndex(index);
-    until([&] { return !view->calculating() && !view->currentExperiment()->pattern()->stale(); });
+    if (!until([&] {
+            return view->currentExperimentIndex() == index && view->readyForEdit() &&
+                   !view->calculating() && !view->currentExperiment()->pattern()->stale();
+        }))
+        throw std::runtime_error("The chosen dataset must finish loading before selecting Single");
     QJsonObject seed = parameters(*view);
     view->analysis()->setFittingMode("single");
+    if (view->analysis()->fittingMode() != "single")
+        throw std::runtime_error("The project must accept Single for the chosen dataset");
     view->fit()->setFollowing(true);
     const bool following_before = view->fit()->following();
     auto result = run(*view, "single", 0);
