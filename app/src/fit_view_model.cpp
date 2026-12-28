@@ -1002,7 +1002,7 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
     if (std::all_of(rows.begin(), rows.end(), [](const auto* outcome) { return outcome->status == "skipped"; }))
         text = tr("No fit ran: %1.").arg(report.reason.empty() ? words(report.status) : staged_said(report.reason, items)) + QLatin1Char('\n');
     else
-        text = row({tr("Step"), tr("Kept"), tr("χ² before → after"), factor_name("fit_result.prof_wr_factor"), tr("Iterations"), tr("Outcome")}) + QStringLiteral("| --- | --- | --- | --- | --- | --- |\n");
+        text += row({tr("Step"), tr("Kept"), tr("χ² before → after"), factor_name("fit_result.prof_wr_factor"), tr("Iterations"), tr("Outcome")}) + QStringLiteral("| --- | --- | --- | --- | --- | --- |\n");
     int number = 0;
     const auto stage = [&](const edi::FitSequenceStageOutcome& outcome) {
         if (outcome.status == "skipped") return;  // it fitted nothing
@@ -1079,7 +1079,9 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
 // An older conversation saved the report only as its plain text, with every parameter's value: read back, so the chat
 // shows it as a new one. Empty for a text that is not that report.
 QString FitViewModel::savedTables(const QString& saved, const QList<ParameterItem*>& items) {
-    if (saved.startsWith(QLatin1Char('|')) || saved.startsWith(tr("No fit ran"))) return savedMarkdown(saved);
+    // The tables as they were drawn, which a sentence can precede where there are several datasets.
+    if (saved.startsWith(QLatin1Char('|')) || saved.startsWith(tr("No fit ran")) ||
+        (!saved.startsWith(QLatin1String("Fit: ")) && saved.contains(QLatin1String("\n\n| ")))) return savedMarkdown(saved);
     if (!saved.startsWith(QLatin1String("Fit: ")) || (!saved.contains(QLatin1String("\nParameter | Start | Value | Unit | Step\n")) && !saved.contains(QLatin1String("\nParameter | Start | Value | Unit | Stage\n")))) return {};
     edi::FitSequenceReport report;
     const auto number = [](const QString& text) {
@@ -1163,10 +1165,11 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
         else if (cells.size() >= 4 && !line.startsWith(QLatin1Char(' ')) && !line.startsWith(QLatin1String("Step | Status |")) && !line.startsWith(QLatin1String("Stage | Status |")) && cells.at(2).contains(QStringLiteral(" → "))) {
             in = In::Stages;
             edi::FitSequenceStageOutcome stage;
-            static const QRegularExpression scoped(QStringLiteral(R"(^(\w+)(?: \((.*)\))?$)"));
+            static const QRegularExpression scoped(QStringLiteral(R"(^([\w.]+)(?:, part (\d+))?(?:, intensities (free|of the structure))?(?: \((.*)\))?$)"));
             const auto named = scoped.match(cells.at(0));
             stage.name = named.captured(1).toStdString();
-            stage.scope = named.captured(2).toStdString();
+            stage.part = named.captured(2).toInt();
+            stage.scope = named.captured(4).toStdString();
             stage.status = cells.at(1).toStdString();
             stage.chi_square_before = number(cells.at(2).section(QStringLiteral(" → "), 0, 0));
             stage.chi_square_after = number(cells.at(2).section(QStringLiteral(" → "), 1));

@@ -2426,6 +2426,39 @@ private slots:
         QVERIFY2(!rwp.isEmpty() && tables.contains(rwp + " %"), qPrintable(rwp));
         QCOMPARE(tables.contains("| Held | At | Why |"), table.contains("Held by a rule | Rule"));
     }
+    // A report of several datasets says first how they were fitted, then has its table, live and from a saved conversation.
+    void severalDatasetsSayHowTheyWereFitted_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<QString>("said");
+        QTest::newRow("joint") << "joint" << "The datasets were fitted jointly: ";
+        QTest::newRow("independent") << "independent" << "The datasets were fitted independently: ";
+    }
+    void severalDatasetsSayHowTheyWereFitted() {
+        QFETCH(QString, mode);
+        QFETCH(QString, said);
+        edi::FitSequenceStageOutcome scales;
+        scales.name = "structure.scale";
+        scales.status = "accepted";
+        scales.chi_square_before = 4.0;
+        scales.chi_square_after = 1.5;
+        scales.fits = {{.kind = "first", .chi_square = 1.5}};
+        edi::FitSequenceReport report;
+        report.experiments = {"bank1", "bank2"};
+        report.mode = mode.toStdString();
+        report.stages = {scales};
+        const auto live = edi_app::FitViewModel::stagedTables(report, {});
+        QVERIFY2(live.startsWith(said) && live.contains("\n\n| Step | ") && live.contains("\n| Step 1: "), qPrintable(live));
+        QCOMPARE(edi_app::FitViewModel::savedTables(live, {}), live);
+        // The plain text keeps each step's name, also of half a group and of one dataset.
+        report.stages.front().part = 2;
+        report.stages.front().scope = "bank1";
+        const auto name = live.section("| Step 1: ", 1).section(" |", 0, 0);
+        const auto plain = edi_app::FitViewModel::savedTables(QString::fromStdString(edi::fit_sequence_report_text(report)), {});
+        QVERIFY2(!name.isEmpty() && plain.contains("| Step 1: " + name + " |"), qPrintable(plain));
+        // One dataset has no mode to tell.
+        report.experiments = {"bank1"};
+        QVERIFY(edi_app::FitViewModel::stagedTables(report, {}).startsWith("| Step | "));
+    }
     void closingClickNamesItsOwnSubset() {
         // The last fit begins with everything and is tried again without a width: only the second click has a subset.
         edi::FitSequenceStageOutcome outcome;
