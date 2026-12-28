@@ -18,8 +18,8 @@ shard whose load after taking it is least, the lowest shard on a tie. An app uni
 that restores the producer's executable set. On a pull request a platform may run one unit in the
 last part alone (`pr_apart`): that part runs no core tests, which split over the other parts.
 On push and night the remaining Linux and macOS parts also share the app Python group.
-The units of `full_apart` (push) and `night_apart` (night) have their own parts with no core, Python
-app or Qt Quick slice.
+The units of `full_apart` (push) and `night_apart` (night) have their own parts with no core,
+Python app or Qt Quick slice.
 
 CADENCE is pr, push or night: a unit declared for push runs on push and night, one declared for
 night only at night, so the plan balances the units that actually run. The release candidate gives

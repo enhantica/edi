@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -774,6 +775,15 @@ def test_a_missing_input_fails_the_tests_that_need_it_and_no_other(tmp_path):
     }, 'Only the tests that need the missing input may fail, and none may skip for it'
     told = 'not prepared: the step that makes build/onboarding-capture failed'
     assert all(told in found[name]['message'] for name in ('test_reads', 'test_skips'))
+
+
+@pytest.mark.parametrize(('left', 'status'), [(None, 0), (16, 0), (14, 1), (-1, 1)])
+def test_a_step_after_the_uploads_needs_enough_time(monkeypatch, capsys, left, status):
+    monkeypatch.delenv('EDI_JOB_DEADLINE', raising=False)
+    if left is not None:
+        monkeypatch.setenv('EDI_JOB_DEADLINE', str(int(time.time()) + left * 60))
+    assert outcomes.main(['left', '15']) == status
+    assert ('not run' in capsys.readouterr().out) == bool(status)
 
 
 @pytest.mark.parametrize(('first', 'status'), [('false', 1), ('true', 0)])

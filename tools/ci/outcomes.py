@@ -527,6 +527,13 @@ def main(argv: list[str]) -> int:
         began = int(start) if start.isdigit() else int(time.time())
         print(f'EDI_JOB_DEADLINE={began + (int(argv[1]) - RESERVE) * 60}')
         return 0
+    if len(argv) == 2 and argv[0] == 'left' and argv[1].isdigit():
+        # For a step after the uploads: red, and nothing started, when the job has too little time.
+        left = seconds_left()
+        late = left is not None and left < int(argv[1]) * 60
+        if late:
+            print(f'not run: it may take {argv[1]} minutes; the job has {max(left, 0) / 60:.0f}')
+        return int(late)
     if len(argv) == 3 and argv[0] == 'checks' and argv[1] in {'pr', 'night'}:
         checks = json.loads(CHECKS.read_text(encoding='utf-8'))
         rows = [(f'browser::{c}', True) for c, when in checks.items() if argv[1] in when]
