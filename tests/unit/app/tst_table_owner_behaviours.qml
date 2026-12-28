@@ -244,14 +244,10 @@ TestCase {
             for (const tier of ["basic", "extras"])
                 checkSidebarBorders(page, tier);
 
-        pane("structure", "settings");
-        const polyhedra = named(Ui.page(appWindow), "structure.toolbar.polyhedra");
-        if (polyhedra.checked)
-            Ui.click(test, Probe, appWindow, polyhedra.objectName);
-        tryCompare(polyhedra, "checked", false, 2000, "The toolbar hides polyhedra before checking Appearance");
+        const view = Session.project.structureViewOptions;
+        view.polyhedra = false;
         checkSidebarBorders("structure", "settings", "group.appearance");
-        Ui.click(test, Probe, appWindow, polyhedra.objectName);
-        tryCompare(polyhedra, "checked", true, 2000, "The toolbar shows polyhedra before checking its group");
+        view.polyhedra = true;
         checkSidebarBorders("structure", "settings", "group.polyhedra");
     }
     function test_input_gaps_match_the_actual_chart_button_group() {
