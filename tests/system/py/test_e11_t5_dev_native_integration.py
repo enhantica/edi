@@ -2113,7 +2113,7 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
         'peak_profile': 'cwl_tch_pseudo_voigt',
         'wavelength': 1.237,
         'zero_offset': 0.013,
-        'phase_scale': 1.1,
+        'phase_scale': 0.3719,
         'exclusions': [{'first': 30.0, 'second': 40.0}],
         'initial_parameters': [],
     }
@@ -2157,6 +2157,7 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
         lambda row: bool(actor.responses()) and row['ui']['state'] == 'idle',
         visible_progress=show_actions,
     )
+    actor.until(lambda row: not row['ui']['project']['calculating'])
     payload = json.loads(actor.responses()[0]['result']['contentItems'][0]['text'])
     current = actor.last['ui']['project']
     assert current['structures'] == 1 and len(current['backgrounds']) == 1, (
@@ -2164,6 +2165,17 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
     )
     assert not current['backgrounds'][0]['points'], (
         'A refused Estimate leaves no background points'
+    )
+    assert current['backgrounds'][0]['input_count'] == 2 and current['backgrounds'][0][
+        'input_first'
+    ] == [[34.25, 17.25, 0.75], [52.5, 18.5, 0]], (
+        'Estimate refusal keeps both original measured rows, including the zero uncertainty'
+    )
+    assert setup_exclusions(actor) == [[30, 40]], (
+        'The exclusion that removed the only usable observation remains in the project'
+    )
+    assert setup_scales(current) == [recipe['phase_scale']], (
+        'A refused Estimate keeps the recipe scale in the adopted experiment'
     )
     receipts = [row for row in objects(payload) if 'complete' in row and 'adopted' in row]
     assert receipts and all(
@@ -2174,25 +2186,35 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
         assert any(row.get('steps_completed', 0) > 0 for row in receipts), (
             'A shown set-up says how many of its steps were applied before the refusal'
         )
+        assert any('Estimate did not complete' in row.get('message', '') for row in receipts), (
+            'The shown partial result names the refused native Estimate'
+        )
     else:
         assert [(row['message'], row['saved'], 'steps_completed' in row) for row in receipts] == [
             ('Setup was applied; the default native Estimate did not complete', False, False)
         ], 'A set-up done at once answers once: it was applied, not saved, and Estimate failed'
 
 
-def set_up_from_cif(actor, data, points, regions):
-    """The answer to a set-up from a CIF and a pattern, once it has ended."""
-    assert actor.command('create', name='named-rows')['reply']['created'], (
-        'The set-up starts from an ordinary empty project'
+def setup_exclusions(actor):
+    return qml(
+        actor,
+        '(function(){const rows=Session.project.currentExperiment.excludedRegions;'
+        'return Array.from({length:rows.count},(_,i)=>'
+        '[Number(rows.text(i,"start")),Number(rows.text(i,"end"))]);})()',
     )
-    cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
-    token = actor.begin_current_file_selection()
-    assert actor.command('selected_add', token=token, paths=[str(data), str(cif)])['reply'][
-        'added'
-    ], 'The pattern and the CIF are selected files'
-    identity = {row['name']: row['id'] for row in actor.last['ui']['selected_files']}
+
+
+def setup_scales(project):
+    return [
+        row['value']
+        for row in project['parameters']
+        if row['category'] == 'linked_structure' and row['field'] == 'scale'
+    ]
+
+
+def cwl_setup_recipe(name, points, regions):
     recipe = {
-        'project_name': 'named-rows',
+        'project_name': name,
         'description': 'Points and regions the user named',
         'experiment_name': 'pattern',
         'sample_form': 'powder',
@@ -2210,6 +2232,18 @@ def set_up_from_cif(actor, data, points, regions):
         recipe['background'] = [
             {'position': position, 'intensity': intensity} for position, intensity in points
         ]
+    return recipe
+
+
+def submit_cwl_setup(actor, data, recipe, *, show_actions, cif=None):
+    """Run the actual compound operation with a selected CIF and measured file."""
+    if cif is None:
+        cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
+    token = actor.begin_current_file_selection()
+    assert actor.command('selected_add', token=token, paths=[str(data), str(cif)])['reply'][
+        'added'
+    ], 'The pattern and the CIF are selected files'
+    identity = {row['name']: row['id'] for row in actor.last['ui']['selected_files']}
     actor.configure_turns([
         [
             tool_call(
@@ -2225,15 +2259,28 @@ def set_up_from_cif(actor, data, points, regions):
     actor.request('Set up a project from the selected CIF and pattern with these values.')
     actor.until(
         lambda row: bool(actor.responses()) and row['ui']['state'] == 'idle',
-        visible_progress=True,
+        visible_progress=show_actions,
     )
     actor.until(lambda row: not row['ui']['project']['calculating'])
     return actor.responses()[0]
 
 
-def left_by_set_up(actor, data, points, regions, destination):
+def set_up_from_cif(actor, data, points, regions, *, show_actions):
+    assert actor.command('create', name='named-rows')['reply']['created'], (
+        'The set-up starts from an ordinary empty project'
+    )
+    return submit_cwl_setup(
+        actor, data, cwl_setup_recipe('named-rows', points, regions), show_actions=show_actions
+    )
+
+
+def left_by_set_up(actor, data, points, regions, destination, *, show_actions, observe_load=False):
     """The background points, the excluded regions and the reported detected ones it leaves."""
-    answer = native_result(set_up_from_cif(actor, data, points, regions))
+    if observe_load:
+        watch_setup_background(actor)
+    answer = native_result(
+        set_up_from_cif(actor, data, points, regions, show_actions=show_actions)
+    )
     project = actor.last['ui']['project']
     assert project['structures'] == 1 and len(project['backgrounds']) == 1, (
         'The structure of the CIF and the experiment of the pattern are in the project'
@@ -2247,10 +2294,220 @@ def left_by_set_up(actor, data, points, regions, destination):
         for region in row.get('detected_regions_left_in', [])
     ]
     held = project['backgrounds'][0]['points']
+    if observe_load:
+        facts = qml(actor, control_expression('fixture.setupBackground') + '.facts')
+        if show_actions:
+            assert facts['loads'] == [[0, 1]], (
+                'Shown loading leaves the background empty and the link at its default scale'
+            )
+        recipe_scale = cwl_setup_recipe('named-rows', points, regions)['phase_scale']
+        assert [receipt[:3] for receipt in facts['estimates']] == [
+            [recipe_scale, regions, len(held)]
+        ], 'One successful Estimate sees the recipe scale and exclusions already applied'
     return (
         [(row['position'], row['intensity']) for row in held],
         list(excluded_regions((destination / 'experiments/pattern.edi').read_bytes())),
         reported,
+    )
+
+
+def watch_setup_background(actor):
+    assert qml(
+        actor,
+        """
+        (function() {
+            const facts = {loads: [], estimates: []};
+            const witness = Qt.createQmlObject(
+                'import QtQuick; Item { objectName:"fixture.setupBackground";'
+                + 'property var facts }',
+                contentItem);
+            witness.facts = facts;
+            let observed = null;
+            function watch() {
+                const p = Session.project;
+                if (!p || p === observed) return;
+                observed = p;
+                const scale = e => e.linkedStructures.item(0, "scale")?.value ?? null;
+                p.dataLoadSettled.connect((id, ok) => {
+                    if (!ok) return;
+                    const e = p.currentExperiment;
+                    facts.loads.push([e.background.count, scale(e)]);
+                });
+                p.message.connect(text => {
+                    if (!text.startsWith("Background estimate: ")) return;
+                    const e = p.currentExperiment;
+                    const rows = e.excludedRegions;
+                    const ranges = Array.from({length:rows.count}, (_, i) =>
+                        [Number(rows.text(i, "start")), Number(rows.text(i, "end"))]);
+                    facts.estimates.push([scale(e), ranges, e.background.count, text]);
+                });
+            }
+            Session.projectChanged.connect(watch);
+            watch();
+            return true;
+        })()
+        """,
+    ), 'The real load settlement and successful Estimate publication are observed before setup'
+
+
+def write_cwl_banks(path, count):
+    """Write distinct CONS FXYE detector banks. GSAS stores CW angles in centidegrees."""
+    lines = ['Independent constant-wavelength detector patterns']
+    expected = []
+    for bank in range(count):
+        start = 1800 + 100 * bank
+        rows = [
+            [start + 50 * i, 50 + 10 * bank + max(0, 300 - 30 * abs(i - 34)), 2 + bank]
+            for i in range(125)
+        ]
+        lines.append(f'BANK {2 * bank + 1} {len(rows)} {len(rows)} CONS {start} 50 0 0 FXYE')
+        lines.extend(f'{x} {y} {sigma}' for x, y, sigma in rows)
+        expected.append([[x / 100, y, sigma] for x, y, sigma in rows])
+    path.write_text('\n'.join(lines) + '\n')
+    return expected
+
+
+@pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
+@pytest.mark.parametrize('bank_count', [1, 3], ids=['one-bank', 'three-banks'])
+def test_cwl_setup_keeps_its_one_bank_boundary(main_actor, tmp_path, show_actions, bank_count):
+    actor = main_actor([[]], show_actions=show_actions)
+    name = 'bank-boundary'
+    assert actor.command('create', name=name)['reply']['created'], (
+        'The bank check starts with an ordinary empty project'
+    )
+    before = actor.command('inspect')['ui']['project']
+    assert (
+        not before['structures']
+        and not before['backgrounds']
+        and not (before['can_undo'] or before['can_redo'])
+    ), 'The original project has no scientific edits or Undo history'
+    data = tmp_path / 'cwl-data.gsa'
+    expected = write_cwl_banks(data, bank_count)
+    original_bytes = data.read_bytes()
+    answer = submit_cwl_setup(
+        actor, data, cwl_setup_recipe(name, [], []), show_actions=show_actions
+    )
+    after = actor.last['ui']['project']
+    assert data.read_bytes() == original_bytes, 'Setup conserves the original selected GSAS file'
+    if bank_count == 3:
+        assert not answer['result']['success'] and (
+            'The measured file holds several detector banks or datasets, and this set-up makes '
+            'one experiment. Nothing was created. Load the file by hand with Load data on '
+            'the Experiment page.' in str(answer['result'])
+        ), f'A multi-bank setup must refuse before creating anything: {answer["result"]}'
+        assert after == before, (
+            'Refusing several banks leaves the same empty model, data, Undo and Redo history'
+        )
+    else:
+        native_result(answer)
+        assert after['structures'] == 1 and len(after['backgrounds']) == 1, (
+            'The matching one-bank file completes a real setup of one experiment'
+        )
+        assert (
+            after['backgrounds'][0]['input_count'] == len(expected[0])
+            and after['backgrounds'][0]['input_first'] == expected[0][:4]
+        ), 'The one-bank setup retains its real measured rows'
+
+
+def test_manual_load_keeps_all_cwl_banks_and_ordinary_defaults(main_actor, tmp_path):
+    actor = main_actor([[]])
+    assert actor.command('create', name='manual-banks')['reply']['created'], (
+        'The ordinary manual-load control starts from its own project'
+    )
+    cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
+    assert qml(actor, f'Session.project.loadStructure({json.dumps(cif.as_uri())})'), (
+        'The manual load starts with a real linked structure'
+    )
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    assert qml(
+        actor,
+        '(function(){const p=Session.project;'
+        'p.setNewExperimentType("beamMode","constant wavelength");'
+        'p.setNewExperimentType("radiationProbe","neutron");'
+        'return p.createExperiment([p.dataLoadAnswer("instrument.setup_wavelength",1.494)]);})()',
+    ), 'An ordinary calculation-only experiment receives the selected file'
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    original_scale = setup_scales(actor.last['ui']['project'])
+    assert len(original_scale) == 1, 'The manual target starts with one linked scale'
+    data = tmp_path / 'manual-cwl.gsa'
+    expected = write_cwl_banks(data, 3)
+    assert qml(
+        actor,
+        '(function(){const p=Session.project;p.askDataLoadOptions=false;'
+        f'return p.loadDataInto(p.currentExperiment,{json.dumps(data.as_uri())});}})()',
+    ), 'The ordinary application Load data path accepts the same file with automatic options'
+    actor.until(
+        lambda row: (
+            len(row['ui']['project']['backgrounds']) == len(expected)
+            and not row['ui']['project']['calculating']
+        )
+    )
+    project = actor.last['ui']['project']
+    for bank, rows in zip(project['backgrounds'], expected, strict=True):
+        assert bank['input_count'] == len(rows) and bank['input_first'] == rows[:4], (
+            'Manual loading preserves observations from each detector bank in file order'
+        )
+        assert bank['points'], 'The ordinary automatic background remains enabled for each bank'
+    scales = setup_scales(project)
+    assert len(scales) == len(expected) and all(0 < scale < math.inf for scale in scales), (
+        'All manually loaded detector banks retain a finite positive linked phase scale'
+    )
+    assert any(scale != original_scale[0] for scale in scales), (
+        'The ordinary load still estimates a scale from the measured data'
+    )
+
+
+def test_cwl_setup_uses_the_same_hrpt_background_and_model_reason_in_all_routes(main_actor):
+    data = ROOT / 'tests/fixtures/background_estimate/meas-lbco-hrpt.xye'
+    cif = ROOT / 'app/tutorials/files/lbco.cif'
+    regions = [(0, 5), (165, 180)]
+    measured = sorted(
+        float(line.split()[1])
+        for line in data.read_text().splitlines()
+        if line.strip() and not line.lstrip().startswith('#')
+    )
+    assert measured[-1] > 5 * measured[len(measured) // 2], (
+        'The independent HRPT observations contain prominent peaks above their median intensity'
+    )
+    results = {}
+    for route in ('shown', 'silent-new', 'silent-populate'):
+        show_actions = route == 'shown'
+        actor = main_actor([[]], show_actions=show_actions)
+        name = f'hrpt-{route}'
+        if route == 'silent-populate':
+            assert actor.command('create', name=name)['reply']['created'], (
+                'Silent population starts in an existing empty project'
+            )
+            assert actor.last['ui']['project']['backgrounds'] == [], (
+                'The existing project supplies no precomputed pattern or background'
+            )
+        else:
+            assert not actor.last['ui']['project'], (
+                'The new-project route begins without a project'
+            )
+        watch_setup_background(actor)
+        recipe = cwl_setup_recipe(name, [], regions)
+        recipe['phase_scale'] = 9.0
+        native_result(submit_cwl_setup(actor, data, recipe, show_actions=show_actions, cif=cif))
+        bank = actor.last['ui']['project']['backgrounds'][0]
+        assert bank['input_count'] == 3098 and len(bank['points']) > 2, (
+            'The real HRPT measurement supplies a usable background on the matching LBCO model'
+        )
+        estimates = qml(actor, control_expression('fixture.setupBackground') + '.facts')[
+            'estimates'
+        ]
+        assert len(estimates) == 1, f'{route}: the actual setup completes one successful Estimate'
+        reason = estimates[0][3].partition('; calculated peaks ')[2]
+        assert reason.startswith('ignored'), (
+            f'{route}: setup estimates from the measured data and discloses ignoring the model'
+        )
+        results[route] = (
+            [(point['position'], point['intensity']) for point in bank['points']],
+            reason,
+        )
+    assert results['shown'] == results['silent-new'] == results['silent-populate'], (
+        'Shown setup, silent creation and silent population retain the same anchors '
+        'and exact model reason'
     )
 
 
@@ -2297,7 +2554,15 @@ def test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_action
     for show_actions in (False, True):
         name = 'shown' if show_actions else 'hidden'
         actor = main_actor([[]], show_actions=show_actions)
-        left[name] = left_by_set_up(actor, data, points, regions, tmp_path / f'saved-{name}')
+        left[name] = left_by_set_up(
+            actor,
+            data,
+            points,
+            regions,
+            tmp_path / f'saved-{name}',
+            show_actions=show_actions,
+            observe_load=pattern == 'beam' and not points and regions == [(0, 6)],
+        )
     for name, (held, excluded, reported) in left.items():
         assert excluded == regions, f'{name}: the excluded regions are the named ones, or none'
         # The made beam levels off at 4.6 degrees, give or take a few of its steps.
@@ -2318,7 +2583,7 @@ def test_set_up_whose_regions_leave_no_measured_point_is_refused_before_it_start
 ):
     actor = main_actor([[]], show_actions=show_actions)
     data = set_up_pattern('hrpt', tmp_path)
-    result = set_up_from_cif(actor, data, [], [(0, 180)])['result']
+    result = set_up_from_cif(actor, data, [], [(0, 180)], show_actions=show_actions)['result']
     assert not result['success'] and 'leave no measured point' in str(result), (
         f'The refusal says that nothing measured is left: {result}'
     )

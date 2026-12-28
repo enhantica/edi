@@ -17453,24 +17453,6 @@ error = "Failed tests/system/py/test_c13_t12_compatibility.py:343"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[cif-on]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "'A refused Estimate leaves no background points' fails with two points at 34.25: regions that leave no usable point, a shown set-up estimates a second time, is refused and keeps the two points of the load. A fault of the app, for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:2164"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix[mapped-on]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "'A refused Estimate leaves no background points' fails with two points at 34.25: regions that leave no usable point, a shown set-up estimates a second time, is refused and keeps the two points of the load. A fault of the app, for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:2164"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_estimate_actual_postwrite_outcome_preowns_undo_and_survives_retirement[bad_alloc]"
 platforms = ["Linux"]
 owner = "slot C"
