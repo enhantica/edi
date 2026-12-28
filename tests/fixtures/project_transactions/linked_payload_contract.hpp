@@ -96,27 +96,42 @@ QJsonObject finalLinkedObservation(const QString& folder) {
             {"physicalScan", scan},
             {"scanHashes", scan.isEmpty() ? QJsonObject{} : dataHashes(scan)}};
 }
+QString recognizedBrowserLinkedFolder(const QString& root) {
+    QString error;
+    const auto folder = edi_app::WebFiles::projectIn(root, error);
+    need(!folder.isEmpty(), "The browser recognizes the emitted project folder");
+    need(QFileInfo(QDir(folder).filePath("analysis/analysis.edi")).isFile(),
+         "The emitted project carries its analysis settings");
+    return folder;
+}
 QString publishedLinkedFolder(Session& session, const QString& route, const QString& destination,
                               QTemporaryDir& temp) {
     if (route == "web-download") {
-        if (downloadedArchive.isEmpty()) return {};
-        return QString::fromStdString(edi::unpack_project_archive(
-            downloadedArchive.toStdString(), temp.filePath("published-download").toStdString()));
+        need(!downloadedArchive.isEmpty(), "Download hands a ZIP to the browser");
+        QString error;
+        const auto root = edi_app::WebFiles::unpack(
+            downloadedArchive, temp.filePath("published-download"), error);
+        need(!root.isEmpty(), "The browser can unpack the downloaded ZIP");
+        return recognizedBrowserLinkedFolder(root);
     }
     if (route.startsWith("web-")) {
         for (auto entry = jobs.crbegin(); entry != jobs.crend(); ++entry) {
             if (entry->action != "write" || entry->recovery || entry->answer) continue;
+            const auto expectedKind = route == "web-zip" ? "zip" : "folder";
+            need(entry->kind == expectedKind, "The browser write uses the requested payload kind");
+            need(entry->payload.contains("project.edi") &&
+                     entry->payload.contains("analysis/analysis.edi"),
+                 "The captured browser payload carries its project and analysis records");
             const auto root = temp.filePath("published-browser");
             for (auto file = entry->payload.cbegin(); file != entry->payload.cend(); ++file) {
                 const auto target = QDir(root).filePath(file.key());
                 need(QDir().mkpath(QFileInfo(target).absolutePath()),
                      "The actual browser payload keeps its member directories");
                 QFile out(target);
-                need(out.open(QIODevice::WriteOnly),
+                need(out.open(QIODevice::WriteOnly) && out.write(file.value()) == file.value().size(),
                      "The actual browser payload is independently materialized");
-                out.write(file.value());
             }
-            return root;
+            return recognizedBrowserLinkedFolder(root);
         }
         return {};
     }
@@ -150,6 +165,29 @@ QString browserFolderWithSource(const QString& project, const QString& picked, c
     need(declaration.open(QIODevice::WriteOnly) && declaration.write(bytes) == bytes.size(),
          "The authored browser declaration points inside the selected folder");
     return picked;
+}
+QString openLinkedBrowserFolder(Session& session, const QString& picked) {
+    const QPointer<ProjectViewModel> native(session.project());
+    browser = true;
+    WebStorage::instance()->usable_ = true;
+    jobs.clear();
+    drops.clear();
+    const auto key = QStringLiteral("linked-browser-input");
+    session.openStoredProject(key, false);
+    need(jobs.size() == 1 && jobs.front().action == "load" && jobs.front().key == key &&
+             jobs.front().kind == "folder",
+         "The stored folder request reaches the selected browser place");
+    const auto name = QFileInfo(picked).fileName();
+    const QFileInfo delivered(QDir(jobs.front().root).filePath(name));
+    finish(0, true, picked);
+    const auto folder = delivered.canonicalFilePath();
+    need(!folder.isEmpty() && session.project() && session.project() != native.data() &&
+             QFileInfo(session.project()->path()).canonicalFilePath() == folder &&
+             session.web_place_.key == key &&
+             session.web_place_.kind == "folder" && session.web_place_.name == name,
+         "The browser reply installs its own project at the delivered folder place");
+    linkedReady(session);
+    return folder;
 }
 QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     need(spec.size() == 5,
@@ -298,8 +336,8 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     if (web) {
         session.project()->setIncludeDataOnSave("linked");
         session.save();
-        openBrowserInput(session, browserFolderWithSource(session.project()->path(), picked, a), "folder");
-        const auto opened = session.project()->path();
+        const auto opened = openLinkedBrowserFolder(
+            session, browserFolderWithSource(session.project()->path(), picked, a));
         openedBrowserInput = finalLinkedObservation(opened);
         openedBrowserInput["suppliedSource"] =
             QFileInfo(QDir(opened).filePath("measurements/patternA.dat")).canonicalFilePath();
