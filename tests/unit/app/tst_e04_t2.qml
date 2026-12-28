@@ -14,9 +14,9 @@ TestCase {
     when: windowShown
     property var appWindow
     property var oracle
-    // Independent gui-components Colors.qml light/dark token pairs; aliases collapse.
+    // ADR-0140 and the independent gui-components ink pairs.
     readonly property var textPairs: [
-        ["#333333", "#eeeeee"], ["#aaaaaa", "#888888"], ["#bbbbbb", "#666666"],
+        ["#1a1a1a", "#f2f2f2"], ["#aaaaaa", "#888888"], ["#bbbbbb", "#666666"],
         ["#222222", "#eeeeee"], ["#444444", "#cccccc"], ["#777777", "#888888"],
         ["#999999", "#666666"], ["#00a3e3", "#4ec1ef"], ["#8ad6ed", "#4d9dbd"],
         ["#ff5722", "#ffab91"], ["#39abdf", "#81d4fa"], ["#7aaa42", "#c5e1a5"],
@@ -24,7 +24,7 @@ TestCase {
         //  idea 12: gui-components v0.9.1 models and chartForegroundsExtra.
         ["#009688", "#80cbc4"], ["#e91e63", "#f48fb1"],
         ["#4caf50", "#a5d6a7"], ["#03a9f4", "#81d4fa"], ["#795548", "#bcaaa4"]
-    ]
+    ].concat(viewTextPairs)
     readonly property var fonts: [
         "Edi Sans", "Edi Mono", "Edi Sans Light", "Edi Sans ExtraLight", "Baloo 2", "Encode Sans",
         "Font Awesome 5 Free", "Font Awesome 5 Free Solid", "ED Stock Icons",
@@ -314,54 +314,163 @@ TestCase {
             return Object.values(elements).includes(color) ? color : "";
         return elements[item.text] === color ? color : "";
     }
+    function atomPair(item) {
+        const icon = item.text === "\ue253" && item.modelData?.icon === "ed:atom-sites"
+            && item.font.family === "ED Icons Solid";
+        let symbol = "";
+        let legend = false;
+        let parameterName = false;
+        for (let owner = item.parent; owner; owner = owner.parent) {
+            if (/^atomSite\.icon\.\d+$/.test(owner.objectName) && icon) {
+                symbol = owner.parent.type;
+                break;
+            }
+            if (/^parameters\.name\.\d+$/.test(owner.objectName))
+                parameterName = true;
+            if (parameterName && /^parameters\.row\.\d+$/.test(owner.objectName)) {
+                const parameter = owner.parameter;
+                if (parameter && (icon || (item.modelData?.elides === true
+                        && item.text === parameter.rowLabel)))
+                    symbol = parameter.elementSymbol;
+                break;
+            }
+            if (owner.objectName === "chart.legend.entry" && owner.mark === "atom" && icon) {
+                symbol = owner.label;
+                legend = true;
+                break;
+            }
+        }
+        // ADR-0022 element colours for this project's four elements, with the flat-ink
+        // contrast correction (ADR-0047). The print legend has a different underlay.
+        return {La: [legend ? "#5ec2ed" : "#53b8e3", "#70d4ff"],
+                Ba: ["#00c900", "#00c900"], Co: ["#f090a0", "#f090a0"],
+                O: ["#ff0d0d", "#ff0d0d"]}[symbol] ?? null;
+    }
     function allowedLight(item) {
+        const atom = atomPair(item);
+        if (atom) return String(item.color) === atom[0];
+        if (inReportFigure(item) && String(item.color) === "#333333") return true;
         if (fixedAtomColor(item) !== "") return true;
         return (item.text === "\uf00c" && item.font.family === "Font Awesome 5 Free" && String(item.color) === "#ffffff") ||
             textPairs.some(pair => String(item.color) === pair[0]);
     }
+    function inReportFigure(item) {
+        let axisLetter = false;
+        for (let ancestor = item.parent; ancestor; ancestor = ancestor.parent) {
+            // The structure's a/b/c letters use the figure palette. The other
+            // toolbar controls use the live app theme, including in the preview.
+            if (ancestor.objectName === "structure.toolbar." + item.text && /^[abc]$/.test(item.text))
+                axisLetter = true;
+            if (/^(chart|structure|singleCrystal|evolution)\.toolbar$/.test(ancestor.objectName) && !axisLetter)
+                return false;
+            if (/^report\.(structure\.\d+|pattern\.\d+|singleCrystal|evolution)$/.test(ancestor.objectName))
+                return true;
+        }
+        return false;
+    }
     function allowedPair(item, light) {
+        // ReportPreview renders these named figures in the print palette in either theme.
+        if (inReportFigure(item))
+            return String(item.color) === light && allowedLight(item);
+        const atom = atomPair(item);
+        if (atom) return light === atom[0] && String(item.color) === atom[1];
         if (fixedAtomColor(item) !== "") return fixedAtomColor(item) === light;
         // Upstream CheckIndicator.qml: the check glyph is white in both palettes.
         return (item.text === "\uf00c" && item.font.family === "Font Awesome 5 Free" &&
                 String(item.color) === "#ffffff" && light === "#ffffff") ||
             Review.themeProblem(light, item.color, textPairs) === "";
     }
+    function rendererPath(item, root) {
+        const path = [];
+        for (let node = item; node && node !== root; node = node.parent) {
+            path.push(node.objectName || (typeof node.index === "number" && node.index >= 0 ? node.index
+                : Array.from(node.parent.children).indexOf(node)));
+        }
+        return path.reverse();
+    }
     function textScene() {
-        return Review.textItems(Ui.windowRoot(appWindow)).map(item => {
-            const point = item.mapToItem(appWindow.contentItem, 0, 0);
-            return {item: item, key: JSON.stringify([item.text, item.font.family, item.font.pixelSize,
-                item.font.bold, item.font.styleName, Math.round(point.x), Math.round(point.y)])};
-        }).sort((a,b) => a.key.localeCompare(b.key));
+        const root = Ui.windowRoot(appWindow);
+        return Review.textItems(root).map(item => {
+            const inline = [];
+            // Styled chart legends and rich selector labels encode some ink in markup.
+            // Compare those pigments independently and retain the rest of the text verbatim.
+            const text = [Text.StyledText, Text.RichText, Text.AutoText].includes(item.textFormat)
+                ? item.text.replace(/(<font color="|<span style="color:\s*)(#[\da-f]{6})(?=[";])/gi,
+                    (_, prefix, ink) => {
+                        inline.push(ink.toLowerCase());
+                        return prefix;
+                    })
+                : item.text;
+            return {item, inline, key: JSON.stringify([text, item.font.family, item.font.pixelSize,
+                item.font.bold, item.font.styleName, rendererPath(item, root)])};
+        }).sort((a, b) => a.key.localeCompare(b.key));
+    }
+    function entryMatches(entry, pinned, dark) {
+        return entry.key === pinned.key && entry.inline.length === pinned.inline.length
+            && entry.inline.every((ink, index) => ink === pinned.inline[index]
+                || dark && !inReportFigure(entry.item)
+                    && Review.themeProblem(pinned.inline[index], ink, textPairs) === "")
+            && (dark ? allowedPair(entry.item, pinned.color) : String(entry.item.color) === pinned.color);
     }
     function sceneMatches(light, dark) {
-        //  IconLine recreates its delegates when palette segments change.
-        // Pair fresh renderers by unchanged text/font/position, retaining every
-        // renderer and exact token checks; never dereference deleted QObjects.
+        // IconLine delegates may be recreated on a theme change. Match their full
+        // text, font and place in the control tree with the original light sample.
         const current = textScene();
-        return current.length === light.length && current.every((entry, index) =>
-            entry.key === light[index].key && (dark ? allowedPair(entry.item, light[index].color) :
-                String(entry.item.color) === light[index].color));
+        return current.length === light.length
+            && current.every((entry, index) => entryMatches(entry, light[index], dark));
     }
     function test_every_text_theme_and_font(data) {
-        open(); pane(data.page, data.tier);
+        open();
+        tryVerify(() => Ui.preparingWorkflowTabs(appWindow).length === 0
+                && Ui.find(Ui.windowRoot(appWindow), "statusBar.opening") === null,
+            15000, "The project finishes building its pages before the steady palette is sampled");
+        pane(data.page, data.tier);
         // Expand all groups so hidden default-collapsed text cannot evade the sweep.
         Review.descendants(Ui.page(appWindow)).forEach(item => {
             if (item.visible && item.objectName.startsWith("group.") && item.collapsed !== undefined)
                 item.collapsed = false;
         });
         Style.Colors.theme = Style.Colors.LightTheme;
-        tryCompare(Style.Colors, "themeForeground", "#333333", 2000, "note 2: light palette reaches independent token");
-        const items = Review.textItems(Ui.windowRoot(appWindow));
-        verify(items.length > 0, "notes 2/17: the text sweep cannot be empty");
-        // Theme animations are bounded by convergence, never a blind delay.
-        tryVerify(() => items.every(allowedLight),
-                  4000, "note 2: every rendered text colour is a light-theme token: " + items.filter(item => !allowedLight(item)).map(item => item.text.slice(0,30) + "=" + item.color).join(";"));
-        const light = textScene().map(entry => ({key: entry.key, color: String(entry.item.color)}));
-        items.forEach(item => verify(fonts.includes(item.font.family),
-            "note 17: every native text renderer uses a bundled family: " + item.font.family));
+        tryCompare(Style.Colors, "themeForeground", "#1a1a1a", 2000, "ADR-0140: light primary ink reaches its declared value");
+        // A theme change can recreate delegates while the expanded sidebar settles.
+        // Wait for a stable light scene before pairing every renderer and its ink.
+        let previous = "", light = [];
+        try {
+            tryVerify(() => {
+                const current = textScene();
+                const sample = JSON.stringify(current.map(entry => [entry.key, String(entry.item.color), entry.inline]));
+                const stable = sample === previous;
+                previous = sample;
+                if (!stable || !current.length || !current.every(entry => allowedLight(entry.item)))
+                    return false;
+                light = current.map(entry => ({key: entry.key, color: String(entry.item.color), inline: entry.inline}));
+                for (const entry of current)
+                    verify(fonts.includes(entry.item.font.family),
+                           "Every native text renderer uses a bundled family: " + entry.item.font.family);
+                return true;
+            }, 4000, "Every rendered text colour converges to an approved light-theme token");
+        } finally {
+            const unexpected = textScene().map(entry => entry.item).filter(item => !allowedLight(item));
+            if (unexpected.length)
+                console.info("Unexpected light text ink: " + unexpected.map(item =>
+                    item.text.slice(0, 30) + "=" + item.color).join(", "));
+        }
         Style.Colors.theme = Style.Colors.DarkTheme;
-        tryVerify(() => sceneMatches(light, true),
-                  2000, "note 2: every native text renderer, including status bar, follows its dark token");
+        try {
+            tryVerify(() => sceneMatches(light, true), 2000,
+                      "Every native text renderer, including status bar, follows its dark token");
+        } finally {
+            const dark = textScene();
+            const unmatched = dark.filter((entry, index) => !light[index] ||
+                !entryMatches(entry, light[index], true));
+            if (unmatched.length)
+                console.info("Unmatched dark text renderers (" + light.length + " light, "
+                    + dark.length + " dark): " + JSON.stringify(unmatched.slice(0, 8).map(entry => ({
+                        key: entry.key, light: light.find(item => item.key === entry.key)?.color,
+                        dark: String(entry.item.color), darkInline: entry.inline,
+                        lightInline: light.find(item => item.key === entry.key)?.inline
+                    }))));
+        }
         if (Probe.writable(AppState, "platformColorScheme")) {
             Style.Colors.theme = Style.Colors.SystemTheme;
             AppState.platformColorScheme = Qt.ColorScheme.Light;
@@ -427,6 +536,11 @@ TestCase {
         const ordinary = createTemporaryObject(textWitness, appWindow.contentItem,
                                               {text: "ordinary theme text", color: "#70d4ff"});
         verify(!allowedLight(ordinary), "idea 12: a fixed atom colour cannot bypass theme checks for ordinary text");
+        ordinary.text = "\ue253";
+        ordinary.font.family = "ED Icons Solid";
+        ordinary.color = "#5ec2ed";
+        verify(!allowedLight(ordinary),
+               "The atom glyph alone cannot bypass the palette check outside the rendered Structure legend");
     }
     function test_bundled_fonts_data() { return test_every_text_theme_and_font_data(); }
     function test_bundled_fonts(data) {
@@ -471,5 +585,31 @@ TestCase {
         witness.color = light;
         verify(Review.themeProblem(light, witness.color, textPairs) !== "",
                "gate escapes: a native text item with hard-coded colour is rejected by the same observer");
+        witness.textFormat = Text.StyledText;
+        witness.text = '<font color="#618ec8">meas</font>';
+        const rendered = () => textScene().find(entry => entry.item === witness);
+        const first = rendered();
+        verify(first !== undefined, "The rendered markup control reaches the palette observer");
+        compare(first.inline[0], "#618ec8", "The observer records the actual inline colour");
+        const pinned = {key: first.key, inline: first.inline, color: light};
+        witness.color = "#f2f2f2";
+        witness.text = '<font color="#6e92cb">meas</font>';
+        verify(entryMatches(rendered(), pinned, true), "The matching dark markup colour is accepted");
+        witness.text = '<font color="#bada55">meas</font>';
+        verify(!entryMatches(rendered(), pinned, true), "An unrelated inline colour still fails");
     }
+    readonly property var viewTextPairs: [
+        // ADR-0140 sidebar roles and aliases.
+        ["#555555", "#cccccc"], ["#858585", "#8f8f8f"], ["#696969", "#b1b1b1"],
+        ["#c4c4c4", "#5a5a5a"], ["#4a7a1c", "#c5e1a5"], ["#0073ad", "#4ec1ef"],
+        ["#b52a2a", "#ff9b9b"],
+        // Tag tones, Main figure slots, crystallographic axes, and the inverted Fit button.
+        ["#0168a6", "#64b5f6"], ["#ad1457", "#f48fb1"], ["#276b2b", "#81c784"],
+        ["#424242", "#dedede"], ["#618ec8", "#6e92cb"], ["#db7a12", "#f5961a"],
+        ["#d32f2f", "#ef5350"], ["#2e7d32", "#66bb6a"], ["#1565c0", "#42a5f5"],
+        ["#f2f2f2", "#1a1a1a"],
+        // Syntax colours of the Text view, declared in AppColors.qml.
+        ["#b3540b", "#f2a65a"], ["#1c5db8", "#79aef2"], ["#2b7a30", "#82c886"],
+        ["#6e6e6e", "#a6a6a6"]
+    ]
 }
