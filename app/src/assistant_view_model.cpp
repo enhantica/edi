@@ -8080,10 +8080,16 @@ struct AssistantViewModel::State {
                 filter->sourceModel()==run->project->parameters() && widget_analysis_control(run,widget_filter_reset(run))==target;
         };
         request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
-        request.completed = [this, run, entry](bool delivered, const QString& message, ControlCause cause) noexcept {
+        request.completed = [this, run, entry, reset](bool delivered, const QString& message, ControlCause cause) noexcept {
             if (!widget_entry_owned(run, entry)) return;
-            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
             try {
+                // The window changed its layout before the click: the other button is the one shown now.
+                if (!delivered && (cause == ControlCause::Superseded || cause == ControlCause::Unavailable) &&
+                    widget_entry_current(run, entry) && widget_filter_reset(run) != reset) {
+                    widget_await(run, widget_filter_reset(run), &State::widget_reset_parameter_filters);
+                    return;
+                }
+                if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
                 if (!delivered) { widget_refuse(run, message); return; }
                 shown_later(shown_settle_ms, [this, run, entry] {
                     if (!widget_entry_owned(run, entry)) return;
