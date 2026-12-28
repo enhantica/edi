@@ -4337,8 +4337,11 @@ private slots:
         QTest::newRow("set-up after a single crystal") << true << true << "single crystal" << "neutron";
         QTest::newRow("set-up with no project open") << true << false << "constant wavelength" << "neutron";
         QTest::newRow("single crystal experiment") << false << true << "single crystal" << "neutron";
+        // Measured from 10 to 164.85 degrees: one region ends before the data, one begins after them.
+        QTest::newRow("set-up with regions outside the data") << true << true << "constant wavelength" << "neutron";
     }
     void aShownExperimentIsMadeAsAnOrdinaryOne() {
+        const bool outside = QByteArray(QTest::currentDataTag()).endsWith("outside the data");
         QFETCH(bool, setUp);
         QFETCH(bool, open);
         QFETCH(QString, beam);
@@ -4395,10 +4398,12 @@ private slots:
             QVERIFY2(assistant->addSelectedFiles(token, {QUrl::fromLocalFile(structure),
                          QUrl::fromLocalFile(fixtures + "background_estimate/meas-lbco-hrpt.xye")}), qPrintable(assistant->lastError()));
             QCOMPARE(assistant->selectedFiles()->rowCount(), 2);
+            const auto region = [](double first, double second) { return QJsonObject{{"first", first}, {"second", second}}; };
+            const auto regions = outside ? QJsonArray{region(0, 5), region(165, 180)} : QJsonArray{};
             const QJsonObject recipe{{"project_name", "lbco"}, {"description", ""}, {"experiment_name", "hrpt"},
                 {"sample_form", "powder"}, {"beam_mode", "constant wavelength"}, {"radiation_probe", "neutron"},
                 {"scattering_type", "bragg"}, {"peak_profile", "cwl_pseudo_voigt"}, {"wavelength", 1.494}, {"zero_offset", 0.1},
-                {"phase_scale", 2}, {"exclusions", QJsonArray{}}, {"initial_parameters", QJsonArray{}}};
+                {"phase_scale", 2}, {"exclusions", regions}, {"initial_parameters", QJsonArray{}}};
             const QJsonObject mapped{{"name", "lbco"}, {"space_group", QJsonObject{{"name_h_m", "P m -3 m"}, {"coord_system_code", ""}}},
                 {"cell", QJsonObject{{"length_a", 3.88}, {"length_b", 3.88}, {"length_c", 3.88},
                                      {"angle_alpha", 90}, {"angle_beta", 90}, {"angle_gamma", 90}}},
@@ -4455,6 +4460,8 @@ private slots:
                      crystal && !setUp ? QString("single crystal") : QString("powder"));
             QCOMPARE(QString::fromLatin1(edi::token(experiment.experiment_type.effective_radiation_probe())), setUp ? QString("neutron") : probe);
             QCOMPARE(experiment.calculation_only, !setUp);
+            if (outside)
+                QCOMPARE(edi::excluded_region_ranges(experiment.excluded_regions), (std::vector<std::pair<double, double>>{{0, 5}, {165, 180}}));
             if (setUp) {
                 QVERIFY(experiment.instrument.setup_wavelength);
                 QCOMPARE(experiment.instrument.setup_wavelength->value.get(), 1.494);

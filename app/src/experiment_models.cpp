@@ -711,10 +711,18 @@ QString ExcludedRegionListModel::append() {
         const std::vector<double>& axis = experiment.data->axis();
         if (!axis.empty()) at = *std::max_element(axis.begin(), axis.end());
     }
+    using Action = ProjectEditor::CreationAction;
+    Action action{Action::Kind::ExclusionAppend, &experiment};
+    // The assistant can name the start of the region it adds.
+    if (const Action* prepared = editor_.prepared_creation(); prepared && prepared->kind == action.kind && prepared->field == QLatin1String("start")) {
+        action = *prepared;
+        action.row = &experiment;
+        at = action.number;
+    }
     // A single crystal's region is in d (or sin(theta)/lambda, chosen in its row); a powder's on its pattern's axis.
     return editor_.apply_creation_control(experiment.reflections ? edi::Edit::append_excluded_region(experiment, at, at, "d_spacing")
                                                           : edi::Edit::append_excluded_region(experiment, at, at),
-                                   false, {ProjectEditor::CreationAction::Kind::ExclusionAppend, &experiment});
+                                   false, action);
 }
 
 QString ExcludedRegionListModel::estimate() {

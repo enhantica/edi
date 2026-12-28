@@ -239,6 +239,8 @@ class ProjectEditor {
         QString field{}, text{};
         double number = 0;
     };
+    // What the assistant's control now being worked is to do; null for a control the user works.
+    virtual const CreationAction* prepared_creation() const { return nullptr; }
     virtual QString apply_creation_control(const edi::Edit& change, bool structural, const CreationAction&) {
         return apply(change, structural);
     }

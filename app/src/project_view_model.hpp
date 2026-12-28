@@ -1286,6 +1286,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         return input && !input->consumed && input->expected.kind == ProjectEditor::RelationAction::Kind::ConstraintAppend
                    ? &input->expected : nullptr;
     }
+    const ProjectEditor::CreationAction* prepared_creation() const override {
+        return widget_creation_input_ && !widget_creation_input_->consumed ? &widget_creation_input_->expected : nullptr;
+    }
     bool control_prepared() const override {
         return (widget_relation_input_ && !widget_relation_input_->consumed) || (widget_creation_input_ && !widget_creation_input_->consumed);
     }

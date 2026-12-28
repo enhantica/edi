@@ -16198,7 +16198,8 @@ struct AssistantViewModel::State {
         else if (step.target == "experiments.typeDialog.type.beamMode") action = Action{Action::Kind::ExperimentType, experiment, "beamMode", run->individual_tool.isEmpty()?QStringLiteral("constant wavelength"):run->arguments.value("token").toString()};
         else if (step.target == "experiments.typeDialog.type.radiationProbe") action = Action{Action::Kind::ExperimentType, experiment, "radiationProbe", run->individual_tool.isEmpty()?QStringLiteral("neutron"):run->arguments.value("token").toString()};
         else if (step.target == "peak_profile.function") action = Action{Action::Kind::PeakProfile, experiment, {}, step.text};
-        else if (step.target == "excludedRegions.append") action = Action{Action::Kind::ExclusionAppend, experiment};
+        else if (step.target == "excludedRegions.append")
+            action = step.text.isEmpty() ? Action{Action::Kind::ExclusionAppend, experiment} : Action{Action::Kind::ExclusionAppend, experiment, "start", {}, step.text.toDouble()};
         if (action) {
             run->edit_scope = begin_own_edit();
             run->control_input = run->project->prepareWidgetCreation(*action);
@@ -16609,9 +16610,13 @@ struct AssistantViewModel::State {
                     if(recipe.contains("background"))add(Kind::Navigate,"$background_names");
                 } else if(category->id=="excluded_region") {
                     for(std::size_t i=0;i<experiment.excluded_regions.size();++i) {
-                        add(Kind::Navigate,"excludedRegions.append");
                         const auto& region=*experiment.excluded_regions[i];
-                        // A new row starts at the end of the pattern: a low start typed first would exclude every point.
+                        // A new row starts at the end of the pattern: a low start typed first would exclude every point,
+                        // and so would an end below the first point. Then the row starts at its own start.
+                        auto ranges=edi::excluded_region_ranges(experiment.excluded_regions);ranges.resize(i);
+                        ranges.emplace_back(region.second.get(),std::numeric_limits<double>::infinity());
+                        const bool none_left=experiment.data && std::ranges::all_of(experiment.data->axis(),[&](double x){return edi::in_excluded_ranges(ranges,x);});
+                        add(Kind::Navigate,"excludedRegions.append",none_left?number(region.first.get()):QString());
                         add(Kind::Text,QString("excludedRegion.end.%1").arg(i),number(region.second.get()));
                         add(Kind::Text,QString("excludedRegion.start.%1").arg(i),number(region.first.get()));
                     }
