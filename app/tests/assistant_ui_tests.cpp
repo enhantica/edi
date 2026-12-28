@@ -7043,6 +7043,7 @@ private slots:
             QString group, kind, title;
             int number = 0;
             QSet<QString> boxes, inputBoxes;
+            std::optional<QSet<QString>> accepted;  // the free terms kept, where the fit was accepted
             QStringList staleValues;
             std::optional<double> cell, keptCell;
             bool mixedSiteTie = false;
@@ -7097,7 +7098,8 @@ private slots:
         struct FitStep {
             QString group, kind;
             QSet<QString> own;   // the terms the report gives the group
-            QSet<QString> free;  // the boxes ticked at its Fit click
+            QSet<QString> free;  // the boxes ticked at its Fit click, and kept free when the fit is accepted
+            bool accepted = true;
             QSet<QString> held{};
         };
         const auto cell = groups.value("profile.cell") | scale | background, shape = groups.value("profile.shape");
@@ -7111,23 +7113,24 @@ private slots:
             {"profile.shape", "first", shape, cell | shape},
             {"structure.scale", "first", scale, intensity},
             {"structure.effects", "first", orientation, intensity | orientation},
-            {"structure.displacements", "first", displacements, intensity | orientation | displacements},
-            {"structure.displacements", "retry", displacements, intensity | displacements, orientation},
+            {"structure.displacements", "first", displacements, intensity | orientation | displacements, false},
+            {"structure.displacements", "retry", displacements, intensity | displacements, true, orientation},
             {"everything", "first", everything - orientation, everything - orientation},
-            {"weak_terms", "first", orientation, everything},
-            {"everything", "first", everything, everything},
+            {"weak_terms", "first", orientation, everything, false},
+            {"everything", "first", everything, everything, false},
         };
         const auto described = [](const QString& group, const QString& kind, const QSet<QString>& terms, const QString& held = {}) {
             QStringList names(terms.cbegin(), terms.cend());
             names.sort();
             return group + " " + kind + ": " + names.join(", ") + (held.isEmpty() ? QString() : "; holds " + held);
         };
-        QStringList reported, ticked;
+        QStringList reported, ticked, kept;
         for (const auto& step : steps) {
             QStringList held;
             for (const auto& path : step.held) held << path + " as undetermined:" + path;
             reported << described(step.group, step.kind, step.own, held.join(", "));
             ticked << described(step.group, step.kind, step.free);
+            if (step.accepted) kept << ticked.last();
         }
         // Where a run leaves the list, or nothing.
         const auto difference = [](const QStringList& actual, const QStringList& expected) {
@@ -7155,7 +7158,7 @@ private slots:
                     if (!inputs || !inputs->project) return;
                     FitClick click{.group = QString::fromStdString(inputs->name), .kind = QString::fromStdString(inputs->kind),
                                    .title = fit->stepText(), .number = inputs->number, .boxes = {}, .inputBoxes = {},
-                                   .staleValues = {}, .cell = {}, .keptCell = {},
+                                   .accepted = {}, .staleValues = {}, .cell = {}, .keptCell = {},
                                    .mixedSiteTie = hasMixedSiteTie(*model->assistantProject())};
                     const auto* table = model->parameters();
                     QMap<QString, double> values;
@@ -7184,6 +7187,10 @@ private slots:
                     if (fit->stepText() != click.title + QStringLiteral(" · accepted")) return;
                     if (const auto* accepted = fit->stagedAccepted(); accepted && !accepted->structures.empty())
                         click.keptCell = accepted->structures.front()->cell.length_a.value.get();
+                    if (const auto* free = fit->stagedFree()) {
+                        click.accepted.emplace();
+                        for (const auto& path : *free) click.accepted->insert(QString::fromStdString(path));
+                    }
                 });
                 connect(fit, &edi_app::FitViewModel::goodnessOfFitChanged, &observer, [&, fit] {
                     const auto text = fit->goodnessOfFit();
@@ -7346,7 +7353,9 @@ private slots:
             QStringList actual;
             for (const auto& value : seen->result.value("fits").toArray()) {
                 const auto row = value.toObject();
-                const auto step = ran.at(row.value("stage_index").toInt()).toObject();
+                const int index = row.value("stage_index").toInt(-1);
+                QVERIFY2(index >= 0 && index < ran.size(), qPrintable(which + "a fit names no step"));
+                const auto step = ran.at(index).toObject();
                 QSet<QString> own;
                 for (const auto& path : step.value("tried").toArray()) own.insert(path.toString());
                 QStringList held;
@@ -7360,11 +7369,21 @@ private slots:
                          held.at(0).toObject().value("rule").toString() == "undetermined",
                      qPrintable(which + QJsonDocument(held).toJson(QJsonDocument::Compact)));
         }
-        // And so do the boxes on screen at each Fit click.
-        QStringList clicked;
-        for (const auto& click : std::as_const(shown.fits)) clicked << described(click.group, click.kind, click.boxes);
-        const auto other = difference(clicked, ticked);
+        // And so do the boxes on screen at each Fit click, and the terms kept free after each accepted fit.
+        QStringList clicked, accepted;
+        QSet<QString> profile, structure;  // what each pass keeps for the first joint Fit
+        for (const auto& click : std::as_const(shown.fits)) {
+            clicked << described(click.group, click.kind, click.boxes);
+            if (!click.accepted) continue;
+            accepted << described(click.group, click.kind, *click.accepted);
+            if (click.group.startsWith("profile.")) profile = *click.accepted;
+            if (click.group.startsWith("structure.")) structure = *click.accepted;
+        }
+        auto other = difference(clicked, ticked);
         QVERIFY2(other.isEmpty(), qPrintable("Fit clicks: " + other));
+        other = difference(accepted, kept);
+        QVERIFY2(other.isEmpty(), qPrintable("accepted: " + other));
+        QCOMPARE(profile | structure, everything - orientation);
 
         // Show actions ON: each actual fit, including a retry or a restart, has its own click and chat entry.
         const auto shownStages = shown.result.value("stages").toArray();
