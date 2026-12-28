@@ -966,7 +966,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool newExperimentReady() const { return !new_ || (!new_->refused_instrument && !new_->refused_data); }
     QString newExperimentDataRefusal() const { return new_ ? new_->data_refusal : QString(); }
     QString newExperimentRefusal() const { return new_ ? new_->refusal : QString(); }
-    bool newExperimentWaiting() const { return new_ && new_->creating; }
+    bool newExperimentWaiting() const { return new_ && (new_->creating || new_->waits); }
     // Duplicate experiment: a copy of the current experiment with its data (edi::experiment_copy) named
     // `<name>_copy`, selected. Refused in a scan project, as Create experiment is. One undoable step.
     Q_INVOKABLE bool duplicateExperiment();
@@ -2957,6 +2957,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<ChosenFiles> refused_data;
         QString instrument_refusal, data_refusal, refusal;
         bool creating = false;
+        std::shared_ptr<bool> waits;  // Create was pressed over a change still being calculated
         int load = 0;  // the load Create started
         std::function<bool()> again;  // the route now starting, which would start it again, and its files
         ChosenFiles again_files;

@@ -674,9 +674,11 @@ Popup {
             if (project !== null && project.experiments.rowCount() === 0) {
                 // Through the Create experiment dialog when a step opened it, so it closes as a click on Create closes it.
                 const create = panel.locate("experiments.createDialog.create") as T.AbstractButton;
-                if (create !== null && create.enabled && ItemLocator.shown(create))
+                if (create !== null && ItemLocator.shown(create)) {
+                    if (!create.enabled)
+                        return;
                     create.click();
-                else
+                } else
                     project.createExperiment();
             }
             if (argument !== "" && project !== null && project.currentExperiment !== null)
