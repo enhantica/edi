@@ -15,6 +15,7 @@
 - An atom type can be an isotope, such as 11B or 7Li: 275 isotopes have their neutron scattering lengths and cross sections. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - After a crash, the app offers the last copy of a project that was never saved. A copy is kept from 3 seconds after an edit. `desktop` <!-- interfaces: desktop -->
 - After a fit, a value that is not physical, such as an occupancy above 1, is red in its cell. A line below the fit results names it and says what may be missing. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- After Save, a message names a surface roughness that is not physical, once; the chart in a report keeps the words Not physical until the values are right. `desktop` `web` <!-- interfaces: desktop,web -->
 - The fit results also say which values Auto fit held, with the value each would have had, and which the data do not determine. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - After Auto fit, Show steps in the fit results lists every step, what was kept or taken back, and why. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - During Auto fit the chart follows each step that is kept. `desktop` `web` <!-- interfaces: desktop,web -->
