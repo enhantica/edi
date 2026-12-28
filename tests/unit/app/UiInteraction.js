@@ -445,22 +445,154 @@ function agreeToRemoval(test, project, index) {
     test.compare(project.experiments.count, before - 1, "The agreed removal takes exactly one experiment out of the project");
 }
 
-// A newly enabled item can already have a geometry before its viewport has painted it.
-function pointerAfterFrame(testCase, window, item) {
+function pointerName(item) {
+    return item?.objectName || String(item).split("(")[0];
+}
+
+function pointerInside(item, point) {
+    return item.contains(Qt.point(point.x, point.y));
+}
+
+function visiblePointerPoint(window, item, at) {
+    const point = item && item.enabled ? (at ?? clickPoint(item)) : null;
+    if (!point || !pointerInside(item, point))
+        return null;
+    for (let ancestor = item; ancestor; ancestor = ancestor.parent) {
+        if (!ancestor.visible || ancestor.opacity <= 0 ||
+            (ancestor.clip && !pointerInside(ancestor, item.mapToItem(ancestor, point.x, point.y))))
+            return null;
+    }
+    const scene = item.mapToItem(window.contentItem, point.x, point.y);
+    return pointerInside(window.contentItem, scene) ? point : null;
+}
+
+// A surface in front of the target can take the press or hide the target.
+// Text and layer textures may decorate an input surface without covering it.
+function pointerReceiver(root, point, target, alpha, paintOnly) {
+    alpha *= root.opacity;
+    if (!root.visible || alpha <= 0)
+        return null;
+    const inside = pointerInside(root, point);
+    if (!inside && root.clip)
+        return null;
+    const children = Array.from(root.children).map((child, index) => ({child, index}))
+        .sort((a, b) => b.child.z - a.child.z || b.index - a.index)
+        .map(entry => entry.child);
+    const receives = !paintOnly && root.enabled && ((typeof root.pressed === "boolean" &&
+          (root.acceptedButtons === undefined || (root.acceptedButtons & Qt.LeftButton))) ||
+        (typeof root.selectAll === "function" && root.cursorRectangle !== undefined) ||
+        Array.from(root.data ?? []).some(handler => /^(QQuick)?(Tap|Point|Drag)Handler\(/.test(String(handler))
+            && handler.enabled && (handler.acceptedButtons & Qt.LeftButton)));
+    const opaque = alpha >= 0.99 && /^QQuickRectangle[(_]/.test(String(root)) && root.color?.a >= 0.99;
+    for (const child of children.filter(item => item.z >= 0)) {
+        const top = pointerReceiver(child, child.mapFromItem(root, point.x, point.y), target, alpha, paintOnly);
+        if (top) return top;
+    }
+    if (inside && (root === target || opaque || receives))
+        return root;
+    for (const child of children.filter(item => item.z < 0)) {
+        const top = pointerReceiver(child, child.mapFromItem(root, point.x, point.y), target, alpha, paintOnly);
+        if (top) return top;
+    }
+    return null;
+}
+
+function pointerCover(window, item, point, paintOnly = false) {
+    const root = windowRoot(window);
+    const receiver = pointerReceiver(root, item.mapToItem(root, point.x, point.y), item, 1, paintOnly);
+    for (let owner = receiver; owner; owner = owner.parent)
+        if (owner === item) return "";
+    if (!receiver)
+        return "no pointer surface";
+    const path = [pointerName(receiver)];
+    for (let owner = receiver.parent; owner; owner = owner.parent) {
+        if (owner.objectName) path.push(owner.objectName);
+    }
+    return path.join(" in ");
+}
+
+// A newly enabled item can already have geometry before its viewport paints it.
+function pointerAfterFrame(testCase, window, item, at = null) {
     const ready = () => {
-        if (!item || !item.enabled || !clickPoint(item))
+        if (!visiblePointerPoint(window, item, at))
             return false;
         for (let ancestor = item; ancestor; ancestor = ancestor.parent) {
-            if (ancestor.moving === true || ancestor.folding === true || ancestor.underway === true
+            if (ancestor.opacity < 0.99 || ancestor.moving === true || ancestor.folding === true || ancestor.underway === true
                 || testCase.isPolishScheduled(ancestor))
                 return false;
         }
         return true;
     };
-    const name = item?.objectName || String(item);
-    testCase.tryVerify(ready, 2000, "The pointer target and its layout settle: " + name);
-    window.update();
-    testCase.verify(testCase.waitForRendering(window.contentItem, 2000), "The settled pointer target draws a frame: " + name);
-    testCase.verify(ready(), "The drawn pointer target stays ready for input: " + name);
-    return clickPoint(item);
+    const name = pointerName(item);
+    let drawn;
+    testCase.tryVerify(() => {
+        if (!ready()) return false;
+        const point = visiblePointerPoint(window, item, at);
+        const scene = item.mapToItem(window.contentItem, point.x, point.y);
+        window.update();
+        if (!testCase.waitForRendering(item, 100) || !ready()) return false;
+        drawn = visiblePointerPoint(window, item, at);
+        const drawnScene = item.mapToItem(window.contentItem, drawn.x, drawn.y);
+        return Math.hypot(drawnScene.x - scene.x, drawnScene.y - scene.y) <= 0.5;
+    }, 2000, "The pointer target is drawn at a settled click position: " + name);
+    testCase.compare(pointerCover(window, item, drawn), "", "The click on " + name + " is covered by");
+    return drawn;
+}
+
+// Arm before exposing the control. Press from the first frame callback that
+// observes it visible, enabled and inside the window, without a polish wait.
+function pressFirstDrawn(testCase, window, target, reveal, name) {
+    let frame = 0;
+    let first = null;
+    let finished = false;
+    let problem = "";
+    let hiddenBy = "";
+    let armed = true;
+    const draw = () => {
+        ++frame;
+        if (first)
+            return;
+        const item = target();
+        const point = visiblePointerPoint(window, item, null);
+        if (!point)
+            return;
+        // An opaque surface leaves no visible target. A transparent input
+        // blocker over an already drawn target must fail on this very frame.
+        hiddenBy = pointerCover(window, item, point, true);
+        if (hiddenBy)
+            return;
+        first = {frame, scene: item.mapToItem(window.contentItem, point.x, point.y)};
+        problem = pointerCover(window, item, point);
+        // Leave the render callback before sending input. If another frame
+        // arrives first, the row must fail instead of testing a later frame.
+        Qt.callLater(() => {
+            if (!armed)
+                return;
+            if (frame !== first.frame) {
+                problem = "another frame arrived before the press";
+            } else {
+                const current = item.mapFromItem(window.contentItem, first.scene.x, first.scene.y);
+                if (visiblePointerPoint(window, item, current)) {
+                    problem = problem || pointerCover(window, item, current);
+                    testCase.mouseClick(window.contentItem, first.scene.x, first.scene.y,
+                        Qt.LeftButton, Qt.NoModifier, 0);
+                } else {
+                    problem = problem || "the target moved from its drawn point";
+                }
+            }
+            finished = true;
+        });
+    };
+    window.frameSwapped.connect(draw);
+    try {
+        reveal();
+        window.update();
+        testCase.tryVerify(() => finished, 2000, "The first enabled frame is drawn for " + name);
+    } finally {
+        armed = false;
+        window.frameSwapped.disconnect(draw);
+        if (!finished && hiddenBy)
+            console.info("The drawn target " + name + " remained covered by " + hiddenBy);
+    }
+    testCase.compare(problem, "", "The first drawn click on " + name + " could not reach its target");
 }
