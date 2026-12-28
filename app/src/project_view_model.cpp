@@ -743,9 +743,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
         for (const std::string& warning : edi::standing_warnings(*project_)) {
             emit message(QString::fromStdString(warning));
         }
-        for (const std::string& warning : edi::take_engine_warnings()) {
-            emit message(QString::fromStdString(warning));
-        }
+        tellEngineWarnings();
     });
     connect(fit_, &FitViewModel::outOfDateChanged, this, [this] { evolution_->setOutOfDate(fit_->outOfDate()); });
     connect(fit_, &FitViewModel::finished, this, [this] {
@@ -12103,9 +12101,7 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
     }
     // What the engine warned of during the scan (parameters it leaves undetermined, among others), once each, as a
     // single fit's are at its end: a scan ends here and never through FitViewModel::finished.
-    for (const std::string& warning : edi::take_engine_warnings()) {
-        emit message(QString::fromStdString(warning));
-    }
+    tellEngineWarnings();
     settleTemplateRows();  // the template file's saved rows, held while the scan ran
     // The run's provenance: the template it fitted from, its time and outcome, kept beside the results.
     const QString final_outcome = status == edi::FitStatus::ERROR       ? QStringLiteral("failed")
@@ -15671,8 +15667,10 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     project_->fitted_dataset.clear();  // the values are the rounded ones now, not the fit's
     // The project keeps the reason it cannot be calculated: forgotten, it would undo the next edit.
     std::string refusal = calculation_refusal_;
+    edi::EngineWarningReading reading;
     const auto calculate = [&](edi::Project& project) {
         std::string why;
+        const std::shared_ptr<void> known = edi::hold_known_warnings(project);
         try {
             project.calculate(edi::DueEstimates::Defer);
         } catch (const std::exception& refused) {
@@ -15698,6 +15696,10 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     if (changed) {
         // Calculated with due background estimates deferred, as the staged save was (ADR-0040).
         calculate(saved);
+    }
+    // The rounded values can give a warning the fitted ones did not: said here, once, as no fit ends after a save.
+    for (const std::string& warning : reading.take()) {
+        if (const QString text = QString::fromStdString(warning); !scan.warnings.contains(text)) scan.warnings << text;
     }
     if (changed || scan.shown) {
         syncFitMarks(FitMarks::Adopted);
@@ -15735,6 +15737,22 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     if (linkedState && !retired_) adoptIncludedData(*linkedState, scan.included);
     // What was saved is the new accepted baseline, as after a folder Save (edi ADR-0055).
     if (fit_ != nullptr && !retired_) fit_->saved();
+    for (const QString& warning : std::as_const(scan.warnings)) {
+        if (retired_) return;
+        if (engine_told_.contains(warning)) continue;
+        engine_told_ << warning;
+        emit message(warning);
+    }
+}
+
+void ProjectViewModel::tellOpenedWarnings() {
+    if (calculated_once_ && !std::exchange(opened_told_, true)) tellEngineWarnings();
+}
+
+void ProjectViewModel::tellEngineWarnings() {
+    engine_told_.clear();
+    for (const std::string& warning : edi::take_engine_warnings()) engine_told_ << QString::fromStdString(warning);
+    for (const QString& warning : QStringList(engine_told_)) emit message(warning);
 }
 
 void ProjectViewModel::viewAfterSave(bool shown) {
