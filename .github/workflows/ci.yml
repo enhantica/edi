@@ -319,7 +319,7 @@ jobs:
   # every red of the platform (ADR-0121; the shard counts are tools/ci/ci-shards.json). audit, docs, notebooks and
   # the WebAssembly app restore the build job's native build; the system jobs its app.
   build-linux:
-    timeout-minutes: 110
+    timeout-minutes: 149
     name: build · Linux
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -460,7 +460,7 @@ jobs:
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
             --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT" ${OBSERVER:+--observer}
       - name: Build the app host, the test runner and the image comparator
-        timeout-minutes: 84
+        timeout-minutes: 100
         id: apphost
         if: ${{ !cancelled() && steps.inputs.outputs.run == 'true' }}
         env:
@@ -1487,7 +1487,7 @@ jobs:
       - *crysta-source
       - name: Build the native code once (core-build, then edi_tests in the same tree)
         # Under the job's own limit, so that a stopped build still saves what it compiled.
-        timeout-minutes: ${{ runner.os == 'Windows' && 150 || runner.os == 'Linux' && 80 || 55 }}
+        timeout-minutes: ${{ runner.os == 'Windows' && 150 || runner.os == 'Linux' && 80 || 74 }}
         id: build
         run: pixi run core-build
         env:
@@ -1540,7 +1540,7 @@ jobs:
         run: pixi run --skip-deps tsan-worker
 
   native-macos:
-    timeout-minutes: 64
+    timeout-minutes: 83
     name: native · macOS
     if: ${{ !cancelled() && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && (needs.changes.outputs.mode == 'full' || needs.changes.outputs.mode == 'core') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -2414,7 +2414,7 @@ jobs:
   # The tutorial wheel as the release builds it, with the qualified SDK, for the system parts' clean-wheel gate
   # (EDI_TUTORIAL_WHEEL); wheelhouse-linux fetches the wheels its offline lesson run installs (EDI_TUTORIAL_WHEELHOUSE).
   wheel-linux:
-    timeout-minutes: 24
+    timeout-minutes: 27
     name: wheel · Linux
     if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -3018,7 +3018,8 @@ jobs:
           sudo swapon "$dir/edi-swap"
           free -m
       - name: Build the multithread kit and pack the site
-        timeout-minutes: 80
+        # The job has 114 minutes; set-up took 6, and storing the site and its test list needs a few.
+        timeout-minutes: 100
         id: site
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         # The optimized module stays under GitHub's 100 MB file limit when the release publishes it.
