@@ -940,7 +940,11 @@ QString FitViewModel::stagedClick(const QString& name, const std::string& kind, 
 // Every click of a stage as the chat's steps and the closing table show it. The last one ends the stage, so it carries
 // the stage's result; one before it, a trial that was not kept or a dataset's own cell fit, carries its own.
 QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const edi::FitSequenceStageOutcome& outcome, const QList<ParameterItem*>& items) {
-    const auto name = stagedName(number, outcome.name, outcome.added.empty() ? outcome.tried : outcome.added, items);
+    auto name = stagedName(number, outcome.name, outcome.added.empty() ? outcome.tried : outcome.added, items);
+    // A fit of everything has no halves: its second part is another attempt from the start.
+    const bool whole = outcome.name == "first_fit" || outcome.name == "everything";
+    if (outcome.part > 0 && !whole) name += tr(", part %1").arg(outcome.part);
+    else if (outcome.part == 2) name += tr(", second attempt");
     QList<StagedClick> clicks;
     const auto subset = [&](std::size_t click) { return click < outcome.subsets.size() ? outcome.subsets[click] : std::vector<std::string>(); };
     for (std::size_t i = 0; i + 1 < outcome.fits.size(); ++i) {
@@ -1130,8 +1134,11 @@ QString FitViewModel::savedTables(const QString& saved, const QList<ParameterIte
             if (const auto match = first.match(line); match.hasMatch()) {
                 report.status = match.captured(1).toStdString();
                 report.reason = match.captured(2).toStdString();
-            } else if (line.startsWith(QLatin1String("Datasets "))) report.experiments = paths(line.mid(9));
-            else if (line.startsWith(QLatin1String("Warning: "))) {
+            } else if (line.startsWith(QLatin1String("Datasets "))) {
+                static const QRegularExpression fitted(QStringLiteral(R"( \(fitted (independent|joint)ly\)$)"));
+                report.mode = fitted.match(line).captured(1).toStdString();
+                report.experiments = paths(line.mid(9).remove(fitted));
+            } else if (line.startsWith(QLatin1String("Warning: "))) {
                 edi::FitValueWarning warning;
                 warning.message = line.mid(9).toStdString();
                 report.warnings.push_back(std::move(warning));

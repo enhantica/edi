@@ -2449,12 +2449,16 @@ private slots:
         const auto live = edi_app::FitViewModel::stagedTables(report, {});
         QVERIFY2(live.startsWith(said) && live.contains("\n\n| Step | ") && live.contains("\n| Step 1: "), qPrintable(live));
         QCOMPARE(edi_app::FitViewModel::savedTables(live, {}), live);
-        // The plain text keeps each step's name, also of half a group and of one dataset.
-        report.stages.front().part = 2;
-        report.stages.front().scope = "bank1";
+        // The plain text says the same, and names the two halves of a group apart, also for one dataset.
         const auto name = live.section("| Step 1: ", 1).section(" |", 0, 0);
-        const auto plain = edi_app::FitViewModel::savedTables(QString::fromStdString(edi::fit_sequence_report_text(report)), {});
-        QVERIFY2(!name.isEmpty() && plain.contains("| Step 1: " + name + " |"), qPrintable(plain));
+        QVERIFY(!name.isEmpty());
+        scales.part = 1;
+        scales.scope = "bank1";
+        report.stages = {scales, scales};
+        report.stages.back().part = 2;
+        const auto saved = edi_app::FitViewModel::savedTables(QString::fromStdString(edi::fit_sequence_report_text(report)), {});
+        for (const auto& tables : {edi_app::FitViewModel::stagedTables(report, {}), saved})
+            QVERIFY2(tables.startsWith(said) && tables.contains("| Step 1: " + name + ", part 1 |") && tables.contains("| Step 2: " + name + ", part 2 |"), qPrintable(tables));
         // One dataset has no mode to tell.
         report.experiments = {"bank1"};
         QVERIFY(edi_app::FitViewModel::stagedTables(report, {}).startsWith("| Step | "));
