@@ -77,6 +77,7 @@
 #include "edi/scan_demand.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/report.hpp"
+#include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
 #include "pattern_chart_controller.hpp"
 #include "pattern_export_view_model.hpp"
@@ -247,6 +248,79 @@ private slots:
         const edi::Project opened = edi::load_project(folder, edi::WarningSink([&](const std::string& message) { said.push_back(message); }));
         QCOMPARE(std::ranges::count_if(said, [](const std::string& message) { return message.starts_with("The last fit's results name what the project no longer has"); }), 1);
         QVERIFY(!edi::changed_since_fit_names(opened).empty());
+    }
+
+    // Whichever row of a result names what is gone, a fitted parameter, a phase or a dataset, the result is outdated for
+    // every reader, and a row is checked before it is left out.
+    void aFitResultWithoutOneOfItsPartsIsOutdated() {
+        QTemporaryDir root;
+        const std::string folder = root.path().toStdString() + "/fitted";
+        const auto quiet = edi::WarningSink([](const std::string&) {});
+        const auto contains = [](const std::vector<std::string>& all, const std::string& part) {
+            return std::ranges::any_of(all, [&part](const std::string& one) { return one.find(part) != std::string::npos; });
+        };
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", quiet);
+        for (const edi::NamedSlot& slot : edi::named_slots(project))
+            slot.parameter->free = slot.unique_name.ends_with(".background.3.intensity");
+        (void)project.fit();
+        QCOMPARE(project.fit_result.members.size(), std::size_t(1));
+        QCOMPARE(edi::changed_since_fit_names(project), std::vector<std::string>());
+        edi::save_project(project, folder);
+        QCOMPARE(edi::changed_since_fit_names(edi::load_project(folder, quiet)), std::vector<std::string>());
+        // In the project: the fitted point, or a phase none of whose values the fit varied.
+        {
+            edi::Project without = edi::load_project(folder, quiet);
+            auto& points = without.experiments[0]->background;
+            for (std::size_t i = points.size(); i-- > 0;)
+                if (points[i]->id.value() == "3") points.erase_at(i);
+            QCOMPARE(edi::changed_since_fit_names(without).size(), std::size_t(1));
+            QVERIFY(contains(edi::changed_since_fit_names(without), ".background.3.intensity (removed)"));
+            QVERIFY(edi::report_html(edi::build_report(without, {})).find("Changed since the fit") != std::string::npos);
+        }
+        {
+            edi::Project without = edi::load_project(folder, quiet);
+            without.experiments[0]->linked_structures.erase_at(0);
+            QVERIFY(contains(edi::changed_since_fit_names(without), ".linked_structure.lbco.scale (removed)"));
+        }
+        // In the files: `from` replaced once by `to` in one of them.
+        const auto edited = [&](const char* name, const std::string& from, const std::string& to) {
+            const std::string copy = root.path().toStdString() + "/edited";
+            std::filesystem::remove_all(copy);
+            std::filesystem::copy(folder, copy, std::filesystem::copy_options::recursive);
+            std::ifstream in(copy + "/" + name);
+            std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+            in.close();
+            const std::size_t at = text.find(from);
+            if (at == std::string::npos) throw std::invalid_argument("no '" + from + "' in " + text);
+            text.replace(at, from.size(), to);
+            std::ofstream(copy + "/" + name) << text;
+            return copy;
+        };
+        const auto named = [&](const std::string& from, const std::string& to) {
+            std::vector<std::string> said;
+            const edi::Project opened = edi::load_project(edited("analysis/analysis.edi", from, to),
+                                                          edi::WarningSink([&said](const std::string& message) { said.push_back(message); }));
+            if (!contains(said, "The last fit's results name what the project no longer has")) return std::vector<std::string>();
+            return edi::changed_since_fit_names(opened);
+        };
+        const auto refused = [&](const std::string& from, const std::string& to) {
+            try {
+                (void)edi::load_project(edited("analysis/analysis.edi", from, to), quiet);
+            } catch (const std::exception& error) {
+                return std::string(error.what());
+            }
+            return std::string("opened");
+        };
+        QCOMPARE(named("\nhrpt lbco ", "\nhrpt other "), (std::vector<std::string>{"hrpt.linked_structure.other.scale (removed)"}));
+        QCOMPARE(named("\nhrpt ", "\nd20 "), (std::vector<std::string>{"d20 (removed)"}));
+        const std::string start = "_fit_start_state.uncertainty\n";
+        QVERIFY(refused(start + "hrpt.background.3 ", start + "hrpt.background.3x ").find("'hrpt.background.3x' names no _fit_parameter row") != std::string::npos);
+        QCOMPARE(named("\nhrpt.background.3.intensity ", "\nhrpt.background.99.intensity "), (std::vector<std::string>{"hrpt.background.99.intensity (removed)"}));
+        // A row of what is gone is no excuse for a cell that is no number.
+        for (const auto& [from, to] : {std::pair{"\nhrpt lbco ", "\nhrpt other x"}, std::pair{"\nhrpt ", "\nd20 x"},
+                                       std::pair{"\nhrpt.background.3.intensity ", "\nhrpt.background.99.intensity x"},
+                                       std::pair{"_fit_parameter.start_tied\nhrpt.background.3 ", "_fit_parameter.start_tied\nhrpt.background.99 x"}})
+            QVERIFY2(refused(from, to) != "opened", to);
     }
 
     void tiedCellLengthsKeepWrittenParentPrecision() {

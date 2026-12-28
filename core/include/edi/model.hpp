@@ -6418,6 +6418,10 @@ struct FitResultRecord {
     // The parameters the fit behind the shown values varied, by unique name, where that is not this record's fit: a
     // scan dataset's stored fit, whose record has no list, or a stage of a fit shown step by step. Not saved.
     std::vector<std::string> shown_fitted_names;
+    // What else the result rests on, by unique name: the scale of each phase the fit calculated and, of an opened file,
+    // whatever a row of the result names that the project does not have. One that is gone makes the result outdated,
+    // as a gone row of the list above does (changed_since_fit). Not saved for itself.
+    std::vector<std::string> rests_on;
     const FittedParameter* member(const std::string& unique_name) const {
         for (const auto& row : members)
             if (row->unique_name == unique_name) return row.get();
@@ -6441,6 +6445,7 @@ struct FitResultRecord {
         rank_undetermined.clear();
         rank_deficiency.reset();
         shown_fitted_names.clear();
+        rests_on.clear();
     }
     // Ends what the list says about the parameters `gone` names.
     template <typename Gone>
@@ -7087,7 +7092,7 @@ void follow_parameter_renames(Project& project, const Renamed& renamed) {
         follow(pair->parameter_unique_name_j);
     }
     follow_keys(project.fit_result.members);
-    for (auto* names : {&project.fit_result.rank_undetermined, &project.fit_result.shown_fitted_names}) {
+    for (auto* names : {&project.fit_result.rank_undetermined, &project.fit_result.shown_fitted_names, &project.fit_result.rests_on}) {
         for (std::string& name : *names) {
             if (std::optional<std::string> next = renamed(name)) name = std::move(*next);
         }

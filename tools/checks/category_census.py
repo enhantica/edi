@@ -236,6 +236,9 @@ NOT_STORAGE = {
         'is how a load tells'
     ),
     'FitResultRecord::shown_fitted_names': 'what the fit shown now varied, not saved',
+    'FitResultRecord::rests_on': (
+        'the phases the fit calculated and what its saved rows name that is gone, read from those rows'
+    ),
     'FitResultRecord::rank_undetermined': 'those the rank could not tell apart, not saved',
     'FitResultRecord::rank_deficiency': 'how many of those must be fixed, not saved',
     'AtomSiteMoment::spherical_form': (

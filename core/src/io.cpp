@@ -5225,6 +5225,11 @@ void refuse_older_parameter_name(Project& project, const std::string& name) {
     refuse_older(name, older);
 }
 
+// The unique name of the scale of `structure` in `experiment`, which stands for that phase of a fit.
+std::string phase_name(const std::string& experiment, const std::string& structure) {
+    return datablock_key(experiment, "experiment") + ".linked_structure." + structure + ".scale";
+}
+
 // What the rows a fit saved (its start values, what it varied, the states before it, each bank's and phase's share) name
 // that the project no longer has. Such a row is left out, never refused: what a finished fit wrote down stops no change
 // and no opening.
@@ -7407,6 +7412,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
         };
         if (const auto banks = block.rows_with("_fit_result_bank.experiment_id", where, true)) {
             std::set<const ExperimentBase*> seen;
+            std::map<std::string, BraggPdExperiment> gone_banks;  // each read and checked as any other, and left out
             for (const auto& row : banks->rows) {
                 const std::string id = loop_cell(*banks, row, "_fit_result_bank.experiment_id", where);
                 ExperimentBase* bank = nullptr;
@@ -7415,7 +7421,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                 }
                 if (bank == nullptr) {
                     gone.add(id);
-                    continue;
+                    bank = &gone_banks[id];
                 }
                 if (!seen.insert(bank).second) {
                     throw IoError(std::string("_fit_result_bank has two rows for experiment '").append(id).append("': ").append(where));
@@ -7458,6 +7464,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
         // Each phase's R_Bragg and R_F, on the link of its experiment and structure.
         if (const auto phases = block.rows_with("_fit_result_phase.experiment_id", where, true)) {
             std::set<const LinkedStructure*> seen;
+            std::map<std::pair<std::string, std::string>, LinkedStructure> gone_phases;
             for (const auto& row : phases->rows) {
                 const std::string experiment_id =
                     loop_cell(*phases, row, "_fit_result_phase.experiment_id", where);
@@ -7478,8 +7485,8 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                     }
                 }
                 if (phase == nullptr) {
-                    gone.add(structure_id + " in " + experiment_id);
-                    continue;
+                    gone.add(phase_name(experiment_id, structure_id));
+                    phase = &gone_phases[{experiment_id, wanted}];
                 }
                 if (!seen.insert(phase).second) {
                     throw IoError(std::string("_fit_result_phase has two rows for ('").append(experiment_id).append("', '")
@@ -7489,6 +7496,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                 phase->fit_f_r_factor = cell(*phases, row, "_fit_result_phase.f_r_factor");
                 phase->fit_magnetic_r_factor = cell(*phases, row, "_fit_result_phase.magnetic_r_factor");
             }
+            result.rests_on = phase_scales(project, [&seen](const LinkedStructure& link) { return seen.contains(&link); });
         }
     }
 }
@@ -7557,7 +7565,7 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
         const bool has_tied = fit_rows->column("_fit_parameter.start_tied") >= 0;
         std::vector<TiedStartRow> tied_rows;
         std::map<std::string, bool> had_none;  // whether the row it names has been read
-        GoneFromFit without_start;
+        std::map<std::string, Parameter> gone_starts;  // each read and checked as any other, and left out
         if (const Loop* states = block.loop_with("_fit_start_state.id")) {
             for (const auto& row : states->rows) {
                 const std::string id = detail::current_parameter_reference(
@@ -7576,16 +7584,13 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
                 legacy_ids, experiment_versions,
                 loop_cell(*fit_rows, row, "_fit_parameter.id", where));
             refuse_older_parameter_name(project, id);
-            const auto slot = slot_map.find(id);
-            if (slot == slot_map.end()) {
-                without_start.add(id);
-                if (const auto stated = had_none.find(id); stated != had_none.end()) stated->second = true;
-                continue;
-            }
-            if (slot->second->start_value.has_value()) {
+            const auto found = slot_map.find(id);
+            const bool is_gone = found == slot_map.end();
+            Parameter* const slot = is_gone ? &gone_starts[id] : found->second;
+            if (slot->start_value.has_value()) {
                 throw IoError(detail::joined({"analysis.edi: _fit_parameter declares '", id, "' more than once: ", where}));
             }
-            slot->second->start_value = to_double(
+            slot->start_value = to_double(
                 loop_cell(*fit_rows, row, "_fit_parameter.start_value",
                           where),
                 where);
@@ -7595,19 +7600,20 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
             const auto stated = had_none.find(id);
             const bool none = stated != had_none.end();
             if (none) stated->second = true;
-            slot->second->start_uncertainty = start_state(su, none, where);
-            tied_rows.emplace_back(
-                slot->second, none,
-                has_tied ? std::optional<std::string>(loop_cell(
-                               *fit_rows, row, "_fit_parameter.start_tied",
-                               where))
-                         : std::optional<std::string>());
+            slot->start_uncertainty = start_state(su, none, where);
+            const std::optional<std::string> tied =
+                has_tied ? std::optional<std::string>(loop_cell(*fit_rows, row, "_fit_parameter.start_tied", where))
+                         : std::nullopt;
+            if (!is_gone) tied_rows.emplace_back(slot, none, tied);
         }
         for (const auto& [id, read] : had_none) {
-            if (!read) without_start.add(id);
+            // Not of a parameter that is gone, whose own row stands beside it: a typing error.
+            if (!read)
+                throw IoError(detail::joined({"analysis.edi: _fit_start_state row '", id, "' names no _fit_parameter row: ", where}));
         }
-        // The fit's list names the same parameters, in the words a reader knows.
-        if (gone.names.empty()) gone = std::move(without_start);
+        // They are the parameters of the fit's list again, in another spelling where one has two.
+        if (gone.names.empty())
+            for (const auto& [id, start] : gone_starts) gone.add(id);
         seed_positional_start_companions(project, tied_rows, where);
     }
 }
@@ -7687,6 +7693,9 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
     GoneFromFit gone;
     read_fit_result(block, analysis_file.string(), project, gone);
     read_fit_parameter_state(block, analysis_file.string(), project, legacy_names, legacy_ids, experiment_versions, gone);
+    for (const std::string& name : gone.names)
+        if (std::ranges::find(project.fit_result.rests_on, name) == project.fit_result.rests_on.end())
+            project.fit_result.rests_on.push_back(name);
     // Said on opening a project. A text edit says what any edit says, and no more.
     if (!gone.names.empty() && !text_edit) warn(gone.message());
 }

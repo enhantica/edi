@@ -109,10 +109,13 @@ a value outside its documented range.
    number typed back.
 6. **A record of a parameter that is gone stops nothing** (the owner, 2026-12-28). A saved row of a finished fit (what it
    varied, the start values, a dataset's or a phase's share) can name something the project no longer has, after a loop
-   was deleted in a file's text or in the file itself. The row is left out, and the edit or the opening goes on. The
-   results count as changed since the fit (point 5), as after a removal in a table, and name what is gone with
-   "(removed)"; after a save the fit's correlations, which keep their names, still say so. Opening such a file gives one
-   message, applying a text none, and Undo brings the text and the results back. It was refused before: a mistyped name
+   was deleted in a file's text or in the file itself. The row is read and checked as any other and then left out, and the
+   edit or the opening goes on. The results count as changed since the fit (point 5), as after a removal in a table, and
+   name what is gone with "(removed)", whichever of the lists named it and also when the fit varied one parameter or none
+   of the phase that went. `changed_since_fit` alone decides this, for Fit Results, the reports and the assistant. After a
+   save the fit's correlations, which keep their names, still say so. Opening such a file gives one message, applying a
+   text none, and Undo brings the text and the results back. A `_fit_start_state` row without its `_fit_parameter` row
+   is a typing error and is refused by name. It was refused before: a mistyped name
    in these rows was thought worth an error, but nobody types them. An alias or a constraint that names something the
    project does not have stays refused, and the refusal names the alias, its constraints and what to do.
 
