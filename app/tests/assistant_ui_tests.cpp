@@ -7094,12 +7094,18 @@ private slots:
         groups["structure.scale"] = scale | background;
         groups["structure.effects"].unite(background);
         groups["structure.displacements"].unite(background);
-        // The joint Fit frees what the groups kept of the marked HRPT profile and structure; the second attempt, from the
-        // project's own values, frees all of it. La leads the mixed-site tie.
+        // La leads the mixed-site tie.
         QSet<QString> jointSelection;
         for (const auto& group : std::as_const(groups)) jointSelection.unite(group);
         QVERIFY2((marked - jointSelection) == QSet<QString>{QStringLiteral("structure.atom_sites[Ba].adp_iso")},
                  "The fixture's only marked follower is the Ba displacement");
+        // This pattern does not determine the orientation's r beside the displacements, so their retry holds it, and no
+        // other term is ever held by a group. The first joint Fit frees all the rest. As r stays held, everything is
+        // fitted once more from the project's own values, r too (ADR-0171, rule 12).
+        const auto orientations = groups.value("structure.effects") - background;
+        QCOMPARE(orientations.size(), 1);
+        const QString orientation = *orientations.cbegin();
+        const QList<QSet<QString>> jointAttempts{jointSelection - orientations, jointSelection};
         const QString project = storage.filePath("project");
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", staged_call(untied_lbco(), project)}}};
         const auto run = [&](bool shown, Seen& seen) {
@@ -7305,6 +7311,40 @@ private slots:
                          qPrintable(played.at(i) + " / " + fitted.join('\n')));
         }
 
+        // Each run on its own: what the groups held and why, and both joint attempts with all their terms.
+        for (const auto* seen : {&ordinary, &shown}) {
+            const QString which = seen == &shown ? "shown: " : "ordinary: ";
+            const auto steps = seen->result.value("stages").toArray();
+            int attempts = 0;
+            bool heldOrientation = false;
+            for (const auto& value : seen->result.value("fits").toArray()) {
+                const auto row = value.toObject();
+                const auto name = row.value("stage").toString();
+                const auto held = row.value("held").toArray();
+                const auto step = steps.at(row.value("stage_index").toInt()).toObject();
+                if (name == "everything" && row.value("kind").toString() == "first") {
+                    QSet<QString> tried;
+                    for (const auto& path : step.value("tried").toArray()) tried.insert(path.toString());
+                    QVERIFY2(attempts < jointAttempts.size() && held.isEmpty(), qPrintable(which + "a joint attempt too many, or one that holds a term"));
+                    const auto& expected = jointAttempts.at(attempts++);
+                    QVERIFY2(tried == expected, qPrintable(which + QStringLiteral("joint attempt %1: missing ").arg(attempts) +
+                                                           QStringList((expected - tried).values()).join(", ") + "; extra " +
+                                                           QStringList((tried - expected).values()).join(", ")));
+                }
+                if (attempts > 0 || held.isEmpty()) continue;
+                QVERIFY2(name == "structure.displacements" && held == QJsonArray{orientation} &&
+                             step.value("reason").toString() == "undetermined:" + orientation,
+                         qPrintable(which + name + " holds " + QJsonDocument(held).toJson(QJsonDocument::Compact) + ": " + step.value("reason").toString()));
+                heldOrientation = true;
+            }
+            QVERIFY2(heldOrientation, qPrintable(which + "the displacements hold the orientation's r"));
+            QVERIFY2(attempts == jointAttempts.size(), qPrintable(which + QStringLiteral("%1 joint attempts").arg(attempts)));
+            const auto held = seen->result.value("held").toArray();
+            QVERIFY2(held.size() == 1 && held.at(0).toObject().value("path").toString() == orientation &&
+                         held.at(0).toObject().value("rule").toString() == "undetermined",
+                     qPrintable(which + QJsonDocument(held).toJson(QJsonDocument::Compact)));
+        }
+
         // Show actions ON: each actual fit, including a retry or a restart, has its own click and chat entry.
         const auto shownStages = shown.result.value("stages").toArray();
         const auto shownFits = shown.result.value("fits").toArray();
@@ -7337,9 +7377,8 @@ private slots:
         bool together = false, displacementFit = false, profileFit = false, orientationFit = false;
         std::optional<double> profileCell;
         QSet<QString> keptProfile, keptStructure, profileTerms, structureTerms;
-        QSet<QString> heldByGroups;  // what a group's fit held, with its reason in the report
-        QSet<QString> jointStart;    // what the joint Fit and its retries begin with
-        int jointAttempts = 0;
+        QSet<QString> jointStart;  // what the joint Fit and its retries begin with
+        int attempts = 0;
         for (qsizetype i = 0; i < shownFits.size(); ++i) {
             const auto row = shownFits.at(i).toObject();
             const auto& click = shown.fits.at(i);
@@ -7375,13 +7414,10 @@ private slots:
                 QVERIFY2((held - jointSelection).isEmpty(), "A joint retry only holds terms in the fixture's joint Fit");
                 if (jointFit == 0) QCOMPARE(click.kind, QStringLiteral("first"));
                 if (click.kind == "first") {
-                    ++jointAttempts;
                     QVERIFY2(held.isEmpty(), "A joint attempt starts with its whole selection");
-                    jointStart = jointAttempts == 1 ? keptProfile | keptStructure : jointSelection;
-                    QCOMPARE(title.contains("second attempt"), jointAttempts == 2);
-                    const auto left = jointSelection - jointStart;
-                    QVERIFY2((jointStart - jointSelection).isEmpty() && (left - heldByGroups).isEmpty(),
-                             qPrintable(title + ": left out, held by no group: " + QStringList((left - heldByGroups).values()).join(", ")));
+                    if (attempts == 0) QCOMPARE(keptProfile | keptStructure, jointAttempts.first());
+                    jointStart = jointAttempts.at(attempts++);
+                    QCOMPARE(title.contains("second attempt"), attempts == 2);
                 }
                 const auto expected = jointStart - held;
                 QVERIFY2(click.boxes == expected,
@@ -7390,8 +7426,6 @@ private slots:
                 ++jointFit;
             }
             const bool inProfile = click.group.startsWith("profile.");
-            if (!together)
-                for (const auto& path : row.value("held").toArray()) heldByGroups.insert(path.toString());
             if (!together && (inProfile || click.group.startsWith("structure."))) {
                 QVERIFY2(groups.contains(click.group), qPrintable(title + ": the HRPT fixture has no such group"));
                 auto& kept = inProfile ? keptProfile : keptStructure;
@@ -7425,7 +7459,7 @@ private slots:
         QVERIFY2(profileFit && orientationFit && displacementFit && together,
                  "HRPT fits its cell in the profile, orientation and B in the structure, and the groups together");
         QCOMPARE(jointFit, ordinaryJointFits.size());
-        QVERIFY2(jointAttempts <= 2, "Everything is fitted from the project's own values once more at most");
+        QCOMPARE(attempts, jointAttempts.size());
         // The displacements are named by the dictionary's title.
         const auto displacement = QString::fromStdString(edi::category_label("atom_site_aniso"));
         for (const auto& name : {QStringLiteral("Preferred orientations r"), displacement, QStringLiteral("All parameters at once")})
