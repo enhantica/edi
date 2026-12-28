@@ -1607,15 +1607,6 @@ error = "AssertionError tests/integration/app/test_magnetic_preview.py:93"
 issue = "533"
 
 [[test]]
-nodeid = "tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[nuclear_and_magnetic_tick_rows_cover_the_independent_reflections]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The preview shows no magnetic modes or no atoms where the test expects them; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_magnetic_preview.py:93"
-issue = "533"
-
-[[test]]
 nodeid = "tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[phase_contributions_draw_two_independent_curves_and_fills]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -20846,15 +20837,6 @@ error = "tests/unit/app/tst_magnetic_preview.qml(2155) (isodistort) The admitted
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_nuclear_and_magnetic_tick_rows_cover_the_independent_reflections"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1271) () The magnetic tick row shows the phase name without a magnetic suffix"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_published_magnetic_start_reaches_the_reference_minimum"
 platforms = ["Linux"]
 owner = "slot D"
@@ -21382,15 +21364,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) (dark) 'Look checks must use the real OpenGL renderer rather than the offscreen software path' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_pattern_polish_drawn.qml::PatternPolish::test_factor_subscripts_in_chart_and_report"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_polish_drawn.qml(438) () 'The dataset line above the chart renders the Rwp subscript through Qt rich text' returned FALSE. ()"
 issue = "508"
 
 [[test]]

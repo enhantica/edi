@@ -435,12 +435,30 @@ TestCase {
     function test_factor_subscripts_in_chart_and_report() {
         open("tests/fixtures/fit_tables/five");
         page("analysis");
-        verify(Render.texts(Ui.page(appWindow)).some(item => /R<sub>wp<\/sub>/.test(item.text)), "The dataset line above the chart renders the Rwp subscript through Qt rich text");
+        const selector = Ui.control(Probe, appWindow, "mainArea.blocks.line");
+        verify(selector && Render.texts(selector).some(item => item.text === "wish_1_10") &&
+            selector.segments.some(part => part.fitMark === "fitted"),
+            "The chart selector shows the fitted bank's name and Fit mark");
+        const dialog = findChild(appWindow, "fit.results");
+        dialog.open();
+        tryCompare(dialog, "opened", true, 3000, "Fit Results opens for the fitted project");
+        const agreement = Review.find(dialog.contentItem, "fit.results.agreement");
+        verify(agreement && Render.texts(agreement.headerItem).some(item =>
+            item.text === "R<sub>wp</sub>" && item.textFormat === Text.RichText),
+            "The visible agreement header renders the Rwp subscript through Qt rich text");
+        dialog.close();
+        tryCompare(dialog, "visible", false, 3000, "The fit dialog closes before opening the Report");
         page("report");
-        const texts = Render.texts(Ui.page(appWindow));
-        verify(texts.some(item => /R<sub>wp<\/sub>/.test(item.text)), "The Report page renders its Rwp label through Qt rich text");
+        const report = Ui.page(appWindow);
+        tryVerify(() => Render.texts(report).some(item => /R<sub>wp<\/sub>/.test(item.text)), 5000,
+                  "The Report page renders its Rwp label through Qt rich text");
+        const texts = Render.texts(report);
         verify(!texts.some(item => /\b(c?Rwp|c?Rp|R_Bragg|R_F)\b/.test(item.text)), "Report R-factor labels do not retain plain-text factor spellings");
-        capture("factor-subscripts");
+        // The text-format witnesses also run in Qt's offscreen app tests.
+        appWindow.update();
+        verify(waitForRendering(appWindow.contentItem), "The rich-text Report reaches a rendered frame");
+        const result = PatternProof.capture(appWindow, "factor-subscripts");
+        verify(result.saved && result.width > 0 && result.height > 0, "The rendered Report yields a nonempty capture");
     }
     function test_report_background_data() {
         return test_excluded_tint_data();

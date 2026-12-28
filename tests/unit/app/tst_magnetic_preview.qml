@@ -1269,8 +1269,8 @@ TestCase {
             compare(missingColumns.length, 0,
                     "Every eligible " + (isMagnetic ? "magnetic" : "nuclear") + " input reflection is represented in its row");
         }
-        compare(magneticLabel.segments.find(part => part.text !== undefined)?.text, "cosio", "The magnetic tick row shows the phase name without a magnetic suffix");
-        compare(nuclearLabel.segments.find(part => part.text !== undefined)?.text, "cosio", "The nuclear tick row shows the same phase name");
+        checkTickTooltip(magneticLabel, "cosio");
+        checkTickTooltip(nuclearLabel, "cosio");
         const magnet = magneticLabel.segments.find(part => part.icon === "ed:magnetic-form-factors");
         const structure = nuclearLabel.segments.find(part => part.icon === "ed:structure");
         compare(String(magnet.color), String(magnetic.color), "The magnet icon matches its own magnetic tick shade");
@@ -1315,7 +1315,7 @@ TestCase {
         verify(chart && waitForPolish(chart), "The mixed bank uses the real pattern chart");
         const controller = Probe.objectsWithProperty(chart, "braggLabels")[0];
         verify(controller, "The mixed bank has a real tick controller");
-        const phase = label => label.segments.find(part => part.text !== undefined)?.text;
+        const phase = label => tickTooltip(label)?.text;
         function checkVisible(expected) {
             appWindow.update();
             verify(waitForRendering(chart, 5000), "A rendered frame publishes the bank's current tick rows");
@@ -2205,5 +2205,20 @@ TestCase {
             compare(Probe.rows(Session.project.structures).length, before + 1,
                     "Refusing an invalid magnetic CIF preserves the saved structures");
         }
+    }
+
+    function tickTooltip(label) {
+        return SettingsProof.tooltipObjects(label).find(tip =>
+            typeof tip.text === "string" && SettingsProof.tooltipOwnedBy(tip, label));
+    }
+
+    function checkTickTooltip(label, phase) {
+        verify(label.segments.length === 1 && label.segments[0].text === undefined,
+               "The Bragg row displays its icon alone");
+        const tip = tickTooltip(label);
+        verify(tip, "Each Bragg icon owns its phase tooltip");
+        mouseMove(label, label.width / 2, label.height / 2);
+        tryCompare(tip, "opened", true, 3000, "Hovering the Bragg icon opens its phase tooltip");
+        compare(tip.text, phase, "The Bragg tooltip shows the phase name without a suffix");
     }
 }
