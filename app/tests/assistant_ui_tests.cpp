@@ -8421,6 +8421,79 @@ private slots:
         QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
     }
 
+    // A value a shown Auto fit holds changes while its field stands open on the screen, with the pointer on it.
+    void shownHeldValueChangesInItsOpenField() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QPointer<QQuickItem> open;
+        QPointF pointer;
+        QElapsedTimer since;
+        QString changed, field;
+        qint64 stood = -1;
+        bool pointed = false, pictured = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            // The project's own term each time: a fit's result can put another one in its place.
+            const auto held = [model] {
+                for (const auto& entry : edi::parameter_entries(*model->assistantProject()))
+                    if (entry.parameter && entry.path.ends_with("broad_lorentz_y")) return entry.parameter->value.get();
+                return std::numeric_limits<double>::quiet_NaN();
+            };
+            QVERIFY2(!std::isnan(held()), "The project has Lorentzian Y");
+            connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
+            auto* sample = new QTimer(&observer);
+            sample->setInterval(10);
+            sample->setTimerType(Qt::PreciseTimer);
+            connect(sample, &QTimer::timeout, &observer, [&, model, held, last = held(), root = &window, stop = session.assistant()]() mutable {
+                QQuickItem* now = nullptr;
+                QList<QQuickItem*> items{root->contentItem()};
+                while (!items.isEmpty() && !now) {
+                    auto* item = items.takeLast();
+                    if (!item->isVisible()) continue;
+                    if (item->objectName().endsWith(".popup.value")) now = item;
+                    items += item->childItems();
+                }
+                if (!changed.isEmpty() || !model->assistantProject()) return;
+                const double value = held();
+                // Neither a fit's result nor an Undo: the value of a term that was fitted is set to the one it is held at.
+                if (value == 0 && last != 0 && model->fit()->stagedSequenceOpen()) {
+                    changed = QString::number(last) + " -> 0";
+                    if (open) {
+                        field = open->objectName();
+                        stood = since.elapsed();
+                        pointed = sceneBox(*open).contains(pointer);
+                    }
+                    QTimer::singleShot(0, stop, [stop] { stop->cancel(); });
+                }
+                last = value;
+                if (now != open) {
+                    open = now;
+                    since.start();
+                    pictured = false;
+                } else if (open && !pictured && since.elapsed() >= 300) {
+                    pictured = true;
+                    if (const auto file = qEnvironmentVariable("EDI_HELD_VALUE_PICTURE"); !file.isEmpty()) root->grabWindow().save(file);
+                }
+            });
+            sample->start();
+        };
+        QList<QJsonObject> out;
+        toolAnswers(project, storage.filePath("held"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, {}, 300000);
+        if (QTest::currentTestFailed()) return;
+        qInfo().noquote() << "held:" << changed << "in" << field << "open for" << stood << "ms, pointer on it:" << pointed;
+        QVERIFY2(!changed.isEmpty(), "The fit holds Lorentzian Y at zero");
+        QVERIFY2(!field.isEmpty(), "Its field is open when the value changes");
+        QVERIFY2(stood >= 300, qPrintable(QString::number(stood)));
+        QVERIFY(pointed);
+    }
+
     // A shown standard fit stopped, or refused, part way: the live project gets back the free flags and relations it
     // had before the sequence, the sequence's own ticks and the relation it added included, while an edit the user made
     // between stages stays; and nothing tells the user the project was restored before it is.
