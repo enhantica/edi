@@ -4100,6 +4100,66 @@ private slots:
         if (!cancelled) QVERIFY(project->project().experiments.back()->instrument.setup_wavelength->placeholder);
     }
 
+    // Cancel and Escape end that wait at once: the calculation can finish while the dialog still fades out.
+    void aDismissedCreateDialogMakesNoExperiment_data() {
+        QTest::addColumn<bool>("escape");
+        QTest::newRow("Cancel") << false;
+        QTest::newRow("Escape") << true;
+    }
+    void aDismissedCreateDialogMakesNoExperiment() {
+        QFETCH(bool, escape);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        ProjectViewModel* project = freshProject(*session);
+        QVERIFY(project);
+        const auto rests = [project] { return project->readyForEdit() && !project->calculating(); };
+        QVERIFY(project->createStructure());
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        // The dialog as it is, but for a fade long enough to hold the whole calculation.
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { width: 1400; height: 1000;"
+                          " property alias dialog: made; ExperimentTypeDialog { id: made; project: Session.project;"
+                          " exit: Transition { NumberAnimation { property: \"opacity\"; to: 0; duration: 5000 } } } }", QUrl());
+        const std::unique_ptr<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.get());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* dialog = holder->property("dialog").value<QObject*>();
+        QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "openCreate"));
+        QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 20000);
+        const auto click = [window](const QString& name) {
+            const auto visit = [&](auto&& self, QQuickItem* item) -> QQuickItem* {
+                if (item->objectName() == name) return item;
+                for (auto* child : item->childItems())
+                    if (auto* found = self(self, child)) return found;
+                return nullptr;
+            };
+            auto* item = visit(visit, window->contentItem());
+            QVERIFY2(item && item->isVisible() && item->isEnabled(), qPrintable(name));
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+        };
+        const std::size_t structures = project->project().structures.size();
+        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
+                 qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->project().structures.size() > structures, 60000);
+        QVERIFY(project->calculating());
+        click(QStringLiteral("experiments.createDialog.create"));
+        QVERIFY(project->newExperimentWaiting());
+        if (escape) QTest::keyClick(window, Qt::Key_Escape);
+        else click(QStringLiteral("experiments.createDialog.cancel"));
+        QVERIFY(project->calculating() && project->project().experiments.empty());
+        QVERIFY(dialog->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        QVERIFY(dialog->property("visible").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool() && rests(), 60000);
+        QVERIFY(project->project().experiments.empty());
+        QVERIFY(!project->newExperimentTarget());
+    }
+
     // Redo puts an undone step back and names it as Undo did; a new edit drops it (edi ADR-0149).
     void redoPutsAnUndoneStepBack() {
         auto held = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");

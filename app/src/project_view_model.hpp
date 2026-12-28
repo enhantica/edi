@@ -948,6 +948,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE bool createNewExperiment(const QList<edi_app::DataLoadAnswer>& values, const QList<edi_app::DataLoadAnswer>& typed);
     // False once its step is in the project and only its calculation is awaited.
     Q_INVOKABLE bool cancelNewExperiment();
+    // Create does not go on after a change still being calculated; the choices stay.
+    Q_INVOKABLE void stopNewExperimentWait();
     // The project is closed, replaced or set aside: its choices are for no other one.
     void forgetNewExperiment();
     // The blocks an instrument file chosen in the dialog fills, for planInstrumentLoad: the chosen data's patterns, or

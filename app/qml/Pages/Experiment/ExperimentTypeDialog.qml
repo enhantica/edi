@@ -137,6 +137,9 @@ AppDialog {
             dialog.close();
         }
     }
+    // Closed comes only after the fade, in which the awaited calculation can end.
+    onAboutToHide: if (creating && !finished && project)
+        project.stopNewExperimentWait()
     onClosed: if (creating && !finished)
         cancel()
 

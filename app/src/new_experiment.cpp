@@ -81,6 +81,12 @@ bool ProjectViewModel::cancelNewExperiment() {
     return true;
 }
 
+void ProjectViewModel::stopNewExperimentWait() {
+    if (!new_ || !new_->waits) return;
+    new_->waits.reset();
+    announceNew();
+}
+
 void ProjectViewModel::forgetNewExperiment() { closeNew(false); }
 
 void ProjectViewModel::closeNew(bool created) {
@@ -533,7 +539,8 @@ bool ProjectViewModel::createNewExperiment(const QList<DataLoadAnswer>& values, 
         new_->waits = std::make_shared<bool>(true);
         new_->refusal.clear();
         whenEditsDecided([self, press = std::weak_ptr(new_->waits), values, typed] {
-            if (!self || press.expired()) return;
+            const auto own = press.lock();
+            if (!self || !own || !self->new_ || self->new_->waits != own) return;
             self->new_->waits.reset();
             self->createNewExperiment(values, typed);
             if (self && !self->retired_) self->announceNew();
