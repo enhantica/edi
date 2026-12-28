@@ -1618,7 +1618,8 @@ TestCase {
         Ui.scrollIntoView(found.item);
         if (data.target === "experiments.create") {
             Ui.click(test, Probe, app, data.target);
-            compare(Probe.rows(Session.project.experiments).length, 1, "The actual Create button creates the tutorial's experiment");
+            tryVerify(() => requiredTargetItems("experiments.createDialog.type").length === 1, 2000,
+                      "The Create action shows the experiment type dialog for the next card");
         } else {
             const combo = Render.descendants(found.item).find(item => item.popup !== undefined && typeof item.textAt === "function");
             verify(combo !== undefined, "The action gate operates the real background mode combo box");
@@ -1631,9 +1632,10 @@ TestCase {
                 Ui.scrollIntoView(combo);
                 return Ui.exposed(combo);
             }, 2000, "The actual combo finishes its group expansion and scrolls into view before input");
-            const point = Ui.clickPoint(combo);
-            verify(point !== null, "The real background combo has an exposed input point");
-            mouseClick(combo, point.x, point.y);
+            Ui.click(test, Probe, app, data.target, false, () => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+            });
             tryCompare(combo.popup, "opened", true, 2000, "The user's input opens the actual background choices");
             keyClick(Qt.Key_Home);
             for (let row = 0; row < ignore; ++row)
@@ -1641,7 +1643,11 @@ TestCase {
             keyClick(Qt.Key_Return);
             tryCompare(Session.project.currentExperiment, "backgroundEstimateUseModel", "ignore", 2000, "Selecting the actual Ignore choice changes the tutorial's model");
         }
-        tryVerify(() => authoredStep > index, 2000, "A tutorial action advances when the user's action establishes its expected state, without another Next click");
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return authoredStep > index;
+        }, 2000, "A tutorial action advances when the user's action establishes its expected state, without another Next click");
     }
     function test_explanation_waits_for_next_data() {
         return ["interface", "lesson-2.1", "lesson-3.2"].map(id => ({
