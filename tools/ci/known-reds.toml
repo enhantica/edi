@@ -20513,24 +20513,6 @@ error = "tests/unit/app/tst_report_effective_template.qml(139) (independent-decl
 issue = "507"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_html_geometry_observer_reaches_the_actual_prior_producers"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The observer searches for the retired JavaScript shared-site mesh producer. ADR-0036 now gives HTML the native geometry."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(809) () 'I# the actual HTML shared-site and legend producers execute: Actual HTML must reach its shared-site and legend producers' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_saved_html_carries_executable_split_spheres_and_series_coloured_legend"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The observer searches for the retired JavaScript shared-site mesh producer. ADR-0036 now gives HTML the native geometry."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(809) () 'I# the actual HTML shared-site and legend producers execute: Actual HTML must reach its shared-site and legend producers' returned FALSE. ()"
-issue = "507"
-
-[[test]]
 nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_analysis_log_axis_and_scan_updates_are_page_settings_without_model_edits"
 platforms = ["Linux"]
 owner = "slot C"

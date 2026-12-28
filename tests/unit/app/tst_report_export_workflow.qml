@@ -10,6 +10,7 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import ReportBoundaryAcceptance 1.0
 import "RenderedTable.js" as Render
+import "ReportHtmlProof.js" as HtmlProof
 
 Rectangle {
     width: 1300
@@ -476,7 +477,8 @@ Rectangle {
                 const points = chart.reportPoints;
                 const expected = witness.reference.points[i];
                 if (!points || !expected || points.length !== expected.length || expected.some((row, index) =>
-                    ["x", "y"].some(key => Math.abs(points[index][key] - row[key]) > 1e-9) || !matchesUncertainty(points[index].su, row.su)))
+                    !matchesCoordinate(points[index]?.x, row.x) || !matchesCoordinate(points[index]?.y, row.y) ||
+                    !matchesUncertainty(points[index]?.su, row.su)))
                     failures.push("chart " + i + " numeric points and uncertainties=" + JSON.stringify(points));
                 const yTitle = findChild(chart, "report.evolution.title") || findChild(chart, "evolution.title.y"), xTitle = findChild(chart, "evolution.title.x");
                 if (!yTitle || yTitle.text !== witness.titles[i] || !xTitle || xTitle.text !== Session.project.evolution.xTitle)
@@ -490,9 +492,12 @@ Rectangle {
             }
             compare(failures.length, 0, "The scan preview shows every free parameter's evolution in tab order, retains titles, axes, points and s.u. bars, uses one chart per row at every width, and leaves Evolution out only when excluded; actual " + failures.join("; "));
         }
+        function matchesCoordinate(actual, expected) {
+            return Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-9;
+        }
         function matchesUncertainty(actual, expected) {
-            return expected === null ? actual === null || !Number.isFinite(actual)
-                                     : Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-9;
+            return expected === null ? actual === null || actual === undefined
+                                     : matchesCoordinate(actual, expected);
         }
         function test_browser_observer_reaches_independent_plot_geometry_data() {
             return [
@@ -560,9 +565,13 @@ Rectangle {
                     failures.push(view + " actual browser Plotly trace order=" + JSON.stringify(names) + "; DOM figures=" + JSON.stringify(facts.figures) + "; runtime diagnostics=" + JSON.stringify(facts.errors));
                 for (let i = 0; i < plots.length; ++i) {
                     const plot = plots[i], trace = plot.traces[0], expected = witness.reference.points[i];
-                    if (plot.traces.length !== 1 || !expected || expected.some((point, index) =>
-                        ["x", "y"].some(key => Math.abs(trace[key][index] - point[key]) > 1e-9) ||
-                        !matchesUncertainty(trace.error_y?.array?.[index], point.su)) || !trace.error_y?.visible)
+                    const uncertainty = trace?.error_y?.array;
+                    if (plot.traces.length !== 1 || !expected ||
+                        [trace.x, trace.y, uncertainty].some(values => values?.length !== expected.length) ||
+                        expected.some((point, index) => !matchesCoordinate(trace.x[index], point.x) ||
+                            !matchesCoordinate(trace.y[index], point.y) ||
+                            (point.su === null ? uncertainty[index] !== null : !matchesUncertainty(uncertainty[index], point.su))) ||
+                        !trace.error_y?.visible)
                         failures.push(view + " chart " + i + " numeric coordinates/s.u. bars=" + JSON.stringify(plot.traces));
                     if (!plot.xTitle || !plot.xTitle.includes("K") || (plot.title || plot.yTitle) !== witness.titles[i])
                         failures.push(view + " chart " + i + " actual title=" + plot.title + "; y-axis title=" + plot.yTitle + "; expected parameter title=" + witness.titles[i] + "; x-axis/temperature units=" + plot.xTitle);
@@ -804,44 +813,93 @@ Rectangle {
             tryVerify(() => ["pdf", "html"].every(format => String(pathField(format).text) === reportName(format)), 2000, "I35 the new folder's Export fields reach both copied report paths");
             verify(["pdf", "html"].every(format => String(pathField(format).color) === String(EaStyle.Colors.themeForeground)), "I35 both copied report paths remain normal after Save as changes only the path and metadata time");
         }
-        function checkHtmlGeometry(text) {
-            const facts = SettingsProof.htmlFigureFacts(text);
-            verify(!facts.error, "I40 the actual HTML shared-site and legend producers execute: " + facts.error);
-            compare(JSON.stringify(facts.legend), JSON.stringify([
-                {
-                    color: "#ff0000",
-                    text: "red"
-                },
-                {
-                    color: "#0000ff",
-                    text: "blue"
-                }
-            ]), "I40 legend entries use their own series colours and identities");
-            verify(facts.positions.length > 0 && facts.positions.length === facts.normals.length && facts.positions.length === facts.colours.length, "I40 the HTML producer emits actual coloured sphere surface vertices");
-            let red = 0, blue = 0;
-            for (let at = 0; at < facts.positions.length; at += 3) {
-                const x = facts.positions[at] - 1, y = facts.positions[at + 1] - 2, z = facts.positions[at + 2] - 3;
-                fuzzyCompare(Math.sqrt(x * x + y * y + z * z), 2.7, 0.00001, "I40 every emitted shared-site vertex lies on the independent nontrivial-radius sphere");
-                const colour = facts.colours.slice(at, at + 3);
-                if (JSON.stringify(colour) === "[1,0,0]") {
-                    verify(x >= -0.00001 && y >= -0.00001, "I40 the quarter red occupancy stays within its independent quarter-turn wedge");
-                    red++;
-                } else {
-                    compare(JSON.stringify(colour), "[0,0,1]", "I40 the remaining vertices use blue and emit no zero-occupancy green wedge");
-                    verify(x <= 0.00001 || y <= 0.00001 || Math.abs(z) >= 2.69999, "I40 the three-quarter blue occupancy stays outside the red quarter-turn interior");
-                    blue++;
-                }
-            }
-            verify(red > 0 && blue > red, "I40 both nonzero occupancies reach distinct coloured surface wedges");
-        }
         function test_html_geometry_observer_reaches_the_actual_prior_producers() {
-            checkHtmlGeometry(SettingsProof.repoText("data/report/report.js"));
+            const mesh = {
+                positions: [1, 0, 0, 0, 1, 0, 0, 0, 1], normals: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                colours: [1, 0, 0, 0, 0, 1, 0, 0, 1], indices: [0, 1, 2]
+            };
+            const html = SettingsProof.repoText("data/report/report.js");
+            const facts = HtmlProof.observe(html, mesh,
+                [{ element: "red", color: "#ff0000" }, { element: "blue", color: "#0000ff" }]);
+            verify(!facts.error, "The actual renderer uploads a native mesh and draws the structure legend: " + facts.error);
+            for (const key of ["positions", "normals", "colours", "indices"])
+                compare(facts[key], mesh[key], "The actual renderer uploads the independent " + key + " exactly");
+            compare(facts.legend, [
+                { color: "#ff0000", mark: "ed:atom-sites", text: "red" },
+                { color: "#0000ff", mark: "ed:atom-sites", text: "blue" }
+            ], "The actual legend renderer uses each supplied colour, icon and label");
         }
         function test_saved_html_carries_executable_split_spheres_and_series_coloured_legend() {
-            prepare();
+            const input = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"));
+            const path = "structures/lbco.edi", text = SettingsProof.text(input, path);
+            const la = "La La 0. 0. 0. a 1 0.5 0.5() Biso", ba = "Ba Ba 0. 0. 0. a 1 0.5 0.5 Biso";
+            verify(text.includes(la) && text.includes(ba), "The authored common site is found at the origin");
+            verify(SettingsProof.write(input, path, text.replace(la, "La La 0. 0. 0. a 1 0.25 0.5() Biso")
+                .replace(ba, "Ba Ba 0. 0. 0. a 1 0.75 0.5 Biso\nSr Sr 0. 0. 0. a 1 0.0 0.5 Biso")),
+                "The fixture authors one quarter La, three quarters Ba, and zero Sr at the same site");
+            prepare(undefined, input);
+            setChecked(box("Embed the chart libraries"), true);
             saveReport();
-            tryVerify(() => SettingsProof.fileFacts(location, reportName("html")).bytes > 100, 15000, "I40 the geometry gate consumes an actual saved HTML report");
-            checkHtmlGeometry(SettingsProof.text(location, reportName("html")));
+            tryVerify(() => SettingsProof.fileFacts(location, reportName("html")).bytes > 100, 15000,
+                      "The geometry gate consumes an actual saved HTML report");
+            const url = SettingsProof.childUrl(location, reportName("html"));
+            const structure = SettingsProof.htmlModel(url).structures?.find(part => part.id === "lbco");
+            const variant = structure?.browser?.variants?.jmol?.asymmetric;
+            verify(variant?.shared && variant.legend.length === 5, "The actual HTML projects the native asymmetric shared mesh and all declared legend rows");
+            compare(structure.browser.schemes[0].token, "jmol", "The saved report opens in the first Jmol scheme");
+            const facts = HtmlProof.observe(SettingsProof.text(location, reportName("html")), variant.shared, variant.legend);
+            verify(!facts.error, "The saved HTML uploads its native mesh and produces its legend: " + facts.error);
+            const legendNames = ["La", "Ba", "Sr", "Co", "O"];
+            // ADR-0047 adjusts the element colours on the report's white paper. The mesh keeps the element palette.
+            const jmolLegend = ["#5EC2ED", "#00C900", "#00D400", "#F090A0", "#FF0D0D"];
+            compare(facts.legend, legendNames.map((text, i) => ({color: jmolLegend[i], mark: "ed:atom-sites", text})),
+                    "The report's Jmol legend retains the exact readable colour, symbol and atom icon for each element");
+            const bounds = facts.positions.length;
+            verify(bounds > 0 && bounds % 3 === 0 && facts.normals.length === bounds && facts.colours.length === bounds,
+                   "Every shared sphere vertex has a position, normal and colour");
+            verify(facts.indices.length > 0 && facts.indices.length % 3 === 0 &&
+                   facts.indices.every(i => Number.isInteger(i) && i >= 0 && i < bounds / 3),
+                   "The exported shared wedge mesh uploads real in-range triangle indices");
+            const frame = structure.scene.frame;
+            const [u, v, w] = frame.view_up;
+            const [a, b, c] = frame.view_direction;
+            const right = [v*c - w*b, w*a - u*c, u*b - v*a];
+            const radius = 0.3 * Math.sqrt(2.15); // ADR-0022's atom scale and the major Ba covalent radius.
+            const linear = hex => [1, 3, 5].map(i => {
+                const channel = parseInt(hex.slice(i, i + 2), 16) / 255;
+                return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+            });
+            const laColour = linear("#70D4FF"), baColour = linear("#00C900");
+            let laCount = 0, baCount = 0;
+            const dot = (p, q) => p.reduce((sum, component, i) => sum + component * q[i], 0);
+            for (let i = 0; i < bounds; i += 3) {
+                const at = facts.positions.slice(i, i + 3), normal = facts.normals.slice(i, i + 3);
+                verify(Math.abs(Math.hypot(...at) - radius) < 0.00001,
+                       "Every shared-site vertex lies on the independently sized Ba sphere at the origin");
+                verify(normal.every((value, j) => Math.abs(value * radius - at[j]) < 0.00001), "The shared-site normals are radial");
+                const rgb = facts.colours.slice(i, i + 3), onLa = rgb.every((value, j) => Math.abs(value - laColour[j]) < 0.00001);
+                const x = dot(at, frame.view_up), y = dot(at, right);
+                if (onLa) {
+                    verify(x >= -0.00001 && y >= -0.00001, "The La quarter sector lies on the expected side of the home-view planes");
+                    ++laCount;
+                } else {
+                    verify(rgb.every((value, j) => Math.abs(value - baColour[j]) < 0.00001), "The remaining wedges are Ba, with no wedge for zero-occupancy Sr");
+                    verify(x <= 0.00001 || y <= 0.00001, "The Ba sector stays out of the La quarter-sector interior");
+                    ++baCount;
+                }
+            }
+            verify(laCount > 0 && baCount > laCount * 2, "Both occupancies have geometry, with the larger share assigned to Ba");
+            const browser = SettingsProof.htmlEvolutionFacts(url, true);
+            verify(!browser.error, "An actual browser opens the saved HTML and draws its structure: " + browser.error);
+            const asRgb = hex => "rgb(" + [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(", ") + ")";
+            const expected = legendNames.map((text, i) => ({text, color: asRgb(jmolLegend[i]), icon: true}));
+            for (const viewport of ["wide", "narrow"]) {
+                const actual = browser[viewport];
+                verify(actual.ready && actual.structures.length === 1 && actual.structures[0].canvases.some(canvas => canvas.draws > 0),
+                       "The actual browser draws the native structure in the " + viewport + " report");
+                const observed = actual.structures[0].legend.map(row => ({text: row.text, color: row.color, icon: row.icon}));
+                compare(observed, expected, "The " + viewport + " browser DOM retains the element legend");
+            }
         }
         function test_report_after_project_save_adopts_rounded_values_and_stays_current() {
             const input = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"));

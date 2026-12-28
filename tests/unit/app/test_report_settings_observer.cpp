@@ -559,19 +559,6 @@ public:
         QQmlEngine::setObjectOwnership(object, QQmlEngine::JavaScriptOwnership);
         return object;
     }
-    Q_INVOKABLE QVariantMap htmlFigureFacts(const QString& html) const {
-        const QRegularExpression shared("const sharedSites = sites => \\{[\\s\\S]*?\n  \\};");
-        const QRegularExpression legend("const legend = document.createElement\\('div'\\);[\\s\\S]*?figure.appendChild\\(legend\\);");
-        const auto s = shared.match(html), l = legend.match(html);
-        if (!s.hasMatch() || !l.hasMatch()) return {{"error", "Actual HTML must reach its shared-site and legend producers"}};
-        auto code = repoText("tests/unit/app/ReportHtmlProof.js");
-        code.replace("/* ACTUAL_SHARED_SITE_FUNCTION */", s.captured());
-        code.replace("/* ACTUAL_LEGEND */", l.captured());
-        QJSEngine engine;
-        const auto result = engine.evaluate(code);
-        if (result.isError()) return {{"error", result.toString()}};
-        return QJsonDocument::fromJson(result.toString().toUtf8()).toVariant().toMap();
-    }
     Q_INVOKABLE QString repoText(const QString& relative) const {
         QDir root(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()); root.cd("../../..");
         QFile file(root.filePath(relative));
@@ -695,14 +682,16 @@ public:
         if (json.isNull()) return {{"error", QString::fromUtf8(process.readAllStandardError())}};
         return json.toVariant().toMap();
     }
-    Q_INVOKABLE QVariantMap htmlEvolutionFacts(const QUrl& location) const {
+    Q_INVOKABLE QVariantMap htmlEvolutionFacts(const QUrl& location, bool structure = false) const {
         if (!absoluteLocalFileUrl(location)) return {{"error", "Expected an absolute local-file URL"}};
         QDir root(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath());
         root.cd("../../..");
         const auto python = QStandardPaths::findExecutable("python");
         if (python.isEmpty()) return {{"error", "Browser observer requires the runner's Python"}};
         QProcess process;
-        process.start(python, {root.filePath("tests/fixtures/report_evolution/observe_browser.py"), location.toLocalFile()});
+        QStringList args{root.filePath("tests/fixtures/report_evolution/observe_browser.py"), location.toLocalFile()};
+        if (structure) args.append("--structure");
+        process.start(python, args);
         // The browser observer allows 60 s for startup/frames and up to 6 s for child cleanup.
         if (!process.waitForFinished(70000)) { process.kill(); process.waitForFinished(1000); return {{"error", "Actual HTML browser did not finish"}}; }
         const auto json = QJsonDocument::fromJson(process.readAllStandardOutput());

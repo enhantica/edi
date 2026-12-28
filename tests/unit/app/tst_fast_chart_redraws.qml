@@ -205,6 +205,9 @@ Item {
             open("stacked", data.n);
             const spacing = named("toolbar.spacing"), layer = named("layer"), axes = named("axes");
             compare(spacing.currentText, "Wide", "New Stacked views default to the approved Wide spacing");
+            const selected = Math.floor(data.n / 2);
+            if (data.n === 324)
+                Session.project.currentExperimentIndex = selected;
             for (let step = 0; step < 5; ++step) {
                 spacing.currentIndex = step;
                 spacing.activated(step);
@@ -216,23 +219,30 @@ Item {
                 for (let i = 0; i < data.n; ++i) {
                     closeEnough(layer.rowOf(i), margin + i * share * plotShare / data.n, "Every baseline obeys the spacing rule with a half-em plot margin");
                 }
-                function checkPeaks(from, to) {
-                    for (let i = from; i < to; ++i) {
+                function checkPeaks(rows) {
+                    for (const i of rows) {
                         closeEnough(layer.peakOf(i) - layer.rowOf(i), height, "Each drawn triangle has the independently specified spacing height");
                         if (step === 4 && i + 1 < data.n)
                             verify(layer.peakOf(i) <= layer.rowOf(i + 1) + .00001, "Separate leaves adjacent traces nonoverlapping");
                     }
                 }
                 if (data.n < 324) {
-                    checkPeaks(0, data.n);
+                    checkPeaks(Array.from({ length: data.n }, (_, i) => i));
                     closeEnough(layer.peakOf(data.n - 1), 1 - margin, "The complete stack leaves a half-em clear above its highest peak");
                     continue;
                 }
-                tryVerify(() => chart.scan.pending === 0 && Number.isFinite(layer.peakOf(0)), 8000,
-                          "The dense layout has finished drawing its first curve at this spacing");
-                for (let i = 0; i < data.n; ++i)
-                    if (Number.isFinite(layer.peakOf(i)))
-                        checkPeaks(i, i + 1);
+                // ADR-0041 retains the two end rows and distributes the remaining screen
+                // slots evenly between them. At Overlay the coincident baselines follow file order.
+                const slots = Math.min(256, Math.max(2, Math.floor(layer.height / 12)));
+                const expected = Array.from({ length: slots }, (_, i) => {
+                    const row = Math.floor(i * (data.n - 1) / (slots - 1));
+                    return step === 0 ? row : data.n - 1 - row;
+                });
+                if (!expected.includes(selected))
+                    expected.push(selected);
+                tryVerify(() => chart.scan.pending === 0 && expected.every(row => Number.isFinite(layer.peakOf(row))),
+                          8000, "Every independently expected screen row draws after demand settles at spacing " + spacing.currentText);
+                checkPeaks(expected);
                 if (step !== 4)
                     continue;
                 // The renderer caps unzoomed drawing. View every group of separate traces so all of their peaks are checked.
@@ -242,7 +252,7 @@ Item {
                     tryVerify(() => axes.axisY.min === chart.zoomY[0] && axes.axisY.max === chart.zoomY[1]
                                   && chart.scan.pending === 0 && Array.from({ length: end - first }, (_, i) => layer.peakOf(first + i)).every(Number.isFinite),
                               8000, "Every pattern in the selected span loads and draws its peak: " + first + " to " + (end - 1));
-                    checkPeaks(first, end);
+                    checkPeaks(Array.from({ length: end - first }, (_, i) => first + i));
                 }
                 closeEnough(layer.peakOf(data.n - 1), 1 - margin, "The final visible group leaves a half-em clear above the highest peak");
             }
@@ -381,8 +391,21 @@ Item {
             Session.project.currentExperimentIndex = 1;
             if (data.mode === "stacked") {
                 choose(named("toolbar.spacing"), "Separate");
+            } else {
+                const rows = named("toolbar.rows");
+                choose(rows, rows.order);
             }
             settled(chart);
+            const highlightedMapLabel = data.mode === "map" ? selectedScanLabel("map") : null;
+            if (highlightedMapLabel) {
+                verify(chart.rowLabels, "The Map's file-order choice shows its labelled bands");
+                const hex = mainScanColours()[1];
+                tryCompare(highlightedMapLabel, "textColor", Qt.color(hex), 1500,
+                           "The highlighted Map dataset label keeps its own colour");
+                tryVerify(() => Render.texts(highlightedMapLabel).some(item => item.visible && item.opacity > 0 &&
+                    item.text === chart.scan.rowText(1) && item.font.styleName !== "Bold" && Qt.colorEqual(item.color, Qt.color(hex))),
+                          1500, "The highlighted Map renders its selected name in the dataset colour and ordinary weight");
+            }
             const before = grabImage(surface);
             mouseClick(toggle, toggle.width / 2, toggle.height / 2);
             tryCompare(Preferences, "chartHighlightSelected", false, 1000, "Actual toolbar input writes the one shared highlight preference");
@@ -463,9 +486,9 @@ Item {
             compare(findChild(chart, "scanView." + data.mode + ".current"), null, "The retired selected-pattern rectangle has no remaining runtime instance");
             Session.project.currentExperimentIndex = 1;
             settled(chart);
-            const labels = Render.descendants(chart).filter(item => item.objectName === "scanView." + data.mode + ".rowLabel.1" && item.visible && item.opacity > 0 && item.width > 0 && item.height > 0);
-            compare(labels.length, 1, "With highlight off exactly one visible label marks the selected dataset");
-            const label = labels[0];
+            const label = selectedScanLabel(data.mode);
+            if (highlightedMapLabel)
+                compare(label, highlightedMapLabel, "The same visible Map band label changes its mark when Highlight is switched off");
             const segments = Array.from(label.segments).filter(segment => typeof segment.text === "string" && segment.text !== "" && segment.bold === true);
             verify(segments.length > 0, "The selected IconLine declares a nonempty bold text segment");
             const selectedHex = mainScanColours()[1];
@@ -483,6 +506,12 @@ Item {
             tryVerify(() => hover.visible && named("hover.name").segments.some(piece => piece.text === chart.scan.rowText(2)), 1500, "Actual plot hover names the independently targeted dataset");
             mouseClick(pointer, x, y);
             tryCompare(Session.project, "currentExperimentIndex", 2, 1000, "Actual plot input selects the dataset at its independently observed row");
+        }
+        function selectedScanLabel(mode) {
+            const labels = Render.descendants(chart).filter(item => item.objectName === "scanView." + mode + ".rowLabel.1"
+                && item.visible && item.opacity > 0 && item.width > 0 && item.height > 0);
+            compare(labels.length, 1, "Exactly one visible label names the selected dataset");
+            return labels[0];
         }
         function test_hover_tooltip_data() {
             return ["stacked", "map"].map(mode => ({
