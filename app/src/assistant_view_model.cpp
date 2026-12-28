@@ -22758,11 +22758,13 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
             const bool window_event = watched == state_->action_window;
             const bool focus_event = state_->action_window && watched == state_->action_window->focusObject();
             auto* delivered_item = qobject_cast<QQuickItem*>(watched);
-            // The Escape or the press beside it that closes a popup reaches no item.
-            if (const auto& run = state_->visible_sequence; run && run->unseen && state_->native_widget &&
-                (event->type() == QEvent::Shortcut ? watched == state_->native_widget->popup
-                                                   : window_event && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::TouchBegin)))
-                run->touched = true;
+            // The Escape or the press beside it that closes a field's popup may reach no item.
+            if (const auto& run = state_->visible_sequence; run && run->unseen && window_event) {
+                const auto type = event->type();
+                const bool key = type == QEvent::ShortcutOverride || type == QEvent::KeyPress;
+                if (key ? static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape : type == QEvent::MouseButtonPress || type == QEvent::TouchBegin)
+                    run->touched = true;
+            }
             // Qt's actual delivery agent sends the selected mouse/wheel/touch item
             // through QCoreApplication::sendEvent. Observe that real receiver,
             // not an approximation of hit testing under Popup/Overlay branches.
