@@ -542,7 +542,8 @@ void AssistantMarkdown::updatePolish() {
 QSGNode* AssistantMarkdown::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
     auto* root = old;
     try {
-        if (!root) root = new QSGNode;
+        // A transform node: under a plain one, Qt's software painter draws changed shading at the window's corner.
+        if (!root) root = new QSGTransformNode;
         auto* node = root->firstChild();
         for (const auto& decoration : decorations_) {
             auto* rectangle = node ? static_cast<QSGSimpleRectNode*>(node) : new QSGSimpleRectNode;
