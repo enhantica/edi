@@ -120,9 +120,8 @@ Item {
             compare(Session.project.structures.count, 2, "The BEER vehicle retains both independently named structures");
             return showPage("analysis");
         }
-        function settingsText() {
-            const url = String(Globals.Vars.settingsFile);
-            return SettingsProof.text(url.slice(0, url.lastIndexOf("/") + 1), SettingsProof.fileName(Globals.Vars.settingsFile));
+        function savedStructureCurves() {
+            return String(SettingsProof.value(Globals.Vars.settingsFile, "PatternChart", "structureCurves"));
         }
         function structureToggle(root) {
             return Render.descendants(root).find(item => item.toolTip === "Show each structure's curve" && typeof item.checked === "boolean" && Ui.rendered(item));
@@ -172,13 +171,11 @@ Item {
             verify(siblings.slice(Math.min(...positions), Math.max(...positions) + 1).every(item => members.includes(item)), "No spacer separates the structure toggle from its legend and tooltip group");
             compare(toggle.checked, true, "Each structure's curve is on by default when the fresh app store has no saved choice");
             tryVerify(() => visibleFills().length === Session.project.structures.count, 2000, "The fresh default draws every structure before a choice is saved");
-            const defaultSettings = settingsText();
             clickToggle(toggle);
             tryCompare(toggle, "checked", false, 1000, "Real pointer input can turn the default structure fills off");
             tryVerify(() => visibleFills().length === 0, 2000, "No finite painted structure area remains while the toolbar toggle is off");
-            tryVerify(() => settingsText() !== defaultSettings, 2000, "Turning the fresh default off must persist the actual user override before another choice is tested");
+            tryVerify(() => savedStructureCurves() === "false", 2000, "Turning the fresh default off must persist the actual user override before another choice is tested");
             const modified = Session.project.modified;
-            const before = settingsText();
             clickToggle(toggle);
             tryCompare(toggle, "checked", true, 1000, "Real pointer input enables each structure's curve");
             verify(waitForPolish(appWindow), "The enabled app-owned structure curves complete layout after their rendered frame");
@@ -233,14 +230,13 @@ Item {
                 }
                 verify(fill.color.a > 0 && fill.color.a * fill.opacity < 1 && hasClearOutline(chart, fill), "Each structure has a soft fill and a visible outline");
             }
-            tryVerify(() => settingsText() !== before, 2000, "Turning the toolbar toggle on writes the actual app settings file");
+            tryVerify(() => savedStructureCurves() === "true", 2000, "Turning the toolbar toggle on writes the actual app settings file");
             compare(Session.project.modified, modified, "Showing structure curves is an app setting and does not modify the project");
-            const savedOn = settingsText();
             if (!data.enabled) {
                 clickToggle(toggle);
                 tryCompare(toggle, "checked", false, 1000, "Real pointer input hides each structure's curve again");
                 tryVerify(() => visibleFills().length === 0, 2000, "Turning the toggle off leaves no finite painted structure area");
-                tryVerify(() => settingsText() !== savedOn, 2000, "Turning the toolbar toggle off also writes the actual app settings file");
+                tryVerify(() => savedStructureCurves() === "false", 2000, "Turning the toolbar toggle off also writes the actual app settings file");
             }
             compare(Session.project.modified, modified, "Hiding structure curves also leaves the scientific project unchanged");
             // Restart after the original app window closes, rather than overlapping two full sessions.
