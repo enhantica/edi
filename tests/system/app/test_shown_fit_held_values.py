@@ -625,7 +625,8 @@ def test_held_retry_reaches_fit_without_repeating_shown_steps(
         project = shown.mixed_site_project(tmp_path)
         subset = [*shown.PROFILE, shown.LA_ADP]
     else:
-        project = shown.CASES / example / 'project'
+        project = tmp_path / 'project'
+        shutil.copytree(shown.CASES / example / 'project', project)
         subset = None
     trace, solvers, outcome = observe_project_fit(
         tmp_path, project, subset, checked_editor_observer, initially_ticked=example is not None
