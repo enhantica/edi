@@ -56,6 +56,34 @@ def clip_occupancy(actor):
     )
 
 
+def open_activity_details(actor, messages, activity):
+    index = messages.index(activity)
+    view = control_expression('assistant.messages')
+    qml(actor, f'{view}.positionViewAtIndex({index}, ListView.Center)')
+    opened = actor.command(
+        'message_input', row_id=activity['id'], name='assistant.activity.toggle', action='click'
+    )['reply']
+    assert opened['reached'] and opened['same_row_after'] and opened['same_window_after'], (
+        'The completed occupancy row opens through its own disclosure button'
+    )
+    row_id = json.dumps(activity['id'])
+    return qml(
+        actor,
+        f"""(() => {{
+            const details = testAppObjects.snapshot().filter(item => {{
+                if (item.objectName !== 'assistant.activity.details' || !item.visible)
+                    return false;
+                for (let parent = item.parent; parent; parent = parent.parent) {{
+                    if (parent.rowId === {row_id})
+                        return true;
+                }}
+                return false;
+            }});
+            return details.length === 1 ? details[0].text : null;
+        }})()""",
+    )
+
+
 def set_occupancy_from_chat(make_actor, tmp_path, label, width, *, clipped=False):
     project = tmp_path / 'project'
     shutil.copytree(ROOT / 'tests/fixtures/constraint_expressions/project', project)
@@ -128,9 +156,10 @@ def set_occupancy_from_chat(make_actor, tmp_path, label, width, *, clipped=False
         assert 'did not answer within 10 s' in message, (
             'The answer must explain why the occupancy control could not be shown'
         )
-    assert ('a step was done without showing it' in activity[0]['text']) is clipped, (
-        'The chat row explicitly discloses a fallback for the clipped control'
-    )
+    details = open_activity_details(actor, ui['messages'], activity[0])
+    assert (
+        isinstance(details, str) and ('a step was done without showing it' in details) is clipped
+    ), 'The expanded chat row explicitly discloses a fallback only for the clipped control'
 
 
 @pytest.mark.parametrize('width', [400, 1280], ids=['compact', 'wide'])
