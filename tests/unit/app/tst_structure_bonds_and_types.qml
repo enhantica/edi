@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import QtTest
 import edi.app
@@ -6,7 +7,6 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
-
 Item {
     id: surface
     width: 1200
@@ -61,7 +61,7 @@ Item {
             tryVerify(() => !group.folding, 1500, "Sidebar input waits for the real group to finish folding");
             return group;
         }
-        function open(probe, structureText) {
+        function open(probe, structureText, showScene = true) {
             Preferences.resetToDefaults();
             root = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/legacy_structure_project/compact-project"));
             verify(SettingsProof.write(root, "structures/cosio.edi", (structureText || SettingsProof.repoText("tests/fixtures/structure_features/cubic.edi"))), "The Structure witness supplies its independent seven-site cubic geometry");
@@ -74,9 +74,12 @@ Item {
                 height: test.height
             });
             verify(page !== null && waitForPolish(page) && waitForRendering(page), "The production Structure page renders the independent input");
-            click(findChild(page, "mainArea.tab.structure"));
-            view = findChild(page, "structure.view");
-            tryVerify(() => view && view.has3D && view.current && view.atomCount === 7, 10000, "The real Structure page renders every independently declared cubic atom");
+            if (showScene) {
+                click(findChild(page, "mainArea.tab.structure"));
+                view = findChild(page, "structure.view");
+                tryVerify(() => view && view.has3D && view.current && view.atomCount === 7, 10000,
+                          "The real Structure page renders every independently declared cubic atom");
+            }
         }
         function edit(group, name, value) {
             const field = Render.descendants(group).find(item => item.visible && (item.uid === "geom." + name || item.objectName.endsWith("." + name)));
@@ -227,20 +230,43 @@ Item {
             tryCompare(dialog, "visible", false, 2000, "A click on the deuterium row closes the window");
             compare(Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol, "2H", "The site keeps the spelling it was written with");
         }
-        function typeInText(symbol) {
+        function typeInText(symbol, firstDrawn = false) {
             click(findChild(page, "sideBar.tab.text"));
             let editor;
             tryVerify(() => (editor = findChild(page, "text.view")) !== null && !editor.readOnly, 1000, "Structure Text opens its actual editable block");
             const before = editor.text;
-            editor.text = before.replace(/^(\s*Fe1\s+[^\n]*?)\b(?:H|D)\b/m, (_, prefix) => prefix + symbol);
-            verify(editor.text !== before, "The isotope edit changes the actual atom row");
             const apply = findChild(page, "text.apply");
-            tryCompare(apply, "enabled", true, 1000, "Changing the isotope enables the real Text Apply");
-            let point;
-            tryVerify(() => (point = Ui.clickPoint(apply)) !== null, 3000, "The real Apply button becomes exposed after the Text tab settles");
-            mouseClick(apply, point.x, point.y);
+            const edit = () => {
+                editor.text = before.replace(/^(\s*Fe1\s+[^\n]*?)\b(?:H|D)\b/m, (_, prefix) => prefix + symbol);
+                verify(editor.text !== before, "The isotope edit changes the actual atom row");
+            };
+            const window = surface.Window.window;
+            if (firstDrawn) {
+                // Establish the editable Text view while Apply is still disabled.
+                const tab = findChild(page, "sideBar.content.text");
+                const sidebar = findChild(page, "workflow.structure.manualSidebar");
+                tryVerify(() => page.displayedSidebarItem === tab && sidebar &&
+                    Math.abs(tab.mapToItem(sidebar, 0, 0).x) < 1 && Ui.exposed(apply), 2000,
+                    "The visible Text pane is in position before editing");
+                verify(waitForRendering(tab), "The ready Text pane is drawn before the edit");
+                verify(!apply.enabled, "Apply starts disabled before the edit");
+                Ui.pressFirstDrawn(test, window, () => apply, edit, "Structure Text Apply");
+            } else {
+                edit();
+                tryCompare(apply, "enabled", true, 1000, "Changing the isotope enables the real Text Apply");
+                const point = Ui.pointerAfterFrame(test, window, apply);
+                mouseClick(apply, point.x, point.y);
+            }
             tryVerify(() => Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol === symbol, 3000, "Applying Text puts the typed isotope in the atom table model");
         }
+        function test_first_drawn_text_apply_updates_the_atom_table() {
+            const source = SettingsProof.repoText("tests/fixtures/structure_features/cubic.edi");
+            open("neutron", source.replace("Fe1 Fe ", "Fe1 H "), false);
+            compare(Probe.rows(Session.project.currentStructure.atomSites)[0].typeSymbol, "H",
+                    "The authored atom begins as hydrogen before the Text edit");
+            typeInText("2H", true);
+        }
+
         function test_xray_text_apply_agrees_with_the_table_and_scene() {
             open("xray", shortOxygenBonds());
             click(findChild(page, "sideBar.tab.basic"));

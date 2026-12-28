@@ -55,14 +55,26 @@ def test_real_structure_bonds_and_probe_types(case, shared_isotope_run):
     assert 'Could not find the following test functions' not in output, (
         'The requested native Structure function resolves before product behavior is judged'
     )
-    assert status == 0, (
-        'Real Structure controls satisfy the independent geometry and profile contract: ' + output
-    )
     function, _, tag = case.partition(':')
     expected = f'{function}({tag})' if tag else f'{function}()'
-    passed = f'PASS   : edi_app::StructureBondsAndTypes::{expected}'
-    assert passed in output.splitlines() and '0 failed' in output, (
-        'The requested Structure geometry or atom-type function reaches its actual assertions'
+    lines = output.splitlines()
+    suite = 'edi_app::StructureBondsAndTypes::'
+    passed = f'PASS   : {suite}{expected}'
+    if shared_isotope_run is not None and status == 1:
+        # A sibling assertion can fail in the shared Qt process after either row has executed.
+        failures = [line for line in lines if line.startswith('FAIL!')]
+        (sibling,) = (name for name in ISOTOPE_CASES if name != case)
+        completed = (
+            len(failures) == 1
+            and failures[0].startswith(f'FAIL!  : {suite}{sibling}()')
+            and f'PASS   : {suite}cleanupTestCase()' in lines
+            and any(line.startswith('Totals:') and '1 failed, 0 skipped' in line for line in lines)
+        )
+    else:
+        completed = status == 0 and '0 failed' in output
+    assert completed and passed in lines, (
+        'The requested Structure geometry or atom-type function passes its actual assertions: '
+        + output
     )
     assert 'SKIP' not in output, (
         'Each independent Structure geometry and profile contract executes'

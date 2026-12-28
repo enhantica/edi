@@ -40,9 +40,9 @@ then meets the 5 s bound. The runtimes were measured serially by
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
-| `integration` | 103 | 1.0 s | **157** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **45** | — | 135.570 s | 0 |
-| **total** | **342** | | **202** | | | **0** |
+| `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
+| `system` | 77 | 5.0 s | **50** | — | 135.570 s | 0 |
+| **total** | **342** | | **214** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -385,3 +385,32 @@ Runs assistant setup through the desktop app. The measured times are recorded in
 - 105.220 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_actions[beam-none]`
 - 20.760 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_whose_regions_leave_no_measured_point_is_refused_before_it_starts[on]`
 - 17.020 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_set_up_whose_regions_leave_no_measured_point_is_refused_before_it_starts[off]`
+
+## Breaches measured 2026-12-28 for the release audit
+
+A focused serial Linux `pytest --durations=0` run passed the twelve cases missing in
+Actions run `52315699286`, job `161852153868`. Tutorial startup and teardown were
+reconciled with the module fixture receipt. Remove each entry when the same check
+is measured below its tier bound.
+
+### `integration`
+
+These cases each launch a separate pytest process and check its actual exit code, output, and Actions summary.
+
+- 1.230 s — `tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes3-test_calls[old]-True-1-False-Linux]`
+- 1.210 s — `tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes5-test_calls[old]-False-1-False-Linux]`
+- 1.190 s — `tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes1-test_calls[new]-True-1-False-Linux]`
+- 1.130 s — `tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes6-test_calls[old]-True-1-False-macOS]`
+- 1.090 s — `tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes2-test_calls-True-1-True-Linux]`
+- 1.070 s — `tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes4-test_setup-True-1-False-Linux]`
+
+### `system`
+
+These cases run the authored Lesson 3.5 field checks in the native Qt host. The module-level startup is accounted for separately.
+
+- 23.740 s — `tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.5-30]`
+- 21.060 s — `tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.5-34]`
+- 20.750 s — `tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.5-30]`
+- 20.270 s — `tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.5-34]`
+- 10.040 s — `tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.5-37]`
+- 7.060 s — `tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.5-37]`

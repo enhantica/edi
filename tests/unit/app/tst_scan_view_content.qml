@@ -1042,16 +1042,25 @@ Rectangle {
             if (toggle.checked !== data.smooth)
                 mouseClick(toggle, toggle.width / 2, toggle.height / 2);
             const bounds = data.near ? [95, 105, 555, 1005] : [-345, 545, 995, 1005];
+            // Only datasets visible after zoom set the range (ADR-0102 rule 6).
+            const [low, high] = data.near ? [0, 128] : [128, 255];
             chart.setZoom([30, 60], data.near ? [95, 235] : [860, 1005]);
+            const layer = named("layer"), axes = named("axes");
+            tryVerify(() => axes.axisX.min === 30 && axes.axisX.max === 60 &&
+                axes.axisY.min === chart.zoomY[0] && axes.axisY.max === chart.zoomY[1], 2000,
+                "The unequal Map bands are read after the axes reach their requested zoom");
+            tryCompare(layer, "displayMin", low, 2000, "Only the visible datasets set the Map's floor");
+            tryCompare(layer, "displayMax", high, 2000, "Only the visible datasets set the Map's ceiling");
+            surface.Window.window.update();
             verify(waitForRendering(chart), "The highly uneven Map draws its zoomed edge without selection ink");
-            const layer = named("layer"), axes = named("axes"), frame = logicalImage(chart);
+            const frame = logicalImage(chart);
             const dy = (axes.axisY.max - axes.axisY.min) / layer.height;
             const colours = JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/maps.json")).viridis.colours;
             const witnesses = data.near ? [100, 103, 107, 109, 110, 111, 130, 170, 210, 217.5, 225] : [870, 882.5, 900, 950, 989, 990, 991, 993, 997, 1000];
             for (const y of witnesses) {
                 const point = layer.mapToItem(chart, layer.width / 2, (axes.axisY.max - y) / dy);
                 const actual = frame.pixel(Math.round(point.x), Math.round(point.y));
-                const candidates = [-2, -1, 0, 1, 2].map(offset => edgeValue(y + offset * dy, 45, bounds, [0, 128, 255], [[10, 112.4], [10, 112.4], [10, 112.4]], data.smooth)).map(value => rgb(colours[Math.max(0, Math.min(255, Math.round(value)))]));
+                const candidates = [-2, -1, 0, 1, 2].map(offset => edgeValue(y + offset * dy, 45, bounds, [0, 128, 255], [[10, 112.4], [10, 112.4], [10, 112.4]], data.smooth)).map(value => rgb(colours[Math.max(0, Math.min(255, Math.round(255 * (value - low) / (high - low))))]));
                 verify(candidates.some(value => ["r", "g", "b"].every(channel => Math.abs(value[channel] - actual[channel]) <= 2 / 255)), "Actual Map blending follows edge-zone ownership through the middle row centre to its quarter-band endpoint; y=" + y + " smooth=" + data.smooth + " actual=" + actual);
             }
         }
@@ -1495,6 +1504,7 @@ Rectangle {
             const children = marker.children.filter(item => item.visible && item.color !== undefined);
             compare(children.length, 3, "The unified indicator draws one core and two border strips");
             const sorted = children.sort((a, b) => (vertical ? a.x : a.y) - (vertical ? b.x : b.y));
+            const samples = [];
             for (let index = 0; index < 3; ++index) {
                 const strip = sorted[index], core = index === 1;
                 compare(vertical ? strip.width : strip.height, core ? 2 : 1, "The selected indicator uses a two-pixel core and one-pixel borders");
@@ -1502,9 +1512,27 @@ Rectangle {
                 verify(["r", "g", "b"].every(c => Math.abs(strip.color[c] - colour) < 1e-9) && Math.abs(strip.color.a - (core ? 1 : .5)) <= 1 / 65535, "The actual core and half-transparent border use the exact owner colours for this theme" + "; strip=" + index + " expectedRGB=" + colour + " expectedAlpha=" + (core ? 1 : .5) + " readColour=" + strip.color + " readAlpha=" + strip.color.a);
                 for (const along of [.25, .5, .75]) {
                     const at = strip.mapToItem(chart, vertical ? strip.width / 2 : strip.width * along, vertical ? strip.height * along : strip.height / 2);
-                    const actual = logicalImage(chart).pixel(Math.floor(at.x), Math.floor(at.y)), before = background.pixel(Math.floor(at.x), Math.floor(at.y));
-                    verify(["r", "g", "b"].every(c => Math.abs(actual[c] - (core ? colour : (colour + before[c]) / 2)) <= 1 / 255), "Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame" + "; strip=" + index + " x=" + Math.floor(at.x) + " y=" + Math.floor(at.y) + " expectedRGB=" + JSON.stringify(["r", "g", "b"].map(c => core ? colour : (colour + before[c]) / 2)) + " read=" + actual + " readAlpha=" + actual.a + " underlay=" + before);
+                    const x = Math.floor(at.x), y = Math.floor(at.y), before = background.pixel(x, y);
+                    samples.push({index, x, y, before, expected: ["r", "g", "b"].map(c => core ? colour : (colour + before[c]) / 2)});
                 }
+            }
+            // The first rendered frame after the click can still show the underlay.
+            const channels = ["r", "g", "b"];
+            let mismatch, frame;
+            try {
+                tryVerify(() => {
+                    surface.Window.window.update();
+                    frame = logicalImage(chart);
+                    mismatch = samples.find(sample => {
+                        const pixel = frame.pixel(sample.x, sample.y);
+                        return channels.some((c, i) => Math.abs(pixel[c] - sample.expected[i]) > 1 / 255);
+                    });
+                    return !mismatch;
+                }, 1000, "One rendered frame composites the indicator core and both borders over the independent underlay");
+            } finally {
+                if (mismatch)
+                    console.log("The last indicator frame missed its expected composite:",
+                                JSON.stringify(mismatch), "read=" + frame.pixel(mismatch.x, mismatch.y));
             }
             const actualCentre = marker.mapToItem(layer, marker.width / 2, marker.height / 2);
             verify(Math.abs((vertical ? actualCentre.x : actualCentre.y) - position) <= 1, "The indicator centre follows the selected physical coordinate, rather than its top or left edge" + "; expected=" + position + " read=" + (vertical ? actualCentre.x : actualCentre.y));

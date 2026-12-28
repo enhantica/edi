@@ -30,7 +30,7 @@ Item {
             StructuresGroup {
                 id: structures
                 width: parent.width
-                visible: test.selector.endsWith("structure_kind")
+                visible: test.selector.endsWith("structure_kind") || test.showFirstDrawnStructure
                 project: visible ? Session.project : null
                 collapsed: false
             }
@@ -78,9 +78,9 @@ Item {
             Session.closeProject();
             Turn.end(selector, message => test.warn(message));
         }
-        function tap(control) {
+        function tap(control, point = null) {
             tryVerify(() => control && control.enabled && Ui.exposed(control), 1000, "The real control is enabled and exposed: " + control?.objectName);
-            const point = Ui.clickPoint(control);
+            point = point ?? Ui.clickPoint(control);
             let delay = 0;
             for (let parent = control.parent; parent; parent = parent.parent)
                 if (typeof parent.pressDelay === "number")
@@ -107,9 +107,9 @@ Item {
             const name = "structures.structure." + index;
             const chip = () => Probe.visualObjectsNamed(table, name)[0];
             tryVerify(() => !!chip(), 1200, "The Crystal row supplies its real Structure chip");
-            host.update();
-            verify(waitForRendering(host.contentItem), "The Structure row is rendered before input");
-            tap(chip());
+            const target = chip();
+            const point = Ui.pointerAfterFrame(test, host, target);
+            tap(target, point);
             const menu = findChild(chip(), name + ".menu");
             tryCompare(menu, "opened", true, 2000, "The Structure chip opens its dropdown");
             const magnetic = menu.itemAt(1);
@@ -393,6 +393,25 @@ Co1 Co a .125 .25 .375 1 0 Biso
             const magnetic = Probe.rows(modes.magneticModes);
             compare(magnetic.length, 3, "The one P1 orbit retains all three axial modes");
             verify(magnetic.every(row => row.k === expected[0]), "Each rendered mode keeps the inferred half-c support");
+        }
+
+        property bool showFirstDrawnStructure: false
+
+        function test_first_drawn_structure_kind_opens() {
+            verify(Session.openProject(Probe.repoUrl("tests/fixtures/e04_t1/editable-project")),
+                "A saved Crystal supplies a Structure chip: " + Session.lastError);
+            const name = "structures.structure.0";
+            const chip = () => Probe.visualObjectsNamed(structures, name).find(item => item.visible);
+            verify(!chip(), "The Structure chip begins hidden");
+            try {
+                Ui.pressFirstDrawn(test, host, chip, () => { showFirstDrawnStructure = true; }, name);
+                const menu = findChild(chip(), name + ".menu");
+                tryCompare(menu, "opened", true, 2000, "The first drawn Structure chip opens its dropdown");
+                compare(menu.itemAt(1)?.objectName, name + ".option.magnetic",
+                    "The dropdown shows the real Magnetic structure alternative");
+            } finally {
+                showFirstDrawnStructure = false;
+            }
         }
 
         function test_round_trip_data() {

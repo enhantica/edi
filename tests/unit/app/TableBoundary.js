@@ -13,8 +13,10 @@ function check(test, table, next, captureRoot, fillRoom = false) {
         test.verify(Math.abs(visible / next.height - 0.5) < 0.06,
             "Owner note 28 requires half of the actual next row at the table boundary");
     let bottom = next.height;
-    const clips = [];
+    const clips = [], layers = [];
     for (let ancestor = next; ancestor; ancestor = ancestor.parent) {
+        if (ancestor.layer?.enabled)
+            layers.push(ancestor.layer);
         if (!ancestor.clip) continue;
         clips.push(ancestor);
         const edge = ancestor.mapToItem(next, 0, ancestor.height).y;
@@ -28,6 +30,7 @@ function check(test, table, next, captureRoot, fillRoom = false) {
     const marker = Qt.createQmlObject('import QtQuick; Rectangle { width: 12; color: "#e817b3"; z: 10000 }', next);
     marker.height = next.height;
     marker.x = next.mapFromItem(table, table.width * 0.6, 0).x;
+    const renderDirect = [];
     try {
         const edge = table.mapToItem(captureRoot, table.width * 0.6 + 6, table.height);
         const x = Math.round(edge.x), above = Math.floor(edge.y - 4), below = Math.ceil(edge.y + 4);
@@ -40,6 +43,15 @@ function check(test, table, next, captureRoot, fillRoom = false) {
         test.verify(!Qt.colorEqual(clipped.pixel(x, below), marker.color),
             "The clipped part of the actual next delegate must not paint beyond the table");
         for (const ancestor of clips) ancestor.clip = false;
+        // A scene-graph layer has its own bounds even when Item.clip is false.
+        // Remove those texture bounds in the same no-clipping calibration frame.
+        for (const layer of layers) {
+            const binding = Qt.createQmlObject(
+                'import QtQml; Binding { property: "enabled"; value: false; restoreMode: Binding.RestoreBindingOrValue }',
+                marker);
+            binding.target = layer;
+            renderDirect.push(binding);
+        }
         test.verify(test.waitForRendering(marker), "The no-clipping escape completes a rendered frame");
         const escaped = test.grabImage(captureRoot);
         test.compare(escaped.pixel(x, above), marker.color,
@@ -47,6 +59,8 @@ function check(test, table, next, captureRoot, fillRoom = false) {
         test.compare(escaped.pixel(x, below), marker.color,
             "The no-clipping escape exposes the actual next row beyond the boundary");
     } finally {
+        for (const binding of renderDirect)
+            binding.when = false;
         for (const ancestor of clips) ancestor.clip = true;
         marker.destroy();
     }

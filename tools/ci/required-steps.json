@@ -485,6 +485,11 @@
        "steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
       ]
      },
+     "Check the slow shown Auto fit cases": {
+      "if": [
+       "steps.shard.outputs.assistant_ui_slow == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
      "Native wiring vectors on this run's test runner": {
       "if": [
        "steps.shard.outputs.wiring == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
@@ -611,6 +616,11 @@
       ]
      },
      "Check the assistant's interface": {
+      "if": [
+       "!cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night'"
+      ]
+     },
+     "Check the slow shown Auto fit cases": {
       "if": [
        "!cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night'"
       ]
