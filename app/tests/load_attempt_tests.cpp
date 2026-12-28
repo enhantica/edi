@@ -1492,23 +1492,35 @@ private slots:
     // Fit with nothing free frees nothing (the owner, 2026-12-14): it offers the fit in auto mode, and until that is asked
     // for nothing runs and nothing changes. Asked for, the standard fit sequence runs as the user's fit and moves the
     // values; with a parameter free there is no offer, and Fit fits the free parameters only.
-    // The standard sequence's starting reduced chi-square, worked out apart from it: on a copy of the project as it
-    // is, with the first group's own parameters and its companion directions freed. Read the ordinary fit's
-    // preamble over the whole scope before its first iteration.
-    static double sequence_start(const edi::Project& from) {
+    static std::set<std::string> lbco_profile_directions() {
+        // ADR-0171 neutron profile: cubic P m -3 m has one cell length, the bank has a zero offset,
+        // its TCH profile has no instrument file (U, V, W), and the structure supplies the intensities (one scale).
+        return {
+            "structure.cell.length_a",
+            "experiment.instrument.calib_twotheta_offset",
+            "experiment.instrument_profile.broad_gauss_u",
+            "experiment.instrument_profile.broad_gauss_v",
+            "experiment.instrument_profile.broad_gauss_w",
+            "experiment.linked_structures[lbco].scale",
+        };
+    }
+
+    // Score the authored start in an ordinary fit with the specified directions and no descent step.
+    static double sequence_start(const edi::Project& from, const std::set<std::string>& expected) {
         edi::Project copy = from;
         const bool joint = edi::fit_kind(copy) == "joint";
         copy.fitting_mode = joint ? "joint" : "single";
-        const auto plan = edi::plan_fit_sequence(copy, edi::FitSequenceOptions{});
-        const auto fitted = std::find_if(plan.stages.begin(), plan.stages.end(),
-                                         [](const auto& stage) { return stage.skipped.empty() && !stage.paths.empty(); });
-        if (fitted == plan.stages.end()) return -1.0;
-        std::set<std::string> first(fitted->paths.begin(), fitted->paths.end());
-        first.insert(fitted->with.begin(), fitted->with.end());
-        for (auto& entry : edi::parameter_entries(copy))
-            if (first.contains(entry.path)) entry.parameter->free = true;
+        std::set<std::string> selected;
+        for (auto& entry : edi::parameter_entries(copy)) {
+            if (!entry.parameter) continue;
+            entry.parameter->free = expected.contains(entry.path);
+            if (entry.parameter->free) selected.insert(entry.path);
+        }
+        if (selected != expected) return -1.0;
         double starting = -1.0;
-        const auto read = [&](const edi::FitPreamble& preamble) { starting = preamble.pre_fit.reduced_chi_square; };
+        const auto read = [&](const edi::FitPreamble& preamble) {
+            if (preamble.n_free == expected.size()) starting = preamble.pre_fit.reduced_chi_square;
+        };
         try {
             if (joint) copy.fit_joint({}, read, [] { return true; });
             else copy.fit({}, read, [] { return true; });
@@ -1544,7 +1556,12 @@ private slots:
 
     // Runs the auto fit and answers the left side of the first "before → current" the status bar showed, and of the
     // last one, the finished fit's summary.
-    std::pair<QString, QString> shown_start(FitViewModel& fit) {
+    std::pair<QString, QString> shown_start(ProjectViewModel& model, int* first_free = nullptr) {
+        auto& fit = *model.fit();
+        auto* rows = model.parameters();
+        const auto count = connect(rows, &ParameterTableModel::fixedCountChanged, this, [&] {
+            if (first_free && *first_free == 0 && fit.running()) *first_free = rows->freeCount();
+        });
         QSignalSpy refused(&fit, &FitViewModel::refused);
         QSignalSpy running(&fit, &FitViewModel::runningChanged);
         QStringList shown;
@@ -1552,6 +1569,7 @@ private slots:
         fit.startAuto();
         const bool done = QTest::qWaitFor([&] { return running.count() >= 2 && !fit.running(); }, 600000);
         disconnect(watch);
+        disconnect(count);
         if (!done || refused.count() != 0) return {QStringLiteral("not run"), {}};
         const auto arrow = std::find_if(shown.begin(), shown.end(), [](const QString& text) { return text.contains(QStringLiteral(" → ")); });
         if (arrow == shown.end()) return {QStringLiteral("no arrow: ") + shown.join(" | "), {}};
@@ -1998,13 +2016,17 @@ private:
         const double rwp_start = std::sqrt(start / squares), rwp_end = std::sqrt(end / squares);
         int starts = 0;
         std::vector<edi::IterationRecord> steps;
+        // ADR-0171 rules 2–3: the explicit subset frees only rough's c0, and all eight points count.
+        // In the TOF profile workflow the cell group exceeds four points per bank. In the shape group,
+        // holding the zero widths still leaves four directions per bank. Holding the two Gaussian widths
+        // then leaves one Lorentzian width (gamma0) and one structural scale per bank in the first viable trial.
+        const std::size_t directions = exact ? 1 : 2 * patterns.size();
+        const double degrees = double(8 - directions);
         edi::FitSequenceCallbacks callbacks;
         callbacks.on_start = [&](const edi::FitPreamble& preamble) {
             ++starts;
             QCOMPARE(preamble.n_points_fitted, std::size_t{8});
-            const auto directions = preamble.n_free;
-            QVERIFY2(directions > 0 && directions < preamble.n_points_fitted, "The first trial has positive degrees of freedom");
-            const double degrees = double(preamble.n_points_fitted - directions);
+            QCOMPARE(preamble.n_free, directions);
             QCOMPARE(preamble.pre_fit.degrees_of_freedom, degrees);
             QCOMPARE(preamble.pre_fit.observation_weight, squares);
             QVERIFY2(near(preamble.pre_fit.rwp, rwp_start), "Both banks contribute to starting Rwp");
@@ -2099,8 +2121,13 @@ private slots:
         QVERIFY(model.fit()->nothingSelected());
         QVERIFY(model.fit()->autoFitOffered());
         const auto before = values(model.project());
-        const double starting = sequence_start(model.project());
-        QVERIFY(starting > 0.0);
+        auto lbco_first = lbco_profile_directions();
+        // Each of the five authored line-segment points has measured data (ADR-0171 rule 6).
+        lbco_first.insert({"experiment.background[1].intensity", "experiment.background[2].intensity",
+                           "experiment.background[3].intensity", "experiment.background[4].intensity",
+                           "experiment.background[5].intensity"});
+        const double starting = sequence_start(model.project(), lbco_first);
+        QVERIFY2(starting > 0.0, "Ordinary Fit can start with the authored LBCO profile directions");
 
         // Cancel in the popup calls nothing: no fit runs and no parameter is freed.
         QTest::qWait(50);
@@ -2110,7 +2137,9 @@ private slots:
 
         // While it ran and once it finished, the status bar's before is the project's reduced chi-square.
         const QString start_text = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", starting));
-        QCOMPARE(shown_start(*model.fit()), std::make_pair(start_text, start_text));
+        int single_free = 0;
+        QCOMPARE(shown_start(model, &single_free), std::make_pair(start_text, start_text));
+        QCOMPARE(single_free, 11);
         const auto after = values(model.project());
         QCOMPARE(after.size(), before.size());
         int moved = 0;
@@ -2137,8 +2166,9 @@ private slots:
         for (const auto& [name, value] : values(plain.project()))
             QCOMPARE(value.second, plain_before.at(name).second);
 
-        // A joint project whose first stage seeds the cell on one bank (the shipped PbSO4 D1A and laboratory X-ray
-        // example): the start shown is the joint one, over both banks, not the seed bank's.
+        // The D1A neutron and Cu Kα laboratory profiles of PbSO4 start together (ADR-0171 rules 3–7).
+        // P n m a has three independent cell lengths. Each bank has its own scale, zero and U, V, W
+        // without an instrument file. The eight D1A points and six laboratory coefficients cover measured data.
         auto pbso4 = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project");
         QTemporaryDir pbso4_dir;
         QVERIFY(pbso4_dir.isValid());
@@ -2149,10 +2179,27 @@ private slots:
         ProjectViewModel joint(std::move(pbso4), nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(!joint.calculating(), 20000);
         QVERIFY(joint.fit()->autoFitOffered());
-        const double joint_starting = sequence_start(joint.project());
-        QVERIFY(joint_starting > 0.0);
+        const std::set<std::string> pbso4_first{
+            "structure.cell.length_a", "structure.cell.length_b", "structure.cell.length_c",
+            "experiments[d1a].linked_structures[pbso4].scale", "experiments[lab].linked_structures[pbso4].scale",
+            "experiments[d1a].instrument.calib_twotheta_offset", "experiments[lab].instrument.calib_twotheta_offset",
+            "experiments[d1a].instrument_profile.broad_gauss_u", "experiments[d1a].instrument_profile.broad_gauss_v",
+            "experiments[d1a].instrument_profile.broad_gauss_w", "experiments[lab].instrument_profile.broad_gauss_u",
+            "experiments[lab].instrument_profile.broad_gauss_v", "experiments[lab].instrument_profile.broad_gauss_w",
+            "experiments[d1a].background[1].intensity", "experiments[d1a].background[2].intensity",
+            "experiments[d1a].background[3].intensity", "experiments[d1a].background[4].intensity",
+            "experiments[d1a].background[5].intensity", "experiments[d1a].background[6].intensity",
+            "experiments[d1a].background[7].intensity", "experiments[d1a].background[8].intensity",
+            "experiments[lab].background[1].coef", "experiments[lab].background[2].coef",
+            "experiments[lab].background[3].coef", "experiments[lab].background[4].coef",
+            "experiments[lab].background[5].coef", "experiments[lab].background[6].coef",
+        };
+        const double joint_starting = sequence_start(joint.project(), pbso4_first);
+        QVERIFY2(joint_starting > 0.0, "Ordinary Fit can start with the authored joint PbSO4 profile directions");
         const QString joint_text = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", joint_starting));
-        QCOMPARE(shown_start(*joint.fit()), std::make_pair(joint_text, joint_text));
+        int joint_free = 0;
+        QCOMPARE(shown_start(joint, &joint_free), std::make_pair(joint_text, joint_text));
+        QCOMPARE(joint_free, 27);
         // Every iteration the sequence reports is over both banks: each moves a parameter of the laboratory bank, which
         // the one-bank cell seed on D1A does not see.
         {
@@ -2212,7 +2259,7 @@ private slots:
             freed_counts.push_back(rows.freeCount());
             partition = partition && rows.freeCount() + rows.fixedCount() == all;
         });
-        QCOMPARE(shown_start(*independent.fit()), std::make_pair(independent_text, independent_text));
+        QCOMPARE(shown_start(independent), std::make_pair(independent_text, independent_text));
         disconnect(counting);
         QVERIFY(partition);
         QVERIFY(freed_counts.size() > 1);
@@ -2332,6 +2379,13 @@ private slots:
         QCOMPARE(rows.freeCount(), 0);
         const int held = rows.fixedCount();
 
+        // ADR-0171 rule 6 adds twelve estimated coefficients to the six LBCO profile directions.
+        constexpr int terms = 12;
+        constexpr int first_free = 18;
+        auto expected_directions = lbco_profile_directions();
+        for (int term = 0; term < terms; ++term)
+            expected_directions.insert("experiment.background[" + std::to_string(term) + "].coef");
+
         struct Counts {
             int free, fixed;
         };
@@ -2354,6 +2408,7 @@ private slots:
         };
         QVERIFY(run());
         QCOMPARE(seen.size(), std::size_t{1});
+        QCOMPARE(seen.front().free, first_free);
         QVERIFY(model.project().experiments[0]->background_terms.empty());
         QCOMPARE(rows.freeCount(), 0);
         QCOMPARE(rows.fixedCount(), held);
@@ -2361,10 +2416,10 @@ private slots:
         cancel = false;
         seen.clear();
         QVERIFY(run());
-        const int terms = static_cast<int>(model.project().experiments[0]->background_terms.size());
-        QCOMPARE(terms, 12);
+        QCOMPARE(model.project().experiments[0]->background_terms.size(), std::size_t{terms});
         QVERIFY(!terms_early);
         QVERIFY(seen.size() > 1);
+        QCOMPARE(seen.front().free, first_free);
         QCOMPARE(seen.front().free + seen.front().fixed, held + terms);
         QCOMPARE(model.fit()->outcome(), QStringLiteral("success"));
         QCOMPARE(rows.freeCount() + rows.fixedCount(), held + terms);
@@ -2396,11 +2451,9 @@ private slots:
         const auto& first = stages.report().stages.front();
         QCOMPARE(first.name, std::string("profile.cell"));
         QCOMPARE(first.status, std::string("accepted"));
-        QCOMPARE(seen.front().free, static_cast<int>(first.added.size()));
-        for (int term = 0; term < terms; ++term) {
-            const auto path = "experiment.background[" + std::to_string(term) + "].coef";
-            QVERIFY2(std::ranges::find(first.added, path) != first.added.end(), path.c_str());
-        }
+        QCOMPARE(first.added.size(), std::size_t{first_free});
+        const std::set<std::string> started(first.added.begin(), first.added.end());
+        QCOMPARE(started, expected_directions);
         const double recorded = stepped.fit_result.fitting_time;
         const auto& result = stages.report().result;
         QCOMPARE(result ? result->elapsed_ms / 1000.0 : -1.0, recorded);
