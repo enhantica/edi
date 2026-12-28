@@ -1915,9 +1915,8 @@ private slots:
         };
         QTest::newRow("sc-neut-cwl_cosio-heidi")
             << false << true << true
-            << QStringList{scale("fit 1, first_fit first", "s[heidi_2k5]", "cosio_2k5"), scale("fit 1, first_fit first", "s[heidi_300k]", "cosio_300k"),
-                           scale("fit 1, first_fit first", "s[heidi_55k]", "cosio_55k"), scale("undo 3", "s[heidi_2k5]", "cosio_2k5"),
-                           scale("undo 4", "s[heidi_300k]", "cosio_300k"), scale("undo 5", "s[heidi_55k]", "cosio_55k")};
+            << QStringList{scale("fit 1, structure.scale first", "s[heidi_2k5]", "cosio_2k5"), scale("fit 1, structure.scale first", "s[heidi_300k]", "cosio_300k"),
+                           scale("fit 1, structure.scale first", "s[heidi_55k]", "cosio_55k")};
         QTest::newRow("pd-neut-cwl_lbco-hrpt") << false << true << false << none;
         QTest::newRow("pd-neut-cwl_cosio-d20_2k") << false << true << true << none;
         QTest::newRow("pd-neut-cwl_y2o3-spodi") << false << true << true << none;
