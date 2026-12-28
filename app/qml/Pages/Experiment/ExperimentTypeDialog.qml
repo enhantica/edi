@@ -28,7 +28,7 @@ AppDialog {
     // A menu, a chooser or a question about a file is open, or a file is being read: Create waits for it.
     property bool waiting: false
     readonly property bool busy: project !== null && (project.newExperimentWaiting || project.loadingData || project.listingDatasetFolder)
-    // Create or Cancel has ended it; closed any other way, it is cancelled.
+    // Create or Cancel has ended it; dismissed any other way, it is cancelled.
     property bool finished: false
     // The Experiments group's menus, to open under the button.
     signal loadDataRequested(Item anchor)
@@ -39,11 +39,17 @@ AppDialog {
         creating = true;
         experiment = null;
         experimentIndex = -1;
+        begin();  // it may be showing already, for a type
         open();
     }
     // Follows the experiment at its slot: a type choice replaces the slot's view model, and the next choice must read
     // and change the replacement, not the one the dialog opened with.
+    // A Create still showing is cancelled first; one that cannot be cancelled any more stays.
     function openType(experiment: ExperimentViewModel, index: int) {
+        if (creating && visible && !settle()) {
+            finished = false;
+            return;
+        }
         creating = false;
         experimentIndex = index;
         dialog.experiment = Qt.binding(() => dialog.project && dialog.project.currentExperimentIndex === dialog.experimentIndex && dialog.project.currentExperiment ? dialog.project.currentExperiment : experiment);
@@ -56,7 +62,7 @@ AppDialog {
     modal: !AppState.tutorialRunning
     enterAccepts: !creating
     // Create waits for a file, a refused value to be corrected and a refused file to be replaced.
-    readonly property bool canCreate: !creating || !waiting && valueFields.acceptable && (project === null || project.newExperimentReady)
+    readonly property bool canCreate: !creating || !waiting && valueFields.acceptable && project !== null && project.newExperimentTarget !== null && project.newExperimentReady
     // A press outside would lose the files loaded: only Create, Cancel and Escape close it then.
     closePolicy: AppState.tutorialRunning || holdsFiles || waiting ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     // Type of <experiment> applies each choice at once and closes on OK (the approved design, 2026-12-07).
@@ -93,21 +99,28 @@ AppDialog {
         if (project)
             project.createNewExperiment(valueFields.answers(false), valueFields.answers(true));
     }
-    // Closed while its experiment is still being made, it shows again.
-    function reopen() {
-        if (creating && project && project.newExperimentTarget !== null)
+    // Dismissed while its experiment is still being made, it shows again.
+    function reopen(asked: ExperimentViewModel) {
+        if (creating && project && asked !== null && project.newExperimentTarget === asked)
             open();
     }
     // Once its step is in the project and only its calculation is awaited, it cannot be cancelled any more.
-    function cancel() {
-        if (project && !project.cancelNewExperiment())
-            Qt.callLater(dialog.reopen);
+    // Whether its draft is gone.
+    function settle(): bool {
+        if (finished)
+            return true;
+        finished = true;
+        if (!project || project.cancelNewExperiment())
+            return true;
+        Qt.callLater(dialog.reopen, project.newExperimentTarget);
+        return false;
     }
     onProjectChanged: {
         finished = true;
         close();
     }
-    onAboutToShow: {
+    onAboutToShow: begin()
+    function begin() {
         // Shown again after Create was pressed, it keeps what it collected.
         if (creating && project && project.newExperimentTarget === null) {
             project.openNewExperiment();
@@ -131,14 +144,33 @@ AppDialog {
     Connections {
         target: dialog.creating ? dialog.project : null
         function onNewExperimentClosed(created: bool) {
+            const dismissed = dialog.finished;
             dialog.finished = true;
             if (!created)
                 dialog.cancelled();
-            dialog.close();
+            if (!dismissed)
+                dialog.close();
         }
     }
-    onClosed: if (creating && !finished)
-        cancel()
+    // As the fade starts: until it ends, the awaited calculation can finish and the dialog be opened again.
+    onAboutToHide: if (creating)
+        settle()
+    // The files and refusals shown, kept while it fades out though the draft is gone.
+    property var told: ({})
+    Binding {
+        target: dialog
+        property: "told"
+        when: dialog.project !== null && dialog.project.newExperimentTarget !== null
+        restoreMode: Binding.RestoreNone
+        value: dialog.project === null ? ({}) : ({
+                instrument: dialog.project.newExperimentInstrumentFile,
+                instrumentRefusal: dialog.project.newExperimentInstrumentRefusal,
+                data: dialog.project.newExperimentDataFile,
+                dataCount: dialog.project.newExperimentDataCount,
+                dataRefusal: dialog.project.newExperimentDataRefusal,
+                refusal: dialog.project.newExperimentRefusal
+            })
+    }
 
     // As wide as the side bar's content where the window has the room, else as the window allows: then two selectors
     // to a row, and each file's path under its button. What is too high is scrolled.
@@ -196,12 +228,12 @@ AppDialog {
                 enabled: dialog.project !== null && !dialog.busy && !scan && dialog.project.newExperimentSampleFormToken === "powder"
                 text: qsTr("Load instrument file")
                 disabledReason: dialog.busy ? qsTr("Wait for the last file to load") : scan ? qsTr("Load the instrument file before the files of a scan") : qsTr("Only a powder experiment has an instrument file")
-                path: dialog.project ? dialog.project.newExperimentInstrumentFile : ""
+                path: dialog.told.instrument ?? ""
                 onClicked: anchor => dialog.loadInstrumentRequested(anchor)
             }
             Refusal {
                 objectName: "experiments.createDialog.instrumentRefusal"
-                text: dialog.project ? dialog.project.newExperimentInstrumentRefusal : ""
+                text: dialog.told.instrumentRefusal ?? ""
             }
             EssentialFields {
                 id: valueFields
@@ -230,17 +262,17 @@ AppDialog {
                 enabled: !dialog.busy
                 disabledReason: qsTr("Wait for the last file to load")
                 text: qsTr("Load data")
-                path: dialog.project ? dialog.project.newExperimentDataFile : ""
-                count: dialog.project ? dialog.project.newExperimentDataCount : 0
+                path: dialog.told.data ?? ""
+                count: dialog.told.dataCount ?? 0
                 onClicked: anchor => dialog.loadDataRequested(anchor)
             }
             Refusal {
                 objectName: "experiments.createDialog.dataRefusal"
-                text: dialog.project ? dialog.project.newExperimentDataRefusal : ""
+                text: dialog.told.dataRefusal ?? ""
             }
             Refusal {
                 objectName: "experiments.createDialog.refusal"
-                text: dialog.project ? dialog.project.newExperimentRefusal : ""
+                text: dialog.told.refusal ?? ""
             }
         }
     }

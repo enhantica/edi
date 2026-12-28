@@ -5909,7 +5909,7 @@ QString ProjectViewModel::newExperimentScatteringTypeToken() const { return QStr
 
 bool ProjectViewModel::setNewExperimentType(const QString& axis, const QString& token) {
     // Its files were read for the type it has.
-    if (new_ && (new_->instrument || new_->data || new_->creating || (pending_load_ && pending_load_->for_new))) return false;
+    if (new_ && (new_->instrument || new_->data || newExperimentWaiting() || (pending_load_ && pending_load_->for_new))) return false;
     setLastError({});  // the selector shows it as this choice's refusal: not one an earlier file left
     edi::ExperimentTypeTokens type = new_experiment_type_;
     const std::string value = token.toStdString();

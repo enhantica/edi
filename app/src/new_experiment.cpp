@@ -505,6 +505,7 @@ void ProjectViewModel::keepNewLoad(PendingLoad pending, const DataLoadQuestion& 
 
 bool ProjectViewModel::createNewExperiment(const QList<DataLoadAnswer>& values, const QList<DataLoadAnswer>& typed) {
     if (!new_ || new_->creating || !newExperimentReady()) return false;
+    if (new_->waits) return true;
     const QPointer<ProjectViewModel> self(this);
     setAdjusting(false);  // while a slider is held no calculation decides a change
     if (!self || retired_ || !new_) return false;
@@ -518,11 +519,28 @@ bool ProjectViewModel::createNewExperiment(const QList<DataLoadAnswer>& values, 
     }
     if (refusal.isEmpty() && fitHoldsProject()) refusal = tr("The project cannot be edited while a fit is running");
     if (refusal.isEmpty() && pending_load_) refusal = tr("Other data is still being loaded: try again once it is done");
-    if (refusal.isEmpty() && editUndecided()) refusal = tr("The last change is still being calculated: try again once it is done");
+    // The assistant's press is answered in this call, so it does not wait.
+    const bool waits = editUndecided() && !widget_creation_input_;
+    if (refusal.isEmpty() && editUndecided() && !waits)
+        refusal = tr("The last change is still being calculated: try again once it is done");
     if (refusal.isEmpty() && !canCreateExperiment()) refusal = tr("A scan project fits its one template experiment");
     if (!refusal.isEmpty()) {
         refuseNew(refusal);
         return false;
+    }
+    if (waits) {
+        // Goes on by itself then, unless the dialog was cancelled.
+        new_->waits = std::make_shared<bool>(true);
+        new_->refusal.clear();
+        whenEditsDecided([self, press = std::weak_ptr(new_->waits), values, typed] {
+            const auto own = press.lock();
+            if (!self || !own || !self->new_ || self->new_->waits != own) return;
+            self->new_->waits.reset();
+            self->createNewExperiment(values, typed);
+            if (self && !self->retired_) self->announceNew();
+        });
+        announceNew();
+        return true;
     }
     // cppcheck-suppress nullPointerRedundantCheck ; checked again below, after calls that can delete it
     auto& asked = *new_;
