@@ -509,7 +509,7 @@ Item {
             if (data.mode === "cursor") {
                 const column = data.textColumn;
                 // The CoSiO fixture ties Co2's Biso to Co1. Use Co1 for the writable ADP cursor.
-                const index = data.editRows?.[column] ?? target;
+                const index = data.cursorRow ?? target;
                 const lookup = () => editCell(data, index, column);
                 const cell = inputTarget(lookup);
                 const number = numberInput(cell);
@@ -568,16 +568,20 @@ Item {
             const editing = data.mode.startsWith("editable");
             const columns = editing ? [Number(data.mode.slice(8))] : [0];
             for (const column of columns) {
-                const index = editing ? data.editRows?.[column] ?? target : target;
                 if (target)
-                    click(() => cellAt(1 - index, 0));
-                const lookup = () => editing ? editCell(data, index, column, true) : cellAt(index, column, true);
+                    click(() => cellAt(0, 0));
+                const lookup = () => editing ? editCell(data, target, column, true) : cellAt(target, column, true);
                 const number = editing ? numberInput(inputTarget(lookup)) : null;
+                const readOnlyPopup = editing && column === data.readOnlyPopupColumn;
+                if (readOnlyPopup)
+                    verify(number && number.readOnly, "The second ADP row exposes the tied Co2 parameter");
                 click(lookup);
                 if (number) {
                     const popup = Ui.openedParameterPopup(this, number);
                     const editor = Ui.parameterValue(this, number, popup);
                     verify(!number.activeFocus && Ui.exposed(editor), "The same click grants access to the popup editor without in-place focus");
+                    if (readOnlyPopup)
+                        compare(editor.readOnly, true, "The clicked Co2 parameter opens its own read-only Value field");
                     popup.close();
                 } else if (editing) {
                     tryVerify(() => {
@@ -587,8 +591,8 @@ Item {
                     if (lookup()?.popup?.visible)
                         keyClick(Qt.Key_Escape);
                 }
-                compare(table.markerRow, index, "Mouse input moves the logical current-row line immediately without Tab or another input");
-                marked(index);
+                compare(table.markerRow, target, "Mouse input moves the logical current-row line immediately without Tab or another input");
+                marked(target);
                 keyClick(Qt.Key_Escape);
             }
         }

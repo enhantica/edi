@@ -35,7 +35,8 @@
     "passive": false,
     "textColumn": 3,
     "editControls": {"2": "atomSiteAdp.type", "3": "atomSiteAdp.iso"},
-    "editRows": {"3": 0}
+    "cursorRow": 0,
+    "readOnlyPopupColumn": 3
   },
   {
     "type": "ScatteringLengthsGroup",
