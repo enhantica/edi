@@ -4770,6 +4770,7 @@ struct AssistantViewModel::State {
         bool box_by_box = false;  // that failed on the way to `target`: only the boxes wanted are clicked
         int told = 0;        // the stages that ran, each with its step in the chat
         bool touched = false;  // the user pressed or typed something since the last step that worked
+        bool unseen = false;   // a value is set and its field has not shown it yet: no Fit goes on from there
         bool edited = false;   // the project took an edit of the user's: the fit ends
         bool stays = false;    // the Undo of a trial could not be clicked: the trial stays on the project
         quint64 told_hold = 0;  // the last hold the chat spoke of, and its dialogs: it says once for each what the fit waits for
@@ -6923,21 +6924,24 @@ struct AssistantViewModel::State {
         const double read=text.toDouble(&number);
         return !number || item->hasUncertainty() || std::abs(read-value)<=1e-5*std::abs(value);
     }
-    // Keeps the popup open until its field shows the number just set, and a moment longer; then closes it.
+    // Whether the user can read the number just set in the open field of its parameter.
+    bool widget_field_shown(const std::shared_ptr<NativeWidget>& run) {
+        auto* field=run->popup_editor.data();
+        return field && widget_input && field->property("item").value<QObject*>()==widget_set_item(run) &&
+            widget_input->visibleTarget(*field) && widget_field_reads(*field);
+    }
+    // Keeps the popup open until its field shows the number just set, and a moment longer; then closes it. The limit of
+    // every shown step ends the wait. A popup the user closed leaves nothing to show it in; one that went by itself does not.
     void widget_popup_shown(const std::shared_ptr<NativeWidget>& run,const std::function<bool()>& current,
-                            const std::function<void(bool)>& then,int tries=60) {
-        shown_later(50,[this,run,current,then,tries] {
+                            const std::function<void(bool)>& then,bool seen=false) {
+        shown_later(seen?shown_settle_ms:50,[this,run,current,then,seen] {
             if(!run->receiver || run->receiver->state_.get()!=this || !current())return;
-            const auto close=[this,run,current,then](bool shown) {
-                parameter_popup_close(run);
-                if(run->receiver && run->receiver->state_.get()==this && current())then(shown);
-            };
-            // The user closed it: the value is set, and nothing is left to show it in.
-            const bool open=run->popup && run->popup->property("visible").toBool() && run->popup_editor;
-            if(!open){close(true);return;}
-            if(widget_field_reads(*run->popup_editor)){shown_later(shown_settle_ms,[run,current,close]{if(current())close(true);});return;}
-            if(tries<=0){close(false);return;}
-            widget_popup_shown(run,current,then,tries-1);
+            const bool open=run->popup && run->popup->property("visible").toBool();
+            const bool shown=open && widget_field_shown(run);
+            if(open && !(seen && shown)){widget_popup_shown(run,current,then,shown);return;}
+            const bool done=shown || !visible_sequence || visible_sequence->touched;
+            parameter_popup_close(run);
+            if(run->receiver && run->receiver->state_.get()==this && current())then(done);
         });
     }
     void widget_popup_route(const std::shared_ptr<NativeWidget>& run,const QPointer<QQuickItem>& cell,bool free,const std::function<void()>& apply) {
@@ -7548,8 +7552,14 @@ struct AssistantViewModel::State {
                     widget_popup_route(run,cell,free_input,[this,run,entry,free_input,settle] {
                         if(free_input){parameter_popup_close(run);settle(true,{});return;}
                         widget_apply_parameter(run,false);
-                        widget_popup_shown(run,[this,run,entry]{return widget_entry_owned(run,entry);},
-                            [settle](bool shown){settle(shown,shown?QString():QObject::tr("The field did not show the new value"));});
+                        if(!widget_entry_owned(run,entry))return;
+                        if(visible_sequence){visible_sequence->unseen=true;visible_sequence->touched=false;}
+                        if(run->popup_editor)step_control(run->popup_editor->objectName());
+                        widget_popup_shown(run,[this,run,entry]{return widget_entry_owned(run,entry);},[this,run,settle](bool shown) {
+                            if(!shown){widget_refuse(run,QObject::tr("The field did not show the new value"));return;}
+                            if(visible_sequence)visible_sequence->unseen=false;
+                            settle(true,{});
+                        });
                     });
                 else settle(delivered,message);
             } catch (...) { if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught()); }
@@ -12708,7 +12718,7 @@ struct AssistantViewModel::State {
             // is played again. So is a step that ticked a whole category, now with the boxes wanted alone.
             const bool interrupted = run->touched || run->breaks != shown_clock.changes() || shown_fit_gate() == ShownGate::Wait || ticked_all;
             run->box_by_box = run->box_by_box || ticked_all;
-            if (interrupted && !run->edited && native_superseding == 0 && run->phase != VisibleSequence::Phase::Final &&
+            if (interrupted && !run->unseen && !run->edited && native_superseding == 0 && run->phase != VisibleSequence::Phase::Final &&
                 native_call && native_call->record == run->record && native_call->receipt && !native_call->receipt->retired &&
                 run->fit && !run->fit->running()) {
                 run->touched = false;
