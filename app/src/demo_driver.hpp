@@ -194,6 +194,8 @@ class DemoDriver : public QObject {
     bool timed_slider(int count);
     void record_samples(const QString& label, std::vector<double> samples);
     void delay_then_record();
+    // Starts a load; asked whether it may replace measured data (edi ADR-0149), it agrees. False when none started.
+    bool startLoad(ProjectViewModel& project, const std::function<bool()>& load);
     std::optional<bool> documentationAction(const QString& action);
     bool saveDocumentationFrame(const QString& path, QString* error);
     bool saveDocumentationManifest(const QString& status, const QString& error = {});
