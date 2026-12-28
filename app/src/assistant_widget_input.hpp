@@ -63,8 +63,10 @@ class AssistantWidgetInput final : public QObject {
     void leave() noexcept; // The shown pointer leaves the window, so nothing under it stays hovered.
 
     bool injecting() const noexcept { return injecting_; }
-    /// Whether the shown pointer holds a press, until its release.
-    bool holdsPress() const noexcept { return pressed_; }
+    /// The press the shown pointer holds until its release, counted from 1; 0 for none.
+    int heldPress() const noexcept { return pressed_ ? presses_ : 0; }
+    /// What the last press was on, while it lives.
+    const QQuickItem* pressTarget() const noexcept { return press_target_; }
     /// Whether a dialog the user has to close first is open: one that the shown input did not open and the shown
     /// control is not part of, or a file chooser.
     bool dialogToClose() const { return !dialogsToClose().isEmpty(); }
@@ -192,12 +194,15 @@ class AssistantWidgetInput final : public QObject {
     bool revealSearchEditor();
     bool searchEditorOwned() const;
     bool choiceKeyboardOwned() const;
+    void holdPress(QQuickItem* target) { pressed_ = true; press_target_ = target; ++presses_; }
     const QString failed_ = QStringLiteral("The visible action could not be completed; inspect the current project");
     const QString interrupted_ = QStringLiteral("Visible action interrupted");
     QPointF center_;
     QPointF shown_;      // where the visible pointer was last moved
     int shown_moves_ = 0;  // pointer moves repeated because the target moved before its press
     QPointF press_point_;  // where the press went, so its release goes to the same place
+    QPointer<QQuickItem> press_target_;
+    int presses_ = 0;
     bool cleanup_release_ = false;
     bool pointer_inside_ = false;  // the last pointer movement in the window was this helper's
     bool injecting_ = false, draft_ = false, commit_prepared_ = false, armed_ = false, pressed_ = false, choice_releasing_ = false;

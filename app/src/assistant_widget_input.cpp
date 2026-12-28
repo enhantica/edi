@@ -1006,7 +1006,7 @@ void AssistantWidgetInput::advancePress(const std::shared_ptr<Request>& request,
         return;
     }
     press_point_ = center_;
-    pressed_ = true; // Own a balancing release even if the press reenters retirement.
+    holdPress(geometryTarget); // Own a balancing release even if the press reenters retirement.
     if (!mouse(QEvent::MouseButtonPress, request->kind == Kind::ContextMenu ? Qt::RightButton : Qt::LeftButton, geometryTarget.data())) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The real control did not receive its press"), true); return; }
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if (!self || serial_ != id || request_ != request) return;
@@ -1119,7 +1119,7 @@ void AssistantWidgetInput::advanceSearchPress(const std::shared_ptr<Request>& re
         return;
     }
     press_point_=center_;
-    pressed_=true;
+    holdPress(search_editor_);
     if(!mouse(QEvent::MouseButtonPress,Qt::LeftButton,search_editor_.data())){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup search editor did not receive its press"),false);return;}
     if(!self || serial_!=id || request_!=request)return;
     emit pointerPressed();
@@ -1167,7 +1167,7 @@ void AssistantWidgetInput::advanceChoicePress(const std::shared_ptr<Request>& re
         return;
     }
     press_point_=center_;
-    pressed_=true;
+    holdPress(choice_row_);
     if(!mouse(QEvent::MouseButtonPress,Qt::LeftButton,choice_row_.data())) {if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Delivery,QT_TR_NOOP("The original popup choice did not receive its press"),false);return;}
     if(!self || serial_!=id || request_!=request)return;
     emit pointerPressed();

@@ -7721,14 +7721,17 @@ private slots:
     // undo_fit, then restores the accepted fit by clicking Undo.
     void failedFitGoesBackByAClickOnUndo_data() {
         QTest::addColumn<bool>("covered");
-        QTest::addColumn<bool>("focus");
-        QTest::newRow("Undo clicked") << false << false;
-        QTest::newRow("Undo covered, then undo_fit") << true << false;
-        QTest::newRow("the focus is given back while Undo is held") << false << true;
+        QTest::addColumn<QString>("held");  // the button held as the assistant's panel gives its focus back
+        QTest::newRow("Undo clicked") << false << "";
+        QTest::newRow("Undo covered, then undo_fit") << true << "";
+        QTest::newRow("the focus is given back while Undo is held") << false << "appBar.button.undo";
+        // Fit clicks also without the focus, so here the user can move it by key during the press.
+        QTest::newRow("the focus is moved by key while Fit is held") << false << "statusBar.fit.button";
     }
     void failedFitGoesBackByAClickOnUndo() {
         QFETCH(bool, covered);
-        QFETCH(bool, focus);
+        QFETCH(QString, held);
+        const bool moved = held.startsWith("statusBar");
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -7752,7 +7755,7 @@ private slots:
         QPointF pointer;
         QStringList accepted, after;
         QStringList whileCovered;
-        int undone = 0, fits = 0, changes = 0, covers = 0, offered = 0, given = 0, back = 0;
+        int undone = 0, fits = 0, changes = 0, covers = 0, offered = 0, given = 0, back = 0, stayed = 0;
         bool pressed = false;
         std::unique_ptr<QSignalSpy> spy;
         QObject observer;
@@ -7771,22 +7774,23 @@ private slots:
                 pressed = pressed || (fits == 2 && sceneBox(*undo).contains(pointer));
             });
             // As when the assistant's panel hides at that moment: its focus goes back by a delayed call, which comes before
-            // the release. It waits for the click, then the button that opens the assistant has the focus.
-            auto* opener = namedItem(window.contentItem(), "assistant.toggle");
-            QVERIFY(opener);
-            if (focus) {
-                auto* look = new QTimer(&observer);
-                look->setInterval(20);
-                connect(look, &QTimer::timeout, &observer, [&, look, opener] {
-                    if (!opener->hasActiveFocus()) return;
-                    back = 1;
-                    look->stop();
-                });
-                connect(undo, SIGNAL(clicked()), look, SLOT(start()));
-                connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo, win = &window] {
-                    if (given || fits != 2 || !sceneBox(*undo).contains(pointer) || win->property("assistantPanelVisible").toBool()) return;
-                    undo->forceActiveFocus(Qt::MouseFocusReason);  // as the press gives it, also where buttons take none
+            // the release. It waits for the click, then the button that opens the assistant has the focus, unless the user
+            // moved it meanwhile.
+            if (!held.isEmpty()) {
+                auto* opener = namedItem(window.contentItem(), "assistant.toggle");
+                auto* button = namedItem(window.contentItem(), held);
+                QVERIFY(opener && button);
+                connect(opener, &QQuickItem::activeFocusChanged, &observer, [&, opener] { back = int(back || (given && opener->hasActiveFocus())); });
+                connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, button, opener, win = &window] {
+                    if (given || fits != (moved ? 0 : 2) || !sceneBox(*button).contains(pointer) || win->property("assistantPanelVisible").toBool()) return;
+                    button->forceActiveFocus(Qt::MouseFocusReason);  // as the press gives it, also where buttons take none
                     given += int(QMetaObject::invokeMethod(win, "restoreAssistantFocus"));
+                    if (!moved) return;
+                    auto* chosen = opener->nextItemInFocusChain();
+                    QVERIFY(chosen && chosen != opener && chosen != button);
+                    chosen->forceActiveFocus(Qt::TabFocusReason);
+                    // The press lasts 0.1 s and the call asks every 0.05 s.
+                    QTimer::singleShot(300, chosen, [&, chosen] { stayed = int(chosen->hasActiveFocus() && !back); });
                 });
             }
             if (covered)
@@ -7825,6 +7829,7 @@ private slots:
             after = state(*session.project()->assistantProject());
             undone = int(spy->count());
             spy.reset();
+            if (!held.isEmpty()) QTRY_VERIFY(back || stayed);
         };
         QList<QJsonObject> out;
         QJsonArray tools{QJsonObject{{"tool", "run_fit"}, {"arguments", QJsonObject{}}},
@@ -7837,8 +7842,9 @@ private slots:
         for (const auto& answer : out) qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact).left(400);
         QCOMPARE(fits, 2);
         QVERIFY(pressed);
-        QCOMPARE(given, int(focus));
-        QCOMPARE(back, int(focus));
+        QCOMPARE(given, int(!held.isEmpty()));
+        QCOMPARE(stayed, int(moved));
+        QCOMPARE(back, int(held.startsWith("appBar")));
         QCOMPARE(offered, 0);
         QCOMPARE(undone, 1);
         QCOMPARE(changes, 1);

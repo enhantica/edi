@@ -2229,17 +2229,19 @@ QJSValue assistantGeometryArray(const PanelUsageFrame& frame, const QJSValueList
     return panelUsageTruth(panelUsageMemberCall(frame, values, "every", {predicate}));
 }
 // The assistant's own press has the focus until its click: a button that loses it does not click. The same request asks
-// again until the press has ended, however it ends, and is dropped with the window. Its last capture is what had the focus
-// then: the focus goes back only from there or from what holds it, not from what the click opened.
+// again until that press, its last capture, has ended, however it ends. The focus then goes back only from where the press
+// put it: anywhere else it was moved since, and stays. The request is dropped with the window and by another press.
 bool assistantFocusWaits(const PanelUsageFrame& frame, uint operation, const std::function<QJSValue(uint)>& captured) {
     const uint last = operation == 2 ? 4 : 5;
-    auto held = captured(last);
-    const auto focused = panelUsageContextRead(frame, "activeFocusItem");
+    const auto press = captured(last);
     const auto assistant = assistantContextField(frame, "Session", "assistant");
     if (!panelUsageReady(frame)) return true;
-    if (!panelUsageTruth(assistant) || !panelUsageTruth(panelUsageMemberCall(frame, assistant, "holdsPress")))
-        return held.toQObject() && panelUsageTruth(focused) && !assistantContainsCall(frame, focused, held);
-    if (!panelUsageTruth(held)) held = focused;
+    if (!panelUsageTruth(assistant)) return false;
+    const auto held = panelUsageMemberCall(frame, assistant, "heldPress");
+    if (!panelUsageTruth(held))
+        return panelUsageTruth(press)
+               && !panelUsageTruth(panelUsageMemberCall(frame, assistant, "pressHasFocus", {panelUsageContextRead(frame, "activeFocusItem")}));
+    if (panelUsageTruth(press) && !press.strictlyEquals(held)) return true;
     QJSValueList request;
     for (uint index = 0; index < last; ++index) request.append(captured(index));
     const auto again = panelUsageClosure(frame, operation, request << held);

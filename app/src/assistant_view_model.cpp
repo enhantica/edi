@@ -22473,9 +22473,20 @@ QVariantMap AssistantViewModel::captureWorkReport() {
 bool AssistantViewModel::showActions() const { return state_->requested_show_actions; }
 double AssistantViewModel::actionPace() const { return assistant_action_pace(); }
 bool AssistantViewModel::showingActions() const { return state_->showing_actions; }
-bool AssistantViewModel::holdsPress() const {
+int AssistantViewModel::heldPress() const {
 #ifndef __EMSCRIPTEN__
-    return state_->widget_input && state_->widget_input->holdsPress();
+    return state_->widget_input ? state_->widget_input->heldPress() : 0;
+#else
+    return 0;
+#endif
+}
+bool AssistantViewModel::pressHasFocus(QObject* focused) const {
+    const auto* item = qobject_cast<QQuickItem*>(focused);
+    if (!item || (item->window() && item == item->window()->contentItem())) return true;
+#ifndef __EMSCRIPTEN__
+    // A button that went off or away leaves the focus to the scope around it.
+    const auto* target = state_->widget_input ? state_->widget_input->pressTarget() : nullptr;
+    return target && (item == target || item->isAncestorOf(target) || target->isAncestorOf(item));
 #else
     return false;
 #endif
