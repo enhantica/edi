@@ -4888,7 +4888,7 @@ struct AssistantViewModel::State {
         QVector<Input> inputs;
         std::vector<const edi::AtomSite*> setup_sites; // Pinned actual Create/append results, never guessed IDs.
         bool complete_setup = false, normal_project_only = false;
-        bool names_background = false, names_regions = false;  // what the set-up's recipe gives itself, not the load
+        bool names_regions = false;  // the set-up's recipe names the excluded regions itself, not the load
         std::vector<std::pair<double, double>> detected_left_in;
         std::shared_ptr<const edi::assistant::SelectedFile> structure_source, measurement_source;
         std::shared_ptr<LocalInputSource> structure_origin, measurement_origin;
@@ -15802,7 +15802,9 @@ struct AssistantViewModel::State {
                     if(run->project)run->project->finishWidgetFile(input);
                 });
                 run->file_input->bounded_result=!run->individual_tool.isEmpty();
-                run->file_input->background=!run->names_background;
+                // A set-up writes the points it names, or estimates once after its exclusions: an estimate here would stay
+                // when that one is refused.
+                run->file_input->background=!run->complete_setup;
                 run->file_input->excluded_regions=!run->names_regions;
                 run->file_input->source_current=[origin] { return origin->content_current(); };
                 run->file_input->reader_path=run->measurement_reader_path;
@@ -16623,7 +16625,7 @@ struct AssistantViewModel::State {
             plan_visit(run->inputs,control_route(u"parameters."));
         };
         run->setup_sites.resize(structure.atom_sites.size(),nullptr);
-        run->names_background=recipe.contains("background");run->names_regions=recipe.contains("exclusions");
+        run->names_regions=recipe.contains("exclusions");
         run->detected_left_in=creation->candidate->detected_left_in;
         for(const auto& file:creation->selected)
             if(QString::fromStdString(file.id)==generic_id(args.value("data_file_id")))data_name=file.relative_name;
