@@ -8285,7 +8285,8 @@ bool DemoDriver::perform(const QString& action) {
             ProjectViewModel& project = *session->project();
             // Into Create experiment's dialog while it is open.
             ExperimentViewModel* const target = project.newExperimentTarget() ? project.newExperimentTarget() : project.currentExperiment();
-            LoadWait waited = wait_for_load_question(project, project.loadDataInto(target, QUrl::fromLocalFile(path)));
+            LoadWait waited = wait_for_load_question(
+                project, startLoad(project, [&] { return project.loadDataInto(target, QUrl::fromLocalFile(path)); }));
             if (waited == LoadWait::asking) {
                 const int load = project.startedDataLoad();
                 waited = project.applyDataLoadDefaults() && wait_for_settled(project, load) ? LoadWait::settled : LoadWait::refused;
