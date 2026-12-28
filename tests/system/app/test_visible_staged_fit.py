@@ -73,8 +73,8 @@ PLAYBACK_SECONDS = 600
 PLAYBACK_POLL_SECONDS = 0.25
 
 # Read the same controls, parameter objects and calculated series as the QML views.
-WATCH = """
-(function () {
+WATCH_SCRIPT = """
+(function (checkSelectedBoxes = false) {
     const project = Session.project;
     const named = name => testAppObjects.snapshot().find(o => o.objectName === name);
     const button = named('statusBar.fit.button');
@@ -154,6 +154,47 @@ WATCH = """
         return point !== null && point.x >= 0 && point.x < control.width
             && point.y >= 0 && point.y < control.height;
     }
+    // Reveal the current selection in the real table without changing any Free flags.
+    function selectedBoxes() {
+        const list = named('parameters.list');
+        if (!list || !list.visible)
+            return [];
+        const filter = list.sourceModel;
+        const saved = [filter.datablockFilter, filter.categoryFilter,
+                       filter.nameFilter, filter.variability, list.contentY];
+        try {
+            filter.clearFilters();
+            filter.variability = 1; // Free in the production Parameters picker.
+            list.forceLayout();
+            list.positionViewAtBeginning();
+            list.forceLayout();
+            const boxes = [];
+            for (let index = 0; index < list.count; ++index) {
+                const row = list.itemAtIndex(index);
+                const box = named('parameters.free.' + index);
+                if (!row || !box || !box.visible || box.width <= 0 || box.height <= 0)
+                    continue;
+                let exposed = true;
+                let belongsToRow = false;
+                for (let parent = box.parent; parent; parent = parent.parent) {
+                    belongsToRow = belongsToRow || parent === row;
+                    if (!parent.clip)
+                        continue;
+                    const center = box.mapToItem(parent, box.width / 2, box.height / 2);
+                    exposed = exposed && center.x >= 0 && center.x < parent.width
+                                      && center.y >= 0 && center.y < parent.height;
+                }
+                if (exposed && belongsToRow)
+                    boxes.push([row.path, box.checked]);
+            }
+            return boxes;
+        } finally {
+            [filter.datablockFilter, filter.categoryFilter,
+             filter.nameFilter, filter.variability] = saved;
+            list.forceLayout();
+            list.contentY = saved[4];
+        }
+    }
     Session.assistant.actionPointerPressed.connect(() => {
         pressed = position;
         armedUndo = undo.visible && undo.enabled && inside(undo, pressed);
@@ -165,6 +206,8 @@ WATCH = """
     });
     button.clicked.connect(() => {
         const click = snapshot();
+        if (checkSelectedBoxes)
+            click.selectedBoxes = selectedBoxes();
         click.stageLabel = progress.visible ? progress.text : '';
         click.pointer = inside(button, pressed);
         watch.log.clicks.push(click);
@@ -186,8 +229,9 @@ WATCH = """
     project.fit.runningChanged.connect(recordSettledStage);
     project.recalculated.connect(recordSettledStage);
     return true;
-})()
+})
 """
+WATCH = WATCH_SCRIPT + '()'
 
 FIT_STATUS_SPACING = """
 (function () {
@@ -473,7 +517,9 @@ def fit_report(outcome):
 
 def observe_two_stages(tmp_path):
     with shown_fit(tmp_path, fitted_project(tmp_path), [SCALE, BACKGROUND]) as actor:
-        assert native.qml(actor, WATCH), 'Observe the actual stage controls before submission'
+        assert native.qml(actor, WATCH_SCRIPT + '(true)'), (
+            'Observe the actual stage controls before submission'
+        )
         before = actor.command('inspect')['ui']['project']
         submit(actor)
         outcome = settle(actor)
@@ -563,6 +609,9 @@ def test_each_stage_clicks_fit_once_with_just_its_own_free_boxes(two_stage_playb
         boxes = click['boxes']
         assert boxes and boxes == [[path, path in selection] for path, _ in boxes], (
             'Every displayed Free box matches its stage selection at the actual Fit click'
+        )
+        assert sorted(click['selectedBoxes']) == [[path, True] for path in selection], (
+            'The Free filter exposes a checked box for every selected parameter at the Fit click'
         )
     assert all(
         set(stage['tried']) == ({SCALE} if stage['name'] == 'structure.scale' else set(fitted))

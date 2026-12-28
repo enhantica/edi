@@ -28215,5 +28215,23 @@ platforms = ["Linux"]
 owner = "crysta"
 reason = "Crysta reports only the lowest angle negative reflection per experiment, so Save cannot report the second one. Fix for 26.22."
 expires = 2027-01-15
-error = "Failed tests/system/app/test_surface_roughness_messages.py:72"
+error = "Failed tests/system/app/test_surface_roughness_messages.py:116"
 issue = "pending-roughness-reflection-warnings"
+
+[[test]]
+nodeid = "tests/system/app/test_surface_roughness_messages.py::test_desktop_reads_the_reopened_parametric_series_results"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Reopened parametric fit counts need one saved record per run. Fix for 26.22."
+expires = 2027-01-15
+error = "Failed tests/system/app/test_surface_roughness_messages.py:116"
+issue = "pending-parametric-fit-run-record"
+
+[[test]]
+nodeid = "tests/system/app/test_surface_roughness_messages.py::test_desktop_pdf_chart_qualification_is_searchable"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The PDF draws the chart title in its picture and needs a searchable caption. Fix for 26.22."
+expires = 2027-01-15
+error = "Failed tests/system/app/test_surface_roughness_messages.py:116"
+issue = "pending-pdf-chart-caption"

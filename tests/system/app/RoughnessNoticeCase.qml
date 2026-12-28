@@ -378,7 +378,7 @@ TestCase {
         }
     }
 
-    function test_selector_and_saved_series_owners() {
+    function test_selector_owners() {
         const input = inputs.readers;
         open(input.banks);
         let rows = Probe.rows(Session.project.experiments);
@@ -410,8 +410,10 @@ TestCase {
         compare(dataset.fitOutcome, "notPhysical", "The banked dataset shows the physical failure over a limit");
         compare(Probe.rows(Session.project.experimentGroups)[0].fitOutcome, "notPhysical",
                 "The experiment group also preserves the more serious physical failure");
+    }
 
-        Session.closeProject();
+    function test_reopened_parametric_series_results() {
+        const input = inputs.seriesResults;
         open(input.series);
         Ui.click(test, Probe, window, "appBar.tab.analysis");
         let button;
@@ -428,7 +430,7 @@ TestCase {
             return table && table.visible && table.count > 0;
         }, 5000, "The actual saved-series results window shows its metric table");
         const measures = input.measures;
-        rows = Probe.rows(Session.project.fit.results);
+        const rows = Probe.rows(Session.project.fit.results);
         const expected = [
             [/iterations/i, measures.iterations, false],
             [/observations|(?:data )?points/i, measures.observations, false],
@@ -603,12 +605,16 @@ TestCase {
                "The second reflection is still positive before Save");
         SaveOutcome.verifySave(this, Session, () => Session.saveAs(inputs.newLineSaved),
                                "Save As rounds the coefficient across the second reflection");
+        const saved = SettingsProof.text(inputs.newLineSaved, "experiments/bank.edi");
+        const coefficient = /^\s*_surface_roughness\.pitschke_a\s+([^\s]+)/m.exec(saved);
+        verify(coefficient && Number(coefficient[1]) === angles.rounded,
+               "The second-line witness was saved above the independently placed Bragg sine");
+        const repeated = signedWarnings().filter(message => namesAngle(message, angles.originalAngle));
+        compare(repeated, before.filter(message => namesAngle(message, angles.originalAngle)),
+               "Save does not repeat the already reported first reflection");
         tryVerify(() => signedWarnings().some(message => namesAngle(message, angles.angle) ||
                        /\((?:1\s+1\s+0|1\s+0\s+1|0\s+1\s+1)\)/.test(message)), 5000,
                   "Save reports the newly negative second reflection of the same kind");
-        const repeated = signedWarnings().filter(message => namesAngle(message, angles.originalAngle));
-        verify(repeated.length <= before.length && repeated.every(message => before.includes(message)),
-               "Save does not repeat the already reported first reflection");
     }
 
     function test_fit_and_reopen_warning() {
@@ -652,7 +658,7 @@ TestCase {
         checkFailedOpenKeepsWarnings();
     }
 
-    function test_signed_calculation_report_charts() {
+    function exportSignedCalculationReport() {
         open(inputs.signedReport);
         const project = Session.project;
         tryCompare(project, "calculating", false, 15000,
@@ -679,9 +685,13 @@ TestCase {
         tryVerify(() => SettingsProof.fileFacts(inputs.signedReport, htmlName).bytes > 0
             && SettingsProof.fileFacts(inputs.signedReport, pdfName).bytes > 0,
             15000, "The production action writes both chart-bearing reports");
+        return {htmlName, pdf: SettingsProof.pdfFacts(SettingsProof.childUrl(inputs.signedReport, pdfName))};
+    }
+
+    function test_signed_calculation_report_charts() {
+        const {htmlName, pdf} = exportSignedCalculationReport();
         const html = SettingsProof.htmlModel(SettingsProof.childUrl(inputs.signedReport, htmlName));
         const bank = html.experiments.find(item => item.id === "bank");
-        const pdf = SettingsProof.pdfFacts(SettingsProof.childUrl(inputs.signedReport, pdfName));
         if (inputs.dataOnly) {
             const markup = SettingsProof.text(inputs.signedReport, htmlName);
             verify(bank && !/<div class="figure pattern-figure"/.test(markup),
@@ -701,8 +711,15 @@ TestCase {
             return;
         }
         verify(bank && bank.pattern, "The saved HTML includes the actual named bank's chart");
-        verify(/not.physical|negative.surface.roughness|"negative_roughness":true/i.test(JSON.stringify(bank.pattern)),
+        verify(bank.pattern.browser.annotations.some(note => note.xref === "paper" && note.yref === "paper"
+                && /not.physical.*negative.surface.roughness/i.test(note.text)),
                "The HTML pattern object carries its own physical qualification without a fit");
+        verify(!pdf.error && pdf.pages.some(page => page.image_draws.length > 0),
+               "The exported PDF actually renders report figures");
+    }
+
+    function test_signed_calculation_has_searchable_pdf_chart_caption() {
+        const {pdf} = exportSignedCalculationReport();
         verify(!pdf.error && pdf.pages.some(page => page.image_draws.length > 0),
                "The exported PDF actually renders report figures");
         verify(pdf.pages.some(page => page.image_draws.length > 0

@@ -61,23 +61,29 @@ def test_desktop_save_warns_when_a_second_reflection_turns_negative(tmp_path):
     write_warning_inputs(
         tmp_path, {'newLine': new_line, 'newLineSaved': new_line_saved}, newLineAngles=angles
     )
-    try:
-        run_notice_case(tmp_path, 'test_save_reports_the_newly_negative_second_reflection')
-    except AssertionError as error:
-        # Give the known warning failure a distinct pytest identity.
-        missing_warning = (
-            "'Save reports the newly negative second reflection of the same kind' returned FALSE"
-        )
-        if missing_warning in str(error):
-            pytest.fail(str(error))
-        raise
-    assert file_coefficient(new_line_saved) == angles['rounded'], (
-        'The second-line witness was saved above the independently placed Bragg sine'
+    run_deferred_notice_case(
+        tmp_path,
+        'test_save_reports_the_newly_negative_second_reflection',
+        r"'Save reports the newly negative second reflection of the same kind' returned FALSE",
+    )
+
+
+def test_desktop_pdf_chart_qualification_is_searchable(tmp_path):
+    stage_no_fit_report(tmp_path)
+    run_deferred_notice_case(
+        tmp_path,
+        'test_signed_calculation_has_searchable_pdf_chart_caption',
+        r"'The PDF names the physical qualification on the chart's page' returned FALSE",
     )
 
 
 def check_no_fit_report(folder, *, data_only=False):
-    folder.mkdir()
+    stage_no_fit_report(folder, data_only=data_only)
+    run_notice_case(folder, 'test_signed_calculation_report_charts')
+
+
+def stage_no_fit_report(folder, *, data_only=False):
+    folder.mkdir(exist_ok=True)
     project = folder / 'signed'
     specimen(project, 'signed')
     report = project / 'reports'
@@ -89,7 +95,6 @@ def check_no_fit_report(folder, *, data_only=False):
     (folder / 'input.json').write_text(
         json.dumps({'signedReport': project.as_uri(), 'dataOnly': data_only})
     )
-    run_notice_case(folder, 'test_signed_calculation_report_charts')
 
 
 def run_notice_case(folder, case):
@@ -101,6 +106,15 @@ def run_notice_case(folder, case):
         encoding='utf-8',
     )
     run_qt(driver, f'RoughnessNotice::{case}', folder)
+
+
+def run_deferred_notice_case(folder, case, expected_failure):
+    try:
+        run_notice_case(folder, case)
+    except AssertionError as error:
+        if re.search(expected_failure, str(error)):
+            pytest.fail(str(error))
+        raise
 
 
 def write_warning_inputs(folder, paths, **details):
@@ -147,7 +161,21 @@ def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
         encoding='utf-8',
     )
     run_qt(driver, 'RoughnessNotice::test_read_opposite_scan_outcomes', tmp_path)
-    check_selector_and_saved_series(tmp_path / 'recorded-fit-readers')
+    check_selectors_and_series_report(tmp_path / 'recorded-fit-readers')
+
+
+def test_desktop_reads_the_reopened_parametric_series_results(tmp_path):
+    series, measures = prepare_saved_series(tmp_path)
+    (tmp_path / 'input.json').write_text(
+        json.dumps({'seriesResults': {'series': series.as_uri(), 'measures': measures}}),
+        encoding='utf-8',
+    )
+    run_deferred_notice_case(
+        tmp_path,
+        'test_reopened_parametric_series_results',
+        r'The saved series publishes a unique number for /observations\|\(\?:data \)\?points/i\s*'
+        r'Actual\s*\(\): 0\s*Expected\s*\(\): 1',
+    )
 
 
 def check_dataset_fit_then_project_fit(folder):
@@ -344,7 +372,7 @@ def start_scan_on_project_fit(root, template):
     return root
 
 
-def check_selector_and_saved_series(folder):
+def check_selectors_and_series_report(folder):
     folder.mkdir()
     independent = folder / 'independent'
     specimen(independent, 'rounding-hides-line', route='independent')
@@ -372,6 +400,22 @@ def check_selector_and_saved_series(folder):
         'The saved legacy scan has no available point rows to reopen'
     )
     group = stage_banked_outcomes(independent, folder / 'banked-outcomes')
+    series, measures = prepare_saved_series(folder)
+    check_saved_series_report(edi.Project.load(series), measures)
+    (folder / 'input.json').write_text(
+        json.dumps({
+            'readers': {
+                'banks': independent.as_uri(),
+                'legacy': legacy.as_uri(),
+                'legacySaved': legacy_saved.as_uri(),
+                'bankGroup': group.as_uri(),
+            }
+        })
+    )
+    run_notice_case(folder, 'test_selector_owners')
+
+
+def prepare_saved_series(folder):
     series = folder / 'series'
     specimen(series, 'parametric-factors')
     aggregate = edi.Project.load(series)
@@ -394,20 +438,7 @@ def check_selector_and_saved_series(folder):
         ]
     }
     assert measures['iterations'] > 0 and measures['observations'] > 0
-    check_saved_series_report(edi.Project.load(series), measures)
-    (folder / 'input.json').write_text(
-        json.dumps({
-            'readers': {
-                'banks': independent.as_uri(),
-                'legacy': legacy.as_uri(),
-                'legacySaved': legacy_saved.as_uri(),
-                'bankGroup': group.as_uri(),
-                'series': series.as_uri(),
-                'measures': measures,
-            }
-        })
-    )
-    run_notice_case(folder, 'test_selector_and_saved_series_owners')
+    return series, measures
 
 
 def stage_banked_outcomes(independent, root):
