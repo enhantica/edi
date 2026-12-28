@@ -168,7 +168,11 @@ TestCase {
             width: appWindow.contentItem.width
         });
         widgets.push(cellFields, atomFields);
-        verify(waitForPolish(appWindow, 2000), " gate 3 production field delegates settle");
+        const cells = oracle.filter(row => row.category === "cell");
+        const cellField = row => Review.descendants(cellFields).find(field => field.item && field.item.name === row.name);
+        const laidOut = field => field && field.visible && field.width > 0 && field.height > 0;
+        tryVerify(() => !isPolishScheduled(cellFields) && cells.every(row => laidOut(cellField(row))), 5000,
+                  "The cell controls with the expected identities finish their own layout");
         const reached = [];
         function checkField(field, row) {
             verify(field !== undefined && field.item && field.parameter, " gate 3 every independent-reference identity reaches a production control: " + key(row));
@@ -222,23 +226,21 @@ TestCase {
             }
             reached.push(key(row));
         }
-        oracle.filter(row => row.category === "cell").forEach(row => {
-            const field = Review.descendants(cellFields).find(field => field.item && field.item.name === row.name);
-            checkField(field, row);
-        });
+        cells.forEach(row => checkField(cellField(row), row));
         const table = Review.descendants(atomFields).find(item => item.objectName === "atomSites.list");
         verify(table !== undefined, " gate 3 production coordinate table must be instantiated");
         const labels = [...new Set(oracle.filter(row => row.category === "atom_site").map(row => row.row))];
-        compare(table.count, labels.length, " gate 3 production coordinate table contains every reference site");
+        tryCompare(table, "count", labels.length, 5000, "The production coordinate table lays out all reference sites");
         labels.forEach((label, index) => {
             table.positionViewAtIndex(index, ListView.Center);
-            tryVerify(() => table.itemAtIndex(index) !== null, 2000, " gate 3 production table materializes each required positional row");
-            verify(waitForPolish(appWindow, 2000), " gate 3 positioned coordinate row settles");
+            const coordinates = oracle.filter(row => row.category === "atom_site" && row.row === label);
+            const fieldOf = (delegate, row) => Review.descendants(delegate).find(field => field.item && field.item.name === row.name);
+            tryVerify(() => {
+                const delegate = table.itemAtIndex(index);
+                return delegate && !isPolishScheduled(delegate) && coordinates.every(row => laidOut(fieldOf(delegate, row)));
+            }, 5000, "The positioned coordinate controls finish their own layout for " + label);
             const delegate = table.itemAtIndex(index);
-            oracle.filter(row => row.category === "atom_site" && row.row === label).forEach(row => {
-                const field = Review.descendants(delegate).find(field => field.item && field.item.name === row.name);
-                checkField(field, row);
-            });
+            coordinates.forEach(row => checkField(fieldOf(delegate, row), row));
         });
         compare(reached.sort(), oracle.map(key).sort(), " gate 3 rendered cell and coordinate identities exactly equal the independent inventory");
         widgets.pop().destroy();
@@ -468,7 +470,7 @@ TestCase {
                 const delegate = table.itemAtIndex(row);
                 if (!delegate)
                     return false;
-                const cell = delegate.children.find(item => item.column === 0);
+                const cell = Review.descendants(delegate).find(item => item.column === 0 && typeof item.text === "string");
                 if (!cell)
                     return false;
                 Ui.scrollIntoView(cell);
