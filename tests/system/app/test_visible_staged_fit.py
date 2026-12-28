@@ -916,16 +916,32 @@ def select_good_datablock(actor):
     )
 
 
+RESIZE_AT_ERASER_CUE = """
+    const wideEraser = named('parameters.clearFilters');
+    Session.assistant.actionPointerMoved.connect(point => {
+        if (watch.log.eraserResize || !wideEraser.visible || !wideEraser.enabled
+                || !inside(wideEraser, point))
+            return;
+        const {datablock, erasers, paths} = watch.snapshot();
+        watch.log.eraserResize = {
+            datablock, erasers, paths, resets: watch.log.filterResets.length,
+        };
+        window.width = 560;
+    });
+"""
+
+
 @pytest.mark.parametrize(
-    ('search', 'narrow'),
+    ('search', 'layout'),
     [
-        pytest.param('', False, id='datablock'),
-        pytest.param('calib_twotheta_offset', False, id='with-search'),
-        pytest.param('', True, id='narrow-datablock'),
-        pytest.param('calib_twotheta_offset', True, id='narrow-with-search'),
+        pytest.param('', 'wide', id='datablock'),
+        pytest.param('calib_twotheta_offset', 'wide', id='with-search'),
+        pytest.param('', 'narrow', id='narrow-datablock'),
+        pytest.param('calib_twotheta_offset', 'narrow', id='narrow-with-search'),
+        pytest.param('', 'resize', id='resize-at-eraser-cue'),
     ],
 )
-def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, search, narrow):
+def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, search, layout):
     good_offset = 'experiments[good].instrument.calib_twotheta_offset'
     other_offset = 'experiments[troubled].instrument.calib_twotheta_offset'
     selected = [
@@ -938,9 +954,14 @@ def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, 
 
     with shown_fit(tmp_path, project, selected) as actor:
         select_good_datablock(actor)
-        assert native.qml(actor, watch_script('hiddenBank', selected)), (
-            'Observe the actual filter and Fit controls without changing the table selection'
-        )
+        assert native.qml(
+            actor,
+            watch_script(
+                'hiddenBank',
+                selected,
+                interruption=RESIZE_AT_ERASER_CUE if layout == 'resize' else '',
+            ),
+        ), 'Observe the actual filter and Fit controls without changing the table selection'
         if search:
             name_field = native.control_expression('parameters.nameFilter', exposed=True)
             assert native.qml(
@@ -949,16 +970,17 @@ def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, 
                 'field.textEdited(); return true; })()',
             ), 'Enter the starting name filter through the visible search field'
             actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT)['name'] == search)
-        if narrow:
+        if layout == 'narrow':
             # The search box is only offered beside the chart. Retain its live filter on resize.
             actor.command('resize', width=560)
-        eraser = 'parameters.clearFiltersBelow' if narrow else 'parameters.clearFilters'
         initial = {
             'datablock': 'experiment:good',
             'name': search,
             'category': '',
             'variability': 0,
-            'erasers': [eraser],
+            'erasers': [
+                'parameters.clearFiltersBelow' if layout == 'narrow' else 'parameters.clearFilters'
+            ],
             'paths': [good_offset],
         }
         actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT) == initial)
@@ -976,12 +998,21 @@ def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, 
         )
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
         trace = native.qml(actor, LOG)
+        if layout == 'resize':
+            assert trace.get('eraserResize') == {
+                'datablock': 'experiment:good',
+                'erasers': ['parameters.clearFilters'],
+                'paths': [good_offset],
+                'resets': 0,
+            }, 'The wide eraser cue must resize the window with the original filter still set'
+        eraser = 'parameters.clearFilters' if layout == 'wide' else 'parameters.clearFiltersBelow'
         assert trace['filterResets'] == [
             {
                 'control': eraser,
                 'pointer': True,
                 'beforeFits': 0,
-                'after': initial | {'datablock': '', 'name': '', 'paths': selected},
+                'after': initial
+                | {'datablock': '', 'name': '', 'erasers': [eraser], 'paths': selected},
             }
         ], 'One shown Clear all filters click must reveal the requested rows before fitting'
         assert report['fitting_mode'] == 'joint' and [fit['stage'] for fit in report['fits']] == [
