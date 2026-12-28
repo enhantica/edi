@@ -94,6 +94,16 @@ const std::map<std::string, const char*, std::less<>>& stage_ids() {
         {"everything", "All parameters at once"},
         {"weak_terms", "Weakly determined parameters"},
         {"physical_values", "Physical values only"},
+        // Steps of earlier versions, which only their saved reports name.
+        {"profile", "Peak shape"},
+        {"asymmetry", "Peak asymmetry"},
+        {"asymmetry_release", "Peak asymmetry"},
+        {"coordinates", "Atomic coordinates"},
+        {"closing", "Remaining parameters"},
+        {"reintroduction", "Held parameters"},
+        {"plateau", "All kept parameters"},
+        {"refit", "All kept parameters, again"},
+        {"one_fit", "All parameters at once"},
     };
     return known;
 }
@@ -353,6 +363,10 @@ std::string FitWords::stage_id(std::string id) {
     // Steps named by what the dictionary already names.
     if (key == "structure.moments") return category_label("atom_site_moment");
     if (key.starts_with("effect.")) return category_label(key.substr(7));
+    // The same for steps of earlier versions.
+    if (key == "adp") return category_label("atom_site_aniso");
+    if (key == "magnetic") return category_label("atom_site_moment");
+    if (key == "wavelength_ratio") return label("instrument.setup_wavelength_2_to_1_ratio");
     id = spaced(std::move(id));
     capital(id);
     return id;
@@ -360,7 +374,9 @@ std::string FitWords::stage_id(std::string id) {
 
 std::string FitWords::stage(const std::string& id, const std::vector<std::string>& added) const {
     std::string text;
-    if (id != "first_fit" && id != "everything") text = group(added, true);
+    // The last three are steps of earlier versions.
+    const bool whole = id == "first_fit" || id == "everything" || id == "one_fit" || id == "plateau" || id == "refit";
+    if (!whole) text = group(added, true);
     return text.empty() ? stage_id(id) : text;
 }
 

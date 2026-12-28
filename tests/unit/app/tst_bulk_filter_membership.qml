@@ -214,6 +214,7 @@ TestCase {
             compare(control("parameters.nameFilter").text, "", "Clearing all filters removes the actual name query");
         } else {
             const freeCount = project.parameters.freeCount;
+            const fittingMode = project.analysis.fittingMode;
             const west = SettingsProof.text(directory, "experiments/west.edi");
             const north = west.replace("data_west", "data_north").replace(/\([^)]*\)/g, "");
             verify(SettingsProof.write(directory, "north.edi", north), "The replacement bank is an authored fixed copy with a new independent identity");
@@ -221,13 +222,17 @@ TestCase {
             verify(index >= 0, "The structural replacement addresses the independently named west bank");
             const before = project.experiments.count;
             project.removeExperiment(index);
-            Ui.experimentDialog(test, appWindow, "experiments.removeData").accept();
+            const removal = Ui.experimentDialog(test, appWindow, "experiments.removeData");
+            removal.accept();
             tryCompare(project.experiments, "count", before - 1, 5000, "ADR-0149: the bank with measured data goes once its question is answered");
+            tryVerify(() => !removal?.visible, 3000, "The removal dialog relinquishes pointer input before the next Free click");
             compare(project.parameters.freeCount, freeCount, "Removing a fixed bank leaves the project's free count unchanged");
             verify(project.loadExperiments([Qt.resolvedUrl(directory + "/north.edi")]), "The public loader installs the independently authored replacement bank");
-            compare(project.parameters.freeCount, freeCount, "Replacing bank membership leaves the project's total free count unchanged");
+            project.analysis.fittingMode = fittingMode;
+            tryCompare(project.analysis, "fittingMode", fittingMode, 3000, "Restoring the original fit mode exposes both banks again");
             tryVerify(() => !project.calculating && !Ui.moving(appWindow.contentItem), 3000,
                       "The new bank's calculation and visible Analysis layout settle before reopening the bulk menu");
+            compare(project.parameters.freeCount, freeCount, "Replacing bank membership leaves the project's total free count unchanged");
             expected = expected.map(row => row.block === "west" ? Object.assign({}, row, {
                     block: "north",
                     free: false

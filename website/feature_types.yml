@@ -31,7 +31,7 @@ rows:
   Fractional coordinates: all
   Occupancies: all
   Wyckoff positions: all
-  Isotropic Biso and Uiso: all
+  Isotropic B<sub>iso</sub> and U<sub>iso</sub>: all
   Anisotropic Bani, Uani and beta: all
   Nuclear neutron structure factors: [neut]
   X-ray atomic form factors and dispersion: [xray]
