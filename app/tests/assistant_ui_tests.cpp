@@ -11295,6 +11295,114 @@ private slots:
         }
     }
 
+    // The project is closed, or another one opened, while a shown Auto fit has the field of a held value open or an Undo
+    // under way. Nothing of the fit reaches the next project, and the chat promises nothing about the one that is gone.
+    void shownAutoFitEndsWithItsProject_data() {
+        QTest::addColumn<QString>("moment");
+        QTest::addColumn<bool>("opens");
+        for (const QString moment : {"the held field open", "an Undo clicked", "a failed Undo settled"}) {
+            QTest::addRow("Close, %s", qPrintable(moment)) << moment << false;
+            QTest::addRow("Open, %s", qPrintable(moment)) << moment << true;
+        }
+    }
+    void shownAutoFitEndsWithItsProject() {
+        QFETCH(QString, moment);
+        QFETCH(bool, opens);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString cli = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/");
+        const QString next = cli + "pd-neut-tof_si-sepd/project";
+        bool left = false, during = false;
+        QElapsedTimer since;
+        QObject observer;
+        static std::function<void()> undo_failed;
+        static QtMessageHandler handler;
+        const auto quiet = qScopeGuard([] {
+            qInstallMessageHandler(handler);
+            undo_failed = nullptr;
+        });
+        handler = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext& context, const QString& text) {
+            handler(type, context, text);
+            if (undo_failed && text.startsWith("fit sequence: failed: ")) undo_failed();
+        });
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            auto* undo = namedItem(window.contentItem(), "appBar.button.undo");
+            QVERIFY(undo);
+            // Queued: the user's close is an event of its own.
+            const auto leave = [&, model] {
+                if (left) return;
+                left = true;
+                QMetaObject::invokeMethod(&observer, [&, model] {
+                    during = model->fitHoldsProject() && model->fit()->stagedSequenceOpen();
+                    if (opens) QVERIFY2(session.openProject(QUrl::fromLocalFile(next)), qPrintable(session.lastError()));
+                    else session.closeProject();
+                    since.start();
+                }, Qt::QueuedConnection);
+            };
+            if (moment == "the held field open") {
+                auto* sample = new QTimer(&observer);
+                connect(sample, &QTimer::timeout, &observer, [&, sample, model, leave, root = window.contentItem()] {
+                    if (left) return sample->stop();
+                    QList<QQuickItem*> items{root};
+                    while (!items.isEmpty()) {
+                        auto* item = items.takeLast();
+                        if (!item->isVisible()) continue;
+                        items += item->childItems();
+                        if (!item->objectName().endsWith(".popup.value") || !model->fit()->stagedSequenceOpen()) continue;
+                        const auto* shown = qobject_cast<edi_app::ParameterItem*>(item->property("item").value<QObject*>());
+                        if (shown && shown->value() == 0 && item->property("text").toString().toDouble() == 0) return leave();
+                    }
+                });
+                sample->start(10);
+            } else if (moment == "an Undo clicked") {
+                auto* clicked = new QTimer(&observer);
+                clicked->setSingleShot(true);
+                connect(undo, SIGNAL(clicked()), clicked, SLOT(start()));
+                connect(clicked, &QTimer::timeout, &observer, leave);
+            } else {
+                undo_failed = leave;
+                connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &observer, [undo, model](const QPointF& point) {
+                    // The pointer reaches a button that is gone.
+                    if (model->fit()->stagedSequenceOpen() && sceneBox(*undo).contains(point)) undo->setVisible(false);
+                });
+            }
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            undo_failed = nullptr;
+            QVERIFY2(during, "The project goes while the shown fit still holds it");
+            // Longer than the settlement of a failed Undo and every pause of a shown step.
+            QTest::qWait(4000);
+            QCOMPARE(session.hasProject(), opens);
+            const auto* chat = session.assistant()->messages();
+            for (int row = 0; row < chat->rowCount(); ++row) qInfo().noquote() << "chat" << chat->text(row, "kind") << chat->text(row, "status") << chat->text(row, "text").left(300);
+            qInfo() << "assistant" << session.assistant()->state() << "project" << (session.project() ? session.project()->name() : QString());
+            if (!opens) return;
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
+            auto fresh = edi::load_project(next.toStdString());
+            const auto wanted = stagedState(fresh), now = stagedState(*model->assistantProject());
+            QVERIFY2(now == wanted, qPrintable(stagedDifference(wanted, now)));
+            QVERIFY(!model->modified() && !model->canUndo() && !model->fit()->running() && !model->fitHoldsProject());
+            // It takes an edit as any other project does.
+            auto* cell = model->parameterNamed("si.cell.length_a");
+            QVERIFY(cell);
+            cell->setValue(cell->value() + 0.001);
+            QVERIFY(model->canUndo());
+            model->undo();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating(), 30000);
+            QVERIFY(stagedState(*model->assistantProject()) == wanted);
+        };
+        QList<QJsonObject> out;
+        toolAnswers(cli + "pd-neut-cwl_lbco-hrpt/project", storage.filePath("leaves"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, settled, 300000, {}, [&] { return since.isValid(); });
+        for (const auto& answer : out) qInfo().noquote() << "answer" << QJsonDocument(answer).toJson(QJsonDocument::Compact).right(500);
+    }
+
     void shownFitStopPreservesRelationsAndBackground_data() {
         QTest::addColumn<QString>("action");
         QTest::addColumn<QString>("page");
