@@ -44,6 +44,14 @@ TestCase {
         const input = SettingsProof.copyProject(Probe.repoUrl(path));
         verify(Session.openProject(input), "The independently authored project opens from a disposable copy without changing later cases' input: " + path);
     }
+    function saveAs(name, message) {
+        const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), name);
+        const location = SettingsProof.localPath(destination);
+        verify(Session.saveAs(destination) || Session.lastError === "", message + ": " + Session.lastError);
+        tryVerify(() => !Session.needsSaveAs && Session.projectLocation === location &&
+            Session.projectDirectoryExists(location), 15000, message);
+        return destination;
+    }
     function test_creation_uses_a_normalized_chosen_directory() {
         AppState.reached = AppState.Page.Project;
         click("appBar.tab.project");
@@ -70,7 +78,7 @@ TestCase {
     function test_save_as_is_needed_once_then_save_stays_in_place() {
         verify(Session.createProject("unsaved", "Save lifecycle witness"), "A new unsaved project must be created");
         verify(Session.needsSaveAs, "The first save of an unsaved project must ask for its directory");
-        verify(Session.saveAs(Probe.repoUrl("build/test-tmp/correlation-save")), "Save As must save at the chosen directory");
+        saveAs("correlation-save", "Save As must save at the chosen directory");
         verify(!Session.needsSaveAs, "A successful Save As must remove the need for another directory dialog");
         const location = Session.projectLocation;
         Session.project.name = "changed";
@@ -141,8 +149,8 @@ TestCase {
             verify(/^\d+[a-z]$/.test(position.displayText), "Changing the space group must retain a WP-only closed display");
         }
         const glyphs = /[½⅓⅔¼¾⅙⅚⅛⅜⅝⅞−]/;
-        verify(Session.saveAs(Probe.repoUrl("build/test-tmp/wyckoff-display")), "The displayed Wyckoff choices must permit saving the project");
-        const saved = Probe.readFile("build/test-tmp/wyckoff-display/structures/lbco.edi");
+        const destination = saveAs("wyckoff-display", "The displayed Wyckoff choices must permit saving the project");
+        const saved = SettingsProof.text(destination, "structures/lbco.edi");
         verify(saved.includes("_atom_site.wyckoff_letter"), "The saved structure must retain its ASCII Wyckoff field");
         verify(!glyphs.test(saved), "Unicode Wyckoff display must not change saved .edi text");
         click("sideBar.tab.text");
@@ -235,8 +243,8 @@ TestCase {
             results.close();
         for (const index of [0, 1, 0, 1])
             checkExperiment(reference, index, "live before save");
-        const saved = Probe.repoUrl("build/test-tmp/correlation-scan-" + data.mode);
-        verify(Session.saveAs(saved), "The app saves only the effective first dataset matrix while retaining all live matrices");
+        const saved = saveAs("correlation-scan-" + data.mode,
+                             "The app saves only the effective first dataset matrix while retaining all live matrices");
         Session.closeProject();
         verify(Session.openProject(saved), "The app must reopen persisted per-experiment correlations");
         click("appBar.tab.analysis");
