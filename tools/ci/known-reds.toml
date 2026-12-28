@@ -21603,10 +21603,10 @@ issue = "508"
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_one_calculation_visible_once_hidden_zero_then_latest_once"
 platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+owner = "edi"
+reason = "One slider calculation replaces the visible LBCO chart's calculated, background and residual curves twice. Fix for 26.22."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(89) (D#) ' owner redraw gate one input actually changes the selected parameter' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(133) (D#) The visible LBCO chart replaces Calc, Bkg and Resid twice per calculation"
 issue = "508"
 
 [[test]]

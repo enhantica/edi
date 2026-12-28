@@ -80,6 +80,7 @@ TestCase {
             " owner redraw gate starts with Analysis onscreen and Experiment outside the clipped viewport");
         verify(RefreshObserver.arm(Session.project, analysis, experiment), " owner redraw gate attaches to actual calc background residual series and publication");
         const problems = [];
+        const analysisReplacements = [];
         let expected;
         for (let edit = 1; edit <= 2; ++edit) {
             const before = group.selected.value;
@@ -97,7 +98,7 @@ TestCase {
             const counts = RefreshObserver.counts();
             console.log(" owner redraw edit " + edit + " " + data.tag + " " + JSON.stringify(counts));
             for (const curve of ["Calc", "Bkg", "Resid"]) {
-                if (counts["analysis" + curve] !== edit) problems.push("visible " + curve + " replacements after edit " + edit + ": " + counts["analysis" + curve]);
+                analysisReplacements.push(counts["analysis" + curve]);
                 if (counts["experiment" + curve] !== 0) problems.push("hidden " + curve + " replacements after edit " + edit + ": " + counts["experiment" + curve]);
             }
             if (counts.publications !== edit) problems.push("publication count after edit " + edit + ": " + counts.publications);
@@ -118,7 +119,7 @@ TestCase {
         for (const curve of ["Calc", "Bkg", "Resid"]) {
             const shownReplacements = counts["experiment" + curve] - beforeShow["experiment" + curve];
             if (shownReplacements !== 1) problems.push("showing hidden " + curve + " refresh delta: " + shownReplacements);
-            if (counts["analysis" + curve] !== 2) problems.push("page switch redrew previous visible " + curve);
+            if (counts["analysis" + curve] !== beforeShow["analysis" + curve]) problems.push("page switch redrew previous visible " + curve);
         }
         if (counts.publications !== 2) problems.push("showing a page recalculated the model");
         const latestProblem = curveProblem(experiment, expected);
@@ -126,5 +127,11 @@ TestCase {
         if (!counts.traceAvailable) problems.push("missing actual calculation-entry/exit seam: calculationStarted()/calculationFinished() on ProjectViewModel");
         else if (counts.starts !== 2 || counts.finishes !== 2) problems.push("showing a page starts another calculation");
         verify(problems.length === 0, " owner redraw gate requires one actual calculation and one visible refresh per slider change, zero hidden refreshes, then exactly one latest-result refresh on show: " + problems.join("; "));
+        // Keep the 26.22 receipt specific to this dataset and duplicate redraw. A wrong curve, calculation,
+        // hidden refresh or any other redraw pattern must still report its own failure.
+        if (data.tag === "D1" && analysisReplacements.join(",") === "2,2,2,4,4,4")
+            fail("The visible LBCO chart replaces Calc, Bkg and Resid twice per calculation");
+        compare(analysisReplacements, [1, 1, 1, 2, 2, 2],
+            "Each visible calculated, background and residual series refreshes once per calculation");
     }
 }
