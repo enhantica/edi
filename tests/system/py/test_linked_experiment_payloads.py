@@ -125,8 +125,16 @@ def test_linked_sources_survive_every_replacement_and_save(
     assert row['sourcesUnchanged'], (
         'Importing and saving never change either original external input folder'
     )
+    if route.startswith('web-'):
+        browser_input = row['openedBrowserInput']
+        supplied = one_experiment(browser_input)
+        assert browser_input['suppliedSource'] and supplied['rows'] == expected_rows(form), (
+            'The selected folder supplies the linked measurements before the browser save'
+        )
+        check_link(supplied, browser_input['suppliedSource'])
     assert row['published'], (
-        'Each original save route reaches actual native publication or browser write payload'
+        'Each original save route reaches actual native publication or browser write payload: '
+        + row['error']
     )
     saved = one_experiment(row['saved'])
     changed = transition not in {'unchanged', 'relocate'}
@@ -146,6 +154,12 @@ def test_linked_sources_survive_every_replacement_and_save(
             assert row['saved']['physicalScan'], (
                 'A saved scan retains its admitted dataset-folder identity'
             )
+    elif route.startswith('web-') and (mode == 'linked' or saved['declared']):
+        # Include all can retain a link to a file already inside the published project.
+        assert row['browserSource'] and saved['declared'] == 'measurements/patternA.dat', (
+            'The emitted browser payload carries the selected folder member and its portable link'
+        )
+        check_link(saved, row['browserSource'])
     elif mode == 'linked' and transition not in {'ordinary', 'batch-copy'}:
         check_link(saved, row['sourceB'] if changed else row['sourceA'])
     else:

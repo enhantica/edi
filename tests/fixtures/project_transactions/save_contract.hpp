@@ -80,8 +80,7 @@ QJsonObject savePolicyRecord(const QString& folder) {
 void captureSavePolicy(const QString& folder) {
     if (observeSavePolicy) savePolicySnapshots.append(savePolicyRecord(folder));
 }
-QString publishedLinkedFolder(Session&, const QString&, const QString&, QTemporaryDir&,
-                              const QTemporaryDir* browserReplay = nullptr);
+QString publishedLinkedFolder(Session&, const QString&, const QString&, QTemporaryDir&);
 
 // What the save handed over: the folder or archive on disk, or the files given to the browser.
 QJsonObject publishedRecord(Session& session, const QString& route, const QString& destination,
