@@ -300,6 +300,12 @@ Popup {
                 return;
             }
             readyAgain.tries = 0;
+            const opening = panel.openingStep();
+            if (opening >= 0) {
+                panel.step = opening;
+                panel.show();
+                return;
+            }
             panel.perform(panel.current.check);
             if (!panel.holds(panel.current.check)) {
                 panel.waitStep = panel.step;
@@ -320,6 +326,18 @@ Popup {
             panel.arrivedForward = true;
             panel.show();
         }
+    }
+    // The step that opens the Create dialog this step points into, once that dialog has been closed: what the step asks
+    // for can only be done there (edi ADR-0064). -1 for every other step.
+    function openingStep() {
+        const dialog = /^\w+\.createDialog\b/.exec(panel.current.target ?? "")?.[0];
+        if (!dialog || ItemLocator.shown(panel.locate(dialog + ".create", false)))
+            return -1;
+        for (let at = panel.step - 1; at >= 0; --at) {
+            if ((panel.steps[at].check ?? "").startsWith("shown:" + dialog))
+                return at;
+        }
+        return -1;
     }
     // A project kept as one file: a .zip, or a NeXus .h5 (ADR-0130). Anything else names a folder.
     function isArchiveName(name) {
@@ -672,14 +690,11 @@ Popup {
         case "experiment":
             // "hrpt": a new experiment, given that name as the user types it.
             if (project !== null && project.experiments.rowCount() === 0) {
-                // Through the Create experiment dialog when a step opened it, so it closes as a click on Create closes it.
+                // Through the Create experiment dialog, with what the user chose in it.
                 const create = panel.locate("experiments.createDialog.create") as T.AbstractButton;
-                if (create !== null && ItemLocator.shown(create)) {
-                    if (!create.enabled)
-                        return;
-                    create.click();
-                } else
-                    project.createExperiment();
+                if (create === null || !create.enabled || !ItemLocator.shown(create))
+                    return;
+                create.click();
             }
             if (argument !== "" && project !== null && project.currentExperiment !== null)
                 project.currentExperiment.name = argument;
@@ -2348,7 +2363,7 @@ Popup {
         case "structure":
             return qsTr("Enter %1 as the highlighted structure name first.").arg(argument);
         case "experiment":
-            return qsTr("Name the experiment as this step says first.");
+            return argument === "" ? qsTr("Click the highlighted button first.") : qsTr("Name the experiment as this step says first.");
         case "data":
         case "download":
             return qsTr("Load the file this step names first.");
