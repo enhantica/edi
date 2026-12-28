@@ -60,7 +60,7 @@
     "pages.yml/pin": {"minutes": 0.42, "run": 49548443520, "job": 152555947341},
     "pages.yml/publish-docs": {"minutes": 10.68, "run": 49967941754, "job": 154029570986},
     "pages.yml/publish-wasm": {"minutes": 9.92, "run": 49722935273, "job": 153186165052},
-    "pages.yml/wasm": {"minutes": 53.57, "run": 49952041374, "job": 153967432242},
+    "pages.yml/wasm": {"minutes": 59.83, "run": 42984934463, "job": 130403955622},
     "release-plan.yml/plan": {"minutes": 1.37, "run": 49486818733, "job": 152343474766},
     "release-publish.yml/publish": {"minutes": 34.13, "run": 49963231232, "job": 154003329092},
     "release-publish.yml/publish-downloads": {"minutes": 0.13, "run": 49963231232, "job": 154019105683}
