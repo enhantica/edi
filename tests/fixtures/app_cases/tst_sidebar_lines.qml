@@ -552,6 +552,28 @@ Item {
                 checkOneWay(movement(name), name);
         }
 
+        // The titles lie over the line's chevron until they have gone into it: a press there is the chevron's.
+        function test_the_chevron_takes_its_press_while_the_line_comes() {
+            const line = findChild(column, "sideBar.lineAbove"), fold = findChild(line, "sideBar.lineAbove.fold");
+            for (const frames of [1, 3, 6]) {
+                column.animated = false;
+                show(structure);
+                column.animated = true;
+                let drawn = 0;
+                const count = () => drawn += line.visible ? 1 : 0;
+                root.Window.window.frameSwapped.connect(count);
+                mouseClick(group("moments").titleArea);
+                tryVerify(() => drawn >= frames, 3000, "", 1);
+                root.Window.window.frameSwapped.disconnect(count);
+                verify(column.underway, `the line is on its way after ${drawn} frames`);
+                mouseClick(fold);
+                verify(group("moments").collapsed, `the chevron folds the open group after ${drawn} frames`);
+                verify(group("structures").collapsed, "and opens none");
+                settle();
+                compare(column.groups.filter(each => !each.collapsed).length, 0);
+            }
+        }
+
         // A table has the height it keeps from the first step of its group's opening.
         function test_a_table_opens_at_its_height() {
             column.animated = true;

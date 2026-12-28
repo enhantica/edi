@@ -89,6 +89,8 @@ EaElements.GroupBox {
     }
 
     iconOnly: inLine && textShown < 0.02
+    // On its way into a line the title still lies over the line's chevron.
+    pressedThrough: line?.foldButton ?? null
     enabled: iconFits
     opacity: iconFits ? 1 : textShown
     z: inLine || textShown < 0.98 ? 3 : 0
