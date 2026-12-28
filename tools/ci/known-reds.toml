@@ -20675,24 +20675,6 @@ error = "tests/unit/app/tst_report_export_workflow.qml(71) () 'The selected Repo
 issue = "507"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_live_figures.qml::ReportLiveFigures::test_scan_report_fitted_calculated_residual_and_bragg_series_are_present"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_live_figures.qml(99) () 'The scan report creates an actual pattern controller with series targets' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_live_figures.qml::ReportLiveFigures::test_scan_report_structure_figure_is_present"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_live_figures.qml(84) () 'The scan report creates its actual structure figure rather than leaving its place blank' returned FALSE. ()"
-issue = "507"
-
-[[test]]
 nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_analysis_log_axis_and_scan_updates_are_page_settings_without_model_edits"
 platforms = ["Linux"]
 owner = "slot C"
