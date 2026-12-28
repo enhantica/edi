@@ -24,7 +24,7 @@ TestCase {
         //  idea 12: gui-components v0.9.1 models and chartForegroundsExtra.
         ["#009688", "#80cbc4"], ["#e91e63", "#f48fb1"],
         ["#4caf50", "#a5d6a7"], ["#03a9f4", "#81d4fa"], ["#795548", "#bcaaa4"]
-    ].concat(viewTextPairs)
+    ]
     readonly property var fonts: [
         "Edi Sans", "Edi Mono", "Edi Sans Light", "Edi Sans ExtraLight", "Baloo 2", "Encode Sans",
         "Font Awesome 5 Free", "Font Awesome 5 Free Solid", "ED Stock Icons",
@@ -32,6 +32,7 @@ TestCase {
     ]
     Component { id: application; Main {} }
     Component { id: textWitness; Text { text: "theme witness"; color: Style.Colors.themeForeground } }
+    Component { id: readOnlyWitness; TextField { text: "read-only witness"; readOnly: true } }
     Component { id: plainFields; Column { TextField { text: "1" } } }
     Component { id: tableWitness; ListView {
         width: 200; height: 100; model: ["witness"]
@@ -305,14 +306,13 @@ TestCase {
             (page === "project" || page === "report" ? ["basic", "text"] : ["basic", "extras", "text"]).forEach(tier => rows.push({tag: page + "-" + tier, page: page, tier: tier})));
         return rows;
     }
-    function fixedAtomColor(item) {
-        // Independent EasyDiffractionBeta v0.9.9 easyDiffractionApp/Logic/Tables.py.
-        // Only the four elements declared by editable-project/structures/lbco.edi.
-        const elements = {"La": "#70d4ff", "Ba": "#00c900", "Co": "#f090a0", "O": "#ff0d0d"};
+    function legacyAtomPair(item) {
+        // EasyDiffractionBeta v0.9.9 easyDiffractionApp/Logic/Tables.py
+        // used the Font Awesome atom glyph for these four elements.
+        if (item.font.family !== "Font Awesome 5 Free" || item.text !== "atom")
+            return null;
         const color = String(item.color).toLowerCase();
-        if (item.font.family === "Font Awesome 5 Free" && item.text === "atom")
-            return Object.values(elements).includes(color) ? color : "";
-        return elements[item.text] === color ? color : "";
+        return ["#70d4ff", "#00c900", "#f090a0", "#ff0d0d"].includes(color) ? [color, color] : null;
     }
     function atomPair(item) {
         const icon = item.text === "\ue253" && item.modelData?.icon === "ed:atom-sites"
@@ -346,13 +346,10 @@ TestCase {
                 Ba: ["#00c900", "#00c900"], Co: ["#f090a0", "#f090a0"],
                 O: ["#ff0d0d", "#ff0d0d"]}[symbol] ?? null;
     }
-    function allowedLight(item) {
-        const atom = atomPair(item);
-        if (atom) return String(item.color) === atom[0];
-        if (inReportFigure(item) && String(item.color) === "#333333") return true;
-        if (fixedAtomColor(item) !== "") return true;
-        return (item.text === "\uf00c" && item.font.family === "Font Awesome 5 Free" && String(item.color) === "#ffffff") ||
-            textPairs.some(pair => String(item.color) === pair[0]);
+    function allowedLight(entry) {
+        const item = entry.item;
+        const ink = String(item.color);
+        return rendererPairs(item).some(pair => pair[0] === ink) && inlineMatches(entry, entry.inline, false);
     }
     function inReportFigure(item) {
         let axisLetter = false;
@@ -369,16 +366,7 @@ TestCase {
         return false;
     }
     function allowedPair(item, light) {
-        // ReportPreview renders these named figures in the print palette in either theme.
-        if (inReportFigure(item))
-            return String(item.color) === light && allowedLight(item);
-        const atom = atomPair(item);
-        if (atom) return light === atom[0] && String(item.color) === atom[1];
-        if (fixedAtomColor(item) !== "") return fixedAtomColor(item) === light;
-        // Upstream CheckIndicator.qml: the check glyph is white in both palettes.
-        return (item.text === "\uf00c" && item.font.family === "Font Awesome 5 Free" &&
-                String(item.color) === "#ffffff" && light === "#ffffff") ||
-            Review.themeProblem(light, item.color, textPairs) === "";
+        return Review.themeProblem(light, item.color, rendererPairs(item)) === "";
     }
     function rendererPath(item, root) {
         const path = [];
@@ -395,9 +383,9 @@ TestCase {
             // Styled chart legends and rich selector labels encode some ink in markup.
             // Compare those pigments independently and retain the rest of the text verbatim.
             const text = [Text.StyledText, Text.RichText, Text.AutoText].includes(item.textFormat)
-                ? item.text.replace(/(<font color="|<span style="color:\s*)(#[\da-f]{6})(?=[";])/gi,
+                ? item.text.replace(/(<font color=["']|<span style=["']color:\s*)([^"';<>]+)(?=["';])/gi,
                     (_, prefix, ink) => {
-                        inline.push(ink.toLowerCase());
+                        inline.push(ink.trim().toLowerCase());
                         return prefix;
                     })
                 : item.text;
@@ -405,11 +393,13 @@ TestCase {
                 item.font.bold, item.font.styleName, rendererPath(item, root)])};
         }).sort((a, b) => a.key.localeCompare(b.key));
     }
+    function inlineMatches(entry, light, dark) {
+        const expected = inlinePairs(entry.item);
+        return entry.inline.length === light.length && entry.inline.length === expected.length
+            && entry.inline.every((ink, i) => light[i] === expected[i][0] && ink === expected[i][dark ? 1 : 0]);
+    }
     function entryMatches(entry, pinned, dark) {
-        return entry.key === pinned.key && entry.inline.length === pinned.inline.length
-            && entry.inline.every((ink, index) => ink === pinned.inline[index]
-                || dark && !inReportFigure(entry.item)
-                    && Review.themeProblem(pinned.inline[index], ink, textPairs) === "")
+        return entry.key === pinned.key && inlineMatches(entry, pinned.inline, dark)
             && (dark ? allowedPair(entry.item, pinned.color) : String(entry.item.color) === pinned.color);
     }
     function sceneMatches(light, dark) {
@@ -441,7 +431,7 @@ TestCase {
                 const sample = JSON.stringify(current.map(entry => [entry.key, String(entry.item.color), entry.inline]));
                 const stable = sample === previous;
                 previous = sample;
-                if (!stable || !current.length || !current.every(entry => allowedLight(entry.item)))
+                if (!stable || !current.length || !current.every(allowedLight))
                     return false;
                 light = current.map(entry => ({key: entry.key, color: String(entry.item.color), inline: entry.inline}));
                 for (const entry of current)
@@ -450,10 +440,12 @@ TestCase {
                 return true;
             }, 4000, "Every rendered text colour converges to an approved light-theme token");
         } finally {
-            const unexpected = textScene().map(entry => entry.item).filter(item => !allowedLight(item));
+            const unexpected = textScene().filter(entry => !allowedLight(entry));
             if (unexpected.length)
-                console.info("Unexpected light text ink: " + unexpected.map(item =>
-                    item.text.slice(0, 30) + "=" + item.color).join(", "));
+                console.info("Unexpected light text ink: " + JSON.stringify(unexpected.slice(0, 30).map(entry => ({
+                    text: entry.item.text.slice(0, 100), ink: String(entry.item.color), key: entry.key,
+                    kind: kind(entry.item), parent: kind(entry.item.parent)
+                }))));
         }
         Style.Colors.theme = Style.Colors.DarkTheme;
         try {
@@ -535,11 +527,11 @@ TestCase {
     function test_atom_color_exception_does_not_admit_ordinary_text() {
         const ordinary = createTemporaryObject(textWitness, appWindow.contentItem,
                                               {text: "ordinary theme text", color: "#70d4ff"});
-        verify(!allowedLight(ordinary), "idea 12: a fixed atom colour cannot bypass theme checks for ordinary text");
+        verify(!allowedLight({item: ordinary, inline: []}), "idea 12: a fixed atom colour cannot bypass theme checks for ordinary text");
         ordinary.text = "\ue253";
         ordinary.font.family = "ED Icons Solid";
         ordinary.color = "#5ec2ed";
-        verify(!allowedLight(ordinary),
+        verify(!allowedLight({item: ordinary, inline: []}),
                "The atom glyph alone cannot bypass the palette check outside the rendered Structure legend");
     }
     function test_bundled_fonts_data() { return test_every_text_theme_and_font_data(); }
@@ -585,31 +577,248 @@ TestCase {
         witness.color = light;
         verify(Review.themeProblem(light, witness.color, textPairs) !== "",
                "gate escapes: a native text item with hard-coded colour is rejected by the same observer");
+        const rendered = item => textScene().find(entry => entry.item === item);
+        const accepts = (item, lightInk, darkInk) => {
+            item.color = lightInk;
+            const first = rendered(item);
+            const pinned = {key: first.key, inline: first.inline, color: lightInk};
+            const validLight = allowedLight(first);
+            item.color = darkInk;
+            return validLight && entryMatches(rendered(item), pinned, true);
+        };
+        verify(accepts(witness, "#1a1a1a", "#f2f2f2"), "The ordinary label follows primary ink");
+        verify(!accepts(witness, "#f2f2f2", "#1a1a1a"), "An ordinary label cannot take the inverted Fit ink");
+        verify(!accepts(witness, "#bada55", "#bada55"), "An ordinary label cannot keep a wrong ink in both themes");
+        const readOnly = createTemporaryObject(readOnlyWitness, appWindow.contentItem);
+        verify(accepts(readOnly, "#555555", "#cccccc"), "A read-only field takes its own palette");
+        verify(!accepts(readOnly, "#c4c4c4", "#5a5a5a"), "A read-only field cannot take disabled ink");
         witness.textFormat = Text.StyledText;
-        witness.text = '<font color="#618ec8">meas</font>';
-        const rendered = () => textScene().find(entry => entry.item === witness);
-        const first = rendered();
-        verify(first !== undefined, "The rendered markup control reaches the palette observer");
-        compare(first.inline[0], "#618ec8", "The observer records the actual inline colour");
-        const pinned = {key: first.key, inline: first.inline, color: light};
-        witness.color = "#f2f2f2";
-        witness.text = '<font color="#6e92cb">meas</font>';
-        verify(entryMatches(rendered(), pinned, true), "The matching dark markup colour is accepted");
         witness.text = '<font color="#bada55">meas</font>';
-        verify(!entryMatches(rendered(), pinned, true), "An unrelated inline colour still fails");
+        compare(rendered(witness).inline[0], "#bada55", "The observer records the actual inline colour");
+        verify(!accepts(witness, "#1a1a1a", "#f2f2f2"), "Constant wrong inline ink fails on ordinary text");
+        witness.text = '<font color="magenta">meas</font>';
+        verify(!accepts(witness, "#1a1a1a", "#f2f2f2"), "A named inline colour cannot bypass the observer");
+
+        const figure = createTemporaryObject(printInkWitness, appWindow.contentItem);
+        const axis = findChild(figure, "structure.toolbar.a").children[0];
+        verify(accepts(axis, "#d32f2f", "#d32f2f"), "The report's a axis keeps its print red");
+        verify(!accepts(axis, "#1a1a1a", "#1a1a1a"), "The report's a axis cannot use constant primary ink");
+        verify(!accepts(axis, "#1565c0", "#1565c0"), "The report's a axis cannot use another axis's print ink");
+        const title = findChild(figure, "chart.title.y");
+        title.text = '<font color="#618ec8">meas</font>';
+        verify(accepts(title, "#333333", "#333333"), "Measured print title keeps its series ink");
+        title.text = '<font color="#bada55">meas</font>';
+        verify(!accepts(title, "#333333", "#333333"), "Constant wrong inline ink fails in a report figure");
     }
-    readonly property var viewTextPairs: [
-        // ADR-0140 sidebar roles and aliases.
-        ["#555555", "#cccccc"], ["#858585", "#8f8f8f"], ["#696969", "#b1b1b1"],
-        ["#c4c4c4", "#5a5a5a"], ["#4a7a1c", "#c5e1a5"], ["#0073ad", "#4ec1ef"],
-        ["#b52a2a", "#ff9b9b"],
-        // Tag tones, Main figure slots, crystallographic axes, and the inverted Fit button.
-        ["#0168a6", "#64b5f6"], ["#ad1457", "#f48fb1"], ["#276b2b", "#81c784"],
-        ["#424242", "#dedede"], ["#618ec8", "#6e92cb"], ["#db7a12", "#f5961a"],
-        ["#d32f2f", "#ef5350"], ["#2e7d32", "#66bb6a"], ["#1565c0", "#42a5f5"],
-        ["#f2f2f2", "#1a1a1a"],
-        // Syntax colours of the Text view, declared in AppColors.qml.
-        ["#b3540b", "#f2a65a"], ["#1c5db8", "#79aef2"], ["#2b7a30", "#82c886"],
-        ["#6e6e6e", "#a6a6a6"]
-    ]
+
+    Component {
+        id: printInkWitness
+        Item {
+            Item {
+                objectName: "report.structure.0"
+                Item {
+                    objectName: "structure.toolbar.a"
+                    Text { text: "a" }
+                }
+            }
+            Item {
+                objectName: "report.pattern.0"
+                Text {
+                    objectName: "chart.title.y"
+                    textFormat: Text.StyledText
+                }
+            }
+        }
+    }
+
+    // Exact roles from ADR-0140. The independent pairs live here, while the
+    // renderer or its model determines which role it is allowed to use.
+    readonly property var ink: ({
+        primary: ["#1a1a1a", "#f2f2f2"],
+        readOnly: ["#555555", "#cccccc"],
+        title: ["#858585", "#8f8f8f"],
+        secondary: ["#696969", "#b1b1b1"],
+        disabled: ["#c4c4c4", "#5a5a5a"],
+        fitted: ["#4a7a1c", "#c5e1a5"],
+        link: ["#0073ad", "#4ec1ef"],
+        alert: ["#b52a2a", "#ff9b9b"],
+        fitButton: ["#f2f2f2", "#1a1a1a"],
+        check: ["#ffffff", "#ffffff"],
+        // FigureColors and ADR-0038. This project's first structure and
+        // measured series occupy the orange and blue slots respectively.
+        axisA: ["#d32f2f", "#ef5350"],
+        axisB: ["#2e7d32", "#66bb6a"],
+        axisC: ["#1565c0", "#42a5f5"],
+        chartLabel: ["#333333", "#333333"],
+        calculated: ["#db7a12", "#f5961a"],
+        measured: ["#618ec8", "#6e92cb"]
+    })
+    readonly property var tagTones: ({
+        // The families in app/examples/tags.json. Keyed by the displayed
+        // tag identity below, independently of TagChip.ink.
+        type: ["#0168a6", "#64b5f6"],
+        structure: ["#ad1457", "#f48fb1"],
+        workflow: ["#276b2b", "#81c784"],
+        neutral: ["#424242", "#dedede"]
+    })
+    readonly property var tags: JSON.parse(Probe.readFile("app/examples/tags.json")).tags
+
+    function kind(item) {
+        return item ? String(item).split("_QML")[0].split("(")[0] : "";
+    }
+    function owner(item, predicate) {
+        for (let node = item; node; node = node.parent)
+            if (predicate(node)) return node;
+        return null;
+    }
+    function printPair(pair) {
+        return [pair[0], pair[0]];
+    }
+    function figureAxisPair(item) {
+        if (!/^[abc]$/.test(item.text) || !owner(item, node => node.objectName === "structure.toolbar." + item.text))
+            return null;
+        return {a: ink.axisA, b: ink.axisB, c: ink.axisC}[item.text];
+    }
+    function tagPair(item) {
+        const chip = owner(item, node => kind(node) === "TagChip");
+        if (!chip || chip.label !== item.text && !item.resolvedIcon)
+            return null;
+        if (/^×\d+$/.test(chip.label))
+            return tagTones.workflow;
+        for (const family of Object.values(tags))
+            for (const tag of Object.values(family))
+                if (tag.label === chip.label && tag.default === true) return tagTones[tag.tone];
+        return null;
+    }
+    function fieldRole(item) {
+        const type = kind(item);
+        const parent = item.parent;
+        if (type === "QQuickPlaceholderText")
+            return parent?.unit === item.text || parent?.units === item.text
+                || parent?.parameter?.units === item.text ? ink.secondary : ink.title;
+        if (type === "Label" && parent && item.text !== "" &&
+            item.text === (parent.shortPrettyName ?? parent.label ?? parent.title) &&
+            /^(ParameterField|ParamTextField|ValueField|SelectorField|SearchableComboBox)$/.test(kind(parent)))
+            return ink.title;
+        if (/^(ParameterField|ParameterCell|DisplacementCell|ValueMark)$/.test(type)) {
+            const field = type === "ValueMark" ? parent : item;
+            if (!field.warned && (field.valueBadge?.constrained || field.readOnly || field.usable === false ||
+                !field.enabled) && !field.item?.shared)
+                return ink.readOnly;
+            if (!field.warned && field.item?.free && field.canFit && !field.item.shared)
+                return ink.fitted;
+        }
+        if (/^(linkedStructure\.weightFraction|data\.intensityMeasSu|parameters\.units)\.\d+$/.test(item.objectName))
+            return ink.secondary;
+        if (/^parameters\.su\.\d+$/.test(item.objectName)) {
+            const row = owner(item, node => /^parameters\.row\.\d+$/.test(node.objectName));
+            return row?.parameter?.suFlagged ? null : ink.secondary;
+        }
+        if (type === "DerivedCell" && (!item.active || !item.editable))
+            return ink.readOnly;
+        if (/^(TextInput|TextField|QQuickTextField|ValueField|TextCell|MeasuredCell)$/.test(type) &&
+            !item.warned && (!item.enabled || item.readOnly || item.minored || item.greyed))
+            return ink.readOnly;
+        if (/^(CellLabel|NumberLabel)$/.test(type) && !item.currentRow && !item.titled &&
+            (item.readOnlyRow || !item.enabled || /^parameters\.start\./.test(item.objectName) ||
+             item.objectName === "" && Array.from(parent?.children ?? []).some(node => /^parameters\.value\.\d+$/.test(node.objectName))))
+            return ink.readOnly;
+        if (kind(parent) === "SelectorField" && !parent.writable &&
+            (item.text === parent.displayText || item.text === "\uf0d7") && parent.options?.count > 0)
+            return ink.readOnly;
+        return null;
+    }
+    function rendererPairs(item) {
+        const type = kind(item);
+        const parent = item.parent;
+        const atom = atomPair(item);
+        const mark = kind(parent) === "ValueMark" ? fieldRole(parent) : null;
+        const axis = figureAxisPair(item);
+        const figure = inReportFigure(item);
+        if (atom || axis)
+            return [figure ? printPair(atom ?? axis) : atom ?? axis];
+        if (item.text === "\uf00c" && item.font.family === "Font Awesome 5 Free")
+            return [ink.check]; // CheckIndicator.qml
+        if (figure) {
+            const pair = printRendererPair(item);
+            return pair ? [printPair(pair)] : [];
+        }
+        const legacyAtom = legacyAtomPair(item);
+        if (legacyAtom) return [legacyAtom];
+        const chip = tagPair(item);
+        if (chip) return [chip];
+        if (type === "Label" && kind(parent) === "ChartToolButton" && !parent.active)
+            return [ink.disabled];
+        const fit = owner(item, node => node.objectName === "statusBar.fit.button");
+        if (fit) return [fit.clickable ? ink.fitButton : ink.disabled];
+        const status = owner(item, node => kind(node) === "StatusBarItem");
+        if (status && item.text === status.keyText) return [ink.secondary];
+        if (status?.objectName === "statusBar.experiments" && item.resolvedIcon) return [ink.title];
+        if (owner(item, node => node.objectName === "statusBar.button.update")) return [ink.alert];
+        const field = fieldRole(item);
+        if (mark || field) return [mark ?? field];
+        if (item.titled && !item.currentRow || type === "EmptyStateLabel" || type === "TabNote"
+            || parent?.objectName === "parameters.freeHeader" && !parent.currentRow)
+            return [ink.title];
+        const line = owner(item, node => kind(node) === "IconLine");
+        if (item.isIcon || item.font.family === "ED Icons Solid") {
+            const structureIcon = owner(item, node =>
+                /^(structures|linkedStructure|preferredOrientation)\.color\.\d+$/.test(node.objectName));
+            const experiment = owner(item, node =>
+                /^(project\.experiments|experiments\.row)\.\d+$/.test(node.objectName));
+            // ParameterNames precedes the name with its datablock and category
+            // icons. Element glyphs have their separate atom role above.
+            const parameterName = owner(item, node => /^parameters\.name\.\d+$/.test(node.objectName));
+            if (parameterName) {
+                if (item.text === "\ue20b") return [ink.calculated];
+                if (item.text === "\ue20c") return [ink.measured];
+                return [ink.secondary, ...textPairs];
+            }
+            if (/^project\.structures\.\d+$/.test(line?.objectName ?? "") || structureIcon ||
+                line?.objectName === "mainArea.blocks.line" && item.text === "\ue20b")
+                return [ink.calculated];
+            if (item.text === "\ue20c" && experiment)
+                return [Math.max(experiment.datasetCount, experiment.bankCount) > 1 ? ink.title : ink.measured];
+            if (line?.objectName === "mainArea.blocks.line" && item.text === "\ue20c") {
+                const selector = owner(line, node => node.objectName === "mainArea.blocks");
+                const counts = ["datasetCount", "bankCount"].map(role => Number(selector?.blocks?.text(selector.blockIndex, role)));
+                return [Math.max(...counts) > 1 ? ink.title : ink.measured];
+            }
+        }
+        // Roles shared by renderers with both a value and a note or title.
+        // Match their named owner, plus the non-colour data identifying the role.
+        if (line?.objectName === "mainArea.blocks.line" && /^\d+$/.test(item.text))
+            return [ink.secondary];
+        const pairs = textPairs.slice();
+        if (item.font.pixelSize === 13 && owner(item, node => node.objectName === "group.magnetic_analysis"))
+            pairs.push(ink.secondary);
+        if (owner(item, node => /^recentProjects\.status\.\d+$/.test(node.objectName)))
+            pairs.push(ink.fitted);
+        if (/<a href=/.test(item.text) && typeof item.linkActivated === "function")
+            pairs.push(ink.link);
+        const disabledControl = node => !node.enabled && (typeof node.pressed === "boolean" &&
+            typeof node.clicked === "function" ||
+            /^(ToolbarComboBox|ColourMapComboBox|NumberBox|SearchableComboBox)$/.test(kind(node)));
+        if (owner(item, disabledControl) ||
+            !item.enabled && owner(item, node => kind(node) === "DescriptionRow") ||
+            owner(item, node => /^(mainArea\.(?:(project|report)\.)?tab\.|(?:mainArea\.blocks|evolution\.parameters)\.(up|down)$)/
+                .test(node.objectName) && !node.enabled))
+            pairs.push(ink.disabled);
+        return pairs;
+    }
+    function printRendererPair(item) {
+        if (/^chart\.title\.[xy]$/.test(item.objectName) ||
+            owner(item, node => /^chart\.view\.(main|residual|bragg)$/.test(node.objectName)))
+            return ink.chartLabel;
+        const legend = owner(item, node => node.objectName === "chart.legend.entry");
+        return legend?.mark === "atom" && item.text === legend.label ? ink.primary : null;
+    }
+    function inlinePairs(item) {
+        const parent = item.parent;
+        if (kind(parent) === "SelectorField" && parent.showsResolved && item.text === parent.displayText)
+            return [ink.secondary];
+        if (item.objectName === "chart.title.y" && />meas<\/font>/.test(item.text))
+            return [inReportFigure(item) ? printPair(ink.measured) : ink.measured];
+        return [];
+    }
 }
