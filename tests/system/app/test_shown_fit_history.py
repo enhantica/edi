@@ -175,10 +175,20 @@ def as_saved(actor, project, *, by_block=False):
     Opening calculates what a relation defines from the saved values it names.
     """
     if by_block:
+        paths_in_model = set(
+            native.qml(
+                actor,
+                """(() => {
+                const table = Session.project.parameters;
+                return Array.from({length: table.count}, (_, row) => table.text(row, 'path'));
+            })()""",
+            )
+        )
         rows = parameter_rows(actor, by_block=True)
         model = science_of(actor, rows)
     else:
         model = science(actor)
+        paths_in_model = model['values'].keys()
         rows = parameter_rows(actor)
     aliases = dict(model['relations']['aliases'])
     sides = [text.split('=', 1) for text in model['relations']['enabled']]
@@ -201,7 +211,7 @@ def as_saved(actor, project, *, by_block=False):
         tied, names, {names[left.strip()]: tree(right.strip()) for left, right in sides}
     )
     values = {path: triplet[0] for path, triplet in tied.items()}
-    assert values.keys() == model['values'].keys(), 'Read every parameter of the open model'
+    assert values.keys() == paths_in_model, 'Read every parameter of the open model'
     return {**model, 'values': values, 'su': {path: row[1] for path, row in saved.items()}}
 
 
