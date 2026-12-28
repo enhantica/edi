@@ -91,6 +91,10 @@ Popup {
     // The request number of the newest Save files, whose reply alone says the files were saved.
     property int savingRequest: 0
     property url savingFolder
+    // The run, step and project that save was asked for in, and why it did not finish, the card's reason until it is
+    // asked for again.
+    property var savingFor: null
+    property string saveFailure: ""
     // The fits and background estimates made before the step showed: a step asking for one waits for one more.
     property int fitsAtStep: 0
     property int resultsAtStep: 0
@@ -577,6 +581,7 @@ Popup {
             waiting.request = Session.stageTutorialFiles(!savingProject, panel.inputFiles());
             panel.afterStaging = waiting;
             panel.filesFailure = "";
+            panel.saveFailure = "";
             return;
         }
         const project = Session.project;
@@ -1797,7 +1802,14 @@ Popup {
     }
     // Saves the tutorial's files where the user chose, or downloads them in the browser.
     function saveFiles(folder) {
+        if (panel.saveFailure !== "" || panel.filesFailure !== "")
+            panel.clearWait();
         panel.savingFolder = folder;
+        panel.savingFor = {
+            run: panel.run,
+            step: panel.step,
+            project: Session.project
+        };
         panel.savingRequest = Session.saveTutorialFiles(folder, panel.inputFiles());
     }
     // The callout's outline, `w` by `h` with rounded corners, with the pointer on the side facing the control, as an
@@ -2182,13 +2194,29 @@ Popup {
         panel.endFitAsk();
         panel.fitRefusal = "";
         panel.filesFailure = "";
+        panel.saveFailure = "";
         panel.waitStep = -1;
         panel.waitText = "";
+    }
+
+    // Whether the card that asked for files is still the one shown, in the same project.
+    function asksStill(asked: var): bool {
+        return panel.opened && asked.run === panel.run && asked.step === panel.step && asked.project === Session.project;
+    }
+    function showWait() {
+        panel.waitStep = panel.step;
+        panel.updateWait();
+        panel.place();
     }
 
     function updateWait() {
         if (panel.waitStep !== panel.step || !panel.current)
             return;
+        // Also where the step itself asks for nothing more: the user asked for the files.
+        if (panel.saveFailure !== "") {
+            panel.waitText = panel.saveFailure;
+            return;
+        }
         const clause = panel.checkClauses(panel.current.check).find(part => !panel.holds(part));
         if (!clause) {
             panel.clearWait();
@@ -3920,23 +3948,29 @@ Popup {
             const waiting = panel.afterStaging;
             if (waiting !== null && waiting.request === request) {
                 panel.afterStaging = null;
-                if (panel.opened && waiting.run === panel.run && waiting.step === panel.step) {
+                if (panel.asksStill(waiting)) {
                     panel.filesFailure = message;
-                    panel.waitStep = panel.step;
-                    panel.updateWait();
-                    panel.place();
+                    panel.showWait();
                 }
             }
-            if (request === panel.savingRequest)
+            if (request === panel.savingRequest) {
                 panel.savingRequest = 0;
+                if (panel.asksStill(panel.savingFor)) {
+                    panel.saveFailure = message;
+                    panel.showWait();
+                }
+            }
             RunLog.note(`tutorial files not available: ${message}`);
         }
         // The online sources changed while files were on their way: what waited asks for them again.
         function onTutorialFilesOutdated() {
             const waiting = panel.afterStaging;
             panel.afterStaging = null;
-            if (panel.savingRequest !== 0)
+            if (panel.savingRequest !== 0) {
+                const asked = panel.savingFor;
                 panel.saveFiles(panel.savingFolder);
+                panel.savingFor = asked;
+            }
             if (waiting !== null && panel.opened && waiting.run === panel.run && waiting.step === panel.step && waiting.project === Session.project)
                 panel.perform(waiting.check);
         }
