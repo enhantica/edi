@@ -12384,6 +12384,9 @@ int main(int argc, char** argv) {
             return QTest::qExec(&probe, argc, argv);
         }
 #endif
+        // A shown fit can take Qt's limit of 5 minutes, and that limit ends the whole program. A wait inside a test is at
+        // most 5 minutes, so with 15 it fails that test alone.
+        if (!qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT")) qputenv("QTEST_FUNCTION_TIMEOUT", "900000");
         AssistantUiTests tests;
         QTEST_SET_MAIN_SOURCE_PATH  // cppcheck-suppress unknownMacro ; Qt Test's own macro
         int failed = QTest::qExec(&tests, argc, argv);
