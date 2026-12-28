@@ -28,6 +28,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 from operator import itemgetter
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import unquote, urlparse
 
 import pytest
@@ -40,6 +41,9 @@ REFERENCE = json.loads((ROOT / 'tests/fixtures/background_estimate/reference.jso
 FINAL = 'Observed improvement recommendation: expose saved Estimate settings in tool diagnostics.'
 # Retained original app36 DPR2 RESULT1856ce4f budget; fixture provenance binds that source.
 _ORIGINAL_MATH_IMAGE_BUDGET_BYTES = 2_097_152
+# Native event processing and snapshot generation both precede the first JSON byte.
+_MAIN_OBSERVATION_SECONDS = 30
+_MAIN_FRAME_IDLE_SECONDS = 10
 
 
 class MainActor:
@@ -206,13 +210,20 @@ class MainActor:
                 'command write failed with uncertain delivery', getattr(self, '_stdout_bytes', b'')
             )
             raise
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + _MAIN_OBSERVATION_SECONDS
         buffered = getattr(self, '_stdout_bytes', b'')
         while time.monotonic() < deadline:
             if b'\n' not in buffered:
+                # Only a partial JSON frame has a transfer-idle limit. Native notices
+                # neither begin a reply nor renew its absolute deadline.
+                read_deadline = deadline
+                if buffered.startswith(b'{') and reads:
+                    read_deadline = min(
+                        deadline, reads[-1]['monotonic'] + _MAIN_FRAME_IDLE_SECONDS
+                    )
                 try:
                     ready, _, _ = select.select(
-                        [self.process.stdout], [], [], max(0, deadline - time.monotonic())
+                        [self.process.stdout], [], [], max(0, read_deadline - time.monotonic())
                     )
                 except (OSError, ValueError):
                     unsettled('stdout readiness failed before original reply', buffered)
@@ -5023,7 +5034,7 @@ def test_open_current_archive_backing_root_preserves_real_files_and_current_data
                 )
 
 
-def test_main_reader_keeps_json_after_a_coalesced_native_diagnostic(tmp_path):
+def test_main_reader_keeps_json_after_a_coalesced_native_diagnostic(tmp_path, monkeypatch):
     program = (
         'import sys,os;sys.stdin.readline();os.write(1,b\'library notice\\n{"ui":{"a'
         'live":true},"reply":{"value":73}}\\n\');sys.stdin.readline()'
@@ -5038,6 +5049,17 @@ def test_main_reader_keeps_json_after_a_coalesced_native_diagnostic(tmp_path):
         text=True,
         bufsize=1,
     )
+    real_select = select.select
+    elapsed = 0
+
+    def slowly_completed_reply(readers, writers, errors, remaining):
+        nonlocal elapsed
+        # Model a 12-second snapshot without sleeping or generating a fake reply.
+        elapsed += min(12, remaining)
+        return real_select(readers, writers, errors, 2) if remaining > 12 else ([], [], [])
+
+    monkeypatch.setitem(globals(), 'time', SimpleNamespace(monotonic=lambda: elapsed))
+    monkeypatch.setattr(select, 'select', slowly_completed_reply)
     try:
         response = actor.command('inspect')
         assert response['ui']['alive'] and response['reply']['value'] == 73, (
@@ -5786,19 +5808,16 @@ def test_direct_compound_population_stop_retains_prefix_without_default_estimate
             assert (
                 later['name'] == original['name']
                 and later['path'] == original['path']
-                and later['can_undo']
+                and not later['can_undo']
             ), (
-                'Current empty-project population preserves its original owner/location and '
-                'retains its real setup Undo'
+                'Current empty-project population preserves its original owner/location. '
+                'The adopted setup has no source record from which to reopen the prior state.'
             )
             actor.command('undo')
             actor.until(lambda r: not r['ui']['project']['calculating'])
-            assert (
-                actor.last['ui']['project']['structures'] == 0
-                and actor.last['ui']['project']['backgrounds'] == []
-            ), (
-                'One ordinary population Undo restores the genuine empty graph; no extra '
-                'canceled Estimate Undo may intervene'
+            assert actor.last['ui']['project'] == later, (
+                'An ordinary Undo request leaves the original owner, adopted scientific prefix '
+                'and its Undo state intact after this one-way load'
             )
         else:
             assert not later['can_undo'], (
@@ -5842,17 +5861,27 @@ def test_main_reader_unsettled_original_reply_cannot_poison_a_successor_or_clean
     actor.stderr = actor.process.stderr
     actor.last = {'ui': {'controls': [{'name': 'home.start', 'visible': True, 'enabled': True}]}}
     actual_select = select.select
-    calls = 0
+    budgets = []
 
-    def finite_boundary(*args):
-        nonlocal calls
-        calls += 1
-        return actual_select(*args) if prefix and calls == 1 else ([], [], [])
+    def finite_boundary(readers, writers, errors, remaining):
+        budgets.append(remaining)
+        if prefix and len(budgets) == 1:
+            return actual_select(readers, writers, errors, 2)
+        return [], [], []
 
+    monkeypatch.setitem(globals(), 'time', SimpleNamespace(monotonic=lambda: 0))
     monkeypatch.setattr(select, 'select', finite_boundary)
     try:
         with pytest.raises(AssertionError, match='complete observation'):
             actor.command('original')
+        assert budgets == (
+            [_MAIN_OBSERVATION_SECONDS, _MAIN_FRAME_IDLE_SECONDS]
+            if prefix
+            else [_MAIN_OBSERVATION_SECONDS]
+        ), (
+            'No reply has a hard deadline and an unfinished frame has a shorter transfer '
+            'idle deadline'
+        )
         boundary = json.loads((tmp_path / 'command-boundary.json').read_text())
         assert (tmp_path / 'unsettled-command-bytes.bin').read_bytes() == prefix, (
             'Actually received zero or partial bytes remain attached to the original '
