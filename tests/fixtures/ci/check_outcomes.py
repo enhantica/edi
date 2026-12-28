@@ -4,6 +4,7 @@
 import json
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tools/ci'))
 
 import cpp_outcomes  # noqa: E402
+import known_reds  # noqa: E402
 import outcomes  # noqa: E402
 import qt_tier  # noqa: E402
 import run_report  # noqa: E402
@@ -46,6 +48,40 @@ def test_one_failed_data_row_fails_its_function():
     assert 'Expected (): 4' in message
     assert found['Tabs::test_known'][0] == 'passed'
     assert found['Tabs::test_sound'] == ('skipped', '() no device\n')
+
+    # The width overflow alone is listed. An earlier or later Qt warning in
+    # the same function must still fail, even with no test-file location.
+    case = qt_tier.CASES / 'tst_table_geometry.qml'
+    function = 'RenderedTableGeometry::test_ordinary_datablock_names_at_minimum_width'
+    nodeid = qt_tier.name(case, function)
+    width = (
+        f"FAIL!  : edi_app::{function}() 'The header cell experiments.header.instrument "
+        "overflows the minimum-width table: 388.96 in 332 px' returned FALSE. ()\n"
+        '   Loc: [tests/unit/app/tst_table_geometry.qml(842)]\n'
+    )
+    warning = (
+        f"FAIL!  : edi_app::{function}() 'Binding loop detected for property ruledWidths'\n"
+        '   Loc: [qrc:/DataTable.qml(12)]\n'
+    )
+    width_message = qt_tier.parse(width)[0][function][1]
+    listed = known_reds.KnownRed(
+        'owner',
+        'overflow',
+        date(2027, 1, 15),
+        ('Linux',),
+        error=known_reds.qml_identity(width_message),
+        single_failure=True,
+    )
+    for report, expected in ((width, True), (warning + width, False), (width + warning, False)):
+        (outcome, message) = qt_tier.parse(report)[0][function]
+        assert (
+            qt_tier.all_listed(case, {function: (outcome, message, 0)}, {nodeid: listed})
+            == expected
+        ), 'The Qt part accepts only the listed overflow on its own'
+        assert (
+            known_reds.row_matches(listed, {'id': nodeid, 'outcome': outcome, 'message': message})
+            == expected
+        ), 'The stored Qt outcome leaves any additional failure unlisted'
 
 
 def test_a_report_without_its_last_line_is_not_complete():

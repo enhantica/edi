@@ -1296,7 +1296,8 @@ def test_late_folder_refusal_leaves_the_folder_and_the_project_as_they_were(
     assert row['retry'], 'Without the one-shot refusal the same save succeeds'
     assert not row['afterRetry']['modified'], 'Only a successful retry clears the unsaved state'
     assert row['filesExist'], 'The retry puts the project at the place that was asked for'
-    assert row['afterRetry']['path'] == row['destination'], (
+    # The observer's temporary project is gone after the subprocess exits.
+    assert Path(row['afterRetry']['path']).resolve() == Path(row['destination']).resolve(), (
         'The same save asked for again ends at the place it was asked for'
     )
     rounded = copy.deepcopy(before['parameters'])

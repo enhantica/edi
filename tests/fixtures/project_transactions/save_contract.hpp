@@ -391,23 +391,50 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
                     {"oldUnchanged", image(destination).isEmpty()}};
         }
         questions.answer(questions.request(), "linked");
-        pumpUntil([&] {
+        const auto settledProject = [&] {
             const auto* project = session.project();
             return project && !project->saving() && !project->calculating() &&
-                   project->viewSettled() && QFileInfo(newer + "/project.edi").isFile() &&
+                   project->viewSettled();
+        };
+        pumpUntil([&] {
+            return settledProject() && QFileInfo(newer + "/project.edi").isFile() &&
                    QFileInfo(session.projectLocation()).canonicalFilePath() ==
                        QFileInfo(newer).canonicalFilePath();
         }, "The newer Save As publishes and settles its adopted project before the old reply");
         const QPointer<ProjectViewModel> afterNewOwner(session.project());
         const auto afterNew = state(session);
-        const auto newBytes = image(newer);
+        const auto afterNewMode = afterNewOwner->includeDataOnSave();
         const auto afterNewError = session.lastError();
-        questions.answer(oldRequest, "copy");
+        const auto newBytes = image(newer);
+        QSignalSpy published(&session, &Session::localProjectSaved);
+        QSignalSpy settled(&session, &Session::deferredSaveSettled);
+        const auto sameOwner = [&] {
+            return afterNewOwner && session.project() == afterNewOwner.data() &&
+                   settledProject() && afterNewOwner->includeDataOnSave() == afterNewMode &&
+                   session.lastError() == afterNewError;
+        };
+
+        // Let the newer save's ordinary view refresh run on the same live project with no reply.
         turn();
-        const bool sameOwner = afterNewOwner && session.project() == afterNewOwner.data();
-        const bool unchanged = sameOwner && !afterNewOwner->saving() && !afterNewOwner->calculating() &&
-                               afterNewOwner->viewSettled() && session.lastError() == afterNewError &&
-                               state(session) == afterNew && image(newer) == newBytes;
+        pumpUntil(settledProject, "The adopted project settles after an event turn without a reply");
+        const auto beforeReply = state(session);
+        auto expectedWithoutReply = afterNew;
+        expectedWithoutReply.insert("shown", beforeReply.value("shown"));
+        need(sameOwner() && beforeReply == expectedWithoutReply &&
+                 published.isEmpty() && settled.isEmpty() && image(newer) == newBytes &&
+                 image(destination).isEmpty(),
+             "The no-reply turn can refresh the display but leaves the newer project intact");
+        turn();
+        need(sameOwner() && state(session) == beforeReply &&
+                 published.isEmpty() && settled.isEmpty() && image(newer) == newBytes &&
+                 image(destination).isEmpty(),
+             "The full live state is stable for an event turn without a reply");
+
+        questions.answer(oldRequest, "copy");
+        const bool keptState = sameOwner() && state(session) == beforeReply;
+        turn();
+        const bool unchanged = keptState && sameOwner() && state(session) == beforeReply &&
+                               published.isEmpty() && settled.isEmpty() && image(newer) == newBytes;
         return {{"serialized", false},
                 {"preserved", unchanged},
                 {"newPublished", QFileInfo(newer + "/project.edi").isFile()},

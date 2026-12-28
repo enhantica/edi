@@ -307,7 +307,11 @@ def batch_start_events(trace, threads):
     assert [Path(event['file']).name for event in starts] == list(POINT_FILES), (
         'The native observer receives each actual start in scan order'
     )
-    assert all(event['threads'] == threads and event['parallel'] == 1 for event in starts), (
+    effective_threads = min(threads, engine._visible_cpu_count())
+    assert [event['threads'] for event in starts] == [effective_threads] * len(starts), (
+        'Each start uses the requested threads up to the process CPU limit'
+    )
+    assert all(event['parallel'] == 1 for event in starts), (
         'The CLI leaves grouping to the stored batch width at both worker budgets'
     )
     return starts
