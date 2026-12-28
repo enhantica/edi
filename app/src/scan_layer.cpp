@@ -1566,7 +1566,11 @@ void ScanLayer::paint(QPainter* painter) {
             pen.setJoinStyle(Qt::RoundJoin);
             tile.setPen(pen);
             tile.setBrush(Qt::NoBrush);
-            tile.drawPath(line.path);
+            // A copy with points of its own: Qt converts a path when it is first drawn and keeps the result in the data all
+            // plain copies share, without a lock, so another tile could lose the points it is reading.
+            QPainterPath own;
+            own.addPath(line.path);
+            tile.drawPath(own);
         }
     });
     // Each tile copied pixel for pixel: no smoothing or antialiasing at a tile's edge, which may fall inside an item pixel.
