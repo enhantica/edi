@@ -18,7 +18,7 @@ TestCase {
     }
     function init() {
         Session.closeProject();
-        appWindow = application.createObject(null);
+        appWindow = application.createObject(null, {width: 1430, height: 1000});
         verify(appWindow !== null, "The free-header actor requires the production window");
         verify(Session.openProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment")), "The free-header witness must open independently committed input");
         verify(waitForRendering(appWindow.contentItem), "The free-header window must render before input");
@@ -35,6 +35,7 @@ TestCase {
         }, 2000, "The category dropdown must instantiate its actual padded list delegate");
         filterRowHeight = listRow.height;
         picker.popup.close();
+        tryCompare(picker.popup, "visible", false, 2000, "The category picker closes before the Free header receives input");
     }
     function cleanup() {
         Session.closeProject();
@@ -48,12 +49,19 @@ TestCase {
     }
     function popup(emptyController = false) {
         tryVerify(() => !Probe.visiblePopups(appWindow).some(item => item.shown !== undefined), 2000, "The previous free menu closes before the header receives new pointer input");
-        const header = Ui.control(Probe, appWindow, "parameters.freeHeader");
-        verify(header !== null && Ui.exposed(header), "The free title must be a visible real left-click target");
-        const point = Ui.clickPoint(header);
+        const header = Ui.find(Ui.page(appWindow), "parameters.freeHeader", true);
+        verify(header !== null, "The analysis pane owns the Free header");
+        Ui.scrollIntoView(header);
+        verify(waitForPolish(appWindow.contentItem), "The Free header settles in the exposed sidebar");
+        const area = header.pressArea;
+        const point = Ui.clickPoint(area);
+        verify(area.enabled && point !== null, "The Free header must have an exposed and enabled pointer target");
+        const onLabel = area.mapToItem(header, point.x, point.y);
+        verify(onLabel.x >= 0 && onLabel.x < header.width && onLabel.y >= 0 && onLabel.y < header.height,
+               "The Free click target lies on its visible label");
         mouseMove(appWindow.contentItem, 1, 1);
         verify(waitForRendering(appWindow.contentItem), "The pointer exit reaches a rendered frame before re-entering the free header");
-        mouseMove(header, point.x, point.y);
+        mouseMove(area, point.x, point.y);
         tryCompare(header, "color", EaStyle.Colors.themeAccent, 2000, "Hover must accent the actual free header");
         if (emptyController) {
             // The empty model has no batch target. Check its actual menu state;
@@ -62,7 +70,7 @@ TestCase {
             verify(declared !== undefined, "The empty subset must retain its production radio-menu controller");
             declared.open();
         } else {
-            mouseClick(header, point.x, point.y, Qt.LeftButton);
+            mouseClick(area, point.x, point.y, Qt.LeftButton);
         }
         let menu;
         tryVerify(() => {
@@ -70,18 +78,24 @@ TestCase {
             return menu !== undefined;
         }, 2000, "Left-clicking the free title must open the radio menu");
         tryVerify(() => {
-            const centre = menu.parent.mapToItem(appWindow.contentItem, menu.x + menu.width / 2, menu.y + menu.height / 2);
-            return Math.abs(centre.x - appWindow.contentItem.width / 2) <= 1 && Math.abs(centre.y - appWindow.contentItem.height / 2) <= 1;
-        }, 2000, "The free-column menu opens at the centre of the app window in both axes");
+            const edge = menu.parent.mapToItem(header, menu.x + menu.width, menu.y);
+            const lowerEdge = header.mapToItem(appWindow.contentItem, 0, header.height).y;
+            const roomBelow = appWindow.contentItem.height - lowerEdge;
+            const expectedTop = roomBelow >= menu.implicitHeight ? header.height : -menu.height;
+            return Math.abs(edge.x - header.width) <= 1 && Math.abs(edge.y - expectedTop) <= 1;
+        }, 2000, "The Free menu aligns with its header and opens upwards only when there is no room below");
         const text = Ui.text(menu.contentItem);
         verify(!text.includes("shown parameters") && !text.includes("Applies to"), "The lean popup must contain neither the retired title nor footer");
         const buttons = ["free", "fixed", "mixed"].map(state => radio(menu, state));
         const layout = buttons[0].parent;
-        const margin = menu.rightPadding + layout.rightPadding;
-        compare(menu.leftPadding + layout.leftPadding, margin, "The popup's left inner margin must equal its right margin");
-        compare(menu.topPadding + layout.topPadding, margin, "The popup's top inner margin must equal its right margin");
-        compare(menu.bottomPadding + layout.bottomPadding, margin, "The popup's bottom inner margin must equal its right margin");
+        const topMargin = menu.topPadding + layout.topPadding;
+        verify(topMargin > 0, "The popup leaves a visible inset around the radio content");
+        compare(menu.bottomPadding + layout.bottomPadding, topMargin, "The popup's vertical insets must match");
         buttons.forEach((button, index) => {
+            compare(menu.leftPadding + layout.leftPadding + button.leftPadding, topMargin,
+                    "The visible radio content's left inset must equal the top inset");
+            compare(menu.rightPadding + layout.rightPadding + button.rightPadding, topMargin,
+                    "The visible radio content's right inset must equal the top inset");
             const expected = index === 2 ? "Mixed · " + menu.freeCount + " free · " + menu.fixedCount + " fixed" : (index === 0 ? "Free" : "Fixed") + " · all " + menu.shown.length;
             compare(button.text, expected, "Every popup radio row must render one exact state/count text with one space around each dot");
             if (index > 0) {
@@ -114,9 +128,8 @@ TestCase {
         ];
     }
     function test_filtered_batch(data) {
-        appWindow.width = data.filter === "name" ? 1200 : 1430;
         appWindow.height = data.filter === "combined" ? 930 : 1000;
-        verify(waitForPolish(appWindow.contentItem), "Window resizing settles before opening the centred free menu");
+        verify(waitForPolish(appWindow.contentItem), "Window resizing settles before opening the Free menu");
         const parameters = allParameters();
         const target = parameters.filter(parameter => parameter.category === "cell" && parameter.fittable && parameter.refinable);
         verify(target.length >= 2, "The independent cell fixture must reach several mutable rows");
@@ -139,6 +152,7 @@ TestCase {
             mouseClick(field);
             field.selectAll();
             verify(SettingsProof.type(field, "length"), "The name filter receives real keyboard text in its application window");
+            tryCompare(list.sourceModel, "nameFilter", "length", 2000, "The typed name reaches the applied parameter filter");
         }
         if (data.filter !== "name")
             list.sourceModel.categoryFilter = "cell";
@@ -191,6 +205,9 @@ TestCase {
         mouseClick(field);
         field.selectAll();
         verify(SettingsProof.type(field, "zzzzmissing"), "The empty-subset filter receives real keyboard text in its application window");
+        const list = Ui.control(Probe, appWindow, "parameters.list");
+        verify(list !== null, "The empty subset must come from the real parameter table");
+        tryCompare(list.sourceModel, "nameFilter", "zzzzmissing", 2000, "The missing name reaches the applied parameter filter");
         const before = snapshot(allParameters());
         const menu = popup(true);
         compare(menu.shown.length, 0, "An unmatched filter must produce exactly zero popup targets");
