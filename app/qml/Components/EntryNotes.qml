@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 
@@ -61,6 +62,15 @@ EaElements.Label {
             note.dialog.close();
     }
 
+    // A tutorial's question does not block the page tabs: leaving its page cancels it, and the row waits.
+    Connections {
+        target: EaGlobals.Vars
+        function onAppBarCurrentIndexChanged() {
+            if (note.dialog !== null)
+                note.dialog.reject();
+        }
+    }
+
     visible: text !== ""
     width: EaStyle.Sizes.sideBarContentWidth
     wrapMode: Text.Wrap
@@ -95,7 +105,7 @@ EaElements.Label {
         }
         // The row it was about has changed or is gone.
         function onQuestionChanged() {
-            if (note.entries.question === "" && note.dialog !== null && note.dialog.opened)
+            if (note.entries.question === "" && note.dialog !== null)
                 note.dialog.close();
         }
     }
