@@ -1,6 +1,18 @@
 // Mutate actual filesystem inputs after a decision and observe real publication.
 namespace {
 bool forceSerializedBrowser = false;
+QString sealPath(const QString& path) {
+    if (path.isEmpty()) return {};
+    const QFileInfo entry(QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
+    // A fresh destination has no canonical file path. Resolve its parent and retain its name.
+    std::error_code error;
+    const auto parent = std::filesystem::weakly_canonical(entry.absolutePath().toStdString(), error);
+    return error ? entry.absoluteFilePath()
+                 : QDir(QString::fromStdString(parent.string())).filePath(entry.fileName());
+}
+QString sealRelative(const QString& root, const QString& path) {
+    return QDir(sealPath(root)).relativeFilePath(sealPath(path));
+}
 Image sealTree(const QString& folder) {
     Image out;
     const QFileInfo root(folder);
@@ -38,7 +50,7 @@ struct SealProbe {
     QJsonArray recordPublications;
     QString recordBefore;
     bool armed = false, changed = false, injecting = false, crossed = false;
-    bool victimCopyStarted = false;
+    bool victimCopyStarted = false, destinationWritten = false;
     int copies = 0, cores = 0, publications = 0;
     QJsonArray wrong;
     QStringList boundaries;
@@ -55,6 +67,12 @@ Image sealNeighborPayload(Image full, bool entityFolder) {
     return full;
 }
 thread_local SealProbe* sealProbe = nullptr;
+bool sealRecordDestination(const QString& target) {
+    const auto* p = sealProbe;
+    if (!p || !p->armed || !p->recordPayload || p->injecting || target.isEmpty()) return false;
+    const auto relative = sealRelative(p->live, target);
+    return relative != ".." && !relative.startsWith("../") && !QDir::isAbsolutePath(relative);
+}
 QString sealRecordText(const QString& path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
@@ -139,7 +157,7 @@ void sealMutate(const QString& at) {
     } else
         need(p->mutation == "unchanged", "The filesystem stimulus is explicitly declared");
     // The fixture's external accident is not attributed to the product writer.
-    const auto relative = QDir(p->live).relativeFilePath(p->source);
+    const auto relative = sealRelative(p->live, p->source);
     p->changedSource = sealTree(p->source);
     if (relative != ".." && !relative.startsWith("../") && !QDir::isAbsolutePath(relative)) {
         // Exclude only this external accident, never earlier product writes.
@@ -151,7 +169,7 @@ void sealMutate(const QString& at) {
                 beforeSource.value(key) == p->changedSource.value(key))
                 continue;
             const auto physical = key == "." ? p->source : QDir(p->source).filePath(key);
-            const auto liveKey = QDir(p->live).relativeFilePath(physical);
+            const auto liveKey = sealRelative(p->live, physical);
             if (p->changedSource.contains(key))
                 p->baseline[liveKey] = p->changedSource.value(key);
             else
@@ -176,10 +194,10 @@ void sealCheck(const QString& folder, const QString& boundary) {
             QString resolved;
             if (!QFileInfo(declared).isAbsolute())
                 resolved = QDir(folder).filePath(declared);
-            else if (QFileInfo(folder).absoluteFilePath() == QFileInfo(p->live).absoluteFilePath())
+            else if (sealPath(folder) == sealPath(p->live))
                 resolved = declared;
             else if (!p->live.endsWith(".zip")) {
-                const auto inside = QDir(p->live).relativeFilePath(declared);
+                const auto inside = sealRelative(p->live, declared);
                 if (inside != ".." && !inside.startsWith("../") && !QDir::isAbsolutePath(inside))
                     resolved = QDir(folder).filePath(inside);
             }
@@ -217,27 +235,26 @@ void sealBeforeCore() {
 void sealAfterCore(const QString& folder) {
     sealCommitted(folder);
     if (!sealProbe || !sealProbe->armed) return;
-    if (sealProbe->phase == "carried-stage" &&
-        QFileInfo(folder).absoluteFilePath() != QFileInfo(sealProbe->live).absoluteFilePath())
+    if (sealProbe->phase == "carried-stage" && sealPath(folder) != sealPath(sealProbe->live))
         sealMutate("after writing the temporary output");
     // The candidate is retained even when an outer check later refuses it.
-    if (QFileInfo(folder).absoluteFilePath() == QFileInfo(sealProbe->live).absoluteFilePath())
+    if (sealPath(folder) == sealPath(sealProbe->live))
         sealCheck(folder, "core returned into user destination");
 }
 void sealBeforeCopy(const QString& from, const QString& target) {
     auto* p = sealProbe;
     if (!p || !p->armed || p->injecting) return;
-    const auto relative = QDir(p->source).relativeFilePath(from);
-    const auto nested = QDir(from).relativeFilePath(p->source);
+    const auto relative = sealRelative(p->source, from);
+    const auto nested = sealRelative(from, p->source);
     const bool ancestor = QFileInfo(from).isDir() && nested != ".." && !nested.startsWith("../") &&
                           !QDir::isAbsolutePath(nested);
     if (!ancestor &&
         (relative == ".." || relative.startsWith("../") || QDir::isAbsolutePath(relative)))
         return;
     if (p->scanPayload && !QFileInfo(from).isDir()) {
-        const auto live = QDir(p->live).relativeFilePath(target);
+        const auto live = sealRelative(p->live, target);
         if (live != ".." && !live.startsWith("../") && !QDir::isAbsolutePath(live))
-            p->directEntries[target] = p->expected.value(relative, "unplanned");
+            p->directEntries[sealPath(target)] = p->expected.value(relative, "unplanned");
     }
     ++p->copies;
     if (p->phase == "copy" && (relative == p->victim || ancestor))
@@ -254,19 +271,20 @@ void sealAfterCopy(const QString& target) {
     auto* p = sealProbe;
     if (!p || !p->armed || p->injecting) return;
     if (p->recordPayload) {
-        if (QFileInfo(target).absoluteFilePath() ==
-            QFileInfo(QDir(p->live).filePath("project.edi")).absoluteFilePath())
+        if (sealRecordDestination(target)) p->destinationWritten = true;
+        if (sealPath(target) == sealPath(QDir(p->live).filePath("project.edi")))
             sealCaptureRecord(target, "actual record copy into user destination");
         return;
     }
     if (p->scanPayload) {
-        if (p->directEntries.contains(target) &&
-            sealTree(target).value(".") != p->directEntries.value(target))
+        const auto entry = sealPath(target);
+        if (p->directEntries.contains(entry) &&
+            sealTree(target).value(".") != p->directEntries.value(entry))
             p->wrong.append(QJsonObject{{"boundary", "linked data copied into user destination"},
                                         {"entry", target}});
         return;
     }
-    const auto key = QDir(QDir(p->live).filePath(p->relative)).relativeFilePath(target);
+    const auto key = sealRelative(QDir(p->live).filePath(p->relative), target);
     if (key == ".." || key.startsWith("../") || QDir::isAbsolutePath(key)) return;
     // A partially copied correct set is allowed; a single unplanned published
     // entry is not, even if a later refusal removes or rewrites it.
@@ -280,7 +298,7 @@ void sealAfterCopy(const QString& target) {
 Image sealArchivePayload(const QByteArray&, const QString&);
 // A fixture can deliver an event before the real move publishes its destination.
 thread_local std::function<void(const QString&, const QString&)> beforeSaveMove;
-void sealBeforeRename(const QString& from, const QString& to) {
+bool sealBeforeRename(const QString& from, const QString& to) {
     if (beforeSaveMove) beforeSaveMove(from, to);
     if (!lateSaveDestination.isEmpty() && to == lateSaveDestination && !lateSaveArrived) {
         if (lateSaveArrival == "rename")
@@ -296,24 +314,20 @@ void sealBeforeRename(const QString& from, const QString& to) {
         }
     }
     auto* p = sealProbe;
-    if (!p || !p->armed || p->injecting) return;
-    const auto relative = QDir(p->live).relativeFilePath(to);
-    if (relative == ".." || relative.startsWith("../") || QDir::isAbsolutePath(relative)) return;
+    if (!p || !p->armed || p->injecting) return false;
+    const auto relative = sealRelative(p->live, to);
+    if (relative == ".." || relative.startsWith("../") || QDir::isAbsolutePath(relative)) return false;
     p->crossed = true;
     if (sealTree(from) == p->baseline) {
         ++p->publications;
-        return;
+        return false;
     }
     if (!p->changed) sealMutate("actual native publication frontier");
-    if (p->recordPayload && QFileInfo(from).isFile() &&
-        QFileInfo(to).absoluteFilePath() ==
-            QFileInfo(QDir(p->live).filePath("project.edi")).absoluteFilePath()) {
-        sealCaptureRecord(from, "actual record rename into user destination");
-        return;
-    }
-    // A whole-folder rename exposes the source tree. An individual document
-    // rename exposes the already seeded live folder.
-    if (p->live.endsWith(".zip") && QFileInfo(from).isFile()) {
+    const QFileInfo source(from);
+    // Record receipts for native folders are earned by the completed move.
+    if (p->recordPayload && !p->live.endsWith(".zip"))
+        return sealPath(to) == sealPath(p->live) && source.isDir() && !source.isSymLink();
+    if (p->live.endsWith(".zip") && source.isFile()) {
         QFile archive(from);
         if (archive.open(QIODevice::ReadOnly))
             sealArchivePayload(archive.readAll(), "actual native archive publication");
@@ -322,7 +336,17 @@ void sealBeforeRename(const QString& from, const QString& to) {
             p->wrong.append(QJsonObject{{"boundary", "unreadable native archive publication"}});
         }
     } else
-        sealCheck(QFileInfo(from).isDir() ? from : p->live, "native rename frontier");
+        sealCheck(source.isDir() ? from : p->live, "native rename frontier");
+    return false;
+}
+void sealAfterRename(const QString& target, bool wholeFolder) {
+    sealCommitted(target);
+    auto* p = sealProbe;
+    if (!sealRecordDestination(target)) return;
+    if (wholeFolder)
+        sealCaptureRecord(QDir(target).filePath("project.edi"), "successful whole-folder move");
+    else if (sealPath(target) == sealPath(QDir(p->live).filePath("project.edi")))
+        sealCaptureRecord(target, "actual record rename into user destination");
 }
 Image sealArchivePayload(const QByteArray& bytes, const QString& boundary) {
     auto* p = sealProbe;
@@ -373,16 +397,15 @@ bool sealBrowserPayload(const QString& folder, const QString& kind, bool recover
 }
 void sealArchiveWrite(const QString& folder, const QString& target) {
     auto* p = sealProbe;
-    if (!p || !p->armed ||
-        QFileInfo(target).absoluteFilePath() != QFileInfo(p->live).absoluteFilePath())
+    if (!p || !p->armed || sealPath(target) != sealPath(p->live))
         return;
     p->crossed = true;
     if (!p->changed) sealMutate("actual archive publication frontier");
     Q_UNUSED(folder);  // The actual finished archive is checked at its native publication.
 }
 void sealCommitted(const QString& target) {
-    if (sealProbe && sealProbe->armed &&
-        QFileInfo(target).absoluteFilePath() == QFileInfo(sealProbe->live).absoluteFilePath())
+    if (sealRecordDestination(target)) sealProbe->destinationWritten = true;
+    if (sealProbe && sealProbe->armed && sealPath(target) == sealPath(sealProbe->live))
         sealProbe->committed = true;
 }
 void sealStorageCommitted() {
@@ -552,7 +575,6 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
         need(session.openProject(QUrl::fromLocalFile(probe.source)),
              "The project is opened again with its authored carried items");
         settle(session);
-        session.project()->setDescription("Independently authored live save description");
     } else {
         need(QDir().mkpath(probe.source),
              "The carried-payload witness owns a normal retained folder");
@@ -618,14 +640,21 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
         }
         if (!scanPayload) probe.source = QDir(session.project()->path()).filePath(probe.relative);
     }
+    if (probe.recordPayload) {
+        const auto description = QStringLiteral("Independently authored live save description");
+        need(session.project()->description() != description,
+             "The opened project starts with a different description");
+        session.project()->setDescription(description);
+        need(session.project()->description() == description,
+             "The project being saved holds the independent description edit");
+    }
     PolicyDestination choice;
     withoutUnstorable([&] { choice = policyDestination(route, target, input.input, true); });
     target = choice.path;
     probe.live = route == "save" ? session.project()->path() : target;
     probe.baseline = sealTree(probe.live);
     const bool privateWorkingSource =
-        !scanPayload && QFileInfo(session.project()->path()).absoluteFilePath() !=
-                            QFileInfo(input.input).absoluteFilePath();
+        !scanPayload && sealPath(session.project()->path()) != sealPath(input.input);
     const auto originalUserSource = sealTree(input.input);
     session.project()->setIncludeDataOnSave(carried ? "linked" : "ask");
     PolicyQuestions questions(session);
@@ -669,7 +698,20 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
     auto wrong = probe.wrong;
     sealProbe = nullptr;
     choice.verifyOccupied();
+    QString savedRecord;
+    if (probe.recordPayload && probe.committed && !refused && !replanned && route == "save")
+        savedRecord = sealRecordText(QDir(probe.live).filePath("project.edi"));
+    if (probe.recordPayload && probe.committed && !refused && !replanned && route == "save-archive") {
+        QFile archive(probe.live);
+        need(archive.open(QIODevice::ReadOnly), "The saved ZIP is readable at the actual destination");
+        QString error;
+        const auto folder = edi_app::WebFiles::unpack(
+            archive.readAll(), input.temp.filePath("reopen-saved-record"), error);
+        need(!folder.isEmpty(), "The saved ZIP contains a readable project");
+        savedRecord = sealRecordText(QDir(folder).filePath("project.edi"));
+    }
     return {{"recordBefore", probe.recordBefore},
+            {"savedRecord", savedRecord},
             {"recordAfter", sealRecordText(QDir(probe.source).filePath("project.edi"))},
             {"recordSourceExists", QFileInfo::exists(QDir(probe.source).filePath("project.edi"))},
             {"recordPrivateSource", privateWorkingSource},
@@ -687,6 +729,9 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
             {"refused", refused},
             {"committed", probe.committed},
             {"replanned", replanned},
+            {"settled", !session.saveGoesOn() && !session.save_question_ &&
+                            session.project() && !session.project()->saving()},
+            {"destinationWritten", probe.destinationWritten},
             {"destinationUnchanged", unchanged},
             {"finalMatches", finalMatches},
             {"sourceConserved",
@@ -711,37 +756,51 @@ extern "C" bool operation_file_copy(const QString& source, const QString& target
     return result;
 }
 extern "C" bool operation_dir_rename(QDir* folder, const QString& source, const QString& target) {
-    sealBeforeRename(QDir::isAbsolutePath(source) ? source : folder->filePath(source),
-                     QDir::isAbsolutePath(target) ? target : folder->filePath(target));
+    const auto destination = QDir::isAbsolutePath(target) ? target : folder->filePath(target);
+    const bool wholeFolder = sealBeforeRename(
+        QDir::isAbsolutePath(source) ? source : folder->filePath(source), destination);
     const bool result = folder->rename(source, target);
-    if (result) sealCommitted(QDir::isAbsolutePath(target) ? target : folder->filePath(target));
+    if (result) sealAfterRename(destination, wholeFolder);
     return result;
 }
 extern "C" bool operation_file_rename(QFile* file, const QString& target) {
     ownerCoreAttempt();
     sealBeforeRename(file->fileName(), target);
     const bool result = file->rename(target);
-    if (result) sealCommitted(target);
+    if (result) sealAfterRename(target, false);
     return result;
 }
 extern "C" bool operation_file_rename_static(const QString& source, const QString& target) {
     ownerCoreAttempt();
     sealBeforeRename(source, target);
     const bool result = QFile::rename(source, target);
-    if (result) sealCommitted(target);
+    if (result) sealAfterRename(target, false);
     return result;
 }
+// Call the shared libc++ exports directly: an inline overload could coalesce with a rewritten
+// copy in a linked archive. The export's null error pointer selects throwing behavior.
+#if defined(__APPLE__)
+using PublicationError = std::error_code*;
+#else
+using PublicationError = std::error_code&;
+#endif
+
 extern "C" bool publication_copy_file(const std::filesystem::path& source,
                                       const std::filesystem::path& target,
                                       std::filesystem::copy_options options,
-                                      std::error_code& error) {
+                                      PublicationError error) {
     ownerCoreAttempt();
     sealBeforeCopy(QString::fromStdString(source.string()),
                    QString::fromStdString(target.string()));
+#if defined(__APPLE__)
+    const bool result = std::filesystem::__copy_file(source, target, options, error);
+#else
     const bool result = std::filesystem::copy_file(source, target, options, error);
+#endif
     if (result) sealAfterCopy(QString::fromStdString(target.string()));
     return result;
 }
+#if !defined(__APPLE__)
 // The throwing copy_file, which the app and the core also call.
 extern "C" bool publication_copy_file_throwing(const std::filesystem::path& source,
                                                const std::filesystem::path& target,
@@ -753,19 +812,31 @@ extern "C" bool publication_copy_file_throwing(const std::filesystem::path& sour
     if (result) sealAfterCopy(QString::fromStdString(target.string()));
     return result;
 }
+#endif
+
 extern "C" void publication_copy(const std::filesystem::path& source,
                                  const std::filesystem::path& target,
-                                 std::filesystem::copy_options options, std::error_code& error) {
+                                 std::filesystem::copy_options options, PublicationError error) {
     ownerCoreAttempt();
-    sealBeforeCopy(QString::fromStdString(source.string()),
-                   QString::fromStdString(target.string()));
+    const auto destination = QString::fromStdString(target.string());
+    sealBeforeCopy(QString::fromStdString(source.string()), destination);
+    const bool recordDestination = sealRecordDestination(destination);
+    const auto before = recordDestination ? sealTree(destination) : Image{};
+    const auto observePartialCopy = qScopeGuard([&] {
+        // Even a throwing recursive copy can leave files for its caller to roll back.
+        if (recordDestination && sealTree(destination) != before)
+            sealProbe->destinationWritten = true;
+    });
+#if defined(__APPLE__)
+    std::filesystem::__copy(source, target, options, error);
+#else
     std::filesystem::copy(source, target, options, error);
+#endif
     // Recursive standard-library work has no user callbacks inside it. Retain
     // its complete live result before the caller can validate or roll it back.
     auto* p = sealProbe;
     if (p && p->armed && !p->injecting) {
-        const auto relative =
-            QDir(p->live).relativeFilePath(QString::fromStdString(target.string()));
+        const auto relative = sealRelative(p->live, QString::fromStdString(target.string()));
         if (relative != ".." && !relative.startsWith("../") && !QDir::isAbsolutePath(relative)) {
             if (p->recordPayload) {
                 if (QFileInfo::exists(QDir(p->live).filePath("project.edi")))
@@ -788,32 +859,45 @@ extern "C" void publication_copy(const std::filesystem::path& source,
     }
 }
 extern "C" void publication_rename(const std::filesystem::path& source,
-                                   const std::filesystem::path& target, std::error_code& error) {
+                                   const std::filesystem::path& target, PublicationError error) {
     ownerCoreAttempt();
-    sealBeforeRename(QString::fromStdString(source.string()),
-                     QString::fromStdString(target.string()));
+    const auto destination = QString::fromStdString(target.string());
+    const bool wholeFolder = sealBeforeRename(QString::fromStdString(source.string()), destination);
+#if defined(__APPLE__)
+    std::filesystem::__rename(source, target, error);
+    if (!error || !*error) sealAfterRename(destination, wholeFolder);
+#else
     std::filesystem::rename(source, target, error);
-    if (!error) sealCommitted(QString::fromStdString(target.string()));
+    if (!error) sealAfterRename(destination, wholeFolder);
+#endif
 }
 
+#if !defined(__APPLE__)
 // The throwing rename, which the core also calls.
 extern "C" void publication_rename_throwing(const std::filesystem::path& source,
                                             const std::filesystem::path& target) {
     ownerCoreAttempt();
-    sealBeforeRename(QString::fromStdString(source.string()),
-                     QString::fromStdString(target.string()));
+    const auto destination = QString::fromStdString(target.string());
+    const bool wholeFolder = sealBeforeRename(QString::fromStdString(source.string()), destination);
     std::filesystem::rename(source, target);
-    sealCommitted(QString::fromStdString(target.string()));
+    sealAfterRename(destination, wholeFolder);
 }
+
+#endif
 
 extern "C" void publication_hard_link(const std::filesystem::path& source,
                                       const std::filesystem::path& target,
-                                      std::error_code& error) {
+                                      PublicationError error) {
     ownerCoreAttempt();
     sealBeforeCopy(QString::fromStdString(source.string()),
                    QString::fromStdString(target.string()));
+#if defined(__APPLE__)
+    std::filesystem::__create_hard_link(source, target, error);
+    if (!error || !*error) sealAfterCopy(QString::fromStdString(target.string()));
+#else
     std::filesystem::create_hard_link(source, target, error);
     if (!error) sealAfterCopy(QString::fromStdString(target.string()));
+#endif
 }
 
 namespace {

@@ -6672,10 +6672,14 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             // fit area, so a large project gets longer; the lesson replay's own time limit still bounds it.
             const QQuickItem* opening = find(QStringLiteral("statusBar.opening"), false);
             const bool building = opening != nullptr && opening->isVisible();
-            if (waited_ms > (building ? 180000 : 30000)) {
+            // In this replay the progress bar appears after the linked LATP scan lists its 73 files.
+            const bool listing_scan = check_results && id == QLatin1String("lesson-6.8") &&
+                                      now + 1 - first == 5 && shown.target == QLatin1String("statusBar.fit.progress");
+            if (waited_ms > ((building || listing_scan) ? kAppearWaitMs : 30000)) {
+                const QString detail = building ? QStringLiteral(" (the project's pages are still being built)")
+                    : listing_scan ? QStringLiteral(" (waiting for the linked scan file list)") : QString();
                 fail(QStringLiteral("tutorial %1 step %2 (%3): its control %4 is not on screen%5")
-                         .arg(id).arg(now + 1 - first).arg(shown.title, shown.target)
-                         .arg(building ? QStringLiteral(" (the project's pages are still being built)") : QString()));
+                         .arg(id).arg(now + 1 - first).arg(shown.title, shown.target).arg(detail));
                 return;
             }
             QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] { tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms); });
