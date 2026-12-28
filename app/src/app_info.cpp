@@ -12568,6 +12568,7 @@ void ApplicationInfo::workflowProjectChanging() const {
         if (loader == nullptr || loader->property("active").toBool()) continue;
         for (QQuickItem* page : loader->childItems()) QCoreApplication::sendPostedEvents(page, QEvent::DeferredDelete);
     }
+    edi_app::end_page_preparation(qjsEngine(this));
     // With no project to let go, the page stays: untitled work starts on Structure (ADR-0017 §13).
     if (assistantContextField(f, "Session", "project").isNull()) return;
     if (assistantRelation(f, panelUsageRead(f, assistantContextField(f, "window", "appBarCentralTabs"), "currentIndex"), QJSValue(1), 1)) panelUsageMemberCall(f, assistantContextField(f, "window", "appBarCentralTabs"), "setCurrentIndex", {QJSValue(1)});

@@ -7,6 +7,7 @@
 #include <memory>
 #include "assistant_work_report.hpp"
 
+class QJSEngine;
 class QQmlEngine;
 
 namespace edi_app {
@@ -67,6 +68,8 @@ void require_freetype_engine();
 void finish_each_garbage_collection();
 // Tells the engine's controller of a workflow page's Loader: garbage collections are held back while it loads.
 void add_workflow_page(QObject* loader);
+// The project's pages were let go: what is held back for them ends here.
+void end_page_preparation(QJSEngine* engine);
 
 }  // namespace edi_app
 

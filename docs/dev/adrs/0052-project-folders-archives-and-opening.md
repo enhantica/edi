@@ -437,14 +437,15 @@ completed, and the app crashed in the same call as at Start on macOS. Qt 6.11.3 
 
 The controller therefore holds collections back while one of the five workflow Loaders is loading. It reads their state
 at each turn of its timer, so a page that is finished, fails or is let go ends the hold in the same way. A hold also
-ends after 30 s, or once the engine's memory passes 512 MB, and that preparation then holds nothing more. Whatever else
-is built in slices (figures of the Report, a structure's 3D scene, rows of a list) does not hold collections back, so
-scrolling never waits for one to be finished at once.
+ends after 30 s, or once the engine's memory passes 512 MB, and that preparation then holds nothing more. The next
+project's pages start with limits of their own. Whatever else is built in slices (figures of the Report, rows of a list)
+does not hold collections back, so scrolling never waits for one to be finished at once.
 
 A collection that is running when a hold begins is finished first, in one go. Afterwards collections go on in steps, with
 both of the engine's marks as they were. Running every collection in one go was tried and dropped: it stopped the window
-for up to 0.3 s while a table was scrolled. This writes fields of Qt's private memory manager (`qv4mm_p.h`). The hold is
-compiled in for Qt 6.11.2 only and is off with any other version: check it again there, or drop it.
+for up to 0.3 s while a table was scrolled. This writes fields of Qt's private memory manager (`qv4mm_p.h`). The hold
+is in effect only where the app is built with Qt 6.11.2 and runs with it. With any other version it is off, though its
+code is still compiled and may need a change there: check it again, or drop it.
 
 ## Scans before the first Save
 

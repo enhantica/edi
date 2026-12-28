@@ -189,6 +189,11 @@ class PageIncubation : public QObject, public QQmlIncubationController {
     void add_page(QObject* loader) {
         if (loader != nullptr && !pages_.contains(loader)) pages_.append(loader);
     }
+    // The pages of the next project get a hold and limits of their own, also when no tick comes between.
+    void end_preparation() {
+        release_collections();
+        given_up_ = false;
+    }
 
    protected:
     void incubatingObjectCountChanged(int count) override {
@@ -199,10 +204,9 @@ class PageIncubation : public QObject, public QQmlIncubationController {
     // The state is read anew each time. The tick after the last slice lets go: the calls that follow a page are done.
     void tick() {
         if (incubatingObjectCount() > 0 && pages_with(kLoading) > 0) {
-            hold_collections();
+            if (!hold_collections()) return;
         } else {
-            release_collections();
-            given_up_ = false;
+            end_preparation();
         }
         if (incubatingObjectCount() == 0) {
             timer_.stop();
@@ -218,27 +222,29 @@ class PageIncubation : public QObject, public QQmlIncubationController {
     }
 
     // A collection that is running is finished first: it does not know what is built from here on. Then none is due, by
-    // the two marks the engine starts one at; its flag gcBlocked does not serve, since it also says that one is running.
-    // The marks are set at each tick, as a collection asked for directly writes both.
-    void hold_collections() {
-        if (given_up_ || !kHoldsCollections || std::strcmp(qVersion(), QT_VERSION_STR) != 0) return;
+    // the two marks the engine starts one at; its flag gcBlocked does not serve, since it also says that one runs. The
+    // marks are set at each tick, as a collection asked for directly writes both. False: nothing is built at this tick,
+    // since the engine refused to finish a collection, inside a critical section of its own. The next asks again.
+    [[nodiscard]] bool hold_collections() {
+        if (given_up_ || !kHoldsCollections || std::strcmp(qVersion(), QT_VERSION_STR) != 0) return true;
         auto* memory = engine()->handle()->memoryManager;
+        if ((held_ && since_.hasExpired(kLongestHoldMs)) ||
+            memory->getAllocatedMem() + memory->unmanagedHeapSize > kLargestHeldHeap) {
+            given_up_ = true;
+            release_collections();
+            return true;
+        }
         if (!held_) {
-            // Refused inside one of the engine's own critical sections: the next tick asks again.
-            if (memory->gcStateMachine->inProgress() && !memory->tryForceGCCompletion()) return;
+            if (memory->gcStateMachine->inProgress() && !memory->tryForceGCCompletion()) return false;
             held_ = true;
             used_slots_ = memory->usedSlotsAfterLastFullSweep;
             unmanaged_limit_ = memory->unmanagedHeapSizeGCLimit;
             since_.start();
             trace_hold();
-        } else if (since_.hasExpired(kLongestHoldMs) ||
-                   memory->getAllocatedMem() + memory->unmanagedHeapSize > kLargestHeldHeap) {
-            given_up_ = true;
-            release_collections();
-            return;
         }
         memory->usedSlotsAfterLastFullSweep = kSlotsNeverDue;
         memory->unmanagedHeapSizeGCLimit = kLimitNeverDue;
+        return true;
     }
     void release_collections() {
         if (!held_) return;
@@ -337,6 +343,11 @@ void add_workflow_page(QObject* loader) {
     QQmlEngine* const engine = qmlEngine(loader);
     if (engine == nullptr) return;
     if (auto* pages = dynamic_cast<PageIncubation*>(engine->incubationController())) pages->add_page(loader);
+}
+void end_page_preparation(QJSEngine* engine) {
+    const auto* qml = qobject_cast<QQmlEngine*>(engine);
+    if (qml == nullptr) return;
+    if (auto* pages = dynamic_cast<PageIncubation*>(qml->incubationController())) pages->end_preparation();
 }
 
 static void configure_engine_settings(QQmlEngine& engine) {

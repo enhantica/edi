@@ -34,15 +34,20 @@ OPENED = (
     'shot("structure", "structure", ["appBar.tab.structure", "wait-settled"]), '
     'shot("project", "project", ["appBar.tab.project", "wait-settled"])'
 )
-CLOSED = (
+# `capture-now` ends a step without a wait for the pages; `report-open-` names trace their actions.
+WHILE_LOADING = (
     'shot("start", "project", ["preference:loggingLevel=Debug", "home.start"]), '
-    'shot("closed", "home", ["close-project", "wait-settled"])'
+    'shot("report-open-1", "project", ["open-cli-project:pd-neut-cwl_lbco-hrpt", "%s", '
+    '"capture-now"]), '
+    'shot("settled", "project", ["wait-settled"])'
 )
+CLOSE = 'close-project'
+REPLACE = 'open-cli-project:pd-neut-cwl_hs-hrpt'
 WORKFLOW_PAGES = 5
 
 
 def run_app(tmp_path: Path, steps: str) -> list[tuple[str, dict]]:
-    """What happened in a start of the app, in order: holds, ticks and steps of collections."""
+    """What happened in a start of the app, in order: holds, actions, ticks, collection steps."""
     walk = tmp_path / 'walk.js'
     walk.write_text(WALK % steps, encoding='utf-8')
     env = {key: value for key, value in os.environ.items() if not key.startswith(('QV4_', 'XDG_'))}
@@ -68,6 +73,8 @@ def run_app(tmp_path: Path, steps: str) -> list[tuple[str, dict]]:
     for line in run.stdout.splitlines():
         if '"event":"collections"' in line:
             happened.append(('hold', json.loads(line[line.index('{') :])))
+        elif '"event":"demo-action"' in line:
+            happened.append(('action', json.loads(line[line.index('{') :])))
         elif '"event":"tick"' in line:
             happened.append(('tick', {}))
         elif 'Preparing to execute the' in line:
@@ -111,7 +118,30 @@ def test_no_collection_runs_while_pages_load(tmp_path: Path) -> None:
     assert in_steps, 'collections run in one go'
 
 
+def holds_around(happened: list[tuple[str, dict]], action: str) -> tuple[dict, list[dict]]:
+    """The last hold or release before an action, and those after it."""
+    place = next(at for at, (what, about) in enumerate(happened) if about.get('action') == action)
+    before = [about for what, about in happened[:place] if what == 'hold']
+    assert before, 'nothing held the collections back before it'
+    return before[-1], [about for what, about in happened[place:] if what == 'hold']
+
+
 @pytest.mark.skipif(sys.platform != 'linux', reason='the code is the same on every system')
-def test_a_closed_project_lets_collections_go(tmp_path: Path) -> None:
-    happened = run_app(tmp_path, CLOSED)
-    assert happened[last_release(happened)][1]['ready'] < WORKFLOW_PAGES, 'it closed too late'
+def test_a_project_closed_while_its_pages_load_lets_collections_go(tmp_path: Path) -> None:
+    happened = run_app(tmp_path, WHILE_LOADING % CLOSE)
+    last_release(happened)
+    before, after = holds_around(happened, CLOSE)
+    assert before['held'] and before['loading'], 'no page was loading when the project closed'
+    assert [about['held'] for about in after] == [False]
+    assert after[0]['ready'] < WORKFLOW_PAGES, 'the pages were ready before the project closed'
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='the code is the same on every system')
+def test_a_project_opened_while_another_loads_gets_its_own_hold(tmp_path: Path) -> None:
+    happened = run_app(tmp_path, WHILE_LOADING % REPLACE)
+    last_release(happened)
+    before, after = holds_around(happened, REPLACE)
+    assert before['held'] and before['loading'], 'no page of the first project was loading'
+    assert [about['held'] for about in after] == [False, True, False]
+    assert after[0]['ready'] < WORKFLOW_PAGES, 'the first project was ready'
+    assert after[-1]['ready'] == WORKFLOW_PAGES, 'let go before the pages were ready'
