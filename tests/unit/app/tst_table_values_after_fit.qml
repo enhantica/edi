@@ -70,12 +70,27 @@ TestCase {
         const picture = grabImage(appWindow.contentItem);
         const box = item.mapToItem(appWindow.contentItem, 0, 0, item.width, item.height);
         verify(box.x >= 0 && box.y >= 0 && box.x + box.width <= appWindow.contentItem.width && box.y + box.height <= appWindow.contentItem.height, "The whole cell lies inside the window");
+        const left = Math.ceil(box.x), top = Math.ceil(box.y);
+        const width = Math.floor(box.x + box.width) - left, height = Math.floor(box.y + box.height) - top;
         const pixels = [];
-        for (let y = Math.ceil(box.y); y < Math.floor(box.y + box.height); ++y)
-            for (let x = Math.ceil(box.x); x < Math.floor(box.x + box.width); ++x)
+        for (let y = top; y < top + height; ++y)
+            for (let x = left; x < left + width; ++x)
                 pixels.push(String(picture.pixel(x, y)));
         verify(new Set(pixels).size > 2, "The cell's value is drawn as text, not left empty");
-        return pixels.join();
+        return {left, top, width, height, pixels: pixels.join()};
+    }
+    function reportDrawnCell(tag, stage, frame) {
+        // Equal consecutive pixels share a run, so a failed row's output retains the entire cell.
+        const runs = [];
+        for (const colour of frame.pixels.split(",")) {
+            const previous = runs[runs.length - 1];
+            if (previous?.[0] === colour)
+                ++previous[1];
+            else
+                runs.push([colour, 1]);
+        }
+        console.info("TABLE_CELL_FRAME " + JSON.stringify({tag, stage, left: frame.left, top: frame.top,
+                     width: frame.width, height: frame.height, runs}));
     }
     function fit() {
         Ui.click(test, Probe, appWindow, "statusBar.fit.button");
@@ -125,8 +140,13 @@ TestCase {
         value.update();
         shown();
         const redrawn = drawn(value);
-        verify(redrawn !== drawnBefore, "The new value looks different from the old one once the cell is drawn again");
-        verify(drawnAfter !== drawnBefore, `After the fit the table draws ${value.text}, the value it holds, not ${textBefore} from before the fit`);
-        verify(drawnAfter === redrawn, "The table draws the same when the cell is drawn once more, so nothing in it was out of date");
+        if (drawnAfter.pixels !== redrawn.pixels || drawnAfter.pixels === drawnBefore.pixels) {
+            reportDrawnCell(data.tag, "before", drawnBefore);
+            reportDrawnCell(data.tag, "after", drawnAfter);
+            reportDrawnCell(data.tag, "redrawn", redrawn);
+        }
+        verify(redrawn.pixels !== drawnBefore.pixels, "The new value looks different from the old one once the cell is drawn again");
+        verify(drawnAfter.pixels !== drawnBefore.pixels, `After the fit the table draws ${value.text}, the value it holds, not ${textBefore} from before the fit`);
+        verify(drawnAfter.pixels === redrawn.pixels, "The table draws the same when the cell is drawn once more, so nothing in it was out of date");
     }
 }
