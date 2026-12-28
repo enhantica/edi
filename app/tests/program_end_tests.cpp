@@ -6,7 +6,9 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QTcpServer>
 #include <QTemporaryDir>
 #include <QThreadPool>
@@ -16,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <future>
 #include <memory>
@@ -25,11 +28,15 @@
 #include <thread>
 #include <vector>
 
+#include "edi/fit_job.hpp"
 #include "edi/hdf5_blocks.hpp"
+#include "edi/io.hpp"
 #include "edi/linked_data.hpp"
 #include "edi/model.hpp"
+#include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/scan_demand.hpp"
+#include "edi/worker.hpp"
 #include "neutral_formats.hpp"
 #include "online_fetch.hpp"
 #include "program_end.hpp"
@@ -363,6 +370,105 @@ int cancel_while_a_server_is_silent() {
     return 0;
 }
 
+// The committed series of three patterns, with the patterns moved behind the file's first block: the reader lists the
+// series from one block and asks for the patterns in another.
+std::string series_of_two_blocks() {
+    QFile file(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"));
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    std::string bytes = file.readAll().toStdString();
+    const auto number = [](std::uint64_t value) {
+        std::string text;
+        for (int i = 0; i < 8; ++i) text += static_cast<char>(value >> (8 * i) & 0xff);
+        return text;
+    };
+    constexpr std::size_t kPatterns = 8224;  // where they are now
+    constexpr std::size_t kLength = 3 * 4 * 8;
+    constexpr std::size_t kFileEnd = 40;  // the superblock's field
+    const std::string patterns = bytes.substr(kPatterns, kLength);
+    const std::size_t address = bytes.find(number(kPatterns));
+    if (address == std::string::npos) return {};
+    const auto block = static_cast<std::size_t>(edi::online::block_size);
+    bytes.replace(address, 8, number(block));
+    bytes.replace(kFileEnd, 8, number(block + kLength));
+    bytes.resize(block);
+    return bytes + patterns;
+}
+
+// A fit of a linked series meets a server that holds a reply, for the block that lists the series or the one with its
+// patterns. A Stop ends the fit as stopped, and the next fit takes every point. A server that drops the connection
+// fails the fit, as before.
+int fit_while_a_server_is_silent(std::uint64_t block, bool drops) {
+    namespace fs = std::filesystem;
+    const std::string bytes = series_of_two_blocks();
+    if (bytes.empty()) return kCode;
+    edi_app::RangeFetcher fetcher;
+    QTcpServer server;
+    if (!server.listen(QHostAddress::LocalHost)) return kCode;
+    bool silent = true;
+    int held_replies = 0;
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&] {
+        QTcpSocket* const socket = server.nextPendingConnection();
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+            const QString asked = QString::fromLatin1(socket->readAll());
+            const auto range = QRegularExpression(QStringLiteral("bytes=(\\d+)-(\\d+)")).match(asked);
+            if (!range.hasMatch()) return;
+            const auto first = range.captured(1).toULongLong();
+            const auto count = range.captured(2).toULongLong() - first + 1;
+            if (silent && first == block * edi::online::block_size) {
+                ++held_replies;
+                if (drops) socket->abort();
+                return;
+            }
+            socket->write(QStringLiteral("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes %1-%2/%3\r\nContent-Length: %4\r\n\r\n")
+                              .arg(first).arg(first + count - 1).arg(bytes.size()).arg(count).toLatin1());
+            socket->write(bytes.data() + first, static_cast<qint64>(count));
+        });
+    });
+
+    const fs::path root = fs::path(folder()->path().toStdString()) / "project";
+    fs::copy(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential", root, fs::copy_options::recursive);
+    edi::online::set_cache_root((fs::path(folder()->path().toStdString()) / "cache").string());
+    edi::Project project = edi::load_project(root.string());
+    edi::BraggPdExperiment& experiment = project.experiment();
+    experiment.data_url = "http://127.0.0.1:" + std::to_string(server.serverPort()) + "/series.h5";
+    experiment.data_digest = edi::online::sha256_hex(bytes);
+    experiment.data_bytes = bytes.size();
+    const std::string table = edi::online::block_table_text(edi::online::block_table_of(bytes));
+    experiment.data_blocks_digest = edi::online::sha256_hex(table);
+    experiment.data_member = edi::nexus::layout(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5").signal;
+    project.sequential_fit.file_pattern = "*";
+    const auto series = edi::online::serve_series_blocks(experiment, "series.h5", experiment.data_url, table, fetcher.transport(), {});
+    if (!series) return kCode;
+    project.linked_series_file = series->path;
+    project.linked_series_file_hold = series->serving;
+    project.linked_series_serving = series->id;
+
+    QObject owner;
+    edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
+        QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
+    });
+    std::optional<edi::FitReport> ended;
+    int fitted = 0;
+    edi::FitJob::Hooks hooks;
+    hooks.file_completed = [&fitted](const edi::ScanFileRecord&) { ++fitted; };
+    hooks.finished = [&ended](const edi::FitReport& report) { ended = report; };
+    edi::FitJob job(project, worker, hooks);
+    const auto told = [&] {
+        std::printf("status %d, %d fitted: %s\n", static_cast<int>(ended->status), fitted, ended->refusal.c_str());
+        return ended->status;
+    };
+    if (!job.start() || !until([&] { return held_replies > 0 || ended; })) return kCode;
+    if (!drops) job.cancel();
+    if (!until([&] { return ended.has_value(); })) std::_Exit(kStillWaits);
+    if (told() != (drops ? edi::FitStatus::ERROR : edi::FitStatus::CANCELLED) || fitted != 0) return kCode;
+    if (ended->refusal.empty() == drops) return kCode;
+    if (drops) return 0;
+    silent = false;
+    ended.reset();
+    if (!job.start() || !until([&] { return ended.has_value(); }, 10s)) return kCode;
+    return told() == edi::FitStatus::DONE && fitted == 3 ? 0 : kCode;
+}
+
 int closing_child(const QByteArray& way) {
     folder().emplace();
     const int code = way == "quit-asked"    ? quit_while_a_chart_waits(edi::ScanDemand::Slot::asked, false)
@@ -372,6 +478,9 @@ int closing_child(const QByteArray& way) {
                      : way == "close-block" ? close_while_a_fit_waits(true)
                      : way == "close-reply" ? close_while_a_server_is_silent()
                      : way == "cancel-reply" ? cancel_while_a_server_is_silent()
+                     : way == "stop-list"   ? fit_while_a_server_is_silent(0, false)
+                     : way == "stop-point"  ? fit_while_a_server_is_silent(1, false)
+                     : way == "drop-point"  ? fit_while_a_server_is_silent(1, true)
                      : way == "two-reader"  ? two_projects_share_a_scan(true)
                      : way == "two-other"   ? two_projects_share_a_scan(false)
                      : way.startsWith("late") ? close_after_the_post(way)
@@ -463,7 +572,7 @@ class ProgramEndTests : public QObject {
 
     void closes_data() {
         QTest::addColumn<int>("unused");
-        for (const char* way : {"quit-asked", "quit-ahead", "quit-settle", "close-file", "close-block", "close-reply", "cancel-reply",
+        for (const char* way : {"quit-asked", "quit-ahead", "quit-settle", "close-file", "close-block", "close-reply", "cancel-reply", "stop-list", "stop-point", "drop-point",
                                 "two-reader", "two-other", "late-post", "late-gone", "late-answer", "gone-file", "gone-block"})
             QTest::newRow(way) << 0;
     }

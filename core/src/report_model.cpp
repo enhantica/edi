@@ -49,6 +49,7 @@
 #include "edi/presentation.hpp"
 #include "edi/pattern_export.hpp"
 #include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/su_text.hpp"
 #include "edi/symmetry.hpp"
@@ -1655,6 +1656,8 @@ ReportModel build_report(const Project& input, const ReportOptions& options, con
         show_template_alone(*alone);
         try {
             scan = scan_template_of(*alone);
+        } catch (const ScanClosed&) {
+            throw;  // stopped: the template's values are not this report
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the template's values, below
         }
         // Calculated where it stays: a project's computed state does not survive a copy or a move.

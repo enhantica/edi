@@ -980,6 +980,7 @@ qt_add_executable(edi_program_end_tests tests/program_end_tests.cpp src/program_
     src/online_fetch.hpp src/online_fetch.cpp)
 target_link_libraries(edi_program_end_tests PRIVATE edi_core Qt6::Core Qt6::Concurrent Qt6::Network Qt6::Test)
 target_include_directories(edi_program_end_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(edi_program_end_tests PRIVATE EDI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 set_target_properties(edi_program_end_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE
     QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 

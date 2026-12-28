@@ -496,8 +496,9 @@ const BraggPdExperiment* hdf5_series_experiment(const Project& project);
 /// dataset, zero-padded to the width of the last index, each read through the HDF5 worker when the fit takes it.
 /// A series linked from the collection or a web address reads `Project::linked_series_file`, its verified copy in the
 /// data cache. Throws std::invalid_argument when the file is missing or not yet downloaded, or does not hold the
-/// member as a series on the experiment's axis.
-std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project);
+/// member as a series on the experiment's axis. `cancelled` ends a read that waits for a block.
+std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project,
+                                                             const std::function<bool()>& cancelled = {});
 /// A linked scan read on demand, for its fit: its listing from the file list, each file (or each point's files) made
 /// local just before the fit reads it (the owner, 2026-12-09). Null for any other scan.
 std::shared_ptr<const crysta::ScanPoints> demand_scan_points(const Project& project,

@@ -25,6 +25,7 @@
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "edi/selectors.hpp"
 #include "edi/threading.hpp"
 #include "canonical_encoding.hpp"
@@ -769,6 +770,8 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
                 }
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
                 outcome->write_record = record_later.take();
+            } catch (const ScanClosed&) {  // stopped while its scan was still being listed: nothing is fitted
+                outcome->result.emplace().status = FitStatus::CANCELLED;
             } catch (const std::exception& refusal) {
                 outcome->refusal = refusal.what();
             } catch (...) {

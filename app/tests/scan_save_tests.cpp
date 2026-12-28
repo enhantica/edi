@@ -6670,7 +6670,9 @@ private slots:
     // A scan linked online whose files are still downloading when a Save as with Copy data begins: the save fetches
     // the rest and checks each against the file list the project saved, so unchanged files are copied and the copy opens
     // without the cache, and a file whose bytes differ from that list is not saved. When the app is left meanwhile, also
-    // at the moment the last file arrives, nothing is written and no download waits on.
+    // at the moment the last file arrives, nothing is written and no download waits on. The same scan's patterns saved
+    // while its last file downloads: a project closed meanwhile leaves no folder, and a file that is refused is told
+    // beside the others' patterns.
     void onlineScanCopiedWhileItsFilesDownload_data() {
         QTest::addColumn<bool>("differs");
         QTest::addColumn<bool>("fitted");
@@ -6680,6 +6682,8 @@ private slots:
         QTest::newRow("fitted before the save") << false << true << QString();
         QTest::newRow("left while a file downloads") << false << false << QStringLiteral("downloading");
         QTest::newRow("left as the last file arrives") << false << false << QStringLiteral("arrived");
+        QTest::newRow("closed while the last patterns are read") << false << false << QStringLiteral("patterns");
+        QTest::newRow("the last patterns are refused") << true << false << QStringLiteral("patterns");
     }
     void onlineScanCopiedWhileItsFilesDownload() {
         QFETCH(bool, differs);
@@ -6737,10 +6741,12 @@ private slots:
 
         // The scan fetches its files newest first. The oldest one's request waits unanswered until the save has
         // begun, as a slow download would; in the second row it then brings other bytes than the list names.
+        const bool patterns = left == QLatin1String("patterns");
         const QString& late = points.front();
         QStringList served;
         std::vector<std::function<void()>> waiting;
         bool holding = !fitted;
+        bool writing = false;  // the patterns are being saved
         edi_app::Session session(nullptr);
         connect(&session, &edi_app::Session::projectChanged, &session, [&] {
             auto* project = session.project();
@@ -6749,6 +6755,8 @@ private slots:
             project->setScanMemberFetcher([&](const QString&, const QString& name, const QString&, const auto& done) {
                 const auto found = files.find(name);
                 if (found == files.end()) return done({}, QStringLiteral("no such file"), false);
+                // The last file is not to be had until its patterns are read, so it holds up no other.
+                if (patterns && name == late && !writing) return done({}, QStringLiteral("not yet"), true);
                 QByteArray content = found->second;
                 if (differs && name == late) content.replace(content.indexOf('1'), 1, "2");
                 const auto answer = [&served, name, content, done] {
@@ -6776,6 +6784,32 @@ private slots:
         project->setIncludeDataOnSave(QStringLiteral("all"));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         const QString copy = root.filePath(QStringLiteral("copy"));
+        if (patterns) {
+            auto* writer = project->patternExport();
+            QSignalSpy saved(writer, &edi_app::PatternExport::saved);
+            QSignalSpy failed(writer, &edi_app::PatternExport::failed);
+            const QDir place(copy);
+            QVERIFY(place.mkpath(QStringLiteral(".")));
+            const auto demand = project->project().linked_scan_demand;
+            QTRY_COMPARE_WITH_TIMEOUT(demand->local_count(), demand->size() - 1, 60000);
+            writing = true;
+            writer->saveAll(QUrl::fromLocalFile(copy));
+            QTRY_VERIFY2_WITH_TIMEOUT(writer->done() == points.size() - 1, failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()), 60000);
+            QTRY_VERIFY_WITH_TIMEOUT(!waiting.empty(), 10000);
+            if (differs) {
+                for (const auto& answer : std::exchange(waiting, {})) answer();
+                QTRY_COMPARE_WITH_TIMEOUT(failed.count(), 1, 60000);
+                QVERIFY2(failed.first().first().toString().contains(late), qPrintable(failed.first().first().toString()));
+            } else {
+                session.closeProject();
+                QTRY_VERIFY_WITH_TIMEOUT(place.entryList({QStringLiteral("*.part")}, QDir::AllEntries | QDir::Hidden).isEmpty(), 10000);
+            }
+            QCOMPARE(saved.count(), 0);
+            const QStringList made = place.entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+            QCOMPARE(made.size(), differs ? 1 : 0);
+            if (differs) QCOMPARE(QDir(place.filePath(made.first())).entryList(QDir::Files).size(), points.size() - 1);
+            return;
+        }
         if (!left.isEmpty()) {
             const auto demand = project->project().linked_scan_demand;
             QVERIFY(demand && !waiting.empty());

@@ -26,6 +26,7 @@
 #include "edi/io.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/safe_names.hpp"
+#include "edi/scan_demand.hpp"
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
 #include "edi/symmetry.hpp"
@@ -714,6 +715,9 @@ PatternsWritten export_scan_patterns(const ScanPatterns& patterns,
         std::vector<std::string> texts;
         try {
             texts = patterns.csv(place);
+        } catch (const ScanClosed&) {  // the read was stopped, by a cancel or the end of the app
+            out.cancelled = true;
+            return out;
         } catch (const std::exception& refusal) {
             out.failed.emplace_back(patterns.dataset(place), refusal.what());
         }

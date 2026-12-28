@@ -6588,19 +6588,27 @@ std::vector<std::string> series_keys(const Project& project, const nexus::Layout
 }
 }  // namespace
 
-std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project) {
+std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project,
+                                                             const std::function<bool()>& cancelled) {
     SeriesFile source = series_file(project);
     auto points = std::make_shared<crysta::ScanPoints>();
     points->keys = series_keys(project, source.layout);
     const BeamModeEnum mode = hdf5_series_experiment(project)->effective_beam_mode();
     points->read = [path = std::move(source.path), layout = std::move(source.layout), known = source.known,
-                    serving = source.serving, mode, recorded = recorded_series_link(project)](const std::string& key) {
+                    serving = source.serving, mode, recorded = recorded_series_link(project),
+                    cancelled](const std::string& key) {
         // Every block comes from the copy checked when the fit began; a recorded file changed since stops the fit.
         if (!recorded.first.empty()) (void)checked_linked_file(recorded.first, recorded.second);
-        const nexus::ServingScope pin(path, serving);  // on whichever thread the fit asks from
-        nexus::Rows rows = nexus::read_rows(path, layout, nexus::point_index(layout, key));
-        to_experiment_axis(layout, known, mode, rows);
-        return crysta::ScanPointRows{std::move(rows.x), std::move(rows.y), std::move(rows.sigma)};
+        // On whichever thread the fit asks from: a Stop ends the wait for a block there too.
+        const nexus::ServingScope pin(path, serving);
+        const ScanWaitCancel stop([&cancelled] { return cancelled && cancelled(); });
+        try {
+            nexus::Rows rows = nexus::read_rows(path, layout, nexus::point_index(layout, key));
+            to_experiment_axis(layout, known, mode, rows);
+            return crysta::ScanPointRows{std::move(rows.x), std::move(rows.y), std::move(rows.sigma)};
+        } catch (const ScanClosed&) {
+            throw crysta::ScanReadCancelled{};
+        }
     };
     return points;
 }
@@ -18212,7 +18220,7 @@ void give_scan_points(const Project& project, crysta::Project& engine, const Can
     // file outside the project is proven the one the project recorded.
     if (hdf5_series_experiment(project) != nullptr) {
         require_recorded_series_file(project);
-        engine.scan_points = hdf5_series_points(project);
+        engine.scan_points = hdf5_series_points(project, should_cancel);
     }
     // A linked scan read on demand fetches each file as the fit reaches it.
     if (project.linked_scan_demand) engine.scan_points = demand_scan_points(project, should_cancel);
@@ -18717,6 +18725,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         throw;
     } catch (const ValidationError&) {
         throw;  // a coded refusal keeps its codes
+    } catch (const ScanClosed&) {
+        throw;  // stopped before its first point
     } catch (const std::exception& error) {
         throw std::invalid_argument(std::string("edi fit_sequential failed: ") + error.what());
     }
