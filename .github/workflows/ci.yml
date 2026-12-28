@@ -2002,6 +2002,12 @@ jobs:
     runs-on: *linux
     steps:
       - *machine
+      - name: The Linux app must be there
+        if: ${{ needs.build-linux.outputs.app_archive != 'success' }}
+        shell: bash
+        run: |
+          echo "::error::The Linux build job stored no app in this run, so the selector checks cannot run."
+          exit 1
       # The runner's temporary folder is known only inside the job, so the receipts' paths are set here.
       - name: Name the selector receipts
         shell: bash
