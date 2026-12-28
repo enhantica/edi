@@ -131,6 +131,10 @@ void require_background_edit(const ExperimentBase& experiment);
 /// None in manual mode. The app refuses a typed or dragged value for any of them and shows them locked.
 std::vector<const Parameter*> estimated_background_values(const ExperimentBase& experiment);
 
+/// Whether a fit gave any of the background's points or terms its value: only a fit gives one an
+/// uncertainty, and a typed value has none.
+bool background_fitted(const ExperimentBase& experiment);
+
 /// After a fit or its undo: an auto-mode experiment's points or terms as they now are become the ones it is compared
 /// with, so the next calculation neither refuses nor estimates again (ADR-0040).
 void record_fitted_background(ExperimentBase& experiment);

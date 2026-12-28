@@ -1478,11 +1478,17 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
                                  ? tr("The point of %1 at %2 was not measured: no fit takes it").arg(name, from)
                                  : tr("The points of %1 from %2 to %3 were not measured: no fit takes them").arg(name, from, to));
     }
-    if (outcome.background_estimated)
+    if (outcome.background_estimated) {
+        const QString said = outcome.fitted_background_replaced
+                                 ? tr("Background of %1 estimated automatically and its fitted "
+                                      "values were replaced")
+                                       .arg(name)
+                                 : tr("Background of %1 estimated automatically").arg(name);
         emit information(outcome.background_note.empty()
-                             ? tr("Background of %1 estimated automatically").arg(name)
-                             : tr("Background of %1 estimated automatically: %2").arg(name, QString::fromStdString(outcome.background_note)));
-    else if (outcome.background_kept)
+                             ? said
+                             : said + QStringLiteral(": ") +
+                                   QString::fromStdString(outcome.background_note));
+    } else if (outcome.background_kept)
         emit information(tr("Background of %1 kept as it was; it is recorded as the estimate for the new data and estimates again "
                             "when the data or the settings change").arg(name));
     else if (!outcome.background_note.empty())
@@ -12870,24 +12876,12 @@ void copy_project_settings(edi::Project& to, const edi::Project& from) {
 }  // namespace
 
 void ProjectViewModel::refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result) {
-    // An experiment whose background a fit refined (a free point or term) loses those values to the new
-    // estimate; it is said in the messages (the owner, 2026-10-21).
-    std::vector<std::string> refined;
-    for (const auto& experiment : project_->experiments) {
-        if (!edi::background_estimate_due(*experiment)) {
-            continue;
-        }
-        bool free = false;
-        for (const auto& point : experiment->background) {
-            free = free || point->intensity.free.get();
-        }
-        for (const auto& term : experiment->background_terms) {
-            free = free || term->coef.free.get();
-        }
-        if (free) {
-            refined.push_back(experiment->name);
-        }
-    }
+    // An experiment whose background a fit gave its values loses them to the new estimate; it is
+    // said in the messages (the owner, 2026-10-21).
+    std::vector<std::string> fitted;
+    for (const auto& experiment : project_->experiments)
+        if (edi::background_estimate_due(*experiment) && edi::background_fitted(*experiment))
+            fitted.push_back(experiment->name);
     std::vector<std::pair<std::string, std::string>> reasons;
     bool refreshed = false;
     try {
@@ -12905,7 +12899,7 @@ void ProjectViewModel::refreshBackgroundEstimates(edi::Edit::AppliedResult* appl
     for (const auto& [name, reason] : reasons) {
         postAutoModelReason(name, reason);
     }
-    for (const std::string& name : refined) {
+    for (const std::string& name : fitted) {
         if (refreshed) {
             emit information(tr("%1: the measured data or the estimate settings changed, so the background was "
                                 "estimated again and its fitted values were replaced.")

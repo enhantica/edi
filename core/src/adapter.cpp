@@ -19805,6 +19805,15 @@ std::vector<const Parameter*> estimated_background_values(const ExperimentBase& 
     return values;
 }
 
+bool background_fitted(const ExperimentBase& experiment) {
+    return std::ranges::any_of(
+               experiment.background,
+               [](const auto& point) { return !point->intensity.uncertainty.get().is_none(); }) ||
+           std::ranges::any_of(experiment.background_terms, [](const auto& term) {
+               return !term->coef.uncertainty.get().is_none();
+           });
+}
+
 void set_background_estimate_max_terms(ExperimentBase& experiment, std::optional<int> max_terms) {
     crysta::BackgroundEstimateOptions check;
     check.max_terms = max_terms;
