@@ -507,7 +507,7 @@ std::uint64_t AssistantWidgetInput::start(Request request) {
     const bool admitted=request.current();
     if(!self || serial_!=originalSerial || request_)return 0;
     QPointF center;
-    if (!admitted || !request.target || !visibleCenter(*request.target, center, request.kind == Kind::Scroll, request.visualOnlyDisabledTarget || request.arm))
+    if (!admitted || !request.target || (!visibleCenter(*request.target, center, request.kind == Kind::Scroll, request.visualOnlyDisabledTarget || request.arm) && !request.opening))
         throw ControlInputRefusal(admitted ? ControlCause::Unavailable : ControlCause::Superseded,"The genuine input control is not visible and current");
     if(!self || serial_!=originalSerial || request_)return 0;
     checkRequestText(request);
@@ -889,6 +889,10 @@ void AssistantWidgetInput::advance() noexcept {
             if (self && serial_ == id && request_ == request && valid && (step_ == Step::ChoicePress || step_ == Step::SearchPress) &&
                 choicePopupOwned() && waitToSettle()) {
                 step_ = rowStep ? Step::ChoiceReveal : Step::SearchReveal;
+                return;
+            }
+            if (self && serial_ == id && request_ == request && valid && request->opening && (step_ == Step::Move || step_ == Step::Press) && waitToSettle()) {
+                step_ = Step::Move;
                 return;
             }
             if (self && serial_ == id && request_ == request)

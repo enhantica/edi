@@ -7694,19 +7694,21 @@ struct AssistantViewModel::State {
         if(!filter || filter->sourceModel()!=run->project->parameters())return false;
         const auto range=widget_free_group_range(run,filter);
         if(range.second<=run->parameter_at)return false;
+        // Each entry is looked up once, not once per row shown: a lookup goes through the whole parameter table.
+        std::map<const ParameterItem*,std::size_t> named;
+        for(std::size_t at=range.first;at<range.second;++at) {
+            const auto& expected=run->parameter_entries[at];
+            if(!widget_parameter_binding_current(expected) || expected.free!=entry->free)return false;
+            ++named[expected.parameter];
+        }
         std::size_t eligible=0;
         for(int row=0;row<filter->rowCount();++row) {
             auto* item=filter->parameterAt(row);
             // Free touches the shown fittable set; Fixed clears every free flag shown, also where the parameter can no
             // longer be fitted. Both leave the rows that are already so as they are.
             if(!item || item->isFree()==entry->free || (entry->free && !item->isFittable()))continue;
-            std::size_t matches=0;
-            for(std::size_t at=range.first;at<range.second;++at) {
-                const auto& expected=run->parameter_entries[at];
-                if(!widget_parameter_binding_current(expected) || expected.free!=entry->free)return false;
-                if(expected.parameter==item)++matches;
-            }
-            if(matches!=1)return false;
+            const auto found=named.find(item);
+            if(found==named.end() || found->second!=1)return false;
             ++eligible;
         }
         const auto begin=run->parameter_entries.begin();
@@ -7745,12 +7747,13 @@ struct AssistantViewModel::State {
                 if(target){control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The original Free-column popup choice is ambiguous"));return;}
                 target=item;
             }
-            if(!menu->property("visible").toBool() || !content || !target || !widget_input->usableTarget(*target)) {
+            if(!menu->property("visible").toBool() || !content || !target) {
                 control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The original Free-column popup choice is not visible and enabled in this window"));return;
             }
         }else if(!widget_reveal_parameter(run,target))return;
         AssistantWidgetInput::Request request;
         request.kind=opened?AssistantWidgetInput::Kind::Free:AssistantWidgetInput::Kind::Navigate;request.target=target;
+        request.opening=opened;
         auto captured_current=[this,run,entry,header,target,content,menu,filter,opened] {
             if(!header || !target || !menu || !filter || !widget_entry_current(run,entry) || !widget_page_selected(run) ||
                 header->window()!=run->window || objectsBelow(*header,QStringLiteral("parameters.freeHeader.menu")).value(0)!=menu ||
@@ -12631,7 +12634,7 @@ struct AssistantViewModel::State {
         if (std::any_of(run->plan->stages.begin(), run->plan->stages.end(), [&](const auto& stage) { return stage.name == outcome.name; }))
             run->stages.append(row);
         // A skipped stage frees nothing and is not played, so it has no step of its own; a stage of two clicks has two.
-        if (outcome.status == "skipped") return;
+        if (!outcome.is_step()) return;
         const auto* registry = widget_parameter_registry();
         const auto clicks = FitViewModel::stagedClicks(++run->told, outcome, registry ? registry->items() : QList<ParameterItem*>{});
         for (const auto& click : clicks) {

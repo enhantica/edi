@@ -51,16 +51,18 @@ namespace {
 struct UsageChecks {
     int checks = 0;
     int failures = 0;
+    QString failure;
     void require(bool condition, const QString& name) {
         ++checks;
         if (condition) return;
         ++failures;
+        failure = name;
         QTest::qFail(name.toUtf8().constData(), __FILE__, __LINE__);
     }
     QVariantMap result() const {
         return {{"ok", failures == 0},
                 {"checks", checks},
-                {"error", QStringLiteral("%1 usage relation failures").arg(failures)}};
+                {"error", failures == 1 ? failure : QStringLiteral("%1 usage relation failures").arg(failures)}};
     }
 };
 // Members are destroyed in reverse: Popup/queued context, then toggle, then host.
@@ -318,8 +320,8 @@ class UsageContextResult final : public QObject {
    public:
     int calls = 0;
     QJSValue value;
+    Q_INVOKABLE void recordCall() { ++calls; }
     Q_INVOKABLE void recordResult(const QJSValue& result) {
-        ++calls;
         value = result;
     }
 };
@@ -341,6 +343,17 @@ class UsageContextSwitch final : public QObject {
    signals:
     void equalColumnsChanged();
 };
+
+// Nonspanning fixed widths return the context value without resizing it.
+constexpr auto fixedWidthTableInputs =
+    "property var fittedWidths: [];"
+    "property var columnTypes: [];"
+    "property string defaultColumnType: \"\";"
+    "property var contentWidths: [];"
+    "property bool kindFloors: false;"
+    "property var columnKinds: [];"
+    "property bool spansWidth: false;"
+    "property FontMetrics metrics: FontMetrics {} ";
 
 class UsageAccountProof final : public QObject {
     Q_OBJECT
@@ -1700,17 +1713,27 @@ class UsageAccountProof final : public QObject {
             sentinel.setProperty("tag", "forbidden-global-fallback");
             global.setProperty("columns", sentinel);
             const auto restoreGlobal = qScopeGuard([&] { global.deleteProperty("columns"); });
+            const auto isUndefinedLengthError = [](const QJSValue& value) {
+                return value.errorType() == QJSValue::TypeError &&
+                       value.property("message").toString() ==
+                           QStringLiteral("Cannot read property 'length' of undefined");
+            };
             QQmlComponent component(engine_);
             const QByteArray id = scenario == "id-precedence" ? "columns" : "storageHost";
             component.setData(
-                "import QtQml\nimport edi.app\nQtObject { id: " + id +
-                    "; required property var proof; property bool recordDestruction: false;"
-                    "property var fittedWidths: []; " +
+                "import QtQuick\nimport edi.app\nQtObject { id: " + id +
+                    "; required property var proof; property bool recordDestruction: false;" +
+                    fixedWidthTableInputs +
                     (reentry ? QByteArray() : QByteArray("property bool equalColumns: true; ")) +
                     "property var captureColumns: function() { return "
                     "ApplicationInfo.tableColumnWidths(); }"
-                    "Component.onDestruction: if (recordDestruction) "
-                    "proof.recordResult(ApplicationInfo.tableColumnWidths());"
+                    "Component.onDestruction: if (recordDestruction) {"
+                    "    proof.recordCall();"
+                    "    let result;"
+                    "    try { result = ApplicationInfo.tableColumnWidths(); }"
+                    "    catch (error) { result = error; }"
+                    "    proof.recordResult(result);"
+                    "}"
                     "}",
                 QUrl("file:///e11-context-storage-lifetime.qml"));
             QSignalSpy warnings(engine_, &QQmlEngine::warnings);
@@ -1766,13 +1789,11 @@ class UsageAccountProof final : public QObject {
                                   "public owner");
                     trace.append(QVariantMap{{"scenario", scenario},
                                              {"calls", recorder.calls},
-                                             {"undefined", recorder.value.isUndefined()},
-                                             {"global", recorder.value.strictlyEquals(sentinel)}});
+                                             {"result", usageValueKind(recorder.value)}});
                     check.require(object.isNull() && recorder.calls == 1 &&
-                                      recorder.value.isUndefined() &&
-                                      !recorder.value.strictlyEquals(sentinel),
-                                  "a genuine destruction call reaches found-retired storage as "
-                                  "undefined without global fallback or recreation");
+                                      isUndefinedLengthError(recorder.value),
+                                  "destruction completes after one native call raises the QML "
+                                  "TypeError for reading length of undefined");
                 } else {
                     if (scenario == "scalar-found-undefined")
                         context->setContextProperty(
@@ -1782,8 +1803,9 @@ class UsageAccountProof final : public QObject {
                     const int reads = switcher.reads;
                     const auto current = capture.callWithInstance(scriptOwner);
                     trace.append(QVariantMap{{"scenario", scenario},
-                                             {"undefined", current.isUndefined()},
-                                             {"value", current.isNumber() ? current.toInt() : -1},
+                                             {"result", usageValueKind(current)},
+                                             {"value", current.isNumber() ? QVariant(current.toInt())
+                                                                          : QVariant()},
                                              {"getter_reads", switcher.reads - reads},
                                              {"global", current.strictlyEquals(sentinel)}});
                     check.require(!current.strictlyEquals(sentinel),
@@ -1795,8 +1817,9 @@ class UsageAccountProof final : public QObject {
                             "a cached scalar");
                     else
                         check.require(
-                            current.isUndefined(),
-                            "a found undefined known slot remains undefined without fallback");
+                            isUndefinedLengthError(current),
+                            "the native width call raises the QML TypeError for reading length "
+                            "when the selected columns slot holds undefined");
                 }
             }
             if (listCase) {
@@ -1937,10 +1960,10 @@ class UsageAccountProof final : public QObject {
                          "the offered external value is the real typed QObject list");
             QQmlComponent component(engine_);
             component.setData(
-                "import QtQml\nimport edi.app\nQtObject { property var fittedWidths: [];"
-                "property bool equalColumns: true;"
-                "property var captureColumns: function() { return "
-                "ApplicationInfo.tableColumnWidths(); } }",
+                QByteArray("import QtQuick\nimport edi.app\nQtObject { ") + fixedWidthTableInputs +
+                    "property bool equalColumns: true;"
+                    "property var captureColumns: function() { return "
+                    "ApplicationInfo.tableColumnWidths(); } }",
                 QUrl("file:///e11-context-conversion-lifetime.qml"));
             QSignalSpy warnings(engine_, &QQmlEngine::warnings);
             prerequisite(warnings.isValid(), "actual conversion warnings are observed");

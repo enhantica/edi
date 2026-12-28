@@ -247258,6 +247258,7 @@ UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_
 UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_fixing_background_uses_the_header_only_if_every_free_box_must_clear[keep-one-free]
 UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_freeing_background_uses_the_header_only_if_it_saves_clicks[few-free]
 UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_freeing_background_uses_the_header_only_if_it_saves_clicks[free-all]
+UNMEASURED:awaiting-source-qualified-app-relink	tests/system/app/test_shown_fit_free_boxes.py::test_joint_fit_keeps_the_hidden_bank_fixed_with_a_datablock_filter
 UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_stop_after_free_all_restores_every_box_before_fit
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[refusal-clean]
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[refusal-modified]

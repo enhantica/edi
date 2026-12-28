@@ -22,7 +22,7 @@ if (window.Plotly) {
 }
 </script>"""
 PROBE = """<script>
-window.addEventListener('load', () => setTimeout(() => {
+window.addEventListener('load', () => setTimeout(async () => {
   try {
   const rect = element => {
     const box = element.getBoundingClientRect();
@@ -173,11 +173,13 @@ window.addEventListener('load', () => setTimeout(() => {
       });
       if (!found) {result.hovers[key] = {missing: true}; continue;}
       const trace = plot.data[found.curveNumber];
+      const xName = trace.xaxis ?? 'x', yName = trace.yaxis ?? 'y';
       window.Plotly.Fx.hover(plot, [{curveNumber: found.curveNumber, pointNumber: found.i}],
-        key === 'tick' ? 'xy2' : 'xy');
+        xName + yName);
+      await new Promise(resolve => setTimeout(resolve, 120));
       // The real Plotly event shape, populated from the trace actually drawn above.
-      const xaxis = plot._fullLayout.xaxis;
-      const yaxis = key === 'tick' ? plot._fullLayout.yaxis2 : plot._fullLayout.yaxis;
+      const xaxis = plot._fullLayout[xName.replace('x', 'xaxis')];
+      const yaxis = plot._fullLayout[yName.replace('y', 'yaxis')];
       const box = plot.getBoundingClientRect();
       const clientX = box.left + xaxis._offset + xaxis.l2p(trace.x[found.i]);
       const clientY = box.top + yaxis._offset + yaxis.l2p(trace.y[found.i]);
@@ -188,8 +190,7 @@ window.addEventListener('load', () => setTimeout(() => {
           x: trace.x[found.i], y: trace.y[found.i],
           text: Array.isArray(trace.text) ? trace.text[found.i] : trace.text,
           customdata: trace.customdata && trace.customdata[found.i],
-          xaxis: plot._fullLayout.xaxis,
-          yaxis: key === 'tick' ? plot._fullLayout.yaxis2 : plot._fullLayout.yaxis}],
+          xaxis, yaxis}],
           event: new MouseEvent('mousemove', {clientX, clientY})});
         return [...document.querySelectorAll(
           '[role=tooltip], [class*=hover], [class*=readout]')].filter(element => {
