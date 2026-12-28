@@ -58,15 +58,12 @@ QString app_local_data_location();
 // only public settings; the UI test's glyph comparison is the proof that FreeType renders.
 void select_freetype_engine(int argc, char** argv);
 void require_freetype_engine();
-// Qt 6.11.2 collects QML garbage in steps, with other work in between. This removes the gaps between the steps: each
-// collection runs to its end while the window waits, unless QV4_GC_TIMELIMIT is set. Call it before the first QML
-// engine, which reads it.
-// - The app: on macOS a Connections of a new page had lost a handler's function when it was completed, and the app
-//   crashed. Without the gaps this is less likely, not impossible: Qt's own test for QTBUG-148459 reaches the same
-//   fault with a full collection, for an object already marked for deletion. Qt 6.11.3 checks for the function.
-// - The test programs, which destroy and rebuild the window in one engine: if the window goes between two steps, the
-//   class of an ObjectModel (the contentModel of a TabBar or SwipeView) can be freed while it is still referenced, and
-//   a later collection crashes. Fixed in Qt after 6.12.0.
+// Qt 6.11.2 collects QML garbage in steps, with other work in between. A program that calls this before its first QML
+// engine runs each collection to its end instead, unless QV4_GC_TIMELIMIT is set. For the test programs, which destroy
+// and rebuild the window in one engine: if the window goes between two steps, the class of an ObjectModel (the
+// contentModel of a TabBar or SwipeView) can be freed while it is still referenced, and a later collection crashes.
+// Fixed in Qt after 6.12.0. The app keeps the steps, since a whole collection stops the window for up to 0.3 s; while
+// it builds pages, configure_engine holds collections back.
 void finish_each_garbage_collection();
 
 }  // namespace edi_app

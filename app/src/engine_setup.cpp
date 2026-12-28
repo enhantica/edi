@@ -2,6 +2,7 @@
 #include "engine_setup.hpp"
 #include "app_info.hpp"
 #include "session.hpp"
+#include "ui_probe.hpp"
 #include <QThread>
 #include <QJSEngine>
 #include <stdexcept>
@@ -27,6 +28,9 @@
 #include <QWheelEvent>
 #include <QWindow>
 #include <QUrl>
+#include <private/qv4engine_p.h>
+#include <private/qv4mm_p.h>
+#include <limits>
 #include <utility>
 #if defined(Q_OS_MACOS)
 #include <pwd.h>
@@ -157,24 +161,66 @@ namespace {
 // around frames it draws, which left an idle window building its pages for seconds; 12 ms slices took about half as
 // long again as 50 ms ones. The timer waits 1 ms between slices: at 0 ms a slice was always due, so a caller processing
 // events until a condition held (a test waiting for layout to settle) never got back control while pages were built.
+//
+// No QML garbage is collected while anything is built in slices, nor until the calls that follow its last slice are
+// done. Qt 6.11.2 collects in steps, which fall between the slices. With such steps forced on Linux, a Connections of a
+// page had lost a handler's function when the page was completed, and the app crashed in the same call as at Start on
+// macOS (as in QTBUG-148459; Qt 6.11.3 checks for it). What is built in one call has no such gap. Afterwards
+// collections go on in steps, so no frame waits for a whole one.
 class PageIncubation : public QObject, public QQmlIncubationController {
    public:
     explicit PageIncubation(QObject* parent) : QObject(parent) {
         timer_.setInterval(1);
-        QObject::connect(&timer_, &QTimer::timeout, &timer_, [this] { incubateFor(50); });
+        QObject::connect(&timer_, &QTimer::timeout, &timer_, [this] {
+            hold_collections();
+            incubateFor(50);
+        });
+        release_.setSingleShot(true);
+        QObject::connect(&release_, &QTimer::timeout, &release_, [this] { release_collections(); });
     }
 
    protected:
     void incubatingObjectCountChanged(int count) override {
         if (count > 0) {
-            timer_.start();
+            if (!timer_.isActive()) {
+                release_.stop();
+                hold_collections();
+                timer_.start();
+            }
         } else {
             timer_.stop();
+            release_.start(0);
         }
     }
 
    private:
-    QTimer timer_;
+    // One that is running is finished first: it does not know what is built from here on. Then none is due, by the two
+    // marks the engine starts one at; its flag gcBlocked does not serve, since it also says that one is running.
+    void hold_collections() {
+        auto* memory = engine()->handle()->memoryManager;
+        if (memory->gcStateMachine->inProgress()) {
+            memory->tryForceGCCompletion();
+        }
+        if (memory->usedSlotsAfterLastFullSweep != kSlotsNeverDue) {
+            used_slots_ = std::exchange(memory->usedSlotsAfterLastFullSweep, kSlotsNeverDue);
+            unmanaged_limit_ = std::exchange(memory->unmanagedHeapSizeGCLimit, kLimitNeverDue);
+            EDI_UI_TRACE("collections", {{"held", true}});
+        }
+    }
+    void release_collections() {
+        auto* memory = engine()->handle()->memoryManager;
+        if (memory->usedSlotsAfterLastFullSweep == kSlotsNeverDue) {
+            memory->usedSlotsAfterLastFullSweep = used_slots_;
+            memory->unmanagedHeapSizeGCLimit = unmanaged_limit_;
+            EDI_UI_TRACE("collections", {{"held", false}});
+        }
+    }
+
+    // As large as the engine's own arithmetic allows: it multiplies the first by 200 and the second by 3.
+    static constexpr std::size_t kSlotsNeverDue = std::numeric_limits<std::size_t>::max() / 200;
+    static constexpr std::size_t kLimitNeverDue = std::numeric_limits<std::size_t>::max() / 4;
+    QTimer timer_, release_;
+    std::size_t used_slots_ = 0, unmanaged_limit_ = 0;
 };
 
 // A bundled font file's family, registered from the base's font resources; empty when the file is missing.

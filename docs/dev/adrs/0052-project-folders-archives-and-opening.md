@@ -385,8 +385,8 @@ Qt does not take controller ownership in setIncubationController; QObject
 parenting supplies that ownership. No controller is shared or restored onto an
 older engine. The existing QTimer interval zero, one timeout connection,
 incubateFor(50), count-based start/stop, page order and readiness protocol remain
-unchanged on desktop and WASM. There is no extra timer, event pump, observer,
-private Qt call, reattachment hook or longer readiness deadline.
+unchanged on desktop and WASM. There is no event pump, observer, reattachment
+hook or longer readiness deadline.
 
 Pinned Qt destroys QObject children in QObject's destructor body, before its
 private-data scoped pointer is destroyed. Therefore the engine-owned controller
@@ -426,6 +426,18 @@ the original offered choice. Closing/dismissing the guard is not a Discard
 receipt, and Reset never bypasses unsaved work merely because the browser lacks
 an accessibility node. No missing browser accessibility subtree is claimed fixed
 by naming: its Qt/WASM role/lifecycle propagation is a separate platform issue.
+
+### No garbage is collected while pages are built
+
+Qt 6.11.2 collects QML garbage in steps of about 5 ms, between which other work runs, so between the slices of a page
+too. With such steps forced on Linux, a `Connections` of a page had lost a handler's function when the page was
+completed, and the app crashed in the same call as at Start on macOS. Qt 6.11.3 checks for the missing function
+(QTBUG-148459), which leaves the page without its handler.
+
+The controller therefore holds collections back from the first unfinished object until none is left and the event loop
+has turned once more. A collection that is running when building begins is finished first, in one go; afterwards they go
+on in steps. Running every collection in one go was tried and dropped: it stopped the window for up to 0.3 s while a
+table was scrolled. This uses Qt's private memory manager (`qv4mm_p.h`), so check it with each new Qt version.
 
 ## Scans before the first Save
 
