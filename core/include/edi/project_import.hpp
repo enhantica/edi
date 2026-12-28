@@ -84,7 +84,8 @@ struct SharedShiftGroup {
 void add_shared_shift_relations(Project& project, const std::vector<SharedShiftGroup>& groups,
                                 const std::function<void(const std::string& path)>& refuse);
 // The same relation for one parameter that moves with several others:
-// `value = start + Σ factor × (leader − leader start)`, written in its shortest form (`b`, `2 * b`, `b + 0.5`). The parameter leaves the fit. Each `id` names the alias of a
+// `value = start + Σ factor × (leader − leader start)`, written in its shortest form (`b`, `2 * b`, `b + 0.5`) where that
+// gives the start within one unit in its last place. The parameter leaves the fit. Each `id` names the alias of a
 // parameter that has none yet.
 struct FollowedShift {
     Parameter* leader = nullptr;

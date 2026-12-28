@@ -33,6 +33,7 @@
 #include "edi/fullprof.hpp"
 #include "fullprof_project_io.hpp"
 #include "gsas_export.hpp"
+#include "identity_bridge.hpp"
 #include "maud_export.hpp"
 #include "topas_export.hpp"
 #include "program_export.hpp"
@@ -382,40 +383,39 @@ void add_term(std::string& text, double factor, const std::string& name) {
     text += name;
 }
 
-// `value = start + Σ factor × (leader − leader start)` in the shortest text with the same value at the start and the
-// same factors: `b`, `2 * b`, `b + 0.5`, or with the starts written out where that is shorter.
+// `value = start + Σ factor × (leader − leader start)` in the shortest text with the same factors that gives the start
+// within one unit in its last place: `b`, `2 * b`, `b + 0.5`. Where no such text does, or it is longer, the starts are
+// written out, which gives the start exactly.
 std::string shift_expression(double start, const std::vector<FollowedShift>& shifts, const std::vector<std::string>& names) {
-    double moved = 0., scale = std::abs(start);
-    for (const auto& shift : shifts) {
-        moved += shift.factor * shift.leader->value.get();
-        scale = std::max(scale, std::abs(shift.factor * shift.leader->value.get()));
-    }
-    // Rounding of the sums above: what is left of a pure multiple.
-    const double rounding = 4. * std::numeric_limits<double>::epsilon() * scale;
-    double rest = start - moved;
-    if (std::abs(rest) <= rounding) rest = 0.;
-    // The fewest digits of the rest that give the start.
-    for (int digits = 1; rest != 0. && digits < std::numeric_limits<double>::max_digits10; ++digits) {
-        const double shorter = rounded_to(rest, digits);
-        if (std::abs(shorter - rest) > rounding) continue;
-        rest = shorter;
-        break;
-    }
     std::string terms, shifted;
-    // A positive rest leads where the first term would begin with a minus.
-    const bool leads = rest > 0. && !shifts.empty() && shifts.front().factor < 0.;
-    if (leads) terms = relation_number(rest);
+    std::map<std::string, double> values;
+    double rest = start;
     if (start != 0.) shifted = relation_number(start);
     for (std::size_t i = 0; i < shifts.size(); ++i) {
-        if (shifts[i].factor == 0.) continue;
-        add_term(terms, shifts[i].factor, names[i]);
         const double from = shifts[i].leader->value.get();
+        values[names[i]] = from;
+        if (shifts[i].factor == 0.) continue;
+        rest -= shifts[i].factor * from;
+        add_term(terms, shifts[i].factor, names[i]);
         add_term(shifted, shifts[i].factor,
                  from == 0. ? names[i] : "(" + names[i] + (from < 0. ? " + " : " - ") + relation_number(std::abs(from)) + ")");
     }
     if (terms.empty()) return relation_number(start);
-    if (rest != 0. && !leads) add_term(terms, rest, "");
-    return terms.size() <= shifted.size() ? terms : shifted;
+    const auto gives_start = [&](const std::string& text) {
+        const double value = constraint_value(text, values);
+        return value == start || value == std::nextafter(start, value);
+    };
+    if (gives_start(terms)) return terms;
+    // The fewest digits of the rest that give the start.
+    for (int digits = 1; rest != 0. && digits <= std::numeric_limits<double>::max_digits10; ++digits) {
+        const double shorter = rounded_to(rest, digits);
+        // A positive rest leads where the first term begins with a minus.
+        std::string text = shorter > 0. && terms.starts_with('-') ? relation_number(shorter) + " - " + terms.substr(1) : terms;
+        if (text == terms) add_term(text, shorter, "");
+        if (text.size() > shifted.size()) break;
+        if (gives_start(text)) return text;
+    }
+    return shifted;
 }
 
 // The aliases and constraints that make parameters follow others' shifts. A parameter that has an alias keeps it.

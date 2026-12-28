@@ -11106,6 +11106,13 @@ std::vector<std::string> constraint_names(const std::string& expression) {
     return out;
 }
 
+double constraint_value(const std::string& text, const std::map<std::string, double>& values) {
+    const crysta::Expression parsed = crysta::parse_expression(text);
+    std::vector<double> at;
+    for (const std::string& name : parsed.references()) at.push_back(values.at(name));
+    return parsed.evaluate(at);
+}
+
 // The engine's own physical domains (crysta/cell_metric.hpp), for the loader.
 std::string cell_domain_message(double a, double b, double c, double alpha_deg, double beta_deg,
                                 double gamma_deg) {

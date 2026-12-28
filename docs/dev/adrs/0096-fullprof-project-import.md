@@ -59,7 +59,9 @@ describes the equivalent manual construction through normal project actions.
    starting value and use native parameter aliases and affine constraints for shared shifts.
    Every importer writes such a constraint in its shortest form with the same value now and the same factors: `a = b`,
    `a = 2 * b`, `a = b + 0.5`, or `a = 0.5 + 0.333 * (b - 0.1)` where that is shorter, each number in the fewest digits
-   that read back as the same double. A saved project keeps the form it was written in.
+   that read back as the same double. A short form is taken only where the written text, evaluated as a calculation does,
+   gives the start within one unit in its last place; elsewhere, as for two terms that nearly cancel, the starts are
+   written out. A saved project keeps the form it was written in.
    Transform the refinement directions when equivalent profile coefficients change basis.
    A declared zero refined-parameter count imports a fixed model.
 5. Compatible polynomial CW and TOF instrument resolution files supply values for the native
