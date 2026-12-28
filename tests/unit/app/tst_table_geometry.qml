@@ -797,9 +797,9 @@ Item {
             armPolicyEscapes(data, records[0], records[1]);
             verify(Math.abs(widths[1][0] - widths[0][0]) < 0.6, "Numbering remains content-sized as the sidebar grows");
         }
-        function test_datablock_names_fit_until_the_table_reaches_its_minimum_data() {
-            return [{tag: "ordinary", scan: false}, {tag: "scan-with-extracts", scan: true}];
-        }
+        function test_ordinary_datablock_names_at_minimum_width() { checkDatablockNamesFit({scan: false}); }
+        function test_scan_datablock_names_with_extracts_at_minimum_width() { checkDatablockNamesFit({scan: true}); }
+
         function openDatablockScan(names) {
             const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/scan-sequential"));
             const file = "analysis/analysis.edi";
@@ -870,7 +870,7 @@ Item {
                 Preferences.toolTipLevel = level;
             }
         }
-        function test_datablock_names_fit_until_the_table_reaches_its_minimum(data) {
+        function checkDatablockNamesFit(data) {
             const longName = data.scan ? "experimentLongCalibrationNameForTheWarmDetectorAndDownstreamMonitor2026"
                 : "experimentCalibrationForTheWarmDetector2026";
             const names = [data.scan ? longName + "A" : "experiment1", data.scan ? longName + "B" : longName];

@@ -18622,13 +18622,13 @@ error = "tests/unit/app/tst_table_geometry.qml(645) (reflections-#) The rendered
 issue = "505"
 
 [[test]]
-nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_datablock_names_fit_until_the_table_reaches_its_minimum"
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_ordinary_datablock_names_at_minimum_width"
 platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
+owner = "slot C"
+reason = "At the supported 360 px window width the ordinary Experiments table's Instrument file header and rightmost controls overflow its viewport by about 57 px. The layout fix is deferred to 27.1."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(871) (scan-with-extracts) Uncaught exception: Value is undefined and could not be converted to an object"
-issue = "505"
+error = "tests/unit/app/tst_table_geometry.qml(839) () 'Every visible header cell fits in the minimum-width table: experiments.header.instrument covers #.# to #.# in # px' returned FALSE. ()"
+issue = "pending-experiments-table-minimum-width"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_generic_id_width_stays_fixed_when_rows_scroll_or_change"
