@@ -117,8 +117,10 @@ run them. `Report` compares that list with what the parts recorded.
 - Tests stop 5 minutes before the job's limit, so the record is uploaded and the failures are in the log. A test
   that runs past 10 minutes (`EDI_TEST_MINUTES`) fails with the line it was on, and its part goes on with the next
   test. The rule is 30 minutes for a job. The Linux test parts keep to it; the macOS test parts have
-  90, because at 30 every part was cut inside the shared set-up of the project tests (2026-12-26).
-- The Linux system parts have 90 minutes for a time. At 30, twelve of the 24 were cut (2026-12-26), so there were no
+  240 until a run passes. At 30 every part was cut inside the shared set-up of the project tests (2026-12-26), and at 90
+  before the Qt Quick files ended (2026-12-28); by the times of the steps that ended, the longest part needs about 175.
+  More parts were rejected: each repeats about 20 minutes of set-up and builds the shared set-up of the project tests again.
+- The system parts on Linux and macOS have 90 minutes for a time. At 30, twelve of the 24 were cut (2026-12-26), so there were no
   times to split them by. The first full run whose parts all end gives those times; then the parts are split by them
   and the limit goes back to 30. More parts now was rejected: without times they would be split by count again.
 - The browser checks run in three parts on a full route, side by side: the app's own checks, the fits on both routes,
