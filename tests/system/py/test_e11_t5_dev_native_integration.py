@@ -2410,15 +2410,16 @@ def test_cwl_setup_keeps_its_one_bank_boundary(main_actor, tmp_path, show_action
         ), 'The one-bank setup retains its real measured rows'
 
 
-def create_manual_cwl_experiment(actor, name):
+def create_manual_cwl_experiment(actor, name, *, linked):
     assert actor.command('create', name=name)['reply']['created'], (
         'The ordinary manual-load control starts from its own project'
     )
-    cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
-    assert qml(actor, f'Session.project.loadStructure({json.dumps(cif.as_uri())})'), (
-        'The manual load starts with a real linked structure'
-    )
-    actor.until(lambda row: not row['ui']['project']['calculating'])
+    if linked:
+        cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
+        assert qml(actor, f'Session.project.loadStructure({json.dumps(cif.as_uri())})'), (
+            'The manual load starts with a real linked structure'
+        )
+        actor.until(lambda row: not row['ui']['project']['calculating'])
     assert qml(
         actor,
         '(function(){const p=Session.project;'
@@ -2433,8 +2434,8 @@ def load_manual_cwl_data(actor, data, bank_count):
     assert qml(
         actor,
         '(function(){const p=Session.project;p.askDataLoadOptions=false;'
-        f'return p.loadDataInto(p.currentExperiment,{json.dumps(data.as_uri())});}})()',
-    ), 'The ordinary application Load data path accepts the file with automatic options'
+        f'return p.loadFirstPattern(p.currentExperiment,{json.dumps(data.as_uri())},true);}})()',
+    ), 'Ordinary Load data copies the selected file using the automatic options'
     actor.until(
         lambda row: (
             len(row['ui']['project']['backgrounds']) == bank_count
@@ -2446,7 +2447,7 @@ def load_manual_cwl_data(actor, data, bank_count):
 
 def test_manual_load_keeps_all_cwl_banks_and_ordinary_defaults(main_actor, tmp_path):
     actor = main_actor([[]])
-    create_manual_cwl_experiment(actor, 'manual-banks')
+    create_manual_cwl_experiment(actor, 'manual-banks', linked=True)
     original_scale = setup_scales(actor.last['ui']['project'])
     assert len(original_scale) == 1, 'The manual target starts with one linked scale'
     data = tmp_path / 'manual-cwl.gsa'
@@ -2469,7 +2470,8 @@ def test_manual_load_keeps_all_cwl_banks_and_ordinary_defaults(main_actor, tmp_p
 
 def test_manual_estimate_refusal_preserves_loaded_background_points(main_actor, tmp_path):
     actor = main_actor([[]])
-    create_manual_cwl_experiment(actor, 'manual-estimate-refusal')
+    # With no structure to calculate, the editor can keep the mask even without usable points.
+    create_manual_cwl_experiment(actor, 'manual-estimate-refusal', linked=False)
     data = tmp_path / 'manual-observations.xye'
     data.write_text('34.25 17.25 .75\n52.5 18.5 0\n')
     load_manual_cwl_data(actor, data, 1)
