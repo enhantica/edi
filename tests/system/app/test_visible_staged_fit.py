@@ -62,6 +62,7 @@ CLOSING_NAMES = {
 }
 CONSTANT = 'experiment.background[1].coef'
 LA_ADP = 'structure.atom_sites[La].adp_iso'
+MIXED_SITE_WINDOW = (70, 125)
 PROFILE = [
     'experiment.instrument_profile.broad_lorentz_x',
     'experiment.instrument_profile.broad_lorentz_y',
@@ -109,24 +110,24 @@ WATCH = """
             if (item.free && item.fittable)
                 independent.push(item.path);
         }
-        let curve = [];
-        for (let row = 0; row < pattern.count; row += Math.max(1, Math.floor(pattern.count / 41)))
-            curve.push(pattern.data(pattern.index(row, 0), 260));
+        const curve = [];
+        const axis = [];
+        const stride = Math.max(1, Math.floor(pattern.count / 41));
+        for (let row = 0; row < pattern.count; row += stride) {
+            const index = pattern.index(row, 0);
+            axis.push(pattern.data(index, 257));
+            curve.push(pattern.data(index, 260));
+        }
         const objects = testAppObjects.snapshot();
         const chart = objects.some(o => o.objectName === 'chart' && o.visible);
-        const marked = new Set();
+        const boxes = [];
         for (const control of objects) {
-            if (!control.visible)
+            if (!control.visible || !control.objectName.startsWith('parameters.free.'))
                 continue;
-            if (control.objectName.startsWith('parameters.free.') && control.checked) {
-                const row = objects.find(o => o.objectName === control.objectName
-                                         .replace('parameters.free.', 'parameters.row.'));
-                if (row)
-                    marked.add(row.path);
-            } else if (control.item && typeof control.item.path === 'string'
-                       && control.fit === true) {
-                marked.add(control.item.path);
-            }
+            const row = objects.find(o => o.objectName === control.objectName
+                                     .replace('parameters.free.', 'parameters.row.'));
+            if (row)
+                boxes.push([row.path, control.checked]);
         }
         const {aliases, constraints} = project.analysis;
         const bindings = Array.from({length: aliases.count}, (_, i) =>
@@ -139,8 +140,7 @@ WATCH = """
              constraints.text(i, 'enabled')]);
         return {free: free.sort(), independent: independent.sort(),
                 relations: {aliases: bindings.sort(), enabled, constraints: ties.sort()},
-                values, curve, chi: status.text, chart,
-                marked: Array.from(marked).sort(),
+                values, axis, curve, chi: status.text, chart, boxes,
                 visible: button.visible && status.visible};
     }
     watch.snapshot = snapshot;
@@ -176,8 +176,11 @@ WATCH = """
             return;
         Qt.callLater(() => {
             if (!watch.log.results[stage] && watch.log.clicks.length === stage
-                    && !project.fit.running && !project.calculating)
-                watch.log.results[stage] = snapshot();
+                    && !project.fit.running && !project.calculating) {
+                const settled = snapshot();
+                if (settled.curve.some(Number.isFinite))
+                    watch.log.results[stage] = settled;
+            }
         });
     }
     project.fit.runningChanged.connect(recordSettledStage);
@@ -552,9 +555,15 @@ def test_each_stage_clicks_fit_once_with_just_its_own_free_boxes(two_stage_playb
         visible_pair(events[i : i + 2]) for i in range(0, len(events), 2)
     ), 'Every Fit click has exactly one delivered attempt and completion'
     selections = [fitted, [SCALE], *[fitted for _ in stages[2:]]]
-    assert (
-        [click['free'] for click in clicks] == [click['marked'] for click in clicks] == selections
-    ), 'The visible boxes match the all-selected, scale-first and full second-attempt fits'
+    assert [click['free'] for click in clicks] == selections, (
+        'Each click uses the exact all-selected, scale-first or full second-attempt selection'
+    )
+    # Playback visits categories and scrolls to the edited rows; Fit uses the whole selection.
+    for click, selection in zip(clicks, selections, strict=True):
+        boxes = click['boxes']
+        assert boxes and boxes == [[path, path in selection] for path, _ in boxes], (
+            'Every displayed Free box matches its stage selection at the actual Fit click'
+        )
     assert all(
         set(stage['tried']) == ({SCALE} if stage['name'] == 'structure.scale' else set(fitted))
         for stage in (
@@ -1229,8 +1238,8 @@ def mixed_site_project(tmp_path):
     # the unconstrained profile trial reach the Lorentz-Y width check.
     experiment.write_text(
         text
-        .replace('1 0 5\n', '1 0 70\n')
-        .replace('2 165 180\n', '2 125 180\n')
+        .replace('1 0 5\n', f'1 0 {MIXED_SITE_WINDOW[0]}\n')
+        .replace('2 165 180\n', f'2 {MIXED_SITE_WINDOW[1]} 180\n')
         .replace(
             '_instrument_profile.broad_gauss_w 0.1()', '_instrument_profile.broad_gauss_w 0.25'
         ),
@@ -1407,21 +1416,23 @@ def check_closing_rollbacks(live, trace, late, fit_count):
     live_clicks = [i for i, event in enumerate(live) if event == 'click']
     assert len(live_clicks) == fit_count, 'Every trial reaches the visible Fit button'
     assert live[live_clicks[late] + 1 :] == [
-        'undo_attempt',
-        'undo_click',
         'attempt',
         'click',
         'undo_attempt',
         'undo_click',
-    ], 'Both closing rejections press the armed Undo button and deliver its real click'
+    ], 'The held retry continues the closing trial, and its rejection delivers the real Undo'
     ui = trace['ui']
     fit_events = [i for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL]
     assert len(fit_events) == 2 * fit_count, 'The work report records each actual Fit'
     gap = ui[fit_events[-3] + 1 : fit_events[-2]]
-    undo = [event for event in gap if control_name(event) == UNDO_CONTROL]
-    assert visible_selection_after_undo(gap, undo), (
-        'The closing trial visibly undoes and reselects before the held retry'
-    )
+    edits = [event for event in gap if SELECTION_CONTROL.match(control_name(event))]
+    assert (
+        not any(control_name(event) == UNDO_CONTROL for event in gap)
+        and len(edits) == 2
+        and control_name(edits[0]) == control_name(edits[1])
+        and control_name(edits[0]).startswith('parameters.free.')
+        and visible_pair(edits)
+    ), 'The closing trial continues with one delivered Free-box change and no intervening Undo'
     tail = ui[fit_events[-1] + 1 :]
     undo = [event for event in tail if control_name(event) == UNDO_CONTROL]
     assert visible_pair(undo, enabled_at_start=False) and not any(
@@ -1445,16 +1456,34 @@ def test_closing_fit_does_not_release_the_physically_rejected_lorentz_y(mixed_si
     assert [set(click['free']) for click in clicks[late:]] == [{x, y, LA_ADP}, {x, LA_ADP}], (
         'The closing trial and its retry use the intended visible Free boxes'
     )
+    assert trace['clicks'][late + 1]['values'][y] == 0, (
+        'The retry starts with the rejected Lorentz-Y held at its physical limit'
+    )
     check_closing_rollbacks(live, trace, late, len(fits))
     kept = trace['results'].get(str(late))
-    assert kept and kept['curve'] and all(math.isfinite(value) for value in kept['curve']), (
-        'The accepted checkpoint publishes a calculated curve before the closing trial'
-    )
+    assert kept, 'The accepted checkpoint publishes a calculated curve before the closing trial'
+    fitted_curve = [
+        value
+        for x, value in zip(kept['axis'], kept['curve'], strict=True)
+        if MIXED_SITE_WINDOW[0] < x < MIXED_SITE_WINDOW[1]
+    ]
+    assert len(fitted_curve) > 1 and all(
+        value is not None and math.isfinite(value) for value in fitted_curve
+    ), 'The kept calculation exposes finite samples throughout the fitted window'
     final = trace['final']
     held = {row['path']: row for row in report['held']}
-    assert held[y]['rule'] == 'negative' and held[y]['value'] == 0 and held[y]['fitted'] < 0, (
-        'The result distinguishes the rejected negative coefficient from its physical limit'
+    # The held row carries the rule and limit. The report text gives the rejected value.
+    reported_y = re.search(
+        rf'^{re.escape(y)} \| negative \| (\d+\.\d+) \| (-\d+\.\d+) \|',
+        trace['report_text'],
+        re.MULTILINE,
     )
+    assert (
+        held[y] == {'path': y, 'rule': 'negative', 'value': 0}
+        and reported_y
+        and float(reported_y[1]) == 0
+        and float(reported_y[2]) < 0
+    ), 'The result distinguishes the rejected negative coefficient from its physical limit'
     assert final['independent'] == kept['independent'] == sorted([x, LA_ADP]), (
         'The published fit restores the accepted independent selection'
     )
@@ -1464,9 +1493,9 @@ def test_closing_fit_does_not_release_the_physically_rejected_lorentz_y(mixed_si
     assert final['values'][y] == 0 and final['values'] == pytest.approx(
         kept['values'], rel=1e-12, abs=1e-12
     ), 'Undo restores all the kept values, including Lorentz-Y at zero'
-    assert final['curve'] == pytest.approx(kept['curve'], rel=1e-9, abs=1e-10), (
-        'The displayed calculation after Undo is the curve of the kept fit'
-    )
+    assert final['axis'] == kept['axis'] and final['curve'] == pytest.approx(
+        kept['curve'], rel=1e-9, abs=1e-10
+    ), 'Undo restores the calculated curve on the same axis, including its excluded gaps'
     closing = report['stages'][-1]
     assert (closing['name'], closing['status'], closing['reason'], closing['iterations']) == (
         'weak_terms',
