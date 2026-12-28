@@ -922,7 +922,7 @@ void ReportViewModel::prepareSave() {
     if (!current() && build()) {
         publishModel();  // at once: the preview draws this model before its figures are taken
     }
-    figures_generation_ = adopted_generation_;
+    figures_json_ = json_;
     figures_.clear();
 }
 
@@ -1073,15 +1073,17 @@ void ReportViewModel::saveReport(const QString& fontFamily) {
     project_.notifyProjectEdited();
     if (project_.retired_) return;
     const QHash<QString, QImage> images = takeFigures();
-    // The PDF's figures were taken from the model prepareSave brought up to date; a change since would write them with
-    // another build's text and digest, so the save is refused and is made again.
-    if (!images.isEmpty() && (!current() || adopted_generation_ != figures_generation_)) {
-        emit saveFailed(tr("The report changed while its figures were taken; save it again"));
-        return;
-    }
+    const std::string drawn = std::exchange(figures_json_, {});
     // A save writes what the project is now: it builds here when the model is not the newest.
     if (!current() && build()) {
         QMetaObject::invokeMethod(this, [this] { publishModel(); }, Qt::QueuedConnection);
+    }
+    // The PDF's figures were taken from the model prepareSave brought up to date. A report that says something else now
+    // would go with the figures of another one, so the save is refused. Built again with the same content, as when the
+    // texts of a project just opened are ready, it keeps them.
+    if (!images.isEmpty() && json_ != drawn) {
+        emit saveFailed(tr("The report changed while its figures were taken; save it again"));
+        return;
     }
     const edi::Project& project = project_.project();
     const QString base = fileStem();

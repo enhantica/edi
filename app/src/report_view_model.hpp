@@ -220,7 +220,7 @@ class ReportViewModel : public QObject {
     // the files written before it keep their rows. Answers with saved, or saveFailed for each failure.
     Q_INVOKABLE void saveReport(const QString& fontFamily);
     // Brings the model up to date now, before a save takes the preview's figures: the figures, the text and the written
-    // digests then come from one build. saveReport refuses figures taken from another build.
+    // digests then come from one report. saveReport refuses the figures of a report that says something else.
     Q_INVOKABLE void prepareSave();
     // One of the preview's figures for the next save's PDF, by its name in the static text (structure-0, pattern-1,
     // ...); a null image is left out.
@@ -420,7 +420,7 @@ class ReportViewModel : public QObject {
     bool current() const { return !dirty_ && adopted_generation_ == build_generation_; }
     // Withdraws the latest request (hidden page or a synchronous save).
     void withdrawBuilds() const;
-    std::uint64_t figures_generation_ = 0;  // the build prepareSave brought the model to
+    std::string figures_json_;  // the report prepareSave brought the model to, whose figures the PDF takes
     QHash<QString, QImage> figures_;  // setFigure's images, which the next save takes
     QStringList last_saved_figures_;
 };

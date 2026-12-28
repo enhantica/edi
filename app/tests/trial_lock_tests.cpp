@@ -3570,6 +3570,48 @@ private slots:
         QVERIFY(!QDir(folder.path()).exists("reports"));
         QVERIFY(project.assistantProject()->report_files.empty());
     }
+    // A PDF takes its figures before the report is written. The report made again meanwhile with the same content, as
+    // when the texts of a project just opened are ready, keeps them; one that an edit changed does not.
+    void figuresHoldWhileTheReportSaysTheSame_data() {
+        QTest::addColumn<bool>("edited");
+        QTest::newRow("made again") << false;
+        QTest::newRow("edited") << true;
+    }
+    void figuresHoldWhileTheReportSaysTheSame() {
+        QFETCH(bool, edited);
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
+        ProjectViewModel& project = *session.project();
+        project.assistantProject()->report_html_offline = false;
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 30000);
+        ReportViewModel& report = *project.report();
+        report.setWritesPdf(true);
+        QImage figure(16, 16, QImage::Format_ARGB32);
+        figure.fill(Qt::white);
+        QSignalSpy failures(&report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(&report, &ReportViewModel::saved);
+        report.prepareSave();
+        report.setFigure(QStringLiteral("structure-0"), figure);
+        if (edited) {
+            auto& cell = project.assistantProject()->structures[0]->cell.length_a;
+            QVERIFY(project.applyRecordedEdit(project.valueEdit(cell, cell.value.get() + 0.002), false).applied);
+            QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 30000);
+        }
+        report.refresh();
+        report.saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(failures.count(), edited ? 1 : 0);
+        QCOMPARE(saved.count(), edited ? 0 : 1);
+        if (!edited) return;
+        QVERIFY(failures.front().front().toString().contains(QStringLiteral("while its figures were taken")));
+        // Taken again, they are the new report's.
+        report.prepareSave();
+        report.setFigure(QStringLiteral("structure-0"), figure);
+        report.saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(failures.count(), 1);
+        QCOMPARE(saved.count(), 1);
+    }
     void reportBetweenTurnsRetiresCandidate() {
         QTemporaryDir copy;
         QVERIFY(!lbcoCopy(copy).isEmpty());

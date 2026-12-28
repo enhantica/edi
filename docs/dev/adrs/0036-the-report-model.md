@@ -77,7 +77,8 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
    run on over pages with its header repeated on each, and draws the figures as images of copies of the preview's
    figures in the light colours, whatever the app's theme, as a PDF is for print, grabbed at twice their size. When a
    figure cannot be drawn, or for 10 seconds no frame is drawn and no figure arrives, the save writes no file and names
-   the figure: a report without one is easily taken for the whole one. Its text
+   the figure: a report without one is easily taken for the whole one. A report whose content changes while its figures
+   are taken is not saved; one only made again with the same content is. Its text
    is printed in the light theme's ink too, and its tables' borders are finer and lighter than the HTML report's, as
    they print bolder. The PDF and the HTML report show the same groups: a group the Contents include, the reflections
    and the measured data among them, is shown in full in both, the HTML's tables every row (the owner, 2026-10-14). The
