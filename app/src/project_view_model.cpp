@@ -14387,6 +14387,12 @@ void ProjectViewModel::forgetFreedMarks() {
     if (analysis_ != nullptr) analysis_->constraints()->forgetFreed();
 }
 
+// The tables tell of every change of their rows, and most leave this as it was.
+void ProjectViewModel::rows_waiting_changed() {
+    const bool waiting = rowsWaiting();
+    if (std::exchange(rows_waited_, waiting) != waiting) emit rowsWaitingChanged();
+}
+
 bool ProjectViewModel::rowsWaiting() const {
     return (analysis_ != nullptr && analysis_->constraints()->holdsTyped()) ||
            std::ranges::any_of(experiment_models_, [](const ExperimentViewModel* experiment) { return experiment->excludedRegions()->holdsTyped(); });
