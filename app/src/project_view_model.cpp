@@ -8128,10 +8128,13 @@ bool ProjectViewModel::setParametersFree(const QList<ParameterItem*>& parameters
         for(const auto* member:input->members) {
             const auto* item=registry_->find(member);
             if(!item || std::count(input->members.begin(),input->members.end(),member)!=1)return false;
-            if(free?item->isFittable():item->isFree())++expected;
+            if(item->isFree()!=free && (!free || item->isFittable()))++expected;
         }
-        if(expected!=static_cast<std::size_t>(parameters.size()))return false;
+        // The menu's Free names every fittable row shown, those already free too: they stay as they are.
+        if(expected!=static_cast<std::size_t>(std::count_if(parameters.begin(),parameters.end(),
+            [free](const auto* item) {return item && item->isFree()!=free;})))return false;
         for(const auto* item:parameters) {
+            if(item && item->isFree()==free)continue;
             if(!item || registry_->find(item->parameter())!=item ||
                 std::count(input->members.begin(),input->members.end(),item->parameter())!=1 ||
                 std::count(parameters.begin(),parameters.end(),item)!=1 || (free?!item->isFittable():!item->isFree()))return false;

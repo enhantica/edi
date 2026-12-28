@@ -7698,8 +7698,8 @@ struct AssistantViewModel::State {
         for(int row=0;row<filter->rowCount();++row) {
             auto* item=filter->parameterAt(row);
             // Free touches the shown fittable set; Fixed clears every free flag shown, also where the parameter can no
-            // longer be fitted, and leaves the rows already fixed as they are.
-            if(!item || (entry->free ? !item->isFittable() : !item->isFree()))continue;
+            // longer be fitted. Both leave the rows that are already so as they are.
+            if(!item || item->isFree()==entry->free || (entry->free && !item->isFittable()))continue;
             std::size_t matches=0;
             for(std::size_t at=range.first;at<range.second;++at) {
                 const auto& expected=run->parameter_entries[at];
@@ -7711,7 +7711,7 @@ struct AssistantViewModel::State {
         }
         const auto begin=run->parameter_entries.begin();
         const auto changing=std::count_if(begin+static_cast<std::ptrdiff_t>(range.first),begin+static_cast<std::ptrdiff_t>(range.second),
-            [](const auto& each){return each.free || each.parameter->isFree();});
+            [](const auto& each){return each.parameter->isFree()!=each.free || (each.free && !each.parameter->isFittable());});
         return eligible>1 && eligible==static_cast<std::size_t>(changing);
     }
     void widget_free_group(const std::shared_ptr<NativeWidget>& run,bool opened,
@@ -12075,8 +12075,10 @@ struct AssistantViewModel::State {
     }
     // The boxes to change so the live project shows exactly `free`: every one of them ticked and every other box clear, a
     // box free before the sequence included. A parameter a relation sets has no box to change. With `following`, only
-    // the boxes to clear because `target` ties their parameters, while they still can be.
-    QJsonArray visible_sequence_flags(edi::Project& target, const std::set<std::string>& free, bool following) {
+    // the boxes to clear because `target` ties their parameters, while they still can be. `clear` gets the paths of the
+    // boxes that are clear and stay so.
+    QJsonArray visible_sequence_flags(edi::Project& target, const std::set<std::string>& free, bool following,
+                                      std::set<QString>* clear = nullptr) {
         std::set<std::string> tied;
         if (following)
             for (const auto& entry : edi::parameter_entries(target))
@@ -12103,6 +12105,7 @@ struct AssistantViewModel::State {
             if (leader)
                 for (const auto* copy : edi::shared_group(live, *entry.parameter))
                     if (const auto at = path_of.find(copy); at != path_of.end()) wanted = wanted || free.count(at->second) != 0;
+            if (clear && !wanted && !entry.parameter->free.get()) clear->insert(QString::fromStdString(entry.path));
             if (entry.parameter->free.get() == wanted || (following && (wanted || !tied.count(entry.path)))) continue;
             std::string kind = entry.block_kind + '/' + entry.category + '/' + entry.name.substr(0, entry.name.find('_'));
             found.emplace_back(std::move(kind), QJsonObject{{"path", QString::fromStdString(entry.path)}, {"free", wanted}});
@@ -12110,6 +12113,32 @@ struct AssistantViewModel::State {
         std::ranges::stable_sort(found, {}, &std::pair<std::string, QJsonObject>::first);
         QJsonArray rows;
         for (auto& [kind, row] : found) rows.append(std::move(row));
+        return rows;
+    }
+    // Most boxes of a category are to be ticked and a few stay clear: the header's menu ticks them all, and the next pass
+    // of visible_sequence_sync, which runs before any Fit, clears the few again. `rows` when that takes no fewer clicks.
+    QJsonArray visible_sequence_tick_all(const QJsonArray& rows, const std::set<QString>& clear) const {
+        constexpr qsizetype menu_clicks = 2;
+        auto* table = widget_named("parameters.list");
+        const auto* filter = table ? qobject_cast<ParameterFilterModel*>(table->property("sourceModel").value<QObject*>()) : nullptr;
+        const auto* registry = widget_parameter_registry();
+        if (!show_actions || !filter || !registry || filter->sourceModel() != project->parameters()) return rows;
+        std::set<QString> ticked;
+        for (const auto& row : rows)
+            if (row.toObject().value("free").toBool()) ticked.insert(row.toObject().value("path").toString());
+        struct Boxes { QJsonArray all; qsizetype extra = 0; bool known = true; };
+        std::map<QString, Boxes> categories;
+        for (const auto* item : registry->items()) {
+            if (!item || item->isFree() || !item->isFittable() || project->parameters()->numberOf(item) == 0) continue;
+            auto& boxes = categories[filter->categoryFor(item)];
+            boxes.all.append(QJsonObject{{"path", item->path()}, {"free", true}});
+            if (ticked.count(item->path())) continue;
+            ++boxes.extra;
+            boxes.known = boxes.known && clear.count(item->path());  // else nothing would clear it again
+        }
+        for (const auto& [category, boxes] : categories)
+            if (!category.isEmpty() && boxes.known && boxes.extra > 0 && boxes.all.size() - boxes.extra > boxes.extra + menu_clicks)
+                return boxes.all;
         return rows;
     }
     // Starts a visible set_free step of the playback; the project notes what it writes (staged_writes_).
@@ -12533,9 +12562,10 @@ struct AssistantViewModel::State {
                 return true;
             }
         }
-        const auto rows = visible_sequence_flags(*run->target, run->target_free, false);
+        std::set<QString> clear;
+        const auto rows = visible_sequence_flags(*run->target, run->target_free, false, &clear);
         if (rows.isEmpty()) return false;
-        visible_sequence_set_free(rows);
+        visible_sequence_set_free(visible_sequence_tick_all(rows, clear));
         return true;
     }
     // Clicks Fit for the next fit, first opening the Analysis page as a user would when it is not the one shown.
