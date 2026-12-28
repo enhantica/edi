@@ -785,7 +785,7 @@ jobs:
         run: *assistant-artifact-witnesses
       # The voice journeys also run inside the app group. Stage both models before either entry point (ADR-0107).
       - name: Fetch the tiny speech model for the voice input tests
-        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.assistant_ui == 'true' || steps.shard.outputs.app_tiers == 'true') }}
+        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.assistant_ui == 'true' || steps.shard.outputs.assistant_ui_slow == 'true' || steps.shard.outputs.app_tiers == 'true') }}
         run: pixi run --skip-deps voice-models --test
       # The tests need only the build, so each runs even when the step before it failed.
       - name: C++ unit tests
@@ -864,7 +864,13 @@ jobs:
         if: ${{ steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_CI_APP_TRANSFER: '1'
+          EDI_ASSISTANT_UI_CASES: ${{ env.APP_PLATFORM == 'Linux' && env.CI_CADENCE == 'night' && 'ordinary' || 'all' }}
         run: pixi run -e app --skip-deps app-test-assistant-ui
+      - name: Check the slow shown Auto fit cases
+        if: ${{ steps.shard.outputs.assistant_ui_slow == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
+        env:
+          EDI_ASSISTANT_UI_CASES: shown
+        run: pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
       # The integration tests whose wiring vectors run on the real app skip in the core job, which has no app. They
       # run here, on every run, on the test runner just built from this commit; without it they fail.
       - name: Native wiring vectors on this run's test runner
@@ -1389,6 +1395,13 @@ jobs:
         run: |
           parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_ui)
           python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran "Check the assistant's interface" --test-shards "$parts"
+      - name: Check the slow shown Auto fit cases
+        if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_ui_slow)
+          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check the slow shown Auto fit cases' --test-shards "$parts"
       - name: The app group's Python tests (tests/integration/app)
         timeout-minutes: 147
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && (env.APP_PLATFORM == 'macOS' || env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night') }}

@@ -46,12 +46,11 @@ def test_chatgpt_capture_reaches_the_real_adapter(case, native_capture_replays):
 @pytest.mark.parametrize('case', tuple(FAMILIES))
 def test_chatgpt_capture_displays_native_table(case, native_capture_replays):
     _, observed, rendered = native_capture_replays[case]
-    stages = assert_displayed(observed, rendered)
+    titles = assert_displayed(observed, rendered)
     # Each archived project has a ticked scale. ADR-0171 rule 2 tries the ticked set together,
     # then retries from the start with scales alone before bringing back the ticked set.
-    first_steps = dict(stages)
-    assert [first_steps.get(step) for step in (1, 2, 3)] == [
-        ('all selected parameters at once',),
-        ('scale',),
-        ('all selected parameters at once',),
-    ], f'The native card must name the initial fit and scale-first retry in order for {case}'
+    assert list(dict.fromkeys(titles))[:3] == [
+        'Step 1: All selected parameters at once',
+        'Step 2: Scale',
+        'Step 3: All selected parameters at once, second attempt',
+    ], f'The native card must distinguish the two attempts and their scale-first step for {case}'
