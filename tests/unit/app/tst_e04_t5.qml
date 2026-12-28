@@ -361,7 +361,7 @@ TestCase {
                 "The visible Analysis table classifies exactly the dormant zero Z rows as not measured in " + mode);
     }
     function test_analysis_mode_follows_selector(data) {
-        const directory = "tests/fixtures/e04_t5/" + data.mode;
+        const directory = "tests/fixtures/e04_t5_report_modes/" + data.mode;
         const rows = fixtureInventory(directory);
         open(directory);
         const project = Session.project;
@@ -407,7 +407,7 @@ TestCase {
         return result;
     }
     function fixtureInventory(directory) {
-        const input = JSON.parse(Probe.readFile("tests/fixtures/e04_t5/counts.json"));
+        const input = JSON.parse(Probe.readFile("tests/fixtures/e04_t5_report_modes/counts.json"));
         compare(SymmetryOracle.sourceHash(directory + "/structures/lbco.edi"), input.structure.sha256, " F3 count oracle names the exact structure input");
         const structures = sourceStructures(directory);
         compare(structures.map(block => block.name), ["lbco"], " F3 requires the independently named structure");
@@ -485,7 +485,7 @@ TestCase {
     function test_count_consumers_follow_selection(data) {
         appWindow.width = 1490;
         const mode = data.mode;
-        const directory = "tests/fixtures/e04_t5/" + (mode === "single" ? "independent" : mode);
+        const directory = "tests/fixtures/e04_t5_report_modes/" + (mode === "single" ? "independent" : mode);
         const rows = fixtureInventory(directory);
         const names = ["hrpt", "second"];
         // This is the Report of the whole authored project, or both banks of the template point

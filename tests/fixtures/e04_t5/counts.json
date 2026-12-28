@@ -163,7 +163,7 @@
   },
   "experiments": {
     "hrpt": {
-      "sha256": "5000d0f9219ad6bbb9b9ebc2c335a0ae2fc4ca93b3e5a5ff43894a4ab909ed82",
+      "sha256": "214fa812b198d5dd65d1019ce7b067212ebea5d7f0dd908217685828f890cd8a",
       "parameters": [
         {
           "category": "peak",
@@ -264,7 +264,7 @@
       ]
     },
     "second": {
-      "sha256": "8afbcd813bd91b8f809fdf61d6b324e9b5da12b83977fe595999e3ec7ade5667",
+      "sha256": "399b8b4f52d23bf0966d1e1abf55398db0ccd4149e97e50fecf7896db0c2c6ab",
       "parameters": [
         {
           "category": "peak",
