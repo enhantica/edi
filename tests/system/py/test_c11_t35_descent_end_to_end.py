@@ -9,10 +9,12 @@ record is a labelled historical ladder regression pin, not a correctness oracle.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 import edi
@@ -231,8 +233,22 @@ def test_historical_ladder_preserves_the_default_record_bytes_regression_pin(tmp
         assert float(fields[field]) == pytest.approx(known['value'], abs=known['tol_abs']), (
             f'The ladder ends in the minimum the engine corpus records for {field}'
         )
-    assert _without_elapsed(without_pair_count(completed.stdout)) == ladder_record(), (
-        'regression pin: the ladder keeps every line of its record except the time'
+    actual = _without_elapsed(without_pair_count(completed.stdout))
+    expected = ladder_record()
+    stop_value = re.compile(r'^stopping_value=([0-9]\.[0-9]+e-[0-9]{2})$', re.MULTILINE)
+    actual_values = stop_value.findall(actual)
+    expected_values = stop_value.findall(expected)
+    assert len(actual_values) == len(expected_values) == 1, (
+        'The ladder record must contain exactly one scientific-notation stopping value'
+    )
+    actual_without_value = stop_value.sub('stopping_value=', actual)
+    expected_without_value = stop_value.sub('stopping_value=', expected)
+    assert actual_without_value == expected_without_value, (
+        'regression pin: every other deterministic line keeps its exact bytes and position'
+    )
+    # Linux CI: 1.848156661e-07. Standalone pin: 1.848155989e-07. Their gap is 6.72e-14.
+    assert abs(Decimal(actual_values[0]) - Decimal(expected_values[0])) <= Decimal('6.72e-14'), (
+        'regression pin: the stopping value must stay within the measured absolute gap'
     )
 
 

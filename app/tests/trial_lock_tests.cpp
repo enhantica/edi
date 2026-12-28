@@ -3258,9 +3258,9 @@ private slots:
                     }
                     return nullptr;
                 };
-                QQuickItem* arrow = nullptr;
-                QTRY_VERIFY((arrow = typeArrow()) != nullptr && arrow->isVisible()
-                            && arrow->parentItem()->property("type").toString() == type);
+                QTRY_VERIFY(typeArrow() != nullptr && typeArrow()->isVisible()
+                            && typeArrow()->parentItem()->property("type").toString() == type);
+                QQuickItem* arrow = typeArrow();
                 const auto* cell = arrow->parentItem()->parentItem();
                 const double end = arrow->mapRectToItem(cell, QRectF(0, 0, arrow->width(), 1)).right();
                 qInfo("%s, %s: the arrow ends at %.2f of %.2f, table %.0f", qPrintable(type), narrow ? "narrow" : "wide", end,
@@ -3305,8 +3305,8 @@ private slots:
         QVERIFY(name != nullptr);
         for (const int width : {1440, 1100, 1025, 1000, 900}) {
             view->resize(width, 900);
-            QQuickItem* header = nullptr;
-            QTRY_VERIFY((header = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.header.length"))) != nullptr);
+            QTRY_VERIFY(dialog->findChild<QQuickItem*>(QStringLiteral("atomType.header.length")) != nullptr);
+            auto* header = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.header.length"));
             QTRY_VERIFY(name->isVisible() && !name->property("truncated").toBool());
             QVERIFY2(dialog->findChild<QQuickItem*>(QStringLiteral("atomType.valuesSource")) == nullptr,
                      "The element heading has no separate scattering-source line");

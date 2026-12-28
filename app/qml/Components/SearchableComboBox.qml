@@ -77,6 +77,9 @@ EaElements.ComboBox {
         return holdsExtra ? index - 1 : index;
     }
     readonly property bool searchable: count > searchThreshold
+    // Asked of the box, not in each entry: an entry that read the model itself was evaluated again when a choice
+    // replaced the list, after its own row was gone.
+    readonly property bool modelIsArray: Array.isArray(model)
     // What the list says when the search matches no entry.
     property string noMatchText: qsTr("No entry matches")
     property string searchText: ""
@@ -293,7 +296,7 @@ EaElements.ComboBox {
 
         // Whether the entry passes the search; one that does not is folded to no height and not drawn.
         readonly property bool matching: control.matches(plainText)
-        readonly property string plainText: control.textRole ? (Array.isArray(control.model) ? entry.model.modelData[control.textRole] : entry.model[control.textRole]) : entry.model.modelData
+        readonly property string plainText: control.textRole ? (control.modelIsArray ? entry.model.modelData[control.textRole] : entry.model[control.textRole]) : entry.model.modelData
 
         width: entry.parent !== null ? entry.parent.width : 0
         height: matching ? EaStyle.Sizes.comboBoxHeight : 0
