@@ -2601,6 +2601,46 @@ def estimate_hrpt_after_calculation(actor, setup_points):
     )
 
 
+def test_shown_cwl_setup_keeps_hrpt_exclusions_outside_measured_angles(main_actor):
+    data = ROOT / 'tests/fixtures/background_estimate/meas-lbco-hrpt.xye'
+    cif = ROOT / 'app/tutorials/files/lbco.cif'
+    regions = [(0, 5), (165, 180)]
+    angles = [
+        float(line.split()[0])
+        for line in data.read_text().splitlines()
+        if line.strip() and not line.lstrip().startswith('#')
+    ]
+    assert angles and all(
+        not any(first <= angle <= second for first, second in regions) for angle in angles
+    ), 'Both valid recipe exclusions lie wholly beyond the measured angular interval'
+    actor = main_actor([[]], show_actions=True)
+    assert not actor.last['ui']['project'], 'The shown setup starts from an empty window'
+    recipe = cwl_setup_recipe('hrpt-shown', [], regions)
+    recipe['phase_scale'] = 2.0
+    answer = submit_cwl_setup(actor, data, recipe, show_actions=True, cif=cif)
+    project = actor.last['ui']['project']
+    assert project['structures'] == 1 and len(project['backgrounds']) == 1, (
+        'The shown setup adopts its structure and one measured HRPT experiment'
+    )
+    bank = project['backgrounds'][0]
+    actual_regions = setup_exclusions(actor)
+    actual_scales = setup_scales(project)
+    assert answer['result']['success'], (
+        'The shown setup completes with exclusions beyond the measured range: '
+        f'{answer["result"]}. '
+        f'Retained {bank["input_count"]} observations, exclusions {actual_regions}, '
+        f'scales {actual_scales}, {len(bank["points"])} background points, '
+        f'Undo {project["can_undo"]}, Redo {project["can_redo"]}'
+    )
+    assert bank['input_count'] == len(angles), 'The shown setup retains the complete pattern'
+    assert actual_regions == [list(row) for row in regions], (
+        'The shown setup retains both named exclusions beyond the measured interval'
+    )
+    assert actual_scales == [recipe['phase_scale']] and bank['points'], (
+        'The same setup finishes applying the recipe scale and produces a background'
+    )
+
+
 def set_up_pattern(name, folder):
     """The measured pattern of a case: HRPT's file, D20's from its example, or one made here."""
     if name == 'hrpt':
