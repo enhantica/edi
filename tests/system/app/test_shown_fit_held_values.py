@@ -141,14 +141,10 @@ WATCH = r"""
     });
     assistant.actionPointerHidden.connect(() => { point = null; });
     assistant.actionPointerPressed.connect(() => {
-        const objects = testAppObjects.snapshot();
-        const editorCell = objects.find(o => /^parameters\.value\.\d+$/.test(o.objectName)
-            && o.item && hit(o, point) && testAppObjects.itemCenterExposed(o));
         const control = hit(fit, point) ? fit : hit(undo, point) ? undo
-            : editorCell || objects.find(o => o.objectName && hit(o, point));
+            : testAppObjects.snapshot().find(o => o.objectName && hit(o, point));
         pressed = control ? control.objectName : '';
-        snapshot('press', {control: pressed, editPath: control && control === editorCell
-            ? editorCell.item.path : '',
+        snapshot('press', {control: pressed,
             solverCount: testAppObjects.solverCalls().length,
             input: pressed === fit.objectName || pressed === undo.objectName
                 ? testAppObjects.pendingFit() : {}});
@@ -586,19 +582,23 @@ def repeated_retry_steps(trace, presses):
             if row.get('control') == UNDO:
                 before = []
                 continue
-            if (path := row.get('editPath')) in held:
-                openings[path].append(i)
             for path in held & writes.get(i, set()):
                 if shown_editor_write(trace, i, stop, path, before):
                     edits[path].append((i, trace[i - 1]['values'].get(path), row['values'][path]))
-            before = row.get('fields', before)
+            if 'fields' in row:
+                previous = {(field['path'], field['editor']) for field in before}
+                for field in row['fields']:
+                    path = field['path']
+                    if path in held and (path, field['editor']) not in previous:
+                        openings[path].append(i)
+                before = row['fields']
         if undos and ordinal == 0:
             issues.append(f'Undo clicks before the first Fit at {undos}')
         elif len(undos) > 1:
             issues.append(f'After Fit {ordinal}: repeated Undo clicks at {undos}')
         issues.extend(
             f'After Fit {ordinal}: repeated shown steps for {path}, '
-            f'cell presses {openings[path]}, writes {edits[path]}'
+            f'field openings {openings[path]}, writes {edits[path]}'
             for path in sorted(openings.keys() | edits.keys())
             if len(openings[path]) > 1 or len(edits[path]) > 1
         )
