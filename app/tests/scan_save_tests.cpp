@@ -7475,6 +7475,86 @@ private slots:
         QCOMPARE(fit->outcome(), QStringLiteral("success"));
         QCOMPARE(shownB, shownA);
     }
+    // The aliases' lists share the one set of texts the group makes: no row makes its own, so a long project's rows cost
+    // what a short one's do. Each closed line still names its own parameter.
+    void aliasRowsShareTheirOptions() {
+        QTemporaryDir folder;
+        const QString project = folder.filePath("project");
+        std::filesystem::copy(std::filesystem::path(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"),
+                              std::filesystem::path(project.toStdString()), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1300, 850);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto shown = [window](const QString& name) -> QQuickItem* {
+            QQuickItem* found = nullptr;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    const QPointF at = child->mapToScene(QPointF());
+                    if (child->isVisible() && at.x() >= 0 && at.x() < window->width() && child->objectName() == name) found = child;
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        const auto click = [window](QQuickItem* item) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QQuickItem* item = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("appBar.tab.analysis")) && item->isEnabled(), 20000);
+        click(item);
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("sideBar.tab.extras")) && item->isEnabled(), 20000);
+        click(item);
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("group.alias")), 20000);
+        QVERIFY(item->setProperty("collapsed", false));
+        QTRY_VERIFY_WITH_TIMEOUT(shown("alias.parameter.0") && shown("alias.parameter.1"), 20000);
+        QQuickItem* group = shown("relations.aliases");
+        QVERIFY(group);
+        const QStringList names = session->project()->analysis()->aliases()->parameterNames();
+        QVERIFY(names.size() > 100);
+        const auto list = [](const QObject* of, const char* key) {
+            const QVariant value = of->property(key);
+            return value.canConvert<QJSValue>() ? value.value<QJSValue>() : QJSValue();
+        };
+        const QJSValue texts = list(group, "optionTexts");
+        QCOMPARE(texts.property("length").toInt(), int(names.size()));
+        for (int row = 0; row < 2; ++row) {
+            QQuickItem* box = shown(QStringLiteral("alias.parameter.%1").arg(row));
+            QCOMPARE(box->property("count").toInt(), int(names.size()));
+            // A closed box measures none of its options and has no search field; its open list is as wide as they need.
+            QVERIFY(box->property("searchField").value<QObject*>() == nullptr);
+            const double closed = box->property("optionWidth").toDouble();
+            QObject* popup = box->property("popup").value<QObject*>();
+            QVERIFY(popup != nullptr && QMetaObject::invokeMethod(popup, "open"));
+            QTRY_VERIFY(popup->property("opened").toBool());
+            auto* field = box->property("searchField").value<QQuickItem*>();
+            QVERIFY(field);
+            QTRY_VERIFY(field->hasActiveFocus());
+            QVERIFY(box->property("optionWidth").toDouble() > closed);
+            QVERIFY(popup->property("width").toDouble() > box->width());
+            QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+            QTRY_VERIFY(!popup->property("visible").toBool());
+            // The second row's parameter follows a constraint, so the list does not offer it, and the box still names it.
+            const QString chosen = box->property("displayText").toString();
+            QCOMPARE(box->property("currentIndex").toInt(), int(names.indexOf(chosen)));
+            QCOMPARE(names.contains(chosen), row == 0);
+            QCOMPARE(box->property("item").value<QObject*>(), session->project()->parameterNamed(chosen));
+        }
+        const QVariantList items = session->project()->parametersNamed(names + QStringList{QStringLiteral("no.such.parameter")});
+        QCOMPARE(items.size(), names.size() + 1);
+        QVERIFY(items.constLast().value<QObject*>() == nullptr);
+        for (qsizetype at = 0; at < names.size(); at += 97) QCOMPARE(items.at(at).value<QObject*>(), session->project()->parameterNamed(names.at(at)));
+    }
 };
 int set_aside_folder_tests(int argc, char** argv);  // set_aside_folder_tests.cpp
 

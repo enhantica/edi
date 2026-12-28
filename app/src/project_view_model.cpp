@@ -10297,6 +10297,18 @@ ParameterItem* ProjectViewModel::parameterNamed(const QString& uniqueName) const
     return nullptr;
 }
 
+QVariantList ProjectViewModel::parametersNamed(const QStringList& uniqueNames) const {
+    std::unordered_map<std::string, const edi::Parameter*> parameters;
+    for (const edi::NamedSlot& slot : edi::named_slots(*project_)) parameters.try_emplace(slot.unique_name, slot.parameter);
+    QVariantList items;
+    items.reserve(uniqueNames.size());
+    for (const QString& name : uniqueNames) {
+        const auto found = parameters.find(name.toStdString());
+        items.append(QVariant::fromValue<QObject*>(found != parameters.end() ? registry_->find(found->second) : nullptr));
+    }
+    return items;
+}
+
 int ProjectViewModel::colourPositionCount() const {
     int count = 1;
     for (const int position : experiment_colour_positions_ + structure_colour_positions_) {

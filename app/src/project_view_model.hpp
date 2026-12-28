@@ -646,6 +646,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The parameter of that unique name, as the Analysis table shows it; null when no current parameter has it.
     // A calculated table naming parameters (the correlations) names them by it (owner record 1d005d242).
     Q_INVOKABLE edi_app::ParameterItem* parameterNamed(const QString& uniqueName) const;
+    // Each name's parameter, null for none, in one pass over the project: for a list of many.
+    Q_INVOKABLE QVariantList parametersNamed(const QStringList& uniqueNames) const;
     QString stackedSpacing() const { return stacked_spacing_; }
     void setStackedSpacing(const QString& spacing);
     QString mapDirection() const { return map_direction_; }

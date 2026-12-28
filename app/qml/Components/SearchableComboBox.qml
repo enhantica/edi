@@ -53,7 +53,9 @@ EaElements.ComboBox {
     readonly property real optionWidth: Math.ceil(Math.max(widthMetrics.optionTextWidth, widthMetrics.displayTextWidth)) + font.pixelSize * 3
     ComboBoxMetrics {
         id: widthMetrics
-        comboBox: control
+        // In a table the options' widths size the open list alone, so a row's box measures none before its list opens:
+        // the parameters of a large project, once for every row, made such a table slow to unfold and to scroll.
+        comboBox: !control.inTable || control.listShown ? control : null
         count: control.count
         textRole: control.textRole
         displayText: control.displayText
@@ -77,6 +79,8 @@ EaElements.ComboBox {
         return holdsExtra ? index - 1 : index;
     }
     readonly property bool searchable: count > searchThreshold
+    // The list was opened once.
+    property bool listShown: false
     // Asked of the box, not in each entry: an entry that read the model itself was evaluated again when a choice
     // replaced the list, after its own row was gone.
     readonly property bool modelIsArray: Array.isArray(model)
@@ -378,8 +382,8 @@ EaElements.ComboBox {
     Component.onCompleted: ApplicationInfo.searchCompleted(() => {
         control.contentItemLabel.horizontalAlignment = Qt.binding(() => control.inTable ? control.horizontalAlignment : Text.AlignLeft);
     }, () => {
-        // A short list has no search field, and its header is not made: every box in a table row made one before.
-        control.popup.contentItem.header = Qt.binding(() => control.searchable ? searchHeader : null);
+        // A short list has no search field, and its header is not made; a table row's box makes it as its list opens first.
+        control.popup.contentItem.header = Qt.binding(() => control.searchable && (!control.inTable || control.listShown) ? searchHeader : null);
         control.popup.contentItem.model = Qt.binding(() => control.popup.visible ? (control.ordered ?? control.delegateModel) : null);
     }, () => {
         control.popup.focus = Qt.binding(() => control.searchable);
@@ -401,6 +405,11 @@ EaElements.ComboBox {
     Connections {
         target: control.popup
         function onAboutToShow() {
+            // Measured, and the search field made, before the list is placed.
+            if (!control.listShown) {
+                control.listShown = true;
+                widthMetrics.measure();
+            }
             ApplicationInfo.searchAboutToShow();
         }
         function onAboutToHide() {
