@@ -1,0 +1,152 @@
+name: Mac Start
+
+on:
+  push:
+    branches: [scratch/mac-start]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
+jobs:
+  start:
+    name: Mac Start
+    if: github.repository == 'enhantica/edi'
+    runs-on: macos-15
+    environment: crysta-source
+    timeout-minutes: 45
+    env: &recorded-inputs
+      APP_RUN: '52295760423'
+      APP_ATTEMPT: '1'
+      APP_SHA: 60c1e815c6693804dea7e1f98ae8cf8b3834f0e2
+      CRYSTA_SOURCE_SHA: 2f5fbbb268c5b8c107dd03dd9259ade3d348b6dd
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+      EDI_WERROR: 'ON'
+    defaults: &public-logs
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps:
+      - &clock
+        name: Note when this job has to end
+        shell: bash
+        run: echo "JOB_END=$(($(date +%s) + 43 * 60))" >> "$GITHUB_ENV"
+      - &checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select the original build's source
+        shell: bash
+        run: git switch --detach "$APP_SHA"
+      - &pixi
+        uses: ./.github/actions/setup-pixi
+        with:
+          environments: default h5tools app
+      - &native-shell
+        name: Keep the selected Bash available to test subprocesses
+        shell: bash
+        run: python tools/ci/native_shell.py "$BASH"
+      - &sdk
+        uses: actions/download-artifact@v4
+        with:
+          name: edi-crysta-sdk-osx-arm64
+          path: crysta-sdk-archives
+          run-id: ${{ env.APP_RUN }}
+          github-token: ${{ github.token }}
+      - &native
+        uses: ./.github/actions/edi-native
+        with:
+          platform: osx-arm64
+          run-id: ${{ env.APP_RUN }}
+      - &source
+        uses: ./.github/actions/crysta-source
+        with:
+          sha: ${{ env.CRYSTA_SOURCE_SHA }}
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+      - &restore-core
+        name: Restore and verify the original native build and Python extension
+        run: pixi run --frozen core-build
+      - &app
+        uses: actions/download-artifact@v4
+        with:
+          name: edi-app-test-macOS-1
+          path: build/edi-app-artifact
+          run-id: ${{ env.APP_RUN }}
+          github-token: ${{ github.token }}
+      - &configure
+        name: Configure the app tier before restoring its executables
+        run: pixi run --frozen -e app --skip-deps app-configure
+      - &restore-app
+        name: Restore and verify the original app and Qt test host
+        run: |
+          set -e
+          pixi run --frozen -e app --skip-deps bash tools/ci/build-crysta.sh
+          pixi run --frozen -e app --skip-deps python tools/ci/app_test_artifact.py restore \
+            --run "$APP_RUN" --attempt "$APP_ATTEMPT" --observer
+          test -x build/app/app/edi_app
+          test -x build/app/app/edi_app_tests
+          file -b build/app/app/edi_app_tests | grep 'Mach-O.*arm64'
+          pixi run --frozen -e app --skip-deps python -c "import edi._edi; print('The app environment loads the verified native extension')"
+      - &scripts
+        name: Take the scripts from this branch
+        shell: bash
+        run: git archive "$GITHUB_SHA" .github/mac-start | tar -xf -
+      - name: Fetch the released 26.20 app
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=component-macos-arm64-org.easydiffraction.app-26.20EasyDiffraction.app.7z
+          curl -sfL --retry 3 -o "$RUNNER_TEMP/$file" "https://github.com/enhantica/edi/releases/download/v26.20/$file"
+          echo "784132cfa19a25ae48ef3df71d3175a221a7c50e1184ab4ce852c8215c6dc2d0  $RUNNER_TEMP/$file" | shasum -a 256 -c -
+          mkdir "$RUNNER_TEMP/released"
+          tar -xf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/released"
+          codesign --verify --deep "$RUNNER_TEMP/released/EasyDiffraction.app" && echo 'the released app is unchanged'
+      - name: Press Start in both apps and count the crashes
+        run: |
+          set -e
+          source tools/ci/app-platform.sh
+          app_capture_platform mac-start
+          pixi run --frozen -e app --skip-deps python -u .github/mac-start/start.py \
+            "$PWD/build/app/app/edi_app" "$RUNNER_TEMP/released/EasyDiffraction.app/Contents/MacOS/EasyDiffraction"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-start-filtered
+          path: build/mac-start/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  hang:
+    name: Mac single crystal file choice
+    if: github.repository == 'enhantica/edi'
+    runs-on: macos-15
+    environment: crysta-source
+    timeout-minutes: 45
+    env: *recorded-inputs
+    defaults: *public-logs
+    steps:
+      - *clock
+      - *checkout
+      - *pixi
+      - *native-shell
+      - *sdk
+      - *native
+      - *source
+      - *restore-core
+      - *app
+      - *configure
+      - *restore-app
+      - *scripts
+      - name: Run each waiting case alone and look into the program
+        run: pixi run --frozen -e app --skip-deps python -u .github/mac-start/hang.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-hang-filtered
+          path: build/mac-start/
+          retention-days: 7
+          if-no-files-found: ignore
