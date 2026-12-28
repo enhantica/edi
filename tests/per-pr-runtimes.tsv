@@ -247260,6 +247260,8 @@ UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_
 UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_freeing_background_uses_the_header_only_if_it_saves_clicks[free-all]
 UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_joint_fit_keeps_the_hidden_bank_fixed_with_a_datablock_filter
 UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_stop_after_free_all_restores_every_box_before_fit
+UNMEASURED:failed-in-this-run	tests/system/app/test_shown_fit_held_values.py::test_shown_auto_fit_changes_values_only_through_visible_steps[Co2SiO4]
+UNMEASURED:failed-in-this-run	tests/system/app/test_shown_fit_held_values.py::test_shown_auto_fit_changes_values_only_through_visible_steps[LBCO-HRPT]
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[refusal-clean]
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[refusal-modified]
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[stop-after-undo-clean]
