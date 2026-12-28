@@ -13,7 +13,11 @@ env:
 
 jobs:
   start:
-    name: Mac Start
+    name: Mac Start · ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     if: github.repository == 'enhantica/edi'
     runs-on: macos-15
     environment: crysta-source
@@ -95,58 +99,16 @@ jobs:
         name: Take the scripts from this branch
         shell: bash
         run: git archive "$GITHUB_SHA" .github/mac-start | tar -xf -
-      - name: Fetch the released 26.20 app
-        shell: bash
-        run: |
-          set -euo pipefail
-          file=component-macos-arm64-org.easydiffraction.app-26.20EasyDiffraction.app.7z
-          curl -sfL --retry 3 -o "$RUNNER_TEMP/$file" "https://github.com/enhantica/edi/releases/download/v26.20/$file"
-          echo "784132cfa19a25ae48ef3df71d3175a221a7c50e1184ab4ce852c8215c6dc2d0  $RUNNER_TEMP/$file" | shasum -a 256 -c -
-          mkdir "$RUNNER_TEMP/released"
-          tar -xf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/released"
-          codesign --verify --deep "$RUNNER_TEMP/released/EasyDiffraction.app" && echo 'the released app is unchanged'
-      - name: Press Start in both apps and count the crashes
+      - name: Press Start with each way of collecting and count the crashes
         run: |
           set -e
           source tools/ci/app-platform.sh
           app_capture_platform mac-start
-          pixi run --frozen -e app --skip-deps python -u .github/mac-start/start.py \
-            "$PWD/build/app/app/edi_app" "$RUNNER_TEMP/released/EasyDiffraction.app/Contents/MacOS/EasyDiffraction"
+          pixi run --frozen -e app --skip-deps python -u .github/mac-start/start.py "$PWD/build/app/app/edi_app"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mac-start-filtered
-          path: build/mac-start/
-          retention-days: 7
-          if-no-files-found: ignore
-
-  hang:
-    name: Mac single crystal file choice
-    if: github.repository == 'enhantica/edi'
-    runs-on: macos-15
-    environment: crysta-source
-    timeout-minutes: 45
-    env: *recorded-inputs
-    defaults: *public-logs
-    steps:
-      - *clock
-      - *checkout
-      - *pixi
-      - *native-shell
-      - *sdk
-      - *native
-      - *source
-      - *restore-core
-      - *app
-      - *configure
-      - *restore-app
-      - *scripts
-      - name: Run each waiting case alone and look into the program
-        run: pixi run --frozen -e app --skip-deps python -u .github/mac-start/hang.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mac-hang-filtered
+          name: mac-start-filtered-${{ matrix.part }}
           path: build/mac-start/
           retention-days: 7
           if-no-files-found: ignore

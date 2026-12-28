@@ -10,6 +10,7 @@
         // The driver takes an image every 100 ms until the window is still. With capture-at it takes one, that long after the press.
         const pictures = shot("02-project-start", "project", ["home.start"]);
         const quiet = shot("02-project-start", "project", ["capture-at:4000", "home.start"]);
-        return {pictures: [home, pictures], quiet: [home, quiet], atonce: [quiet]}[VARIANT];
+        const short = shot("02-project-start", "project", ["capture-at:1500", "home.start"]);
+        return {short: [home, short], pictures: [home, pictures], quiet: [home, quiet], atonce: [quiet]}[VARIANT];
     }};
 })()

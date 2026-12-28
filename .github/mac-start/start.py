@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Press Start again and again in the current app and in the released 26.20, and count the crashes."""
+"""Press Start again and again with QML's garbage collected in steps and in one go, and count the crashes."""
 
 import os
 import shutil
@@ -15,12 +15,16 @@ from report import keep, output_text, report_text, say
 HERE = Path(__file__).parent
 REPORTS = [Path.home() / 'Library/Logs/DiagnosticReports', Path('/Library/Logs/DiagnosticReports')]
 CRASHES = (-11, -10, -6, -5, -4, 132, 133, 134, 138, 139)
-ROUNDS = int(os.environ.get('ROUNDS', '40'))
-VARIANTS = {
-    'pictures': 'as the documentation capture: Start 2.5 s after Home shows, an image every 100 ms',
-    'quiet': 'the same wait, no image until 4 s after Start, as for a user',
-    'atonce': 'Start as the first thing after the launch, no image until 4 s after it',
+ROUNDS = int(os.environ.get('ROUNDS', '400'))
+WALK = 'short'
+# Qt's own switch: the milliseconds of one step of a collection, 5 when it is not set; 0 ends each collection at once.
+WAYS = {
+    'as shipped': {},
+    'at once': {'QV4_GC_TIMELIMIT': '0'},
+    '1 ms steps': {'QV4_GC_TIMELIMIT': '1'},
 }
+# As many starts at once as in steps.
+PLAN = ('as shipped', 'at once', '1 ms steps', 'at once')
 
 
 def reports(program, since):
@@ -44,13 +48,13 @@ def crash_report(name, program, since):
     return f'{name}: no complete crash report came'
 
 
-def press(name, app, variant):
+def press(name, app, way):
     """One launch. Returns its outcome, the time from the Start scene to the end, and the crash report."""
     stage = Path(tempfile.mkdtemp(prefix='edi-start-', dir='/tmp'))
     try:
         script = stage / 'walk.js'
-        script.write_text((HERE / 'walk.js').read_text().replace('@VARIANT@', variant))
-        env = {**os.environ, 'TMPDIR': str(stage)}
+        script.write_text((HERE / 'walk.js').read_text().replace('@VARIANT@', WALK))
+        env = {**os.environ, 'TMPDIR': str(stage), **WAYS[way]}
         since, started, output = time.time(), None, []
         process = subprocess.Popen(
             [app, '--docs-capture', str(stage / 'out'), '--docs-script', str(script)],
@@ -76,53 +80,44 @@ def press(name, app, variant):
 
 def table(counts, times):
     say('')
-    say(f'{"app":<8} {"way":<10} {"starts":>6} {"passed":>7} {"crashed":>8} {"other":>6}  seconds from Start to the crash')
-    for key, count in counts.items():
+    say(f'{"collection":<12} {"starts":>6} {"passed":>7} {"crashed":>8} {"other":>6}  seconds from Start to the crash')
+    for way, count in counts.items():
         total = sum(count.values())
         other = total - count['passed'] - count['crashed']
-        shown = ' '.join(f'{one:.2f}' for one in times[key][:15])
-        say(f'{key[0]:<8} {key[1]:<10} {total:>6} {count["passed"]:>7} {count["crashed"]:>8} {other:>6}  {shown}')
+        shown = ' '.join(f'{one:.2f}' for one in times[way][:15])
+        say(f'{way:<12} {total:>6} {count["passed"]:>7} {count["crashed"]:>8} {other:>6}  {shown}')
     say('')
 
 
 def main():
-    apps = {'current': sys.argv[1], '26.20': sys.argv[2]}
+    app = sys.argv[1]
     deadline = float(os.environ['JOB_END']) - 90
-    for name, words in VARIANTS.items():
-        say(f'{name}: {words}')
-    # The question first: 40 rounds of these three, then the other two for as long as the job lasts.
-    first = [('current', 'pictures'), ('26.20', 'pictures'), ('current', 'quiet')]
-    second = [('current', 'atonce'), ('26.20', 'quiet')]
-    counts = {key: Counter() for key in first + second}
-    times = {key: [] for key in first + second}
+    counts = {way: Counter() for way in WAYS}
+    times = {way: [] for way in WAYS}
     seen, unsound = Counter(), False
     try:
-        for plan in (first, second):
-            for number in range(1, ROUNDS + 1):
-                for key in plan:
-                    if time.time() > deadline:
-                        say('the time for this job is over')
-                        return int(unsound)
-                    name = f'{key[0]}-{key[1]}-{number}'
-                    outcome, after, told = press(name, apps[key[0]], key[1])
-                    counts[key][outcome] += 1
-                    if outcome == 'passed':
-                        continue
-                    say(f'{name}: {outcome}' + (f', {after:.2f} s after Start' if after is not None else ', before Start'))
-                    if outcome == 'crashed':
-                        if after is not None:
-                            times[key].append(after)
-                        # The same threads and functions are printed once; every report is kept.
-                        seen[told] += 1
-                        if seen[told] == 1:
-                            say(told)
-                        else:
-                            say('  the same report as an earlier one')
-                    else:
-                        unsound = True
-                        say(told)
-                if number % 10 == 0:
-                    table(counts, times)
+        for number in range(1, ROUNDS + 1):
+            for place, way in enumerate(PLAN):
+                if time.time() > deadline:
+                    say('the time for this job is over')
+                    return int(unsound)
+                name = f'{way.replace(" ", "-")}-{number}-{place}'
+                outcome, after, told = press(name, app, way)
+                counts[way][outcome] += 1
+                if outcome == 'passed':
+                    continue
+                say(f'{name}: {outcome}' + (f', {after:.2f} s after Start' if after is not None else ', before Start'))
+                if outcome == 'crashed':
+                    if after is not None:
+                        times[way].append(after)
+                    # The same threads and functions are printed once; every report is kept.
+                    seen[told] += 1
+                    say(told if seen[told] == 1 else '  the same report as an earlier one')
+                else:
+                    unsound = True
+                    say(told)
+            if number % 10 == 0:
+                table(counts, times)
         return int(unsound)
     finally:
         table(counts, times)
