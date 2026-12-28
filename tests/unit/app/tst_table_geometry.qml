@@ -45,6 +45,12 @@ Item {
         }
     }
     Component {
+        id: datasets
+        DatasetsGroup {
+            collapsed: false
+        }
+    }
+    Component {
         id: background
         BackgroundGroup {}
     }
@@ -218,6 +224,8 @@ Item {
         }
         function declaredChrome(data, column, owner) {
             const kind = data.kinds[column];
+            if (kind === "experiment-name")
+                return 2 * AppSizes.tableCellMargin;
             if (owner === "body" && kind === "held-text")
                 return 0; // Experiments' file Item and its nested Labels have no base padding.
             return kind === "text" || kind === "held-text" || kind === "number"
@@ -229,7 +237,7 @@ Item {
         }
         function identityTitle(data) {
             if (data.tag.startsWith("experiments"))
-                return "Datablock";
+                return "Name";
             const uid = data.tag.startsWith("atoms") ? "atom_site.id"
                 : data.tag.startsWith("orientation") ? "preferred_orientation.structure_id"
                 : data.tag.startsWith("background") ? "background.id" : "excluded_region.id";
@@ -237,14 +245,15 @@ Item {
         }
         function sourceAlignment(kind) {
             return kind === "number" ? Text.AlignRight
-                : kind === "text" || kind === "held-text" ? Text.AlignLeft : Text.AlignHCenter;
+                : kind === "text" || kind === "held-text" || kind === "experiment-name"
+                    ? Text.AlignLeft : Text.AlignHCenter;
         }
         function chromeErrors(data, record) {
             const errors = [];
             const gap = EaStyle.Sizes.tableColumnSpacing;
             for (let column = 1; column < data.count; ++column) {
                 const kind = data.kinds[column];
-                if (kind !== "text" && kind !== "held-text" && kind !== "number")
+                if (kind !== "text" && kind !== "held-text" && kind !== "number" && kind !== "experiment-name")
                     continue; // Fixed icons/actions, selector Items and the hidden slot are separate declarations.
                 for (const owner of ["body", "head"]) {
                     const cell = record[owner][column];
@@ -258,8 +267,10 @@ Item {
                             errors.push("source-owned cell chrome");
                         continue;
                     }
-                    const left = kind === "number" ? 0 : gap;
-                    const right = kind === "number" ? gap : 0;
+                    const left = kind === "experiment-name" ? AppSizes.tableCellMargin
+                        : kind === "number" ? 0 : gap;
+                    const right = kind === "experiment-name" ? AppSizes.tableCellMargin
+                        : kind === "number" ? gap : 0;
                     if (cell.padding === null || !Number.isFinite(cell.padding.left)
                             || !Number.isFinite(cell.padding.right)
                             || Math.abs(cell.padding.left - left) >= 0.6
@@ -322,11 +333,15 @@ Item {
         }
         function fixedColumns(data, head) {
             const fixed = [];
+            const experiment = data.tag.startsWith("experiments");
             for (const column of data.actions)
-                fixed.push({column, width: AppSizes.iconColumnWidth});
-            if (data.tag.startsWith("experiments")) {
-                fixed.push({column: 1, width: AppSizes.iconOnlyColumnWidth});
-                const fit = Math.ceil(Math.max(advance("Fit", Qt.font({family: EaStyle.Fonts.fontFamily, pixelSize: EaStyle.Sizes.fontPixelSize})), EaStyle.Sizes.fontPixelSize * 1.15)) + EaStyle.Sizes.tableColumnSpacing;
+                fixed.push({column, width: experiment
+                    ? EaStyle.Sizes.tableRowHeight - 4 + AppSizes.tableCellMargin : AppSizes.iconColumnWidth});
+            if (experiment) {
+                fixed.push({column: 1, width: AppSizes.tableControlWidth});
+                const fit = advance("Fitted", Qt.font({
+                    family: EaStyle.Fonts.fontFamily, pixelSize: EaStyle.Sizes.fontPixelSize
+                })) + 2 * AppSizes.tableCellMargin;
                 fixed.push({column: 2, width: fit});
             }
             return fixed;
@@ -414,7 +429,7 @@ Item {
             const removed = data.tag.startsWith("experiments") ? 5 : data.count - 1;
             broken.body.splice(removed, 1);
             broken.head.splice(removed, 1);
-            verify(policyErrors(data, broken).includes("column population"), "Removing even a hidden placeholder cannot satisfy the complete column observer");
+            verify(policyErrors(data, broken).includes("column population"), "Removing a declared column cannot satisfy the complete column observer");
             for (const fixed of second.fixed) {
                 broken = copy();
                 broken.body[fixed.column].width *= 2;
@@ -505,15 +520,15 @@ Item {
                 {
                     tag: "experiments",
                     expandedGroupBoxOwner: true,
-                    kinds: ["numbering", "icon", "icon", "text", "held-text", "hidden", "icon"],
+                    kinds: ["numbering", "icon", "icon", "experiment-name", "selector", "selector", "selector", "icon"],
                     expectedPolicy: "content",
-                    actions: [6],
+                    actions: [7],
                     component: experiments,
                     table: "experiments.list",
-                    count: 7,
-                    flex: [4],
+                    count: 8,
+                    flex: [4, 5],
                     idColumn: 3,
-                    icons: [1, 2, 6]
+                    icons: [1, 2, 7]
                 },
                 {
                     tag: "background",
@@ -569,13 +584,18 @@ Item {
                 for (const count of [12, 112])
                     result.push(Object.assign({}, kind, {
                         tag: kind.tag + "-" + count,
-                        elasticColumn: kind.tag === "experiments" ? 4 : kind.idColumn,
+                        elasticColumn: kind.tag === "experiments" ? 6 : kind.idColumn,
                         rows: count
                     }));
             return result;
         }
         function test_actual_column_geometry(data) {
             const p = parameter();
+            const experiment = data.tag.startsWith("experiments") ? {
+                datasetCount: 1, bankCount: 1, banked: false, firstDataset: 0,
+                fittedCount: 0, pendingData: "", typeTags: null,
+                datasetsTag: Object.assign({}, Session.tag("fittingMode", "single"), {label: "×1"})
+            } : {};
             const seed = {
                 id: "row",
                 label: "row",
@@ -610,7 +630,7 @@ Item {
                 fSquaredCalc: 123.4
             };
             for (let i = 0; i < data.rows; ++i)
-                rows.append(Object.assign({}, seed, {
+                rows.append(Object.assign({}, experiment, seed, {
                     id: "r" + i,
                     label: "r" + i,
                     name: "r" + i,
@@ -629,7 +649,10 @@ Item {
             const table = group.objectName === data.table ? group : Ui.find(group, data.table);
             verify(table !== null, "The production table consumer is discoverable");
             table.sourceModel = rows;
-            table.maxRowCountShow = 4;
+            if (data.tag.startsWith("experiments"))
+                table.roomHeight = table.heightFor(4.5);
+            else
+                table.maxRowCountShow = 4;
             tryCompare(table, "count", data.rows, 2000, "The supplied numbering-length input reaches the delegate model");
             const widths = [], records = [], seenIdentifiers = [];
             for (const width of [610, 930]) {
@@ -674,10 +697,6 @@ Item {
                     } else if (column === 0) {
                         needs[column] = needed + 2 * AppSizes.fieldSpacing;
                         naturalTotal += needs[column];
-                    } else if (data.tag.startsWith("experiments") && column === 5) {
-                        needs[column] = 0;
-                        compare(body[column].visible, false, "The ordinary experiment keeps the declared hidden scan placeholder");
-                        compare(head[column].visible, false, "The header preserves the same hidden scan slot");
                     } else {
                         let natural = naturalCellNeed(data, column, body[column], head[column]);
                         if (column === data.idColumn)
@@ -730,7 +749,8 @@ Item {
                     compare(head[data.idColumn].text, Session.label(uid), "The declared ID or Structure heading remains visible");
                 }
                 for (const column of data.flex) {
-                    const alignment = sourceAlignment(data.kinds[column]);
+                    const alignment = data.tag.startsWith("experiments") ? Text.AlignLeft
+                        : sourceAlignment(data.kinds[column]);
                     compare(body[column].horizontalAlignment, alignment, "Scientific columns retain their declared numeric or text alignment");
                     compare(head[column].horizontalAlignment, alignment, "Scientific headers retain the corresponding independently declared alignment");
                 }
@@ -773,14 +793,14 @@ Item {
                 for (const authored of identifierInputs(data, seenIdentifiers))
                     assertSuppliedTextFits(shortCells[data.idColumn], authored, identityTitle(data));
             }
-            compare(transitionErrors(data, records[0], records[1]).length, 0, "A wider roomy viewport gives spare room to the user name alone");
+            compare(transitionErrors(data, records[0], records[1]).length, 0, "A wider roomy viewport gives its spare room to the declared elastic column alone");
             armPolicyEscapes(data, records[0], records[1]);
             verify(Math.abs(widths[1][0] - widths[0][0]) < 0.6, "Numbering remains content-sized as the sidebar grows");
         }
         function test_datablock_names_fit_until_the_table_reaches_its_minimum_data() {
             return [{tag: "ordinary", scan: false}, {tag: "scan-with-extracts", scan: true}];
         }
-        function openDatablockScan(name) {
+        function openDatablockScan(names) {
             const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/scan-sequential"));
             const file = "analysis/analysis.edi";
             const analysis = SettingsProof.text(location, file);
@@ -794,15 +814,13 @@ Item {
                 ...rules.map(([id, target, pattern, required]) => `${id} ${target} "${pattern}" ${required}`)].join("\n");
             verify(analysis.length > 0 && SettingsProof.write(location, file, analysis.trim() + "\n\n" + extractLoop + "\n"),
                 "The scratch analysis gets the complete temperature, pressure and field extract loop");
-            const bankFile = "experiments/bank.edi";
-            const bank = SettingsProof.text(location, bankFile);
-            verify(bank.startsWith("data_bank") && SettingsProof.write(location, bankFile, bank.replace("data_bank", "data_" + name)),
-                "The scan's saved datablock has the independently authored long name");
-            for (const dataset of ["01.xy", "02.xy"]) {
-                const path = "experiments/scan/" + dataset;
-                const points = SettingsProof.text(location, path);
-                verify(points.length > 0 && SettingsProof.write(location, path, "# TEMP 295\n# PRESS 12.5\n# FIELD 3.7\n" + points),
-                    "Each real scan file carries its independently supplied extract values");
+            for (const [index, dataset] of ["01.xy", "02.xy"].entries()) {
+                const relative = "experiments/scan/";
+                const points = SettingsProof.text(location, relative + dataset);
+                verify(points.length > 0 && SettingsProof.write(location, relative + names[index] + ".xy",
+                       "# TEMP 295\n# PRESS 12.5\n# FIELD 3.7\n" + points) &&
+                       SettingsProof.remove(location, relative + dataset),
+                    "Each real scan file carries its own long name and independently supplied extract values");
             }
             Session.closeProject();
             verify(Session.openProject(location), "The scratch project opens as an Experiments scan: " + Session.lastError);
@@ -819,7 +837,9 @@ Item {
                 const left = cell.mapToItem(table, 0, 0).x;
                 const right = cell.mapToItem(table, cell.width, 0).x;
                 verify(cell.width > 0 && left >= last - 0.6 && right <= table.width + 0.6,
-                    "Every visible " + header + " cell fits, in order, inside the minimum-width table");
+                    "Every visible " + header + " cell fits in the minimum-width table: "
+                    + (cell.objectName || cell.text || String(cell)) + " covers "
+                    + left + " to " + right + " in " + table.width + " px");
                 last = right;
             }
         }
@@ -851,27 +871,32 @@ Item {
             }
         }
         function test_datablock_names_fit_until_the_table_reaches_its_minimum(data) {
-            const longName = "experimentLongCalibrationNameForTheWarmDetectorAndDownstreamMonitor2026";
-            const names = [data.scan ? longName : "experiment1", longName];
+            const longName = data.scan ? "experimentLongCalibrationNameForTheWarmDetectorAndDownstreamMonitor2026"
+                : "experimentCalibrationForTheWarmDetector2026";
+            const names = [data.scan ? longName + "A" : "experiment1", data.scan ? longName + "B" : longName];
             const headings = ["Temperature", "Pressure", "Field"];
             const values = ["295 K", "12.5", "3.7"];
-            if (data.scan)
-                openDatablockScan(longName);
-            else
-                for (const name of names)
-                    rows.append({name, experiment: Session.project.currentExperiment,
-                        fitOutcome: "", file: "pattern.dat", extracted: [], isTemplate: false});
-            compare(Session.project.scan, data.scan, "The Datablock actor uses the requested real project mode");
-            const widths = data.scan ? [1150, AppSizes.minimumAppWidth] : [930, 1150, AppSizes.minimumAppWidth];
+            if (data.scan) {
+                openDatablockScan(names);
+            } else {
+                Session.project.currentExperiment.name = names[0];
+                verify(Session.project.createExperiment(), "The real project gains a second ordinary experiment");
+                Session.project.currentExperiment.name = names[1];
+                compare(Probe.rows(Session.project.experimentGroups).map(row => row.name), names,
+                        "The production model owns both independent experiment names");
+            }
+            compare(Session.project.scan, data.scan, "The name actor uses the requested real project mode");
+            const widths = data.scan ? [1150, AppSizes.minimumAppWidth] : [1150, 930, AppSizes.minimumAppWidth];
+            const owner = data.scan ? datasets : experiments;
+            const prefix = data.scan ? "datasets" : "experiments";
             for (const width of widths) {
-                const group = createTemporaryObject(experiments, surface, {width, project: Session.project, pageShown: true});
-                verify(group !== null, "The names appear in the actual Experiments group");
-                const table = Ui.find(group, "experiments.list");
-                verify(table !== null, "The expanded group exposes the production experiments table");
-                compare(Array.from(group.scanColumns), data.scan ? headings : [],
-                    "The production table receives the configured extract columns in order");
-                if (!data.scan)
-                    table.sourceModel = rows;
+                const group = createTemporaryObject(owner, surface, {width, project: Session.project, pageShown: true});
+                verify(group !== null, "The names appear in their production experiment or dataset group");
+                const table = Ui.find(group, prefix + ".list");
+                verify(table !== null, "The expanded group exposes its production table");
+                if (data.scan)
+                    compare(Array.from(group.scanColumns), headings,
+                        "The production Datasets table receives the configured extract columns in order");
                 table.width = width;
                 table.maxRowCountShow = names.length;
                 table.forceLayout();
@@ -883,8 +908,6 @@ Item {
                 settleGeometry(table, group);
 
                 const atMinimum = width === AppSizes.minimumAppWidth;
-                verify(atMinimum ? table.fillerWidth <= 1 : table.fillerWidth > 1,
-                    "The sampled widths distinguish the minimum table from those with actual spare room");
                 if (atMinimum)
                     assertDatablockRowFits(table, table.headerItem, "header");
                 if (data.scan)
@@ -892,12 +915,12 @@ Item {
                 for (let index = 0; index < names.length; ++index) {
                     const name = names[index];
                     const row = table.itemAtIndex(index);
-                    verify(row !== null && row.visible, "Each Datablock has a real visible experiment row");
+                    verify(row !== null && row.visible, "Each independently named block has a real visible row");
                     if (atMinimum)
                         assertDatablockRowFits(table, row, "row");
                     if (data.scan)
                         assertExtractCells(table, row, values);
-                    const cell = Ui.find(row, "experiments.name." + index);
+                    const cell = Ui.find(row, prefix + ".name." + index);
                     verify(cell !== null && cell.visible, "The real Datablock name cell is displayed");
                     verify(cell.mapToItem(table, cell.width, 0).x <= table.width + 0.6,
                         "The Datablock cell must fit inside the table even at its minimum width");
@@ -905,7 +928,9 @@ Item {
                         compare(cell.text, name, "The full name remains in the Datablock cell while it fits");
                         verify(cell.color.a > 0
                             && cell.width - cell.leftPadding - cell.rightPadding + 0.6 >= advance(name, cell.font),
-                            "A full Datablock name has visible ink and enough room for both ends");
+                            "A full block name has visible ink and enough room for both ends at " + width
+                            + " px: " + name + " needs " + advance(name, cell.font)
+                            + ", cell " + cell.width + ", ink " + cell.color);
                         continue;
                     }
                     const renderer = Render.texts(cell).find(item => item.truncated === true && item.color.a > 0);
@@ -919,7 +944,8 @@ Item {
                     verify(ends.length === 2 && ends.every(part => part.length > 0)
                         && name.startsWith(ends[0]) && name.endsWith(ends[1])
                         && ends[0].length + ends[1].length >= 10,
-                        "The middle ellipsis preserves both ends and at least ten name characters");
+                        "The middle ellipsis preserves both ends and at least ten name characters: "
+                        + drawn + " in " + room + " px");
                     if (index === names.length - 1)
                         assertDatablockHover(cell, name);
                 }

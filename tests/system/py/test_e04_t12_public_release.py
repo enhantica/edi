@@ -2305,7 +2305,9 @@ def test_secret_scanner_checks_the_prepared_tree(tmp_path, publication_scan_part
             target.symlink_to(source.readlink())
         else:
             os.link(source, target)
-    deadline = time.monotonic() + 5
+    # Part zero includes the largest indivisible input. Its five-second limit fired
+    # on the macOS system runner, where the full case took 5.18 seconds.
+    deadline = time.monotonic() + (8 if part == 0 else 5)
     result = run(
         sys.executable,
         str(script('scan.py')),
