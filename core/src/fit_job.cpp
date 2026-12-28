@@ -1374,28 +1374,21 @@ bool FitJob::show_sequence_background() {
     return true;
 }
 
-bool FitJob::show_sequence_inputs() {
-    if (state_->ticket != 0 || !state_->steps) return false;
+std::vector<std::pair<std::string, double>> FitJob::sequence_values() const {
+    std::vector<std::pair<std::string, double>> values;
+    if (state_->ticket != 0 || !state_->steps) return values;
     const auto inputs = state_->steps->run->next_inputs();
-    if (!inputs) return false;
-    const auto differs = [this, &inputs] {
-        const auto wanted = parameters_by_path(*inputs->project);
-        for (const auto& entry : parameter_entries(state_->live)) {
-            const auto held = state_->steps->own.find(entry.path);
-            const auto to = wanted.find(entry.path);
-            if (entry.parameter && to != wanted.end() && held != state_->steps->own.end() &&
-                entry.parameter->dependence == Dependence::Independent && still_owned(*entry.parameter, held->second).value &&
-                entry.parameter->value.get() != to->second->value.get())
-                return true;
-        }
-        return false;
-    };
-    if (!differs()) return false;
-    write_sequence_values(state_->live, *inputs->project, state_->steps->own);
-    show_fitted_names(state_->live, *inputs->project);
-    state_->steps->shown = true;
-    state_->steps->snapshot->stamps = work_stamps(state_->live);
-    return true;
+    if (!inputs) return values;
+    const auto wanted = parameters_by_path(*inputs->project);
+    for (const auto& entry : parameter_entries(state_->live)) {
+        const auto held = state_->steps->own.find(entry.path);
+        const auto to = wanted.find(entry.path);
+        if (entry.parameter && to != wanted.end() && held != state_->steps->own.end() &&
+            entry.parameter->dependence == Dependence::Independent && still_owned(*entry.parameter, held->second).value &&
+            entry.parameter->value.get() != to->second->value.get())
+            values.emplace_back(entry.path, to->second->value.get());
+    }
+    return values;
 }
 
 bool FitJob::show_sequence_stage(bool* pattern) {

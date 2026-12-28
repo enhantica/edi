@@ -12554,10 +12554,6 @@ struct AssistantViewModel::State {
             fit->finishStagedSequence(std::move(completion), call.fit_attempt, visible_sequence_written(), visible_sequence_related());
             return;
         }
-        if (fit->showStagedInputs()) {
-            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
-            return;
-        }
         visible_sequence_press(run);
     }
     // The pattern on screen is one the next fit fits.
@@ -12571,9 +12567,10 @@ struct AssistantViewModel::State {
         const auto first = std::find_if(held.begin(), held.end(), fits);
         if (first != held.end()) project->setCurrentExperimentIndex(static_cast<int>(std::distance(held.begin(), first)));
     }
-    // Starts the next visible step that brings the project's relations and Free boxes to run->target's; it settles in
+    // Starts the next visible step that brings the project's relations, Free boxes and values to run->target's; it settles in
     // visible_sequence_step. False when the project shows them all. A relation is added before the boxes, so the press
-    // that follows fits what the boxes show, and one of the sequence's own that the fit did not keep is removed.
+    // that follows fits what the boxes show, and one of the sequence's own that the fit did not keep is removed. A value
+    // the next fit holds is typed in its field.
     bool visible_sequence_sync(const std::shared_ptr<VisibleSequence>& run) {
         if (!project || !run->target) return false;
         // A step that left the project as it was would play again for ever.
@@ -12608,18 +12605,24 @@ struct AssistantViewModel::State {
             }
         }
         std::set<QString> clear;
-        const auto rows = visible_sequence_flags(*run->target, run->target_free, false, &clear);
-        if (rows.isEmpty()) return false;
-        const SequenceBoxes asked{rows, static_cast<std::size_t>(rows.size())};
-        const auto boxes = run->box_by_box ? asked : visible_sequence_tick_all(rows, clear);
-        run->ticks_all = boxes.asked < static_cast<std::size_t>(boxes.rows.size());
-        try {
-            visible_sequence_set_free(boxes);
-        } catch (...) {
-            if (!std::exchange(run->ticks_all, false) || native_widget) throw;
-            run->box_by_box = true;
-            visible_sequence_set_free(asked);
+        if (const auto rows = visible_sequence_flags(*run->target, run->target_free, false, &clear); !rows.isEmpty()) {
+            const SequenceBoxes asked{rows, static_cast<std::size_t>(rows.size())};
+            const auto boxes = run->box_by_box ? asked : visible_sequence_tick_all(rows, clear);
+            run->ticks_all = boxes.asked < static_cast<std::size_t>(boxes.rows.size());
+            try {
+                visible_sequence_set_free(boxes);
+            } catch (...) {
+                if (!std::exchange(run->ticks_all, false) || native_widget) throw;
+                run->box_by_box = true;
+                visible_sequence_set_free(asked);
+            }
+            return true;
         }
+        QJsonArray values;
+        for (const auto& [path, value] : run->fit->stagedValues())
+            values.append(QJsonObject{{"path", QString::fromStdString(path)}, {"value", value}});
+        if (values.isEmpty()) return false;
+        native_start_widget("set_parameters", {{"values", values}});
         return true;
     }
     // Clicks Fit for the next fit, first opening the Analysis page as a user would when it is not the one shown.

@@ -336,7 +336,8 @@ class FitViewModel : public QObject {
     void holdStagedResults(std::function<bool()> waits) { staged_waits_ = std::move(waits); }
     bool offerStagedUndo();
     bool showStagedBackground();
-    bool showStagedInputs();
+    // The values to type before the next fit (FitJob::sequence_values).
+    std::vector<std::pair<std::string, double>> stagedValues() const;
     // Starts the next fit without a press, for a caller that shows nothing.
     bool startStagedFit(std::uint64_t attempt);
     // Closes the open staged sequence; nothing it fitted is adopted. A stage still running is stopped, and the

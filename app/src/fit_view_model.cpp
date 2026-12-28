@@ -1296,14 +1296,8 @@ bool FitViewModel::showStagedBackground() {
 }
 
 // The values the next staged fit starts from, where they differ from those shown.
-bool FitViewModel::showStagedInputs() {
-    if (!job_) return false;
-    const ProjectViewModel::PublicationScope publication(owner_);
-    auto before = edi::capture_relations(project_);
-    if (!job_->show_sequence_inputs()) return false;
-    owner_.staged_writes_.push_back({owner_.newestStep(), std::move(before), edi::capture_relations(project_), {}, true});
-    showSequenceStart();
-    return true;
+std::vector<std::pair<std::string, double>> FitViewModel::stagedValues() const {
+    return job_ ? job_->sequence_values() : std::vector<std::pair<std::string, double>>{};
 }
 
 // One fit of a staged sequence has ended: the fit is idle again until the next press, and the status bar shows the

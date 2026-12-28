@@ -261,9 +261,9 @@ class FitJob {
     // Puts the backgrounds the sequence estimated for experiments that hold none on the live project, fixed, so it has
     // the rows the fits have. They leave with a sequence that is not adopted. False when there are none to add.
     bool show_sequence_background();
-    // Puts the values the next fit starts from on the live project, when they differ from those the sequence shows
-    // (a dataset's own cell fit moved them). False when nothing was written.
-    bool show_sequence_inputs();
+    // The independent values the next fit starts from that differ from those on the live project, by path: mostly a term
+    // the fit holds, at its value. Whoever shows the sequence types them. A value the user changed is not among them.
+    std::vector<std::pair<std::string, double>> sequence_values() const;
     // The caller shows the begun sequence on the live project (ADR-0124): after a fit, its values and uncertainties
     // and its pattern, calculated on the worker as it ended, go on the live project as any fit's do, a rejected one's
     // included (sequence_back then takes them back), under the stamps it has then; the free flags and the relations stay the caller's to show. False
