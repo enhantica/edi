@@ -1622,7 +1622,8 @@ void ScanRowTicks::setPlotHeight(double height) {
 }
 
 QSGNode* ScanRowTicks::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
-    auto* root = old != nullptr ? old : new QSGNode;
+    // A transform node: under a plain one, Qt's software painter draws replaced ticks at the window's corner.
+    auto* root = old != nullptr ? old : new QSGTransformNode;
     while (QSGNode* child = root->firstChild()) {
         root->removeChildNode(child);
         delete child;
