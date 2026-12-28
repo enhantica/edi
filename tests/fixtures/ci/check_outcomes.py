@@ -720,7 +720,7 @@ def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     ('platform', 'limits'),
-    [('Linux', [15, 10, 6, 10, 2]), ('macOS', [45, 45, 6, 10, 2])],
+    [('Linux', [15, 15, 6, 10, 2]), ('macOS', [45, 45, 6, 10, 2])],
 )
 def test_a_named_setup_has_its_own_limit_and_the_others_keep_theirs(monkeypatch, platform, limits):
     long = 'tests/integration/app/test_e04_t1_runtime_escapes.py'
