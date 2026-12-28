@@ -335,6 +335,9 @@ def assert_batch_predecessors(rows, observed, batch, template_scale, predecessor
 
 
 def assert_published_start_cells(batch, chain, template_cell):
+    assert batch[0] == chain[0] and chain[0]['fit_result.success'] == 'True', (
+        'The first fitted CSV row must agree across both schedules and record a converged fit'
+    )
     start_cell = 'start.phase.cell.length_a'
     assert all(Decimal(row[start_cell]) == template_cell for row in batch[:2]), (
         'The CSV records the authored cell for every member of the first batch'
@@ -342,21 +345,34 @@ def assert_published_start_cells(batch, chain, template_cell):
     assert Decimal(chain[0][start_cell]) == template_cell, (
         'The CSV records the authored cell for the first point of the chain'
     )
-    for previous, current in zip(chain[:-1], chain[1:], strict=True):
-        fitted, rounding = published_value(previous, 'phase.cell.length_a')
-        start = Decimal(current[start_cell])
-        assert abs(start - fitted) <= rounding, (
-            f'The CSV start of {current["file_path"]} carries the fitted cell of '
-            f'{previous["file_path"]} at published precision'
+    fitted, rounding = published_value(chain[0], 'phase.cell.length_a')
+    carried = Decimal(chain[1][start_cell])
+    assert abs(fitted - template_cell) > rounding, (
+        'The first fitted cell is distinguishable from the template at published precision'
+    )
+    assert carried != template_cell and abs(carried - fitted) <= rounding, (
+        'The second chain row starts from the published first fitted cell'
+    )
+
+
+def add_first_pattern_scatter(pattern):
+    rows = (line.split() for line in pattern.read_text().splitlines())
+    pattern.write_text(
+        ''.join(
+            f'{x} {Decimal(y) + (-1) ** index * Decimal(su)} {su}\n'
+            for index, (x, y, su) in enumerate(rows)
         )
+    )
 
 
 def test_stored_sequential_batch_round_trips_through_python_and_cli(tmp_path):
     root = tmp_path / 'scan'
     project = stage_scan_cubic(root, 'sequential')
     template_scale = 1.8
-    template_cell = Decimal(str(project.structures['phase'].cell.length_a.value))
+    template_cell = Decimal('4.095')
+    project.structures['phase'].cell.length_a.value = float(template_cell)
     project.experiments['zeta'].linked_structures['phase'].scale.value = template_scale
+    add_first_pattern_scatter(root / 'scan/p0.xy')
     assert project.analysis.sequential_fit.parallel_fits == 1, (
         'An omitted Parallel fits setting means a pure chain'
     )

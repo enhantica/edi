@@ -59,8 +59,9 @@ def test_any_bank_offset_release_note_names_the_users_hold():
         'A release note promising bank offsets stays explicit about the user hold'
     )
     assert len(instrument_notes) == 1 and (
-        'except the 2θ zero or the time offset of each bank' in instrument_notes[0]
-    ), 'The instrument-file guidance gives the same bank-offset exception'
+        'with nothing ticked' in instrument_notes[0].casefold()
+        and 'except the 2θ zero or the time offset of each bank' in instrument_notes[0]
+    ), 'The instrument-file guidance gives the same bank-offset exception with nothing ticked'
 
 
 def test_auto_fit_diagram_holds_an_offset_at_its_start_value():
