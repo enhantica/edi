@@ -8463,16 +8463,17 @@ private slots:
         for (const auto& answer : out) qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact).right(500);
         QVERIFY2(!trial.isEmpty() && trial != before, "The fit offers the Undo of a trial");
         QVERIFY2(left == trial, qPrintable(stagedDifference(trial, left)));
-        QCOMPARE(out.at(0).value("accepted_restored"), QJsonValue(false));
         const QString said = out.at(0).value("message").toString();
-        QVERIFY2(said.contains("could not be clicked. The ") && said.contains(" is still on the project."), qPrintable(said));
         QCOMPARE(said.contains("undo_fit"), !edited);
         if (edited) {
             QVERIFY(!waits);
+            QVERIFY2(!out.at(0).value("adopted").toBool() && said.contains("inspect the actual project"), qPrintable(said));
             QVERIFY(out.at(1).value("applied") != QJsonValue(true));
             QVERIFY2(after == trial, qPrintable(stagedDifference(trial, after)));
             return;
         }
+        QCOMPARE(out.at(0).value("accepted_restored"), QJsonValue(false));
+        QVERIFY2(said.contains("could not be clicked. The ") && said.contains(" is still on the project."), qPrintable(said));
         QCOMPARE(out.at(1).value("applied"), QJsonValue(true));
         QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
     }
