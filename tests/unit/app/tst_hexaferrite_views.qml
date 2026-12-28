@@ -125,7 +125,8 @@ TestCase {
         tryVerify(() => patterns().some(item => item === first), 2000,
                   "Reopening an unchanged Report reuses the already rendered pattern chart");
 
-        // Model updates can publish several prepared parts together. Check the first batch and the order across batches.
+        // Model updates group prepared parts. The worker builds one part at a time, so the first part can already be
+        // in progress when the view changes. Check that allowance and the order between updates.
         Ui.click(test, Probe, app, "appBar.tab.project", true);
         Session.closeProject();
         openTutorial();
@@ -158,8 +159,11 @@ TestCase {
             const preparedParts = [].concat(...preparedBatches);
             compare(preparedParts.sort(), [...layoutOrder].sort(),
                     "Each Report part becomes ready exactly once across the updates");
-            verify(preparedBatches[0].includes("sxrd"),
-                   "The visible bank is in the first update that publishes prepared tables");
+            const visibleBatch = preparedBatches.findIndex(batch => batch.includes("sxrd"));
+            verify(visibleBatch >= 0, "The Report publishes the visible bank's prepared tables");
+            const beforeVisible = [].concat(...preparedBatches.slice(0, visibleBatch));
+            verify(beforeVisible.length <= 1,
+                   "Only one part already in progress may appear in an update before the visible bank");
             const otherParts = layoutOrder.filter(id => id !== "sxrd");
             let nextPart = 0;
             for (const batch of preparedBatches) {
