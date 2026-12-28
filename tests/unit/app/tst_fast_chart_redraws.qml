@@ -363,31 +363,37 @@ Item {
             function distance(colour) {
                 return Math.sqrt(["r", "g", "b"].reduce((sum, channel) => sum + Math.pow(colour[channel] - background[channel], 2), 0));
             }
+            const stacked = data.mode === "stacked";
             for (let row = 0; row < 3; ++row) {
-                const level = data.mode === "map" ? chart.scan.rowOf(row) : layer.rowOf(row) + (layer.peakOf(row) - layer.rowOf(row)) * 2 / 3;
-                const py = (axes.axisY.max - level) / (axes.axisY.max - axes.axisY.min) * layer.height;
-                const xValue = data.mode === "map" ? 40 : 30;
-                const px = (xValue - axes.axisX.min) / (axes.axisX.max - axes.axisX.min) * layer.width;
                 let best = null;
-                for (let dy = -3; dy <= 3; ++dy) {
-                    const y = Math.max(2, Math.min(layer.height - 3, Math.round(py) + dy));
-                    const ink = distance(sample(equal, px, y));
-                    if (best === null || ink > best.ink)
-                        best = {
-                            y: y,
-                            ink: ink
-                        };
+                // Follow the fixture's line between its 10° and 40° knots. Its antialiased stroke can fall between
+                // pixels at one x position, so compare the same strongest pixel in both frames.
+                const base = stacked ? layer.rowOf(row) : chart.scan.rowOf(row);
+                for (const angle of stacked ? [24, 27, 30, 33, 36] : [40]) {
+                    const level = stacked ? base + (layer.peakOf(row) - base) * (angle - 10) / 30 : base;
+                    const py = (axes.axisY.max - level) / (axes.axisY.max - axes.axisY.min) * layer.height;
+                    const x = (angle - axes.axisX.min) / (axes.axisX.max - axes.axisX.min) * layer.width;
+                    for (let dy = -3; dy <= 3; ++dy) {
+                        const y = Math.max(2, Math.min(layer.height - 3, Math.round(py) + dy));
+                        const ink = distance(sample(equal, x, y));
+                        if (best === null || ink > best.ink)
+                            best = { x: x, y: y, ink: ink };
+                    }
                 }
                 verify(best !== null && best.ink > .05, "Every independently supplied pattern has actual visible ink with highlight disabled");
-                const ratio = distance(sample(before, px, best.y)) / best.ink;
+                if (!stacked) {
+                    // The Map keeps each band's full gradient colour. Only its selected label changes.
+                    compare(sample(before, best.x, best.y), sample(equal, best.x, best.y),
+                            "Map highlighting keeps every intensity band's colour exactly the same");
+                    continue;
+                }
+                const ratio = distance(sample(before, best.x, best.y)) / best.ink;
                 if (row === 1)
-                    verify(data.mode === "stacked" ? ratio > 1.1 && ratio < 1.5 : ratio > .85 && ratio < 1.15, "Highlight draws the selected Stacked line at full opacity and retains the selected Map colour");
+                    verify(ratio > 1.1 && ratio < 1.5, "Highlight draws the selected Stacked line at full opacity");
                 else {
                     verify(ratio > 0 && ratio < .5, "Unselected patterns recede below half the normal rendered ink");
-                    if (data.mode === "stacked") {
-                        const faded = sample(before, px, best.y);
-                        verify(Math.max(faded.r, faded.g, faded.b) - Math.min(faded.r, faded.g, faded.b) <= 3 / 255, "Unselected Stacked curves use the owner's disabled neutral colour");
-                    }
+                    const faded = sample(before, best.x, best.y);
+                    verify(Math.max(faded.r, faded.g, faded.b) - Math.min(faded.r, faded.g, faded.b) <= 3 / 255, "Unselected Stacked curves use the owner's disabled neutral colour");
                 }
             }
             if (data.mode === "stacked") {
@@ -482,7 +488,7 @@ Item {
                 compare(tooltip.border.color, chart.colors.chartGridLine, "The plotted readout shares the Pattern figure's border colour");
                 compare(intensity.color, chart.colors.themeForeground, "The intensity line uses the common figure text colour");
                 compare(intensity.font.family, Style.Fonts.fontFamily, "The intensity line uses the application's shared text font");
-                verify(caption.segments.some(piece => piece.icon === "microscope"), "The first hover line retains the experiment icon beside its name");
+                verify(caption.segments.some(piece => piece.icon === "ed:experiment"), "The first hover line retains the experiment icon beside its name");
                 const expected = mainScanColours()[pose.row];
                 compare(String(caption.textColor).toLowerCase(), expected, "The hovered dataset name retains its independently recorded colour");
                 verify(intensity.visible && Math.abs(parseFloat(intensity.text.replace(/^meas:\s*/, "").replace(/,/g, "")) - 255 * share) <= 1, "The second hover line draws the independent triangular input intensity within one count of pointer quantization");
@@ -629,10 +635,8 @@ Item {
             for (let i = 0; i < 31; ++i) {
                 if (data.mode === "map")
                     Session.project.mapDirection = Session.project.mapDirection === "normal" ? "inverted" : "normal";
-                else {
-                    Preferences.scanStackedReversed = !Preferences.scanStackedReversed;
-                    Preferences.scanStackedPalette = chart.stackedChoices[i % chart.stackedChoices.length];
-                }
+                else
+                    Preferences.colourScheme = Preferences.colourScheme === "main" ? "colourBlindSafe" : "main";
                 Preferences.chartHighlightSelected = !Preferences.chartHighlightSelected;
                 Session.project.currentExperimentIndex = i % 3;
                 if (data.mode === "stacked") {
@@ -657,9 +661,7 @@ Item {
             chart.destroy();
             chart = null;
             const win = window();
-            verify(win.minimumWidth >= win.appBarCentralTabs.width && win.minimumHeight > 2 * AppSizes.toolbarControlSize, "Every-page reachability uses the production supported minimum");
-            win.width = win.minimumWidth;
-            win.height = win.minimumHeight;
+            setCompactMinimum(win);
             Ui.click(test, Probe, win, "appBar.tab." + data.page);
             tryVerify(() => pageBody(data.page) && pageReady(data.page), 3000, "The minimum-size witness reaches the actual selected page including Home");
             tryVerify(() => !Ui.moving(win.contentItem), 2000, "Page movement finishes before minimum-size geometry is inspected");
@@ -700,17 +702,25 @@ Item {
         }
         function test_desktop_minimum() {
             const win = window();
-            compare(AppSizes.minimumAppWidth, 1024, "ADR-0017 section 2 fixes the supported app width at 1024 logical pixels");
-            compare(AppSizes.minimumAppHeight, 640, "ADR-0017 section 2 fixes the supported app height at 640 logical pixels");
-            compare(win.minimumWidth, AppSizes.minimumAppWidth, "The native window publishes the app's shared supported minimum width to its window manager");
-            compare(win.minimumHeight, AppSizes.minimumAppHeight, "The native window publishes the app's shared supported minimum height to its window manager");
-            verify(win.minimumWidth >= win.appBarCentralTabs.width && win.minimumHeight > 2 * AppSizes.toolbarControlSize, "The published native minimum leaves room for the workflow controls");
+            tryCompare(win, "minimumHeight", 600, 2000, "ADR-0103 sets the minimum height to 600 logical pixels with the sidebar at the side");
+            setCompactMinimum(win);
+        }
+        function setCompactMinimum(win) {
+            compare(AppSizes.minimumAppWidth, 360, "ADR-0103 sets the supported width to 360 logical pixels");
+            compare(win.minimumWidth, 360, "The native window publishes that minimum width to its window manager");
+            win.width = 360;
+            tryCompare(win, "minimumHeight", 640, 2000, "ADR-0103 sets the minimum height to 640 logical pixels with the sidebar below");
+            win.height = 640;
+            verify(waitForPolish(win.contentItem) && waitForRendering(win.contentItem), "The compact layout renders at the published native minimum");
+            verify(win.width >= win.appBarCentralTabs.width && win.height > 2 * AppSizes.toolbarControlSize, "The published native minimum leaves room for the workflow controls");
         }
         function test_placeholder_boundary_and_state() {
             open("stacked");
             chart.destroy();
             chart = null;
-            const win = window(), w = win.minimumWidth, h = win.minimumHeight;
+            const win = window();
+            setCompactMinimum(win);
+            const w = win.minimumWidth, h = win.minimumHeight;
             Ui.click(test, Probe, win, "appBar.tab.analysis");
             tryVerify(() => pageReady("analysis") && !Ui.moving(win.contentItem), 3000, "The restored-state witness starts on a settled nondefault page");
             Session.project.currentExperimentIndex = 1;
