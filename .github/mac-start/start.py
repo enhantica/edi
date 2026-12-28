@@ -25,6 +25,11 @@ WAYS = {
 }
 # As many starts at once as in steps.
 PLAN = ('as shipped', 'at once', '1 ms steps', 'at once')
+# A proof starts the app only as it is, and a crash or too few starts fail it.
+PROOF = os.environ.get('PROOF') == '1'
+ENOUGH = int(os.environ.get('ENOUGH', '100'))
+if PROOF:
+    WAYS, PLAN, ROUNDS = {'as shipped': {}}, ('as shipped',), 4 * ROUNDS
 
 
 def reports(program, since):
@@ -54,7 +59,8 @@ def press(name, app, way):
     try:
         script = stage / 'walk.js'
         script.write_text((HERE / 'walk.js').read_text().replace('@VARIANT@', WALK))
-        env = {**os.environ, 'TMPDIR': str(stage), **WAYS[way]}
+        env = {key: value for key, value in os.environ.items() if key != 'QV4_GC_TIMELIMIT'}
+        env |= {'TMPDIR': str(stage), **WAYS[way]}
         since, started, output = time.time(), None, []
         process = subprocess.Popen(
             [app, '--docs-capture', str(stage / 'out'), '--docs-script', str(script)],
@@ -89,6 +95,15 @@ def table(counts, times):
     say('')
 
 
+def verdict(counts, unsound):
+    if not PROOF:
+        return int(unsound)
+    count = counts['as shipped']
+    proven = not unsound and not count['crashed'] and count['passed'] >= ENOUGH
+    say(f'proof: {count["passed"]} good starts, {count["crashed"]} crashed: ' + ('passed' if proven else 'FAILED'))
+    return int(not proven)
+
+
 def main():
     app = sys.argv[1]
     deadline = float(os.environ['JOB_END']) - 90
@@ -100,7 +115,7 @@ def main():
             for place, way in enumerate(PLAN):
                 if time.time() > deadline:
                     say('the time for this job is over')
-                    return int(unsound)
+                    return verdict(counts, unsound)
                 name = f'{way.replace(" ", "-")}-{number}-{place}'
                 outcome, after, told = press(name, app, way)
                 counts[way][outcome] += 1
@@ -118,7 +133,7 @@ def main():
                     say(told)
             if number % 10 == 0:
                 table(counts, times)
-        return int(unsound)
+        return verdict(counts, unsound)
     finally:
         table(counts, times)
         say(f'different crash reports: {len(seen)}, each seen {sorted(seen.values(), reverse=True)} times')

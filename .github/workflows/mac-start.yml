@@ -2,13 +2,19 @@ name: Mac Start
 
 on:
   push:
-    branches: [scratch/mac-start]
+    branches: [scratch/mac-start-proof]
 
 permissions:
   contents: read
   actions: read
 
+# The app to prove: its run, that run's attempt, the edi commit it was built from and that commit's crysta source.
+# Fill in all four, then push.
 env:
+  APP_RUN: 'FILL'
+  APP_ATTEMPT: '1'
+  APP_SHA: FILL
+  CRYSTA_SOURCE_SHA: FILL
   CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
 
 jobs:
@@ -17,16 +23,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     if: github.repository == 'enhantica/edi'
     runs-on: macos-15
     environment: crysta-source
     timeout-minutes: 45
     env: &recorded-inputs
-      APP_RUN: '52295760423'
-      APP_ATTEMPT: '1'
-      APP_SHA: 60c1e815c6693804dea7e1f98ae8cf8b3834f0e2
-      CRYSTA_SOURCE_SHA: 2f5fbbb268c5b8c107dd03dd9259ade3d348b6dd
       CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
       EDI_WERROR: 'ON'
     defaults: &public-logs
@@ -44,7 +46,10 @@ jobs:
           persist-credentials: false
       - name: Select the original build's source
         shell: bash
-        run: git switch --detach "$APP_SHA"
+        run: |
+          set -e
+          [[ "$APP_RUN $APP_SHA $CRYSTA_SOURCE_SHA" != *FILL* ]] || { echo "Fill in the app to prove"; exit 1; }
+          git switch --detach "$APP_SHA"
       - &pixi
         uses: ./.github/actions/setup-pixi
         with:
@@ -99,7 +104,9 @@ jobs:
         name: Take the scripts from this branch
         shell: bash
         run: git archive "$GITHUB_SHA" .github/mac-start | tar -xf -
-      - name: Press Start with each way of collecting and count the crashes
+      - name: Press Start with the app as it is and count the crashes
+        env:
+          PROOF: '1'
         run: |
           set -e
           source tools/ci/app-platform.sh
@@ -108,7 +115,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mac-start-filtered-${{ matrix.part }}
+          name: mac-start-proof-${{ matrix.part }}
           path: build/mac-start/
           retention-days: 7
           if-no-files-found: ignore
