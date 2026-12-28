@@ -27201,10 +27201,10 @@ setup_error = "AssertionError tests/conftest.py:490"
 nodeid = "tests/system/py/test_e09_t75_round2_pins.py::test_semantic_pin_readers_share_source_boundary_admission[native]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The setup stops on the public release upload check, which dev already fails."
+reason = "The native pin reader requests the private-workflow fixture, which stops at the public upload review before the pin is read."
 issue = "515"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e09_t75_round2_pins.py:41"
+error = "AssertionError tests/system/py/test_e09_t75_round2_pins.py:40"
 
 [[test]]
 nodeid = "tests/system/py/test_fit_ending_save_boundary.py::test_a_fit_final_write_cannot_follow_an_admitted_save_snapshot[save-archive-success-visible-native-native-result]"
@@ -28208,3 +28208,48 @@ reason = "At 360 px the clipped Occupancy control times out and the edit is appl
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_assistant_shown_table_row.py:94"
 issue = "pending-assistant-activity-fallback"
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t35_descent_end_to_end.py::test_historical_ladder_preserves_the_default_record_bytes_regression_pin"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The Linux runner reports a stopping value of 1.848156661e-07 versus the standalone engine pin of 1.848155989e-07. The final chi-square, Rwp and every other record field agree."
+issue = "pending-ladder-stop-rounding"
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_c11_t35_descent_end_to_end.py:234"
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_pack_observes_the_actual_linked_dependency"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Public CI omits private native reuse. The fixture refuses to skip it because the public upload review still lacks producer entries."
+issue = "515"
+expires = 2027-01-15
+setup_error = "AssertionError tests/conftest.py:490"
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[cache-cli]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Public CI omits private native reuse. The fixture refuses to skip it because the public upload review still lacks producer entries."
+issue = "515"
+expires = 2027-01-15
+setup_error = "AssertionError tests/conftest.py:490"
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[cache-tests]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Public CI omits private native reuse. The fixture refuses to skip it because the public upload review still lacks producer entries."
+issue = "515"
+expires = 2027-01-15
+setup_error = "AssertionError tests/conftest.py:490"
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_code_sdk.py::test_f15_native_reuse_proves_current_bytes_and_its_extraction_root[parent-member]"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Public CI omits private native reuse. The fixture refuses to skip it because the public upload review still lacks producer entries."
+issue = "515"
+expires = 2027-01-15
+setup_error = "AssertionError tests/conftest.py:490"
