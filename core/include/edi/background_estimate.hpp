@@ -6,6 +6,7 @@
 // experiment and writes the points as any edit of the points would.
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -131,9 +132,12 @@ void require_background_edit(const ExperimentBase& experiment);
 /// None in manual mode. The app refuses a typed or dragged value for any of them and shows them locked.
 std::vector<const Parameter*> estimated_background_values(const ExperimentBase& experiment);
 
-/// Whether a fit gave any of the background's points or terms its value: only a fit gives one an
-/// uncertainty, and a typed value has none.
-bool background_fitted(const ExperimentBase& experiment);
+/// By name, the experiments whose background holds a value the project's last fit gave it and
+/// nobody has changed since, each with its background_rows_digest. A load clears the fit's list,
+/// so ask first.
+std::map<std::string, std::uint64_t> fitted_backgrounds(const Project& project);
+/// The background's points or terms, their free flags left out, as one number.
+std::uint64_t background_rows_digest(const ExperimentBase& experiment);
 
 /// After a fit or its undo: an auto-mode experiment's points or terms as they now are become the ones it is compared
 /// with, so the next calculation neither refuses nor estimates again (ADR-0040).

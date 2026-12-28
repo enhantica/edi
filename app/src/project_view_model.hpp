@@ -3182,7 +3182,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Every edit goes through here, and one that changes the project is a step of its own, or part of the open one.
     EditOutcome applyEdit(const edi::Edit& change, bool structural, bool restoring = false);
     // Estimates again the backgrounds due after an edit; `applied_result` of that edit takes over what changed.
-    void refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result);
+    void refreshBackgroundEstimates(edi::Edit::AppliedResult* applied_result,
+                                    const std::map<std::string, std::uint64_t>& before);
     // What an edit settles as soon as it is applied; `load` is the load whose publication it is, or 0.
     void settleAppliedEdit(int load);
     // Brings a scan's template after an edit made while one of its datasets is shown.

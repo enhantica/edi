@@ -588,7 +588,6 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
     // the mode and the record included, so the live project is not left with a stale record that the next edit's
     // refresh would retry on the GUI thread.
     const BackgroundState kept = capture_background(experiment);
-    const bool fitted = background_fitted(experiment);
     set_background_estimate_mode(experiment, "auto");
     invalidate_background_estimate(experiment);
     try {
@@ -606,7 +605,6 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
             }
             restore_background(experiment, estimated);
             outcome.background_estimated = true;
-            outcome.fitted_background_replaced = fitted;
         } else {
             // Nothing to estimate from (every point excluded): the background stays as it was, retained against
             // the data now held (the unchecked step's rule), and the line says why.
