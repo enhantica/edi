@@ -12206,13 +12206,13 @@ void ProjectViewModel::setAdjusting(bool adjusting) {
     emit adjustingChanged();
 }
 
-void ProjectViewModel::scanCaughtUp() {
-    // The last pattern drawn was the newest dataset's, its row read as it was applied: nothing to show again.
-    if (scan_session_ == nullptr || !scan_session_->index().error.empty() ||
-        (projected_dataset_ == current_dataset_ && view_applied_ == view_request_)) {
-        return;
-    }
-    viewDataset(std::max(0, current_dataset_), true);
+void ProjectViewModel::scanCaughtUp(const std::string& last) {
+    if (scan_session_ == nullptr || !scan_session_->index().error.empty()) return;
+    const int place = last.empty() ? -1 : scan_session_->place(last);
+    const int index = place >= 0 ? place : std::max(0, current_dataset_);
+    // The last pattern drawn was this dataset's, its row read as it was applied: nothing to show again.
+    if (projected_dataset_ == index && current_dataset_ == index && view_applied_ == view_request_) return;
+    viewDataset(index, true);
 }
 
 void ProjectViewModel::removeStructure(int index) {

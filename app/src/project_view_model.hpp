@@ -1394,9 +1394,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // end (settleTemplateRows): `template_rows_owed_` names the file then.
     std::string template_rows_owed_;
     void settleTemplateRows();
-    // Every pattern, display catches up: the patterns of a scan that ended are all drawn, and the shown dataset is
-    // shown as its row gives it (scanEnded waits for this).
-    void scanCaughtUp();
+    // Every pattern, display catches up: the patterns of a scan that ended are all drawn, or no longer wait,
+    // and the last file (empty: the shown dataset) is shown as its row gives it (scanEnded waits for this).
+    void scanCaughtUp(const std::string& last);
     // Why the scan modes cannot run here (no single template experiment, no datasets), or empty.
     QString scanRefusal() const;
     QString apply_setting(const edi::Edit& change) override;

@@ -2626,7 +2626,8 @@ void FitViewModel::syncBehind() {
     // The scan ended while its patterns were drawn: the view it held back is shown now that they are.
     if (!scanning_ && !catchingUp() && caught_up_pending_) {
         caught_up_pending_ = false;
-        owner_.scanCaughtUp();
+        // Patterns no longer drawn (their chart hidden, another update mode chosen) leave an earlier file shown.
+        owner_.scanCaughtUp(following_ ? latest_file_ : std::string());
     }
 }
 
