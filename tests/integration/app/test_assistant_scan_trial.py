@@ -32,6 +32,7 @@ def write_run_outside(folder):
 
 
 def choose_mode(actor, mode):
+    actor.until(lambda _row: native.qml(actor, 'Session.project.readyForEdit()'))
     native.qml(
         actor, f"(function(){{Session.project.analysis.fittingMode = '{mode}';return true;}})()"
     )

@@ -73,7 +73,15 @@ else
       app=()
       while IFS= read -r file; do app+=("$file"); done <<< "$names"
     fi
+    long_nodes="$(python3 tools/ci/ci_shard.py long-app-nodes)"
+    while IFS= read -r node; do app+=("--deselect=$node"); done <<< "$long_nodes"
     EDI_OUTCOME_PART=app pixi run -e app --skip-deps python -m pytest -p tools.ci.outcomes "${app[@]}" -q --collect-only
+    long_nodes="$(python3 tools/ci/ci_shard.py long-app-nodes "$APP_PLATFORM" "$CADENCE")"
+    if [ -n "$long_nodes" ]; then
+      long_app=()
+      while IFS= read -r node; do long_app+=("$node"); done <<< "$long_nodes"
+      EDI_OUTCOME_PART=app-long pixi run -e app --skip-deps python -m pytest -p tools.ci.outcomes "${long_app[@]}" -q --collect-only
+    fi
     python3 tools/ci/qt_tier.py build/app/app/edi_app_tests --list "$EDI_TEST_LIST"
   fi
 fi

@@ -302,7 +302,7 @@ TestCase {
                     return false;
                 const at = slot.mapToItem(preview, 0, 0).y;
                 if (at >= 0 && at < preview.height / 2)
-                    return true;
+                    return slot.status === Loader.Ready && slot.item !== null;
                 const steps = Math.max(1, Math.min(4, Math.floor(Math.abs(at) / (preview.height / 2))));
                 // Use the preview gutter so a pattern plot does not consume the wheel.
                 mouseWheel(preview, 8, preview.height / 2, 0, (at < 0 ? 120 : -120) * steps);
@@ -313,7 +313,7 @@ TestCase {
             const expectedPoints = priority === "sxrd" ? "147500" : "9951";
             tryVerify(() => {
                 const slot = dataSlot();
-                if (!slot?.item || !Ui.rendered(slot.item))
+                if (!showData(slot) || !Ui.rendered(slot.item))
                     return false;
                 const text = Render.texts(slot.item).filter(Ui.rendered).map(item =>
                     item.text.replace(/[,\s\u2060]+/g, ""));
