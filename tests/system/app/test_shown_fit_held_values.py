@@ -36,7 +36,8 @@ WATCH = r"""
     }
 
     let current = read();
-    const bound = new WeakSet();
+    // Keep Qt's JavaScript wrappers alive through model changes and use identity comparisons.
+    const bound = [];
     function changed() {
         const values = read();
         const edits = Object.entries(values).filter(([path, value]) =>
@@ -51,9 +52,9 @@ WATCH = r"""
         changed();
         for (let i = 0; i < table.count; ++i) {
             const item = table.item(i, 'parameter');
-            if (bound.has(item))
+            if (!item || bound.indexOf(item) !== -1)
                 continue;
-            bound.add(item);
+            bound.push(item);
             item.valueChanged.connect(changed);
         }
     }
@@ -94,23 +95,24 @@ WATCH = r"""
         return popup.opacity > 0 && popup.parent.childAt(center.x, center.y) === popup;
     }
 
-    const observedEditors = new WeakMap();
-    let nextEditorId = 0;
+    const observedEditors = [];
     function openedFields() {
         const fields = [];
         for (const editor of testAppObjects.snapshot()) {
             if (!/^parameters\.value\.\d+\.popup\.value$/.test(editor.objectName)
                     || !editor.item || editor.readOnly || !popupUncovered(editor))
                 continue;
-            if (!observedEditors.has(editor)) {
-                observedEditors.set(editor, ++nextEditorId);
+            let editorId = observedEditors.indexOf(editor);
+            if (editorId < 0) {
+                editorId = observedEditors.length;
+                observedEditors.push(editor);
                 const record = () => snapshot('field', {fields: openedFields()});
                 editor.textChanged.connect(record);
                 editor.visibleChanged.connect(record);
             }
             let number = null;
             try { number = Number.fromLocaleString(Qt.locale(), editor.text); } catch (error) {}
-            fields.push({editor: observedEditors.get(editor), path: editor.item.path, number});
+            fields.push({editor: editorId, path: editor.item.path, number});
         }
         return fields;
     }
