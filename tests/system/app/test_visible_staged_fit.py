@@ -212,21 +212,25 @@ WATCH_SCRIPT = """
     if (hiddenBank) {
         const list = named('parameters.list');
         const filter = list.sourceModel;
-        const clear = named('parameters.clearFilters');
+        const erasers = ['parameters.clearFilters', 'parameters.clearFiltersBelow'].map(named);
         watch.snapshot = () => {
             const listed = new Set(Array.from({length: list.count}, (_, i) =>
                 filter.text(i, 'path')));
             return {datablock: filter.datablockFilter, name: filter.nameFilter,
                     category: filter.categoryFilter, variability: filter.variability,
+                    erasers: erasers.filter(item => item.visible).map(item => item.objectName),
                     paths: paths.filter(path => listed.has(path))};
         };
         watch.log.filterResets = [];
-        clear.clicked.connect(() => {
-            const reset = {pointer: clear.visible && inside(clear, pressed),
-                           beforeFits: watch.log.clicks.length};
-            watch.log.filterResets.push(reset);
-            Qt.callLater(() => { reset.after = watch.snapshot(); });
-        });
+        for (const clear of erasers) {
+            clear.clicked.connect(() => {
+                const reset = {control: clear.objectName,
+                               pointer: clear.visible && inside(clear, pressed),
+                               beforeFits: watch.log.clicks.length};
+                watch.log.filterResets.push(reset);
+                Qt.callLater(() => { reset.after = watch.snapshot(); });
+            });
+        }
     }
     if (retry) {
         const undo = named('appBar.button.undo');
@@ -318,7 +322,7 @@ WATCH_SCRIPT = """
         if (progress)
             click.stageLabel = progress.visible ? progress.text : '';
         if (observePresses) {
-            click.visible = button.visible && status.visible;
+            click.visible = button.visible && (hiddenBank || status.visible);
             click.pointer = inside(button, pressed);
             pressed = null;
         }
@@ -918,8 +922,16 @@ def select_good_datablock(actor):
     actor.command('manual_key', key='return')
 
 
-@pytest.mark.parametrize('search', ['', 'calib_twotheta_offset'], ids=['datablock', 'with-search'])
-def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, search):
+@pytest.mark.parametrize(
+    ('search', 'narrow'),
+    [
+        pytest.param('', False, id='datablock'),
+        pytest.param('calib_twotheta_offset', False, id='with-search'),
+        pytest.param('', True, id='narrow-datablock'),
+        pytest.param('calib_twotheta_offset', True, id='narrow-with-search'),
+    ],
+)
+def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, search, narrow):
     good_offset = 'experiments[good].instrument.calib_twotheta_offset'
     other_offset = 'experiments[troubled].instrument.calib_twotheta_offset'
     selected = [
@@ -938,11 +950,17 @@ def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, 
         if search:
             actor.command('click', name='parameters.nameFilter')
             actor.command('manual_text', text=search)
+            actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT)['name'] == search)
+        if narrow:
+            # The search box is only offered beside the chart. Retain its live filter on resize.
+            actor.command('resize', width=560)
+        eraser = 'parameters.clearFiltersBelow' if narrow else 'parameters.clearFilters'
         initial = {
             'datablock': 'experiment:good',
             'name': search,
             'category': '',
             'variability': 0,
+            'erasers': [eraser],
             'paths': [good_offset],
         }
         actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT) == initial)
@@ -962,6 +980,7 @@ def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, 
         trace = native.qml(actor, LOG)
         assert trace['filterResets'] == [
             {
+                'control': eraser,
                 'pointer': True,
                 'beforeFits': 0,
                 'after': initial | {'datablock': '', 'name': '', 'paths': selected},

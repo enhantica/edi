@@ -247350,6 +247350,8 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_
 UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_sequence_tie_is_added_with_constraints_visible[magnetic_scale]
 0.000	tests/system/app/test_visible_staged_fit.py::test_sequence_tie_is_added_with_constraints_visible[mixed_site]
 UNMEASURED:awaiting-app-replay	tests/system/app/test_visible_staged_fit.py::test_shown_joint_auto_fit_reveals_parameters_in_another_datablock[datablock]
+UNMEASURED:awaiting-app-replay	tests/system/app/test_visible_staged_fit.py::test_shown_joint_auto_fit_reveals_parameters_in_another_datablock[narrow-datablock]
+UNMEASURED:awaiting-app-replay	tests/system/app/test_visible_staged_fit.py::test_shown_joint_auto_fit_reveals_parameters_in_another_datablock[narrow-with-search]
 UNMEASURED:awaiting-app-replay	tests/system/app/test_visible_staged_fit.py::test_shown_joint_auto_fit_reveals_parameters_in_another_datablock[with-search]
 0.006	tests/system/app/test_visible_staged_fit.py::test_stop_during_final_calculation_cannot_publish_the_sequence
 UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_stop_with_a_pressed_fit_records_the_cancelled_attempt
