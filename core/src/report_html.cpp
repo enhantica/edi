@@ -869,7 +869,14 @@ private:
                     if (!parameter.su_rank && !(parameter.fitted && parameter.su_cell == kUndefinedSu)) continue;
                     const bool atom = parameter.category.starts_with("atom_site");
                     UndeterminedParameter& one = unnamed.emplace_back();
-                    one.term = {parameter.unique_name, parameter.category, parameter.name, parameter.label, parameter.entry, parameter.datablock, !atom, {}, {}};
+                    // An earlier report labels every size or strain coefficient "Value"; its full name has the basis,
+                    // before the last dot.
+                    std::string label = parameter.label;
+                    if (parameter.category == microstructure::kSizeCoefficientCategory || parameter.category == microstructure::kStrainCoefficientCategory) {
+                        const std::string path = parameter.unique_name.substr(0, parameter.unique_name.rfind('.'));
+                        if (const auto dot = path.rfind('.'); dot != std::string::npos) label = path.substr(dot + 1);
+                    }
+                    one.term = {parameter.unique_name, parameter.category, parameter.name, label, parameter.entry, parameter.datablock, !atom, {}, {}};
                     one.by_rank = parameter.su_rank;
                 }
                 notes = rank_notes(undetermined_names(unnamed), model_.rank_deficiency);

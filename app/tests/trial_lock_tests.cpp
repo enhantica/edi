@@ -45,6 +45,7 @@
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/report.hpp"
+#include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
@@ -3426,6 +3427,25 @@ private slots:
         }
         const edi::ReportModel report = edi::build_report(project, {});
         QVERIFY(std::ranges::any_of(report.parameters, [&](const auto& row) { return row.entry == phase && row.label == "S400"; }));
+        // A report saved before its rows had the basis, and before it had the notes.
+        edi::ReportModel earlier = report;
+        earlier.rank_notes.clear();
+        earlier.rank_deficiency = 1;
+        earlier.fitted = true;
+        for (edi::ReportParameter& row : earlier.parameters) {
+            if (row.entry != phase || (row.label != "S400" && row.label != "S004")) continue;
+            row.label = "Value";
+            row.fitted = row.su_rank = true;
+            row.su_cell = edi::kUndefinedSu;
+        }
+        edi::ReportView results;
+        results.kind = edi::ReportViewKind::FitResults;
+        const std::string page = edi::report_view_html(edi::report_from_json(edi::report_to_json(earlier)), results);
+        const std::size_t at = page.find("where the fit's rank shows it:");
+        QVERIFY(at != std::string::npos);
+        const std::string note = page.substr(at, page.find("</li>", at) - at);
+        QVERIFY2(note.find(s400) != std::string::npos && note.find(s004) != std::string::npos, note.c_str());
+        QVERIFY2(note.find("strain Value") == std::string::npos, note.c_str());
     }
     // Each value of a series is named with its dataset, and all their open directions are counted.
     void aSeriesNamesTheDatasetOfAnUndeterminedValue() {
