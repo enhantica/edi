@@ -55,7 +55,7 @@ def long_app_group() -> dict:
 
 
 def long_app_nodes(platform: str, cadence: str) -> tuple[str, ...]:
-    """Read only for a full run: a job that checks out tools/ci alone asks for pull request counts."""
+    """None on a pull request, whose counts a job with tools/ci alone checked out also reads."""
     if cadence not in {'night', 'push'}:
         return ()
     group = long_app_group()
