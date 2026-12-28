@@ -691,13 +691,15 @@ public:
     QPointer<QQuickWindow> window;
     QPointer<QQuickItem> target;
     std::set<quint64> stamps;
+    std::set<quint64> windowStamps;
 
     bool eventFilter(QObject* watched, QEvent* event) override {
-        if (event->type() != QEvent::MouseButtonPress || !target) return false;
-        const auto* item = qobject_cast<QQuickItem*>(watched);
+        if (event->type() != QEvent::MouseButtonPress) return false;
         const auto* mouse = static_cast<QMouseEvent*>(event);
-        if (item && item->window() == window && (item == target || target->isAncestorOf(item)) &&
-            mouse->pointingDevice()->name() == QStringLiteral("EDI assistant input"))
+        if (mouse->pointingDevice()->name() != QStringLiteral("EDI assistant input")) return false;
+        if (watched == window) windowStamps.insert(mouse->timestamp());
+        const auto* item = qobject_cast<QQuickItem*>(watched);
+        if (target && item && item->window() == window && (item == target || target->isAncestorOf(item)))
             stamps.insert(mouse->timestamp());
         return false;
     }
@@ -9224,6 +9226,10 @@ private slots:
         QTest::newRow("choice-while-another-popup-closes") << "choice" << "popup";
         QTest::newRow("choice-late-list") << "choice" << "late";
         QTest::newRow("search-late-list") << "search" << "late";
+        for (const auto* control : {"choice", "search"}) {
+            for (const auto* fault : {"target-returns", "target-missing", "option-changed"})
+                QTest::addRow("%s-%s", control, fault) << control << fault;
+        }
         QTest::newRow("choice-in-owned-dialog") << "choice" << "owned-dialog";
         QTest::newRow("choice-with-own-separate-dialog") << "choice" << "own-separate-dialog";
         QTest::newRow("Undo-dialog-between-press-and-release") << "Undo" << "after-press";
@@ -9254,6 +9260,10 @@ private slots:
         const bool panelCloses = fault == "panel";
         const bool slowList = fault == "slow-list";
         const bool popupCloses = fault == "popup";
+        const bool targetReturns = fault == "target-returns";
+        const bool optionChanges = fault == "option-changed";
+        const bool unavailableTarget = targetReturns || optionChanges || fault == "target-missing";
+        constexpr int chosenIndex = 2;
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
@@ -9277,8 +9287,9 @@ private slots:
             shell.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
                           "ApplicationWindow { id: fixture; width: 800; height: 600; visible: true\n"
                           "property bool searchCueReached: false\n"
+                          "property string lastChoice: 'three'\n"
                           "SearchableComboBox { id: box; objectName: 'picker'; x: 60; y: 60; width: 300\n"
-                          "model: ['one', 'two', 'three']; currentIndex: 0; searchThreshold: " +
+                          "model: ['one', 'two', fixture.lastChoice]; currentIndex: 0; searchThreshold: " +
                           QByteArray(search ? "0" : "10") + " }\n"
                           "Transition { id: slow; PauseAnimation { duration: 1500 } }\n"
                           "Popup { objectName: 'other'; x: 440; y: 300; width: 100; height: 100; focus: true;"
@@ -9375,6 +9386,18 @@ private slots:
         }
         bool done = false, delivered = false, covered = false, paused = false, interrupted = false;
         QString diagnostic;
+        edi_app::ControlCause refusal = edi_app::ControlCause::None;
+        QPointer<QQuickItem> blockedTarget, originalList;
+        QPointer<QObject> originalPopup;
+        bool targetInterrupted = false, samePopupAtCheck = false;
+        std::optional<bool> hiddenAtCheck;
+        bool restored = false;
+        QString offeredAtCheck;
+        const auto sameOpenPopup = [&] {
+            return originalPopup && originalList && target->property("popup").value<QObject*>() == originalPopup &&
+                originalPopup->property("contentItem").value<QQuickItem*>() == originalList &&
+                originalPopup->property("opened").toBool();
+        };
         int shifted = 0, preparations = 0, rowPresses = 0;
         constexpr int movingRetries = 10;
         qsizetype pressesAtInterrupt = 0;
@@ -9449,7 +9472,7 @@ private slots:
                 const bool onSearch = search && editor && sceneBox(*editor).contains(point);
                 QQuickItem* option = nullptr;
                 if (!onSearch)
-                    QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option), Q_ARG(int, 2));
+                    QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option), Q_ARG(int, chosenIndex));
                 if (!onSearch && (!option || !sceneBox(*option).contains(point))) return;
                 received.target = onSearch ? editor : option;
                 if (popupCloses) {
@@ -9460,6 +9483,16 @@ private slots:
                 }
                 if (ownedDialog || interruptedPress || movingLimit) return;
                 if (onSearch) root->setProperty("searchCueReached", true);
+                if (unavailableTarget) {
+                    if (targetInterrupted || (search && !onSearch)) return;
+                    originalPopup = popup;
+                    originalList = list;
+                    blockedTarget = received.target;
+                    targetInterrupted = true;
+                    if (optionChanges) root->setProperty("lastChoice", QStringLiteral("replacement"));
+                    else blockedTarget->setVisible(false);
+                    return;
+                }
                 if (slowList) {
                     covered = covered || !popup->property("opened").toBool();
                     return;
@@ -9505,23 +9538,67 @@ private slots:
         request.kind = search ? edi_app::AssistantWidgetInput::Kind::SearchChoice :
                        picker ? edi_app::AssistantWidgetInput::Kind::Choose : edi_app::AssistantWidgetInput::Kind::Navigate;
         request.target = target;
-        request.option = picker ? 2 : -1;
+        request.option = picker ? chosenIndex : -1;
         if (search) request.value = QStringLiteral("three");
         request.current = [target, window] { return target->window() == window; };
         request.restoreCurrent = request.current;
+        if (unavailableTarget) {
+            request.current = [&] {
+                if (targetInterrupted && !hiddenAtCheck.has_value()) {
+                    hiddenAtCheck = !blockedTarget || !blockedTarget->isVisible();
+                    samePopupAtCheck = sameOpenPopup();
+                    QMetaObject::invokeMethod(target, "textAt", Qt::DirectConnection,
+                                              Q_RETURN_ARG(QString, offeredAtCheck), Q_ARG(int, chosenIndex));
+                    if (targetReturns) {
+                        // Keep the item hidden for this press check. Restore it before the queued reveal.
+                        QMetaObject::invokeMethod(&input, [&] {
+                            if (done || !blockedTarget || !sameOpenPopup() || received.windowStamps.size() != 1) return;
+                            blockedTarget->setVisible(true);
+                            restored = blockedTarget->isVisible();
+                        }, Qt::QueuedConnection);
+                    }
+                }
+                return target->window() == window;
+            };
+        }
         request.prepareCommit = [&] {
             ++preparations;
             if (duringPrepare) openInterrupt();
             return true;
         };
         request.finishCommit = [] {};
-        request.completed = [&](bool ok, const QString& reason, edi_app::ControlCause) {
+        request.completed = [&](bool ok, const QString& reason, edi_app::ControlCause cause) {
             delivered = ok;
             diagnostic = reason;
+            refusal = cause;
             done = true;
         };
         input.start(std::move(request));
         QTRY_VERIFY2_WITH_TIMEOUT(done, "The original shown step must settle", 25000);
+        if (unavailableTarget) {
+            QVERIFY2(targetInterrupted && hiddenAtCheck.has_value() && samePopupAtCheck,
+                     "The next check must reach the interrupted choice in the same open popup");
+            QVERIFY2(optionChanges || *hiddenAtCheck,
+                     "The cued item must still be hidden when the next press is checked");
+            QCOMPARE(offeredAtCheck, optionChanges ? QString("replacement") : QString("three"));
+            QCOMPARE(cues.size(), targetReturns ? (search ? 3 : 2) : 1);
+            QVERIFY2(received.windowStamps == received.stamps &&
+                         static_cast<qsizetype>(received.stamps.size()) == cues.size(),
+                     "Every actual press must reach its intended control, with no press on a different row");
+            QVERIFY2(delivered == targetReturns, qPrintable(diagnostic));
+            if (targetReturns) {
+                QVERIFY2(restored, "The original popup has to offer the cued item again before the press");
+                QCOMPARE(activation.size(), 1);
+                QCOMPARE(activation.first().first().toInt(), chosenIndex);
+                QCOMPARE(target->property("currentText").toString(), QString("three"));
+            } else {
+                QVERIFY2(!diagnostic.isEmpty(), "An unavailable or changed choice must give a refusal");
+                QCOMPARE(refusal, optionChanges ? edi_app::ControlCause::Superseded : edi_app::ControlCause::Unavailable);
+                QVERIFY2(activation.isEmpty(), "A refused choice must not activate any entry");
+                QCOMPARE(target->property("currentIndex").toInt(), 0);
+            }
+            return;
+        }
         if (ownedDialog) {
             QCOMPARE(ownedOpened->size(), 1);
             if (separateDialog) {
