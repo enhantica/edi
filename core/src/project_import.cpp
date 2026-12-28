@@ -10,6 +10,7 @@
 #include <numeric>
 #include <numbers>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <iomanip>
@@ -41,6 +42,7 @@
 #include "maud_objects.hpp"
 #include "topas_project.hpp"
 #include "joined_text.hpp"
+#include "number_token.hpp"
 
 namespace edi {
 namespace fs = std::filesystem;
@@ -351,13 +353,71 @@ std::optional<SpaceGroupSettingName> space_group_with_setting(const std::string&
 }
 
 std::string relation_number(double value) {
-    std::ostringstream text;
-    text.imbue(std::locale::classic());
-    text << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
-    return text.str();
+    // The fewest digits that read back as the same double, in full unless a power of ten is clearly shorter: 100000,
+    // 0.00001, 4.33e-08.
+    char digits[400];
+    const auto text = [&](std::chars_format format) {
+        return std::string(digits, std::to_chars(digits, digits + sizeof digits, value, format).ptr);
+    };
+    std::string plain = text(std::chars_format::fixed);
+    std::string scientific = text(std::chars_format::scientific);
+    return plain.size() <= scientific.size() + 2 ? plain : scientific;
 }
 
 namespace {
+// `value` to that many significant digits.
+double rounded_to(double value, int digits) {
+    char text[64];
+    const auto end = std::to_chars(text, text + sizeof text, value, std::chars_format::scientific, digits - 1).ptr;
+    double rounded = value;
+    detail::read_number(std::string(text, end), rounded);
+    return rounded;
+}
+
+// `text` with one more term, `factor × name`: the factor 1 is left out, and a negative one is subtracted.
+void add_term(std::string& text, double factor, const std::string& name) {
+    text += text.empty() ? (factor < 0. ? "-" : "") : factor < 0. ? " - " : " + ";
+    if (std::abs(factor) != 1.) text += relation_number(std::abs(factor)) + (name.empty() ? "" : " * ");
+    else if (name.empty()) text += "1";
+    text += name;
+}
+
+// `value = start + Σ factor × (leader − leader start)` in the shortest text with the same value at the start and the
+// same factors: `b`, `2 * b`, `b + 0.5`, or with the starts written out where that is shorter.
+std::string shift_expression(double start, const std::vector<FollowedShift>& shifts, const std::vector<std::string>& names) {
+    double moved = 0., scale = std::abs(start);
+    for (const auto& shift : shifts) {
+        moved += shift.factor * shift.leader->value.get();
+        scale = std::max(scale, std::abs(shift.factor * shift.leader->value.get()));
+    }
+    // Rounding of the sums above: what is left of a pure multiple.
+    const double rounding = 4. * std::numeric_limits<double>::epsilon() * scale;
+    double rest = start - moved;
+    if (std::abs(rest) <= rounding) rest = 0.;
+    // The fewest digits of the rest that give the start.
+    for (int digits = 1; rest != 0. && digits < std::numeric_limits<double>::max_digits10; ++digits) {
+        const double shorter = rounded_to(rest, digits);
+        if (std::abs(shorter - rest) > rounding) continue;
+        rest = shorter;
+        break;
+    }
+    std::string terms, shifted;
+    // A positive rest leads where the first term would begin with a minus.
+    const bool leads = rest > 0. && !shifts.empty() && shifts.front().factor < 0.;
+    if (leads) terms = relation_number(rest);
+    if (start != 0.) shifted = relation_number(start);
+    for (std::size_t i = 0; i < shifts.size(); ++i) {
+        if (shifts[i].factor == 0.) continue;
+        add_term(terms, shifts[i].factor, names[i]);
+        const double from = shifts[i].leader->value.get();
+        add_term(shifted, shifts[i].factor,
+                 from == 0. ? names[i] : "(" + names[i] + (from < 0. ? " + " : " - ") + relation_number(std::abs(from)) + ")");
+    }
+    if (terms.empty()) return relation_number(start);
+    if (rest != 0. && !leads) add_term(terms, rest, "");
+    return terms.size() <= shifted.size() ? terms : shifted;
+}
+
 // The aliases and constraints that make parameters follow others' shifts. A parameter that has an alias keeps it.
 class ShiftRelations {
 public:
@@ -382,15 +442,12 @@ public:
 
     void follow(Parameter* parameter, const std::string& id, const std::string& path,
                 const std::vector<FollowedShift>& shifts) {
-        std::string expression = " = " + relation_number(parameter->value.get());
-        for (const auto& shift : shifts) {
-            expression += " + " + relation_number(shift.factor) + " * (" + alias(shift.leader, shift.id, shift.path) +
-                          " - (" + relation_number(shift.leader->value.get()) + "))";
-        }
+        std::vector<std::string> names;
+        for (const auto& shift : shifts) names.push_back(alias(shift.leader, shift.id, shift.path));
         auto constraint = std::make_shared<ParameterConstraint>();
         const std::string target = alias(parameter, id, path);
         constraint->id = target;
-        constraint->expression = target + expression;
+        constraint->expression = target + " = " + shift_expression(parameter->value.get(), shifts, names);
         parameter->free = false;
         parameter->uncertainty = Uncertainty::none();
         project_.constraints.push_back(constraint);

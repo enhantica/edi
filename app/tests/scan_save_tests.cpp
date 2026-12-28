@@ -7475,6 +7475,50 @@ private slots:
         QCOMPARE(fit->outcome(), QStringLiteral("success"));
         QCOMPARE(shownB, shownA);
     }
+    // The relation of an import is written in its shortest form, and gives every parameter its value and its factor.
+    void importedRelationsAreShort() {
+        struct Case { double follower, leader, factor; const char* text; };
+        const std::vector<Case> cases{
+            {1.2171, 1.2171, 1., "a_1 = a_0"},
+            {-0.3, 0.3, -1., "a_1 = -a_0"},
+            {0.6, 0.3, 2., "a_1 = 2 * a_0"},
+            {0.3, 0.1, 3., "a_1 = 3 * a_0"},  // 3 * 0.1 is not 0.3 in the last digit of a double
+            {0.95, 0.05, -1., "a_1 = 1 - a_0"},
+            {0.58, 0.24, 2., "a_1 = 2 * a_0 + 0.1"},
+            {0.1, 0.25, 1., "a_1 = a_0 - 0.15"},
+            {0.5, 0.1, 1. / 3., "a_1 = 0.5 + 0.3333333333333333 * (a_0 - 0.1)"},
+            {0.25, 0., 0.5, "a_1 = 0.5 * a_0 + 0.25"},
+            {0.1418400433, 0.14184, 1., "a_1 = a_0 + 4.33e-08"},
+            {0., 0., 1., "a_1 = a_0"},
+        };
+        for (const Case& one : cases) {
+            edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+                                                     edi::WarningSink([](const std::string&) {}));
+            project.aliases.clear();
+            project.constraints.clear();
+            edi::Parameter* leader = nullptr;
+            edi::Parameter* follower = nullptr;
+            for (const edi::NamedSlot& slot : edi::named_slots(project)) {
+                if (slot.unique_name.ends_with(".background.1.intensity")) leader = slot.parameter;
+                if (slot.unique_name.ends_with(".background.2.intensity")) follower = slot.parameter;
+            }
+            QVERIFY(leader != nullptr && follower != nullptr);
+            leader->value = one.leader;
+            follower->value = one.follower;
+            edi::detail::add_shared_shift_relations(project, {{"a", {{leader, 1., "a"}, {follower, one.factor, "b"}}}},
+                                                    [](const std::string& path) { throw std::invalid_argument(path); });
+            QCOMPARE(project.constraints.size(), std::size_t(1));
+            QCOMPARE(QString::fromStdString(project.constraints[0]->expression.value()), QString::fromLatin1(one.text));
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY(std::abs(follower->value.get() - one.follower) <= 1e-15);
+            leader->value = one.leader + 0.125;
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY(std::abs(follower->value.get() - one.follower - one.factor * 0.125) <= 1e-15);
+        }
+        QCOMPARE(edi::detail::relation_number(100000.), std::string("100000"));
+        QCOMPARE(edi::detail::relation_number(-3774.98), std::string("-3774.98"));
+        QCOMPARE(edi::detail::relation_number(1.5e-9), std::string("1.5e-09"));
+    }
 };
 int set_aside_folder_tests(int argc, char** argv);  // set_aside_folder_tests.cpp
 
