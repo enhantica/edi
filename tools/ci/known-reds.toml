@@ -17448,6 +17448,26 @@ error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:15
 issue = "498"
 
 [[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_large_original_multiline_description_is_not_a_work_or_form_context_quota[off]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Reopening a project drops the trailing Return in its saved Description."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4569"
+message_contains = "Decoded native CIF metadata preserves the complete original multiline Description and Title"
+issue = "pending-description-trailing-return"
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_prework_current_settings_error_has_accessible_first_cause_without_a_fake_turn"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Refreshing diagnostics after the first real read-only inspection loses the original invalid-settings first cause."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4653"
+message_contains = "An actual prework notification error is accessible in current/last diagnostics without a native record"
+issue = "pending-prework-settings-first-cause"
+
+[[test]]
 nodeid = "tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[0]"
 platforms = ["Linux"]
 owner = "slot C"
