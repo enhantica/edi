@@ -9002,6 +9002,7 @@ private slots:
         QTest::newRow("Fit-while-the-assistant-panel-closes") << "Fit" << "panel";
         QTest::newRow("Undo-while-the-assistant-panel-closes") << "Undo" << "panel";
         QTest::newRow("search-while-the-list-opens") << "search" << "slow-list";
+        QTest::newRow("choice-while-another-popup-closes") << "choice" << "popup";
         QTest::newRow("choice-late-list") << "choice" << "late";
         QTest::newRow("search-late-list") << "search" << "late";
         QTest::newRow("choice-in-owned-dialog") << "choice" << "owned-dialog";
@@ -9033,6 +9034,7 @@ private slots:
         const bool late = fault == "late";
         const bool panelCloses = fault == "panel";
         const bool slowList = fault == "slow-list";
+        const bool popupCloses = fault == "popup";
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
@@ -9059,7 +9061,9 @@ private slots:
                           "SearchableComboBox { id: box; objectName: 'picker'; x: 60; y: 60; width: 300\n"
                           "model: ['one', 'two', 'three']; currentIndex: 0; searchThreshold: " +
                           QByteArray(search ? "0" : "10") + " }\n"
-                          "Transition { id: slow; PauseAnimation { duration: 1500 } }\n" +
+                          "Transition { id: slow; PauseAnimation { duration: 1500 } }\n"
+                          "Popup { objectName: 'other'; x: 440; y: 300; width: 100; height: 100; focus: true;"
+                          " closePolicy: Popup.NoAutoClose; enter: null; exit: slow }\n" +
                           QByteArray(slowList ? "Component.onCompleted: box.popup.enter = slow\n" : "") +
                           "Timer { interval: 20; repeat: true; running: box.searchable && box.popup.opened && !fixture.searchCueReached;"
                           " onTriggered: if (box.searchField && box.searchField.activeFocus) box.searchField.focus = false } }", QUrl());
@@ -9112,6 +9116,10 @@ private slots:
             QVERIFY2(panel() && showPanel(true), "The window has the assistant's panel");
             QTRY_VERIFY2(panel()->property("opened").toBool(), "The panel must be open before it closes");
         }
+        auto* closing = root->findChild<QObject*>("other");
+        if (popupCloses)
+            QVERIFY2(closing && QMetaObject::invokeMethod(closing, "open") && closing->property("opened").toBool(),
+                     "Another popup is open before the list");
         QSignalSpy activation(target, picker ? SIGNAL(activated(int)) : SIGNAL(clicked()));
         std::unique_ptr<QSignalSpy> ownedOpened;
         if (ownedDialog) {
@@ -9189,8 +9197,11 @@ private slots:
         connect(&input, &edi_app::AssistantWidgetInput::pointerPressed, window, [&] {
             if (slowList && received.target != target && !target->property("popup").value<QObject*>()->property("opened").toBool())
                 early = true;
-            // A busy computer: the panel is gone before the button is released.
-            if (panelCloses && panel()->property("visible").toBool()) QTest::qSleep(1500);
+            if (popupCloses && received.target != target && closing->property("visible").toBool()) early = true;
+            if (panelCloses && panel()->property("visible").toBool()) {
+                early = true;
+                QTest::qSleep(1500);  // a busy computer: the panel is gone before the button is released
+            }
         });
         connect(&input, &edi_app::AssistantWidgetInput::pointerMoved, window, [&](const QPointF& point) {
             if (panelCloses) {
@@ -9222,6 +9233,12 @@ private slots:
                     QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option), Q_ARG(int, 2));
                 if (!onSearch && (!option || !sceneBox(*option).contains(point))) return;
                 received.target = onSearch ? editor : option;
+                if (popupCloses) {
+                    if (!covered)
+                        covered = QMetaObject::invokeMethod(closing, "close") && closing->property("visible").toBool() &&
+                                  !closing->property("opened").toBool();
+                    return;
+                }
                 if (ownedDialog || interruptedPress || movingLimit) return;
                 if (onSearch) root->setProperty("searchCueReached", true);
                 if (slowList) {
@@ -9306,7 +9323,7 @@ private slots:
         } else {
             QVERIFY2(late ? shifted >= 3 : covered, "The specified obstruction must be exercised");
         }
-        QVERIFY2(!early, "The list must have finished opening before the press");
+        QVERIFY2(!early, "The popup must have finished opening or closing before the press");
         QVERIFY2(!withDialog || paused, "The open message must suspend the partially used cover timeout");
         QCOMPARE(cues.size(), static_cast<qsizetype>(received.stamps.size()));
         const qsizetype expectedPresses = lasting ? (picker ? 1 : 0) : search ? 3 : picker ? 2 : 1;
