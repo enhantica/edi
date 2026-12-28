@@ -358,8 +358,12 @@ class MainActor:
         advances = 0
         while time.monotonic() < deadline and time.monotonic() < outer:
             value = self.command('inspect')
-            if predicate(value):
+            if time.monotonic() >= min(deadline, outer):
+                break
+            if predicate(value) and time.monotonic() < min(deadline, outer):
                 return value
+            if time.monotonic() >= min(deadline, outer):
+                break
             if visible_progress:
                 ui = value['ui']
                 controls = sorted(
@@ -385,7 +389,7 @@ class MainActor:
                 )
                 if last_progress is None:
                     last_progress = progress
-                elif progress != last_progress:
+                elif progress != last_progress and time.monotonic() < min(deadline, outer):
                     advances += 1
                     last_progress = progress
                     deadline = time.monotonic() + seconds
@@ -4566,19 +4570,22 @@ def test_large_original_multiline_description_is_not_a_work_or_form_context_quot
         'An explicitly complete independent fixture permits ordinary parsing of the actual '
         'saved CIF metadata'
     )
-    assert (
-        qml(actor, 'Session.project.description') == description
-        and qml(actor, 'Session.project.title') == title
-    ), (
-        'Decoded native CIF metadata preserves the complete original multiline Description and '
-        'Title'
+    assert qml(actor, 'Session.project.title') == title, (
+        'Decoded native CIF metadata preserves the exact original Title'
     )
+    reopened_description = qml(actor, 'Session.project.description')
     assert actual.read_bytes() == metadata_bytes, (
         'Decoded metadata observation never rewrites the original saved project'
     )
-
     assert actor.last['ui']['connected'] and not actor.last['ui']['can_cancel'], (
         'A valid large form cannot retire the account or leave a retention/Clear fence'
+    )
+    assert description.endswith('\n') and reopened_description in {
+        description,
+        description[:-1],
+    }, 'Reopening metadata preserves all Description characters before the final Return'
+    assert len(reopened_description) == len(description), (
+        'Reopening the saved Description dropped exactly one trailing Return'
     )
 
 
@@ -4650,10 +4657,8 @@ def test_prework_current_settings_error_has_accessible_first_cause_without_a_fak
 
     def diagnostic(document):
         values = [row['event_failure'] for row in objects(document) if 'event_failure' in row]
-        assert values, (
-            'An actual prework notification error is accessible in current/last diagnostics '
-            'without a native record'
-        )
+        if not values:
+            return None
         return {
             key: (
                 values[0][key].get('value') if isinstance(values[0][key], dict) else values[0][key]
@@ -4687,11 +4692,24 @@ def test_prework_current_settings_error_has_accessible_first_cause_without_a_fak
         'Inspect the unchanged current project after retaining the real earlier diagnostic.'
     )
     actor.until(lambda row: len(actor.responses()) == 1 and row['ui']['state'] == 'idle')
-    native_result(actor.responses()[0])
-    after = json.loads(qml(actor, 'Session.assistant.workReportDocument()'))
-    assert diagnostic(after) == expected, (
-        'The first legitimate work/report refresh cannot erase the actual prework event first '
-        'cause'
+    response = actor.responses()[0]
+    native_result(response)
+    wire = map(json.loads, actor.trace.with_suffix('.sent.jsonl').read_text().splitlines())
+    calls = [row for row in wire if row.get('method') == 'item/tool/call']
+    assert (
+        len(calls) == 1
+        and calls[0]['id'] == response['id']
+        and calls[0]['params']['callId'] == 'after-prework-notification-recovery'
+    ), 'The successful reply belongs to the one actual read of the current original project'
+    refreshed = diagnostic(json.loads(qml(actor, 'Session.assistant.workReportDocument()')))
+    assert actor.last['ui']['project'] == model, (
+        'The successful original read leaves the current scientific project unchanged'
+    )
+    assert refreshed is None or refreshed == expected, (
+        'The refreshed event diagnostic identifies the exact original method, stage and class'
+    )
+    assert refreshed is not None, (
+        'The successful first read erased the original invalid-settings first cause'
     )
 
 
@@ -18785,6 +18803,21 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
             'The real user-input/Stop escape must reach the actual current first search field '
             'before its scientific choice; otherwise this channel is unreached'
         )
+        if interference == 'user_search':
+            assert any(
+                fact['kind'] == 'search_text_changed'
+                and fact['control'] == 'alias.parameter.0'
+                and fact['fieldText'] == 'x'
+                and fact['ownerCurrent']
+                and fact['sameWindow']
+                and fact['fieldInOriginalPopup']
+                and fact['fieldName'] == 'comboBox.search'
+                and fact['fieldVisible']
+                and fact['fieldEnabled']
+                and fact['fieldActiveFocus']
+                and fact['actualFocusIsField']
+                for fact in facts
+            ), 'The typed x must visibly reach the original focused alias search before retirement'
         assert (
             not response['result']['success']
             and value.get('complete') is False
