@@ -2658,25 +2658,49 @@ def test_busy_retired_scope_completion_retries_current_final_capture(main_actor,
             and row['ui']['work_report'].get('phase') == 'terminal'
         )
     )
-    sequence = actor.command(
-        'capture_sequence',
-        successor=str(successor),
-        text='Inspect the new current owner and report its final state.',
-    )['reply']
-    assert sequence['opened'], (
-        'E11 F10 captures retain the actual current root, scope and latest terminal state'
-    )
-    assert sequence['receipts'][0]['phase'] == 'accepted', (
-        'The old writer is actually admitted before the successor capture'
-    )
-    assert sequence['receipts'][1]['disposition'] == 'busy', (
-        'The successor witness must reach the real single busy writer before owner delivery'
-    )
+    native_result(actor.responses()[0])
     report = successor / 'reports/work-report.json'
+    released = False
+    try:
+        sequence = actor.command('capture_sequence', successor=str(successor))['reply']
+        retired, successor_busy = sequence['receipts']
+        assert sequence['opened'], 'The original open actually installs the matching successor'
+        assert retired['phase'] == 'accepted', (
+            'The old writer is actually admitted before the successor capture'
+        )
+        assert (
+            successor_busy['disposition'] == 'busy'
+            and successor_busy['scope_id'] != retired['scope_id']
+        ), 'The real single writer remains occupied across the original owner change'
+        actor.connect()
+        actor.until(
+            lambda row: (
+                row['ui']['connected'] and qml(actor, 'Session.assistant.draftAdmissionReady')
+            )
+        )
+        actor.request('Inspect the new current owner and report its final state.')
+        actor.until(lambda row: len(actor.responses()) == 2 and row['ui']['state'] == 'idle')
+        native_result(actor.responses()[-1])
+        busy = actor.last['ui']['work_report']
+        assert (
+            busy['disposition'] == 'busy'
+            and busy['scope_id'] == successor_busy['scope_id']
+            and busy['id'] != successor_busy['id']
+        ), (
+            'The successor reaches its automatic final capture while the retired writer still '
+            'owns the real slot'
+        )
+        assert not report.exists(), 'No successor artifact can publish before writer release'
+    finally:
+        if not getattr(actor, '_stream_unusable', None) and actor.process.poll() is None:
+            released = actor.command('release_report_mirror')['reply']['released']
+    assert released, 'The same real writer that held the successor busy is released once'
     actor.until(
         lambda row: (
             len(actor.responses()) == 2
             and row['ui']['state'] == 'idle'
+            and row['ui']['work_report'].get('scope_id') == busy['scope_id']
+            and row['ui']['work_report'].get('disposition') in {'saved', 'saved_incomplete'}
             and report.is_file()
             and 'successor-inspection' in report.read_text()
         )
@@ -17434,12 +17458,35 @@ def test_manual_original_assistant_toolbar_does_not_stop_active_background_fit(
         'genuine start, without a forced worker hold or a replacement job'
     )
     actor.connect()
+    lifetime_witness = _scene_control_expression(marker + '.fit-lifetime')
+    actor.command(
+        'arm_guarded_input',
+        action='click',
+        name='assistant.toggle',
+        guard=(
+            'JSON.stringify((function(){const o='
+            + lifetime_witness
+            + ';return o&&o.fitCurrent()&&Session.project.fit.running?{fitRunning:true}:null;})())'
+        ),
+    )
     _session_request_with_original_disclosure(
         actor,
         'Fit this current original fixture while retaining its ordinary native result and Undo.',
     )
-    actor.until(lambda _value: qml(actor, 'Session.project.fit.running'), visible_progress=True)
-    actor.command('click', name='assistant.toggle')
+    actor.until(
+        lambda _value: (
+            qml(actor, '(' + _scene_control_expression(marker) + ').presses.length')
+            or bool(actor.responses())
+        ),
+        visible_progress=True,
+    )
+    input_receipt = actor.command('guarded_input_receipt')['reply']
+    (actor.folder / 'original-toolbar-input-boundary.json').write_text(
+        json.dumps(input_receipt, indent=2) + '\n'
+    )
+    assert input_receipt.get('delivered') and input_receipt['before']['fitRunning'], (
+        'The original toolbar input is dispatched only during the actual running Fit'
+    )
     presses = qml(actor, '(' + _scene_control_expression(marker) + ').presses')
     assert presses and presses[-1]['ownerCurrent'] and presses[-1]['fitRunning'], (
         'Only a genuine original toolbar press during actual background Fit qualifies this '
@@ -18541,6 +18588,28 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
     )
     actor.configure_turns([[call]])
     actor.connect()
+    witness = _scene_control_expression(marker)
+    provisional = first_undos[0]['aliases'][0]
+    if interference != 'none':
+        actor.command(
+            'arm_guarded_input',
+            action='key' if interference == 'user_search' else 'stop',
+            key='x',
+            guard=(
+                'JSON.stringify((function(){const o='
+                + witness
+                + ',m=Session.project.analysis.aliases;'
+                'if(!o||!Session.assistant.canCancel||m.count!==1||'
+                'm.text(0,"id")!=='
+                + json.dumps(provisional['id'])
+                + '||m.text(0,"parameter")!=='
+                + json.dumps(provisional['parameter'])
+                + ')return null;const f=o.ready("alias.parameter.0");'
+                'return f&&f.ownerCurrent&&f.sameWindow&&f.popupVisible&&f.popupOpened&&'
+                'f.fieldInOriginalPopup&&f.fieldName==="comboBox.search"&&f.fieldVisible&&'
+                'f.fieldEnabled&&f.fieldActiveFocus&&f.actualFocusIsField?f:null;})())'
+            ),
+        )
     _session_request_with_original_disclosure(
         actor,
         (
@@ -18548,41 +18617,19 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
             'through the original visible controls.'
         ),
     )
-    witness = _scene_control_expression(marker)
-    interruption = None
+    input_receipt = None
     observation = None
     try:
-        if interference != 'none':
-
-            def first_search_is_pending(value):
-                facts = qml(actor, '(' + witness + ').ready("alias.parameter.0")')
-                aliases = value['ui']['project']['aliases']
-                return (
-                    facts
-                    and facts['ownerCurrent']
-                    and facts['popupVisible']
-                    and facts['popupOpened']
-                    and facts['fieldInOriginalPopup']
-                    and facts['fieldActiveFocus']
-                    and facts['actualFocusIsField']
-                    and value['ui']['can_cancel']
-                    and len(aliases) == 1
-                    and aliases[0]['id'] == 'e11_focus_first'
-                    and aliases[0]['parameter'] != names[0]
-                )
-
-            actor.until(first_search_is_pending, visible_progress=True)
-            interruption = qml(actor, '(' + witness + ').ready("alias.parameter.0")')
-            if interference == 'user_search':
-                actor.command('manual_text', text='e11 genuine user search')
-            else:
-                actor.command('cancel')
         actor.until(
             lambda value: (
-                bool(actor.responses()) and value['ui']['state'] in {'idle', 'interrupted'}
+                bool(actor.responses())
+                and value['ui']['state'] in {'idle', 'interrupted'}
+                and (interference == 'none' or not value['ui']['project']['calculating'])
             ),
             visible_progress=True,
         )
+        if interference != 'none':
+            input_receipt = actor.command('guarded_input_receipt')['reply']
     finally:
         primary_failure = sys.exc_info()[0] is not None
         observation_error = None
@@ -18649,7 +18696,7 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                 'actual_search_focus_facts': facts,
                 'actual_original_choice_facts': row_facts,
                 'original_group_title_observations': group_diagnostic,
-                'actual_interference_boundary': interruption,
+                'actual_interference_boundary': input_receipt,
                 'original_project': before,
                 'after_project': after,
                 'scope': (
@@ -18729,10 +18776,11 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
         )
         _match_original_alias_undo_sequence(actor, before, second_undos + first_undos, True)
     else:
+        boundary = input_receipt.get('before', {})
         assert (
-            interruption
-            and interruption['actualFocusIsField']
-            and interruption['fieldInOriginalPopup']
+            input_receipt.get('delivered')
+            and boundary.get('actualFocusIsField')
+            and boundary.get('fieldInOriginalPopup')
         ), (
             'The real user-input/Stop escape must reach the actual current first search field '
             'before its scientific choice; otherwise this channel is unreached'
@@ -18742,20 +18790,21 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
             and value.get('complete') is False
             and value.get('steps_completed') == 2
         ), (
-            'Original user input or Stop retires the active search continuation with its '
-            'factual two-step append/rename prefix, never a fabricated complete relation'
+            'Original user input or Stop retires the active search after the two actual '
+            'append/rename steps and before making the scientific choice'
         )
-        expected_prefix = first_undos[0]
         assert (
-            after['aliases'] == expected_prefix['aliases']
+            after['aliases'] == before['aliases']
             and after['constraints'] == before['constraints']
             and after['parameters'] == before['parameters']
             and len(actor.responses()) == 1
         ), (
-            'Interference preserves only the actual appended/renamed alias and no changed '
-            'parameter, second alias, constraint or automatic retry'
+            'Retirement removes the unfinished alias at its default parameter without touching '
+            'the original science, creating a second alias or relation, or replaying the call'
         )
-        _match_original_alias_undo_sequence(actor, before, first_undos[1:], True)
+        # Cleanup is one ordinary Remove. Its Undo restores the exact provisional alias
+        # before the remaining ordinary Undo steps reverse Rename and Append.
+        _match_original_alias_undo_sequence(actor, before, first_undos, True)
 
 
 def test_on_cell_flags_follow_experiment_transition_into_original_analysis_main(  # noqa: PLR0914, PLR0915

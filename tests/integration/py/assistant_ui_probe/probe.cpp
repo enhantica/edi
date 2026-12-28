@@ -1,5 +1,6 @@
 // Tests-owned real edi.app owner host. Services never replace the VM/controller/editor.
 #include "fixture_services.hpp"
+#include "project_folder_lock.hpp"
 #include "session.hpp"
 #include "../../../unit/app/e11_t5_a2a_phase_adapter.hpp"
 #include "assistant_view_model.hpp"
@@ -1084,7 +1085,7 @@ int main(int argc,char** argv) {
         QTest::mouseClick(recipient, Qt::LeftButton, Qt::NoModifier, point);
         dispatch_trace->snapshot("click_after_dispatch", original_target, original_window, point);
     };
-    auto click=[&](QObject* object,const std::function<bool()>& original_owner={}) {
+    auto click=[&](QObject* object,const std::function<bool()>& original_owner={},bool settle=true) {
         const auto owner_current=capture_input_owner();
         auto* item=qobject_cast<QQuickItem*>(object);
         const QString original_name=item?item->objectName():QString();
@@ -1092,7 +1093,8 @@ int main(int argc,char** argv) {
         if(!input_reachable(item)) throw std::runtime_error("requested real UI control is not reachable");
         const auto center=item->mapToScene(QPointF(item->width()/2,item->height()/2)).toPoint();
         if(item->objectName()!=original_name || (original_owner && !original_owner()) || !owner_current())throw std::runtime_error("original input owner retired before physical click; no input was sent");
-        dispatch_click(item, window, center);drain();
+        dispatch_click(item, window, center);
+        if (settle) drain();
     };
     auto activate_item_link=[&](QObject* object)->bool {
         auto* item=qobject_cast<QQuickItem*>(object);
@@ -1405,6 +1407,37 @@ int main(int argc,char** argv) {
             session_fault_facts["public_close_write_channel_invoked"]=true;
         }
     };
+    // Arm before the ordinary request. Sample the qualifying state and dispatch once
+    // in the same GUI callback, without a snapshot or client round trip between them.
+    std::unique_lock<std::recursive_timed_mutex> report_mirror_hold;
+    QTimer guarded_input_timer;
+    guarded_input_timer.setInterval(10);
+    Object guarded_input;
+    Object guarded_input_receipt;
+    QObject::connect(&guarded_input_timer, &QTimer::timeout, &guarded_input_timer, [&] {
+        try {
+            if (!observed || !window) throw std::runtime_error("original input owner retired");
+            QQmlExpression guard(qmlContext(window), window, guarded_input["guard"].toString());
+            const auto value = guard.evaluate();
+            if (guard.hasError()) throw std::runtime_error(guard.error().toString().toStdString());
+            if (value.toString() == "null") return;
+            const auto before = decode(value.toString().toUtf8()).toObject();
+            if (before.isEmpty()) throw std::runtime_error("guard must return an original boundary or null");
+            guarded_input_timer.stop();
+            const auto action = guarded_input["action"].toString();
+            if (action == "click") click(find_control(guarded_input["name"].toString()), {}, false);
+            else if (action == "key") {
+                auto* focus = window->activeFocusItem();
+                if (!focus || focus->objectName() != before["fieldName"].toString())
+                    throw std::runtime_error("original search field is no longer the real input recipient");
+                QTest::keyClick(window, guarded_input["key"].toString().at(0).toLatin1());
+            } else observed->assistant()->cancel();
+            guarded_input_receipt = {{"delivered", true}, {"before", before}};
+        } catch (const std::exception& error) {
+            guarded_input_timer.stop();
+            guarded_input_receipt = {{"delivered", false}, {"error", QString::fromUtf8(error.what())}};
+        }
+    });
     const auto execute_command=[&](const QByteArray& line) {
         ++qml_warning_command;qml_warning_phase="command";qml_warning_operation="decode";
         const auto qml_warning_boundary=qScopeGuard([&] {qml_warning_phase="between_commands";qml_warning_operation.clear();});
@@ -1808,6 +1841,20 @@ int main(int argc,char** argv) {
                 else if(key=="tab")QTest::keyClick(window,Qt::Key_Tab);
                 else if(key=="down")QTest::keyClick(window,Qt::Key_Down);
                 else throw std::invalid_argument("unsupported finite manual key");
+            } else if(op=="arm_guarded_input") {
+                const auto action = input["action"].toString();
+                const auto key = input["key"].toString();
+                const bool printable_key = key.size()==1 && key.at(0).unicode()>=0x20 && key.at(0).unicode()<=0x7e;
+                if (guarded_input_timer.isActive() || input["guard"].toString().isEmpty() ||
+                    ((action != "click" || input["name"].toString().isEmpty()) &&
+                     (action != "key" || !printable_key) && action != "stop"))
+                    throw std::invalid_argument("one guarded click, single search key, or Stop is required");
+                guarded_input = input;
+                guarded_input_receipt = {{"delivered", false}};
+                guarded_input_timer.start();
+            } else if(op=="guarded_input_receipt") {
+                guarded_input_timer.stop();
+                result = guarded_input_receipt;
             } else if(op=="manual_text") {
                 for(const QChar character:input["text"].toString()) {
                     QKeyEvent press(QEvent::KeyPress,0,Qt::NoModifier,QString(character));
@@ -1981,17 +2028,20 @@ int main(int argc,char** argv) {
                 const auto receipt=observed->project()->estimateBackgroundOutcome();
                 result={{"applied",receipt.applied},{"published",receipt.published},{"message",receipt.message}};
             } else if(op=="capture_sequence") {
+                if (report_mirror_hold.owns_lock() || !input["successor"].isString())
+                    throw std::invalid_argument("one real report writer and its successor folder are required");
+                // The real save/mirror mutex keeps the old background writer from
+                // completing while the successor reaches its own terminal capture.
+                report_mirror_hold = std::unique_lock(edi_app::project_folder_mutex());
                 Array receipts;
                 receipts.push_back(QJsonObject::fromVariantMap(observed->assistant()->captureWorkReport()));
-                if(input["move"].isString())
-                    result["moved"]=observed->saveProjectAs(QUrl::fromLocalFile(input["move"].toString()),false,false);
-                if(input["successor"].isString()) {
-                    result["opened"]=observed->openProject(QUrl::fromLocalFile(input["successor"].toString()));
-                    observed->assistant()->signIn();
-                    observed->assistant()->send(input["text"].toString());
-                }
+                result["opened"]=observed->openProject(QUrl::fromLocalFile(input["successor"].toString()));
+                observed->assistant()->signIn();
                 receipts.push_back(QJsonObject::fromVariantMap(observed->assistant()->captureWorkReport()));
                 result["receipts"]=receipts;
+            } else if(op=="release_report_mirror") {
+                result["released"] = report_mirror_hold.owns_lock();
+                report_mirror_hold = {};
             }
             else if(op=="show_actions") observed->assistant()->setShowActions(input["enabled"].toBool());
             else if(op=="selected_begin") result={{"token",observed->assistant()->beginFileSelection()}};
@@ -3017,7 +3067,7 @@ int main(int argc,char** argv) {
                 drain();
                 result={{"image_requests",urls.image_requests},{"url_activations",urls.activated.size()},{"link_hit",reached_link}};
                 text.reset();drain(100);urls.image_requests=0;urls.activated=Array{};
-            } else if(op=="destroy") {engine.reset();singleton=nullptr;}
+            } else if(op=="destroy") {report_mirror_hold={};engine.reset();singleton=nullptr;}
             else result=fixture.dispatch(input);
             if (dispatch_trace) dispatch_trace->watch(observed ? observed->assistant() : nullptr);
             drain();
@@ -3074,6 +3124,7 @@ int main(int argc,char** argv) {
     input_ready.setEnabled(false);
     (void)::fcntl(STDIN_FILENO,F_SETFL,original_flags);
     qml_warning_phase="teardown";qml_warning_operation.clear();
+    report_mirror_hold = {};
     engine.reset();
     record_qml_warning(Object{{"event","capture_finished"},{"events",qml_warning_count},{"failed",qml_warning_log_failed}});
     return qml_warning_log_failed && result==0 ? EXIT_FAILURE : result;
