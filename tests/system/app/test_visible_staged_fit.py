@@ -49,12 +49,6 @@ from tests.system.py import test_e11_t5_dev_native_integration as native
 
 SCALE = 'experiment.linked_structures[lbco].scale'
 BACKGROUND = 'experiment.background[3].intensity'
-# ADR-0171 §2 replaces separate scale/background and plateau/one-fit stages
-# with all selected parameters, then a second attempt starting with the scale.
-TWO_STAGE_LABELS = {
-    'first_fit': ('all selected parameters at once',),
-    'structure.scale': ('scale',),
-}
 CLOSING_NAMES = {
     'plateau': 'All kept parameters',
     'one_fit': 'All parameters at once',
@@ -703,13 +697,18 @@ def observed(observations, name):
     return result
 
 
-def selected_stage_labels(fits):
-    return list(
-        dict.fromkeys(
-            (number, TWO_STAGE_LABELS[fit['stage']])
-            for number, fit in zip(fit_stage_numbers(fits), fits, strict=True)
-        )
-    )
+def selected_stage_titles(report):
+    fits = report['fits']
+    # The initial report step and the app heading both use FitWords::stage for first_fit.
+    selected = report['steps'][0]['text']
+    titles = []
+    for number, fit in zip(fit_stage_numbers(fits), fits, strict=True):
+        stage = report['stages'][fit['stage_index']]
+        name = {'first_fit': selected, 'structure.scale': 'Scale'}[fit['stage']]
+        if fit['stage'] == 'first_fit' and stage.get('part') == 2:
+            name += ', second attempt'
+        titles.append(f'Step {number}: {name}')
+    return titles
 
 
 def test_each_stage_clicks_fit_once_with_just_its_own_free_boxes(two_stage_playback):
@@ -760,8 +759,12 @@ def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
     report, trace, _, _, _ = two_stage_playback
     chat = trace['chat']
     assert chat is not None, 'Read the displayed assistant conversation after the fit'
-    stages = [shown_stage(caption) for caption in chat if caption.casefold().startswith('step ')]
-    assert stages == selected_stage_labels(report['fits']), (
+    titles = [
+        stage_presentation(caption)[0]
+        for caption in chat
+        if caption.casefold().startswith('step ')
+    ]
+    assert titles == list(dict.fromkeys(selected_stage_titles(report))), (
         f'The chat names each all-selected and scale-first stage in order. Read {chat}'
     )
     check_stage_labels(trace, report['fits'])
@@ -769,8 +772,7 @@ def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
 
 def test_each_stage_updates_chi_square_and_the_pattern_before_the_next(two_stage_playback):
     report, trace, _, _, _ = two_stage_playback
-    status_stages = [shown_stage(label) for label in trace['statusStages']]
-    assert status_stages == selected_stage_labels(report['fits']), (
+    assert trace['statusStages'] == list(dict.fromkeys(selected_stage_titles(report))), (
         'The visible status bar must name the same all-selected and scale-first stages as the chat'
     )
     shown = [trace['results'].get(str(stage)) for stage in (1, 2)]
@@ -1585,7 +1587,7 @@ def test_refits_the_rejected_profile_stage_with_lorentz_y_held(mixed_site_playba
     )
     labels = check_stage_labels(trace, fits)
     title, note = labels[1]
-    assert labels[0][0] == title and shown_stage(title)[1] == TWO_STAGE_LABELS['first_fit'], (
+    assert labels[0][0] == title == f'Step 1: {report["steps"][0]["text"]}', (
         'The rejected fit and its retry share the All selected parameters heading'
     )
     assert re.search(r'\bY\b', note, re.IGNORECASE) and re.search(
@@ -1718,12 +1720,10 @@ def test_fit_report_lists_stages_and_parameters_as_chat_tables(lbco_report_chat,
     assert report_link(documents), f'The {surface} fit report must end with a Report page link'
     if surface == 'closing':
         assert report_opened, 'Activating the closing fit report link must open the Report page'
-    stages = assert_report_tables(documents, fit_report(outcome))
-    fits = fit_report(outcome)['fits']
-    assert stages == [
-        (number, TWO_STAGE_LABELS[fit['stage']])
-        for number, fit in zip(fit_stage_numbers(fits), fits, strict=True)
-    ], f'The {surface} fit report must name the same numbered stages as the fit playback'
+    report = fit_report(outcome)
+    assert assert_report_tables(documents, report) == selected_stage_titles(report), (
+        f'The {surface} fit report must name the same numbered stages as the fit playback'
+    )
 
 
 def test_chat_kept_step_names_a_correlated_offset_and_its_partner(tmp_path):
