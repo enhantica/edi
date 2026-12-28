@@ -105,6 +105,72 @@ TestCase {
         verifySignedStatus();
     }
 
+    function checkFailedOpenKeepsWarnings() {
+        const signed = Session.project;
+        const warnings = signedWarnings();
+        verify(warnings.length > 0, "The current project has a negative roughness warning before opening fails");
+        verify(!Session.openProject(SettingsProof.childUrl(mailbox, "missing-project")),
+               "The replacement fails to open");
+        compare(Session.project, signed, "The failed load keeps the current project");
+        compare(signedWarnings(), warnings, "The failed load keeps the current project's roughness warnings");
+    }
+
+    function checkCompletedScanRelink(project, input) {
+        const fit = project.fit;
+        const outcomes = () => Probe.rows(project.datasets).map(row => [row.name, row.fitOutcome]);
+        const results = () => Probe.rows(fit.results).map(row => [row.metric, row.value, row.outcome]);
+        const summary = () => results().filter(row => row[0] !== "Fitting time");
+        const finalChi = () => fit.goodnessOfFit.split("→").pop().trim();
+        AppState.open(AppState.Page.Analysis);
+        const status = findChild(window, "statusBar.fit.outcome");
+        tryVerify(() => status && status.visible && status.outcome === "notPhysical", 5000,
+                  "The completed scan displays its physical failure in the status bar");
+        const before = outcomes();
+        const scanSummary = summary();
+        const scanStatus = status.valueText;
+        const ledger = SettingsProof.text(input.location, "analysis/results.csv");
+        verify(before.every(row => row[1] !== "") && ledger.length > 0,
+               "Both completed scan rows are visible and recorded");
+
+        const healthy = before.findIndex(row => row[1] !== "notPhysical");
+        verify(healthy >= 0, "One completed dataset has a physical fit");
+        project.currentExperimentIndex = healthy;
+        project.analysis.fittingMode = "single";
+        tryVerify(() => project.currentExperimentIndex === healthy && project.readyForEdit() && fit.available,
+                  8000, "A single fit is ready on the selected healthy dataset");
+        fit.start();
+        tryVerify(() => !fit.running && project.readyForEdit() && !fit.scanSummary
+                  && fit.iterations !== "" && fit.outcome !== "" && fit.outcome !== "notPhysical", 12000,
+                  "The selected dataset acquires a recorded single fit of its own");
+        const single = [fit.outcome, fit.iterations];
+        const singleChi = finalChi();
+        const singleRows = results();
+        verify(singleChi !== "" && singleRows.length > 0,
+               "The single fit displays its final chi-square and Fit Results before relinking");
+
+        function verifyScan(message) {
+            tryVerify(() => project.readyForEdit() && fit.scanSummary && fit.outcome === "notPhysical"
+                      && status.visible && status.valueText === scanStatus
+                      && JSON.stringify(summary()) === JSON.stringify(scanSummary)
+                      && JSON.stringify(outcomes()) === JSON.stringify(before), 8000, message);
+            compare(SettingsProof.text(input.location, "analysis/results.csv"), ledger,
+                    "The stored scan rows survive byte for byte");
+        }
+
+        verify(project.setDataFolder(input.relinkFolder), "The same folder is linked again after the single fit");
+        verifyScan("Relinking restores the completed scan summary, status and dataset outcomes");
+        verify(project.canUndo, "The same-folder relink leaves an Undo step");
+        project.undo();
+        tryVerify(() => project.readyForEdit() && project.currentExperimentIndex === healthy
+                  && !fit.scanSummary && fit.outcome === single[0] && fit.iterations === single[1], 8000,
+                  "Undo restores the selected dataset's single fit");
+        compare(finalChi(), singleChi, "Undo restores the single fit's final chi-square");
+        compare(results(), singleRows, "Undo restores the single fit's Fit Results rows");
+        verify(project.canRedo, "Undo makes the same link available to Redo");
+        project.redo();
+        verifyScan("Redo restores the completed scan summary, status and dataset outcomes");
+    }
+
     function test_read_opposite_scan_outcomes() {
         for (const input of inputs.scans) {
             Session.closeProject();
@@ -125,6 +191,8 @@ TestCase {
             for (let index = 0; index < 2; ++index)
                 fuzzyCompare(bounds[index], input.quality[index], 0.006,
                              "The reopened summary retains the corresponding quality bound");
+            if (input.relinkFolder !== undefined)
+                checkCompletedScanRelink(project, input);
             for (let point = 0; point < 2; ++point) {
                 project.currentExperimentIndex = point;
                 tryVerify(() => {
@@ -216,7 +284,7 @@ TestCase {
 
     function test_relink_clears_the_project_fit() {
         for (const input of inputs.relinkCases) {
-            fit_non_template_dataset(input.project);
+            const earlier = fit_non_template_dataset(input.project);
             const project = Session.project;
             const names = Probe.rows(project.datasets).map(row => row.name);
             compare(names.length, 2, "Both data points exist before choosing a folder");
@@ -224,6 +292,16 @@ TestCase {
                                          : project.setDataFolder(input.folderPath);
             verify(changed, "The production " + input.action + " accepts the data folder");
             verify_no_fit(names, input.action + " clears the project and dataset fit outcomes");
+            if (input.action === "link-same") {
+                verify(project.canUndo, "The same-folder relink leaves an Undo step");
+                project.undo();
+                tryVerify(() => {
+                    const row = Probe.rows(project.datasets).find(dataset => dataset.name === earlier.name);
+                    return project.readyForEdit() && row && row.fitted && row.fitOutcome === earlier.outcome;
+                }, 8000, "Undo restores the single fit on its original non-template dataset");
+                verify(project.setDataFolder(input.folderPath), "The same folder can be linked again after Undo");
+                verify_no_fit(names, "Relinking after Undo clears the restored fit again");
+            }
             SaveOutcome.verifySave(this, Session, () => Session.save(), "Save writes the cleared fit");
             Session.closeProject();
             open(input.project);
@@ -462,8 +540,10 @@ TestCase {
     }
 
     function checkRoundedWarning() {
-        Session.closeProject();
+        const previous = Session.project;
         open(inputs.rounded);
+        tryVerify(() => Session.project !== previous && Session.project.readyForEdit(), 12000,
+                  "The sound project has replaced the signed project and finished its calculation");
         compare(signedWarnings().length, 0, "The unrounded line has positive roughness");
         const fit = Session.project.fit;
         tryCompare(fit, "available", true, 10000, "The unrounded fit can run");
@@ -539,6 +619,7 @@ TestCase {
             checkSignedFit();
         checkRoundedWarning();
         checkNewReflectionWarning();
+        checkFailedOpenKeepsWarnings();
     }
 
     function test_signed_calculation_report_charts() {

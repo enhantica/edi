@@ -214,20 +214,6 @@ def named_final_holds(report, paths):
     return {paths[row['path']]: row['value'] for row in report['held']}
 
 
-def check_independent_hold_evidence(held, archive, *, known_zero_hold, issue):
-    assert known_zero_hold in held, f'{issue}: {known_zero_hold} must stay held'
-    assert held[known_zero_hold] == 0.0, f'{issue}: {known_zero_hold} must stay at zero'
-    unsupported = {
-        label: abs(archive[label]['value']) / archive[label]['uncertainty']
-        for label in held
-        if label != known_zero_hold
-        and abs(archive[label]['value']) >= 2 * archive[label]['uncertainty']
-    }
-    assert not unsupported, (
-        f'Every undetermined hold needs independent FullProf support (value / s.u.): {unsupported}'
-    )
-
-
 def fit_reference_case(tmp_path, case):
     require_entry_point()
     project = load_case(tmp_path, case)
@@ -489,34 +475,21 @@ def test_joint_powder_matches_fullprof_for_the_shared_factors(tmp_path):
     codes = reference['parameter_codes']
     paths = {archived_path(project, key): current_archive_name(key) for key in codes}
     report = project.fit_sequence(givens={'subset': list(paths)})
-    held = named_final_holds(report, paths)
-    expected_names = set(paths.values()) - held.keys()
-    assert (
-        report['status'] == 'completed'
-        and {row['name'] for row in report['parameters']} == expected_names
-    ), 'The joint fit must publish every mapped FullProf direction outside the final holds'
-    assert report['n_free'] == reference['n_free'] - len(held), (
+    assert report['status'] == 'completed' and not report['held'], (
+        'The joint fit keeps every FullProf direction, including both offsets'
+    )
+    assert {row['name'] for row in report['parameters']} == set(paths.values()), (
+        'The joint result publishes exactly the mapped FullProf directions'
+    )
+    assert report['n_free'] == reference['n_free'], (
         'The joint report must account for the full mapped FullProf population'
     )
     assert {row['name'] for row in report['banks']} == {'d1a', 'lab'}, (
         'The joint report must retain the individual neutron and X-ray rows'
     )
-    estimates = {
-        current_archive_name(name): reference['fullprof_parameters'][str(code)]
-        for name, code in codes.items()
-    }
-    # Known difference, edi #545 (2026-12-21 14:15, ADR-0096). With asymmetry on,
-    # the free offset is -0.00317235 +/- 0.00173549 in edi and -0.01065582 +/- 0.00222658
-    # in FullProf. With asymmetry off the offsets agree at -0.10707532 and -0.10734424 deg.
-    check_independent_hold_evidence(
-        held, estimates, known_zero_hold='d1a.instrument.calib_twotheta_offset', issue='edi #545'
-    )
-    matched = json.loads((archive / 'd1a-zero-held/reference.json').read_text(encoding='utf-8'))
-    assert held == matched['held'] and report['n_free'] == matched['n_free'], (
-        'The pooled Rwp limit needs a FullProf fit on the same held values'
-    )
-    assert report['rwp'] == pytest.approx(matched['r_wp'], rel=0.05, abs=0), (
-        'Pooled Rwp must match the independent FullProf fit on the same directions'
+    assert all(row['su'] for row in report['parameters']), 'Each direction has an uncertainty'
+    assert report['rwp'] == pytest.approx(reference['r_wp'], rel=0.05, abs=0), (
+        'Pooled Rwp must match the independent FullProf fit with both offsets free'
     )
 
 

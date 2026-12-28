@@ -13,7 +13,6 @@
 #include <map>
 #include <memory>
 #include <numbers>
-#include <numeric>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -830,8 +829,12 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     std::map<std::string, std::string> item_at;
     for (const auto& entry : entries) {
         const auto& walk = entry.walk;
-        if (!in_scope(project, walk, experiments) || !requested(walk)) continue;
+        if (!in_scope(project, walk, experiments)) continue;
+        // An offset is always fitted, so one the user holds is named.
         const auto* row = group_item(kinds_of(walk), walk);
+        if (row && row->group == "profile.cell" && zero_offset_path(walk.path) && fittable(walk) && contains(options.fixed, walk.path))
+            plan.held.push_back({walk.path, "profile.cell:user_fixed", walk.parameter->value.get()});
+        if (!requested(walk)) continue;
         item_at.emplace(walk.path, item_of(walk));
         const bool estimated = generated_backgrounds.contains(walk.path);
         if (nothing_free && !estimated && !by_itself(row, walk)) continue;
@@ -1025,7 +1028,6 @@ void leave_last_fit_out(FitSequenceStageOutcome& row) {
 // Takes the fitted result out of a report whose project was put back; the stages keep their rows.
 void clear_result(FitSequenceReport& report) {
     report.result.reset();
-    report.blurred_cell.reset();
     report.parameters.clear();
     report.moments.clear();
     report.undetermined.clear();
@@ -1221,7 +1223,7 @@ bool has_lorentzian_width(const BraggPdExperiment& bank) {
                                                                           : detail::tof_profile_declares(profile, "broad_lorentz_gamma_0");
 }
 
-constexpr std::array kHoldReasons{"engine_refusal:", "physical_check:", "negative:", "undetermined:"};
+constexpr std::array kHoldReasons{"engine_refusal:", "physical_check:", "negative:", "undetermined:", "correlated:"};
 std::string joined_names(const std::vector<std::string>& paths) {
     std::string names;
     for (const auto& path : paths) names += (names.empty() ? "" : " ") + path;
@@ -1243,25 +1245,6 @@ std::string hold_rule_of(const std::string& failure) {
 // A term of an experiment by its name alone, with the experiment where there are several.
 std::string short_name(const std::string& name, bool several) {
     return name.substr(name.find_last_of('.') + 1) + (several ? " of " + name.substr(0, name.find('.')) : "");
-}
-
-// The warning of a cell that some terms make much less certain, for the user.
-std::string blurred_cell_words(const FitSequenceBlurredCell& blurred, const Project& fitted) {
-    const auto structure = [](const auto& row) { return row.name.substr(0, row.name.find('.')); };
-    const std::string first = structure(blurred.lengths.front());
-    const bool one = std::ranges::all_of(blurred.lengths, [&](const auto& row) { return structure(row) == first; });
-    std::string terms, values, held;
-    for (std::size_t i = 0; i < blurred.terms.size(); ++i)
-        terms += (i == 0 ? "" : i + 1 == blurred.terms.size() ? " and " : ", ") + short_name(blurred.terms[i].name, fitted.experiments.size() > 1);
-    for (const auto& row : blurred.lengths) {
-        const std::string length = row.path.substr(row.path.find_last_of('_') + 1) + (one ? "" : " of " + structure(row));
-        values += (values.empty() ? "" : ", ") + length + " is " + value_su_text(row.value, row.su, fitted.su_rule);
-        if (blurred.better_at_start && row.value_at_start && row.su_at_start) held += (held.empty() ? "" : ", ") + value_su_text(*row.value_at_start, *row.su_at_start, fitted.su_rule);
-    }
-    return "The cell " + (one && fitted.structures.size() > 1 ? "of " + first + " " : std::string()) + "is uncertain: " + values + " as fitted" +
-           (blurred.better_at_start ? " and " + held + " with " + terms + (blurred.terms.size() == 1 ? " at its start value." : " at their start values.")
-            : terms.empty()         ? ". The data do not tell it from the peak shape and offset terms."
-                                    : " together with " + terms + ".");
 }
 
 // Why a lower end was not kept, for the user.
@@ -1309,8 +1292,9 @@ bool isotropic_displacement(const ParameterEntry& entry) {
     return entry.category == "atom_site" && entry.name == "adp_iso";
 }
 
-// The terms a model may do without, or a shift of the axis: only they are held for being weak. A scale, a cell, a
-// coordinate, a displacement and a magnetic moment never are.
+// The terms a model may do without, or a shift of the axis. Only they are held for being weak, but for the zero offset: it
+// says how well the sample or the detector is placed, which is never exactly zero. A scale, a cell, a coordinate, a
+// displacement and a magnetic moment never are.
 bool may_be_absent(std::string_view path) {
     const auto term = term_of(path);
     if (optional_term(path) || term.starts_with("broad_") || term == "calib_twotheta_offset" || term == "calib_d_to_tof_offset" ||
@@ -1321,9 +1305,9 @@ bool may_be_absent(std::string_view path) {
 }
 
 // The parameters of `asked` whose value is less than two of its s.u. (ADR-0124), the least determined first; one without an
-// s.u. is not determined at all. Only terms a model may do without are asked, and any other that has no s.u., unless `any`. Of two
-// that only their correlation leaves undetermined the better one stays: with the other held its s.u. shrinks by
-// sqrt(1 - r^2). Empty when the fit determined them all.
+// s.u. is not determined at all. Only terms a model may do without are asked, and any other, a zero offset too, that has no
+// s.u., unless `any`. Of two that only their correlation leaves undetermined the better one stays: with the other held its
+// s.u. shrinks by sqrt(1 - r^2). Empty when the fit determined them all.
 std::string undetermined(Project& fitted, const std::vector<fit_sequence_rules::Pair>& pairs, const std::set<std::string>& asked,
                          bool any = false) {
     std::vector<std::pair<double, std::string>> weak;
@@ -1331,7 +1315,7 @@ std::string undetermined(Project& fitted, const std::vector<fit_sequence_rules::
     for (const auto& entry : parameter_entries(fitted)) {
         if (!entry.parameter || !asked.contains(entry.path)) continue;
         const std::optional<double> su = entry.parameter->uncertainty.get().number();
-        if (!any && !may_be_absent(entry.path) && su && std::isfinite(*su) && *su > 0) continue;
+        if ((zero_offset_path(entry.path) || (!any && !may_be_absent(entry.path))) && su && std::isfinite(*su) && *su > 0) continue;
         // The members of a shared value have one value and one s.u.: the first that has it is judged for all. Sharing
         // that does not apply in this fit exempts nothing.
         if (parametric_shared(fitted, *entry.parameter)) {
@@ -1426,8 +1410,8 @@ std::vector<std::string> one_of_several(Project& fitted, const std::vector<std::
         if (as_absorption && is(".absorption.")) return 0;
         const bool effect = is(".absorption") || is(".surface_roughness") || is(".extinction") || is(".preferred_orientation[");
         const bool moment = is(".atom_site_moment[") || is(".iso_magneticmode[");
-        if (without(path) && may_be_absent(path)) return 0;
-        if (!without(path)) return ratio.at(path) < kDetermined && (effect || may_be_absent(path)) ? 1 : 9;
+        if (without(path) && may_be_absent(path)) return zero_offset_path(path) ? 1 : 0;
+        if (!without(path)) return ratio.at(path) < kDetermined && !zero_offset_path(path) && (effect || may_be_absent(path)) ? 1 : 9;
         if (effect) return 1;
         if (moment) return 2;
         if (is(".background")) return 3;
@@ -2039,107 +2023,8 @@ std::string physical_check(Project& accepted, Project& candidate, bool every = f
 // ADR-0124 limits how much a joint stage may raise an individual dataset's weighted sum of squares.
 constexpr double kBankAllowance = 0.02;
 
-// A cell length that the fitted peak shape and offset terms together make more than this many times less certain is named.
-constexpr double kBlurred = 3.0;
-// The correlations of one cell length with the peak shape and offset terms, read once and then used by index.
-class CellBlur {
-public:
-    CellBlur(const std::string& cell, const std::vector<std::string>& terms, const std::vector<fit_sequence_rules::Pair>& pairs)
-        : count_(terms.size()), rows_((count_ + 1) * (count_ + 1), 0.0) {
-        std::map<std::string, std::size_t> at;
-        for (std::size_t i = 0; i < count_; ++i) at.emplace(terms[i], i);
-        at.emplace(cell, count_);
-        for (std::size_t i = 0; i <= count_; ++i) rows_[i * (count_ + 1) + i] = 1.0;
-        for (const auto& pair : pairs) {
-            const auto a = at.find(pair.first), b = at.find(pair.second);
-            if (a == at.end() || b == at.end()) continue;
-            rows_[a->second * (count_ + 1) + b->second] = rows_[b->second * (count_ + 1) + a->second] = pair.correlation;
-        }
-    }
-    // How many times less certain the length is because `terms` are fitted too: 1/sqrt(1 - R^2), with R its correlation with
-    // the best combination of them.
-    double factor(std::vector<std::size_t> terms) const {
-        terms.push_back(count_);
-        const std::size_t n = terms.size() - 1, wide = terms.size();
-        std::vector<double> rows(wide * wide);
-        for (std::size_t i = 0; i <= n; ++i)
-            for (std::size_t j = 0; j <= n; ++j) rows[i * wide + j] = rows_[terms[i] * (count_ + 1) + terms[j]];
-        // Each term takes its part out of the rest: what is left of the length's own 1 at the end is 1 - R^2.
-        for (std::size_t k = 0; k < n; ++k) {
-            if (!(rows[k * wide + k] > 1e-12)) continue;  // the terms before it tell it already
-            for (std::size_t i = k + 1; i <= n; ++i) {
-                const double share = rows[i * wide + k] / rows[k * wide + k];
-                for (std::size_t j = k + 1; j <= n; ++j) rows[i * wide + j] -= share * rows[k * wide + j];
-            }
-        }
-        const double left = rows[n * wide + n];
-        return left > 1e-12 ? 1.0 / std::sqrt(left) : std::numeric_limits<double>::infinity();
-    }
-    std::size_t count() const { return count_; }
-    double all() const {
-        std::vector<std::size_t> every(count_);
-        std::iota(every.begin(), every.end(), std::size_t{0});
-        return factor(std::move(every));
-    }
-
-private:
-    std::size_t count_;
-    std::vector<double> rows_;
-};
-
-// The fewest terms that, held together, leave the length at most kBlurred times less certain than all of them held would.
-// `times` is the factor of all of them, so what some held leave is `times` over their own factor. Sets are tried by size;
-// past kSets of one size only the best set so far grows by one term, and those it does not need go again.
-constexpr double kSets = 20000;
-std::vector<std::size_t> blurring_terms(const CellBlur& blur, double times, const std::function<bool()>& stop) {
-    if (!std::isfinite(times)) return {};  // the terms tell the cell completely: there is no length with them held
-    const auto enough = [&](const std::vector<std::size_t>& held) { return times / blur.factor(held) <= kBlurred; };
-    const std::size_t count = blur.count();
-    std::vector<std::size_t> best;
-    bool grown = false;
-    double sets = 1.0;
-    for (std::size_t size = 1; size <= count && !enough(best); ++size) {
-        if (stop()) return {};
-        sets *= static_cast<double>(count - size + 1) / static_cast<double>(size);
-        std::vector<std::size_t> largest;
-        double most = 0.0;
-        const auto look = [&](std::vector<std::size_t> held) {
-            const double here = blur.factor(held);
-            if (!(here > most)) return;
-            most = here;
-            largest = std::move(held);
-        };
-        grown = grown || sets > kSets;
-        if (grown) {
-            for (std::size_t term = 0; term < count; ++term) {
-                if (std::ranges::find(best, term) != best.end()) continue;
-                auto held = best;
-                held.push_back(term);
-                look(std::move(held));
-            }
-        } else {
-            std::string chosen(size, '1');
-            chosen.resize(count, '0');
-            do {
-                std::vector<std::size_t> held;
-                for (std::size_t i = 0; i < count; ++i)
-                    if (chosen[i] == '1') held.push_back(i);
-                look(std::move(held));
-            } while (std::ranges::prev_permutation(chosen).found);
-        }
-        best = std::move(largest);
-    }
-    for (std::size_t i = 0; grown && i < best.size();) {
-        auto others = best;
-        others.erase(others.begin() + static_cast<std::ptrdiff_t>(i));
-        if (enough(others)) best = std::move(others);
-        else ++i;
-    }
-    return best;
-}
-bool profile_or_offset(const std::string& path) {
-    return path.find(".instrument_profile.") != std::string::npos || path.find(".peak_profile.") != std::string::npos ||
-           path.ends_with(".calib_twotheta_offset") || path.ends_with(".calib_d_to_tof_offset");
+bool profile_term(const std::string& path) {
+    return path.find(".instrument_profile.") != std::string::npos || path.find(".peak_profile.") != std::string::npos;
 }
 // A pattern the model matches exactly starts at zero, where rounding alone is more than any share of it: per point.
 constexpr double kSumRounding = 1e-9;
@@ -2859,13 +2744,21 @@ struct WouldBe {
 };
 double for_one_point(double wss, const FitResultBase& result) { return wss / static_cast<double>(result.n_points_fitted); }
 
+// Why the offset of an instrument is not fitted, as the last fit that tried or held it told: the rule, and of two that cannot
+// be told apart the other one.
+struct Because {
+    std::string rule, with;
+};
+
 struct KeptTerms {
-    std::map<std::string, std::string> hold_rule;  // a held parameter -> why
+    std::map<std::string, std::string> hold_rule;  // a held parameter -> the rule a kept fit holds it by, which says what is asked again
+    std::map<std::string, Because> offset_rules;   // of an offset, what is said of it in the list of the held and in the hints
     std::map<std::string, WouldBe> would_be;       // the terms a fit named and held at zero, each from its latest such fit
     std::map<std::string, std::string> held_last;  // of those, what the last kept fit held itself
     std::set<std::string> given_back;              // the other terms of a group that ended worse with some at zero
     // A term whose own stage was undone or rejected, with why; the report lists it as held when nothing freed it later.
     std::map<std::string, std::string> left_by_stage;
+    std::set<std::string> offsets_unfinished;      // the offsets left out by a fit that did not end
     std::map<std::string, double> held_at;       // what a fit held by a check -> the value every later fit holds it at
     std::set<std::string> accepted_free;
     std::optional<FitResultBase> accepted_result;
@@ -3043,8 +2936,6 @@ struct FitSequenceRun::State : KeptResult {
     // What the question gave: the phases the data do not show and the scales. Every attempt asks it at the project's own start.
     std::optional<std::pair<std::set<std::string>, std::map<std::string, double>>> phases_told;
     void ask_phases(Project& candidate, FitSequenceStageOutcome& row);
-    // Names the terms that blur the cell and fits once without them, on a copy: the result stays as it is.
-    void look_at_cell();
     static bool seen(const std::string& phase, const Project& fitted, const std::set<std::string>& free, double sizes = kSeen);
     bool waits(const std::string& path);
     // The phase that tells whether `phase` is seen: the one its scale follows, else itself.
@@ -3316,11 +3207,23 @@ struct FitSequenceRun::State : KeptResult {
         for (const auto& row : report.held) listed.insert(row.path);
         auto rules = hold_rule;
         rules.insert(left_by_stage.begin(), left_by_stage.end());
+        for (auto& [path, rule] : rules)
+            if (const auto told = offset_rules.find(path); told != offset_rules.end()) rule = told->second.rule;
         for (const auto& [path, rule] : rules)
             if (!accepted_free.contains(path) && !listed.contains(path) && !set_by_another(path)) {
                 // A correction that was tried and dropped is no part of the project: its own row tells of it.
-                if (const auto value = values.find(path); value != values.end()) report.held.push_back({path, rule, value->second});
+                if (const auto value = values.find(path); value != values.end())
+                    report.held.push_back({path, rule, value->second});
             }
+        const auto entries = parameter_entries(*accepted);
+        const bool several = accepted->experiments.size() > 1;
+        for (const auto& row : report.held) {
+            const auto why = offset_rules.find(row.path);
+            if (listed.contains(row.path) || why == offset_rules.end() || why->second.with.empty()) continue;
+            const auto one = std::ranges::find(entries, row.path, &ParameterEntry::path), with = std::ranges::find(entries, why->second.with, &ParameterEntry::path);
+            if (one != entries.end() && with != entries.end())
+                report.hints.push_back("Held, as the fit cannot tell it from " + short_name(edi_name_of(*with), several) + ": " + short_name(edi_name_of(*one), several) + ".");
+        }
     }
     // A term held at zero inside a group gets the value and the cost its latest fit told, where the fit that held it was as good
     // as the result within what a dataset may lose: one far from the end says nothing of it. Nor does a fit with the term that is
@@ -3342,7 +3245,8 @@ struct FitSequenceRun::State : KeptResult {
         std::vector<std::string> hardly;
         for (auto& row : report.held) {
             const auto told = would_be.find(row.path);
-            if (told == would_be.end() || row.fitted || row.value != 0 || (row.rule != "negative" && row.rule != "undetermined")) continue;
+            // An offset is not held for what its value is.
+            if (told == would_be.end() || row.fitted || row.value != 0 || zero_offset_path(row.path) || (row.rule != "negative" && row.rule != "undetermined")) continue;
             if (std::ranges::any_of(held_impossible, [&](const auto& other) { return other.path == row.path; })) continue;
             const auto& was = told->second;
             if (!(std::abs(was.point_after - end) <= kBankAllowance * end) || was.point_before > was.point_after * kSameEnd) continue;
@@ -3364,20 +3268,75 @@ struct FitSequenceRun::State : KeptResult {
             report.hints.push_back("Held at 0, as a negative value has no physical meaning: " + listed(texts) + ". The reduced chi-square is " + shown(cost.first) + (texts.size() > 1 ? " with them and " : " with it and ") + shown(cost.second) + " at 0.");
         if (!hardly.empty()) report.hints.push_back("Held at 0, as the data hardly tell " + std::string(hardly.size() > 1 ? "them" : "it") + " from 0: " + listed(hardly) + ".");
     }
-    // Notes the terms an undone or rejected stage tried, under the rule that ended it.
-    void leave(const std::vector<std::string>& tried, std::string why) {
+    // Of the offsets among `paths`, which are in a pair the fit cannot tell apart, and with what: the strongest pair of each.
+    static void note_offsets(const std::vector<std::string>& paths, const std::vector<fit_sequence_rules::Pair>& pairs, std::map<std::string, std::string>& partner) {
+        for (const auto& path : paths) {
+            if (!zero_offset_path(path)) continue;
+            partner.erase(path);
+            double strongest = kSamePair;
+            for (const auto& pair : pairs)
+                if (!pair.one_limit && (pair.first == path || pair.second == path) && std::abs(pair.correlation) > strongest) {
+                    strongest = std::abs(pair.correlation);
+                    partner[path] = pair.first == path ? pair.second : pair.first;
+                }
+        }
+    }
+    // A reason that names terms the data do not tell, with an offset of such a pair under a clause of its own: the offset, then
+    // the other one.
+    static std::string with_pairs(const std::string& reason, const std::map<std::string, std::string>& partner) {
+        const auto at = reason.find("undetermined:");
+        if (at == std::string::npos || reason.find(';') != std::string::npos) return reason;
+        std::istringstream paths(reason.substr(at + std::string_view("undetermined:").size()));
+        const std::string lead = reason.substr(0, at);
+        std::vector<std::string> alone;
+        std::string pairs;
+        for (std::string path; paths >> path;)
+            if (const auto other = partner.find(path); other == partner.end()) alone.push_back(path);
+            else pairs.append(pairs.empty() ? "" : "; ").append(lead).append("correlated:").append(path).append(" ").append(other->second);
+        if (pairs.empty()) return reason;
+        return alone.empty() ? pairs : lead + "undetermined:" + joined_names(alone) + "; " + pairs;
+    }
+    static Because because_of(const std::string& path, const std::string& rule, const std::map<std::string, std::string>& partner) {
+        const auto other = rule == "undetermined" || rule == "correlated" ? partner.find(path) : partner.end();
+        return other == partner.end() ? Because{rule, {}} : Because{"correlated", other->second};
+    }
+    // What a fit that was not kept says of the terms it tried, and only of them. Of an offset: what the fit held it for itself,
+    // else what ended the fit. One that was refused before it ran says nothing of an offset an earlier one told of, nor does
+    // one that did not lower the end: that the data do not tell the offset was known. Any other term keeps what its first
+    // stage told. `left`: the terms are left out by their group.
+    void leave(const FitSequenceStageOutcome& row, const std::string& failure, const std::map<std::string, std::string>& held,
+               const std::map<std::string, std::string>& partner, bool left) {
+        std::string why = failure;
         if (why.starts_with("reduced_set_failed:")) why.erase(0, std::string_view("reduced_set_failed:").size());
+        const bool at_limit = why == "not_converged:max_iterations";
         why = why.starts_with("check_failed:") ? hold_rule_of(why.substr(0, why.find(';'))) : why.substr(0, why.find_first_of(":;"));
         if (why.empty() || why == "cancelled") return;
-        for (const auto& path : tried) {
-            std::string rule = why;
-            // A step that had nothing left to fit says nothing of its terms: the fit that refused them does.
-            if (why == "no_remaining_subset")
-                for (const auto& row : report.stages)
-                    if (row.reason.starts_with("check_failed:") && contains(row.tried, path) && row.reason.find(path) != std::string::npos)
-                        rule = hold_rule_of(row.reason.substr(0, row.reason.find(';')));
+        const bool ran = std::ranges::any_of(row.fits, [](const auto& fit) { return !fit.reason.starts_with("engine_refusal: "); });
+        const bool tells = ran && why != "no_remaining_subset" && why != "not_lower" && why != "higher_end";
+        const auto unfinished = [](const std::string& rule) { return rule == "not_converged" || rule == "max_iterations" || rule == "too_many_iterations"; };
+        for (const auto& path : row.tried) {
+            if (!zero_offset_path(path)) {
+                if (left) left_by_stage.emplace(path, why == "no_remaining_subset" ? refused_by(path) : why);
+                continue;
+            }
+            const std::string rule = at_limit ? "max_iterations" : why;
+            const auto own = held.find(path);
+            auto one = because_of(path, own == held.end() ? rule : own->second, partner);
+            if (own == held.end() ? tells : ran) offset_rules.insert_or_assign(path, std::move(one));
+            else offset_rules.emplace(path, std::move(one));
+            if (!left) continue;
             left_by_stage.emplace(path, rule);
+            if (unfinished(rule) || unfinished(offset_rules.at(path).rule)) offsets_unfinished.insert(path);
         }
+    }
+    // A step that had nothing left to fit says nothing of its terms: the fit that refused them does.
+    std::string refused_by(const std::string& path) const {
+        std::string rule = "no_remaining_subset";
+        for (const auto& row : report.stages)
+            if (contains(row.tried, path) && row.reason.starts_with("check_failed:") && row.reason.find(path) != std::string::npos)
+                // Of a pair only the offset, which comes first, is what the fit refused.
+                if (const auto told = hold_rule_of(row.reason.substr(0, row.reason.find(';'))); told != "correlated") rule = told;
+        return rule;
     }
     static void put_back(Project& project, const std::map<std::string, double>& values, const std::set<std::string>& free) {
         // An automatic background put back is the background now, as after an ordinary Undo (ADR-0040), or its next fit
@@ -3822,7 +3781,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 co_await judge_end();
             }
             co_await end_physical();
-            look_at_cell();
         }
         // A Stop during these fits keeps the project as it was, as a Stop in any group does.
         if (cancelled()) co_return restore("cancelled", "cancelled");
@@ -3947,12 +3905,11 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 report.undetermined.push_back(row.path);
         std::string hardly_told;
         for (const auto& row : report.parameters)
-            if (profile_or_offset(row.path) && row.su && *row.su > 0 && std::abs(row.value) < kDetermined * *row.su) {
+            if (profile_term(row.path) && row.su && *row.su > 0 && std::abs(row.value) < kDetermined * *row.su) {
                 report.undetermined.push_back(row.path);
                 hardly_told += (hardly_told.empty() ? "" : ", ") + short_name(row.name, accepted->experiments.size() > 1) + " " + value_su_text(row.value, *row.su, accepted->su_rule);
             }
-        if (!hardly_told.empty()) report.hints.push_back("Peak shape or offset terms the data hardly tell from 0: " + hardly_told + ".");
-        if (report.blurred_cell) report.hints.push_back(blurred_cell_words(*report.blurred_cell, *accepted));
+        if (!hardly_told.empty()) report.hints.push_back("Peak shape terms the data hardly tell from 0: " + hardly_told + ".");
         // One that was held where the project had it is as much the result's as a fitted one; what
         // the user holds is not.
         auto judged = accepted_free;
@@ -4276,85 +4233,6 @@ bool FitSequenceRun::State::seen(const std::string& phase, const Project& fitted
     return false;
 }
 
-void FitSequenceRun::State::look_at_cell() {
-    if (!accepted_result || stopped || cancelled()) return;
-    std::vector<std::string> all;
-    for (const auto& path : accepted_free)
-        if (profile_or_offset(path)) all.push_back(path);
-    FitSequenceBlurredCell found;
-    std::vector<CellBlur> blurs;                  // of each length
-    std::vector<std::vector<std::size_t>> named;  // the terms that blur it, by their place in `all`
-    std::set<std::string> blurring;
-    const auto entries = parameter_entries(*accepted);
-    for (const auto& entry : entries) {
-        if (!entry.parameter || !accepted_free.contains(entry.path) || entry.path.find(".cell.length_") == std::string::npos) continue;
-        const double su = entry.parameter->uncertainty.get().number().value_or(0.0);
-        const CellBlur blur(entry.path, all, accepted_pairs);
-        const double times = blur.all();
-        if (!(std::isfinite(su) && su > 0) || !(times > kBlurred)) continue;
-        auto& length = found.lengths.emplace_back();
-        length.path = entry.path;
-        length.name = edi_name_of(entry);
-        length.times = times;
-        length.value = entry.parameter->value.get();
-        length.su = su;
-        named.push_back(blurring_terms(blur, times, cancelled));
-        blurs.push_back(blur);
-    }
-    if (found.lengths.empty() || cancelled()) return;
-    // Where as few terms of another length do for this one too, both name the same.
-    for (std::size_t i = 0; i < named.size(); ++i)
-        for (const auto& other : named)
-            if (!other.empty() && other.size() <= named[i].size() && found.lengths[i].times / blurs[i].factor(other) <= kBlurred) named[i] = other;
-    for (std::size_t i = 0; i < named.size(); ++i)
-        for (const auto term : named[i]) found.lengths[i].terms.push_back(all[term]);
-    for (const auto& length : found.lengths) blurring.insert(length.terms.begin(), length.terms.end());
-    std::map<std::string, double> places;
-    for (const auto& entry : entries)
-        if (entry.parameter && blurring.contains(entry.path)) {
-            auto su = entry.parameter->uncertainty.get().number();
-            if (su && !(std::isfinite(*su) && *su > 0)) su.reset();
-            const double start = starts.at(entry.path);
-            places[entry.path] = start;
-            found.terms.push_back({entry.path, edi_name_of(entry), entry.parameter->value.get(), su, start});
-        }
-    found.chi_square = accepted_result->reduced_chi_square;
-    if (blurring.empty()) {
-        report.blurred_cell = std::move(found);
-        return;
-    }
-    try {
-        Project held(*accepted);
-        auto free = accepted_free;
-        for (const auto& path : blurring) free.erase(path);
-        set_free(held, free);
-        put_back(held, places, free);
-        for (auto& entry : parameter_entries(held))
-            if (entry.parameter && free.contains(entry.path) && entry.parameter->dependence != Dependence::Independent) entry.parameter->free = false;
-        FitSequenceCallbacks silent;
-        silent.should_cancel = callbacks->should_cancel;
-        // A mixing that touches its limit does so here too; the copy keeps the relation.
-        (void)touch(held, touching);
-        const auto fitted = fit_once(held, silent, mode, kIterationCeiling);
-        count_iterations(fitted.result);
-        if (fitted.result.status != FitStatus::ERROR && std::isfinite(fitted.wss) && unfinished_rule(fitted.result).empty() &&
-            fit_width_check(held, free).empty() && mixing_outside(held, free).empty()) {
-            found.chi_square_at_start = fitted.result.reduced_chi_square;
-            for (const auto& entry : parameter_entries(held))
-                for (auto& length : found.lengths)
-                    if (length.path == entry.path) {
-                        length.value_at_start = entry.parameter->value.get();
-                        length.su_at_start = entry.parameter->uncertainty.get().number();
-                    }
-            // The user reads the other cell only where it is the more certain one and costs little.
-            found.better_at_start = fitted.wss <= accepted_wss * (1.0 + kBankAllowance) &&
-                                    std::ranges::all_of(found.lengths, [](const auto& row) { return row.value_at_start && row.su_at_start && *row.su_at_start > 0 && *row.su_at_start < row.su; });
-        }
-    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): without that fit the terms are named alone
-    }
-    report.blurred_cell = std::move(found);
-}
-
 void FitSequenceRun::State::ask_phases(Project& candidate, FitSequenceStageOutcome& row) {
     phases_asked = true;
     if (!structure_intensities || accepted->structures.size() < 2) return;
@@ -4473,9 +4351,11 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
     Covariance covariance;
     std::vector<std::string> ties;
     std::map<std::string, std::string> held_here;  // what this fit holds, and why
+    std::map<std::string, std::string> partner;    // of an offset this fit cannot tell from another term, that term
     auto places = held_at;
     for (const auto& path : free) places.erase(path);
     for (const auto& [path, hold] : ask.holding) {
+        if (hold.first == "correlated") note_offsets({path}, accepted_pairs, partner);
         free.erase(path);
         held_here[path] = hold.first;
         places[path] = hold.second;
@@ -4612,7 +4492,10 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                     ask_phases(*candidate, outcome);
                     for (const auto& stage : plan.stages)
                         for (const auto& path : stage.paths)
-                            if (waits(path)) hold_rule[path] = "phase_not_seen";
+                            if (waits(path)) {
+                                hold_rule[path] = "phase_not_seen";
+                                if (zero_offset_path(path)) offset_rules[path] = {"phase_not_seen", {}};
+                            }
                 }
                 // The terms of a phase that is not seen wait for the end. The row of what the user ticked names them.
                 if (std::vector<std::string> later; kind == std::string_view("first") && ask.name != "weak_terms") {
@@ -4710,6 +4593,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 }
             }
             if (failure.starts_with("check_failed:")) refused_ends[free] = fitted.wss;
+            if (failure.starts_with("check_failed:undetermined:")) note_offsets(parameters_checked(failure, free), covariance.pairs, partner);
             if (ask.iterations && outcome.iterations >= *ask.iterations && failure.starts_with("not_converged")) failure = "too_many_iterations";
             // The fit's strongest pair is reported, the one that refused it included.
             for (const auto& pair : covariance.pairs)
@@ -4756,7 +4640,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 before = Before{std::move(was->candidate), free, places, {}, was->rule, held_for, fit};
                 before->held = hold(least, was->rule);
                 note_held(*before->candidate, fit.result, fit.wss, before->held);
-                held_for += (held_for.empty() ? "" : "; ") + ("undetermined:" + joined_names(before->held));
+                held_for += (held_for.empty() ? "" : "; ") + with_pairs("undetermined:" + joined_names(before->held), partner);
                 continue;
             }
             // Zero cost too much: the project's own value is asked, where that is another one that can be.
@@ -4770,7 +4654,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                 before = Before{std::move(was->candidate), free, places, {}, was->rule, held_for, fit};
                 before->held = hold(least, was->rule);
                 note_held(*before->candidate, fit.result, fit.wss, before->held);
-                held_for += (held_for.empty() ? "" : "; ") + ("undetermined:" + joined_names(before->held));
+                held_for += (held_for.empty() ? "" : "; ") + with_pairs("undetermined:" + joined_names(before->held), partner);
                 continue;
             }
             told.insert(least.begin(), least.end());
@@ -4871,7 +4755,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             named_by = before->candidate.get();
         }
         const bool names = rule == "negative" || rule == "undetermined";
-        held_for += (held_for.empty() ? "" : "; ") + (phase.empty() ? hold_reason(failure) : "phase_not_seen:" + joined_names(held));
+        held_for += (held_for.empty() ? "" : "; ") + (phase.empty() ? with_pairs(hold_reason(failure), partner) : "phase_not_seen:" + joined_names(held));
         const auto gone = hold(held, rule);
         if (before) before->held = gone;
         for (const auto& [path, limit] : limits) places[path] = limit;
@@ -4883,7 +4767,11 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         with_others.insert(partners.begin(), partners.end());
         failure = free.empty() ? "no_remaining_subset" : "";
     }
-    outcome.reason = held_for.empty() || failure.empty() ? held_for + failure : held_for + "; " + failure;
+    if (failure.empty() && held_for.empty())
+        for (const auto& [path, asked] : ask.holding)
+            if (const auto other = partner.find(path); asked.first == "correlated" && other != partner.end())
+                held_for = "correlated:" + path + " " + other->second;
+    outcome.reason = held_for.empty() || failure.empty() ? held_for + with_pairs(failure, partner) : held_for + "; " + with_pairs(failure, partner);
     if (ask.profile_alone && !structure_intensities && failure != "cancelled")
         outcome.reason = "no_structure" + (outcome.reason.empty() ? "" : "; " + outcome.reason);
     if (ask.needed > 0) outcome.gain = done.gain;
@@ -4893,8 +4781,15 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         auto released = std::vector<std::string>(free.begin(), free.end());
         std::erase_if(released, [&](const std::string& path) { return !covariance.population.contains(path); });
         std::ranges::copy_if(outcome.tried, std::back_inserter(outcome.accepted), [&](const auto& path) { return contains(released, path); });
-        for (const auto& path : released) hold_rule.erase(path);
-        for (const auto& [path, rule] : held_here) hold_rule.insert_or_assign(path, rule);
+        for (const auto& path : released) {
+            hold_rule.erase(path);
+            offset_rules.erase(path);
+        }
+        for (const auto& [path, rule] : held_here) {
+            hold_rule.insert_or_assign(path, rule);
+            if (zero_offset_path(path)) offset_rules.insert_or_assign(path, because_of(path, rule, partner));
+        }
+        std::erase_if(offsets_unfinished, [&](const auto& path) { return contains(released, path) || held_here.contains(path); });
         held_last = held_here;
         // What an earlier group said of these is not of this fit.
         for (const auto& path : with_others) would_be.erase(path);
@@ -4918,10 +4813,13 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         };
         if (!ask.whole && (failure == "objective_rose" || failure.starts_with("check_failed:component_degraded")) && std::ranges::any_of(ask.paths, at_zero))
             std::ranges::copy_if(ask.paths, std::inserter(given_back, given_back.end()), [&](const auto& path) { return !at_zero(path); });
-        if (!ask.from_start && ask.needed == 0) {
-            for (const auto& path : impossible) left_by_stage.insert_or_assign(path, impossible_rule);
-            leave(outcome.tried, failure);
+        const bool left = !ask.from_start && ask.needed == 0;
+        auto held = held_here;
+        for (const auto& path : impossible) {
+            held.insert_or_assign(path, impossible_rule);
+            if (left) left_by_stage.insert_or_assign(path, impossible_rule);
         }
+        leave(outcome, failure, held, partner, left);
         if (ask.halves) outcome.reason = "group_split; " + outcome.reason;
         for (const auto& phase : doubted) unseen.erase(phase);
     }
@@ -5239,7 +5137,21 @@ Part<bool> FitSequenceRun::State::judge_end() {
             if (!stopped && !half.empty()) why = (co_await free_again(half, needed)).failure;
         co_return why;
     };
-    last = co_await ask_again(weak);
+    // A zero offset need not lower the fit: it stays unless the fit cannot tell it from the others or does not end with it.
+    // One that a fit with others left out because it did not end is asked once by itself: the reason may be another dataset's.
+    std::set<std::string> asked_alone;
+    const auto ask_offsets = [&]() -> Part<bool> {
+        std::vector<std::string> offsets;
+        std::ranges::copy_if(weak, std::back_inserter(offsets), zero_offset_path);
+        std::erase_if(weak, zero_offset_path);
+        if (!offsets.empty() && !stopped) last = co_await ask_again(offsets, 0);
+        for (const auto& path : std::set<std::string>(offsets_unfinished))
+            if (!stopped && !cancelled() && !accepted_free.contains(path) && !waits(path) && asked_alone.insert(path).second)
+                last = (co_await free_again({path}, 0)).failure;
+        co_return true;
+    };
+    co_await ask_offsets();
+    if (!stopped) last = co_await ask_again(weak);
     for (auto* paths : {&without_width, &tensors, &below_zero}) {
         std::erase_if(*paths, [&](const auto& path) { return accepted_free.contains(path); });
         if (!stopped) last = co_await ask_again(*paths);
@@ -5255,11 +5167,12 @@ Part<bool> FitSequenceRun::State::judge_end() {
         weak.clear();
         for (const auto& [path, rule] : hold_rule)
             if (asked_again(rule) && !accepted_free.contains(path)) weak.push_back(path);
+        co_await ask_offsets();
         // All of them together may have been fitted already, and what they gain over the end that is kept now is known then.
         auto all = accepted_free;
         all.insert(weak.begin(), weak.end());
         const auto known = refused_ends.find(all);
-        if (known == refused_ends.end() || accepted_wss - known->second > kTold * static_cast<double>(weak.size()) * accepted_result->reduced_chi_square)
+        if (!stopped && (known == refused_ends.end() || accepted_wss - known->second > kTold * static_cast<double>(weak.size()) * accepted_result->reduced_chi_square))
             last = co_await ask_again(weak);
     }
     // The kept result once more with one of its terms at `value`, which stays while the test allows it.
@@ -5980,7 +5893,10 @@ Part<bool> FitSequenceRun::State::run_closing() {
     if (out_of_fits)
         for (const auto& stage : plan.stages)
             for (const auto& path : stage.paths)
-                if (!hold_rule.contains(path)) left_by_stage.emplace(path, "too_many_fits");
+                if (!hold_rule.contains(path)) {
+                    left_by_stage.emplace(path, "too_many_fits");
+                    if (zero_offset_path(path)) offset_rules.emplace(path, Because{"too_many_fits", {}});
+                }
     if (!first_kept) together = co_await run_everything() && !plan.from_selection;
     if (stopped || cancelled()) {
         restore("cancelled", "cancelled");
@@ -6496,6 +6412,10 @@ bool fit_sequence_nothing_else(const FitSequenceReport& report) {
     return last.name == "weak_terms" && last.status == "skipped" && last.reason == "same_selection";
 }
 
+bool zero_offset_path(std::string_view path) {
+    return path.ends_with(".instrument.calib_twotheta_offset") || path.ends_with(".instrument.calib_d_to_tof_offset");
+}
+
 std::string fit_sequence_report_json(const FitSequenceReport& report) {
     json::Array banks, parameters, stages, relations;
     const auto bank_json = [&](const FitSequenceBank& bank) {
@@ -6628,20 +6548,6 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         result.emplace_back("wrf_squared", optional_number(report.rwp));
     }
     if (!report.hints.empty()) result.emplace_back("hints", strings(report.hints));
-    if (const auto& blurred = report.blurred_cell) {
-        json::Array lengths, terms;
-        for (const auto& row : blurred->lengths)
-            lengths.emplace_back(json::Object{{"path", row.path}, {"name", row.name}, {"times_less_certain", number_or_null(row.times)},
-                                              {"value", number_or_null(row.value)}, {"su", number_or_null(row.su)},
-                                              {"value_at_start", optional_number(row.value_at_start)}, {"su_at_start", optional_number(row.su_at_start)},
-                                              {"terms", strings(row.terms)}});
-        for (const auto& row : blurred->terms)
-            terms.emplace_back(json::Object{{"path", row.path}, {"name", row.name}, {"value", number_or_null(row.value)},
-                                            {"su", optional_number(row.su)}, {"start", number_or_null(row.start)}});
-        result.emplace_back("blurred_cell", json::Object{{"lengths", std::move(lengths)}, {"terms", std::move(terms)},
-                                                         {"reduced_chi_square", number_or_null(blurred->chi_square)},
-                                                         {"reduced_chi_square_at_start", optional_number(blurred->chi_square_at_start)}});
-    }
     if (const auto& rise = report.rise) {
         json::Array terms;
         for (const auto& row : rise->held)

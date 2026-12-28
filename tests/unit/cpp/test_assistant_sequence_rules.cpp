@@ -7,6 +7,7 @@
 TEST_CASE("Assistant report converts factors and formats present and missing uncertainties") {
     edi::FitSequenceReport report;
     report.status = "completed";
+    report.result.emplace();
     report.reason = "everything";
     report.n_points = 2015;
     report.n_free = 15;

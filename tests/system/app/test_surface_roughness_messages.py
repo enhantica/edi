@@ -120,7 +120,11 @@ def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
         for signed_point in (1, 2):
             root = tmp_path / f'scan-{route}-{signed_point}'
             specimen(root, 'mixed-outcome', route=route, alternate=signed_point)
-            scans.append(resumed_scan_receipt(root, signed_point))
+            scans.append(
+                resumed_scan_receipt(
+                    root, signed_point, relink=route == 'sequential' and signed_point == 1
+                )
+            )
     (tmp_path / 'input.json').write_text(json.dumps({'scans': scans}), encoding='utf-8')
     driver = tmp_path / 'tst_roughness_scan_reader.qml'
     types = Path(__file__).parent.as_uri()
@@ -440,7 +444,7 @@ def check_saved_series_report(project, measures):
     )
 
 
-def resumed_scan_receipt(root, signed_point):
+def resumed_scan_receipt(root, signed_point, *, relink=False):
     edi.Project.load(root).analysis.fit()
     ledger = root / 'analysis/results.csv'
     with ledger.open(newline='') as stream:
@@ -457,11 +461,14 @@ def resumed_scan_receipt(root, signed_point):
         rows = list(csv.DictReader(stream))
     assert len(rows) == 2, 'The fixture refits the gap before the app opens its saved results'
     quality = [float(row['fit_result.reduced_chi_square']) for row in rows]
-    return {
+    receipt = {
         'location': continued.as_uri(),
         'signedPoint': f'{signed_point:02}',
         'quality': [min(quality), max(quality)],
     }
+    if relink:
+        receipt['relinkFolder'] = str(continued / 'experiments/scan')
+    return receipt
 
 
 def test_desktop_signed_calculation_and_fit_exports_are_refused(tmp_path):

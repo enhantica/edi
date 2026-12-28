@@ -17,6 +17,7 @@ const std::string stage_heading = "\nStep | Status | Chi-square before → after
 TEST_CASE("A fit sequence report text lists its figures, datasets and parameter tables in order") {
     edi::FitSequenceReport report;
     report.status = "handed_back";
+    report.result.emplace();
     report.reason = "correlated_anchor";
     report.experiments = {"d1a", "lab"};
     report.n_points = 120;
@@ -72,6 +73,7 @@ TEST_CASE("A fit sequence report text lists its figures, datasets and parameter 
 TEST_CASE("A single crystal fit sequence report text gives R factors on F squared and leaves empty tables out") {
     edi::FitSequenceReport report;
     report.status = "completed";
+    report.result.emplace();
     report.family = edi::FitSequenceFamily::SingleCrystalCw;
     report.n_points = 40;
     report.n_free = 4;
@@ -131,6 +133,8 @@ TEST_CASE("A fit sequence report text gives each group its rows and closes with 
     closing.reason = "same_selection";
 
     edi::FitSequenceReport report;
+    report.status = "completed";
+    report.result.emplace();
     report.stages = {scale, profile, closing};
 
     const std::string expected =
@@ -185,6 +189,8 @@ TEST_CASE("A fit sequence report that gave the project back does not call a resu
     refit.status = "skipped";
     refit.reason = "same_selection";
     edi::FitSequenceReport report;
+    report.status = "completed";
+    report.result.emplace();
     report.stages = {refit};
     CHECK_MESSAGE(edi::fit_sequence_nothing_else(report),
                   "A run that keeps its result and has nothing else to try says so");
@@ -192,6 +198,7 @@ TEST_CASE("A fit sequence report that gave the project back does not call a resu
     report.status = "handed_back";
     report.reason = "objective_rose";
     report.project_restored = true;
+    report.result.reset();
     report.rise.emplace();
     report.rise->start = 801.0;
     report.rise->end = 835.5;

@@ -13,6 +13,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "edi/model.hpp"
@@ -146,30 +147,6 @@ struct FitSequenceParameter {
     std::string scope{};    ///< experiment or structure block
 };
 
-/// The cell lengths that are much less certain because terms of the peak shape or an offset are fitted too.
-struct FitSequenceBlurredCell {
-    struct Length {
-        std::string path;
-        std::string name;              ///< the .edi name
-        double times = 0.0;            ///< how many times less certain all fitted peak shape and offset terms make it
-        double value = 0.0, su = 0.0;  ///< as fitted
-        std::optional<double> value_at_start{}, su_at_start{};  ///< with `terms` at their start values; none where that fit gave no result
-        std::vector<std::string> terms{};                       ///< the paths of those that blur this one
-    };
-    struct Term {
-        std::string path;
-        std::string name;
-        double value = 0.0;
-        std::optional<double> su{};
-        double start = 0.0;
-    };
-    std::vector<Length> lengths;
-    std::vector<Term> terms;
-    double chi_square = 0.0;                      ///< the reduced chi-square as fitted
-    std::optional<double> chi_square_at_start{};  ///< and with `terms` at their start values
-    bool better_at_start = false;                 ///< that fit costs little and makes each of the lengths more certain
-};
-
 struct FitSequenceRelation {
     std::string id, expression;
     bool enabled = false;
@@ -222,7 +199,6 @@ struct FitSequenceReport {
     std::vector<FitSequenceHeld> held;  ///< the project's free parameters a rule kept out of every stage
     std::vector<std::string> undetermined;  ///< the fitted moments and modes the data do not tell, by path
     std::vector<std::string> hints;     ///< what the user can choose to describe the data better
-    std::optional<FitSequenceBlurredCell> blurred_cell;  ///< a warning only: the result has the fitted cell
     /// With a selection of the user's the first row is `first_fit`: all of it at once, before any stage.
     std::vector<FitSequenceStageOutcome> stages;
     /// The groups in the order they ran.
@@ -390,6 +366,8 @@ std::vector<std::string> fit_value_failures(Project& fitted);
 std::vector<FitValueWarning> negative_displacements(Project& fitted, const std::set<std::string>& varied,
                                                     bool clearly);
 std::string fit_sequence_report_json(const FitSequenceReport& report);
+/// Whether `path` is the 2θ or the time offset of an instrument. Auto fit never holds one for being small.
+bool zero_offset_path(std::string_view path);
 std::string fit_sequence_report_text(const FitSequenceReport& report);
 
 namespace fit_sequence_rules {

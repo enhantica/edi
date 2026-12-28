@@ -100,6 +100,7 @@ INSTRUMENT_SOURCE_TAGS = {
 
 # Classes of model.hpp that hold no model category, each with its reason.
 NOT_MODEL = {
+    'EngineWarningReading': 'collects the engine warnings of a project being read',
     'Membership': 'a collection membership record (ADR-0016)',
     'RowLink': "a row's link to its collection's record",
     'Epoch': 'a stamp: the identity of a write',
