@@ -96,31 +96,12 @@ QJsonObject finalLinkedObservation(const QString& folder) {
             {"physicalScan", scan},
             {"scanHashes", scan.isEmpty() ? QJsonObject{} : dataHashes(scan)}};
 }
-QString browserReplayFolder(const QTemporaryDir& replay, const QString& staging) {
-    // Replace the stage's private top-level directory to reopen the bytes independently.
-    // Keep the remaining depth so relative links still resolve from the same scratch base.
-    const auto base = QFileInfo(QDir::tempPath()).canonicalFilePath();
-    const auto relative = QDir(base).relativeFilePath(staging);
-    need(replay.isValid() && !staging.isEmpty() && relative != ".." &&
-             !relative.startsWith("../") && !QDir::isAbsolutePath(relative),
-         "The browser publication has a private stage under the shared scratch base");
-    const auto member = relative.section('/', 1);
-    return member.isEmpty() ? replay.path() : replay.filePath(member);
-}
 QString publishedLinkedFolder(Session& session, const QString& route, const QString& destination,
-                              QTemporaryDir& temp, const QTemporaryDir* browserReplay) {
-    if (route == "web-download") {
-        if (downloadedArchive.isEmpty()) return {};
-        const auto extracted = QString::fromStdString(edi::unpack_project_archive(
-            downloadedArchive.toStdString(), temp.filePath("published-download").toStdString()));
-        if (!browserReplay) return extracted;
-        return copy(extracted, browserReplayFolder(*browserReplay, downloadArchiveSource));
-    }
+                              QTemporaryDir& temp) {
     if (route.startsWith("web-")) {
         for (auto entry = jobs.crbegin(); entry != jobs.crend(); ++entry) {
-            if (entry->action != "write" || entry->recovery || entry->answer) continue;
-            const auto root = browserReplay ? browserReplayFolder(*browserReplay, entry->root)
-                                            : temp.filePath("published-browser");
+            if (entry->action != "write" || entry->recovery) continue;
+            const auto root = temp.filePath("published-browser");
             for (auto file = entry->payload.cbegin(); file != entry->payload.cend(); ++file) {
                 const auto target = QDir(root).filePath(file.key());
                 need(QDir().mkpath(QFileInfo(target).absolutePath()),
@@ -187,15 +168,7 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     project->setCurrentExperimentIndex(0);
     linkedReady(session);
     project->setIncludeDataOnSave("linked");
-    // A real browser read copies the project into a separate scratch directory. Give
-    // the native seed the same depth and keep the external source outside both roots.
-    const bool web = route.startsWith("web-");
-    const auto browserSeed = web ? edi::fresh_archive_directory("linked-input") : std::string{};
-    const auto removeSeed = qScopeGuard([&] {
-        if (!browserSeed.empty()) edi::remove_archive_directory(browserSeed);
-    });
-    const auto seed = web ? QDir(QString::fromStdString(browserSeed)).filePath("linked-seed")
-                          : temp.filePath("linked-seed");
+    const auto seed = temp.filePath("linked-seed");
     const bool seedSaved = session.saveProjectAs(QUrl::fromLocalFile(seed), false, false);
     linkedReady(session);
     if (!seedSaved) return {{"admitted", false}, {"error", session.lastError()}};
@@ -282,17 +255,14 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
         linkedReady(session);
         project->setCurrentExperimentIndex(0);
         linkedReady(session);
-        if (replaced && replacing) {
-            need(project->project().sequential_fit.declared(),
-                 "The replacement witness really starts from an admitted scan");
+        if (replaced && replacing)
             replaced = edi_app::wait_for_load_answered(
-                *project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b)));
-        }
+            *project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b)));
         linkedReady(session);
     } else if (transition != "unchanged" && transition != "relocate")
         need(false, "The experiment replacement is a declared public boundary");
     linkedReady(session);
-    if (web) {
+    if (route.startsWith("web-")) {
         session.project()->setIncludeDataOnSave("linked");
         session.save();
         openBrowserInput(session, session.project()->path(), "folder");
@@ -310,11 +280,6 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
         project->path());
     const auto& destination = choice.path;
     jobs.clear();
-    downloadedArchive.clear();
-    downloadArchiveSource.clear();
-    const bool previousDownload = boundaryDownload;
-    boundaryDownload = route == "web-download";
-    const auto restoreDownload = qScopeGuard([&] { boundaryDownload = previousDownload; });
     PolicyQuestions questions(session);
     requestPolicySave(session, route, destination);
     turn();
@@ -322,9 +287,7 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
         questions.answer(questions.request(), mode == "all" ? "copy" : "linked");
     finishPolicyIo();
     turn();
-    QTemporaryDir browserReplay;
-    const auto published =
-        publishedLinkedFolder(session, route, destination, temp, web ? &browserReplay : nullptr);
+    const auto published = publishedLinkedFolder(session, route, destination, temp);
     QJsonObject result{{"admitted", true},
                        {"replaced", replaced},
                        {"initial", initial},

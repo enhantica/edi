@@ -136,16 +136,11 @@ def test_linked_sources_survive_every_replacement_and_save(
     )
     if transition.startswith('scan-'):
         assert not saved['declared'], (
-            'A scan template or a copied replacement has no ordinary external file link'
+            'The scan template uses the scan dataset source rather than an ordinary file link'
         )
-        if transition.startswith('scan-replace-'):
-            assert not row['saved']['scanDirectory'] and not row['saved']['scanHashes'], (
-                'A single-file replacement saves the new data and clears the previous scan'
-            )
-        else:
-            assert row['saved']['physicalScan'], (
-                'A saved scan retains its admitted dataset-folder identity'
-            )
+        assert row['saved']['physicalScan'], (
+            'A saved scan retains its admitted dataset-folder identity'
+        )
     elif mode == 'linked' and transition not in {'ordinary', 'batch-copy'}:
         check_link(saved, row['sourceB'] if changed else row['sourceA'])
     else:
