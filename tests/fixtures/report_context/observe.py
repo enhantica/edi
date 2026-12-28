@@ -47,7 +47,8 @@ for name, text in [
 ]:
     result[name] = model(text)[0]
 path = folder / 'context-output.html'
-project.report.save_html(path, **choices)
+with contextlib.redirect_stdout(sys.stderr):
+    project.report.save_html(path, **choices)
 result['python_save_html'] = model(path.read_text())[0]
 completed = subprocess.run(
     [sys.executable, '-m', 'edi', 'report', str(folder), '--output', str(path), *cli_choices],
