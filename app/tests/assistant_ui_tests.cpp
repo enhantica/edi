@@ -17,6 +17,7 @@
 #include <QDesktopServices>
 #include <QMetaMethod>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -45,6 +46,7 @@
 #include <memory>
 #include <numbers>
 #include <tuple>
+#include <utility>
 #include "edi/display.hpp"
 #include "edi/project_archive.hpp"
 #ifndef __EMSCRIPTEN__
@@ -1554,15 +1556,50 @@ private slots:
 
 class AssistantUiTests : public QObject {
     Q_OBJECT
+    QString applicationName_;
+    QString caseData_;
+    QProcessEnvironment peerEnvironment_;
+
 private slots:
     void initTestCase() {
         qputenv("QT_QUICK_CONTROLS_HOVER_ENABLED", "1");
         edi_app::use_fresh_settings();
-        QVERIFY(QDir().mkpath(edi_app::app_local_data_location()));
+        applicationName_ = QCoreApplication::applicationName();
+        peerEnvironment_ = QProcessEnvironment::systemEnvironment();
         const auto root = QString::fromUtf8(EDI_SOURCE_DIR);
         const auto cod = QUrl::fromLocalFile(root + "/tests/fixtures/online_sources/cod/").toString();
         const auto edb = QUrl::fromLocalFile(root + "/tests/fixtures/online_sources/easydiffraction/").toString();
         qputenv("EDI_ONLINE_SOURCES", ("cod=" + cod + ";easydiffraction=" + edb).toUtf8());
+    }
+
+    void init() {
+        // A restart inside this row keeps its settings. The next row starts without an account, project or history.
+        QSettings settings(edi_app::settings_store_path(), QSettings::IniFormat);
+        settings.clear();
+        settings.sync();
+        QVERIFY2(settings.status() == QSettings::NoError, "Each assistant case needs a fresh settings store");
+        const auto caseName = applicationName_ + '-' + QUuid::createUuid().toString(QUuid::Id128);
+        QCoreApplication::setApplicationName(caseName);
+        const auto path = edi_app::app_local_data_location();
+        QVERIFY2(QFileInfo(path).fileName() == caseName && QDir().mkpath(path), "Each assistant case needs its own local data folder");
+        caseData_ = path;
+    }
+
+    void cleanup() {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        const auto isPeerSetting = [](const QString& name) {
+            return name.startsWith(QLatin1String("EDI_UI_")) || name == QLatin1String("EDI_CODEX_DEVELOPMENT_EXECUTABLE") ||
+                   name == QLatin1String("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE") || name == QLatin1String("EDI_COPILOT_DEVELOPMENT_EXECUTABLE");
+        };
+        for (const auto& name : QProcessEnvironment::systemEnvironment().keys()) {
+            if (isPeerSetting(name) && !peerEnvironment_.contains(name)) qunsetenv(name.toLatin1());
+        }
+        for (const auto& name : peerEnvironment_.keys()) {
+            if (isPeerSetting(name)) qputenv(name.toLatin1(), peerEnvironment_.value(name).toLocal8Bit());
+        }
+        QCoreApplication::setApplicationName(applicationName_);
+        const auto path = std::exchange(caseData_, {});
+        QVERIFY2(path.isEmpty() || QDir(path).removeRecursively(), "An assistant case must remove its own local data");
     }
 #ifndef __EMSCRIPTEN__
 #if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
