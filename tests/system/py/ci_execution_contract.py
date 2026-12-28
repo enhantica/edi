@@ -24,6 +24,8 @@ from tests.fixtures.fast_ci.workflow import run_shell
 from tests.fixtures.native_process import environment_bash
 
 ROOT = Path(__file__).resolve().parents[3]
+ARCHIVE_PRODUCERS = ('build-linux', 'build-macos')
+ARCHIVE_OUTPUTS = ('app_archive', 'moc_archive')
 
 
 def planned_shard_rows(matrix, bindings):
@@ -171,6 +173,11 @@ def expression_tokens(text, ctx):
             item = constants[token]
         elif token in ctx:
             item = ctx[token]
+        elif re.fullmatch(
+            r'needs\.build-(?:linux|macos)\.outputs\.[\w-]+|steps\.[\w-]+\.(?:outcome|conclusion)',
+            token,
+        ):
+            item = ''
         elif token[0].isdigit() or token.startswith('-'):
             item = json.loads(token)
         else:
@@ -349,6 +356,7 @@ def job_contexts(
             for platform in counts['shards']
             if 'static_' + platform.lower() in workflow['jobs']['changes']['outputs']
         })
+    bindings.update(producer_receipt_bindings(workflow))
     for key, declared_job in workflow['jobs'].items():
         job = declared_job
         include = job.get('strategy', {}).get('matrix', {}).get('include')
@@ -410,7 +418,6 @@ def job_contexts(
                 **bindings,
                 'needs.changes.result': 'success',
                 **{f'needs.{name}.result': 'success' for name in workflow['jobs']},
-                **producer_receipt_bindings(workflow),
                 'needs.changes.outputs.app_build': 'true',
                 'needs.changes.outputs.crysta_sha': '79' * 20,
                 'needs.changes.outputs.wasm_build': 'false',
@@ -492,7 +499,7 @@ def shard_output_bindings(workflow, bindings):
 
 
 def producer_receipt_bindings(workflow):
-    return {
+    bindings = {
         f'needs.{name}.outputs.{output}': value
         for name, producer in workflow['jobs'].items()
         for output, value in {
@@ -502,6 +509,23 @@ def producer_receipt_bindings(workflow):
             'artifact': 'trace-only-moc-artifact',
         }.items()
         if output in producer.get('outputs', {})
+    }
+    for name in ARCHIVE_PRODUCERS:
+        if name in workflow['jobs']:
+            producer = workflow['jobs'][name]
+            bindings.update(
+                archive_output_bindings(name, producer, successful_step_bindings(producer, {}))
+            )
+    return bindings
+
+
+def archive_output_bindings(job_id, job, step_context):
+    """Resolve archive receipts from the producer's declared output expressions."""
+    outputs = job.get('outputs', {})
+    return {
+        f'needs.{job_id}.outputs.{name}': render(outputs[name], step_context)
+        for name in ARCHIVE_OUTPUTS
+        if name in outputs
     }
 
 
