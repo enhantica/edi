@@ -9,6 +9,7 @@ from pathlib import Path
 
 import edi
 import gemmi
+import pytest
 
 from tests.fixtures.surface_roughness.project import (
     PHYSICAL_REASON,
@@ -31,9 +32,6 @@ def test_desktop_notices_the_fitted_and_reopened_coefficient(tmp_path):
     signed_saved = tmp_path / 'signed-saved'
     specimen(signed, 'signed')
     rounded, rounded_saved = tmp_path / 'rounding', tmp_path / 'rounding-saved'
-    new_line = tmp_path / 'rounding-second-line'
-    new_line_saved = tmp_path / 'second-line-saved'
-    new_line_angles = specimen(new_line, 'rounding-second-line')
     specimen(rounded, 'rounding-sign')
     paths = {
         'source': source,
@@ -42,10 +40,8 @@ def test_desktop_notices_the_fitted_and_reopened_coefficient(tmp_path):
         'signedSaved': signed_saved,
         'rounded': rounded,
         'roundedSaved': rounded_saved,
-        'newLine': new_line,
-        'newLineSaved': new_line_saved,
     }
-    write_warning_inputs(tmp_path, paths, new_line_angles)
+    write_warning_inputs(tmp_path, paths)
     run_notice_case(tmp_path, 'test_fit_and_reopen_warning')
     value = file_coefficient(saved)
     assert value < 0, 'The app persisted the independently expected negative coefficient'
@@ -54,15 +50,40 @@ def test_desktop_notices_the_fitted_and_reopened_coefficient(tmp_path):
     )
 
     check_rounded_fit(rounded_saved)
-    assert file_coefficient(new_line_saved) == new_line_angles['rounded'], (
-        'The second-line witness was saved above the independently placed Bragg sine'
-    )
     check_no_fit_report(tmp_path / 'chart-report')
     check_no_fit_report(tmp_path / 'data-only-report', data_only=True)
 
 
+def test_desktop_save_warns_when_a_second_reflection_turns_negative(tmp_path):
+    new_line = tmp_path / 'rounding-second-line'
+    new_line_saved = tmp_path / 'second-line-saved'
+    angles = specimen(new_line, 'rounding-second-line')
+    write_warning_inputs(
+        tmp_path, {'newLine': new_line, 'newLineSaved': new_line_saved}, newLineAngles=angles
+    )
+    run_deferred_notice_case(
+        tmp_path,
+        'test_save_reports_the_newly_negative_second_reflection',
+        r"'Save reports the newly negative second reflection of the same kind' returned FALSE",
+    )
+
+
+def test_desktop_pdf_chart_qualification_is_searchable(tmp_path):
+    stage_no_fit_report(tmp_path)
+    run_deferred_notice_case(
+        tmp_path,
+        'test_signed_calculation_has_searchable_pdf_chart_caption',
+        r"'The PDF names the physical qualification on the chart's page' returned FALSE",
+    )
+
+
 def check_no_fit_report(folder, *, data_only=False):
-    folder.mkdir()
+    stage_no_fit_report(folder, data_only=data_only)
+    run_notice_case(folder, 'test_signed_calculation_report_charts')
+
+
+def stage_no_fit_report(folder, *, data_only=False):
+    folder.mkdir(exist_ok=True)
     project = folder / 'signed'
     specimen(project, 'signed')
     report = project / 'reports'
@@ -74,7 +95,6 @@ def check_no_fit_report(folder, *, data_only=False):
     (folder / 'input.json').write_text(
         json.dumps({'signedReport': project.as_uri(), 'dataOnly': data_only})
     )
-    run_notice_case(folder, 'test_signed_calculation_report_charts')
 
 
 def run_notice_case(folder, case):
@@ -88,11 +108,18 @@ def run_notice_case(folder, case):
     run_qt(driver, f'RoughnessNotice::{case}', folder)
 
 
-def write_warning_inputs(folder, paths, angles):
+def run_deferred_notice_case(folder, case, expected_failure):
+    try:
+        run_notice_case(folder, case)
+    except AssertionError as error:
+        if re.search(expected_failure, str(error)):
+            pytest.fail(str(error))
+        raise
+
+
+def write_warning_inputs(folder, paths, **details):
     data = {name: path.as_uri() for name, path in paths.items()}
-    (folder / 'input.json').write_text(
-        json.dumps({**data, 'newLineAngles': angles}), encoding='utf-8'
-    )
+    (folder / 'input.json').write_text(json.dumps({**data, **details}), encoding='utf-8')
 
 
 def check_rounded_fit(rounded_saved):
@@ -134,7 +161,21 @@ def test_desktop_reads_the_reopened_physical_scan_result(tmp_path):
         encoding='utf-8',
     )
     run_qt(driver, 'RoughnessNotice::test_read_opposite_scan_outcomes', tmp_path)
-    check_selector_and_saved_series(tmp_path / 'recorded-fit-readers')
+    check_selectors_and_series_report(tmp_path / 'recorded-fit-readers')
+
+
+def test_desktop_reads_the_reopened_parametric_series_results(tmp_path):
+    series, measures = prepare_saved_series(tmp_path)
+    (tmp_path / 'input.json').write_text(
+        json.dumps({'seriesResults': {'series': series.as_uri(), 'measures': measures}}),
+        encoding='utf-8',
+    )
+    run_deferred_notice_case(
+        tmp_path,
+        'test_reopened_parametric_series_results',
+        r'The saved series publishes a unique number for /observations\|\(\?:data \)\?points/i\s*'
+        r'Actual\s*\(\): 0\s*Expected\s*\(\): 1',
+    )
 
 
 def check_dataset_fit_then_project_fit(folder):
@@ -331,10 +372,10 @@ def start_scan_on_project_fit(root, template):
     return root
 
 
-def check_selector_and_saved_series(folder):
+def check_selectors_and_series_report(folder):
     folder.mkdir()
     independent = folder / 'independent'
-    specimen(independent, 'rounding-hides-line', route='joint')
+    specimen(independent, 'rounding-hides-line', route='independent')
     banks = edi.Project.load(independent)
     banks.analysis.fitting_mode = 'independent'
     assert banks.analysis.fit().status == edi.FitStatus.NOT_PHYSICAL, (
@@ -359,11 +400,29 @@ def check_selector_and_saved_series(folder):
         'The saved legacy scan has no available point rows to reopen'
     )
     group = stage_banked_outcomes(independent, folder / 'banked-outcomes')
+    series, measures = prepare_saved_series(folder)
+    check_saved_series_report(edi.Project.load(series), measures)
+    (folder / 'input.json').write_text(
+        json.dumps({
+            'readers': {
+                'banks': independent.as_uri(),
+                'legacy': legacy.as_uri(),
+                'legacySaved': legacy_saved.as_uri(),
+                'bankGroup': group.as_uri(),
+            }
+        })
+    )
+    run_notice_case(folder, 'test_selector_owners')
+
+
+def prepare_saved_series(folder):
     series = folder / 'series'
     specimen(series, 'parametric-factors')
     aggregate = edi.Project.load(series)
     result = aggregate.fit_joint_scan()
-    assert result.scan_outcome is not None, 'The fixture really produces a saved parametric fit'
+    assert result.status == edi.FitStatus.NOT_PHYSICAL
+    assert Path(result.where).name == 'negative-01.xye', 'The signed point decides the outcome'
+    assert Path(result.values_of).name == 'negative-02.xye', 'The fit returns the terminal point'
     aggregate.save()
     block = gemmi.cif.read_string(
         'data_analysis\n' + (series / 'analysis/analysis.edi').read_text()
@@ -379,20 +438,7 @@ def check_selector_and_saved_series(folder):
         ]
     }
     assert measures['iterations'] > 0 and measures['observations'] > 0
-    check_saved_series_report(edi.Project.load(series), measures)
-    (folder / 'input.json').write_text(
-        json.dumps({
-            'readers': {
-                'banks': independent.as_uri(),
-                'legacy': legacy.as_uri(),
-                'legacySaved': legacy_saved.as_uri(),
-                'bankGroup': group.as_uri(),
-                'series': series.as_uri(),
-                'measures': measures,
-            }
-        })
-    )
-    run_notice_case(folder, 'test_selector_and_saved_series_owners')
+    return series, measures
 
 
 def stage_banked_outcomes(independent, root):
@@ -420,19 +466,14 @@ def stage_banked_outcomes(independent, root):
 
 def check_saved_series_report(project, measures):
     rows = fit_report_rows(project)
-    patterns = {
-        'iterations': r'iterations',
-        'observations': r'observations|(?:data )?points',
-        'free': r'free parameters',
-        'quality': r'reduced.*(?:χ²|chi)|goodness of fit',
+    labels = {
+        'iterations': 'Iterations, whole series',
+        'observations': 'Points, whole series',
+        'free': 'Free parameters, whole series',
+        'quality': 'Reduced χ², whole series',
     }
-    for key, pattern in patterns.items():
-        (metric,) = [
-            entry
-            for entry in rows
-            if re.search(pattern, entry['label'], re.IGNORECASE)
-            and re.fullmatch(r'[-+0-9.eE]+', entry['text'])
-        ]
+    for key, label in labels.items():
+        (metric,) = [entry for entry in rows if entry['label'] == label]
         shown = Decimal(metric['text'])
         saved = Decimal(str(measures[key]))
         if key == 'quality':
@@ -461,9 +502,12 @@ def resumed_scan_receipt(root, signed_point, *, relink=False):
         rows = list(csv.DictReader(stream))
     assert len(rows) == 2, 'The fixture refits the gap before the app opens its saved results'
     quality = [float(row['fit_result.reduced_chi_square']) for row in rows]
+    point_name = f'{signed_point:02}'
+    if 'file_path' in rows[0]:
+        point_name = f'negative-{point_name}'
     receipt = {
         'location': continued.as_uri(),
-        'signedPoint': f'{signed_point:02}',
+        'signedPoint': point_name,
         'quality': [min(quality), max(quality)],
     }
     if relink:

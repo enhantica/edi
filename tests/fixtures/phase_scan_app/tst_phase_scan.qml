@@ -110,7 +110,10 @@ TestCase {
             const wasScan = project.fit.scanSummary;
             if (expected.kind === "single-after-skips") {
                 project.currentExperimentIndex = 0;
+                tryVerify(() => project.currentExperimentIndex === 0 && project.readyForEdit(), 3000,
+                          "The selected dataset finishes loading before the Single mode edit");
                 project.analysis.fittingMode = "single";
+                compare(project.analysis.fittingMode, "single", "The project accepts the Single mode");
                 tryVerify(() => !project.calculating && Probe.datasetReady(project) && project.fit.available, 3000, "A positive selected dataset permits an actual single fit after rowless scan history");
                 project.fit.start();
                 tryVerify(() => running.count >= 2 && !project.fit.running, 3000, "The actual single-fit worker finishes after the all-skipped scan");

@@ -99,7 +99,10 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     except SystemExit as error:
         raise pytest.UsageError(str(error)) from error
     group = qt_tier.group_paths()
-    nodes = [node for item in items if chosen(node := item.nodeid, group)]
+    long_nodes = set(ci_shard.long_app_group()['nodes'])
+    nodes = [
+        node for item in items if (node := item.nodeid) not in long_nodes and chosen(node, group)
+    ]
     # Each part already runs its Qt Quick files and its units (tools/ci/ci_shard.py).
     start = ci_shard.app_tier_loads(ci_shard.plan(table, platform, cadence))
     if not math.isfinite(start[index]):
@@ -107,7 +110,9 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     selected = plan_files(nodes, app_weights(platform, cadence), count, start)[index]
     kept, deselected = [], []
     for item in items:
-        mine = item.nodeid in selected or item.nodeid.partition('::')[0] in selected
+        mine = item.nodeid not in long_nodes and (
+            item.nodeid in selected or item.nodeid.partition('::')[0] in selected
+        )
         target = kept if mine else deselected
         target.append(item)
     items[:] = kept

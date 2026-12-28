@@ -10,12 +10,12 @@ from tests.fixtures.assistant_sequence.finish_rule_projects import (
 )
 from tests.system.app.test_visible_staged_fit import (
     LOG,
-    WATCH,
     await_playback,
     native,
     settle,
     shown_fit,
     submit,
+    watch_script,
 )
 
 CASES = {
@@ -27,7 +27,9 @@ CASES = {
 def observe_finish_rule(folder, case):
     project = finish_rule_project(folder, case)
     with shown_fit(folder, project, CASES[case]) as actor:
-        assert native.qml(actor, WATCH), 'Observe the native Fit button with its starting values'
+        assert native.qml(actor, watch_script('starts', CASES[case])), (
+            'Observe the native Fit button with its starting values'
+        )
         submit(actor)
         settle(actor)
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')

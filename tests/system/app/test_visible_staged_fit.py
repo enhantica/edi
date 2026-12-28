@@ -24,6 +24,7 @@ from tests.fixtures.assistant_sequence.sequence_rule_projects import (
     write_files,
 )
 from tests.fixtures.auto_fit_cell import projects as cell_fit
+from tests.fixtures.fit_quality import negative_scale
 from tests.fixtures.online_links.http import serve_online_files
 from tests.integration.app.fit_report_view import (
     CARD_ROOTS,
@@ -61,6 +62,7 @@ CLOSING_NAMES = {
 }
 CONSTANT = 'experiment.background[1].coef'
 LA_ADP = 'structure.atom_sites[La].adp_iso'
+MIXED_SITE_WINDOW = (70, 125)
 PROFILE = [
     'experiment.instrument_profile.broad_lorentz_x',
     'experiment.instrument_profile.broad_lorentz_y',
@@ -70,120 +72,309 @@ PROBE = ROOT / 'build/app/assistant-ui-probe/assistant_real_owner_probe'
 PLAYBACK_SECONDS = 600
 PLAYBACK_POLL_SECONDS = 0.25
 
-# Read the same controls, parameter objects and calculated series as the QML views.
-WATCH = """
-(function () {
+MODEL_READBACK = """
+    function selection(independent, values = null, valuePaths = null) {
+        const selected = [];
+        const count = table.count;
+        for (let i = 0; i < count; ++i) {
+            const item = table.item(i, 'parameter');
+            const free = item.free && (!independent || item.fittable);
+            if (!free && values === null)
+                continue;
+            const path = item.path;
+            if (values !== null && (valuePaths === null || valuePaths.includes(path)))
+                values[path] = item.value;
+            if (free)
+                selected.push(path);
+        }
+        return selected.sort();
+    }
+    function relations() {
+        const {aliases, constraints} = project.analysis;
+        const bindings = Array.from({length: aliases.count}, (_, i) =>
+            [aliases.text(i, 'id'), aliases.text(i, 'parameter')]);
+        const ties = Array.from({length: constraints.count}, (_, i) =>
+            [constraints.text(i, 'id'), constraints.text(i, 'expression'),
+             constraints.text(i, 'enabled')]);
+        const enabled = ties.filter(tie => tie[2] === 'true').map(tie => tie[1]).sort();
+        return {aliases: bindings.sort(), enabled, constraints: ties.sort()};
+    }
+"""
+
+SCIENCE_SNAPSHOT = f"""(() => {{
+    const project = Session.project;
+    const table = project.parameters;
+    {MODEL_READBACK}
+    const values = {{}};
+    const free = selection(false, values);
+    return {{free, values, relations: relations()}};
+}})()"""
+
+RELATIONS_SNAPSHOT = f"""(() => {{
+    const project = Session.project;
+    {MODEL_READBACK}
+    return relations();
+}})()"""
+
+WATCH_SCRIPT = """
+(function (scenario, paths) {
     const project = Session.project;
     const named = name => testAppObjects.snapshot().find(o => o.objectName === name);
     const button = named('statusBar.fit.button');
-    const undo = named('appBar.button.undo');
-    const status = named('statusBar.fit.values');
-    const progress = named('statusBar.fit.progress');
-    const table = project.parameters;
-    const pattern = project.currentExperiment.pattern;
     const watch = Qt.createQmlObject(
         'import QtQml; QtObject { property var log; property var snapshot }',
         button, 'fitSequenceObserver');
     watch.objectName = 'fitSequenceObserver';
-    watch.log = {clicks: [], undoClicks: [], results: {}, statusStages: []};
-    function recordStageLabel() {
-        if (!progress.visible || !progress.text.startsWith('Step '))
-            return;
-        const label = progress.text.split(' · ', 1)[0];
-        const labels = watch.log.statusStages;
-        if (!labels.length || labels[labels.length - 1] !== label)
-            labels.push(label);
+    watch.log = {clicks: [], results: {}};
+    const table = project.parameters;
+    const pattern = project.currentExperiment.pattern;
+    WATCH_MODEL_READBACK
+
+    function sampledPattern(withAxis) {
+        const curve = [];
+        const axis = [];
+        const count = pattern.count;
+        const stride = Math.max(1, Math.floor(count / 41));
+        for (let row = 0; row < count; row += stride) {
+            const index = pattern.index(row, 0);
+            curve.push(pattern.data(index, 260));
+            if (withAxis)
+                axis.push(pattern.data(index, 257));
+        }
+        return withAxis ? {curve, axis} : {curve};
     }
-    progress.visibleChanged.connect(recordStageLabel);
-    progress.textChanged.connect(recordStageLabel);
-    function snapshot() {
-        const free = [];
-        const independent = [];
+    function parameterValues() {
         const values = {};
-        for (let i = 0; i < table.count; ++i) {
-            const item = table.item(i, 'parameter');
-            values[item.path] = item.value;
-            if (item.free)
-                free.push(item.path);
-            if (item.free && item.fittable)
-                independent.push(item.path);
+        const remaining = new Set(paths);
+        const count = table.count;
+        for (let i = 0; i < count && remaining.size; ++i) {
+            const path = table.text(i, 'path');
+            if (remaining.delete(path))
+                values[path] = table.item(i, 'parameter').value;
         }
-        let curve = [];
-        for (let row = 0; row < pattern.count; row += Math.max(1, Math.floor(pattern.count / 41)))
-            curve.push(pattern.data(pattern.index(row, 0), 260));
-        const objects = testAppObjects.snapshot();
-        const chart = objects.some(o => o.objectName === 'chart' && o.visible);
-        const marked = new Set();
-        for (const control of objects) {
-            if (!control.visible)
-                continue;
-            if (control.objectName.startsWith('parameters.free.') && control.checked) {
-                const row = objects.find(o => o.objectName === control.objectName
-                                         .replace('parameters.free.', 'parameters.row.'));
-                if (row)
-                    marked.add(row.path);
-            } else if (control.item && typeof control.item.path === 'string'
-                       && control.fit === true) {
-                marked.add(control.item.path);
-            }
-        }
-        const {aliases, constraints} = project.analysis;
-        const bindings = Array.from({length: aliases.count}, (_, i) =>
-            [aliases.text(i, 'id'), aliases.text(i, 'parameter')]);
-        const enabled = Array.from({length: constraints.count}, (_, i) => i)
-            .filter(i => constraints.text(i, 'enabled') === 'true')
-            .map(i => constraints.text(i, 'expression')).sort();
-        const ties = Array.from({length: constraints.count}, (_, i) =>
-            [constraints.text(i, 'id'), constraints.text(i, 'expression'),
-             constraints.text(i, 'enabled')]);
-        return {free: free.sort(), independent: independent.sort(),
-                relations: {aliases: bindings.sort(), enabled, constraints: ties.sort()},
-                values, curve, chi: status.text, chart,
-                marked: Array.from(marked).sort(),
-                visible: button.visible && status.visible};
+        return values;
     }
-    watch.snapshot = snapshot;
-    watch.log.before = snapshot();
+    function mixedCheckpoint(samples) {
+        const values = {};
+        const independent = selection(true, values);
+        return {curve: samples.curve, axis: samples.axis, independent, values,
+                relations: relations()};
+    }
+
+    const twoStages = scenario === 'twoStages';
+    const mixed = scenario === 'mixed';
+    const correlated = scenario === 'correlated';
+    const starts = scenario === 'starts';
+    const retry = scenario === 'retry';
+    const observePresses = twoStages || starts || retry || scenario === 'presses';
+    if (scenario === 'curve') {
+        watch.snapshot = () => sampledPattern(false);
+        return true;
+    }
+    if (twoStages) {
+        watch.log.before = {curve: sampledPattern(false).curve, values: parameterValues()};
+        watch.snapshot = () => ({independent: selection(true)});
+    } else if (mixed) {
+        watch.snapshot = () => mixedCheckpoint(sampledPattern(true));
+    } else if (correlated) {
+        watch.snapshot = () => ({values: parameterValues()});
+    } else if (starts) {
+        watch.log.before = {values: parameterValues()};
+    }
+
+    const status = observePresses ? named('statusBar.fit.values') : null;
+    const progress = twoStages || mixed || correlated ? named('statusBar.fit.progress') : null;
     let position = null;
     let pressed = null;
-    Session.assistant.actionPointerMoved.connect(point => { position = point; });
-    let armedUndo = false;
+    if (twoStages) {
+        watch.log.statusStages = [];
+        function recordStageLabel() {
+            if (!progress.visible || !progress.text.startsWith('Step '))
+                return;
+            const label = progress.text.split(' · ', 1)[0];
+            const labels = watch.log.statusStages;
+            if (!labels.length || labels[labels.length - 1] !== label)
+                labels.push(label);
+        }
+        progress.visibleChanged.connect(recordStageLabel);
+        progress.textChanged.connect(recordStageLabel);
+    }
     function inside(control, scenePoint) {
         const point = scenePoint ? control.mapFromItem(null, scenePoint.x, scenePoint.y) : null;
         return point !== null && point.x >= 0 && point.x < control.width
             && point.y >= 0 && point.y < control.height;
     }
-    Session.assistant.actionPointerPressed.connect(() => {
-        pressed = position;
-        armedUndo = undo.visible && undo.enabled && inside(undo, pressed);
-    });
-    undo.clicked.connect(() => {
-        watch.log.undoClicks.push({afterFits: watch.log.clicks.length, pointer: armedUndo});
-        armedUndo = false;
-        pressed = null;
-    });
-    button.clicked.connect(() => {
-        const click = snapshot();
-        click.stageLabel = progress.visible ? progress.text : '';
-        click.pointer = inside(button, pressed);
-        watch.log.clicks.push(click);
-        pressed = null;
-    });
-    function recordSettledStage() {
-        const stage = watch.log.clicks.length;
-        if (!stage || project.fit.running)
-            return;
-        Qt.callLater(() => {
-            if (!watch.log.results[stage] && watch.log.clicks.length === stage
-                    && !project.fit.running && !project.calculating)
-                watch.log.results[stage] = snapshot();
+    if (observePresses) {
+        Session.assistant.actionPointerMoved.connect(point => { position = point; });
+        Session.assistant.actionPointerPressed.connect(() => { pressed = position; });
+    }
+    if (retry) {
+        const undo = named('appBar.button.undo');
+        let armedUndo = false;
+        watch.log.undoClicks = [];
+        Session.assistant.actionPointerPressed.connect(() => {
+            armedUndo = undo.visible && undo.enabled && inside(undo, pressed);
+        });
+        undo.clicked.connect(() => {
+            watch.log.undoClicks.push({afterFits: watch.log.clicks.length, pointer: armedUndo});
+            armedUndo = false;
+            pressed = null;
         });
     }
-    project.fit.runningChanged.connect(recordSettledStage);
-    project.recalculated.connect(recordSettledStage);
+    function displayedBoxes() {
+        const rows = new Map();
+        const controls = [];
+        let list = null;
+        for (const object of testAppObjects.snapshot()) {
+            const name = object.objectName;
+            if (name.startsWith('parameters.row.'))
+                rows.set(name.slice('parameters.row.'.length), object);
+            else if (name.startsWith('parameters.free.') && object.visible)
+                controls.push([name.slice('parameters.free.'.length), object]);
+            else if (name === 'parameters.list')
+                list = object;
+        }
+        const boxes = [];
+        for (const [index, control] of controls) {
+            const row = rows.get(index);
+            if (row)
+                boxes.push([row.path, control.checked]);
+        }
+        return {boxes, list};
+    }
+    function rowBox(item, name) {
+        if (item.objectName === name)
+            return item;
+        for (const child of item.children) {
+            const box = rowBox(child, name);
+            if (box)
+                return box;
+        }
+        return null;
+    }
+    // Reveal the current selection in the real table without changing any Free flags.
+    function selectedBoxes(list) {
+        if (!list || !list.visible)
+            return [];
+        const filter = list.sourceModel;
+        const saved = [filter.datablockFilter, filter.categoryFilter,
+                       filter.nameFilter, filter.variability, list.contentY];
+        try {
+            filter.clearFilters();
+            filter.variability = 1; // Free in the production Parameters picker.
+            list.forceLayout();
+            list.positionViewAtBeginning();
+            list.forceLayout();
+            const boxes = [];
+            const count = list.count;
+            for (let index = 0; index < count; ++index) {
+                const row = list.itemAtIndex(index);
+                const box = row && rowBox(row, 'parameters.free.' + index);
+                if (!box || !box.visible || box.width <= 0 || box.height <= 0)
+                    continue;
+                let exposed = true;
+                for (let parent = box.parent; parent; parent = parent.parent) {
+                    if (!parent.clip)
+                        continue;
+                    const center = box.mapToItem(parent, box.width / 2, box.height / 2);
+                    exposed = center.x >= 0 && center.x < parent.width
+                           && center.y >= 0 && center.y < parent.height;
+                    if (!exposed)
+                        break;
+                }
+                if (exposed)
+                    boxes.push([row.path, box.checked]);
+            }
+            return boxes;
+        } finally {
+            [filter.datablockFilter, filter.categoryFilter,
+             filter.nameFilter, filter.variability] = saved;
+            list.forceLayout();
+            list.contentY = saved[4];
+        }
+    }
+    button.clicked.connect(() => {
+        const click = {};
+        if (progress)
+            click.stageLabel = progress.visible ? progress.text : '';
+        if (observePresses) {
+            click.visible = button.visible && status.visible;
+            click.pointer = inside(button, pressed);
+            pressed = null;
+        }
+        if (twoStages) {
+            if (watch.log.clicks.length === 1) {
+                click.values = {};
+                click.curve = sampledPattern(false).curve;
+            }
+            click.free = selection(false, click.values || null, paths);
+            const {boxes, list} = displayedBoxes();
+            click.boxes = boxes;
+            click.selectedBoxes = selectedBoxes(list);
+        } else if (observePresses) {
+            if (retry || (starts && !watch.log.clicks.length))
+                click.values = {};
+            click.free = selection(false, click.values || null, paths);
+        } else if (mixed) {
+            click.values = {};
+            click.free = selection(false, click.values, paths);
+            click.visible = button.visible;
+            click.relations = relations();
+        } else if (correlated) {
+            click.independent = selection(true);
+        } else if (scenario === 'download' && !watch.log.clicks.length) {
+            click.visible = button.visible && named('statusBar.fit.values').visible;
+            click.measurements = Array.from({length: pattern.count}, (_, i) => {
+                const index = pattern.index(i, 0);
+                return [257, 258, 259].map(role => pattern.data(index, role));
+            });
+        }
+        watch.log.clicks.push(click);
+    });
+
+    if (twoStages || mixed) {
+        let scheduled = false;
+        function recordSettledStage() {
+            const stage = watch.log.clicks.length;
+            if (!stage || (twoStages && stage > 2) || project.fit.running
+                    || scheduled || watch.log.results[stage])
+                return;
+            scheduled = true;
+            Qt.callLater(() => {
+                scheduled = false;
+                if (watch.log.clicks.length !== stage || project.fit.running
+                        || project.calculating)
+                    return;
+                const samples = sampledPattern(mixed);
+                if (!samples.curve.some(Number.isFinite))
+                    return;
+                if (mixed) {
+                    watch.log.results[stage] = mixedCheckpoint(samples);
+                } else {
+                    const chart = testAppObjects.snapshot()
+                        .some(o => o.objectName === 'chart' && o.visible);
+                    watch.log.results[stage] = {
+                        curve: samples.curve, values: stage === 1 ? parameterValues() : {},
+                        chi: status.text, visible: button.visible && status.visible, chart,
+                    };
+                }
+            });
+        }
+        project.fit.runningChanged.connect(recordSettledStage);
+        project.recalculated.connect(recordSettledStage);
+    }
+    WATCH_INTERRUPTION
     return true;
-})()
+})
 """
+
+
+def watch_script(scenario, paths=(), *, interruption=''):
+    script = WATCH_SCRIPT.replace('WATCH_MODEL_READBACK', MODEL_READBACK)
+    return script.replace('WATCH_INTERRUPTION', interruption) + (
+        f'({json.dumps(scenario)}, {json.dumps(paths)})'
+    )
+
 
 FIT_STATUS_SPACING = """
 (function () {
@@ -312,11 +503,11 @@ CHAT_STAGE_DETAILS = r"""
 })
 """
 
-OPEN_STANDARD_FIT_STEP = """
+OPEN_AUTO_FIT_STEP = """
 (function (open) {
     const step = testAppObjects.snapshot().find(o => o.visible && o.enabled
         && o.objectName === 'assistant.activity.toggle'
-        && o.text.startsWith('Run the standard fit'));
+        && o.text === 'Run Auto fit');
     if (!step)
         return false;
     if (step.checked !== open)
@@ -335,11 +526,10 @@ FIT_BUTTON_EVENTS = """
     if (!button || !undo || constraints.count !== 0)
         return false;
     const observer = Qt.createQmlObject(
-        'import QtQml; QtObject { property var events; property var clicks }',
+        'import QtQml; QtObject { property var events }',
         button, 'fitButtonObserver');
     observer.objectName = 'fitButtonObserver';
     observer.events = [];
-    observer.clicks = [];
     let position = null;
     let sawRelation = false;
     function reached(control) {
@@ -356,17 +546,7 @@ FIT_BUTTON_EVENTS = """
             observer.events.push('undo_attempt');
         position = null;
     });
-    button.clicked.connect(() => {
-        observer.events.push('click');
-        const table = Session.project.parameters;
-        const free = [];
-        for (let i = 0; i < table.count; ++i) {
-            const parameter = table.item(i, 'parameter');
-            if (parameter.free)
-                free.push(parameter.path);
-        }
-        observer.clicks.push({free, visible: button.visible});
-    });
+    button.clicked.connect(() => { observer.events.push('click'); });
     undo.clicked.connect(() => { observer.events.push('undo_click'); });
     constraints.countChanged.connect(() => {
         if (!sawRelation && constraints.count > 0) {
@@ -435,10 +615,10 @@ def playback_reply(actor):
     return replies(actor).get('visible-fit') if sent.exists() else None
 
 
-def await_playback(actor, observe):
+def await_playback(actor, observe, *, seconds=PLAYBACK_SECONDS):
     # Keep the application event loop free while it plays the staged actions.
     # A full inspect is useful at a boundary and expensive during playback.
-    deadline = time.monotonic() + PLAYBACK_SECONDS
+    deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         assert actor.process.poll() is None, 'The desktop host must stay alive through playback'
         if observed := observe(actor):
@@ -469,7 +649,9 @@ def fit_report(outcome):
 
 def observe_two_stages(tmp_path):
     with shown_fit(tmp_path, fitted_project(tmp_path), [SCALE, BACKGROUND]) as actor:
-        assert native.qml(actor, WATCH), 'Observe the actual stage controls before submission'
+        assert native.qml(actor, watch_script('twoStages', [SCALE, BACKGROUND])), (
+            'Observe the actual stage controls before submission'
+        )
         before = actor.command('inspect')['ui']['project']
         submit(actor)
         outcome = settle(actor)
@@ -551,9 +733,18 @@ def test_each_stage_clicks_fit_once_with_just_its_own_free_boxes(two_stage_playb
         visible_pair(events[i : i + 2]) for i in range(0, len(events), 2)
     ), 'Every Fit click has exactly one delivered attempt and completion'
     selections = [fitted, [SCALE], *[fitted for _ in stages[2:]]]
-    assert (
-        [click['free'] for click in clicks] == [click['marked'] for click in clicks] == selections
-    ), 'The visible boxes match the all-selected, scale-first and full second-attempt fits'
+    assert [click['free'] for click in clicks] == selections, (
+        'Each click uses the exact all-selected, scale-first or full second-attempt selection'
+    )
+    # Playback visits categories and scrolls to the edited rows; Fit uses the whole selection.
+    for click, selection in zip(clicks, selections, strict=True):
+        boxes = click['boxes']
+        assert boxes and boxes == [[path, path in selection] for path, _ in boxes], (
+            'Every displayed Free box matches its stage selection at the actual Fit click'
+        )
+        assert sorted(click['selectedBoxes']) == [[path, True] for path in selection], (
+            'The Free filter exposes a checked box for every selected parameter at the Fit click'
+        )
     assert all(
         set(stage['tried']) == ({SCALE} if stage['name'] == 'structure.scale' else set(fitted))
         for stage in (
@@ -720,12 +911,8 @@ def test_undetermined_profile_preserves_an_accepted_visible_background_fit(
 
 
 def test_wholly_refused_fit_does_not_link_to_the_report_page(tmp_path):
-    project = tmp_path / 'project'
-    shutil.copytree(ROOT / 'tests/fixtures/fit_quality/uncertainty', project)
-    bank = project / 'experiments/bank.edi'
-    bank.write_text(
-        bank.read_text(encoding='utf-8').replace('phase 0\n', 'phase -2\n'), encoding='utf-8'
-    )
+    project = tmp_path / negative_scale.PROJECT_NAME
+    write_files(project, negative_scale.project_files(project.name))
     earlier = edi.Project.load(project)
     earlier.analysis.fit()
     earlier.save()
@@ -734,7 +921,8 @@ def test_wholly_refused_fit_does_not_link_to_the_report_page(tmp_path):
         assert native.qml(
             actor,
             "Session.project.fit.outcome !== '' && "
-            'Session.project.fit.results.notes.some(note => note.text.includes("scale of phase"))',
+            'Session.project.fit.results.notes.some(note => note.title === "Not physical"'
+            ' && note.text.startsWith("Scale of phase is \N{MINUS SIGN}2,"))',
         ), 'The desktop opens the previous fit with its own scale diagnostic'
         submit(actor)
         outcome = settle(actor)
@@ -831,13 +1019,7 @@ def test_linked_download_supplies_the_rows_at_the_first_visible_fit_press(tmp_pa
             encoding='utf-8',
         )
         with shown_fit(tmp_path, project, [SCALE]) as actor:
-            observer = WATCH.replace(
-                'watch.log.clicks.push(click);',
-                """click.measurements = Array.from({length: pattern.count}, (_, i) =>
-                    [257, 258, 259].map(role => pattern.data(pattern.index(i, 0), role)));
-                watch.log.clicks.push(click);""",
-            )
-            assert native.qml(actor, observer), (
+            assert native.qml(actor, watch_script('download')), (
                 'Record the measured columns at each real Fit press'
             )
             has_measurements = native.qml(
@@ -882,7 +1064,9 @@ def test_accepted_fit_keeps_the_automatic_background_calculating(tmp_path, show_
     mode = 'Session.project.currentExperiment.backgroundEstimateMode'
     with shown_fit(tmp_path, project, [scale], show_actions=show_actions) as actor:
         assert native.qml(actor, mode) == 'auto', 'The saved CoSiO background must start in auto'
-        assert native.qml(actor, WATCH), 'Observe the calculated pattern before and after the fit'
+        assert native.qml(actor, watch_script('curve')), (
+            'Observe the calculated pattern before and after the fit'
+        )
         submit(actor)
         outcome = settle(actor)
         assert outcome.get('adopted') and any(
@@ -934,13 +1118,16 @@ def observe_stop(tmp_path, subset, interruption, *, project=None):
             if b'()' in content:
                 source.write_bytes(content.replace(b'()', b''))
     with shown_fit(tmp_path, project, subset) as actor:
-        observer = WATCH.replace('return true;', f'{interruption}\n return true;')
+        observer = watch_script('stop', interruption=interruption)
         assert native.qml(actor, observer), 'Arm the interruption before the visible stages begin'
         before = state(actor.command('inspect')['ui']['project'])
         submit(actor)
         await_playback(actor, stop_has_settled)
         trace = native.qml(actor, LOG)
         reply = playback_reply(actor)
+        if trace.get('stop') and not reply:
+            # The assistant can become idle before the cancellation reply reaches the peer.
+            reply = await_playback(actor, playback_reply)
         trace['report'] = reply['value'].get('report') if reply else None
         if trace['report'] and trace['report']['status'] == 'cancelled':
             await_playback(
@@ -1232,8 +1419,8 @@ def mixed_site_project(tmp_path):
     # the unconstrained profile trial reach the Lorentz-Y width check.
     experiment.write_text(
         text
-        .replace('1 0 5\n', '1 0 70\n')
-        .replace('2 165 180\n', '2 125 180\n')
+        .replace('1 0 5\n', f'1 0 {MIXED_SITE_WINDOW[0]}\n')
+        .replace('2 165 180\n', f'2 {MIXED_SITE_WINDOW[1]} 180\n')
         .replace(
             '_instrument_profile.broad_gauss_w 0.1()', '_instrument_profile.broad_gauss_w 0.25'
         ),
@@ -1247,7 +1434,9 @@ def observe_all_fit_clicks(tmp_path):
         assert native.qml(actor, FIT_BUTTON_EVENTS), (
             'Observe the native Fit button and Constraints model before starting the sequence'
         )
-        assert native.qml(actor, WATCH), 'Observe the accepted and rejected mixed-site selections'
+        assert native.qml(actor, watch_script('mixed', [PROFILE[1]])), (
+            'Observe the accepted and rejected mixed-site selections'
+        )
         submit(actor)
         outcome = settle(actor)
         report = fit_report(outcome)
@@ -1260,11 +1449,7 @@ def observe_all_fit_clicks(tmp_path):
         trace = closing_trace(actor)
         collect_stage_labels(actor, tmp_path, trace, report['fits'])
         trace['report_text'] = outcome['report_table']
-        clicks = native.qml(
-            actor,
-            "testAppObjects.snapshot().find(o => o.objectName === 'fitButtonObserver').clicks",
-        )
-    return report, events, trace, clicks
+    return report, events, trace, trace['clicks']
 
 
 @pytest.fixture(scope='module')
@@ -1277,7 +1462,9 @@ def correlated_background_playback(tmp_path_factory):
     folder = tmp_path_factory.mktemp('correlated-background-playback')
     project = determined_pattern(folder, 'background-correlated')
     with shown_fit(folder, project, [BACKGROUND_A, BACKGROUND_B]) as actor:
-        assert native.qml(actor, WATCH), 'Observe the independent background terms at each Fit'
+        assert native.qml(actor, watch_script('correlated', [BACKGROUND_A, BACKGROUND_B])), (
+            'Observe the independent background terms at each Fit'
+        )
         submit(actor)
         outcome = settle(actor)
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
@@ -1348,9 +1535,9 @@ def observe_lbco_report_chat(tmp_path):
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
         closing = report_documents(actor, tmp_path / 'closing', CHAT_ROOTS)
         native.qml(actor, CHAT_STEPS + '(true)')
-        await_playback(actor, lambda host: native.qml(host, OPEN_STANDARD_FIT_STEP + '(true)'))
+        await_playback(actor, lambda host: native.qml(host, OPEN_AUTO_FIT_STEP + '(true)'))
         expanded = report_documents(actor, tmp_path / 'expanded', EXPANDED_FIT_ROOTS)
-        native.qml(actor, OPEN_STANDARD_FIT_STEP + '(false)')
+        native.qml(actor, OPEN_AUTO_FIT_STEP + '(false)')
         link = report_link(closing)
         active = "assistantCurrentPage.pageName === 'report'"
         already_open = native.qml(actor, active)
@@ -1410,21 +1597,23 @@ def check_closing_rollbacks(live, trace, late, fit_count):
     live_clicks = [i for i, event in enumerate(live) if event == 'click']
     assert len(live_clicks) == fit_count, 'Every trial reaches the visible Fit button'
     assert live[live_clicks[late] + 1 :] == [
-        'undo_attempt',
-        'undo_click',
         'attempt',
         'click',
         'undo_attempt',
         'undo_click',
-    ], 'Both closing rejections press the armed Undo button and deliver its real click'
+    ], 'The held retry continues the closing trial, and its rejection delivers the real Undo'
     ui = trace['ui']
     fit_events = [i for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL]
     assert len(fit_events) == 2 * fit_count, 'The work report records each actual Fit'
     gap = ui[fit_events[-3] + 1 : fit_events[-2]]
-    undo = [event for event in gap if control_name(event) == UNDO_CONTROL]
-    assert visible_selection_after_undo(gap, undo), (
-        'The closing trial visibly undoes and reselects before the held retry'
-    )
+    edits = [event for event in gap if SELECTION_CONTROL.match(control_name(event))]
+    assert (
+        not any(control_name(event) == UNDO_CONTROL for event in gap)
+        and len(edits) == 2
+        and control_name(edits[0]) == control_name(edits[1])
+        and control_name(edits[0]).startswith('parameters.free.')
+        and visible_pair(edits)
+    ), 'The closing trial continues with one delivered Free-box change and no intervening Undo'
     tail = ui[fit_events[-1] + 1 :]
     undo = [event for event in tail if control_name(event) == UNDO_CONTROL]
     assert visible_pair(undo, enabled_at_start=False) and not any(
@@ -1448,16 +1637,34 @@ def test_closing_fit_does_not_release_the_physically_rejected_lorentz_y(mixed_si
     assert [set(click['free']) for click in clicks[late:]] == [{x, y, LA_ADP}, {x, LA_ADP}], (
         'The closing trial and its retry use the intended visible Free boxes'
     )
+    assert trace['clicks'][late + 1]['values'][y] == 0, (
+        'The retry starts with the rejected Lorentz-Y held at its physical limit'
+    )
     check_closing_rollbacks(live, trace, late, len(fits))
     kept = trace['results'].get(str(late))
-    assert kept and kept['curve'] and all(math.isfinite(value) for value in kept['curve']), (
-        'The accepted checkpoint publishes a calculated curve before the closing trial'
-    )
+    assert kept, 'The accepted checkpoint publishes a calculated curve before the closing trial'
+    fitted_curve = [
+        value
+        for x, value in zip(kept['axis'], kept['curve'], strict=True)
+        if MIXED_SITE_WINDOW[0] < x < MIXED_SITE_WINDOW[1]
+    ]
+    assert len(fitted_curve) > 1 and all(
+        value is not None and math.isfinite(value) for value in fitted_curve
+    ), 'The kept calculation exposes finite samples throughout the fitted window'
     final = trace['final']
     held = {row['path']: row for row in report['held']}
-    assert held[y]['rule'] == 'negative' and held[y]['value'] == 0 and held[y]['fitted'] < 0, (
-        'The result distinguishes the rejected negative coefficient from its physical limit'
+    # The held row carries the rule and limit. The report text gives the rejected value.
+    reported_y = re.search(
+        rf'^{re.escape(y)} \| negative \| (\d+\.\d+) \| (-\d+\.\d+) \|',
+        trace['report_text'],
+        re.MULTILINE,
     )
+    assert (
+        held[y] == {'path': y, 'rule': 'negative', 'value': 0}
+        and reported_y
+        and float(reported_y[1]) == 0
+        and float(reported_y[2]) < 0
+    ), 'The result distinguishes the rejected negative coefficient from its physical limit'
     assert final['independent'] == kept['independent'] == sorted([x, LA_ADP]), (
         'The published fit restores the accepted independent selection'
     )
@@ -1467,9 +1674,9 @@ def test_closing_fit_does_not_release_the_physically_rejected_lorentz_y(mixed_si
     assert final['values'][y] == 0 and final['values'] == pytest.approx(
         kept['values'], rel=1e-12, abs=1e-12
     ), 'Undo restores all the kept values, including Lorentz-Y at zero'
-    assert final['curve'] == pytest.approx(kept['curve'], rel=1e-9, abs=1e-10), (
-        'The displayed calculation after Undo is the curve of the kept fit'
-    )
+    assert final['axis'] == kept['axis'] and final['curve'] == pytest.approx(
+        kept['curve'], rel=1e-9, abs=1e-10
+    ), 'Undo restores the calculated curve on the same axis, including its excluded gaps'
     closing = report['stages'][-1]
     assert (closing['name'], closing['status'], closing['reason'], closing['iterations']) == (
         'weak_terms',
