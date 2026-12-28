@@ -166,6 +166,19 @@ def parameter_rows(actor, *, saved=True, by_block=False):
     return rows
 
 
+def complete_saved_cell_lengths(project, free, values, uncertainties):
+    """Reconstruct the tied cell lengths from the space group in the fixture."""
+    for path in (project / 'structures').glob('*.edi'):
+        block = gemmi.cif.read(str(path)).sole_block()
+        cell = f'structures[{block.name}].cell.'
+        length_a = cell + 'length_a'
+        if length_a in free:
+            group = gemmi.cif.as_string(block.find_value('_space_group.name_h_m'))
+            for field in cell_followers(group):
+                values[cell + field] = values[length_a]
+                uncertainties[cell + field] = uncertainties[length_a]
+
+
 def as_saved(actor, project, *, by_block=False):
     """The open model with the digits its file keeps.
 
@@ -173,7 +186,7 @@ def as_saved(actor, project, *, by_block=False):
     states it for a free value and for one a declared relation defines.
     The position of a background point is a setting, not a parameter, and is written exactly.
     Opening calculates what a relation defines from the saved values it names.
-    A cell length tied by symmetry to a free length keeps the latter's rounding.
+    A cell length tied by symmetry to a free length follows its rounded value and uncertainty.
     """
     if by_block:
         paths_in_model = set(
@@ -212,15 +225,10 @@ def as_saved(actor, project, *, by_block=False):
         tied, names, {names[left.strip()]: tree(right.strip()) for left, right in sides}
     )
     values = {path: triplet[0] for path, triplet in tied.items()}
-    for path in (project / 'structures').glob('*.edi'):
-        block = gemmi.cif.read(str(path)).sole_block()
-        cell = f'structures[{block.name}].cell.'
-        if cell + 'length_a' in model['free']:
-            group = gemmi.cif.as_string(block.find_value('_space_group.name_h_m'))
-            for field in cell_followers(group):
-                values[cell + field] = values[cell + 'length_a']
+    uncertainties = {path: triplet[1] for path, triplet in saved.items()}
+    complete_saved_cell_lengths(project, model['free'], values, uncertainties)
     assert values.keys() == paths_in_model, 'Read every parameter of the open model'
-    return {**model, 'values': values, 'su': {path: row[1] for path, row in saved.items()}}
+    return {**model, 'values': values, 'su': uncertainties}
 
 
 def ceb6_mode_moments(project):
