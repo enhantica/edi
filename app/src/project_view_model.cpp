@@ -10161,17 +10161,21 @@ void ProjectViewModel::syncExperimentGroups() {
     for (const auto& group : groups_) {
         const int first = static_cast<int>(group.blocks.front());
         ExperimentViewModel* experiment = experiment_models_.value(first);
-        // The group's fit outcome is its first fitted dataset's.
+        // The group's fit outcome is its first fitted dataset's: of several banks the worst, as its own row shows it.
         QString outcome;
         int fitted = 0;
         for (const auto& dataset : group.datasets) {
             bool complete = true;
+            edi::FitReading worst;
             for (const std::size_t block : dataset.blocks) {
                 const auto* member = experiment_models_.value(static_cast<int>(block));
                 const QString result = member != nullptr ? member->fitOutcome() : QString();
-                if (outcome.isEmpty() && !result.isEmpty()) outcome = result;
                 complete &= dataset_fitted(result);
+                const edi::FitReading fit = edi::experiment_fit(*project_, block);
+                if (fit.ended && (!worst.ended || edi::outcome_rank(fit.status) > edi::outcome_rank(worst.status)))
+                    worst = fit;
             }
+            if (outcome.isEmpty()) outcome = recorded_outcome(worst);
             if (complete) ++fitted;
         }
         const int banks = group.datasets.size() == 1 && group.datasets.front().banked
