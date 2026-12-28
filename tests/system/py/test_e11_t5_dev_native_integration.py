@@ -2357,8 +2357,9 @@ def write_cwl_banks(path, count):
     expected = []
     for bank in range(count):
         start = 1800 + 100 * bank
+        # ADR-0136 treats a constant uncertainty column as missing. Supply distinct FXYE values.
         rows = [
-            [start + 50 * i, 50 + 10 * bank + max(0, 300 - 30 * abs(i - 34)), 2 + bank]
+            [start + 50 * i, 50 + 10 * bank + max(0, 300 - 30 * abs(i - 34)), 2 + bank + i % 3]
             for i in range(125)
         ]
         lines.append(f'BANK {2 * bank + 1} {len(rows)} {len(rows)} CONS {start} 50 0 0 FXYE')
@@ -2516,7 +2517,6 @@ def test_manual_estimate_refusal_preserves_loaded_background_points(main_actor, 
 def test_cwl_setup_uses_the_same_hrpt_background_and_model_reason_in_all_routes(main_actor):
     data = ROOT / 'tests/fixtures/background_estimate/meas-lbco-hrpt.xye'
     cif = ROOT / 'app/tutorials/files/lbco.cif'
-    regions = [(0, 5), (165, 180)]
     measured = sorted(
         float(line.split()[1])
         for line in data.read_text().splitlines()
@@ -2542,7 +2542,9 @@ def test_cwl_setup_uses_the_same_hrpt_background_and_model_reason_in_all_routes(
                 'The new-project route begins without a project'
             )
         watch_setup_background(actor)
-        recipe = cwl_setup_recipe(name, [], regions)
+        # The frozen observations span 10 to 164.85 degrees. The reference project's two
+        # exclusions lie outside that range. The beam-covered case checks the exclusion editor.
+        recipe = cwl_setup_recipe(name, [], [])
         recipe['phase_scale'] = 2.0
         native_result(submit_cwl_setup(actor, data, recipe, show_actions=show_actions, cif=cif))
         bank = actor.last['ui']['project']['backgrounds'][0]
