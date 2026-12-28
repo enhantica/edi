@@ -369,6 +369,20 @@ bool AssistantWidgetInput::coveredByToolTip() const {
     }
     return false;
 }
+// Whether a popup that takes the focus is still opening or closing, as the assistant's panel is when a shown action starts.
+bool AssistantWidgetInput::popupMovesFocus() const {
+    if (!window_) return false;
+    for (QQuickItem* layer : window_->contentItem()->childItems()) {
+        if (!layer->inherits("QQuickOverlay")) continue;
+        for (QQuickItem* item : layer->childItems()) {
+            const QObject* popup = item->parent();
+            if (item->isVisible() && item->inherits("QQuickPopupItem") && popup && popup->property("focus").toBool() &&
+                !popup->property("opened").toBool())
+                return true;
+        }
+    }
+    return false;
+}
 QList<QObject*> AssistantWidgetInput::openDialogs() const {
     QList<QObject*> dialogs;
     if (!window_) return dialogs;
@@ -959,6 +973,7 @@ void AssistantWidgetInput::advanceMove(const std::shared_ptr<Request>& request, 
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if (!self || serial_ != id || request_ != request) return;
     shown_ = center_;
+    popup_moved_focus_ = popupMovesFocus();
     emit pointerMoved(center_);
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if (!self) return;
@@ -992,6 +1007,10 @@ void AssistantWidgetInput::advancePress(const std::shared_ptr<Request>& request,
     // A tooltip left by the previous step (shown below the control it belongs to, and still fading out) can lie
     // over the target and would take the press. A person's press comes later; this one waits for it to go.
     if (tooltip_waits_ < 20 && coveredByToolTip()) { ++tooltip_waits_; timer_.start(50); return; }
+    // A closing popup gives the focus back when it is gone, and what listens to it may move the focus once more after
+    // that. A button that loses the focus drops its press, so the press waits for both, within the step's own limits.
+    const bool moving = popupMovesFocus();
+    if (std::exchange(popup_moved_focus_, moving) || moving) { timer_.start(50); return; }
     if (request->arm && !armed_) {
         armed_ = true;
         if (!request->arm()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; }

@@ -7719,13 +7719,20 @@ private slots:
     // values and free flags are on the project again before the assistant is told, and no fit follows by itself.
     // When Undo stays covered beyond its allowed wait, the automatic click takes nothing back. The next tool,
     // undo_fit, then restores the accepted fit by clicking Undo.
+    // A popup that closes takes the focus from the button when it is gone, so the press comes after it.
     void failedFitGoesBackByAClickOnUndo_data() {
         QTest::addColumn<bool>("covered");
-        QTest::newRow("Undo clicked") << false;
-        QTest::newRow("Undo covered, then undo_fit") << true;
+        QTest::addColumn<QString>("closing");  // the button a popup still closes at when the pointer reaches it
+        QTest::newRow("Undo clicked") << false << "";
+        QTest::newRow("Undo covered, then undo_fit") << true << "";
+        QTest::newRow("a popup closes before Undo") << false << "appBar.button.undo";
+        QTest::newRow("a popup closes before Fit") << false << "statusBar.fit.button";
     }
     void failedFitGoesBackByAClickOnUndo() {
         QFETCH(bool, covered);
+        QFETCH(QString, closing);
+        QPointer<QObject> popup;
+        int early = 0, waited = 0;
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -7767,6 +7774,28 @@ private slots:
             connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo] {
                 pressed = pressed || (fits == 2 && sceneBox(*undo).contains(pointer));
             });
+            if (!closing.isEmpty()) {
+                auto* button = namedItem(window.contentItem(), closing);
+                QVERIFY(button);
+                connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&, button, win = &window](const QPointF& point) {
+                    if (popup || waited || early || fits != (button == undo ? 2 : 0) || !sceneBox(*button).contains(point)) return;
+                    QQmlComponent component(qmlEngine(win));
+                    // Longer than the pointer takes to the button and its press together.
+                    component.setData("import QtQuick\nimport QtQuick.Controls\nPopup { x: 300; y: 200; width: 50; height: 50; focus: true; "
+                                      "closePolicy: Popup.NoAutoClose; contentItem: TextInput { focus: true }\n"
+                                      "exit: Transition { PauseAnimation { duration: 1500 } } }", QUrl());
+                    popup = component.create();
+                    QVERIFY2(popup, qPrintable(component.errorString()));
+                    popup->setParent(win);
+                    popup->setProperty("parent", QVariant::fromValue(win->contentItem()));
+                    QVERIFY(QMetaObject::invokeMethod(popup, "open") && popup->property("opened").toBool());
+                    QVERIFY(QMetaObject::invokeMethod(popup, "close") && popup->property("visible").toBool());
+                });
+                connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, button] {
+                    if (!popup || waited || early || !sceneBox(*button).contains(pointer)) return;
+                    ++(popup->property("visible").toBool() ? early : waited);
+                });
+            }
             if (covered)
                 connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer,
                         [&, undo, contentItem = window.contentItem()](const QPointF& point) {
@@ -7815,6 +7844,8 @@ private slots:
         for (const auto& answer : out) qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact).left(400);
         QCOMPARE(fits, 2);
         QVERIFY(pressed);
+        QCOMPARE(early, 0);
+        QCOMPARE(waited, int(!closing.isEmpty()));
         QCOMPARE(offered, 0);
         QCOMPARE(undone, 1);
         QCOMPARE(changes, 1);
