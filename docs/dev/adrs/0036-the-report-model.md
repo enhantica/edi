@@ -130,8 +130,9 @@ makes every one, as the PDF takes the figures. The preview keeps the model it la
 a page shown again with the report unchanged rebuilds nothing; a new model updates its records in place.
 
 **The first report is shown as it is made.** The page has its title, summary and the names of every structure and
-experiment before anything is calculated, and each structure and experiment fills in when it is ready, in the report's
-order, without waiting for the ones after it. One not made yet says so. A page that already has a report keeps it until
+experiment before anything is calculated, and each structure and experiment fills in when it is ready, without waiting
+for the others: the one filling most of the view first, so a reader who scrolls to a late one does not wait for all
+before it, and the rest in the report's order. One not made yet says so. A page that already has a report keeps it until
 the next one is whole, but for the part in view, and a save always builds a whole one.
 
 **A changed report shows the part in view first.** The report on view stays while the next one is made. The page says
