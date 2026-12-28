@@ -727,13 +727,16 @@ def observed(observations, name):
     return result
 
 
-def selected_stage_labels(fits):
-    return list(
-        dict.fromkeys(
-            (number, TWO_STAGE_LABELS[fit['stage']])
-            for number, fit in zip(fit_stage_numbers(fits), fits, strict=True)
-        )
-    )
+def selected_stage_labels(report):
+    fits = report['fits']
+    labels = []
+    for number, fit in zip(fit_stage_numbers(fits), fits, strict=True):
+        stage = report['stages'][fit['stage_index']]
+        terms = TWO_STAGE_LABELS[fit['stage']]
+        if fit['stage'] == 'first_fit' and stage.get('part') == 2:
+            terms = (*terms, 'second attempt')
+        labels.append((number, terms))
+    return labels
 
 
 def test_each_stage_clicks_fit_once_with_just_its_own_free_boxes(two_stage_playback):
@@ -785,7 +788,7 @@ def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
     chat = trace['chat']
     assert chat is not None, 'Read the displayed assistant conversation after the fit'
     stages = [shown_stage(caption) for caption in chat if caption.casefold().startswith('step ')]
-    assert stages == selected_stage_labels(report['fits']), (
+    assert stages == list(dict.fromkeys(selected_stage_labels(report))), (
         f'The chat names each all-selected and scale-first stage in order. Read {chat}'
     )
     check_stage_labels(trace, report['fits'])
@@ -794,7 +797,7 @@ def test_chat_shows_one_step_per_fitted_stage(two_stage_playback):
 def test_each_stage_updates_chi_square_and_the_pattern_before_the_next(two_stage_playback):
     report, trace, _, _, _ = two_stage_playback
     status_stages = [shown_stage(label) for label in trace['statusStages']]
-    assert status_stages == selected_stage_labels(report['fits']), (
+    assert status_stages == list(dict.fromkeys(selected_stage_labels(report))), (
         'The visible status bar must name the same all-selected and scale-first stages as the chat'
     )
     shown = [trace['results'].get(str(stage)) for stage in (1, 2)]
@@ -1883,12 +1886,11 @@ def test_fit_report_lists_stages_and_parameters_as_chat_tables(lbco_report_chat,
     assert report_link(documents), f'The {surface} fit report must end with a Report page link'
     if surface == 'closing':
         assert report_opened, 'Activating the closing fit report link must open the Report page'
-    stages = assert_report_tables(documents, fit_report(outcome))
-    fits = fit_report(outcome)['fits']
-    assert stages == [
-        (number, TWO_STAGE_LABELS[fit['stage']])
-        for number, fit in zip(fit_stage_numbers(fits), fits, strict=True)
-    ], f'The {surface} fit report must name the same numbered stages as the fit playback'
+    report = fit_report(outcome)
+    stages = assert_report_tables(documents, report)
+    assert stages == selected_stage_labels(report), (
+        f'The {surface} fit report must name the same numbered stages as the fit playback'
+    )
 
 
 def test_chat_kept_step_names_a_correlated_offset_and_its_partner(tmp_path):
