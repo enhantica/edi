@@ -6224,10 +6224,11 @@ struct AssistantViewModel::State {
                 },[this,run] {native_finish(true,{{"status","completed"},{"applied",true},{"published",run->call.record->estimate_receipt->published},{"complete",true},{"steps_completed",1}});});
             // A fit is always a click on Fit (ADR-0057): one that cannot be shown is refused, never run without it.
             if(run->tool=="run_fit")
-                return step_fail(message,[this] {return native_fit && native_fit->nativeActive();},[this,run]() -> QString {
-                    const auto* control = widget_fit_control(*run);
-                    return control && !widget_fit_enabled(*control) ? QObject::tr("The current status-bar Fit button is disabled.")
-                                                                    : QObject::tr("The Fit button could not be clicked.");
+                return step_fail(message,[this] {return native_fit && native_fit->nativeActive();},[run]() -> QString {
+                    // Fit is locked for the user while the assistant works, so a disabled button is no reason. Without
+                    // one of the fit's own, `message` stays: it says which click failed.
+                    const QString reason = run->project ? run->project->fit()->unavailableReason() : QString();
+                    return reason.isEmpty() ? QString() : reason + QStringLiteral(".");
                 },[] {});
             return false;
         } catch(...) {
