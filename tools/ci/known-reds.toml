@@ -25437,15 +25437,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_table_owner_behaviours.qml(174) () 'The declared free-title owner retains its right-aligned action caption' returned FALSE. ()"
 
 [[test]]
-nodeid = "tests/unit/app/tst_table_owner_behaviours.qml::TableOwnerBehaviours::test_last_sidebar_border_is_actually_absent_on_every_page"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_table_owner_behaviours.qml(231) () Polyhedra is the borderless last group in Structure Settings"
-
-[[test]]
 nodeid = "tests/unit/app/tst_table_owner_behaviours.qml::TableOwnerBehaviours::test_input_gaps_match_the_actual_chart_button_group"
 platforms = ["Linux"]
 owner = "slot D"

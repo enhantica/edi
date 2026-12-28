@@ -216,20 +216,43 @@ TestCase {
         }
         verify(heights[1] > heights[0], "The Analysis table uses extra available window height");
     }
+    function checkSidebarBorders(page, tier, expectedLast = "") {
+        pane(page, tier);
+        const groups = Review.descendants(Ui.page(appWindow)).filter(item => item.visible && item.objectName.startsWith("group.") && Ui.inPane(Ui.target(item)) && item.background);
+        verify(groups.length > 0, "Each sidebar consumer has actual group backgrounds");
+        const last = groups[groups.length - 1];
+        compare(Render.borderLines(last.background).length, 0, "The last visible sidebar group has no rendered bottom separator");
+        if (expectedLast)
+            compare(last.objectName, expectedLast, "The expected visible group is borderless at the end of Settings");
+        for (const group of groups.slice(0, -1).filter(item => item.collapsible && !item.iconOnly)) {
+            const column = group.sideBarColumn;
+            let boundary = group.background;
+            if (column?.openGroup === group) {
+                if (column.below.length > 0)
+                    boundary = findChild(column, "sideBar.lineBelow");
+                else if (column.lastTitle)
+                    boundary = column.lastTitle.titleShade;
+            }
+            verify(boundary && Render.borderLines(boundary).length === 1,
+                   "A single visible line separates " + group.title + " from the following title or icon line");
+        }
+    }
+
     function test_last_sidebar_border_is_actually_absent_on_every_page() {
         open();
         for (const page of ["project", "structure", "experiment", "analysis"])
-            for (const tier of page === "structure" ? ["basic", "extras", "settings"] : ["basic", "extras"]) {
-                pane(page, tier);
-                const groups = Review.descendants(Ui.page(appWindow)).filter(item => item.visible && item.objectName.startsWith("group.") && Ui.inPane(Ui.target(item)) && item.background);
-                verify(groups.length > 0, "Each sidebar consumer has actual group backgrounds");
-                const last = groups[groups.length - 1];
-                compare(Render.borderLines(last.background).length, 0, "The last visible sidebar group has no rendered bottom separator");
-                for (const group of groups.slice(0, -1).filter(item => item.collapsible))
-                    verify(Render.borderLines(group.background).length > 0, "Preceding sidebar categories retain their actual separating line");
-                if (page === "structure" && tier === "settings")
-                    compare(last.objectName, "group.polyhedra", "Polyhedra is the borderless last group in Structure Settings");
-            }
+            for (const tier of ["basic", "extras"])
+                checkSidebarBorders(page, tier);
+
+        pane("structure", "settings");
+        const polyhedra = named(Ui.page(appWindow), "structure.toolbar.polyhedra");
+        if (polyhedra.checked)
+            Ui.click(test, Probe, appWindow, polyhedra.objectName);
+        tryCompare(polyhedra, "checked", false, 2000, "The toolbar hides polyhedra before checking Appearance");
+        checkSidebarBorders("structure", "settings", "group.appearance");
+        Ui.click(test, Probe, appWindow, polyhedra.objectName);
+        tryCompare(polyhedra, "checked", true, 2000, "The toolbar shows polyhedra before checking its group");
+        checkSidebarBorders("structure", "settings", "group.polyhedra");
     }
     function test_input_gaps_match_the_actual_chart_button_group() {
         open();
