@@ -82,7 +82,8 @@ join three places to know what a number is.
    save until the project is opened again, which completes or undoes it. A results file name that is there but is not
    a file refuses the save too, each saying why. The files are written into a hidden folder of the save's own,
    which takes the new folder's name, never replacing anything, once every file is there. Cancel works up to that
-   rename, or up to the download in the browser, the zip's packing included, and then nothing is kept. A Cancel that
+   rename, or up to the download in the browser, the zip's packing included, and then nothing is kept. Closing the
+   project or quitting the app ends the save in the same way. A Cancel that
    comes too late is refused: the dialog, whose Cancel only asks and never closes it, stays open, says why, and the
    save finishes. The folder's name follows the
    files' naming rule, so any project name gives one. Saving the shown dataset saves the one shown when asked, under
