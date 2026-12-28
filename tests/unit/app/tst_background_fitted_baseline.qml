@@ -4,6 +4,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "MeasuredLoad.js" as MeasuredLoad
+import "UiInteraction.js" as Ui
 
 TestCase {
     id: test
@@ -162,8 +163,12 @@ TestCase {
                 } else
                     exp.backgroundEstimateMaxTerms = 1;
             } else {
-                MeasuredLoad.run(this, appWindow, Session.project, () =>
-                    verify(Session.project.loadDataInto(exp, Probe.repoUrl("tests/fixtures/background_estimate/fitted-baseline-shifted.xye")), "The actual data loader must replace measured data after fitting: " + Session.project.lastError));
+                const project = Session.project;
+                const file = Probe.repoUrl("tests/fixtures/background_estimate/fitted-baseline-shifted.xye");
+                MeasuredLoad.run(this, appWindow, project, () => {
+                    verify(!project.loadDataInto(exp, file), "Replacing measured data waits for the user's confirmation");
+                    MeasuredLoad.answerOneWay(this, Ui.experimentDialog(this, appWindow, "datasets.replaceData"), true);
+                });
             }
             tryVerify(() => {
                 const current = Session.project.currentExperiment;

@@ -60,11 +60,13 @@ TestCase {
         verify(Session.hasProject, " owner redraw gate opens the independent dataset");
         tryVerify(() => !Session.project.calculating, 15000, " owner redraw gate excludes initial project calculation from edit counts");
         Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, appWindow);
         const experiment = ChartOracle.object(Ui.page(appWindow), "chart");
         verify(experiment !== null, " owner redraw gate creates the real Experiment chart");
         renderedFrames();
         const initialPoints = JSON.stringify(ChartOracle.points(ChartOracle.object(experiment, "chart.series.calc")));
         Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
+        Ui.waitForWorkflowPage(test, appWindow);
         const analysis = ChartOracle.object(Ui.page(appWindow), "chart");
         verify(analysis !== null && analysis !== experiment, " owner redraw gate keeps two distinct production charts alive");
         renderedFrames();
@@ -74,7 +76,8 @@ TestCase {
             " owner redraw gate changes the real selected length-a slider");
         // SwipeView can retain visible=true on an offscreen page. Clipping geometry, rather than
         // the controller's own active/visible property, independently identifies what users see.
-        verify(Ui.rendered(analysis) && !Ui.rendered(experiment), " owner redraw gate starts with Analysis onscreen and Experiment outside the clipped viewport");
+        tryVerify(() => Ui.rendered(analysis) && !Ui.rendered(experiment), 5000,
+            " owner redraw gate starts with Analysis onscreen and Experiment outside the clipped viewport");
         verify(RefreshObserver.arm(Session.project, analysis, experiment), " owner redraw gate attaches to actual calc background residual series and publication");
         const problems = [];
         let expected;
@@ -107,6 +110,7 @@ TestCase {
         }
         const beforeShow = RefreshObserver.counts();
         Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, appWindow);
         renderedFrames();
         verify(experiment === ChartOracle.object(Ui.page(appWindow), "chart"), " owner redraw gate shows the retained hidden chart rather than a replacement instance");
         const counts = RefreshObserver.counts();

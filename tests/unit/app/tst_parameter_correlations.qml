@@ -44,17 +44,6 @@ TestCase {
         const input = SettingsProof.copyProject(Probe.repoUrl(path));
         verify(Session.openProject(input), "The independently authored project opens from a disposable copy without changing later cases' input: " + path);
     }
-    function findBy(root, property, value) {
-        if (root && (property === "model" ? JSON.stringify(root[property]) === JSON.stringify(value) : root[property] === value))
-            return root;
-        for (const child of root && root.children ? root.children : []) {
-            const found = findBy(child, property, value);
-            if (found)
-                return found;
-        }
-        return null;
-    }
-
     function test_creation_uses_a_normalized_chosen_directory() {
         AppState.reached = AppState.Page.Project;
         click("appBar.tab.project");
@@ -63,14 +52,15 @@ TestCase {
         compare(dialogs.length, 1, "Create project must expose exactly one project description dialog");
         const dialog = dialogs[0];
         verify(dialog !== null, "Create project must show its production dialog");
-        dialog.projectParentDirectory = Probe.repoUrl("build/test-tmp/correlation-create/");
+        dialog.projectParentDirectory = SettingsProof.emptyDirectory().toString() + "/";
         dialog.projectName = "created";
-        const location = findBy(dialog.contentItem, "placeholderText", "Enter project location here");
-        verify(location !== null, "Create project must expose its location field");
+        const location = findChild(dialog.contentItem, "createProject.location");
+        verify(location !== null && location.visible, "Create project must expose its Location field");
+        verify(location.text.length > 0, "The Location field shows the chosen parent directory");
         verify(!location.text.includes("//"), "The chosen native directory must not acquire doubled separators");
         dialog.projectName = "renamed";
-        verify(!location.text.includes("//"), "Changing the project name must retain normalized separators");
-        const chosen = location.text;
+        const chosen = location.text.replace(/\/$/, "") + "/renamed";
+        compare(dialog.chosenLocation(), chosen, "Changing the name joins the normalized parent and short name once");
         dialog.accept();
         tryVerify(() => Session.hasProject, 2000, "Accepting the create dialog must create the project");
         compare(Session.projectLocation, chosen, "The created project must be saved in the chosen location");
@@ -208,6 +198,8 @@ TestCase {
         tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 3000, "Selecting an experiment must finish its own dataset projection");
         Session.project.correlations.level = 0;
         Session.project.correlations.maxParameters = 3;
+        if (Ui.page(appWindow).pageViewItem.currentKey !== "correlations")
+            click("mainArea.tab.correlations");
         const chart = control("correlations");
         verify(chart !== null, "The selected experiment must have the production Correlations chart");
         compare(chart.count, 3, "Each completed experiment retains three independently correlated parameters at " + readPoint + "; dataset=" + index + "; actual count=" + chart.count);
@@ -230,11 +222,14 @@ TestCase {
         const input = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/scan-" + data.mode));
         verify(Session.openProject(input), "The scan fits a disposable copy without changing its committed independent fixture");
         click("appBar.tab.analysis");
-        click("mainArea.tab.correlations");
+        verify(!control("mainArea.tab.correlations").enabled, "The Correlations tab is disabled until a scan fit has a matrix");
         tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 3000, "The scan witness must finish its initial experiment projection before fitting");
         Session.project.fit.start();
         tryCompare(Session.project.fit, "running", false, 5000, "The two independent polynomial experiment fits must complete");
         compare(Session.project.fit.scanFitted, 2, "The switching witness must really fit both experiments");
+        const results = findChild(appWindow, "statusBar.fitResults");
+        if (results && results.visible)
+            results.close();
         for (const index of [0, 1, 0, 1])
             checkExperiment(reference, index, "live before save");
         const saved = Probe.repoUrl("build/test-tmp/correlation-scan-" + data.mode);
@@ -242,7 +237,6 @@ TestCase {
         Session.closeProject();
         verify(Session.openProject(saved), "The app must reopen persisted per-experiment correlations");
         click("appBar.tab.analysis");
-        click("mainArea.tab.correlations");
         // Before: all reloaded datasets had matrices. After: only the effective first template does.
         for (const index of [1, 0, 1, 0]) {
             if (index === 0) {
@@ -250,7 +244,9 @@ TestCase {
             } else {
                 Session.project.currentExperimentIndex = index;
                 tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 3000, "The non-template dataset completes its actual reopened projection");
-                compare(control("correlations").count, 0, "Only the effective first template matrix persists; other live dataset matrices remain memory-only");
+                compare(Session.project.correlations.labels.length, 0, "Only the effective first template matrix persists; other live dataset matrices remain memory-only");
+                tryVerify(() => !control("mainArea.tab.correlations").enabled && Ui.page(appWindow).pageViewItem.currentKey === "pattern",
+                    2000, "Without a persisted matrix the Correlations tab is disabled and the Pattern page is visible");
                 verify(Session.project.correlations.emptyText.toLowerCase().includes("template"), "The reopened non-template dataset explains the template-only persistence rule");
             }
         }
@@ -263,7 +259,7 @@ TestCase {
         click("appBar.tab.experiment");
         Ui.expandGroup(test, Probe, appWindow, "group.experiments");
         const empty = control("experiments.loadData.0");
-        verify(empty !== null && empty.enabled && /^Load(?:…|\.\.\.)$/.test(empty.text),
+        verify(empty !== null && empty.enabled && empty.text === "Load" && empty.caretVisible,
                "An empty experiment offers its in-cell Load data action");
         verify(empty.width > 0, "The empty experiment's Load action has usable width in its column");
         open("docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project");
