@@ -1,5 +1,8 @@
 """Exact published delivery and shared-SDK producer boundaries."""
 
+import json
+from pathlib import Path
+
 from tests.fixtures.e09_t75_workflow import STORE_ACTION, artifact_options
 
 CRYSTA_SDK_ARTIFACT = 'edi-crysta-sdk-${{ matrix.platform }}'
@@ -150,6 +153,40 @@ ROUTES = {
 }
 
 
+# Review the entire upload step, including its scope, options and retention.
+EVIDENCE_UPLOADS = json.loads(
+    Path(__file__).with_name('public-artifact-evidence.json').read_text()
+)
+
+
+def reviewed_evidence(filename, name, job, upload):
+    for entry in EVIDENCE_UPLOADS:
+        if (filename, name, upload) != (entry['workflow'], entry['job'], entry['upload']):
+            continue
+        if job.get('env', {}).get('APP_PLATFORM') != entry.get('platform'):
+            return False
+        artifact = artifact_options(upload)['name']
+        steps = job['steps']
+        if sum(artifact_options(step).get('name') == artifact for step in steps) != 1:
+            return False
+        before = steps[: steps.index(upload)]
+        return all(
+            any(
+                step.get('if') == producer['if']
+                and step.get('continue-on-error') == producer['continue-on-error']
+                and producer['command']
+                in '\n'.join(
+                    line
+                    for line in step.get('run', '').splitlines()
+                    if not line.lstrip().startswith('#')
+                )
+                for step in before
+            )
+            for producer in entry['producers']
+        )
+    return False
+
+
 def enabled(step):
     return str(step.get('continue-on-error', 'false')).lower() != 'true' and step.get('if') in {
         None,
@@ -163,7 +200,7 @@ def reviewed_delivery(filename, name, job, upload):
     options = artifact_options(upload)
     key = filename, name, options.get('name')
     if key not in ROUTES:
-        return False
+        return reviewed_evidence(filename, name, job, upload)
     paths, proofs = ROUTES[key]
     if set(options.get('path', '').splitlines()) != paths:
         return False

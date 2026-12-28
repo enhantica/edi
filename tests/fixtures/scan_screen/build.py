@@ -169,8 +169,12 @@ def observer_sources(source):
         if text.count(marker) != 1:
             raise RuntimeError('The screen diagnostics must bind each real handover/deadline once')
         text = text.replace(marker, replacement, 1)
-    changed['app/src/project_view_model.cpp'] = (
-        '#include <QJsonObject>\nvoid scan_screen_follow(const QJsonObject&);\n' + text
+    # Crysta's headers must precede Qt, which defines slots as a macro.
+    include = '#include <QJsonObject>\n'
+    if text.count(include) != 1:
+        raise RuntimeError('The screen observer requires the existing Qt JSON include')
+    changed['app/src/project_view_model.cpp'] = text.replace(
+        include, include + '\nvoid scan_screen_follow(const QJsonObject&);\n', 1
     )
     cmake = source / 'app/CMakeLists.txt'
     changed['app/CMakeLists.txt'] = (

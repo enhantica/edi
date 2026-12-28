@@ -3,6 +3,8 @@
 
     EDI_SYSTEM_PART=3/16 EDI_SYSTEM_SECONDS=FILE python -m pytest -p tools.ci.system_split ...
 
+With no EDI_SYSTEM_SECONDS file, only the committed timing estimates are used.
+
 Split test by test, every part built the same observers of the app again. Here a file stays in one
 part. The files of a list in ci-shards.json `system_together` share an observer, so they run in one
 part, in the list's order. Another file that takes longer than an average part is cut into runs of
@@ -89,7 +91,7 @@ class Splitter:
             raise SystemExit(f'system-split: no part {part}')
         path = Path(recorded)
         self.seconds = json.loads(FIRST.read_text(encoding='utf-8'))
-        if path.is_file():
+        if recorded and path.is_file():
             self.seconds.update(json.loads(path.read_text(encoding='utf-8')))
 
     def pytest_collection_modifyitems(self, config, items: list) -> None:

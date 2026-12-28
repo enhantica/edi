@@ -72,6 +72,14 @@ TestCase {
         const header = dictionaryColumn.createObject(parent);
         const field = dictionaryField.createObject(parent);
         verify(header && field, "Both production dictionary consumers are instantiated");
+        const ownerTitles = new Map(Probe.readFile("app/data/parameter_names.tsv").trim().split("\n").slice(1)
+            .map(line => line.split("\t")).filter(columns => columns[0] && columns[3] && !columns[3].includes("%1"))
+            .map(columns => [columns[0], columns[3]]));
+        verify(ownerTitles.size > 0, "ADR-0139 supplies authored sidebar titles for table headings");
+        const symbolLabels = new Set(["κ", "τ", "ξ size", "ξ strain", "σ²", "sin θ/λ", "cRp", "cRwp"]);
+        const registeredSymbols = new Map(Probe.readFile("app/data/labels.tsv").split("\n")
+            .map(line => line.split("\t")).filter(columns => symbolLabels.has(columns[1]))
+            .map(columns => [columns[0], columns[1]]));
         const offenders = [];
         for (const item of items) {
             if (!item.display_name)
@@ -80,10 +88,11 @@ TestCase {
             field.uid = item.uid;
             for (const [surface, text] of [["table", header.plainText], ["field", field.label]]) {
                 const indexed = /^j([0246])(?=\s)/.exec(item.display_name);
-                const expected = indexed ? "j" + "₀₁₂₃₄₅₆"[Number(indexed[1])] + item.display_name.slice(2)
-                    : Captions.significant(item.display_name) ? item.display_name : Captions.expected(text);
+                const ownerTitle = surface === "table" ? ownerTitles.get(item.uid) : undefined;
+                const expected = ownerTitle ?? registeredSymbols.get(item.uid) ?? (indexed ? "j" + "₀₁₂₃₄₅₆"[Number(indexed[1])] + item.display_name.slice(2)
+                    : Captions.significant(item.display_name) ? item.display_name : Captions.expected(text));
                 if (!text || text !== expected)
-                    offenders.push(item.uid + " " + surface + ": " + text);
+                    offenders.push(item.uid + " " + surface + ": " + text + " expected " + expected);
             }
         }
         header.uid = "fit_result.prof_wr_factor";
@@ -349,7 +358,9 @@ TestCase {
     }
     function test_text_controls_and_generated_groups_fit_at_minimum() {
         appWindow.width = appWindow.minimumWidth;
-        appWindow.height = appWindow.minimumHeight;
+        appWindow.height = AppSizes.minimumAppHeight(appWindow.width);
+        tryVerify(() => !findChild(appWindow, "app.tooSmall").visible, 2000,
+                  "The window reaches the supported minimum for its compact width");
         for (const page of ["project", "structure", "experiment", "analysis", "report"]) {
             click("appBar.tab." + page);
             click("sideBar.tab.text");

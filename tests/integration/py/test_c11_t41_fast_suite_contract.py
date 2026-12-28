@@ -720,7 +720,7 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
     app, sdk = 'build-linux', 'linux-64'
     full_macos = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.macos_full': True})
     candidate = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.release': True})
-    for name, count in (('system-macos', 24), ('cif-macos', 8)):
+    for name, count in (('system-macos', 24), ('cif-macos', 36)):
         job = jobs[name]
         assert job['strategy']['matrix'] == {'part': list(range(1, count + 1))}, (
             f'{name} runs every part on the full macOS route'
@@ -728,7 +728,7 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         assert active(job, 'workflow_dispatch', **full_macos) and not active(
             job, 'workflow_dispatch', **candidate
         ), f'{name} belongs exclusively to the full macOS route'
-    for name, count in (('system', 24), ('cif', 8)):
+    for name, count in (('system', 24), ('cif', 20)):
         job = jobs[name]
         assert_core_failure_reporting(job)
         expected = {'changes', app}
