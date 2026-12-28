@@ -4852,6 +4852,7 @@ struct AssistantViewModel::State {
 
         unsigned reveal_steps = 0;
         QPointer<QObject> popup;  // the parameter popup this shows
+        QPointer<QQuickItem> popup_editor;  // its field, of the parameter this sets
         // The control's scene rectangle at the last reveal check and how often the reveal waited for it to settle.
         QRectF still_bounds; unsigned still_waits = 0;
         double value = 0;
@@ -6900,8 +6901,44 @@ struct AssistantViewModel::State {
         return nullptr;
     }
     static void parameter_popup_close(const std::shared_ptr<NativeWidget>& run) noexcept {
-        const QPointer<QObject> popup(run->popup);run->popup.clear();
+        const QPointer<QObject> popup(run->popup);run->popup.clear();run->popup_editor.clear();
         if(popup)try{QMetaObject::invokeMethod(popup,"close",Qt::DirectConnection);}catch(...){}
+    }
+    // The parameter a value step sets, by itself and not by a name.
+    ParameterItem* widget_set_item(const std::shared_ptr<NativeWidget>& run) {
+        if(run->tool!="edit_background")return run->parameter;
+        const auto point=widget_background_point(run);
+        auto* registry=point?widget_parameter_registry():nullptr;
+        return registry?registry->find(&point->intensity):nullptr;
+    }
+    // Whether the open field reads the value its parameter has now.
+    static bool widget_field_reads(const QQuickItem& field) {
+        const auto* item=qobject_cast<const ParameterItem*>(field.property("item").value<QObject*>());
+        if(!item || !item->parameter())return false;
+        const double value=item->parameter()->value.get();
+        const QString text=field.property("text").toString();
+        if(item->value()!=value || text.isEmpty() || text!=field.property("editText").toString())return false;
+        // Rounded by its uncertainty, or a word such as the size without broadening, it is the file's text of the value.
+        bool number=false;
+        const double read=text.toDouble(&number);
+        return !number || item->hasUncertainty() || std::abs(read-value)<=1e-5*std::abs(value);
+    }
+    // Keeps the popup open until its field shows the number just set, and a moment longer; then closes it.
+    void widget_popup_shown(const std::shared_ptr<NativeWidget>& run,const std::function<bool()>& current,
+                            const std::function<void(bool)>& then,int tries=60) {
+        shown_later(50,[this,run,current,then,tries] {
+            if(!run->receiver || run->receiver->state_.get()!=this || !current())return;
+            const auto close=[this,run,current,then](bool shown) {
+                parameter_popup_close(run);
+                if(run->receiver && run->receiver->state_.get()==this && current())then(shown);
+            };
+            // The user closed it: the value is set, and nothing is left to show it in.
+            const bool open=run->popup && run->popup->property("visible").toBool() && run->popup_editor;
+            if(!open){close(true);return;}
+            if(widget_field_reads(*run->popup_editor)){shown_later(shown_settle_ms,[run,current,close]{if(current())close(true);});return;}
+            if(tries<=0){close(false);return;}
+            widget_popup_shown(run,current,then,tries-1);
+        });
     }
     void widget_popup_route(const std::shared_ptr<NativeWidget>& run,const QPointer<QQuickItem>& cell,bool free,const std::function<void()>& apply) {
         const auto* entry=widget_parameter_entry(run);
@@ -6918,8 +6955,11 @@ struct AssistantViewModel::State {
         const bool inField=cell->metaObject()->indexOfMethod("openPopup()")>=0;
         const QString name=cell->objectName()+(inField?QStringLiteral(".menu"):QString())+(free?QStringLiteral(".popup.free"):QStringLiteral(".popup.value"));
         QPointer<QQuickItem> editor;
+        const auto* wanted=free?nullptr:widget_set_item(run);
         if(run->popup && run->popup->property("opened").toBool())
-            for(auto* item:widget_items())if(item->objectName()==name && widget_input && widget_input->usableTarget(*item)){editor=item;break;}
+            for(auto* item:widget_items())if(item->objectName()==name && (!wanted || item->property("item").value<QObject*>()==wanted) &&
+                widget_input && widget_input->usableTarget(*item)){editor=item;break;}
+        run->popup_editor=editor;
         if(!editor) {
             step_control(name);
             shown_later(50, [this,run,entry,cell,free,apply] {
@@ -7505,10 +7545,11 @@ struct AssistantViewModel::State {
             };
             try {
                 if(delivered && run->tool!="set_free" && run->tool!="run_fit")
-                    widget_popup_route(run,cell,free_input,[this,run,free_input,settle] {
-                        if(!free_input)widget_apply_parameter(run,false);
-                        parameter_popup_close(run);
-                        settle(true,{});
+                    widget_popup_route(run,cell,free_input,[this,run,entry,free_input,settle] {
+                        if(free_input){parameter_popup_close(run);settle(true,{});return;}
+                        widget_apply_parameter(run,false);
+                        widget_popup_shown(run,[this,run,entry]{return widget_entry_owned(run,entry);},
+                            [settle](bool shown){settle(shown,shown?QString():QObject::tr("The field did not show the new value"));});
                     });
                 else settle(delivered,message);
             } catch (...) { if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught()); }
