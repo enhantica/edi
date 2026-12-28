@@ -7742,12 +7742,13 @@ struct AssistantViewModel::State {
                 if(target){control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The original Free-column popup choice is ambiguous"));return;}
                 target=item;
             }
-            if(!menu->property("visible").toBool() || !content || !target || !widget_input->usableTarget(*target)) {
+            if(!menu->property("visible").toBool() || !content || !target) {
                 control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The original Free-column popup choice is not visible and enabled in this window"));return;
             }
         }else if(!widget_reveal_parameter(run,target))return;
         AssistantWidgetInput::Request request;
         request.kind=opened?AssistantWidgetInput::Kind::Free:AssistantWidgetInput::Kind::Navigate;request.target=target;
+        request.opening=opened;
         auto captured_current=[this,run,entry,header,target,content,menu,filter,opened] {
             if(!header || !target || !menu || !filter || !widget_entry_current(run,entry) || !widget_page_selected(run) ||
                 header->window()!=run->window || objectsBelow(*header,QStringLiteral("parameters.freeHeader.menu")).value(0)!=menu ||

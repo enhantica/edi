@@ -3806,6 +3806,71 @@ private slots:
         QCOMPARE(b->isFree(), wantB);
     }
 
+    // The Free title's menu can take its time to appear on a busy computer: its choice is waited for, then clicked.
+    void aSlowFreeMenuIsWaitedFor() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        // The whole background, every point fixed: one choice in the menu frees it.
+        const auto project = storage.filePath("project");
+        auto source = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        for (edi::NamedSlot& slot : edi::named_slots(source)) slot.parameter->free = false;
+        edi::save_project_as(source, project.toStdString());
+        QJsonArray flags;
+        for (const auto& entry : edi::parameter_entries(source))
+            if (entry.path.find(".background[") != std::string::npos)
+                flags << QJsonObject{{"path", QString::fromStdString(entry.path)}, {"free", true}};
+        QVERIFY(flags.size() > 1);
+        int freed = 0, clicked = 0;
+        bool early = false;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            QQuickItem *tab = nullptr, *table = nullptr, *header = nullptr;
+            QTRY_VERIFY(take(tab, namedItem(window.contentItem(), "appBar.tab.analysis")) && tab->isEnabled());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, sceneBox(*tab).center().toPoint());
+            QTRY_VERIFY(take(table, namedItem(window.contentItem(), "parameters.list")) && table->isVisible() &&
+                        take(header, namedItem(window.contentItem(), "parameters.freeHeader")));
+            auto* filter = qobject_cast<edi_app::ParameterFilterModel*>(table->property("sourceModel").value<QObject*>());
+            QVERIFY(filter);
+            const edi_app::ParameterItem* point = nullptr;
+            for (int row = 0; row < filter->rowCount() && !point; ++row)
+                if (const auto* item = filter->parameterAt(row); item && item->path().contains(".background[")) point = item;
+            QVERIFY(point);
+            filter->setCategoryFilter(filter->categoryFor(point));
+            QCOMPARE(filter->rowCount(), static_cast<int>(flags.size()));
+            auto* menu = header->property("menu").value<QObject*>();
+            auto* content = menu ? menu->property("contentItem").value<QQuickItem*>() : nullptr;
+            auto* choice = content ? namedItem(content, "parameters.freeHeader.free") : nullptr;
+            QVERIFY(choice);
+            content->setOpacity(0);
+            auto* look = new QTimer(&observer);
+            look->setInterval(20);
+            connect(look, &QTimer::timeout, &observer, [&, look, menu, content, model = session.project()] {
+                if (!menu->property("visible").toBool()) return;
+                look->stop();
+                QTimer::singleShot(1500, &observer, [&, content, model] {
+                    early = std::ranges::any_of(edi::named_slots(*model->assistantProject()), [](const auto& slot) { return slot.parameter->free.get(); });
+                    content->setOpacity(1);
+                });
+            });
+            look->start();
+            connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, choice, content] {
+                clicked += content->opacity() > 0 && choice->isVisible() && choice->property("pressed").toBool();
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            for (const auto& slot : edi::named_slots(*session.project()->assistantProject())) freed += slot.parameter->free.get();
+        };
+        QList<QJsonObject> out;
+        toolAnswers(project, storage.filePath("slow"), {QJsonObject{{"tool", "set_free"}, {"arguments", QJsonObject{{"flags", flags}}}}},
+                    true, out, watch, settled);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(!early, "Nothing is freed before the menu can be seen");
+        QCOMPARE(clicked, 1);
+        QCOMPARE(freed, static_cast<int>(flags.size()));
+    }
+
     void shippedBinaryExcludesAssistantDemo() {
         const QDir bin(QCoreApplication::applicationDirPath());
         QFile product;
