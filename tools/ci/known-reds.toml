@@ -26657,15 +26657,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e09_t75_round3_pins.py:34"
 
 [[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_busy_retired_scope_completion_retries_current_final_capture"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The probe sends the successor prompt before its new conversation is ready. It never submits the second turn needed to observe the final report."
-issue = "517"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:406"
-
-[[test]]
 nodeid = "tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows[ahead-stale]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -28214,232 +28205,106 @@ issue = "pending-assistant-activity-fallback"
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-cwl_lbco-hrpt]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 LBCO HRPT project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-tof_si-sepd]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 Si SEPD project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-xray-cwl_pbso4-lab]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 laboratory PbSO4 project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-xray-cwl_pbso4-d1a-lab]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 joint D1A and laboratory PbSO4 project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
-issue = "pending-assistant-capture-refresh"
-
-[[test]]
-nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-tof_ferrite-austenite-beer_joint]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
-expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-cwl_pr2nio4-5c2]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 Pr2NiO4 5C2 project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-tof_taurine-senju]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 taurine SENJU project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-cwl_lbco-hrpt]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 LBCO HRPT project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-tof_si-sepd]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 Si SEPD project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-xray-cwl_pbso4-lab]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 laboratory PbSO4 project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-xray-cwl_pbso4-d1a-lab]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 joint D1A and laboratory PbSO4 project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
-issue = "pending-assistant-capture-refresh"
-
-[[test]]
-nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-tof_ferrite-austenite-beer_joint]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
-expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[sc-neut-cwl_pr2nio4-5c2]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 Pr2NiO4 5C2 project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
 
 [[test]]
 nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[sc-neut-tof_taurine-senju]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "The pre-ADR-0171 recording uses an input outside the pinned corpus, so fit policy refuses the live comparison. Recapture with admitted input for 26.22."
+reason = "Fit policy refused the verified pre-ADR-0171 taurine SENJU project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
 expires = 2027-01-15
-setup_error = "FitPolicyViolation tests/system/py/test_assistant_sequence_recordings.py:282"
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
 issue = "pending-assistant-capture-refresh"
-
-[[test]]
-nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-cwl_lbco-hrpt]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Exact structured report parity still uses a provider recording from before ADR-0171. Capture the current report for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:37"
-issue = "pending-assistant-capture-refresh"
-
-[[test]]
-nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-tof_si-sepd]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Exact structured report parity still uses a provider recording from before ADR-0171. Capture the current report for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:37"
-issue = "pending-assistant-capture-refresh"
-
-[[test]]
-nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-xray-cwl_pbso4-lab]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Exact structured report parity still uses a provider recording from before ADR-0171. Capture the current report for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:37"
-issue = "pending-assistant-capture-refresh"
-
-[[test]]
-nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-xray-cwl_pbso4-d1a-lab]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Exact structured report parity still uses a provider recording from before ADR-0171. Capture the current report for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:37"
-issue = "pending-assistant-capture-refresh"
-
-[[test]]
-nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-tof_ferrite-austenite-beer_joint]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Exact structured report parity still uses a provider recording from before ADR-0171. Capture the current report for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:37"
-issue = "pending-assistant-capture-refresh"
-
-[[test]]
-nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[sc-neut-cwl_pr2nio4-5c2]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Exact structured report parity still uses a provider recording from before ADR-0171. Capture the current report for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:37"
-issue = "pending-assistant-capture-refresh"
-
-[[test]]
-nodeid = "tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[sc-neut-tof_taurine-senju]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Exact structured report parity still uses a provider recording from before ADR-0171. Capture the current report for 26.22."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_assistant_sequence_capture_replay.py:37"
-issue = "pending-assistant-capture-refresh"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_large_original_multiline_description_is_not_a_work_or_form_context_quota[on]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The driver cannot read a complete inspect receipt for the large draft within its command window. This case never reads the saved bytes."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:224"
-issue = "pending-assistant-observation"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_recursive_math_input_stays_complete_and_live_without_scientific_quota[unbraced_command_chain]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The finite host observation expires during a deep input. An isolated run retained the full source and reached idle after the driver deadline."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:224"
-issue = "pending-assistant-observation"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_manual_original_assistant_toolbar_does_not_stop_active_background_fit"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The driver never observes a live background Fit in time to make the required overlapping toolbar press."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:406"
-issue = "pending-assistant-observation"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_original_usage_waiting_last_drain_before_same_account_reply_continues_without_replay"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The driver misses the complete send_text receipt during the held usage transport sequence. The later account-order witness is unreached."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:224"
-issue = "pending-assistant-observation"
-
-[[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_preserves_prefix_and_once[user_search]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "The driver reaches the search but sends its keys in a later command, after the menu item has taken focus for the first choice. The test never types into the search field."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:18703"
-issue = "pending-assistant-observation"

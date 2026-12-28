@@ -34,6 +34,12 @@ def native_capture_replays(tmp_path_factory):
 @pytest.mark.parametrize('case', tuple(FAMILIES))
 def test_chatgpt_capture_reaches_the_real_adapter(case, native_capture_replays):
     expected, observed, _ = native_capture_replays[case]
+    assert isinstance(observed, dict), f'{case}: the current adapter supplies a JSON report object'
+    assert expected.keys() == observed.keys(), (
+        f'{case}: report schema differs from the verified recording. '
+        f'Archived only: {sorted(expected.keys() - observed.keys())}. '
+        f'Current only: {sorted(observed.keys() - expected.keys())}.'
+    )
     compare(expected, observed)
 
 

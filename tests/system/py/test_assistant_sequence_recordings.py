@@ -29,6 +29,10 @@ FIT_OUTPUTS = {'analysis/results.csv', 'analysis/results_experiments.csv'}
 CAPTURE_RUNTIME_SHA256 = '655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7'
 
 
+class ArchivedInputOutsideCorpusError(RuntimeError):
+    """The fit policy refused the verified historical input for this case."""
+
+
 def peak_members(peak, path):
     positions, phases = peak['positions'], peak['phase_ids']
     assert (
@@ -271,26 +275,39 @@ def test_adr_records_provider_as_not_yet_captured(provider):
     )
 
 
-@pytest.fixture(scope='module')
-def captured_engine_fits(tmp_path_factory):
+@pytest.fixture(scope='module', params=tuple(FAMILIES))
+def captured_engine_fit(request, tmp_path_factory):
     import edi  # noqa: PLC0415 - The provenance checks run without the native engine.
 
-    results = {}
-    for case in FAMILIES:
-        target = prepare_chatgpt_project(case, tmp_path_factory.mktemp(case) / 'project')
-        record, _, table = load_chatgpt_recording(case, target)
+    from tools.testing import fit_policy  # noqa: PLC0415 - Only the live fit uses the policy.
+
+    case = request.param
+    target = prepare_chatgpt_project(case, tmp_path_factory.mktemp(case) / 'project')
+    record, _, table = load_chatgpt_recording(case, target)
+    try:
         observed = edi.Project.load(target).fit_sequence()
-        results[case] = record['report'], table, observed.pop('table'), observed
-    return results
+    except fit_policy.FitPolicyViolation as refusal:
+        operation, _, reason = str(refusal).partition(' — ')
+        expected_reason = (
+            f'its project does not resolve to a corpus case ({target.resolve()}). '
+            'A unit test never fits; an integration/system test fits only a pinned corpus case '
+            'or a registered reference.'
+        )
+        if (
+            not operation.endswith(' may not reach edi.Project.fit_sequence')
+            or reason != expected_reason
+            or fit_policy._corpus_root() is None
+        ):
+            raise
+        raise ArchivedInputOutsideCorpusError(f'{case}: {reason}') from refusal
+    return case, record['report'], table, observed.pop('table'), observed
 
 
-@pytest.mark.parametrize('case', tuple(FAMILIES))
-def test_chatgpt_recording_matches_inputs_and_engine_report(case, captured_engine_fits):
-    expected, _, _, observed = captured_engine_fits[case]
+def test_chatgpt_recording_matches_inputs_and_engine_report(captured_engine_fit):
+    case, expected, _, _, observed = captured_engine_fit
     assert observed['stages'] and observed['parameters'], (
         'The fresh engine witness must execute and return a scientific fit for this case'
     )
-    compare(expected, observed)
     if case == BEER_CASE:
         reference = beer_reference_banks()
         banks = {row['name']: row for row in observed['banks']}
@@ -310,11 +327,11 @@ def test_chatgpt_recording_matches_inputs_and_engine_report(case, captured_engin
         assert round(absolute, 2) == 6.93, (
             'The same residuals with archived absolute weights reproduce the earlier result'
         )
+    compare(expected, observed)
 
 
-@pytest.mark.parametrize('case', tuple(FAMILIES))
-def test_chatgpt_recording_matches_engine_table(case, captured_engine_fits):
-    _, captured, observed, _ = captured_engine_fits[case]
+def test_chatgpt_recording_matches_engine_table(captured_engine_fit):
+    _, _, captured, observed, _ = captured_engine_fit
     assert observed == captured, 'The captured table must match the fresh engine table'
 
 
