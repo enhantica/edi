@@ -47,6 +47,7 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSettings>
+#include "staged_fit_screen.hpp"
 #include "scan_layer.hpp"
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -1900,6 +1901,35 @@ private slots:
         }
         QVERIFY(!job.rebase_sequence({}, false));
         QVERIFY(job.abandon_sequence());
+    }
+
+    void shownAutoFitChangesNoValueSilently_data() {
+        QTest::addColumn<bool>("ticked");
+        QTest::addColumn<bool>("types");
+        QTest::addColumn<bool>("undoes");
+        QTest::newRow("sc-neut-cwl_cosio-heidi") << false << true << true;
+        QTest::newRow("pd-neut-cwl_lbco-hrpt") << false << true << false;
+        QTest::newRow("pd-neut-cwl_cosio-d20_2k") << false << true << true;
+        QTest::newRow("pd-neut-cwl_y2o3-spodi") << false << true << false;
+        QTest::newRow("pd-neut-tof_si-sepd") << false << true << true;
+    }
+    // Between two fits of a shown Auto fit a value changes only by the Undo or by being typed.
+    void shownAutoFitChangesNoValueSilently() {
+        QFETCH(bool, ticked);
+        QFETCH(bool, types);
+        QFETCH(bool, undoes);
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        auto live = edi::load_project(std::string(EDI_SOURCE_DIR "/docs/user/cli/") + QTest::currentDataTag() + "/project");
+        live.path = project_dir.path().toStdString();
+        live.metadata.path = live.path;
+        if (!ticked)
+            for (const auto& slot : edi::named_slots(live)) slot.parameter->free = false;
+        const auto screen = edi_test::play_staged_fit(live, {});
+        QCOMPARE(screen.report.status, std::string("completed"));
+        QVERIFY2(screen.unexplained.empty(), screen.unexplained.empty() ? "" : screen.unexplained.front().c_str());
+        QCOMPARE(!screen.typed.empty(), types);
+        QCOMPARE(screen.undos > 0, undoes);
     }
 
     // A project without a background gets the one the standard fit estimates before its first shown fit, as rows of its
