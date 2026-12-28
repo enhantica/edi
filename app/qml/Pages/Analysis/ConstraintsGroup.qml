@@ -127,6 +127,7 @@ Column {
     EntryNotes {
         id: notes
         objectName: "constraints.problem"
+        page: AppState.Page.Analysis
         entries: group.constraints
         table: table
     }

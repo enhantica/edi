@@ -51,6 +51,8 @@ TableRow {
     // A button, a tab or the chart takes no cursor, so a press outside the row and a change of its tab or page take the
     // cursor out of it here.
     property bool pressedAway: false
+    // A tutorial's question leaves the page tabs usable, so it waits for the release: the press may be on another page's.
+    property bool pressing: false
     function leave() {
         const cell = fields.find(field => field.activeFocus);
         if (!cell)
@@ -63,15 +65,21 @@ TableRow {
         parent: row.Window.contentItem
         anchors.fill: parent
         z: 1000
-        active: row.editing
+        active: row.editing || row.pressing
         sourceComponent: Item {
             id: outside
             PointHandler {
                 id: press
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onActiveChanged: {
-                    if (press.active && !row.contains(row.mapFromItem(outside, press.point.position)))
+                    if (press.active && !row.contains(row.mapFromItem(outside, press.point.position))) {
+                        row.pressing = AppState.tutorialRunning;
                         row.leave();
+                    } else if (!press.active && row.pressing) {
+                        row.pressing = false;
+                        row.pressedAway = true;
+                        Qt.callLater(row.settle);
+                    }
                 }
             }
         }
@@ -100,6 +108,6 @@ TableRow {
         const gone = pressedAway ? !fields.some(field => field.activeFocus) : !editing && Window.active;
         pressedAway = false;
         if (gone && waiting && !refused)
-            entries.leaveRow(index, page === EaGlobals.Vars.appBarCurrentIndex);
+            entries.leaveRow(index, !pressing && page === EaGlobals.Vars.appBarCurrentIndex);
     }
 }

@@ -371,6 +371,8 @@ class Session : public QObject {
     Q_INVOKABLE QList<edi_app::ProjectProgram> projectExporters() const;
     /// Export a copy for `program` as `<project>-<key>` under the selected parent directory; the project stays open.
     Q_INVOKABLE bool exportProjectCopy(const QString& program, const QUrl& parentDirectory);
+    // Whether a row typed into a table asks its question now, so that what needs the project does not go on.
+    Q_INVOKABLE bool rowAsksFirst();
     // saveProjectAs into a folder.
     Q_INVOKABLE bool saveAs(const QUrl& directory);
     // Save as (edi ADR-0052): into the folder or the .zip `target` (a `file:` URL), as `zip` says. A project saved as a
@@ -783,7 +785,6 @@ class Session : public QObject {
     quint64 save_open_untitled_ = 0;  // the untitled operation that ends it, for a Save as that names the project
     bool replanning_ = false;
     bool saveNow();
-    bool rowAsksFirst();
     bool saveProjectAsNow(const QUrl& destination, bool zip, bool copy, bool notify, bool replace);
     bool saveWith(const SaveOperation& operation);
     // Save into the folder the project already works in, the one save that replaces a folder's files.
