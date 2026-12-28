@@ -119,7 +119,7 @@ inline const Field* fields(Role role, std::size_t& count) {
     // The last trial when none was kept: its agreement, never the adopted values, and the datasets it covered.
     case Role::SequenceTrial: { ROWS(T("stage"),Field{"scope",Type::TextArray},N("reduced_chi_square"),N("rp"),N("rwp"),N("rexp"),A("banks",SequenceBank)); }
     case Role::SequenceFit: { ROWS(T("stage"),N("stage_index"),T("scope"),T("kind"),T("reason"),N("chi_square"),N("rwp"),N("iterations"),T("stopping_rule"),Field{"held",Type::TextArray}); }
-    case Role::SequenceStage: { ROWS(T("name"),N("part"),T("intensities"),T("scope"),Field{"tried",Type::TextArray},Field{"accepted",Type::TextArray},T("status"),N("chi_square_before"),N("chi_square_after"),N("rwp"),N("iterations"),B("many_iterations"),O("pair",SequencePair),T("reason"),T("stopping_rule"),Field{"retry_removed",Type::TextArray},N("gain"),N("f_value"),N("f_count"),N("correlation"),A("residual_windows",Misfit)); }
+    case Role::SequenceStage: { ROWS(T("name"),N("part"),T("intensities"),T("scope"),Field{"tried",Type::TextArray},Field{"accepted",Type::TextArray},T("status"),N("chi_square_before"),N("chi_square_after"),N("rwp"),N("iterations"),B("many_iterations"),B("kept_weak"),O("pair",SequencePair),T("reason"),T("stopping_rule"),Field{"retry_removed",Type::TextArray},N("gain"),N("f_value"),N("f_count"),N("correlation"),A("residual_windows",Misfit)); }
     // The lines below the result tables and the steps in words, the members Python has (edi ADR-0045).
     case Role::SequenceNote: { ROWS(T("title"),T("text"),B("serious"),Field{"paths",Type::TextArray}); }
     case Role::SequenceStep: { ROWS(N("number"),T("mark"),T("text"),T("chi_square"),T("reason")); }

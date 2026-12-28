@@ -301,6 +301,17 @@ std::string FitWords::items(const std::vector<std::string>& paths) const {
     return joined(names);
 }
 
+std::string FitWords::weak(const FitSequenceStageOutcome& note, bool single_crystal) const {
+    const char* factor = "fit_result.prof_wr_factor";
+    const std::string form = single_crystal ? token(SampleFormEnum::SINGLE_CRYSTAL) : std::string();
+    std::string text = items(note.tried) + " (χ² ";
+    if (std::isfinite(note.chi_square_before)) text += chi_text(note.chi_square_before) + " without, ";
+    text += chi_text(note.chi_square_after) + " with";
+    if (note.rwp) text += ", " + label(factor, form) + " " + shown_text(factor, *note.rwp, form) + " " + units_label(factor, form);
+    if (!note.reason.empty()) text += "; without: " + reason(note.reason);
+    return text + ")";
+}
+
 std::string FitWords::in_sentence(const std::string& path) const {
     const FitTerm one = term(path);
     if (one.category.empty()) return path;
@@ -621,15 +632,11 @@ std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& 
     const FitWords words(fit_terms(project, short_name));
     std::vector<FitStep> steps;
     for (const auto* stage : report.in_order()) {
-        if (stage->status == "skipped" || (stage->fits.empty() && !std::isfinite(stage->chi_square_after))) continue;  // it fitted nothing
-        if (stage->name == "weak_terms" && stage->fits.empty() && !steps.empty()) {
-            // Not a step: weak terms the step before it kept, because the fit is worse without them.
-            std::vector<std::string> names;
-            for (const auto& path : stage->tried) add_once(names, words.item(path));
+        if (stage->kept_weak && !steps.empty()) {
             auto& reason = steps.back().reason;
-            reason += (reason.empty() ? "Weak, but needed: " : "; weak, but needed: ") + listed_short(names);
-            continue;
+            reason += (reason.empty() ? "Weak, but needed: " : "; weak, but needed: ") + words.weak(*stage, report.single_crystal());
         }
+        if (!stage->is_step()) continue;
         FitStep step;
         step.number = static_cast<int>(steps.size()) + 1;
         const bool kept = stage->status == "accepted" || stage->status == "reduced";
