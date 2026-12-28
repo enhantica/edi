@@ -503,6 +503,10 @@ bool ParameterFilterModel::shows(ParameterItem* parameter) const {
     return rowOf(parameter) >= 0;
 }
 
+bool ParameterFilterModel::inDatablock(const ParameterItem* parameter) const {
+    return parameter != nullptr && matches_datablock(datablock_filter_, parameter->blockKind(), parameter->blockName());
+}
+
 bool ParameterFilterModel::shownByGroup(bool free, int group) const {
     // What a fit can vary is always shown, and so is a value marked free (the owner, 2026-10-26).
     return free || group <= 0 || group > static_cast<int>(shown_groups_.size()) || shown_groups_[group - 1];

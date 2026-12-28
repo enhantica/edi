@@ -222,7 +222,7 @@ jobs:
     # Select the environment and signing flag from the same route (edi ADR-0091).
     environment: ${{ fromJSON(needs.pin.outputs.signing)[matrix.runner] && 'codesign' || 'crysta-source' }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 120  # Windows took 84 minutes with nothing cached
     strategy:
       fail-fast: false
       # Every platform is written out; a Windows diagnostic (windows_only) drops Linux and macOS.
