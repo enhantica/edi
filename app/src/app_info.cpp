@@ -9887,13 +9887,6 @@ void ApplicationInfo::reportGrabFigures(const QJSValue& done) const {
         const auto component = panelUsageContextRead(f, group[2]); groups.append(assistantGeometryArray(f, {records, kind, component}));
     }
     const auto source = assistantGeometryArray(f, groups);
-    // `done` ends the save, so it is also told when the copies cannot be made: no figure came then.
-    bool started = false;
-    EditorFinally answer{f, [&] {
-        if (started) return;
-        textIndexWrite(f, figures, QJSValue(QStringLiteral("structure-0")), consentNull());
-        projectCall(f, done, {figures});
-    }};
     panelUsageEach(f, source, [&](const QJSValue& input) {
         const auto fields = reportTriple(f, input); const auto& records = fields[0]; const auto& kind = fields[1]; const auto& component = fields[2];
         for (int i = 0; panelUsageReady(f) && assistantRelation(f, QJSValue(double(i)), panelUsageRead(f, records, "count"), 0); ++i) {
@@ -9934,8 +9927,7 @@ void ApplicationInfo::reportGrabFigures(const QJSValue& done) const {
         }
         return panelUsageReady(f);
     });
-    started = panelUsageReady(f);
-    if (started) projectInvoke(f, "printFigures", "start", {jobs, figures, done});
+    projectInvoke(f, "printFigures", "start", {jobs, figures, done});
 }
 void ApplicationInfo::reportCaptureStart(const QJSValue& jobs, const QJSValue& figures, const QJSValue& done) const {
     const auto f = panelUsageEngine(this);
