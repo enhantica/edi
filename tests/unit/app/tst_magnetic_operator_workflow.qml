@@ -66,6 +66,9 @@ TestCase {
             return;
         tryVerify(() => app.pagesWanted > 0 && app.pagesBuilt === app.pagesWanted, 10000, "The magnetic input's real workflow pages finish preparing");
         tryCompare(Session.project, "calculating", false, 15000, "The magnetic input calculation finishes before editing");
+        tryVerify(() => !Probe.visiblePopups(app).some(item => item.modal), 3000,
+                  "A closing dialog releases the workflow tabs before the Structure click");
+        keyboardWindow();
         Ui.click(test, Probe, app, "appBar.tab.structure");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
     }
@@ -1353,6 +1356,15 @@ O1 O a ${oxygen} 1 .2 Biso
         verify(SettingsProof.write(validRoot, "structures/recorded.edi", source), "Construction Open also has a byte-matched valid control");
         const invalidOpened = Session.openProject(invalidRoot);
         const invalidPublished = invalidOpened && Session.project.structureIndex(childName) >= 0;
+        if (!invalidOpened) {
+            let refusal;
+            tryVerify(() => {
+                refusal = Probe.visiblePopups(app).find(item => item.objectName === "refusal.dialog" && item.opened);
+                return refusal?.title === "The project was not opened";
+            }, 2000, "The malformed project explains why it did not open");
+            refusal.close();
+            tryCompare(refusal, "visible", false, 3000, "The expected Open refusal is dismissed before the valid control");
+        }
         Session.closeProject();
         verify(Session.openProject(validRoot), "Construction Open admits the real recorded child");
         verify(Session.project.structureIndex(childName) >= 0, "The valid construction project publishes the original child");

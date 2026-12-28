@@ -2229,8 +2229,12 @@ def test_independent_secret_predicate_checks_every_decoded_member():
     )
 
 
+PUBLICATION_SCAN_PARTS = 32
+PUBLICATION_SCAN_TABLE = 'tests/per-pr-runtimes.tsv'
+
+
 @pytest.fixture(scope='module')
-def publication_scan_files():
+def publication_scan_parts():
     tracked = run('git', 'ls-files', '-z', '--cached')
     untracked = run('git', 'ls-files', '-z', '--others', '--exclude-standard')
     require_success(tracked, 'publication partitions must enumerate every committed file')
@@ -2240,13 +2244,25 @@ def publication_scan_files():
     names = set(tracked.stdout.split('\0')) | {
         name for name in untracked.stdout.split('\0') if not name.startswith(excluded)
     }
-    return sorted(
-        name for name in names if name and ((ROOT / name).is_file() or (ROOT / name).is_symlink())
-    )
+    files = {
+        name: (ROOT / name).lstat().st_size
+        for name in names
+        if name and ((ROOT / name).is_file() or (ROOT / name).is_symlink())
+    }
+    has_runtime_table = files.pop(PUBLICATION_SCAN_TABLE, None) is not None
+    # The runtime table is sliced evenly below. Keep the remaining files whole
+    # and put the largest ones into the lightest parts first.
+    parts = [[] for _ in range(PUBLICATION_SCAN_PARTS)]
+    sizes = [0] * PUBLICATION_SCAN_PARTS
+    for name in sorted(files, key=lambda name: (-files[name], name)):
+        part = min(range(PUBLICATION_SCAN_PARTS), key=sizes.__getitem__)
+        parts[part].append(name)
+        sizes[part] += files[name]
+    return has_runtime_table, parts
 
 
-@pytest.mark.parametrize('part', range(32))
-def test_secret_scanner_checks_the_prepared_tree(tmp_path, publication_scan_files, part):
+@pytest.mark.parametrize('part', range(PUBLICATION_SCAN_PARTS))
+def test_secret_scanner_checks_the_prepared_tree(tmp_path, publication_scan_parts, part):
     # Each path belongs to exactly one part. Hard links preserve every source byte;
     # symlinks preserve their literal targets, never substitute target content.
     prepared = tmp_path / 'publication'
@@ -2254,20 +2270,19 @@ def test_secret_scanner_checks_the_prepared_tree(tmp_path, publication_scan_file
     # The measured runtime table is plain line-oriented TSV, larger than one
     # bounded scanner call. Retain every complete record, exactly once across
     # contiguous slices. Archive members and symlink targets are never split.
-    runtime_table = 'tests/per-pr-runtimes.tsv'
-    ordinary = [name for name in publication_scan_files if name != runtime_table]
-    if runtime_table in publication_scan_files:
-        source = ROOT / runtime_table
+    has_runtime_table, parts = publication_scan_parts
+    if has_runtime_table:
+        source = ROOT / PUBLICATION_SCAN_TABLE
         assert source.is_file() and not source.is_symlink(), (
             'Only the regular plain-text runtime table may be divided at record boundaries'
         )
         lines = source.read_bytes().splitlines(keepends=True)
-        target = prepared / runtime_table
-        target.parent.mkdir(parents=True)
-        target.write_bytes(
-            b''.join(lines[len(lines) * part // 32 : len(lines) * (part + 1) // 32])
-        )
-    for relative in ordinary[part::32]:
+        target = prepared / PUBLICATION_SCAN_TABLE
+        target.parent.mkdir(parents=True, exist_ok=True)
+        start = len(lines) * part // PUBLICATION_SCAN_PARTS
+        end = len(lines) * (part + 1) // PUBLICATION_SCAN_PARTS
+        target.write_bytes(b''.join(lines[start:end]))
+    for relative in parts[part]:
         source, target = ROOT / relative, prepared / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.is_symlink():
@@ -2275,16 +2290,13 @@ def test_secret_scanner_checks_the_prepared_tree(tmp_path, publication_scan_file
         else:
             os.link(source, target)
     deadline = time.monotonic() + 5
-    try:
-        result = run(
-            sys.executable,
-            str(script('scan.py')),
-            '--tree',
-            str(prepared),
-            timeout=max(0, deadline - time.monotonic()),
-        )
-    except subprocess.TimeoutExpired:
-        pytest.fail('each full-byte publication partition must meet the system-test budget')
+    result = run(
+        sys.executable,
+        str(script('scan.py')),
+        '--tree',
+        str(prepared),
+        timeout=max(0, deadline - time.monotonic()),
+    )
     require_success(result, 'the production scanner must inspect every prepared-tree partition')
 
 
