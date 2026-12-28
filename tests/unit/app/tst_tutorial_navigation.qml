@@ -1042,10 +1042,11 @@ TestCase {
         // Sequential user navigation has its own gate; this does not pretend to replay it.
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
-        const example = exampleOverride || stepExample(steps, data.index);
+        const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(steps, data.index));
         // Only a scan whose files are in the repository can be shown fitted.
         const scanned = step.target.startsWith("evolution.") && data.tutorial in JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).fittedDatasets;
-        if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example || placementScanned !== scanned || Session.project === null)
+        if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example ||
+                placementScanned !== scanned || Session.project === null || step.target === "entry.question.ok")
             preparePlacementTutorial(data.tutorial, example, scanned);
         const shown = steps.slice(0, data.index).filter(card => (card.check || "").startsWith("shown-experiment:")).pop();
         if (shown && Session.project.currentExperiment.name !== shown.check.slice("shown-experiment:".length)) {
@@ -1112,7 +1113,40 @@ TestCase {
         }
         Ui.scrollIntoView(Ui.target(group));
     }
+    function prepareConstraintQuestion(step) {
+        const project = Session.project;
+        const aliases = project.analysis.aliases;
+        const constraints = project.analysis.constraints;
+        const [verb, id, expression] = step.check.split(":");
+        compare(verb, "constraint", "The confirmation card describes one constraint");
+        Ui.selectSidebarTab(test, Ui.page(app), "extras");
+        openCensusGroup("group.constraint");
+
+        // The saved LBCO example already has the two aliases the lesson teaches.
+        compare(Probe.rows(aliases).map(row => [row.id, row.parameter]),
+                [["biso_La", "lbco.atom_site.La.adp_iso"], ["biso_Ba", "lbco.atom_site.Ba.adp_iso"]],
+                "The fixture holds the pairs taught by the preceding cards");
+        compare(Probe.rows(constraints).map(row => row.expression), [expression], "The fixture has the saved constraint");
+        compare(constraints.remove(0), "", "Rewind the example to before the constraint was applied");
+        const barium = project.parameterNamed("lbco.atom_site.Ba.adp_iso");
+        verify(barium !== null, "The fixture has the Ba displacement parameter the constraint will set");
+        barium.free = true;
+        const row = constraints.addRow();
+        verify(row >= 0, "The Constraints group makes a real suggested row");
+        constraints.enter(row, "id", id);
+        compare(Probe.rows(constraints)[row].expression, expression, "The draft carries the expression taught by the preceding card");
+        constraints.leaveRow(row);
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return constraints.askingRow() === row && requiredTargetItems(step.target).length === 1;
+        }, 5000, "The real draft opens its own visible confirmation button");
+        placementTutorial = ""; // The next isolated card starts without these aliases or the pending row.
+        return requiredTargetItems(step.target)[0];
+    }
     function discoverStepControl(step, findFolded = false) {
+        if (step.target === "entry.question.ok")
+            return {item: prepareConstraintQuestion(step), tab: ""};
         const opener = panel.tutorial
             ? scripts().find(entry => entry.id === panel.tutorial.id).steps
                 .find(card => (card.check || "").split(";").includes("menu:" + step.target))

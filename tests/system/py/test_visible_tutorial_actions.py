@@ -192,7 +192,13 @@ def visible_action_errors(steps):  # noqa: PLR0912, PLR0914 - independently clas
                 'unclassified operation requires a visible-control contract',
                 check,
             ))
-        if ';' in check or verb in composite:
+        # On the confirmation card the constraint is the outcome of one real OK click.
+        confirms_constraint = (
+            verb == 'constraint'
+            and target == 'entry.question.ok'
+            and re.fullmatch(r'[\w.-]+:[^=;]+=[^=;]+', argument)
+        )
+        if ';' in check or (verb in composite and not confirms_constraint):
             errors.append((index, 'composite action', check))
         if verb == 'examples-search' and (
             step['target'] != 'examples.search' or not argument.strip()
@@ -349,9 +355,10 @@ def test_search_choices_and_fit_actions_stay_on_their_own_controls():
         {'target': 'parameters.category', 'check': 'pick:parameters.category=Magnetic moments'},
         {'target': 'statusBar.fit.button', 'check': 'fit-running'},
         {'target': 'statusBar.fit.button', 'check': 'fit-stopped'},
+        {'target': 'entry.question.ok', 'check': 'constraint:biso_Ba:biso_Ba = biso_La'},
     ]
     assert not visible_action_errors(cards), (
-        'Search, one choice, fit start and fit stop are each a separate visible action'
+        'Search, one choice, fit start, fit stop and constraint confirmation are separate visible actions'
     )
     for card in cards:
         assert visible_action_errors([{**card, 'target': 'project.title'}]), (
