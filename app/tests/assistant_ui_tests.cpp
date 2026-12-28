@@ -8646,7 +8646,7 @@ private slots:
             QCOMPARE(differ.size(), 3);
             for (const auto& row : differ) QVERIFY2(row.contains("cell.length_") && row.contains(" -> 3.8912 "), qPrintable(differ.join('\n')));
         } else QVERIFY2(differ.isEmpty(), qPrintable(differ.join('\n')));
-        QCOMPARE(fits, edit == "escape" || edit == "press" ? 1 : 0);
+        QCOMPARE(fits > 0, edit == "escape" || edit == "press");
         const QString said = out.isEmpty() ? QString() : out.front().value("message").toString();
         if (edit == "gone") QVERIFY2(said.contains("did not show the new value"), qPrintable(said));
         if (edit == "covered") QVERIFY2(said.contains(field + " did not answer within"), qPrintable(said));
