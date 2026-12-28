@@ -114,10 +114,12 @@ a value outside its documented range.
    name what is gone with "(removed)", whichever of the lists named it and also when the fit varied one parameter or none
    of the phase that went. `changed_since_fit` alone decides this, for Fit Results, the reports and the assistant. After a
    save the fit's correlations, which keep their names, still say so. Opening such a file gives one message, applying a
-   text none, and Undo brings the text and the results back. A `_fit_start_state` row without its `_fit_parameter` row
-   is a typing error and is refused by name. It was refused before: a mistyped name
+   text none, and Undo brings the text and the results back. It was refused before: a mistyped name
    in these rows was thought worth an error, but nobody types them. An alias or a constraint that names something the
    project does not have stays refused, and the refusal names the alias, its constraints and what to do.
+   A `_fit_start_state` row without its `_fit_parameter` row is a typing error and is refused by name. Known limit: a
+   saved file holds no row of what is gone, so a project opened from it no longer shows its results as outdated where no
+   correlation names the gone part (a fit of one parameter, a phase, a dataset).
 
 ## Consequences
 
