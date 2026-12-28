@@ -123,6 +123,9 @@ run them. `Report` compares that list with what the parts recorded.
 - The system parts on Linux and macOS have 90 minutes for a time. At 30, twelve of the 24 were cut (2026-12-26), so there were no
   times to split them by. The first full run whose parts all end gives those times; then the parts are split by them
   and the limit goes back to 30. More parts now was rejected: without times they would be split by count again.
+- A step that prepares an input for some tests does not hold back the others when it fails. It stays red, the tests run,
+  and one that fails or would skip for want of that input fails as "not prepared" (`tools/ci/not_prepared.py`). On
+  28 December 2026 one crashed screenshot capture had left out a part's whole app group.
 - The browser checks run in three parts on a full route, side by side: the app's own checks, the fits on both routes,
   and the one-worker fits with the timing. In one part they were cut at 40 minutes (2026-12-27). A part has 60 minutes:
   up to 7 of set-up and at most 50 for its steps, which is 50 for the fits, and 30 and 20 in the last part. Measured

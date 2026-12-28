@@ -466,6 +466,10 @@ def pytest_configure(config) -> None:
     """List or record, as the step asks. A local run does neither."""
     part = os.environ.pop('EDI_OUTCOME_PART', '')
     listed, folder = os.environ.pop('EDI_TEST_LIST', ''), os.environ.pop('EDI_OUTCOMES', '')
+    if missing := os.environ.pop('EDI_NOT_PREPARED', '').split():
+        from tools.ci import not_prepared  # noqa: PLC0415 - it needs pytest
+
+        config.pluginmanager.register(not_prepared.NotPrepared(missing))
     if not (listed or folder):
         return
     if not part:

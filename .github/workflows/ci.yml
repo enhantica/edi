@@ -769,9 +769,20 @@ jobs:
           path: build/edi-app-artifact
       # Some app-group checks inspect the configured Qt and GUI source paths.
       - name: Configure the app group before restoring its executables
-        id: app-group-configure
+        id: app-configure
         if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && steps.shard.outputs.app_tiers == 'true' }}
         run: pixi run -e app --skip-deps app-configure
+      # As in the parts that have no app group, the executables need no configured tree.
+      - name: Go on without the configured tree if that failed
+        id: app-group-configure
+        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && steps.shard.outputs.app_tiers == 'true' }}
+        env:
+          PREPARED: ${{ steps.app-configure.outcome }}
+        run: |
+          if [ "$PREPARED" != success ]; then
+            rm -rf build/app
+            echo "EDI_NOT_PREPARED=${EDI_NOT_PREPARED:-} build/app/CMakeCache.txt" >> "$GITHUB_ENV"
+          fi
       - name: Verify the restored app executable set
         id: apphost
         if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && (steps.shard.outputs.app_tiers != 'true' || steps.app-group-configure.outcome == 'success') }}
@@ -879,8 +890,10 @@ jobs:
         env:
           EDI_CI_APP_TRANSFER: '1'
         run: |
-          pixi run -e app --skip-deps app-test-audio-capture
-          pixi run -e app --skip-deps app-test-voice
+          status=0
+          pixi run -e app --skip-deps app-test-audio-capture || status=1
+          pixi run -e app --skip-deps app-test-voice || status=1
+          exit $status
       - name: Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)
         id: voicejourney
         if: ${{ steps.shard.outputs.voice == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
@@ -933,13 +946,25 @@ jobs:
           name: edi-app-inputs-Linux-onboarding-${{ env.APP_INPUTS_ATTEMPT }}
           path: build/onboarding-capture
       - name: Prepare the onboarding test prerequisites
-        id: onboarding
+        id: onboarding-capture
         if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success' && (env.APP_PLATFORM != 'Linux' || steps.onboarding-fetch.outcome == 'success'))) }}
         run: |
           if [ "$APP_PLATFORM" = Linux ]; then
             test -n "$(ls -A build/onboarding-capture)"
           else
             pixi run -e app --skip-deps onboarding-capture
+          fi
+      # A capture that crashed stays red, and the app group runs all the same: a test that needs the capture fails as
+      # not prepared (tools/ci/not_prepared.py).
+      - name: Go on without the onboarding capture if it failed
+        id: onboarding
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success')) }}
+        env:
+          PREPARED: ${{ steps.onboarding-capture.outcome }}
+        run: |
+          if [ "$PREPARED" != success ]; then
+            rm -rf build/onboarding-capture
+            echo "EDI_NOT_PREPARED=${EDI_NOT_PREPARED:-} build/onboarding-capture" >> "$GITHUB_ENV"
           fi
       # The Linux app contract reads the traces app inputs · Linux · watchdog made once for the whole run.
       - name: Fetch the Linux app contract traces
@@ -1746,7 +1771,13 @@ jobs:
         run: pixi run core-build
       # The restored build carries no fetched sources; the locked dependency check configures again from them.
       - name: Fetch the pinned HDF5, zlib and HighFive sources
-        run: pixi run --skip-deps python tools/ci/fetch_deps_sources.py
+        id: deps-sources
+        continue-on-error: true  # a step after the tests is red in its place, so the tests run
+        run: |
+          if ! pixi run --skip-deps python tools/ci/fetch_deps_sources.py; then
+            echo "EDI_NOT_PREPARED=${EDI_NOT_PREPARED:-} build/ci/_deps" >> "$GITHUB_ENV"
+            exit 1
+          fi
       - *machine-after
       - name: Fetch this run's app executable set
         id: app-artifact
@@ -1810,6 +1841,11 @@ jobs:
           # Name every test over a second, so a slow one shows in the log.
           PYTEST_ADDOPTS: --durations=0 --durations-min=1
           EDI_RUN_NIGHTLY_ONLY: ${{ needs.changes.outputs.test_cadence == 'night' }}
+      - name: The pinned sources were fetched
+        if: ${{ !cancelled() && steps.deps-sources.outcome == 'failure' }}
+        run: |
+          echo 'The pinned HDF5, zlib and HighFive sources were not fetched; see that step.'
+          exit 1
       - name: Seeded series (slow cadence)
         if: ${{ !cancelled() && matrix.part == 1 && env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night' }}
         # Once a night: the app builders' first part shares these steps.

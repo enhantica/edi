@@ -2,6 +2,7 @@
 """How each test program's result becomes one outcome, and how a run's lists are read."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -738,3 +739,49 @@ def test_a_named_setup_has_its_own_limit_and_the_others_keep_theirs(monkeypatch,
     assert all(
         (ROOT / path).is_file() for path in outcomes.LONG_SETUP | outcomes.LONG_SETUP_MACOS
     ), 'Every named set-up must belong to a test file that exists'
+
+
+def test_a_missing_input_fails_the_tests_that_need_it_and_no_other(tmp_path):
+    (tmp_path / 'test_needs.py').write_text(
+        'import pathlib, pytest\n'
+        "BUNDLE = pathlib.Path('build/onboarding-capture')\n"
+        'def test_reads():\n    (BUNDLE / "manifest.json").read_text()\n'
+        'def test_skips():\n    pytest.skip(f"no {BUNDLE}")\n'
+        'def test_other_skip():\n    pytest.skip("not on this platform")\n'
+        'def test_other():\n    pass\n',
+        encoding='utf-8',
+    )
+    environment = os.environ | {
+        'EDI_NOT_PREPARED': ' build/onboarding-capture',
+        'EDI_OUTCOMES': str(tmp_path / 'out'),
+        'EDI_OUTCOME_PART': 'app 1/1',
+        'PYTHONPATH': str(ROOT),
+        'PYTEST_ADDOPTS': '-p tools.ci.outcomes',
+    }
+    subprocess.run(
+        [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', 'test_needs.py'],
+        cwd=tmp_path,
+        env=environment,
+        check=False,
+    )
+    rows = outcomes.read(tmp_path / 'out/app-1-1.jsonl')['outcomes']
+    found = {row['id'].rpartition('::')[2]: row for row in rows}
+    assert {name: row['outcome'] for name, row in found.items()} == {
+        'test_reads': 'failed',
+        'test_skips': 'failed',
+        'test_other_skip': 'skipped',
+        'test_other': 'passed',
+    }, 'Only the tests that need the missing input may fail, and none may skip for it'
+    told = 'not prepared: the step that makes build/onboarding-capture failed'
+    assert all(told in found[name]['message'] for name in ('test_reads', 'test_skips'))
+
+
+@pytest.mark.parametrize(('first', 'status'), [('false', 1), ('true', 0)])
+def test_a_red_command_does_not_hold_back_the_next(tmp_path, first, status):
+    done = subprocess.run(
+        ['bash', str(ROOT / 'tools/ci/run-each.sh'), first, 'echo ran > later'],
+        cwd=tmp_path,
+        check=False,
+    )
+    assert done.returncode == status
+    assert (tmp_path / 'later').is_file()
