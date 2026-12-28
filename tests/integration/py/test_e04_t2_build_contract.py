@@ -1393,6 +1393,7 @@ def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):
     env = {
         **os.environ,
         'PATH': str(tmp_path) + os.pathsep + os.environ['PATH'],
+        'LC_ALL': 'C',
         'FAST': 'true',
         'REUSED': 'false',
     }
@@ -1412,10 +1413,15 @@ def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):
     assert previous != build['run'], 'The fast target list contains the assistant executable'
     prior = run(previous)
     assert prior.returncode == 0, f'The original fast App build is valid: {prior.stderr}'
-    missing = run(witness['run'])
-    assert missing.returncode == 127 and 'edi_assistant_ui_tests' in missing.stderr, (
-        'Omitting the assistant target leaves the real witness command without its executable'
+    executable = 'build/app/app/edi_assistant_ui_tests'
+    assert not (tmp_path / executable).exists(), (
+        'The original fast build leaves the assistant witness executable absent'
     )
+    missing = run(witness['run'])
+    assert missing.returncode != 0 and missing.stderr.rstrip().endswith((
+        f'{executable}: No such file or directory',
+        f'{executable}: not found',
+    )), 'Omitting the assistant target refuses the real witness command for its missing executable'
 
     built = run(build['run'])
     assert built.returncode == 0, f'The corrected fast build emits its targets: {built.stderr}'
