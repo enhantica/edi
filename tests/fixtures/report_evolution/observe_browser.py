@@ -176,6 +176,8 @@ def _browser_launch(browser, profile, url, require_structure_rendering):
         if '--headless' in args:
             args.remove('--headless')
         environment.pop('MOZ_HEADLESS', None)
+        # The installed browser uses the host's EGL, separate from the Qt test host's libraries.
+        environment.pop('LD_LIBRARY_PATH', None)
         args = [
             'bash',
             str(Path(__file__).resolve().parents[3] / 'tests/fixtures/scan_views/run.sh'),
