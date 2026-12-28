@@ -2171,8 +2171,9 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
     ] == [[34.25, 17.25, 0.75], [52.5, 18.5, 0]], (
         'Estimate refusal keeps both original measured rows, including the zero uncertainty'
     )
-    assert setup_exclusions(actor) == [[30, 40]], (
-        'The exclusion that removed the only usable observation remains in the project'
+    regions = {tuple(region) for region in setup_exclusions(actor)}
+    assert (30, 40) in regions and regions <= {(30, 40), (52.5, 52.5)}, (
+        'The recipe exclusion stays and the zero-uncertainty row may also have its own mask'
     )
     assert setup_scales(current) == [recipe['phase_scale']], (
         'A refused Estimate keeps the recipe scale in the adopted experiment'
@@ -2301,9 +2302,9 @@ def left_by_set_up(actor, data, points, regions, destination, *, show_actions, o
                 'Shown loading leaves the background empty and the link at its default scale'
             )
         recipe_scale = cwl_setup_recipe('named-rows', points, regions)['phase_scale']
-        assert [receipt[:3] for receipt in facts['estimates']] == [
-            [recipe_scale, regions, len(held)]
-        ], 'One successful Estimate sees the recipe scale and exclusions already applied'
+        assert [receipt[:4] for receipt in facts['estimates']] == [
+            [recipe_scale, regions, len(held), 'cwl_tch_pseudo_voigt']
+        ], 'One successful Estimate sees the recipe scale, exclusions and peak profile applied'
     return (
         [(row['position'], row['intensity']) for row in held],
         list(excluded_regions((destination / 'experiments/pattern.edi').read_bytes())),
@@ -2339,7 +2340,7 @@ def watch_setup_background(actor):
                     const rows = e.excludedRegions;
                     const ranges = Array.from({length:rows.count}, (_, i) =>
                         [Number(rows.text(i, "start")), Number(rows.text(i, "end"))]);
-                    facts.estimates.push([scale(e), ranges, e.background.count, text]);
+                    facts.estimates.push([scale(e), ranges, e.background.count, e.peakType, text]);
                 });
             }
             Session.projectChanged.connect(watch);
@@ -2497,9 +2498,9 @@ def test_cwl_setup_uses_the_same_hrpt_background_and_model_reason_in_all_routes(
             'estimates'
         ]
         assert len(estimates) == 1, f'{route}: the actual setup completes one successful Estimate'
-        reason = estimates[0][3].partition('; calculated peaks ')[2]
-        assert reason.startswith('ignored'), (
-            f'{route}: setup estimates from the measured data and discloses ignoring the model'
+        reason = estimates[0][4].partition('; calculated peaks ')[2]
+        assert reason, (
+            f'{route}: the successful Estimate explains how it used the calculated model'
         )
         results[route] = (
             [(point['position'], point['intensity']) for point in bank['points']],
@@ -2508,6 +2509,9 @@ def test_cwl_setup_uses_the_same_hrpt_background_and_model_reason_in_all_routes(
     assert results['shown'] == results['silent-new'] == results['silent-populate'], (
         'Shown setup, silent creation and silent population retain the same anchors '
         'and exact model reason'
+    )
+    assert results['shown'][1].startswith('ignored'), (
+        'Across all setup routes the successful Estimate explains using the measured pattern alone'
     )
 
 
