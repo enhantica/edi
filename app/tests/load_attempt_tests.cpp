@@ -4054,6 +4054,52 @@ private slots:
         QCOMPARE(project->project().experiments.size(), experiments + 1);
     }
 
+    // Create pressed while a structure just loaded is still being calculated goes on once that is done, with the start
+    // wavelength left unsupplied. Cancel ends the wait (edi ADR-0149, ADR-0126).
+    void createExperimentWaitsForALoadedStructure_data() {
+        QTest::addColumn<bool>("cancelled");
+        QTest::newRow("made") << false;
+        QTest::newRow("cancelled") << true;
+    }
+    void createExperimentWaitsForALoadedStructure() {
+        QFETCH(bool, cancelled);
+        Session session(nullptr);
+        ProjectViewModel* project = freshProject(session);
+        QVERIFY(project);
+        const auto create = [project] {
+            QList<DataLoadAnswer> values;
+            for (const DataLoadEssential& value : project->newExperimentValues())
+                if (value.present) values.append(DataLoadAnswer{value.item, value.value});
+            return project->createNewExperiment(values, {});
+        };
+        const auto rests = [project] { return project->readyForEdit() && !project->calculating(); };
+        QVERIFY(project->createStructure());
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        project->openNewExperiment();
+        QVERIFY2(create(), qPrintable(project->newExperimentRefusal()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->newExperimentTarget() && rests(), 60000);
+        const std::size_t experiments = project->project().experiments.size();
+        QCOMPARE(experiments, std::size_t{1});
+
+        project->openNewExperiment();
+        QSignalSpy closed(project, &ProjectViewModel::newExperimentClosed);
+        const std::size_t structures = project->project().structures.size();
+        QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->project().structures.size() > structures, 60000);
+        QVERIFY(project->calculating());
+        const bool pressed = create();
+        QCOMPARE(project->newExperimentRefusal(), QString());
+        QVERIFY(pressed && project->newExperimentWaiting());
+        QCOMPARE(project->project().experiments.size(), experiments);
+        if (cancelled) QVERIFY(project->cancelNewExperiment());
+        QTRY_COMPARE_WITH_TIMEOUT(closed.size(), 1, 60000);
+        QCOMPARE(closed.front().front().toBool(), !cancelled);
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        QCOMPARE(project->project().experiments.size(), experiments + (cancelled ? 0 : 1));
+        if (!cancelled) QVERIFY(project->project().experiments.back()->instrument.setup_wavelength->placeholder);
+    }
+
     // Redo puts an undone step back and names it as Undo did; a new edit drops it (edi ADR-0149).
     void redoPutsAnUndoneStepBack() {
         auto held = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
