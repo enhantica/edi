@@ -6,5 +6,10 @@ _minimizer.type crysta
 _minimizer.max_iterations 1000
 
 _sequential_fit.data_dir experiments
-_sequential_fit.file_pattern scan.dat
 _sequential_fit.reverse false
+
+loop_
+_sequential_fit_experiment.experiment_id
+_sequential_fit_experiment.file_pattern
+hrpt "*_hrpt.xye"
+second "*_second.xye"
