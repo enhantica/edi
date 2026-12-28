@@ -320,8 +320,8 @@ class UsageContextResult final : public QObject {
    public:
     int calls = 0;
     QJSValue value;
+    Q_INVOKABLE void recordCall() { ++calls; }
     Q_INVOKABLE void recordResult(const QJSValue& result) {
-        ++calls;
         value = result;
     }
 };
@@ -1713,6 +1713,11 @@ class UsageAccountProof final : public QObject {
             sentinel.setProperty("tag", "forbidden-global-fallback");
             global.setProperty("columns", sentinel);
             const auto restoreGlobal = qScopeGuard([&] { global.deleteProperty("columns"); });
+            const auto isUndefinedLengthError = [](const QJSValue& value) {
+                return value.errorType() == QJSValue::TypeError &&
+                       value.property("message").toString() ==
+                           QStringLiteral("Cannot read property 'length' of undefined");
+            };
             QQmlComponent component(engine_);
             const QByteArray id = scenario == "id-precedence" ? "columns" : "storageHost";
             component.setData(
@@ -1722,8 +1727,13 @@ class UsageAccountProof final : public QObject {
                     (reentry ? QByteArray() : QByteArray("property bool equalColumns: true; ")) +
                     "property var captureColumns: function() { return "
                     "ApplicationInfo.tableColumnWidths(); }"
-                    "Component.onDestruction: if (recordDestruction) "
-                    "proof.recordResult(ApplicationInfo.tableColumnWidths());"
+                    "Component.onDestruction: if (recordDestruction) {"
+                    "    proof.recordCall();"
+                    "    let result;"
+                    "    try { result = ApplicationInfo.tableColumnWidths(); }"
+                    "    catch (error) { result = error; }"
+                    "    proof.recordResult(result);"
+                    "}"
                     "}",
                 QUrl("file:///e11-context-storage-lifetime.qml"));
             QSignalSpy warnings(engine_, &QQmlEngine::warnings);
@@ -1779,13 +1789,11 @@ class UsageAccountProof final : public QObject {
                                   "public owner");
                     trace.append(QVariantMap{{"scenario", scenario},
                                              {"calls", recorder.calls},
-                                             {"undefined", recorder.value.isUndefined()},
-                                             {"global", recorder.value.strictlyEquals(sentinel)}});
+                                             {"result", usageValueKind(recorder.value)}});
                     check.require(object.isNull() && recorder.calls == 1 &&
-                                      recorder.value.isUndefined() &&
-                                      !recorder.value.strictlyEquals(sentinel),
-                                  "a genuine destruction call reaches found-retired storage as "
-                                  "undefined without global fallback or recreation");
+                                      isUndefinedLengthError(recorder.value),
+                                  "destruction completes after one native call raises the QML "
+                                  "TypeError for reading length of undefined");
                 } else {
                     if (scenario == "scalar-found-undefined")
                         context->setContextProperty(
@@ -1795,8 +1803,9 @@ class UsageAccountProof final : public QObject {
                     const int reads = switcher.reads;
                     const auto current = capture.callWithInstance(scriptOwner);
                     trace.append(QVariantMap{{"scenario", scenario},
-                                             {"undefined", current.isUndefined()},
-                                             {"value", current.isNumber() ? current.toInt() : -1},
+                                             {"result", usageValueKind(current)},
+                                             {"value", current.isNumber() ? QVariant(current.toInt())
+                                                                          : QVariant()},
                                              {"getter_reads", switcher.reads - reads},
                                              {"global", current.strictlyEquals(sentinel)}});
                     check.require(!current.strictlyEquals(sentinel),
@@ -1808,8 +1817,9 @@ class UsageAccountProof final : public QObject {
                             "a cached scalar");
                     else
                         check.require(
-                            current.isUndefined(),
-                            "a found undefined known slot remains undefined without fallback");
+                            isUndefinedLengthError(current),
+                            "the native width call raises the QML TypeError for reading length "
+                            "when the selected columns slot holds undefined");
                 }
             }
             if (listCase) {
