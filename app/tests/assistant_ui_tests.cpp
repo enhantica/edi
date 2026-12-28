@@ -7536,7 +7536,8 @@ private slots:
         QTest::newRow("two datasets") << cli + "pd-neut-tof_ferrite-austenite-beer_joint/project" << "run_fit_sequence" << false;
         QTest::newRow("LBCO keeps its trials") << cli + "pd-neut-cwl_lbco-hrpt/project" << "run_fit_sequence" << false;
         QTest::newRow("held width term") << cli + "pd-neut-cwl_cosio-d20_2k/project" << "run_fit_sequence" << true;
-        QTest::newRow("out of iterations") << cli + "pd-neut-cwl_cosio-d20_2k/project" << "run_fit_sequence" << true;
+        QTest::newRow("out of iterations") << QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/auto_fit_cell/angle-not-ended")
+                                          << "run_fit_sequence" << true;
         // ADR-0171 starts with all the ticked boxes; the two magnetic fixtures exercise the shown path from that start.
         QTest::newRow("ticked, Co2SiO4") << cli + "pd-neut-cwl_cosio-d20_2k/project" << "run_fit_sequence" << true;
         QTest::newRow("ticked, a term kept") << cli + "sc-neut-cwl_tb2ti2o7-heidi/project" << "run_fit_sequence" << true;
@@ -7554,17 +7555,8 @@ private slots:
             project = scan = QString::fromStdString(
                 edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/project_archive/pd-neut-cwl_cosio-d20_scan-3f.zip").scan_data_root);
         const auto removeScan = qScopeGuard([&] { if (!scan.isEmpty()) QDir(scan).removeRecursively(); });
-        // Stop rules that let a stage's fits run on until it has used up its iterations.
         const bool ticked = QString::fromUtf8(QTest::currentDataTag()).startsWith("ticked");
         const bool exhausted = QString::fromUtf8(QTest::currentDataTag()) == "out of iterations";
-        if (exhausted) {
-            auto strict = edi::load_project(project.toStdString());
-            strict.minimizer_stop_rules = "shift_su";
-            strict.minimizer_shift_tolerance = 1e-15;
-            strict.minimizer_chi_square_tolerance = 1e-18;
-            project = storage.filePath("strict");
-            edi::save_project(strict, project.toStdString());
-        }
         QPointF pointer;
         QStringList clicks, unclicked;  // in order: "fit" and "undo"; fits begun with no click
         QStringList hidden;           // fits whose ticked boxes are not the fit's
@@ -7775,18 +7767,6 @@ private slots:
             QVERIFY(subset.size() > 2);
             asked_for = subset;
         }
-        // These take more iterations than one stage has, in a few fits.
-        if (exhausted) {
-            QJsonArray subset;
-            auto source = edi::load_project(project.toStdString());
-            for (const auto& entry : edi::parameter_entries(source))
-                if (entry.parameter && entry.parameter->dependence == edi::Dependence::Independent &&
-                    (entry.path.ends_with("].scale") || entry.path.find("atom_site_moment") != std::string::npos ||
-                     entry.path.ends_with(".asym_fcj_sl") || entry.path.ends_with(".calib_twotheta_offset") ||
-                     entry.path.ends_with(".adp_iso")))
-                    subset << QString::fromStdString(entry.path);
-            asked_for = subset;
-        }
         // The Lorentz widths, one of which its check holds, on the 2k-point copy: drawing the full pattern after each
         // fit is what took the time, so the row stays inside the nightly limit of 240 s per test with every Undo,
         // re-selection and Fit click kept.
@@ -7799,7 +7779,11 @@ private slots:
                     subset << QString::fromStdString(entry.path);
             asked_for = subset;
         }
-        if (scan.isEmpty() && !ticked) {
+        if (exhausted) {
+            // Same offset-only case as auto_fit_cell.projects.project_files("angle-not-ended").
+            const QJsonArray offset{QStringLiteral("experiment.instrument.calib_twotheta_offset")};
+            arguments = {{"purpose", "Fit the model with Auto fit"}, {"givens", QJsonObject{{"subset", offset}}}};
+        } else if (scan.isEmpty() && !ticked) {
             const QString copy = storage.filePath("staged");
             arguments = staged_call(project, copy, asked_for);
             project = copy;
@@ -7831,7 +7815,7 @@ private slots:
             QCOMPARE(clicks.count("fit"), 1);
             QCOMPARE(out.at(0).value("scan").toObject().value("files").toInt(), 3);
         } else {
-            QCOMPARE(out.at(0).value("status").toString(), QString("done"));
+            QCOMPARE(out.at(0).value("status").toString(), exhausted ? QString("error") : QString("done"));
         }
         if (undo) QVERIFY2(clicks.contains("undo"), qPrintable(clicks.join(", ")));
         // Each is the button's own click, not a pointer drawn over it.
@@ -7894,8 +7878,9 @@ private slots:
                     ++i;
                 }
                 QVERIFY2(undidLimit, "The strict run shows an iteration-limit rejection and clicks Undo for that Fit");
-                if (report.value("status").toString() == "handed_back")
-                    QVERIFY2(report.value("project_restored").toBool(), "A hand-back restores the starting project");
+                QCOMPARE(report.value("status").toString(), QString("handed_back"));
+                QCOMPARE(report.value("reason").toString(), QString("not_converged:max_iterations"));
+                QVERIFY2(report.value("project_restored").toBool(), "The offset limit hands back the restored project");
             } else QVERIFY2(report.value("status").toString() != "handed_back", "This fixture keeps a fitted result");
             int rejected = 0, restarts = 0;
             for (qsizetype i = 0; i < ends.size(); ++i) {
