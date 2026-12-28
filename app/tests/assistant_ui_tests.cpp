@@ -4801,6 +4801,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
+        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
         if (!session->hasProject()) QVERIFY(session->startUntitledProject());
         auto* project = session->project();
         const auto settled = [&] { return !project->calculating() && project->viewSettled(); };
