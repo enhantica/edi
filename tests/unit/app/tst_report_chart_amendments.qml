@@ -10,6 +10,7 @@ import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import EasyApplication.Gui.Globals as Globals
+import "../../fixtures/scan_views/input.js" as Input
 
 Item {
     id: surface
@@ -35,20 +36,33 @@ Item {
             height: 40
         }
     }
+    Component {
+        id: stackedFactory
+        ScanViewChart {
+            mode: "stacked"
+            shown: true
+            width: 1000
+            height: 600
+        }
+    }
     TestCase {
         name: "ReportChartAmendments"
         when: windowShown
         property int savedPage
         property int savedTheme
-        property var paletteReference: Approved.reference(SettingsProof)
+        property string savedScheme
         function initTestCase() {
             savedTheme = Style.Colors.theme;
             savedPage = Globals.Vars.appBarCurrentIndex;
             surface.Window.window.width = surface.width;
             surface.Window.window.height = surface.height;
         }
+        function init() {
+            savedScheme = Preferences.colourScheme;
+        }
         function cleanup() {
             Session.closeProject();
+            Preferences.colourScheme = savedScheme;
             Style.Colors.theme = savedTheme;
             Globals.Vars.appBarCurrentIndex = savedPage;
         }
@@ -72,7 +86,7 @@ Item {
         function test_palette_functions_follow_data_for_few_and_many_patterns_data() {
             const rows = [];
             for (const dark of [false, true])
-                for (const scheme of paletteReference.schemes.map(row => row.id))
+                for (const scheme of Approved.activeSchemes)
                     for (const count of [3, 100])
                         rows.push({
                             tag: scheme + "-" + count + (dark ? "-dark" : "-light"),
@@ -83,29 +97,44 @@ Item {
             return rows;
         }
         function test_palette_functions_follow_data_for_few_and_many_patterns(data) {
-            verify(Session.createProject("palette_witness", "Independent empty experiments"), "The palette gate creates a real project without calculated data");
-            for (let i = 0; i < data.count; ++i)
-                verify(Session.project.createExperiment(), "The palette gate gives each requested place a real experiment identity");
-            for (let i = 0; i < 5; ++i)
+            const dense = data.count === 100;
+            if (dense) {
+                const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/scan_template/project"));
+                Input.dense(SettingsProof, root, false, data.count);
+                verify(Session.openProject(root), "The palette gate opens one real scan with a hundred independently named files");
+                const names = Probe.rows(Session.project.experiments).map(row => String(row.file).split("/").pop());
+                const expectedNames = Array.from({length: data.count}, (_, i) => "row_" + String(i).padStart(3, "0") + ".dat");
+                compare(names, expectedNames, "The hundred datasets retain their independent file identities in scan order");
+            } else {
+                verify(Session.createProject("palette_witness", "Independent empty experiments"), "The palette gate creates a real project without calculated data");
+                for (let i = 0; i < data.count; ++i)
+                    verify(Session.project.createExperiment(), "Each of the three named experiments gets its own palette position");
+                compare(Session.project.experiments.count, data.count, "The three pattern places belong to three actual experiments");
+            }
+            for (let i = Session.project.structures.count; i < 5; ++i)
                 verify(Session.project.createStructure(), "The icon witness creates each actual structure identity before checking its colour");
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-            verify(typeof Approved.getScheme(Preferences) === "string", "The single figure palette preference are available to every actual colour consumer");
             Approved.setScheme(Preferences, data.scheme);
-            const expected = Approved.colours(SettingsProof, data.scheme, "measured", data.count, data.dark, {
-                experiments: data.count,
-                structures: 5
-            });
-            const colors = Array.from({
-                length: data.count
-            }, (_, i) => String(AppColors.experiment(i)).toLowerCase());
-            compare(JSON.stringify(colors), JSON.stringify(expected), "Every app pattern place equals the approved categorical or independently computed shared-position Oklab shades");
-            const structures = Approved.colours(SettingsProof, data.scheme, "structures", Session.project.structures.count, data.dark, {
-                experiments: data.count,
-                structures: 5
-            });
-            compare(structures.length, 5, "All five real structure icons reach their independent categorical reference");
-            for (let i = 0; i < structures.length; ++i)
-                compare(String(AppColors.structure(i)).toLowerCase(), structures[i], "Structure icons consume their own independent count-aware group");
+            const palette = Approved.activeColours(SettingsProof, data.scheme, data.dark);
+            const structurePositions = dense ? [2, 3, 4, 5, 6] : [2, 3, 4, 6, 7];
+            compare(Session.project.structures.count, structurePositions.length, "All five real structure icons reach their independent categorical reference");
+            for (let i = 0; i < structurePositions.length; ++i)
+                compare(String(AppColors.structure(i)).toLowerCase(), palette[structurePositions[i]], "Structure icons consume their independently assigned positions");
+
+            if (dense) {
+                const chart = createTemporaryObject(stackedFactory, surface, {project: Session.project});
+                verify(chart !== null, "The dense scan reaches the real Stacked drawing");
+                compare(chart.scan.count, data.count, "The Stacked scan model contains every independently identified file");
+                const layer = findChild(chart, "scanView.stacked.layer");
+                verify(layer !== null, "The dense scan exposes its live Stacked layer");
+                tryVerify(() => layer.drawnDatasetCount > 0 && waitForRendering(chart), 8000, "The Stacked scan layer has a finished frame with real measured data");
+                const expected = Approved.patternColours(SettingsProof, data.scheme, data.count, data.dark, structurePositions);
+                const actual = Array.from({length: data.count}, (_, i) => String(layer.colourOf(i)).toLowerCase());
+                compare(actual, expected, "The real Stacked layer gives all hundred files the independently computed Oklab shades in file order");
+            } else {
+                const actual = Array.from({length: data.count}, (_, i) => String(AppColors.experiment(i)).toLowerCase());
+                compare(actual, [palette[0], palette[1], palette[5]], "Three experiments take the two reserved positions and the first shared position");
+            }
         }
 
         function test_scan_summary_uses_ui_font_size_and_equal_digit_slots() {
