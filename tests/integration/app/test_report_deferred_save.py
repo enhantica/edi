@@ -10,6 +10,10 @@ from tests.integration.app.test_e04_t1_projects import APP_TESTS, ROOT, runner
 ROUTES = ['deferred-pdf', 'deferred-html', 'deferred-excluded', 'immediate-pdf']
 
 
+def qt_function(route):
+    return 'test_finished_figures_survive_navigation_' + route.replace('-', '_')
+
+
 @pytest.fixture(scope='module')
 def deferred_save_run():
     receipts = {}
@@ -21,7 +25,7 @@ def deferred_save_run():
                 str(APP_TESTS / 'tst_report_deferred_save.qml'),
                 '-o',
                 '-,txt',
-                'ReportDeferredSave::test_finished_figures_survive_navigation:' + route,
+                'ReportDeferredSave::' + qt_function(route),
             ],
             cwd=ROOT,
             env={
@@ -48,9 +52,7 @@ def test_real_save_route_keeps_finished_content_and_completed_rows(deferred_save
         f'PASS   : edi_app::ReportDeferredSave::{phase}()' in output
         for phase in ['initTestCase', 'cleanupTestCase']
     ), 'The real application host must complete setup and teardown without a crash: ' + output
-    assert (
-        f'PASS   : edi_app::ReportDeferredSave::test_finished_figures_survive_navigation({route})'
-    ) in output, (
+    assert (f'PASS   : edi_app::ReportDeferredSave::{qt_function(route)}()') in output, (
         'The actual Save report and workflow navigation must retain the completed model, '
         f'its included PDF image content and only completed current rows ({route}): {output}'
     )

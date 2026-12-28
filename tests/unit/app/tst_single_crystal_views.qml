@@ -1358,9 +1358,8 @@ TestCase {
         const expected = Probe.rows(witness.project.currentExperiment.singleCrystalReflections);
         verify(expected.length > 100, "The reflection-list witness must exercise a long table rather than a one-page list");
         const table = reportReflectionTable(witness.preview.model, expected, witness.project.report);
-        let chart = null;
         tryVerify(() => {
-            chart = Review.find(witness.preview, "report.singleCrystal");
+            const chart = Review.find(witness.preview, "report.singleCrystal");
             return madeNearView(witness.preview, chart);
         }, 10000, "Scrolling through the report must finish loading its single-crystal chart");
         let actual;
@@ -1370,8 +1369,6 @@ TestCase {
         }, 10000, "The live Report page must render the reflection model with its production report table");
         Ui.scrollIntoView(actual);
         verify(waitForPolish(actual) && waitForRendering(actual), "The reflection report table must settle in the live viewport");
-        tryVerify(() => actual.mapToItem(witness.preview, 0, 0).y > chart.mapToItem(witness.preview, 0, chart.height).y,
-                  3000, "The rendered report reflection table must follow its single-crystal chart");
         const list = Render.descendants(actual).find(item => typeof item.positionViewAtIndex === "function" && item.count === expected.length);
         verify(list !== undefined, "A long report reflection table must expose its real scrolling row view");
         for (const index of [0, Math.floor(expected.length / 2), expected.length - 1]) {
@@ -1386,6 +1383,11 @@ TestCase {
                 return Ui.rendered(item) && labels === expectedLabels;
             }, 3000, "The first, middle and last report rows must render all seven complete reflection values, including row " + index);
         }
+        tryVerify(() => {
+            const chart = Review.find(witness.preview, "report.singleCrystal");
+            return chart !== null && chart.height > 0 && actual.height > 0 &&
+                actual.mapToItem(witness.preview, 0, 0).y > chart.mapToItem(witness.preview, 0, chart.height).y;
+        }, 10000, "The finished report reflection table is laid out after its single-crystal chart");
         const files = savedReportFiles(witness);
         const savedTable = reportReflectionTable(SettingsProof.htmlModel(files.html), expected);
         const html = SettingsProof.htmlEvolutionFacts(files.html);

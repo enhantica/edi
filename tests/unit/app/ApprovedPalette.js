@@ -1,5 +1,30 @@
 .pragma library
 .import "../../fixtures/scan_views/oklab.js" as Oklab
+const activeSchemes = ["main", "colourBlindSafe"];
+
+function activeColours(proof, token, dark) {
+    const name = {"main": "Main", "colourBlindSafe": "Colour-blind safe"}[token];
+    if (!name) throw Error("The shared figure palette must use an active ADR-0084 choice");
+    // The owner-approved table in the published palette provenance, independent of the embedded TSVs.
+    const document = proof.repoText("data/palettes/PROVENANCE.md");
+    const section = document.split("### " + name + "\n")[1]?.split("\n### ")[0] ?? "";
+    const colours = [];
+    for (const row of section.split("\n")) {
+        const values = /^\| figure \| (\d+) \| `(#[0-9A-F]{6})` \| `(#[0-9A-F]{6})` \|$/.exec(row);
+        if (values) colours[Number(values[1])] = values[dark ? 3 : 2].toLowerCase();
+    }
+    if (colours.length !== 11 || colours.filter(Boolean).length !== 11)
+        throw Error("Each approved active palette must provide all eleven positions: " + name);
+    return colours;
+}
+
+function patternColours(proof, token, count, dark, occupied = []) {
+    const palette = activeColours(proof, token, dark);
+    const places = [0, 1, 5, 6, 7, 8, 9, 10].filter(position => !occupied.includes(position));
+    if (count <= places.length) return places.slice(0, count).map(position => palette[position]);
+    return Array.from({length: count}, (_, i) => Oklab.gradient(palette[0], palette[1], i / (count - 1)));
+}
+
 function owner(proof) {
     return JSON.parse(typeof proof.repoText === "function" ? proof.repoText("tests/fixtures/chart_controls/owner.json") : proof.readFile("tests/fixtures/chart_controls/owner.json"));
 }
