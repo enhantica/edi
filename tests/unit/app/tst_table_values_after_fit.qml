@@ -79,6 +79,26 @@ TestCase {
         verify(new Set(pixels).size > 2, "The cell's value is drawn as text, not left empty");
         return {left, top, width, height, pixels: pixels.join()};
     }
+    function edgePixelMatches(first, second) {
+        if (first.width !== second.width || first.height !== second.height)
+            return false;
+        if (first.pixels === second.pixels)
+            return true;
+        // Run 52248425978 observed one OpenGL digit-edge pixel vary by up to two 8-bit RGB steps.
+        const firstPixels = first.pixels.split(","), secondPixels = second.pixels.split(",");
+        let changed = 0;
+        for (let index = 0; index < firstPixels.length; ++index) {
+            if (firstPixels[index] === secondPixels[index])
+                continue;
+            if (++changed > 1)
+                return false;
+            const old = Qt.color(firstPixels[index]), now = Qt.color(secondPixels[index]);
+            if (old.a !== now.a || ["r", "g", "b"].some(channel =>
+                    Math.abs(Math.round(old[channel] * 255) - Math.round(now[channel] * 255)) > 2))
+                return false;
+        }
+        return true;
+    }
     function reportDrawnCell(tag, stage, frame) {
         // Equal consecutive pixels share a run, so a failed row's output retains the entire cell.
         const runs = [];
@@ -140,13 +160,17 @@ TestCase {
         value.update();
         shown();
         const redrawn = drawn(value);
-        if (drawnAfter.pixels !== redrawn.pixels || drawnAfter.pixels === drawnBefore.pixels) {
+        const allowEdgePixel = !data.away && GraphicsInfo.api === GraphicsInfo.OpenGL;
+        const redrawMatches = allowEdgePixel ? edgePixelMatches(drawnAfter, redrawn) : drawnAfter.pixels === redrawn.pixels;
+        const staleMatches = allowEdgePixel && edgePixelMatches(drawnBefore, redrawn);
+        if (!redrawMatches || staleMatches || drawnAfter.pixels === drawnBefore.pixels) {
             reportDrawnCell(data.tag, "before", drawnBefore);
             reportDrawnCell(data.tag, "after", drawnAfter);
             reportDrawnCell(data.tag, "redrawn", redrawn);
         }
         verify(redrawn.pixels !== drawnBefore.pixels, "The new value looks different from the old one once the cell is drawn again");
         verify(drawnAfter.pixels !== drawnBefore.pixels, `After the fit the table draws ${value.text}, the value it holds, not ${textBefore} from before the fit`);
-        verify(drawnAfter.pixels === redrawn.pixels, "The table draws the same when the cell is drawn once more, so nothing in it was out of date");
+        verify(!staleMatches, "The OpenGL edge-pixel allowance still rejects the old drawn value");
+        verify(redrawMatches, "The table draws the same when the cell is drawn once more, so nothing in it was out of date");
     }
 }
