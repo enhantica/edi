@@ -897,7 +897,9 @@ Rectangle {
             const expected = legendNames.map((text, i) => ({text, color: asRgb(jmolLegend[i]), icon: true}));
             for (const viewport of ["wide", "narrow"]) {
                 const actual = browser[viewport];
-                const diagnostics = "\nPage errors: " + JSON.stringify(actual?.errors || []) + browserLog;
+                const diagnostics = "\nPage errors: " + JSON.stringify(actual?.errors || [])
+                                  + "\nWebGL context messages: " + JSON.stringify(actual?.contextMessages || [])
+                                  + browserLog;
                 verify(actual?.structureInstrumentation && actual.ready && actual.structures.length === 1
                        && actual.structures[0].canvases.some(canvas => canvas.draws > 0),
                        "The actual browser draws the native structure in the " + viewport + " report" + diagnostics);

@@ -18,6 +18,7 @@ from pathlib import Path
 
 OBSERVER = r"""<script>
 const errors = [];
+const contextMessages = [];
 const structureDraws = new WeakMap();
 const structureClears = new WeakMap();
 if (REQUIRE_STRUCTURE) {
@@ -49,8 +50,8 @@ const structureFacts = () => [...document.querySelectorAll('.structure-figure')]
     clearColours: structureClears.get(canvas) || []}))}));
 window.addEventListener('error', e => errors.push(String(e.message)));
 window.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
-if (REQUIRE_STRUCTURE) document.addEventListener('webglcontextcreationerror',
-  e => errors.push('WebGL: ' + e.statusMessage), true);
+if (COLLECT_CONTEXT_MESSAGES) document.addEventListener('webglcontextcreationerror',
+  e => contextMessages.push(e.statusMessage), true);
 const observeLoaded = () => {
   const deadline = performance.now() + RENDER_TIMEOUT;
   const report = async ready => {
@@ -81,6 +82,7 @@ const observeLoaded = () => {
           title: plot.layout?.title?.text,
           xTitle: plot.layout?.xaxis?.title?.text, yTitle: plot.layout?.yaxis?.title?.text};
       })};
+    if (COLLECT_CONTEXT_MESSAGES) result.contextMessages = contextMessages;
     if (HAS_EXTRA_OBSERVER) {
       try { result.extra = await EXTRA_OBSERVER; }
       catch (error) { errors.push(String(error)); }
@@ -140,12 +142,15 @@ class _ObserverHead(HTMLParser):
         )
 
 
-def _observed_html(html, name, timeout_ms, require_structure, extra_observer=None):
+def _observed_html(
+    html, name, timeout_ms, require_structure, extra_observer=None, *, context_messages=False
+):
     script = (
         OBSERVER
         .replace('CASE', name)
         .replace('RENDER_TIMEOUT', str(timeout_ms))
         .replace('REQUIRE_STRUCTURE', 'true' if require_structure else 'false')
+        .replace('COLLECT_CONTEXT_MESSAGES', 'true' if context_messages else 'false')
         .replace('HAS_EXTRA_OBSERVER', 'true' if extra_observer is not None else 'false')
         .replace('EXTRA_OBSERVER', extra_observer if extra_observer is not None else 'null')
     )
@@ -257,7 +262,12 @@ def observe(
     documents = {
         '/' + name: (
             _observed_html(
-                html, name, render_timeout_ms, require_structure_rendering, extra_observer
+                html,
+                name,
+                render_timeout_ms,
+                require_structure_rendering,
+                extra_observer,
+                context_messages=require_structure_rendering and diagnostics is not None,
             )
         ).encode()
         for name in viewports
