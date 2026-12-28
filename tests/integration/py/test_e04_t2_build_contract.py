@@ -303,6 +303,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'selector · Linux',
             'selector receipt · Linux · desktop',
             'selector receipt · Linux · browser',
+            'selector receipt · Linux · screen',
         }
         replay_names = {f'replay · {platform}' for platform in desktop_platforms}
         required |= replay_names | {'Qualify App cases · Linux'}
