@@ -2303,7 +2303,7 @@ def left_by_set_up(actor, data, points, regions, destination, *, show_actions, o
             )
         recipe_scale = cwl_setup_recipe('named-rows', points, regions)['phase_scale']
         assert [receipt[:4] for receipt in facts['estimates']] == [
-            [recipe_scale, regions, len(held), 'cwl_tch_pseudo_voigt']
+            [recipe_scale, [list(region) for region in regions], len(held), 'cwl_tch_pseudo_voigt']
         ], 'One successful Estimate sees the recipe scale, exclusions and peak profile applied'
     return (
         [(row['position'], row['intensity']) for row in held],
@@ -2410,9 +2410,8 @@ def test_cwl_setup_keeps_its_one_bank_boundary(main_actor, tmp_path, show_action
         ), 'The one-bank setup retains its real measured rows'
 
 
-def test_manual_load_keeps_all_cwl_banks_and_ordinary_defaults(main_actor, tmp_path):
-    actor = main_actor([[]])
-    assert actor.command('create', name='manual-banks')['reply']['created'], (
+def create_manual_cwl_experiment(actor, name):
+    assert actor.command('create', name=name)['reply']['created'], (
         'The ordinary manual-load control starts from its own project'
     )
     cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
@@ -2428,21 +2427,31 @@ def test_manual_load_keeps_all_cwl_banks_and_ordinary_defaults(main_actor, tmp_p
         'return p.createExperiment([p.dataLoadAnswer("instrument.setup_wavelength",1.494)]);})()',
     ), 'An ordinary calculation-only experiment receives the selected file'
     actor.until(lambda row: not row['ui']['project']['calculating'])
-    original_scale = setup_scales(actor.last['ui']['project'])
-    assert len(original_scale) == 1, 'The manual target starts with one linked scale'
-    data = tmp_path / 'manual-cwl.gsa'
-    expected = write_cwl_banks(data, 3)
+
+
+def load_manual_cwl_data(actor, data, bank_count):
     assert qml(
         actor,
         '(function(){const p=Session.project;p.askDataLoadOptions=false;'
         f'return p.loadDataInto(p.currentExperiment,{json.dumps(data.as_uri())});}})()',
-    ), 'The ordinary application Load data path accepts the same file with automatic options'
+    ), 'The ordinary application Load data path accepts the file with automatic options'
     actor.until(
         lambda row: (
-            len(row['ui']['project']['backgrounds']) == len(expected)
+            len(row['ui']['project']['backgrounds']) == bank_count
+            and all(bank['input_count'] for bank in row['ui']['project']['backgrounds'])
             and not row['ui']['project']['calculating']
         )
     )
+
+
+def test_manual_load_keeps_all_cwl_banks_and_ordinary_defaults(main_actor, tmp_path):
+    actor = main_actor([[]])
+    create_manual_cwl_experiment(actor, 'manual-banks')
+    original_scale = setup_scales(actor.last['ui']['project'])
+    assert len(original_scale) == 1, 'The manual target starts with one linked scale'
+    data = tmp_path / 'manual-cwl.gsa'
+    expected = write_cwl_banks(data, 3)
+    load_manual_cwl_data(actor, data, len(expected))
     project = actor.last['ui']['project']
     for bank, rows in zip(project['backgrounds'], expected, strict=True):
         assert bank['input_count'] == len(rows) and bank['input_first'] == rows[:4], (
@@ -2456,6 +2465,50 @@ def test_manual_load_keeps_all_cwl_banks_and_ordinary_defaults(main_actor, tmp_p
     assert any(scale != original_scale[0] for scale in scales), (
         'The ordinary load still estimates a scale from the measured data'
     )
+
+
+def test_manual_estimate_refusal_preserves_loaded_background_points(main_actor, tmp_path):
+    actor = main_actor([[]])
+    create_manual_cwl_experiment(actor, 'manual-estimate-refusal')
+    data = tmp_path / 'manual-observations.xye'
+    data.write_text('34.25 17.25 .75\n52.5 18.5 0\n')
+    load_manual_cwl_data(actor, data, 1)
+    bank = actor.last['ui']['project']['backgrounds'][0]
+    assert bank['input_count'] == 2 and bank['input_first'] == [
+        [34.25, 17.25, 0.75],
+        [52.5, 18.5, 0],
+    ], 'There is one usable observation before the exclusion'
+    loaded_points = point_rows(actor)
+    assert loaded_points, 'The ordinary load supplied background points to preserve'
+    assert (
+        qml(
+            actor,
+            '(function(){const e=Session.project.currentExperiment;'
+            'e.backgroundEstimateMode="manual";return e.backgroundEstimateMode;})()',
+        )
+        == 'manual'
+    ), 'Manual mode enables a user-initiated Estimate'
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    assert qml(
+        actor,
+        '(function(){const r=Session.project.currentExperiment.excludedRegions;'
+        'const i=r.addRow(); if(i<0)return false;'
+        'r.enter(i,"start","30");r.enter(i,"end","40");r.leaveRow(i);return !r.problem;})()',
+    ), 'The ordinary region editor excludes the only observation with positive uncertainty'
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    assert [30, 40] in setup_exclusions(actor), 'The exclusion remains applied before Estimate'
+    assert point_rows(actor) == loaded_points, 'The prior loaded points are still present'
+    receipt = qml(
+        actor,
+        '(function(){const p=Session.project, messages=[];'
+        'const capture=text=>messages.push(text);p.message.connect(capture);'
+        'try{return {applied:p.estimateBackground(),messages};}'
+        'finally{p.message.disconnect(capture);}})()',
+    )
+    assert receipt['applied'] is False and (
+        'No active data points; cannot estimate a background.' in receipt['messages']
+    ), 'The ordinary Estimate reached the estimator and refused for lack of usable observations'
+    assert point_rows(actor) == loaded_points, 'A refused Estimate preserves every prior point'
 
 
 def test_cwl_setup_uses_the_same_hrpt_background_and_model_reason_in_all_routes(main_actor):
@@ -2607,6 +2660,11 @@ def test_set_up_leaves_the_named_points_and_regions_with_shown_and_hidden_action
             assert held == points, f'{name}: the background has the named points and no other'
         else:
             assert len(held) > 2, f'{name}: without named points the background is estimated'
+            assert all(
+                not first <= position <= second
+                for position, _ in held
+                for first, second in regions
+            ), f'{name}: no estimated anchor lies inside a recipe exclusion'
     assert left['shown'] == left['hidden'], 'Showing the actions changes nothing that is left'
 
 
