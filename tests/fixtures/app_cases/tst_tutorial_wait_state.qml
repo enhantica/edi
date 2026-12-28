@@ -263,6 +263,32 @@ TestCase {
         compare(panel.stagedFolder, "file:///current");
     }
 
+    function test_the_card_says_why_its_file_did_not_arrive() {
+        const reason = "lemans.irf could not be fetched: Host not found";
+        beginLesson("instrument-file:lemans.irf");
+        const label = findChild(window, "tutorial.waiting");
+        const earlier = stagingRequest(201);
+        panel.afterStaging = stagingRequest(202);
+        Session.tutorialFilesFailed(earlier.request, reason);
+        verify(!label.visible, "an earlier request's failure is not this step's");
+        Session.tutorialFilesFailed(202, reason);
+        compare(panel.waitText, reason);
+        verify(label.visible);
+        // The card follows the page four times a second and keeps the reason.
+        wait(600);
+        compare(panel.waitText, reason);
+
+        panel.perform(panel.current.check);
+        verify(panel.afterStaging !== null, "Next asks again");
+        panel.updateWait();
+        verify(panel.waitText !== reason);
+        Session.tutorialFilesFailed(panel.afterStaging.request, reason);
+        compare(panel.waitText, reason);
+        panel.back();
+        panel.forward();
+        verify(!panel.waiting);
+    }
+
     function test_wait_explains_the_next_unsatisfied_check_and_clears_on_back() {
         const marker = chooserMarker.createObject(window.contentItem);
         beginLesson("menu-closed:test.tutorialChooser;files-saved");

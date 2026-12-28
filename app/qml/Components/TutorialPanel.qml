@@ -114,6 +114,8 @@ Popup {
     property bool fitAsked: false
     // Why that fit was refused, the card's reason until a fit can run.
     property string fitRefusal: ""
+    // Why the files this step loads did not arrive, the card's reason until Next asks for them again.
+    property string filesFailure: ""
     // Along the callout's edge facing the control, where the pointer points from.
     property point arrowAnchor: Qt.point(0, 0)
     readonly property real pointerAt: panel.side === "above" || panel.side === "below" ? panel.arrowAnchor.x - panel.x : panel.arrowAnchor.y - panel.y
@@ -574,6 +576,7 @@ Popup {
             };
             waiting.request = Session.stageTutorialFiles(!savingProject, panel.inputFiles());
             panel.afterStaging = waiting;
+            panel.filesFailure = "";
             return;
         }
         const project = Session.project;
@@ -2178,6 +2181,7 @@ Popup {
     function clearWait() {
         panel.endFitAsk();
         panel.fitRefusal = "";
+        panel.filesFailure = "";
         panel.waitStep = -1;
         panel.waitText = "";
     }
@@ -2191,7 +2195,7 @@ Popup {
             return;
         }
         const hint = panel.waitReason(clause);
-        panel.waitText = panel.fitRefusal !== "" ? qsTr("The fit did not run. %1").arg(panel.fitRefusal) : panel.repeatsInstruction(clause, hint) ? "" : hint;
+        panel.waitText = panel.fitRefusal !== "" ? qsTr("The fit did not run. %1").arg(panel.fitRefusal) : panel.filesFailure !== "" ? panel.filesFailure : panel.repeatsInstruction(clause, hint) ? "" : hint;
     }
 
     function waitReason(check) {
@@ -3913,8 +3917,16 @@ Popup {
             }
         }
         function onTutorialFilesFailed(request, message) {
-            if (panel.afterStaging !== null && panel.afterStaging.request === request)
+            const waiting = panel.afterStaging;
+            if (waiting !== null && waiting.request === request) {
                 panel.afterStaging = null;
+                if (panel.opened && waiting.run === panel.run && waiting.step === panel.step) {
+                    panel.filesFailure = message;
+                    panel.waitStep = panel.step;
+                    panel.updateWait();
+                    panel.place();
+                }
+            }
             if (request === panel.savingRequest)
                 panel.savingRequest = 0;
             RunLog.note(`tutorial files not available: ${message}`);
