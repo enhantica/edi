@@ -1289,7 +1289,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool control_prepared() const override {
         return (widget_relation_input_ && !widget_relation_input_->consumed) || (widget_creation_input_ && !widget_creation_input_->consumed);
     }
-    void rows_waiting_changed() override { emit rowsWaitingChanged(); }
+    void rows_waiting_changed() override;
     QString last_refusal() const override { return last_error_; }
     QString rename_structure(edi::Structure& structure, const std::string& name) override;
     QString apply_calc_method(edi::Structure& structure, const std::string& token) override;
@@ -3221,6 +3221,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     std::map<int, std::pair<OneWayAsk, QByteArray>> one_way_asked_;
     std::optional<OneWayAnswer> one_way_agreed_;
+    bool rows_waited_ = false;  // rowsWaiting as it was last told
     int one_way_question_ = 0;
     // Whether the edit may go on. Without a window to ask in, the call is itself the decision.
     bool agreedOneWay(OneWayAsk ask);

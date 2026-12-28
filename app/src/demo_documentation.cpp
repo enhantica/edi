@@ -387,14 +387,26 @@ std::optional<bool> DemoDriver::documentationAction(const QString& action) {
         }
         return true;
     }
+    // A load over data already in the project asks before it replaces them (edi ADR-0149): the walkthrough's user agrees.
+    const auto loaded = [this](ProjectViewModel& project, const std::function<bool()>& load) {
+        QString question;
+        const auto asked = QObject::connect(&project, &ProjectViewModel::oneWayAsked, this,
+                                            [&question](int, const QString& name) { question = name; });
+        bool started = load();
+        QObject::disconnect(asked);
+        if (!started && !question.isEmpty()) {
+            auto* ok = locate(question + ".ok", false);
+            started = ok != nullptr && QMetaObject::invokeMethod(ok, "click") && project.startedDataLoad() != 0;
+        }
+        return wait_for_load_question(project, started) != LoadWait::refused;
+    };
     if (action.startsWith("import-data:")) {
         auto* session = session_for(window_);
         const auto file = action.mid(12);
         // The load reads off the GUI thread (edi ADR-0110): the step goes on once it has ended, as the user would, or
         // once the load's options popup is open (edi ADR-0126), which the next step answers (choose:OK).
         if (!session || !session->project() || !QFileInfo(file).isFile() ||
-            wait_for_load_question(*session->project(), session->project()->loadData(0, QUrl::fromLocalFile(file))) ==
-                LoadWait::refused) {
+            !loaded(*session->project(), [&] { return session->project()->loadData(0, QUrl::fromLocalFile(file)); })) {
             fail("cannot load the tutorial measured data: " + file +
                  (session && session->project() ? ": " + session->project()->lastError() : QString()));
             return false;
@@ -409,9 +421,9 @@ std::optional<bool> DemoDriver::documentationAction(const QString& action) {
         QList<QUrl> files;
         for (const QString& name : folder.entryList(QDir::Files, QDir::Name)) files.append(QUrl::fromLocalFile(folder.filePath(name)));
         if (!session || !session->project() || session->project()->experimentModels().isEmpty() || files.size() < 2 ||
-            wait_for_load_question(*session->project(), session->project()->loadDatasets(
-                                                            session->project()->experimentModels().front(), files, true, true)) ==
-                LoadWait::refused) {
+            !loaded(*session->project(), [&] {
+                return session->project()->loadDatasets(session->project()->experimentModels().front(), files, true, true);
+            })) {
             fail("cannot load the scan's files from " + folder.path() +
                  (session && session->project() ? ": " + session->project()->lastError() : QString()));
             return false;

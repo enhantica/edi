@@ -92,10 +92,10 @@ TestCase {
         const dialog = openTypes(row);
         const tile = findChild(dialog.contentItem, `atomType.tile.${symbol}`);
         verify(tile, `The window has a tile for ${symbol}`);
-        mouseClick(tile);
-        const ok = dialog.standardButton(1024); // Dialog.Ok, where the window has one
-        if (dialog.visible && ok)
-            mouseClick(ok);
+        const point = Ui.clickPoint(tile);
+        verify(point, "The natural element tile accepts pointer input");
+        // ADR-0151 decision 4 commits the natural element on a double click.
+        mouseDoubleClickSequence(tile, point.x, point.y);
         closed(dialog);
     }
     function byNext(row, symbol) {
