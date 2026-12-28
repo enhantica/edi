@@ -334,7 +334,7 @@ def start_scan_on_project_fit(root, template):
 def check_selector_and_saved_series(folder):
     folder.mkdir()
     independent = folder / 'independent'
-    specimen(independent, 'rounding-hides-line', route='joint')
+    specimen(independent, 'rounding-hides-line', route='independent')
     banks = edi.Project.load(independent)
     banks.analysis.fitting_mode = 'independent'
     assert banks.analysis.fit().status == edi.FitStatus.NOT_PHYSICAL, (
@@ -363,7 +363,9 @@ def check_selector_and_saved_series(folder):
     specimen(series, 'parametric-factors')
     aggregate = edi.Project.load(series)
     result = aggregate.fit_joint_scan()
-    assert result.scan_outcome is not None, 'The fixture really produces a saved parametric fit'
+    assert result.status == edi.FitStatus.NOT_PHYSICAL
+    assert Path(result.where).name == 'negative-01.xye', 'The signed point decides the outcome'
+    assert Path(result.values_of).name == 'negative-02.xye', 'The fit returns the terminal point'
     aggregate.save()
     block = gemmi.cif.read_string(
         'data_analysis\n' + (series / 'analysis/analysis.edi').read_text()
@@ -420,19 +422,14 @@ def stage_banked_outcomes(independent, root):
 
 def check_saved_series_report(project, measures):
     rows = fit_report_rows(project)
-    patterns = {
-        'iterations': r'iterations',
-        'observations': r'observations|(?:data )?points',
-        'free': r'free parameters',
-        'quality': r'reduced.*(?:χ²|chi)|goodness of fit',
+    labels = {
+        'iterations': 'Iterations, whole series',
+        'observations': 'Points, whole series',
+        'free': 'Free parameters, whole series',
+        'quality': 'Reduced χ², whole series',
     }
-    for key, pattern in patterns.items():
-        (metric,) = [
-            entry
-            for entry in rows
-            if re.search(pattern, entry['label'], re.IGNORECASE)
-            and re.fullmatch(r'[-+0-9.eE]+', entry['text'])
-        ]
+    for key, label in labels.items():
+        (metric,) = [entry for entry in rows if entry['label'] == label]
         shown = Decimal(metric['text'])
         saved = Decimal(str(measures[key]))
         if key == 'quality':
@@ -461,9 +458,12 @@ def resumed_scan_receipt(root, signed_point, *, relink=False):
         rows = list(csv.DictReader(stream))
     assert len(rows) == 2, 'The fixture refits the gap before the app opens its saved results'
     quality = [float(row['fit_result.reduced_chi_square']) for row in rows]
+    point_name = f'{signed_point:02}'
+    if 'file_path' in rows[0]:
+        point_name = f'negative-{point_name}'
     receipt = {
         'location': continued.as_uri(),
-        'signedPoint': f'{signed_point:02}',
+        'signedPoint': point_name,
         'quality': [min(quality), max(quality)],
     }
     if relink:

@@ -316,11 +316,11 @@ CHAT_STAGE_DETAILS = r"""
 })
 """
 
-OPEN_STANDARD_FIT_STEP = """
+OPEN_AUTO_FIT_STEP = """
 (function (open) {
     const step = testAppObjects.snapshot().find(o => o.visible && o.enabled
         && o.objectName === 'assistant.activity.toggle'
-        && o.text.startsWith('Run the standard fit'));
+        && o.text === 'Run Auto fit');
     if (!step)
         return false;
     if (step.checked !== open)
@@ -1354,9 +1354,9 @@ def observe_lbco_report_chat(tmp_path):
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
         closing = report_documents(actor, tmp_path / 'closing', CHAT_ROOTS)
         native.qml(actor, CHAT_STEPS + '(true)')
-        await_playback(actor, lambda host: native.qml(host, OPEN_STANDARD_FIT_STEP + '(true)'))
+        await_playback(actor, lambda host: native.qml(host, OPEN_AUTO_FIT_STEP + '(true)'))
         expanded = report_documents(actor, tmp_path / 'expanded', EXPANDED_FIT_ROOTS)
-        native.qml(actor, OPEN_STANDARD_FIT_STEP + '(false)')
+        native.qml(actor, OPEN_AUTO_FIT_STEP + '(false)')
         link = report_link(closing)
         active = "assistantCurrentPage.pageName === 'report'"
         already_open = native.qml(actor, active)

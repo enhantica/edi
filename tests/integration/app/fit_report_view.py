@@ -13,7 +13,7 @@ CHAT_ROOTS = """[objects.find(item => item.objectName === 'assistant.messages').
 EXPANDED_FIT_ROOTS = """(() => {
     let step = objects.find(o => o.visible && o.checked
         && o.objectName === 'assistant.activity.toggle'
-        && o.text.startsWith('Run the standard fit'));
+        && o.text === 'Run Auto fit');
     while (step && !step.rowId)
         step = step.parent;
     return step ? [step.parent && step.parent.rowId === step.rowId ? step.parent : step] : [];

@@ -146,12 +146,14 @@ TestCase {
         const summary = () => results().filter(row => row[0] !== "Fitting time");
         const finalChi = () => fit.goodnessOfFit.split("→").pop().trim();
         AppState.open(AppState.Page.Analysis);
-        const status = findChild(window, "statusBar.fit.outcome");
-        tryVerify(() => status && status.visible && status.outcome === "notPhysical", 5000,
-                  "The completed scan displays its physical failure in the status bar");
+        let status;
+        tryVerify(() => {
+            status = findChild(window, "statusBar.fit.outcome");
+            return status && status.visible && status.outcome === "notPhysical";
+        }, 5000, "The completed scan displays its physical failure in the status bar");
         const before = outcomes();
         const scanSummary = summary();
-        const scanStatus = status.valueText;
+        compare(status.valueText, "Not physical", "The completed scan starts with current results");
         const ledger = SettingsProof.text(input.location, "analysis/results.csv");
         verify(before.every(row => row[1] !== "") && ledger.length > 0,
                "Both completed scan rows are visible and recorded");
@@ -169,10 +171,12 @@ TestCase {
                "The single fit displays its final chi-square and Fit Results before relinking");
 
         function verifyScan(message) {
-            tryVerify(() => project.readyForEdit() && fit.scanSummary && fit.outcome === "notPhysical"
-                      && status.visible && status.valueText === scanStatus
-                      && JSON.stringify(summary()) === JSON.stringify(scanSummary)
-                      && JSON.stringify(outcomes()) === JSON.stringify(before), 8000, message);
+            tryVerify(() => project.readyForEdit() && fit.scanSummary && fit.outOfDate
+                      && status.visible, 8000, message);
+            compare(fit.outcome, "notPhysical", "The restored scan keeps its physical failure");
+            compare(status.valueText, "Outdated", "The earlier scan is marked outdated after the Single edit");
+            compare(summary(), scanSummary, "The restored scan keeps its Fit Results summary");
+            compare(outcomes(), before, "The restored scan keeps both dataset outcomes");
             compare(SettingsProof.text(input.location, "analysis/results.csv"), ledger,
                     "The stored scan rows survive byte for byte");
         }
@@ -200,10 +204,15 @@ TestCase {
             compare(project.fit.outcome, "notPhysical",
                     "Opening the persisted scan retains the overall physical failure");
             const rows = Probe.rows(project.fit.results);
-            const physical = rows.find(row => /notPhysical/i.test(String(row.outcome)));
-            verify(physical, "The results table reads the unsuccessful scan outcome from disk");
-            verify((physical.metric + " " + physical.value).includes(input.signedPoint),
-                   "The app's overall result names the point that decides the physical outcome");
+            const overall = rows.find(row => row.metric === "Overall status");
+            verify(overall, "Fit Results shows the scan's overall status");
+            compare(overall.outcome, "notPhysical", "Fit Results reads the unsuccessful scan outcome from disk");
+            const outcomes = Probe.rows(project.datasets);
+            compare(outcomes.length, 2, "The experiment selector lists both saved datasets");
+            compare(outcomes.filter(row => row.fitOutcome === "notPhysical").map(row => row.name),
+                    [input.signedPoint], "Only the named signed dataset carries the physical failure");
+            verify(outcomes.every(row => row.fitted && row.fitOutcome !== ""),
+                   "The experiment selector carries a recorded outcome for both datasets");
             const quality = rows.find(row => /goodness.of.fit range/i.test(String(row.metric)));
             verify(quality, "The scan reader separately labels the quality range over both points");
             const bounds = String(quality.value).split("–").map(Number);
@@ -261,6 +270,8 @@ TestCase {
         compare(dataset.fitOutcome, earlier.outcome, "The saved dataset keeps its own outcome");
         verify(!dataset.isTemplate, "The reopened project holds a different dataset");
 
+        Ui.click(test, Probe, window, "appBar.tab.analysis");
+        Ui.click(test, Probe, window, "mainArea.tab.evolution");
         const evolution = project.evolution;
         evolution.xMode = 1;
         const parameters = Probe.rows(evolution.parameters);
@@ -269,16 +280,22 @@ TestCase {
         evolution.currentParameter = background;
         compare(evolution.count, 0, "Evolution cannot plot the saved values as the other dataset's fit");
         verify(!evolution.fitted, "The historical fit supplies no drawable Evolution values");
-        const note = findChild(window, "evolution.outOfDate");
-        verify(note, "The production Evolution chart has its notice label");
+        let note;
+        tryVerify(() => {
+            note = findChild(Ui.page(window), "evolution.outOfDate");
+            return !!note;
+        }, 5000, "The selected Evolution chart mounts its notice label");
         verify(!String(note.text).includes("as fitted"),
                "Evolution no longer labels a plot of the unchecked values");
 
         const qualification = earlier.name + ".xye, not checked on the saved values";
         verify(project.fit.status.includes(qualification),
                "The fitted status names whose numbers they are and says they are unchecked");
-        const status = findChild(window, "statusBar.fit.outcome");
-        verify(status && status.visible, "The reopened project displays the saved outcome");
+        let status;
+        tryVerify(() => {
+            status = findChild(window, "statusBar.fit.outcome");
+            return status && status.visible;
+        }, 5000, "The reopened project displays the saved outcome");
         compare(status.valueText, "Success, not checked",
                 "The visible historical outcome qualifies the successful fit");
         verify(status.ToolTip.text.includes(qualification),
@@ -396,9 +413,12 @@ TestCase {
 
         Session.closeProject();
         open(input.series);
-        const button = findChild(window, "statusBar.fit.outcome");
-        tryVerify(() => button && button.visible && button.clickable, 5000,
-                  "The saved series offers its actual result window");
+        Ui.click(test, Probe, window, "appBar.tab.analysis");
+        let button;
+        tryVerify(() => {
+            button = findChild(window, "statusBar.fit.outcome");
+            return button && button.visible && button.clickable;
+        }, 5000, "The saved series offers its actual result window");
         button.clicked();
         let table;
         tryVerify(() => {
@@ -426,7 +446,7 @@ TestCase {
             verify(Math.abs(Number(shown) - value) <= tolerance,
                    "The shown value belongs to the saved series at its shown precision");
         }
-        verify(!rows.some(row => /\bRwp\b|R.w.p./i.test(String(row.metric))),
+        verify(!rows.some(row => row.metric !== "Rwp range" && /\bRwp\b|R.w.p./i.test(String(row.metric))),
                "A whole-series window does not show a point's Rwp as its own");
     }
 
@@ -639,13 +659,13 @@ TestCase {
         tryCompare(project, "calculating", false, 15000,
                    "The no-fit signed calculation settles before the report captures the chart");
         AppState.open(AppState.Page.Report);
-        let page;
+        let page, preview;
         tryVerify(() => {
             page = Render.descendants(window.contentItem).find(item => item.pageName === "report");
-            return page && page.current;
-        }, 5000, "The real Report page opens on the no-fit signed calculation");
-        const preview = findChild(page, "report.preview");
-        verify(preview && waitForPolish(page) && waitForRendering(preview),
+            preview = page && page.current && findChild(page, "report.preview");
+            return !!preview;
+        }, 5000, "The real Report page mounts its preview for the no-fit signed calculation");
+        verify(waitForPolish(page) && waitForRendering(preview),
                "The finished report preview captures the live pattern figure");
         Ui.selectSidebarTab(test, page, "basic");
         Ui.expandGroup(test, Probe, window, "group.reportExport");
