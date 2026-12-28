@@ -152,7 +152,7 @@ WATCH_SCRIPT = """
         const values = {};
         const independent = selection(true, values);
         return {curve: samples.curve, axis: samples.axis, independent, values,
-                relations: relations()};
+                free: selection(false), relations: relations()};
     }
 
     const twoStages = scenario === 'twoStages';
@@ -335,7 +335,7 @@ WATCH_SCRIPT = """
             click.free = selection(false, click.values || null, paths);
         } else if (mixed) {
             click.values = {};
-            click.free = selection(false, click.values, paths);
+            click.free = selection(false, click.values);
             click.visible = button.visible;
             click.relations = relations();
         } else if (correlated) {
@@ -1539,6 +1539,17 @@ def visible_selection_after_undo(gap, undo):
     )
 
 
+def visible_held_selection(gap):
+    edits = [event for event in gap if SELECTION_CONTROL.match(control_name(event))]
+    return (
+        not any(control_name(event) == UNDO_CONTROL for event in gap)
+        and len(edits) == 2
+        and control_name(edits[0]) == control_name(edits[1])
+        and control_name(edits[0]).startswith('parameters.free.')
+        and visible_pair(edits)
+    )
+
+
 def check_mixed_site_playback(report, live, trace, clicks):
     assert any('Ba' in tie and 'La' in tie for tie in report['relations_added']), (
         'The LBCO fit adds the mixed-site Ba and La displacement relation'
@@ -1735,19 +1746,27 @@ def test_refits_the_rejected_profile_stage_with_lorentz_y_held(mixed_site_playba
     assert (
         y in clicks[0]['free'] and clicks[1]['visible'] and set(clicks[1]['free']) == {x, LA_ADP}
     ), 'The visible retry keeps X and the independent displacement free with Y held'
-    assert live[live.index('click') + 1 : live.index('attempt', live.index('click') + 1)] == [
-        'undo_attempt',
-        'undo_click',
-    ], 'The pointer clicks the real Undo button before the first retry'
+    assert not live[live.index('click') + 1 : live.index('attempt', live.index('click') + 1)], (
+        'The first retry continues its visible trial without a toolbar Undo'
+    )
     ui = trace['ui']
     fit_events = [i for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL]
     assert len(fit_events) >= 4 and visible_pair([ui[i] for i in fit_events[2:4]]), (
         'The held retry has one delivered attempt and completion on the visible Fit control'
     )
     gap = ui[fit_events[1] + 1 : fit_events[2]]
-    undo = [event for event in gap if control_name(event) == UNDO_CONTROL]
-    assert visible_selection_after_undo(gap, undo), (
-        'The rejected width trial visibly undoes and reselects before the retry'
+    assert visible_held_selection(gap), (
+        'The first retry visibly fixes only the held Free box without undoing the trial'
+    )
+    trial = trace['results'].get('1')
+    assert trial and trial['values'][y] < 0 and trial['free'] == clicks[0]['free'], (
+        'The published trial shows negative Lorentz-Y and its original Free boxes'
+    )
+    assert clicks[1]['values'] == (trial['values'] | {y: 0}), (
+        'The retry keeps every shown trial value and sets only the held Lorentz-Y to zero'
+    )
+    assert clicks[1]['relations'] == trial['relations'] == clicks[0]['relations'], (
+        'The retry keeps the original aliases and constraints from the trial'
     )
     labels = check_stage_labels(trace, fits)
     title, note = labels[1]
@@ -1772,14 +1791,9 @@ def check_closing_rollbacks(live, trace, late, fit_count):
     fit_events = [i for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL]
     assert len(fit_events) == 2 * fit_count, 'The work report records each actual Fit'
     gap = ui[fit_events[-3] + 1 : fit_events[-2]]
-    edits = [event for event in gap if SELECTION_CONTROL.match(control_name(event))]
-    assert (
-        not any(control_name(event) == UNDO_CONTROL for event in gap)
-        and len(edits) == 2
-        and control_name(edits[0]) == control_name(edits[1])
-        and control_name(edits[0]).startswith('parameters.free.')
-        and visible_pair(edits)
-    ), 'The closing trial continues with one delivered Free-box change and no intervening Undo'
+    assert visible_held_selection(gap), (
+        'The closing trial continues with one delivered Free-box change and no intervening Undo'
+    )
     tail = ui[fit_events[-1] + 1 :]
     undo = [event for event in tail if control_name(event) == UNDO_CONTROL]
     assert visible_pair(undo, enabled_at_start=False) and not any(
