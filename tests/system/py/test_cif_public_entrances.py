@@ -214,7 +214,7 @@ def test_public_entrances_account_for_every_alias_and_loop_cell(
     good = '0.271828' if numeric_coefficient else case.token(row)
     values = [good, '?', '.', "'?'", "''"]
     for value in [values[witness]]:
-        inputs.append(case.payload(kind, row, spelling, layout, value, atom_type_keys=keys))
+        inputs.append(case.payload(kind, row, spelling, layout, value))
         declarations.append((spelling, value, layout))
     results = observe(tmp_path, route, kind, inputs)
     for result, (name, value, shape) in zip(results, declarations, strict=True):
