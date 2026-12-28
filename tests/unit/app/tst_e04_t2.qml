@@ -420,6 +420,9 @@ TestCase {
             if (item.visible && item.objectName.startsWith("group.") && item.collapsed !== undefined)
                 item.collapsed = false;
         });
+        // Sidebar groups can cross the last pointer position while the layout
+        // changes. Compare both themes with the pointer outside those groups.
+        mouseMove(appWindow.contentItem, 1, 1);
         Style.Colors.theme = Style.Colors.LightTheme;
         tryCompare(Style.Colors, "themeForeground", "#1a1a1a", 2000, "ADR-0140: light primary ink reaches its declared value");
         // A theme change can recreate delegates while the expanded sidebar settles.
