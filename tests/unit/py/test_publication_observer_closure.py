@@ -14,7 +14,8 @@ RENAME = '_ZNSt10filesystem6renameERKNS_7__cxx114pathES3_RSt10error_code'
 RENAME_THROWING = '_ZNSt10filesystem6renameERKNS_7__cxx114pathES3_'
 
 
-def instrument(monkeypatch, tmp_path, imports, trace=None):
+def instrument(monkeypatch, tmp_path, imports, trace=None, *, platform='linux', delegates=None):
+    monkeypatch.setattr(build.sys, 'platform', platform)
     native, output = tmp_path / 'native', tmp_path / 'output'
     native.mkdir()
     output.mkdir()
@@ -23,7 +24,7 @@ def instrument(monkeypatch, tmp_path, imports, trace=None):
         path = native / name
         path.write_bytes(b'independent static input\n')
         archives[path] = imports[name]
-    delegates = {
+    delegates = delegates or {
         'publication_copy': COPY,
         'publication_copy_file': FILE,
         'publication_copy_file_throwing': FILE_THROWING,
@@ -38,7 +39,9 @@ def instrument(monkeypatch, tmp_path, imports, trace=None):
             symbol = next(
                 x.partition('=')[2] for x in command if x.startswith('--disassemble-symbols=')
             )
-            return delegates[symbol.lstrip('_')] if trace is None else trace
+            if trace is not None:
+                return trace
+            return delegates[symbol.lstrip('_')]
         if '--undefined-only' in command:
             return archives[Path(command[-1])]
         raise AssertionError('The observer uses only its declared typed and archive probes')
@@ -96,3 +99,54 @@ def test_two_possible_delegate_imports_refuse_ambiguous_binding(monkeypatch, tmp
         build.observe_publication_files(
             tmp_path, ['c++', 'app.a'], output, tmp_path / 'probe.o', native
         )
+
+
+def test_libcxx_overloads_keep_the_shared_error_pointer_delegate(monkeypatch, tmp_path):
+    prefix = '__ZNSt3__14__fs10filesystem'
+    paths = 'ERKNS1_4pathES4_'
+    error = 'PNS_10error_codeE'
+    copy = prefix + '6__copy' + paths + 'NS1_12copy_optionsE' + error
+    file = prefix + '11__copy_file' + paths + 'NS1_12copy_optionsE' + error
+    rename = prefix + '8__rename' + paths + error
+    link = prefix + '18__create_hard_link' + paths + error
+    delegates = {
+        'publication_copy': copy,
+        'publication_copy_file': file,
+        'publication_rename': rename,
+        'publication_hard_link': link,
+    }
+    native, output, calls = instrument(
+        monkeypatch,
+        tmp_path,
+        {'app.a': '\n'.join(' U ' + name for name in (copy, file, rename, link))},
+        platform='darwin',
+        delegates=delegates,
+    )
+    _, _, names = build.observe_publication_files(
+        tmp_path, ['c++', 'app.a'], output, tmp_path / 'probe.o', native
+    )
+    assert names == {
+        copy: '_publication_copy',
+        file: '_publication_copy_file',
+        rename: '_publication_rename',
+        link: '_publication_hard_link',
+    }
+    assert set(calls[0][1:-1]) == {f'--redefine-sym={old}={new}' for old, new in names.items()}
+
+
+def test_two_wrappers_cannot_replace_the_same_typed_import(monkeypatch, tmp_path):
+    delegates = {
+        'publication_copy': COPY,
+        'publication_copy_file': FILE,
+        'publication_rename': RENAME,
+        'publication_hard_link': LINK,
+        'publication_copy_file_throwing': FILE,
+    }
+    native, output, calls = instrument(
+        monkeypatch, tmp_path, {'app.a': ' U ' + FILE}, delegates=delegates
+    )
+    with pytest.raises(RuntimeError, match='same typed import'):
+        build.observe_publication_files(
+            tmp_path, ['c++', 'app.a'], output, tmp_path / 'probe.o', native
+        )
+    assert not calls, 'An ambiguous redirect cannot rewrite any archive'

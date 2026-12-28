@@ -731,17 +731,30 @@ extern "C" bool operation_file_rename_static(const QString& source, const QStrin
     if (result) sealCommitted(target);
     return result;
 }
+// Call the shared libc++ exports directly: an inline overload could coalesce with a rewritten
+// copy in a linked archive. The export's null error pointer selects throwing behavior.
+#if defined(__APPLE__)
+using PublicationError = std::error_code*;
+#else
+using PublicationError = std::error_code&;
+#endif
+
 extern "C" bool publication_copy_file(const std::filesystem::path& source,
                                       const std::filesystem::path& target,
                                       std::filesystem::copy_options options,
-                                      std::error_code& error) {
+                                      PublicationError error) {
     ownerCoreAttempt();
     sealBeforeCopy(QString::fromStdString(source.string()),
                    QString::fromStdString(target.string()));
+#if defined(__APPLE__)
+    const bool result = std::filesystem::__copy_file(source, target, options, error);
+#else
     const bool result = std::filesystem::copy_file(source, target, options, error);
+#endif
     if (result) sealAfterCopy(QString::fromStdString(target.string()));
     return result;
 }
+#if !defined(__APPLE__)
 // The throwing copy_file, which the app and the core also call.
 extern "C" bool publication_copy_file_throwing(const std::filesystem::path& source,
                                                const std::filesystem::path& target,
@@ -753,13 +766,19 @@ extern "C" bool publication_copy_file_throwing(const std::filesystem::path& sour
     if (result) sealAfterCopy(QString::fromStdString(target.string()));
     return result;
 }
+#endif
+
 extern "C" void publication_copy(const std::filesystem::path& source,
                                  const std::filesystem::path& target,
-                                 std::filesystem::copy_options options, std::error_code& error) {
+                                 std::filesystem::copy_options options, PublicationError error) {
     ownerCoreAttempt();
     sealBeforeCopy(QString::fromStdString(source.string()),
                    QString::fromStdString(target.string()));
+#if defined(__APPLE__)
+    std::filesystem::__copy(source, target, options, error);
+#else
     std::filesystem::copy(source, target, options, error);
+#endif
     // Recursive standard-library work has no user callbacks inside it. Retain
     // its complete live result before the caller can validate or roll it back.
     auto* p = sealProbe;
@@ -788,14 +807,20 @@ extern "C" void publication_copy(const std::filesystem::path& source,
     }
 }
 extern "C" void publication_rename(const std::filesystem::path& source,
-                                   const std::filesystem::path& target, std::error_code& error) {
+                                   const std::filesystem::path& target, PublicationError error) {
     ownerCoreAttempt();
     sealBeforeRename(QString::fromStdString(source.string()),
                      QString::fromStdString(target.string()));
+#if defined(__APPLE__)
+    std::filesystem::__rename(source, target, error);
+    if (!error || !*error) sealCommitted(QString::fromStdString(target.string()));
+#else
     std::filesystem::rename(source, target, error);
     if (!error) sealCommitted(QString::fromStdString(target.string()));
+#endif
 }
 
+#if !defined(__APPLE__)
 // The throwing rename, which the core also calls.
 extern "C" void publication_rename_throwing(const std::filesystem::path& source,
                                             const std::filesystem::path& target) {
@@ -806,14 +831,21 @@ extern "C" void publication_rename_throwing(const std::filesystem::path& source,
     sealCommitted(QString::fromStdString(target.string()));
 }
 
+#endif
+
 extern "C" void publication_hard_link(const std::filesystem::path& source,
                                       const std::filesystem::path& target,
-                                      std::error_code& error) {
+                                      PublicationError error) {
     ownerCoreAttempt();
     sealBeforeCopy(QString::fromStdString(source.string()),
                    QString::fromStdString(target.string()));
+#if defined(__APPLE__)
+    std::filesystem::__create_hard_link(source, target, error);
+    if (!error || !*error) sealAfterCopy(QString::fromStdString(target.string()));
+#else
     std::filesystem::create_hard_link(source, target, error);
     if (!error) sealAfterCopy(QString::fromStdString(target.string()));
+#endif
 }
 
 namespace {
