@@ -402,12 +402,19 @@ QJsonObject saveContinuation(const QString& source, const QStringList& spec) {
         const auto afterNew = state(session);
         const auto newBytes = image(newer);
         const auto afterNewError = session.lastError();
+        QSignalSpy published(&session, &Session::localProjectSaved);
+        QSignalSpy settled(&session, &Session::deferredSaveSettled);
         questions.answer(oldRequest, "copy");
-        turn();
-        const bool sameOwner = afterNewOwner && session.project() == afterNewOwner.data();
-        const bool unchanged = sameOwner && !afterNewOwner->saving() && !afterNewOwner->calculating() &&
+        // The reply is invoked directly. The extra event-loop turn can refresh the displayed
+        // calculation independently of the reply, so take the scientific snapshot before it.
+        const bool keptState = afterNewOwner && session.project() == afterNewOwner.data() &&
+                               !afterNewOwner->saving() && !afterNewOwner->calculating() &&
                                afterNewOwner->viewSettled() && session.lastError() == afterNewError &&
-                               state(session) == afterNew && image(newer) == newBytes;
+                               state(session) == afterNew;
+        turn();
+        const bool unchanged = keptState && afterNewOwner && session.project() == afterNewOwner.data() &&
+                               !afterNewOwner->saving() && session.lastError() == afterNewError &&
+                               published.isEmpty() && settled.isEmpty() && image(newer) == newBytes;
         return {{"serialized", false},
                 {"preserved", unchanged},
                 {"newPublished", QFileInfo(newer + "/project.edi").isFile()},

@@ -112,11 +112,17 @@ void sealMutate(const QString& at) {
                  std::filesystem::file_size(physical) == length,
              "The replacement retains the exact original file size and modification time");
     } else if (p->mutation == "same-size" || p->mutation == "same-size-intensity") {
-        const auto before = std::filesystem::last_write_time(path.toStdString());
-        const auto length = std::filesystem::file_size(path.toStdString());
         QFile file(path);
         need(file.open(QIODevice::ReadOnly),
              "The equal-size stimulus reads its actual authored bytes");
+        // Qt encodes native macOS filenames in decomposed UTF-8.
+#if defined(__APPLE__)
+        const auto physical = std::filesystem::path(QFile::encodeName(file.fileName()).constData());
+#else
+        const auto physical = file.filesystemFileName();
+#endif
+        const auto before = std::filesystem::last_write_time(physical);
+        const auto length = std::filesystem::file_size(physical);
         auto bytes = file.readAll();
         file.close();
         if (p->mutation == "same-size-intensity") {
@@ -131,9 +137,9 @@ void sealMutate(const QString& at) {
             bytes.replace("independent content A", "independent content B");
         }
         write(path, bytes);
-        std::filesystem::last_write_time(path.toStdString(), before);
-        need(std::filesystem::last_write_time(path.toStdString()) == before &&
-                 std::filesystem::file_size(path.toStdString()) == length,
+        std::filesystem::last_write_time(physical, before);
+        need(std::filesystem::last_write_time(physical) == before &&
+                 std::filesystem::file_size(physical) == length,
              "The edited frame retains the exact original file size and modification time");
     } else if (p->mutation == "remove")
         need(QFile::remove(path), "The planned file is actually removed");
@@ -300,7 +306,8 @@ Image sealArchivePayload(const QByteArray&, const QString&);
 thread_local std::function<void(const QString&, const QString&)> beforeSaveMove;
 bool sealBeforeRename(const QString& from, const QString& to) {
     if (beforeSaveMove) beforeSaveMove(from, to);
-    if (!lateSaveDestination.isEmpty() && to == lateSaveDestination && !lateSaveArrived) {
+    if (!lateSaveDestination.isEmpty() && !lateSaveArrived &&
+        sealPath(to) == sealPath(lateSaveDestination)) {
         if (lateSaveArrival == "rename")
             makeLateSaveDirectory();
         else if (lateSaveArrival.isEmpty()) {
@@ -944,7 +951,7 @@ QJsonObject lateSaveName(const QString& source, const QStringList& spec) {
     lateSaveDestination.clear();
     lateSaveArrival.clear();
     return {{"reached", reached}, {"saved", saved}, {"error", error},
-            {"bytes", QString::fromUtf8(bytes)}, {"keptSource", current == source},
+            {"bytes", QString::fromUtf8(bytes)}, {"keptSource", sealPath(current) == sealPath(source)},
             {"sameFolder", sameFolder}, {"samePermissions", samePermissions}, {"empty", empty}};
 }
 }  // namespace
