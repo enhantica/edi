@@ -644,6 +644,7 @@ void toolAnswers(const QString& project, const QString& receipt, const QJsonArra
                  const ToolRunHook& watch = {}, const ToolRunHook& settled = {}, int timeout = 90000,
                  const QStringList& ends = {QStringLiteral("idle")}, const std::function<bool()>& closed = {},
                  const std::function<void(edi_app::Session&)>& opening = {}) {
+    QVERIFY2(qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS"), "Set EDI_UI_RECORD_RESULTS: without it no answer is written");
     const auto restore = offlinePeer(tools, receipt);
     QQmlApplicationEngine engine;
     edi_app::configure_engine(engine);
@@ -7452,6 +7453,8 @@ private slots:
         for (const auto& row : expected.held) held << QString::fromStdString(row.path + " " + row.rule);
         QVERIFY2(!rows.filter(QRegularExpression("^everything (accepted|reduced|undone) ")).isEmpty(),
                  "HRPT reaches the fit of everything before reporting the held terms");
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
                                            {"arguments", QJsonObject{{"purpose", "Fit the model"}, {"givens", QJsonObject{}}}}}};
         QList<QJsonObject> out;
@@ -12638,6 +12641,9 @@ int main(int argc, char** argv) {
             return connection_services_tests(1, programOnly) + copilot_follow_up_tests(1, programOnly);
         }
 #endif
+        // A shown fit can take Qt's limit of 5 minutes, and that limit ends the whole program. A wait inside a test is
+        // shorter than 8 minutes, so with 15 it fails that test alone.
+        if (!qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT")) qputenv("QTEST_FUNCTION_TIMEOUT", "900000");
         AssistantUiTests tests;
         QTEST_SET_MAIN_SOURCE_PATH  // cppcheck-suppress unknownMacro ; Qt Test's own macro
         int failed = QTest::qExec(&tests, argc, argv);
