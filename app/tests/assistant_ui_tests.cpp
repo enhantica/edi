@@ -628,6 +628,7 @@ void toolAnswers(const QString& project, const QString& receipt, const QJsonArra
                  const ToolRunHook& watch = {}, const ToolRunHook& settled = {}, int timeout = 90000,
                  const QStringList& ends = {QStringLiteral("idle")}, const std::function<bool()>& closed = {},
                  const std::function<void(edi_app::Session&)>& opening = {}) {
+    QVERIFY2(qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS"), "Set EDI_UI_RECORD_RESULTS: without it no answer is written");
     const auto restore = offlinePeer(tools, receipt);
     QQmlApplicationEngine engine;
     edi_app::configure_engine(engine);
@@ -7286,6 +7287,8 @@ private slots:
             rows << QString::fromStdString(row->name + " " + row->status + " " + row->reason);
         for (const auto& row : expected.held) held << QString::fromStdString(row.path + " " + row.rule);
         QVERIFY2(rows.filter(QRegularExpression("^everything ")).size() == 2, qPrintable(rows.join('\n')));
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
                                            {"arguments", QJsonObject{{"purpose", "Fit the model"}, {"givens", QJsonObject{}}}}}};
         for (const bool shown : {false, true}) {
