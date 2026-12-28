@@ -1,5 +1,7 @@
 """Public checks for workflow predecessor outputs and trusted runner routing."""
 
+import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -411,3 +413,85 @@ def test_platform_report_verdict_tracks_the_plan(
     assert run_report.main() == expected, (
         'A platform report requires planned stages and reports any failed or cancelled stage'
     )
+
+
+REPORT_WITH_JOBS = """
+import json, os, runpy, sys
+sys.path.insert(0, 'tools/ci')
+if sys.argv[1].endswith('run_report.py'):
+    import run_report
+    run_report.jobs = lambda *_: json.loads(os.environ['FOUND_JOBS'])
+    sys.argv = sys.argv[1:]
+    sys.exit(run_report.main())
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+
+
+@pytest.mark.parametrize(
+    ('cadence', 'fault', 'expected'),
+    [
+        ('push', '', 0),
+        ('push', 'part missing', 1),
+        ('push', 'part failed', 1),
+        ('push', 'step skipped', 1),
+        ('push', 'step absent', 1),
+        ('push', 'step on another part', 1),
+        ('platform', '', 0),
+        ('platform', 'part missing', 1),
+        ('platform', 'part failed', 1),
+    ],
+)
+def test_the_macos_report_requires_every_planned_part(tmp_path, cadence, fault, expected):
+    root = WORKFLOWS.parents[1]
+    planned = subprocess.run(
+        [sys.executable, 'tools/ci/ci_shard.py', 'matrix', 'macOS', cadence],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    parts = json.loads(planned)
+    interface = "Check the assistant's interface"
+    ran_on = parts[0] if fault == 'step on another part' else parts[-1]
+    jobs = [{'name': f'{stage} · macOS', 'conclusion': 'success'} for stage in ('native', 'build')]
+    for part in parts[:-1] if fault == 'part missing' else parts:
+        ran = cadence == 'push' and part == ran_on and fault != 'step skipped'
+        step = {'name': interface, 'conclusion': 'success' if ran else 'skipped'}
+        steps = [] if fault == 'step absent' else [step]
+        jobs.append({'name': f'test · macOS · {part}', 'conclusion': 'success', 'steps': steps})
+    if fault == 'part failed':
+        jobs[-2]['conclusion'] = 'failure'
+    script = tmp_path / 'report.py'
+    script.write_text(REPORT_WITH_JOBS, encoding='utf-8')
+    shim = tmp_path / 'python3'
+    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n', encoding='utf-8')
+    shim.chmod(0o755)
+    step = next(
+        s
+        for s in CI['report-macos']['steps']
+        if s.get('name') == "Every job's and step's result on this platform"
+    )
+    env = os.environ | {
+        'PATH': f'{tmp_path}{os.pathsep}{os.environ["PATH"]}',
+        'FOUND_JOBS': json.dumps(jobs),
+        'APP_PLATFORM': 'macOS',
+        'MODE': 'full',
+        'CI_CADENCE': 'night',
+        'MACOS_CADENCE': cadence,
+        'MACOS_TEST_SHARDS': planned,
+        'GITHUB_REPOSITORY': 'enhantica/edi',
+        'GITHUB_RUN_ID': '1',
+        'GITHUB_TOKEN': 'fixture-token',
+        'GITHUB_STEP_SUMMARY': str(tmp_path / 'summary.md'),
+    }
+    done = subprocess.run(
+        ['bash', '-e', '-o', 'pipefail', '-c', step['run']],
+        cwd=root,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    print(done.stdout, done.stderr)
+    assert done.returncode == expected, 'The report requires the planned parts and their steps'

@@ -207,7 +207,7 @@ jobs:
         run: |
           for platform in Linux macOS Windows WebAssembly; do
             cadence=$CADENCE
-            if [ "$platform" = macOS ] && [ "$MACOS_CADENCE" = platform ]; then cadence=platform; fi
+            if [ "$platform" = macOS ]; then cadence=$MACOS_CADENCE; fi
             echo "$platform=$(python3 tools/ci/ci_shard.py matrix "$platform" "$cadence")" >> "$GITHUB_OUTPUT"
             static=$(python3 tools/ci/ci_shard.py static "$platform")
             if [ "$platform" = macOS ] && [ "$MACOS_CADENCE" != pr ]; then static=0; fi
@@ -1443,11 +1443,20 @@ jobs:
           MODE: ${{ needs.changes.outputs.mode }}
           CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
           LINUX_TEST_SHARDS: ${{ needs.changes.outputs.shards_linux }}
+          MACOS_CADENCE: ${{ needs.changes.outputs.macos_cadence }}
+          MACOS_TEST_SHARDS: ${{ needs.changes.outputs.shards_macos }}
         run: |
           set --
           if [ "$APP_PLATFORM" = Linux ] && [ "$CI_CADENCE" = night ]; then
             set -- --test-shards "$LINUX_TEST_SHARDS" --require-step "The app's Qt Quick Test tier" \
               --require-step 'The UI test against the one committed image set'
+          elif [ "$APP_PLATFORM" = macOS ]; then
+            set -- --test-shards "$MACOS_TEST_SHARDS"
+            # The macOS full run gives the assistant's interface tests a part of their own.
+            if [ "$MACOS_CADENCE" = push ]; then
+              parts=$(python3 tools/ci/ci_shard.py unit-matrix macOS push assistant_ui)
+              set -- "$@" --require-step-on "Check the assistant's interface" "$parts"
+            fi
           fi
           python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --mode "$MODE" "$@"
 
@@ -2103,7 +2112,7 @@ jobs:
 
   # CIF cases run on Linux for release candidates and on macOS in its weekly full run (ADR-0147).
   cif-macos:
-    timeout-minutes: 90  # runs in the macOS full run only, which has not passed yet
+    timeout-minutes: 120  # no green run yet; the tests may take 85, and the set-up and the uploads need the rest
     name: CIF · macOS · ${{ matrix.part }}/36
     if: ${{ !cancelled() && needs.build-macos.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' }}
     environment: crysta-source
@@ -2116,7 +2125,7 @@ jobs:
       SYSTEM_PARTS: 36
       SYSTEM_TIER: cif
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 90
+      JOB_MINUTES: 120
     strategy:
       fail-fast: false
       matrix:

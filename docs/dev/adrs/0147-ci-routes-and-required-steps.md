@@ -123,7 +123,10 @@ run them. `Report` compares that list with what the parts recorded.
   have a fifth part of their own, about 175 with its set-up; by the times of the steps that ended, each of the other
   four needs about 150.
   More parts were rejected: each repeats about 20 minutes of set-up and builds the shared set-up of the project tests again.
-- The macOS system parts have 120 minutes; the one with most of the tutorial walks needs about 77.
+- The macOS report requires every planned test part, and a green step of the assistant's interface tests on the part
+  planned for them.
+- The macOS system parts have 120 minutes; the one with most of the tutorial walks needs about 77. The macOS CIF parts have
+  120 too: their test step may take 85, and the set-up and the uploads need the rest.
 - The Linux system parts have 90 minutes for a time. At 30, twelve of the 24 were cut (2026-12-26), so there were no
   times to split them by. The first full run whose parts all end gives those times; then the parts are split by them
   and the limit goes back to 30. More parts now was rejected: without times they would be split by count again.

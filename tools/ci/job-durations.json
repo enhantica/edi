@@ -76,7 +76,7 @@
   "unmeasured": {
     "ci.yml/builders": {"limit": 120, "why": "for now; 30 is the rule. A browser app takes over an hour with two compilers, and with four the machine was shut down. The first full run whose parts all end gives the times, and the limit goes back to 30"},
     "ci.yml/cif": {"limit": 90, "why": "runs in a release candidate only; none has passed with these parts yet"},
-    "ci.yml/cif-macos": {"limit": 90, "why": "runs in the macOS full run only, which has not passed yet"},
+    "ci.yml/cif-macos": {"limit": 120, "why": "no green run yet; the test step may take 85 minutes, and the set-up before it and the uploads after it need the rest"},
     "ci.yml/native-linux": {"limit": 85, "why": "with a new crysta version the build reached its limit of 55 minutes, 164 of 165 files done; 39.4 minutes for the whole job before that"},
     "ci.yml/two-threads-linux": {"limit": 50, "why": "27.9 minutes in run 52240648216, 26 of them compiling; a slower machine had compiled only 63 of 100 files after 21 minutes"},
     "ci.yml/native-windows": {"limit": 170, "why": "a cold build reached its limit of 60 minutes on 25 December, 109 of the last 147 files done; 54.4 minutes before that"},
