@@ -17,7 +17,9 @@ from tests.system.py.test_tutorial_pattern_toolbar import app_buttons, assert_ap
 
 REFERENCE = json.loads((ROOT / 'tests/fixtures/tutorial_cases/app_chart.json').read_text())
 with (ROOT / 'data/palettes/main.tsv').open(newline='') as table:
-    MAIN = {(row['role'], row['index']): row['light'] for row in csv.DictReader(table, delimiter='\t')}
+    MAIN = {
+        (row['role'], row['index']): row['light'] for row in csv.DictReader(table, delimiter='\t')
+    }
 # ADR-0084 gives the first experiment position 0 and the first structure position 2.
 HOVER_COLOURS = {
     'meas.0': MAIN['figure', '0'],

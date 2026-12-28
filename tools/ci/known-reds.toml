@@ -23845,7 +23845,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "The complete report has no standalone free-parameter list, so its tables cannot match the notebook list’s column vocabulary in this fixture."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:252"
+error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:254"
 issue = "500"
 
 [[test]]
