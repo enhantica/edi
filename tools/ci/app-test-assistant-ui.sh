@@ -9,11 +9,6 @@ case "$mode" in
     *) echo "Unknown assistant UI case group: $mode" >&2; exit 2 ;;
 esac
 export QT_QPA_PLATFORM=offscreen
-# With a file named, the output goes there too, line by line: a run that is cut keeps what it had.
-if [[ -n ${EDI_ASSISTANT_UI_LOG:-} ]]; then
-    mkdir -p "$(dirname "$EDI_ASSISTANT_UI_LOG")"
-    exec > >(tee -i "$EDI_ASSISTANT_UI_LOG") 2>&1
-fi
 functions=$("$runner" -functions)
 ordinary=()
 slow_off=()

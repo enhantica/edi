@@ -125,9 +125,9 @@ run them. `Report` compares that list with what the parts recorded.
   More parts were rejected: each repeats about 20 minutes of set-up and builds the shared set-up of the project tests again.
 - The macOS report requires every planned test part, and a green step of the assistant's interface tests on the part
   planned for them.
-- On macOS the assistant's interface tests stop after 205 minutes and also write their output to a file, uploaded with
-  the outcomes, so a part that is cut keeps its record. The other macOS steps that take minutes and had no limit (the
-  C++ tests, the CLI projects, the assistant's edits, the screenshot capture; at most 8 measured) have 30.
+- On macOS the assistant's interface tests stop after 205 minutes. Their results stay in the step's log, which is filtered
+  and is there after a cut too. The other macOS steps that take minutes and had no limit (the C++ tests, the CLI projects,
+  the assistant's edits, the screenshot capture; at most 8 measured) have 30.
 - The macOS system parts have 120 minutes; the one with most of the tutorial walks needs about 77. The macOS CIF parts have
   120 too: their test step may take 85, and the set-up and the uploads need the rest.
 - The Linux system parts have 90 minutes for a time. At 30, twelve of the 24 were cut (2026-12-26), so there were no

@@ -874,14 +874,13 @@ jobs:
           pixi run -e app --skip-deps app-test-online-search || status=1
           exit $status
       # The assistant's interface tests take most of the assistant's time, so they are a unit of their own. On macOS they
-      # end well before the job does, so that their record is uploaded.
+      # end well before the job does.
       - name: Check the assistant's interface
         timeout-minutes: ${{ runner.os == 'macOS' && 205 || 360 }}
         if: ${{ steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_CI_APP_TRANSFER: '1'
           EDI_ASSISTANT_UI_CASES: ${{ env.APP_PLATFORM == 'Linux' && env.CI_CADENCE == 'night' && 'ordinary' || 'all' }}
-          EDI_ASSISTANT_UI_LOG: ${{ runner.os == 'macOS' && 'build/outcomes/assistant-ui.txt' || '' }}
         run: pixi run -e app --skip-deps app-test-assistant-ui
       - name: Check the slow shown Auto fit cases
         if: ${{ steps.shard.outputs.assistant_ui_slow == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
@@ -1062,11 +1061,7 @@ jobs:
         uses: ./.github/actions/store
         with:
           artifact: outcomes-${{ env.APP_PLATFORM }}-test-${{ steps.shard.outputs.k }}-${{ github.run_attempt }}
-          # The assistant's interface tests on macOS write their output there, as text.
-          withhold: ${{ runner.os == 'macOS' }}
-          path: |
-            build/outcomes/*.jsonl
-            build/outcomes/assistant-ui.txt
+          path: build/outcomes/*.jsonl
           if-no-files-found: ignore
 
   # What the app's Python tests read and the app makes in minutes: the onboarding capture and the GUI watchdog's
