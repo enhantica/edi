@@ -1586,14 +1586,15 @@ def visible_held_selection(gap, clicks, after_fits, held):
         and control_name(edits[0]).startswith('parameters.free.')
         and visible_pair(edits)
         and len(delivered) == 1
-        and held_box_click(delivered[0], held, control_name(edits[0]))
+        and delivered[0]['control'] == control_name(edits[0])
+        and held_box_click(delivered[0], held)
     )
 
 
-def held_box_click(event, held, control):
+def held_box_click(event, held):
     return (
         event['path'] == held
-        and event['control'] == control
+        and re.fullmatch(r'parameters\.free\.\d+', event['control']) is not None
         and event['before'] is True
         and event['after'] is False
     )

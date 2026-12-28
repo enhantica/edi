@@ -24,6 +24,7 @@ WATCH = r"""
     const undo = named('appBar.button.undo');
     if (!fit || !undo || !testAppObjects.beginSolverTrace())
         return false;
+    WATCH_FREE_CLICKS
 
     const watch = Qt.createQmlObject('import QtQml; QtObject { property var log }', fit);
     watch.objectName = 'shownFitValuesObserver';
@@ -177,7 +178,7 @@ WATCH = r"""
     snapshot('before');
     return true;
 })()
-""".replace('    let point = null;', shown.FREE_CLICK_WATCH + '\n    let point = null;')
+""".replace('WATCH_FREE_CLICKS', shown.FREE_CLICK_WATCH)
 LOG = 'testAppObjects.snapshot().find(o => o.objectName === "shownFitValuesObserver").log'
 
 
@@ -699,7 +700,7 @@ def assert_first_held_continuation(trace, solvers, start, stop, held):
         for before, seen in pairwise([free, *observed_free])
     ), 'Only the held Free box may clear between the continuing trial and its retry'
     clicks = [row for row in gap if row['kind'] == 'free-click']
-    assert len(clicks) == 1 and shown.held_box_click(clicks[0], held, clicks[0]['control']), (
+    assert len(clicks) == 1 and shown.held_box_click(clicks[0], held), (
         'The continuation must click the original held Free box and turn it off'
     )
     assert any(
