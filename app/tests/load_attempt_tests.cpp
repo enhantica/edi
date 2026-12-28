@@ -4300,6 +4300,9 @@ private slots:
             QTest::addRow("%s, closed on the explaining card", name) << lesson(number) << kind << QStringLiteral("explained");
             QTest::addRow("%s, Next as the dialog fades in", name) << lesson(number) << kind << QStringLiteral("reopened");
         }
+        // Its card before Create asks for a choice in the dialog.
+        QTest::newRow("a choice, back after Create") << lesson("3.17") << experiments << QStringLiteral("created");
+        QTest::newRow("a choice, back and Cancel") << lesson("3.17") << experiments << QStringLiteral("chosen");
     }
     void aTutorialsCreateCardGoesBackToItsDialog() {
         QFETCH(QString, tutorial);
@@ -4385,11 +4388,32 @@ private slots:
         toStep(way == QLatin1String("explained") ? opening + 1 : create);
         if (QTest::currentTestFailed()) return;
         QCOMPARE(made(), std::size_t{0});
+        const auto back = [&](int to) {
+            for (int i = 0; i < 5 && step() > to; ++i) {
+                ask(QStringLiteral("back()"));
+                QTRY_VERIFY_WITH_TIMEOUT(settled(), 20000);
+            }
+            QCOMPARE(step(), to);
+        };
+        if (way == QLatin1String("created")) {
+            click(QStringLiteral("statusBar.tutorial.next"));
+            QTRY_VERIFY_WITH_TIMEOUT(made() == 1 && step() == create + 1 && !dialog() && settled() && rests(), 20000);
+            back(create - 1);
+            if (QTest::currentTestFailed()) return;
+            ask(QStringLiteral("forward()"));
+            QTRY_COMPARE_WITH_TIMEOUT(step(), create + 1, 5000);
+            QCOMPARE(made(), std::size_t{1});
+            return;
+        }
+        if (way == QLatin1String("chosen")) {
+            back(create - 1);
+            if (QTest::currentTestFailed()) return;
+        }
         if (way != QLatin1String("straight")) {
             const int from = step();
             cancel();
             if (QTest::currentTestFailed()) return;
-            if (way == QLatin1String("fading")) {
+            if (way == QLatin1String("fading") || way == QLatin1String("chosen")) {
                 QVERIFY(dialog() && !dialogOpen());
             } else {
                 QTRY_VERIFY_WITH_TIMEOUT(!dialog(), 20000);
@@ -4405,7 +4429,7 @@ private slots:
             QTest::qWait(500);
             QVERIFY(step() >= create);
         } else if (way != QLatin1String("straight")) {
-            if (way == QLatin1String("fading")) {
+            if (way == QLatin1String("fading") || way == QLatin1String("chosen")) {
                 // Next twice within the fade: the dialog still fading out is not the one the opening step asks for.
                 ask(QStringLiteral("forward()"));
                 QCOMPARE(step(), opening);

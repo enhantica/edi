@@ -300,7 +300,7 @@ Popup {
                 return;
             }
             readyAgain.tries = 0;
-            if (panel.backToOpening())
+            if (panel.leaveClosedDialog())
                 return;
             panel.perform(panel.current.check);
             if (!panel.holds(panel.current.check)) {
@@ -312,7 +312,7 @@ Popup {
             }
         } else if (panel.current && !panel.current.check) {
             // A step that only explains a control of a dialog closed since.
-            if (panel.backToOpening())
+            if (panel.leaveClosedDialog())
                 return;
         } else if (panel.current && (panel.current.check ?? "").startsWith("free-choice")) {
             // A Free · all (Fixed · all) already in effect: the menu closes as the choice would have closed it.
@@ -336,16 +336,20 @@ Popup {
         const dialog = panel.createDialogOf(panel.current);
         return dialog !== "" && !AppState.dialogIsOpen(dialog);
     }
-    // Back to the step that opens this step's Create dialog, once that has been closed with its work not done: what the
-    // step asks for or explains is only there (edi ADR-0064). False for every other step.
-    function backToOpening() {
+    // What this step asks for or explains is only in its Create dialog (edi ADR-0064). Once that is closed, on past the
+    // dialog's steps when one of them already has its result, else back to the step that opens it. False for every
+    // other step.
+    function leaveClosedDialog() {
         if (!panel.createDialogClosed())
             return false;
         const dialog = panel.createDialogOf(panel.current);
-        // Create pressed on an earlier step than its own: the steps go on.
         for (let at = panel.step + 1; panel.createDialogOf(panel.steps[at]) === dialog; ++at) {
-            if (panel.steps[at].check && panel.holds(panel.steps[at].check))
-                return false;
+            if (panel.steps[at].check && panel.holds(panel.steps[at].check)) {
+                panel.step = Math.min(at + 1, panel.steps.length - 1);
+                panel.arrivedForward = true;
+                panel.show();
+                return true;
+            }
         }
         for (let at = panel.step - 1; at >= 0; --at) {
             if ((panel.steps[at].check ?? "").startsWith("shown:" + dialog)) {
@@ -1366,6 +1370,10 @@ Popup {
         const structure = project ? project.currentStructure : null;
         const experiment = project ? project.currentExperiment : null;
         const near = (item, value) => item !== null && Math.abs(item.value - Number(value)) < 0.0005;
+        // A control in a Create dialog counts only while that is open, not as it fades out. The rows Create adds stay.
+        const dialog = name === "rows" ? "" : panel.createDialogOf({ target: argument });
+        if (dialog !== "" && !AppState.dialogIsOpen(dialog))
+            return false;
         switch (name) {
         case "files-saved":
             return panel.filesSaved;
@@ -1594,10 +1602,7 @@ Popup {
             }
         case "shown":
             {
-                // A dialog, popup or control on screen. A Create dialog fading out is not.
-                const dialog = panel.createDialogOf({ target: argument });
-                if (dialog !== "" && !AppState.dialogIsOpen(dialog))
-                    return false;
+                // A dialog, popup or control on screen.
                 const item = panel.locate(argument);
                 return item !== null && item.visible && ItemLocator.shown(item);
             }
