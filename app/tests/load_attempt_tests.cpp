@@ -1493,8 +1493,8 @@ private slots:
     // for nothing runs and nothing changes. Asked for, the standard fit sequence runs as the user's fit and moves the
     // values; with a parameter free there is no offer, and Fit fits the free parameters only.
     // The standard sequence's starting reduced chi-square, worked out apart from it: on a copy of the project as it
-    // is, the first fitted stage's parameters freed, and that fit's pre-fit record over the whole scope (every fitted
-    // experiment, jointly when there are several) read before its first iteration.
+    // is, with the first group's own parameters and its companion directions freed. Read the ordinary fit's
+    // preamble over the whole scope before its first iteration.
     static double sequence_start(const edi::Project& from) {
         edi::Project copy = from;
         const bool joint = edi::fit_kind(copy) == "joint";
@@ -1503,9 +1503,10 @@ private slots:
         const auto fitted = std::find_if(plan.stages.begin(), plan.stages.end(),
                                          [](const auto& stage) { return stage.skipped.empty() && !stage.paths.empty(); });
         if (fitted == plan.stages.end()) return -1.0;
+        std::set<std::string> first(fitted->paths.begin(), fitted->paths.end());
+        first.insert(fitted->with.begin(), fitted->with.end());
         for (auto& entry : edi::parameter_entries(copy))
-            if (std::find(fitted->paths.begin(), fitted->paths.end(), entry.path) != fitted->paths.end())
-                entry.parameter->free = true;
+            if (first.contains(entry.path)) entry.parameter->free = true;
         double starting = -1.0;
         const auto read = [&](const edi::FitPreamble& preamble) { starting = preamble.pre_fit.reduced_chi_square; };
         try {
@@ -1557,8 +1558,7 @@ private slots:
         return {arrow->section(QStringLiteral(" → "), 0, 0), shown.last().section(QStringLiteral(" → "), 0, 0)};
     }
 
-    // A standard fit that hands back reads "Handed back" and names its stage; a single fit that did not converge
-    // still reads "Not converged". The staged fit runs out of iterations.
+    // Auto fit reaches its fit limit with work left and hands back the state it kept. A plain fit has its own outcome.
     void handBackReadsHandedBack() {
         QQmlApplicationEngine engine;
         configure_engine(engine);
@@ -1591,32 +1591,67 @@ private slots:
         results.setScan(summary);
         QCOMPARE(results.text(0, QStringLiteral("value")), QStringLiteral("Handed back"));
 
-        // A stop rule the magnetic stage does not meet in its 100 iterations.
-        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project");
-        project.minimizer_stop_rules = "shift_su";
-        project.minimizer_chi_square_tolerance = 1e-18;
-        project.minimizer_shift_tolerance = 1e-6;
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        project.path = dir.path().toStdString();
-        project.metadata.path = project.path;
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("structures")));
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("experiments")));
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("analysis")));
+        QVERIFY(write(dir.filePath(QStringLiteral("project.edi")), "_edi.schema_version 3\n"));
+        QVERIFY(write(dir.filePath(QStringLiteral("analysis/analysis.edi")),
+                      "_edi.schema_version 3\n_fitting_mode.type independent\n"));
+        const QString example = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        const QByteArray crystal = bytes(example + QStringLiteral("/structures/lbco.edi"));
+        const QByteArray bank = bytes(example + QStringLiteral("/experiments/hrpt.edi"));
+        // Independent banks with different cell, width and scale starts use the fit limit in retries.
+        struct Start { double cell, width, scale; };
+        constexpr std::array<Start, 7> starts{{
+            {0.99, 0.50, 2.0}, {1.025, 2.5, 20.0}, {0.96, 0.8, 4.0}, {1.05, 3.0, 7.0},
+            {1.035, 0.13, 0.8}, {0.92, 0.04, 0.5}, {1.08, 4.0, 50.0},
+        }};
+        for (std::size_t i = 0; i < starts.size(); ++i) {
+            const QByteArray suffix = QByteArray::number(static_cast<int>(i));
+            QByteArray structure = crystal;
+            QByteArray experiment = bank;
+            structure.replace("data_lbco", "data_lbco" + suffix);
+            experiment.replace("data_hrpt", "data_hrpt" + suffix);
+            experiment.replace("\nlbco ", "\nlbco" + suffix + " ");
+            QVERIFY(write(dir.filePath(QStringLiteral("structures/lbco%1.edi").arg(i)), structure));
+            QVERIFY(write(dir.filePath(QStringLiteral("experiments/hrpt%1.edi").arg(i)), experiment));
+        }
+        auto project = edi::load_project(dir.path().toStdString());
+        QCOMPARE(project.experiments.size(), starts.size());
+        QCOMPARE(project.structures.size(), starts.size());
         for (edi::NamedSlot& slot : edi::named_slots(project)) slot.parameter->free = false;
+        for (std::size_t i = 0; i < starts.size(); ++i) {
+            const auto [cell, width, scale] = starts[i];
+            auto& lattice = project.structures[i]->cell;
+            auto& experiment = *project.experiments[i];
+            auto& profile = experiment.peak;
+            lattice.length_a.value = cell * lattice.length_a.value.get();
+            lattice.length_c.value = cell * lattice.length_c.value.get();
+            for (auto* term : {&profile.broad_gauss_u, &profile.broad_gauss_v, &profile.broad_gauss_w})
+                (*term)->value = width * (*term)->value.get();
+            auto& factor = experiment.linked_structure().scale;
+            factor.value = scale * factor.value.get();
+        }
         ProjectViewModel model(std::move(project), nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(!model.calculating(), 20000);
         QVERIFY(model.fit()->autoFitOffered());
         QSignalSpy running(model.fit(), &FitViewModel::runningChanged);
         model.fit()->startAuto();
-        QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 600000));
+        QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !model.fit()->running(); }, 120000));
         QCOMPARE(model.fit()->outcome(), QStringLiteral("handedBack"));
-        QCOMPARE(model.fit()->status(), QStringLiteral("Handed back at Step 9: Magnetic moments Mx, My, Mz"));
-        // The results window's Overall status row is the sequence's, not the kept stage's own ending.
+        const QString handed = QStringLiteral("Handed back");
+        QCOMPARE(model.fit()->status(), handed);
+        // The results window shows the run's ending alongside the result it kept.
         FitResultListModel* shown = model.fit()->results();
-        QVERIFY(shown->count() > 0);
+        QVERIFY2(shown->count() > 0 && model.project().fit_result.iterations > 0, "The hand-back kept a fitted result");
         QCOMPARE(shown->text(0, QStringLiteral("metric")), QStringLiteral("Overall status"));
         QCOMPARE(shown->text(0, QStringLiteral("outcome")), QStringLiteral("handedBack"));
-        QCOMPARE(shown->text(0, QStringLiteral("value")), QStringLiteral("Handed back at Step 9: Magnetic moments Mx, My, Mz"));
+        QCOMPARE(shown->text(0, QStringLiteral("value")), handed);
+        QVERIFY2(!model.fit()->goodnessOfFit().isEmpty(), "The kept result is shown to the user");
 
-        // A plain fit of the same project that stops short is not a hand-back, in the status bar or the window.
+        // A plain fit stopped by its iteration limit has its own outcome in the status bar and the window.
         auto single = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/fit_quality/uncertainty");
         QTemporaryDir single_dir;
         QVERIFY(single_dir.isValid());
@@ -1966,8 +2001,14 @@ private:
         edi::FitSequenceCallbacks callbacks;
         callbacks.on_start = [&](const edi::FitPreamble& preamble) {
             ++starts;
-            QVERIFY(near(preamble.pre_fit.rwp, rwp_start));
-            QVERIFY(near(preamble.pre_fit.reduced_chi_square, start / (8 - 1)));
+            QCOMPARE(preamble.n_points_fitted, std::size_t{8});
+            const auto directions = preamble.n_free;
+            QVERIFY2(directions > 0 && directions < preamble.n_points_fitted, "The first trial has positive degrees of freedom");
+            const double degrees = double(preamble.n_points_fitted - directions);
+            QCOMPARE(preamble.pre_fit.degrees_of_freedom, degrees);
+            QCOMPARE(preamble.pre_fit.observation_weight, squares);
+            QVERIFY2(near(preamble.pre_fit.rwp, rwp_start), "Both banks contribute to starting Rwp");
+            QVERIFY2(near(preamble.pre_fit.reduced_chi_square, start / degrees), "The pooled start uses the first trial's free directions");
         };
         callbacks.on_iteration = [&](const edi::IterationRecord& record) { steps.push_back(record); };
         edi::FitSequenceOptions options;
@@ -1975,8 +2016,7 @@ private:
         const edi::FitSequenceReport report = edi::run_fit_sequence(project, options, callbacks);
         QCOMPARE(starts, 1);
         QVERIFY(!steps.empty());
-        // The first stage fits the flat pattern alone, already at its best, so both still stand at the start.
-        if (!exact) QVERIFY(near(steps.front().rwp, rwp_start));
+        if (!exact) QVERIFY2(near(steps.front().rwp, rwp_start), "The flat bank still counts when it cannot improve");
         QVERIFY(near(steps.back().rwp, rwp_end));
         QVERIFY(report.rwp.has_value() && near(*report.rwp, rwp_end));
         QVERIFY(project.fit_result.prof_wr_factor.has_value() && near(*project.fit_result.prof_wr_factor, rwp_end));
@@ -2236,11 +2276,15 @@ private slots:
             QVERIFY(stages_took > 0.0);
             QVERIFY2(traced.fit_result.fitting_time >= stages_took && traced.fit_result.fitting_time <= call_took,
                      qPrintable(QStringLiteral("%1 s recorded, %2 to %3 s taken").arg(traced.fit_result.fitting_time).arg(stages_took).arg(call_took)));
-            // Every fit has its row, and every iteration of each is told.
-            int staged = 0;
-            for (const auto& stage : told.stages) staged += stage.iterations;
-            QVERIFY(staged > 0);
-            QCOMPARE(reported, staged);
+            // The phase-scale preparation counts in the total without streaming live iterations.
+            int staged = 0, preparation = 0;
+            for (const auto& stage : told.stages) {
+                staged += stage.iterations;
+                for (const auto& fit : stage.fits)
+                    if (fit.reason == "phase_scales") preparation += fit.iterations;
+            }
+            QVERIFY2(preparation > 0 && staged > preparation, "The report counts preparation and live fits");
+            QCOMPARE(reported, staged - preparation);
             QCOMPARE(traced.fit_result.iterations, staged);
             QVERIFY(first_stage.has_value());
             QVERIFY(std::abs(first_stage.value_or(0.0) - pooled_start) <= 1e-6 * pooled_start);
@@ -2267,7 +2311,7 @@ private slots:
     }
 
     // A background emptied on the Experiment page is estimated by the auto fit on its own copy. The status bar counts
-    // its terms while they are held and while they are fitted, before the project has them, and reads the project
+    // its terms while the first group fits them, before the project has them, and reads the project
     // again once the fit ends or is cancelled. The time recorded covers that estimate and leaves out a caller's own
     // work between two stages.
     void autoFitCountsAGeneratedBackground() {
@@ -2318,15 +2362,11 @@ private slots:
         seen.clear();
         QVERIFY(run());
         const int terms = static_cast<int>(model.project().experiments[0]->background_terms.size());
-        QVERIFY(terms > 0);
+        QCOMPARE(terms, 12);
         QVERIFY(!terms_early);
         QVERIFY(seen.size() > 1);
-        // Held with the rest at first, then freed together by the background stage.
         QCOMPARE(seen.front().free + seen.front().fixed, held + terms);
-        bool freed = false;
-        for (std::size_t at = 1; at < seen.size(); ++at)
-            freed = freed || (seen[at].free - seen[at - 1].free == terms && seen[at - 1].fixed - seen[at].fixed == terms);
-        QVERIFY(freed);
+        QCOMPARE(model.fit()->outcome(), QStringLiteral("success"));
         QCOMPARE(rows.freeCount() + rows.fixedCount(), held + terms);
         QCOMPARE(rows.freeCount(), seen.back().free);
 
@@ -2352,6 +2392,15 @@ private slots:
         stages.finish(stepped);
         calls += seconds();
         QVERIFY(stages.report().result.has_value());
+        QVERIFY2(!stages.report().stages.empty(), "Auto fit reports its initial profile group");
+        const auto& first = stages.report().stages.front();
+        QCOMPARE(first.name, std::string("profile.cell"));
+        QCOMPARE(first.status, std::string("accepted"));
+        QCOMPARE(seen.front().free, static_cast<int>(first.added.size()));
+        for (int term = 0; term < terms; ++term) {
+            const auto path = "experiment.background[" + std::to_string(term) + "].coef";
+            QVERIFY2(std::ranges::find(first.added, path) != first.added.end(), path.c_str());
+        }
         const double recorded = stepped.fit_result.fitting_time;
         const auto& result = stages.report().result;
         QCOMPARE(result ? result->elapsed_ms / 1000.0 : -1.0, recorded);
@@ -9359,8 +9408,15 @@ private slots:
         QVERIFY2(!refusal.startsWith(QStringLiteral("Not calculated until ")), qPrintable(refusal));
     }
 
-    // The part of a project that has data is fitted: its result stays, and the rest is said to wait for its data.
+    void aFitOfTheMeasuredPartReportsNoFailure_data() {
+        QTest::addColumn<bool>("anchored");
+        QTest::newRow("wavelength held") << true;
+        QTest::newRow("wavelength free") << false;
+    }
+
+    // The measured part can be fitted once its wavelength anchors the scale of the cell.
     void aFitOfTheMeasuredPartReportsNoFailure() {
+        QFETCH(const bool, anchored);
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString folder = root.filePath(QStringLiteral("project"));
@@ -9371,15 +9427,35 @@ private slots:
         QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, false), qPrintable(session.lastError()));
         const QString lab = folder + QStringLiteral("/experiments/lab.edi");
         const QByteArray text = bytes(lab);
-        QVERIFY(write(lab, text.left(text.indexOf("loop_\n_data."))));
+        const auto loop = text.indexOf("loop_\n_data.");
+        QVERIFY2(loop > 0, "The saved laboratory pattern has a measured loop to remove");
+        QVERIFY(write(lab, text.left(loop)));
         QVERIFY2(session.openProject(QUrl::fromLocalFile(folder)), qPrintable(session.lastError()));
         ProjectViewModel* project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        auto* wavelength = project->parameterNamed(QStringLiteral("d1a.instrument.setup_wavelength"));
+        QVERIFY2(wavelength && wavelength->isFree(), "The neutron wavelength is free in the joint example");
+        if (anchored) wavelength->setFree(false);
+        QCOMPARE(wavelength->isFree(), !anchored);
         FitViewModel* fit = project->fit();
+        QSignalSpy refused(fit, &FitViewModel::refused);
         QSignalSpy running(fit, &FitViewModel::runningChanged);
         fit->start();
         QVERIFY(QTest::qWaitFor([&] { return running.count() >= 2 && !fit->running(); }, 120000));
-        QCOMPARE(fit->outcome(), QStringLiteral("success"));
+        if (anchored) {
+            QCOMPARE(fit->outcome(), QStringLiteral("success"));
+            QCOMPARE(fit->status(), QStringLiteral("Success"));
+            QCOMPARE(refused.size(), 0);
+            QVERIFY2(!fit->goodnessOfFit().isEmpty(), "The fit kept a result for the measured pattern");
+        } else {
+            QCOMPARE(fit->outcome(), QStringLiteral("failed"));
+            QCOMPARE(fit->status(), QStringLiteral("Failed"));
+            QCOMPARE(refused.size(), 1);
+            const QString reason = refused.first().at(0).toString();
+            QVERIFY2(reason.contains(QStringLiteral("singular")) && reason.contains(QStringLiteral("d1a.wavelength")) &&
+                         reason.contains(QStringLiteral("fix the wavelength")), qPrintable(reason));
+            QVERIFY2(fit->goodnessOfFit().isEmpty(), "The unanchored fit produced no result");
+        }
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         const QString waits = QStringLiteral("Not calculated until lab has measured data");
         QCOMPARE(project->experimentModels().at(0)->pattern()->calculationError(), waits);
