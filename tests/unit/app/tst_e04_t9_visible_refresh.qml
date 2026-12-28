@@ -52,10 +52,18 @@ TestCase {
         }
         return high === expected.maximum ? "" : "curve loses the independently requested maximum";
     }
-    function test_one_calculation_visible_once_hidden_zero_then_latest_once_data() {
-        return ChartOracle.datasets();
+    function test_silicon_sepd_visible_refresh() {
+        checkVisibleRefresh("D1");
     }
-    function test_one_calculation_visible_once_hidden_zero_then_latest_once(data) {
+    function test_ncaf_wish_visible_refresh() {
+        checkVisibleRefresh("D2");
+    }
+    function test_echidna_stress_visible_refresh() {
+        checkVisibleRefresh("D3");
+    }
+    function checkVisibleRefresh(tag) {
+        const data = ChartOracle.datasets().find(dataset => dataset.tag === tag);
+        verify(data !== undefined, "The redraw check has its independently declared dataset: " + tag);
         Session.openProject(Probe.repoUrl(data.path));
         verify(Session.hasProject, " owner redraw gate opens the independent dataset");
         tryVerify(() => !Session.project.calculating, 15000, " owner redraw gate excludes initial project calculation from edit counts");
@@ -127,10 +135,8 @@ TestCase {
         if (!counts.traceAvailable) problems.push("missing actual calculation-entry/exit seam: calculationStarted()/calculationFinished() on ProjectViewModel");
         else if (counts.starts !== 2 || counts.finishes !== 2) problems.push("showing a page starts another calculation");
         verify(problems.length === 0, " owner redraw gate requires one actual calculation and one visible refresh per slider change, zero hidden refreshes, then exactly one latest-result refresh on show: " + problems.join("; "));
-        // Keep the 26.22 receipt specific to this dataset and duplicate redraw. A wrong curve, calculation,
-        // hidden refresh or any other redraw pattern must still report its own failure.
-        if (data.tag === "D1" && analysisReplacements.join(",") === "2,2,2,4,4,4")
-            fail("The visible LBCO chart replaces Calc, Bkg and Resid twice per calculation");
+        if (analysisReplacements.join(",") === "2,2,2,4,4,4")
+            fail("The visible chart replaces Calc, Bkg and Resid twice per calculation");
         compare(analysisReplacements, [1, 1, 1, 2, 2, 2],
             "Each visible calculated, background and residual series refreshes once per calculation");
     }

@@ -20311,7 +20311,7 @@ platforms = ["Linux", "macOS"]
 owner = "edi"
 reason = "Redo restores the dataset names with a Name column too narrow to show them. Fix for 26.22."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_table_widths.qml(279) () Redo restores the dataset Name columns to their freshly measured widths"
+error = "tests/unit/app/tst_scan_table_widths.qml(322) () Redo restores the dataset Name columns to their freshly measured widths"
 issue = "506"
 
 [[test]]
@@ -21250,33 +21250,6 @@ error = "AssertionError tests/system/py/test_user_message_level.py:72"
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_chebyshev_measured"
-platforms = ["Linux", "macOS"]
-owner = "edi"
-reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_points_measured"
-platforms = ["Linux", "macOS"]
-owner = "edi"
-reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_polynomial_measured"
-platforms = ["Linux", "macOS"]
-owner = "edi"
-reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
-expires = 2027-01-15
-error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_bragg_palette_cardinality.qml::BraggPaletteCardinality::test_native_bragg_ticks_labels_and_icons_share_every_colour"
 platforms = ["Linux"]
 owner = "slot D"
@@ -21604,12 +21577,30 @@ error = "tests/unit/app/tst_e04_t9.qml(320) (D#) ' O# S# completion is the reque
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_one_calculation_visible_once_hidden_zero_then_latest_once"
+nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_silicon_sepd_visible_refresh"
 platforms = ["Linux"]
 owner = "edi"
-reason = "One slider calculation replaces the visible LBCO chart's calculated, background and residual curves twice. Fix for 26.22."
+reason = "One slider calculation replaces the visible chart's curves twice for silicon SEPD. Fix for 26.22."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(133) (D#) The visible LBCO chart replaces Calc, Bkg and Resid twice per calculation"
+error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_ncaf_wish_visible_refresh"
+platforms = ["Linux"]
+owner = "edi"
+reason = "One slider calculation replaces the visible chart's curves twice for NCAF WISH. Fix for 26.22."
+expires = 2027-01-15
+error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t9_visible_refresh.qml::E04T9VisibleRefresh::test_echidna_stress_visible_refresh"
+platforms = ["Linux"]
+owner = "edi"
+reason = "One slider calculation replaces the visible chart's curves twice for the Echidna stress pattern. Fix for 26.22."
+expires = 2027-01-15
+error = "tests/unit/app/tst_e04_t9_visible_refresh.qml(139) () The visible chart replaces Calc, Bkg and Resid twice per calculation"
 issue = "508"
 
 [[test]]
@@ -25148,7 +25139,7 @@ platforms = ["Linux", "macOS"]
 owner = "edi"
 reason = "The outcome cell extends beyond the narrow Fit Results window. Fix for 26.22."
 expires = 2027-01-15
-error = "tests/unit/app/tst_fit_table_polish.qml(186) () The narrow window contains the outcome cell's right edge"
+error = "tests/unit/app/tst_fit_table_polish.qml(201) () The narrow window contains the outcome cell's right edge"
 issue = "508"
 
 [[test]]

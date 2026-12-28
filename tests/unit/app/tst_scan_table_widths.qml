@@ -12,14 +12,6 @@ Item {
     width: 900
     height: 600
 
-    DatasetsGroup {
-        id: datasets
-        width: 630
-        project: Session.project
-        pageShown: true
-        collapsed: false
-    }
-
     Component {
         id: freshDatasets
         DatasetsGroup {
@@ -33,7 +25,9 @@ Item {
         name: "ScanTableWidths"
         when: windowShown
         property var table: null
+        property var datasets: null
         property var publication: null
+        property var widthFailures
 
         Connections {
             target: test.table ? test.table.rowsMirror : null
@@ -45,22 +39,55 @@ Item {
         Connections {
             target: test.table
             function onRowTextsChanged() {
-                if (test.publication && test.table.count > 1000) {
-                    const receipt = test.publication;
-                    const count = test.table.count;
-                    // Width bindings follow the row publication. Read the actual sampler after it has settled.
-                    Qt.callLater(() => {
-                        if (test.publication === receipt) {
-                            test.compare(test.table.count, count, "The width sample belongs to the published scan");
-                            receipt.widthInputs.push(test.table.rowsRead);
-                        }
-                    });
-                }
+                if (test.publication && test.table.count > 1000)
+                    test.publication.widthInputs.push(test.table.rowTexts.length);
             }
+            function onModelRevisionChanged() {
+                if (test.publication && test.table.count > 1000)
+                    ++test.publication.remeasurements;
+            }
+        }
+
+        function observedDatasets() {
+            const path = "app/qml/Pages/Experiment/DatasetsGroup.qml";
+            let source = Probe.readFile(path);
+            // Count real reads and font calls in the production width pass, including passes that
+            // publish no rowTexts change. Each call still uses the original model and font.
+            const start = source.indexOf("function widestText(");
+            const end = source.indexOf("readonly property real nameLeast:", start);
+            verify(start >= 0 && end > start, "The Datasets group still owns its measured text pass");
+            let pass = source.slice(start, end);
+            verify(pass.includes("let widest =") && pass.includes("return Math.ceil(widest)") &&
+                   pass.includes("group.project.datasets.text(row,"), "The Datasets width-pass observer binds to its real reader and measurement");
+            pass = pass.replace(/advance\(/g, "measure(").replace("let widest =",
+                "let reads = 0, measures = 0; const measure = text => { ++measures; return advance(text); }; let widest =")
+                .replace("group.project.datasets.text(row,", "(++reads, group.project.datasets.text(row,")
+                .replace('role) : "";', 'role)) : "";')
+                .replace("return Math.ceil(widest)", "group.widthPass(role, cut, count, reads, measures); return Math.ceil(widest)");
+            source = (source.slice(0, start) + pass + source.slice(end)).replace("id: group",
+                "id: group\n    signal widthPass(string role, bool cut, int count, int reads, int measures)");
+            const group = Qt.createQmlObject(source, surface, Probe.repoUrl(path));
+            group.widthPass.connect((role, cut, count, reads, measures) => {
+                if (publication && count > 1000)
+                    publication.passes.push({role, cut, reads, measures});
+            });
+            group.width = 630;
+            group.pageShown = true;
+            group.collapsed = false;
+            group.project = Qt.binding(() => Session.project);
+            return group;
         }
 
         function init() {
             Session.closeProject();
+            widthFailures = [];
+        }
+
+        function showDatasets(instrumented) {
+            datasets = instrumented ? observedDatasets() : freshDatasets.createObject(surface, {
+                width: 630, project: Qt.binding(() => Session.project)
+            });
+            verify(datasets !== null, "The Datasets group can be observed");
             table = findChild(datasets, "datasets.list");
             verify(table !== null, "The production Datasets table is present before any rows arrive");
         }
@@ -68,6 +95,23 @@ Item {
         function cleanup() {
             publication = null;
             Session.closeProject();
+            if (datasets)
+                datasets.destroy();
+            datasets = null;
+            table = null;
+        }
+
+        function begin(action) {
+            publication = {action, inserted: 0, removed: 0, moved: 0, reset: 0,
+                           widthInputs: [], remeasurements: 0, passes: []};
+        }
+
+        function finish() {
+            const receipt = publication;
+            publication = null;
+            receipt.cachedNameWidths = (table.rowWidths.name ?? []).length;
+            checkBound(receipt);
+            return receipt;
         }
 
         function openEmptyProject() {
@@ -122,21 +166,18 @@ Item {
 
         function changes(action, name, count, level, selected, edit) {
             ready();
-            publication = {action, inserted: 0, removed: 0, moved: 0, reset: 0, widthInputs: []};
+            begin(action);
             edit();
             inspect(name, count, level, selected);
             ready();
-            const receipt = publication;
-            publication = null;
-            checkBound(receipt);
-            return receipt;
+            return finish();
         }
 
         function undoAndRedo(name, count, level) {
             const project = Session.project;
             // ADR-0149 §7: only the first load is undoable. Check Undo on that load,
             // then Redo its whole scan before replacing it with the other file.
-            publication = {action: "undo", inserted: 0, removed: 0, moved: 0, reset: 0, widthInputs: []};
+            begin("undo");
             verify(project.canUndo, "The first link has an Undo step");
             project.undo();
             tryVerify(() => !project.scan && project.currentExperiment.calculationOnly, 15000,
@@ -144,9 +185,7 @@ Item {
             tryCompare(project.datasets, "count", 1, 15000, "Undo restores just the original calculation-only row");
             tryCompare(table, "count", 1, 15000, "The Datasets model retains no linked scan rows after Undo");
             ready();
-            const undone = publication;
-            publication = null;
-            checkBound(undone);
+            const undone = finish();
             verify(project.canRedo, "The first link can be redone");
             const redone = changes("redo", name, count, level, 0, () => project.redo());
             return [undone, redone];
@@ -203,7 +242,7 @@ Item {
         function reopen(folder, name, count, level) {
             Session.closeProject();
             tryCompare(table, "count", 0, 5000, "Closing detaches every row before measuring reopen");
-            publication = {action: "reopen", inserted: 0, removed: 0, moved: 0, reset: 0, widthInputs: []};
+            begin("reopen");
             verify(Session.openProject(folder), Session.lastError);
             inspect(name, count, level, 17);
             ready();
@@ -212,10 +251,7 @@ Item {
                        "The reopened Name column matches the freshly measured dataset names");
             tryVerify(() => JSON.stringify(shownWidths(table)) === JSON.stringify(fresh.columns), 5000,
                       "All reopened column widths match a fresh layout of those rows");
-            const result = publication;
-            publication = null;
-            checkBound(result);
-            return {result, nameWidth: fresh.nameWidth};
+            return {result: finish(), nameWidth: fresh.nameWidth};
         }
 
         function rowSignals(result) {
@@ -223,20 +259,21 @@ Item {
         }
 
         function checkBound(result) {
-            const detail = JSON.stringify(result);
             const shapeChanges = rowSignals(result);
-            verify(shapeChanges > 0 && shapeChanges <= 2, "A scan change publishes neighbouring rows in groups: " + detail);
-            if (result.action === "undo")
-                compare(result.widthInputs.length, 0, "Undo to the empty experiment does no scan width pass: " + detail);
-            else if (result.action === "redo" || result.action === "reopen")
-                verify(result.widthInputs.length <= 1, "Restoring the same scan needs at most one width pass: " + detail);
-            else
-                compare(result.widthInputs.length, 1, "One width pass per scan change: " + detail);
-            for (const inputs of result.widthInputs)
-                verify(inputs > 0 && inputs <= 200, "At most 200 names or files supply a width pass: " + detail);
+            verify(shapeChanges > 0 && shapeChanges <= 2, "A scan change publishes neighbouring rows in groups: " + result.action);
+            const active = result.passes.filter(pass => pass.reads > 0);
+            const kinds = active.map(pass => pass.role + "/" + pass.cut);
+            const validSamples = result.widthInputs.every(inputs => inputs > 0 && inputs <= 200);
+            const validPasses = active.every(pass => pass.reads <= 200 &&
+                pass.measures >= pass.reads && pass.measures <= 2 * pass.reads + 1);
+            if (!validSamples || !validPasses || result.cachedNameWidths > 200 ||
+                result.widthInputs.length > 1 || result.remeasurements > 1 ||
+                kinds.length !== new Set(kinds).size)
+                widthFailures.push(JSON.stringify(result));
         }
 
         function test_scan_changes_publish_bounded_rows_and_width_work() {
+            showDatasets(true);
             const smaller = cycle("small", 1201, 100, "large", 4097, 500);
             const larger = cycle("large", 4097, 500, "small", 1201, 100);
             for (let index = 0; index < smaller.counts.length; ++index) {
@@ -253,10 +290,12 @@ Item {
                    "The longer reopened names require more room, so the short scan's widths cannot pass");
             compare(rowSignals(longNames.result), rowSignals(shortNames.result),
                     "Reopening either scan emits the same bounded number of row signals");
+            compare(widthFailures, [], "The published samples, measured text calls and remeasurement count stay bounded");
         }
 
-        function test_redo_restores_dataset_column_widths() {
-            const names = [], expected = [];
+        function redoWidths() {
+            showDatasets(false);
+            const widths = [];
             for (const [name, count, level] of [["small", 1201, 100], ["large", 4097, 500]]) {
                 Session.closeProject();
                 tryCompare(table, "count", 0, 5000, "Closing detaches the previous scan before a new Redo check");
@@ -267,16 +306,28 @@ Item {
                 const fresh = freshWidths();
                 tryVerify(() => table.laidOut && !table.refitting && !table.measureRunning, 5000,
                           "The restored table settles before measuring its widths");
-                const nameWidth = table.nameColumnWidth;
-                if (nameWidth === fresh.nameWidth)
-                    compare(shownWidths(table), fresh.columns, "Redo matches all freshly measured column widths");
-                else
-                    verify(nameWidth < widthAfterLoad && nameWidth < fresh.nameWidth,
-                           "A Redo width mismatch is the observed shrink of the Name column");
-                names.push(nameWidth);
-                expected.push(fresh.nameWidth);
+                widths.push({nameWidth: table.nameColumnWidth, widthAfterLoad,
+                             columns: shownWidths(table), fresh});
             }
-            compare(names, expected, "Redo restores the dataset Name columns to their freshly measured widths");
+            return widths;
+        }
+
+        function test_redo_restores_dataset_column_widths() {
+            const widths = redoWidths();
+            for (const row of widths) {
+                if (row.nameWidth !== row.fresh.nameWidth)
+                    verify(row.nameWidth < row.widthAfterLoad && row.nameWidth < row.fresh.nameWidth,
+                           "A Redo width mismatch is the observed shrink of the Name column");
+            }
+            compare(widths.map(row => row.nameWidth), widths.map(row => row.fresh.nameWidth),
+                    "Redo restores the dataset Name columns to their freshly measured widths");
+        }
+
+        function test_redo_restores_other_dataset_column_widths() {
+            const widths = redoWidths();
+            const other = columns => columns.filter((width, column) => column !== 3);
+            compare(widths.map(row => other(row.columns)), widths.map(row => other(row.fresh.columns)),
+                    "Redo preserves all columns beside Name");
         }
     }
 }

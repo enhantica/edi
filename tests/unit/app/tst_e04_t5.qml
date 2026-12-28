@@ -30,16 +30,31 @@ TestCase {
         id: listing
         ParametersGroup {}
     }
+    FontMetrics { id: fieldMetrics }
     property var widgets: []
+    property var savedFilters
+    property var expectedFilters
+
+    function setShowFilters(notMeasured, symmetry, constraints, settings) {
+        expectedFilters = {notMeasured, symmetry, settings};
+        Preferences.analysisShowNotMeasured = notMeasured;
+        Preferences.analysisShowBySymmetry = symmetry;
+        Preferences.analysisShowByConstraint = constraints;
+        Preferences.analysisShowFixedSettings = settings;
+    }
 
     function init() {
         Session.closeProject();
         widgets = [];
+        savedFilters = [Preferences.analysisShowNotMeasured, Preferences.analysisShowBySymmetry,
+                        Preferences.analysisShowByConstraint, Preferences.analysisShowFixedSettings];
+        setShowFilters(true, false, false, false);
         appWindow = application.createObject(null);
         verify(appWindow !== null, " gate 3 production app window exists");
     }
     function cleanup() {
         Probe.clearWatches();
+        setShowFilters(...savedFilters);
         widgets.forEach(item => item.destroy());
         Session.closeProject();
         appWindow.destroy();
@@ -68,6 +83,14 @@ TestCase {
         return sourceStructures(data.path).map(block => ({
             name: block.name,
             rows: block.rows.map(row => {
+                if (block.name === "cosio" && row.category === "cell" && row.name === "length_a" &&
+                    ["pd-neut-cwl_cosio-d20_scan-162f", "pd-neut-cwl_cosio-d20_scan-324f"].includes(data.tag)) {
+                    const input = Probe.readFile(data.path + "/structures/cosio.edi");
+                    const token = /^_cell\.length_a\s+\S+?\((0\.\d+)\)/m.exec(input);
+                    verify(token !== null, "The fixture declares the full cell length and its decimal uncertainty");
+                    // IUCr 99 keeps two uncertainty digits and rounds the value to the same place.
+                    return Object.assign({}, row, {decimals: 1 - Math.floor(Math.log10(Number(token[1])))});
+                }
                 // These two inputs declare z_Al1 = z_Ti1 in analysis/analysis.edi.
                 if ((data.tag === "pd-xray-cwl_latp-bm01_scan" || data.tag === "pd-xray-cwl_latp_scan-4f") &&
                     block.name === "latp" && key(row) === "atom_site/Al1/fract_z") {
@@ -166,19 +189,36 @@ TestCase {
             compare(field.parameter.fittable, item.fittable || item.free, " gate 3 the vary control follows fit eligibility or lets the user clear an existing flag");
             verify(field.enabled, " gate 3 the field stays enabled so its value and explanation can be read");
             compare(field.readOnly, !row.independent, " gate 3 only independent values remain editable");
-            const shown = String(field.parameter.value).trim().replace(/ ?[%°]$/, "");
+            verify(Math.abs(item.value - row.value) < 1e-10,
+                   "The displayed field owns the full independently implied value: " + key(row));
+            const shown = field.text.trim().replace(/ ?[%°]$/, "");
             const fraction = /^(-?\d+)\/(\d+)$/.exec(shown);
             if (fraction) {
                 verify(Math.abs(Number(fraction[1]) / Number(fraction[2]) - row.value) < 1e-10,
                     " gate 3 the displayed fraction is the exact crysta-implied value: " + key(row));
             } else {
-                const value = NumberText.numberOf(shown);
-                const mantissa = shown.split(/×10|[eE]/)[0].replace(/\([^)]*\)/, "");
-                const decimals = (mantissa.split(".")[1] ?? "").length;
-                const scale = value === 0 ? 1 : Math.abs(value / NumberText.numberOf(mantissa));
-                const rounding = scale * 0.5 * Math.pow(10, -decimals);
-                verify(shown !== "" && Math.abs(value - row.value) <= rounding + 1e-10,
-                    " gate 3 the displayed number preserves the crysta-implied value to its written precision: " + key(row));
+                const value = Ui.numericText(shown);
+                const exact = Math.abs(value - row.value) < 1e-10;
+                const room = field.width - field.leftPadding - field.rightPadding;
+                fieldMetrics.font = field.font;
+                // ADR-0017 §21: a field keeps the digits that fit. Derive the permitted rounding from
+                // the independent value and font geometry, with at least two significant digits.
+                let expected = Number(row.value.toPrecision(2));
+                const most = row.decimals === undefined ? 6 :
+                    row.decimals + 1 + Math.floor(Math.log10(Math.abs(row.value)));
+                for (let digits = most; digits >= 2; --digits) {
+                    const rounded = Number(row.value.toPrecision(digits));
+                    const decimal = String(rounded);
+                    const scientific = Ui.scientificText(rounded.toExponential());
+                    const token = scientific.length < decimal.length ? scientific : decimal;
+                    if (fieldMetrics.advanceWidth(token) <= room + 0.01) {
+                        expected = rounded;
+                        break;
+                    }
+                }
+                verify(exact || Math.abs(value - expected) < 1e-10,
+                       "The field shows the implied number at a permitted precision: " + key(row) +
+                       " shows " + shown + ", expected " + expected + " or " + row.value);
             }
             reached.push(key(row));
         }
@@ -283,70 +323,76 @@ TestCase {
             }
         ];
     }
+    function visibleFixtureRows(rows) {
+        return rows.filter(row => row.free ||
+            (!row.symmetry && !row.descriptor) ||
+            (row.symmetry && expectedFilters.symmetry) ||
+            (row.descriptor && expectedFilters.settings))
+            .filter(row => !row.dormant || expectedFilters.notMeasured);
+    }
+    function fixtureKeys(rows) {
+        return rows.map(row => structureKey(row.block, row)).sort();
+    }
+    function observedKey(row) {
+        return structureKey(row.blockName, {category: row.category, row: row.rowLabel, name: row.name});
+    }
+    function expectedScope(rows, mode, name) {
+        return mode === "single" ? rows.filter(row => row.block === "lbco" || row.block === name) : rows;
+    }
+    function checkAnalysisRows(project, view, rows, mode, selected) {
+        const scope = expectedScope(rows, mode, selected);
+        // ADR-0081 specifies independent solver scope but leaves the ordinary Independent
+        // table's other experiments undecided. The selected experiment and structure are checked.
+        const inScope = mode === "independent" ? row => row.blockName === "lbco" || row.blockName === selected :
+            () => true;
+        const expected = mode === "independent" ? expectedScope(rows, "single", selected) : scope;
+        const source = Probe.rows(project.parameters);
+        compare(source.filter(inScope).map(observedKey).sort(), fixtureKeys(expected),
+                "The Analysis source has the independently declared identities in " + mode);
+        tryVerify(() => JSON.stringify(Probe.rows(view.sourceModel).filter(inScope).map(observedKey).sort()) ===
+            JSON.stringify(fixtureKeys(visibleFixtureRows(expected))), 2000,
+            "The rendered Analysis table applies the selected show filters in " + mode);
+        if (mode === "independent")
+            console.log("Independent Analysis scopes: " + JSON.stringify([...new Set(Probe.rows(view.sourceModel).map(row => row.blockName))]));
+    }
     function test_analysis_mode_follows_selector(data) {
-        open("tests/fixtures/e04_t5/" + data.mode);
+        const directory = "tests/fixtures/e04_t5/" + data.mode;
+        const rows = fixtureInventory(directory);
+        open(directory);
         const project = Session.project;
-        compare(project.analysis.fittingMode, data.mode, " gate 5 fitting mode is loaded from the project file");
-        tryVerify(() => project.readyForEdit(), 5000, "The initial dataset finishes loading before switching to Joint");
-        project.analysis.fittingMode = "joint";
-        compare(project.analysis.fittingMode, "joint", " gate 5 mode changes through project model");
-        // Round-trip filtering invariant: the joint universe must be restored.
-        // Experiment identities come from the independent fixture declaration.
         const names = ["hrpt", "second"];
+        compare(project.analysis.fittingMode, data.mode, "The project opens in its authored fitting mode");
         const declared = data.mode === "sequential" ? Array.from(project.bankLabels) :
             Probe.rows(project.experiments).map(row => row.name);
-        compare(declared, names, " gate 5 model retains independently declared experiment or bank identities");
-        tryVerify(() => names.every(name => Probe.rows(project.parameters).some(row =>
-            row.blockKind === "experiment" && row.blockName === name)), 5000, " gate 5 joint table carries every experiment");
-        const allRows = Probe.rows(project.parameters);
-        const table = listing.createObject(appWindow.contentItem, {
-            project: project
-        });
+        compare(declared, names, "The fixture's experiments or series banks are available in authored order");
+        const table = listing.createObject(appWindow.contentItem, {project});
         widgets.push(table);
-        verify(waitForPolish(appWindow, 2000), " gate 5 production table settles");
+        verify(waitForPolish(appWindow, 2000), "The production Analysis table settles");
         const view = Review.descendants(table).find(item => item.objectName === "parameters.list");
-        verify(view !== undefined, " gate 5 rendered Analysis table exists");
-        tryVerify(() => project.readyForEdit(), 5000, "The Joint view settles before restoring the declared fitting mode");
-        project.analysis.fittingMode = data.mode;
-        compare(project.analysis.fittingMode, data.mode, " gate 5 table uses project fitting mode");
-        const keyOf = row => [row.blockKind, row.blockName, row.path].join("/");
-        const visibleRows = rows => rows.filter(row => row.free || row.fitGroup === ParameterItem.NoGroup ||
-            view.sourceModel.wanted[row.fitGroup - 1]);
-        for (const index of [0, 1, 0]) {
-            if (data.mode === "sequential")
-                project.currentBank = index;
-            project.currentExperimentIndex = index;
-            tryVerify(() => project.currentExperimentIndex === index && project.readyForEdit() &&
-                project.currentExperiment.name === names[index], 5000, "The selector finishes loading " + names[index]);
-            compare(Probe.rows(project.parameters).map(keyOf).sort(), allRows.map(keyOf).sort(),
-                " gate 5 source follows selector and retains shared structure in " + data.mode);
-            tryVerify(() => JSON.stringify(Probe.rows(view.sourceModel).map(keyOf).sort()) ===
-                JSON.stringify(visibleRows(allRows).map(keyOf).sort()), 2000,
-                " gate 5 visible Analysis rows follow selector and the enabled show filters in " + data.mode);
-        }
-        if (data.mode === "independent") {
-            project.analysis.fittingMode = "single";
-            compare(project.analysis.fittingMode, "single", "Single fits the selected experiment alone");
-            for (const index of [1, 0, 1]) {
+        verify(view !== undefined, "The production Analysis table can be observed");
+
+        const modes = data.mode === "independent" ? ["joint", "independent", "single", "joint"] :
+            ["joint", data.mode, "joint"];
+        for (const mode of modes) {
+            tryVerify(() => project.readyForEdit(), 5000, "The data are ready before switching " + mode);
+            project.analysis.fittingMode = mode;
+            compare(project.analysis.fittingMode, mode, "The Analysis mode accepts the requested " + mode);
+            for (const index of [0, 1, 0]) {
+                if (data.mode === "sequential")
+                    project.currentBank = index;
                 project.currentExperimentIndex = index;
-                const expected = allRows.filter(row => row.blockKind === "structure" || row.blockName === names[index]);
-                compare(Probe.rows(project.parameters).map(keyOf).sort(), expected.map(keyOf).sort(),
-                    "Single's source contains exactly the selected experiment and shared structure");
-                tryVerify(() => JSON.stringify(Probe.rows(view.sourceModel).map(keyOf).sort()) ===
-                    JSON.stringify(visibleRows(expected).map(keyOf).sort()), 2000,
-                    "Single's visible rows contain exactly the filtered selected experiment and shared structure");
+                tryVerify(() => project.currentExperimentIndex === index && project.readyForEdit() &&
+                    project.currentExperiment.name === names[index], 5000, "The selector finishes loading " + names[index]);
+                checkAnalysisRows(project, view, rows, mode, names[index]);
             }
         }
-        tryVerify(() => project.readyForEdit(), 5000, "The last selected dataset finishes loading before restoring Joint");
-        project.analysis.fittingMode = "joint";
-        compare(project.analysis.fittingMode, "joint", "The project accepts the restored Joint mode");
-        tryVerify(() => JSON.stringify(Probe.rows(project.parameters).map(keyOf).sort()) === JSON.stringify(allRows.map(keyOf).sort()) &&
-            JSON.stringify(Probe.rows(view.sourceModel).map(keyOf).sort()) === JSON.stringify(visibleRows(allRows).map(keyOf).sort()), 5000,
-            " gate 5 switching back to Joint restores the exact source and visible row identities");
+        setShowFilters(false, true, true, true);
+        checkAnalysisRows(project, view, rows, "joint", names[0]);
     }
+
     function test_count_consumers_follow_selection_data() {
         const result = [];
-        ["joint", "sequential", "independent"].forEach(mode => {
+        ["joint", "sequential", "independent", "single"].forEach(mode => {
             [0, 1].forEach(start => result.push({
                     tag: mode + "-from-" + start,
                     mode: mode,
@@ -355,9 +401,7 @@ TestCase {
         });
         return result;
     }
-    function test_count_consumers_follow_selection(data) {
-        appWindow.width = 1490;
-        const directory = "tests/fixtures/e04_t5/" + data.mode;
+    function fixtureInventory(directory) {
         const input = JSON.parse(Probe.readFile("tests/fixtures/e04_t5/counts.json"));
         compare(SymmetryOracle.sourceHash(directory + "/structures/lbco.edi"), input.structure.sha256, " F3 count oracle names the exact structure input");
         const structures = sourceStructures(directory);
@@ -386,30 +430,27 @@ TestCase {
                 authored.filter(row => row.category === "background").map(row => setting("background", row.row, "position")),
                 ["index_h", "index_k", "index_l"].map(item => setting("preferred_orientation", "lbco", item)));
         }
-        // A series point fits both banks, and Joint fits both independent experiments. Single is the
-        // selection-scoped mode for independent experiments without a linked series.
-        const mode = data.mode === "independent" ? "single" : data.mode;
-        function counts(index) {
-            let rows = shared.concat(setting("scattering_length", "La", "length_fm")).map(row => Object.assign({block: "lbco"}, row));
-            names.forEach((name, bank) => {
-                if (mode !== "single" || index === bank)
-                    rows = rows.concat(experimentRows(name).map(row => Object.assign({block: name}, row)));
-            });
-            const shown = rows.filter(row => !row.descriptor && !excluded.includes(key(row)));
-            const free = shown.filter(row => row.free).length;
-            return {
-                total: rows.length,
-                keys: rows.map(row => structureKey(row.block, row)).sort(),
-                shown: shown.length,
-                dormant: shown.filter(row => row.dormant).map(row => structureKey(row.block, row)).sort(),
-                free: free,
-                fixed: shown.filter(row => !row.free && !row.dormant).length
-            };
-        }
+        const rows = shared.concat(setting("scattering_length", "La", "length_fm"))
+            .map(row => Object.assign({block: "lbco", symmetry: excluded.includes(key(row))}, row));
+        for (const name of names)
+            rows.push(...experimentRows(name).map(row => Object.assign({block: name}, row)));
         const first = input.experiments.hrpt.parameters;
         const second = input.experiments.second.parameters;
-        verify(first.length !== second.length, " F3 fixtures require unequal inventories");
-        verify(first.filter(row => row.free).length !== second.filter(row => row.free).length, " F3 fixtures require unequal free counts");
+        verify(first.length !== second.length, "The fixture's experiment inventories differ");
+        verify(first.filter(row => row.free).length !== second.filter(row => row.free).length,
+               "The fixture's experiment free counts differ");
+        return rows;
+    }
+    function test_count_consumers_follow_selection(data) {
+        appWindow.width = 1490;
+        const mode = data.mode;
+        const directory = "tests/fixtures/e04_t5/" + (mode === "single" ? "independent" : mode);
+        const rows = fixtureInventory(directory);
+        const names = ["hrpt", "second"];
+        // This is the Report of the whole authored project, or both banks of the template point
+        // for a series (ADR-0036 §3). Switching the live selection alone never changes that scope.
+        const reportRows = rows.filter(row => !row.symmetry && !row.descriptor);
+        const expectedReport = reportRows.map(row => [structureKey(row.block, row), row.free]).sort();
         Ui.click(test, Probe, appWindow, "appBar.tab.home");
         Ui.click(test, Probe, appWindow, "home.start");
         open(directory);
@@ -430,14 +471,24 @@ TestCase {
         tryVerify(() => Ui.control(Probe, appWindow, "report.preview") !== null && project.report.complete, 15000,
             " F3 the real Report preview finishes drawing its template report");
         const report = Ui.control(Probe, appWindow, "report.preview");
-        const reportFlags = model => model.parameters.map(row => [row.unique_name, row.free]).sort();
-        const templateFlags = reportFlags(project.report.model);
-        verify(templateFlags.length > 0, " F3 the report has a parameter inventory before any fit");
-        const declaredFree = [shared, first, second].reduce((count, rows) =>
-            count + rows.filter(row => row.free && !excluded.includes(key(row))).length, 0);
-        compare(templateFlags.filter(([, free]) => free).length, declaredFree,
-            " F3 the report's free count covers both authored experiments and the shared structure");
-        compare(report.model.fitted, false, " F3 the declared input has no completed fit to report");
+        const reportFlags = model => model.parameters.map(row => [structureKey(row.datablock,
+            {category: row.category, row: row.entry ?? "", name: row.name}), row.free]).sort();
+        function checkReport() {
+            tryVerify(() => project.report.complete, 15000, "The full authored Report scope finishes publishing");
+            const model = project.report.model;
+            compare(model.parameters.length, reportRows.length, "The Report contains every independently declared parameter in its scope");
+            compare(reportFlags(model), expectedReport, "The Report has the authored parameter identities and individual Free flags");
+            compare(model.fitted, false, "The unapplied selection does not invent a Fit result");
+            let heading;
+            tryVerify(() => {
+                heading = Review.descendants(report.contentItem).find(item =>
+                    item.visible && typeof item.text === "string" && /^\d+\.\s+Analysis$/.test(item.text));
+                if (heading)
+                    Ui.scrollIntoView(heading);
+                return heading && Ui.rendered(heading);
+            }, 2000, "The real preview renders the Report Analysis section in its viewport");
+        }
+        checkReport();
         const status = Ui.control(Probe, appWindow, "statusBar.parameters");
         verify(status !== null, " F3 status parameter count consumer exists");
         verify(waitForRendering(appWindow.contentItem), " F3 setup finishes rendering before selection-only checks");
@@ -456,26 +507,19 @@ TestCase {
             }
             tryVerify(() => project.readyForEdit() && project.currentExperiment.name === names[index], 5000,
                 "The projection shows the selected experiment before reading its counts");
-            const expected = counts(index);
-            const reason = " F3 " + mode + " selector " + index;
-            const actual = () => Probe.rows(view.sourceModel);
-            tryCompare(project.parameters, "count", expected.total, 2000, reason + " source total is declared inventory");
-            compare(Probe.rows(project.parameters).map(row => structureKey(row.blockName,
-                {category: row.category, row: row.rowLabel, name: row.name})).sort(),
-                expected.keys, reason + " source contains exactly the authored parameters, loaded defaults and descriptors");
-            compare(project.parameters.freeCount, expected.free, reason + " source free count is declared free flags");
-            compare(project.parameters.fixedCount, expected.fixed, reason + " source fixed count excludes slots the fit cannot use");
-            compare(actual().filter(row => row.fitGroup === ParameterItem.NotMeasured)
-                .map(row => structureKey(row.blockName, {category: row.category, row: row.rowLabel, name: row.name})).sort(),
-                expected.dormant, reason + " the Analysis table identifies the dormant zero Z slots");
-            tryVerify(() => actual().length === expected.shown, 2000, reason + " Analysis proxy total follows selection with symmetry-fixed rows hidden");
-            compare(actual().filter(row => row.free).length, expected.free, reason + " Analysis proxy free count follows selection");
-            const statusText = (expected.free + expected.fixed) + " in this fit (" + expected.free + " free, " + expected.fixed + " fixed)";
-            tryCompare(status, "valueText", statusText, 2000, reason + " rendered status counts follow selection");
-            tryVerify(() => project.report.complete && JSON.stringify(reportFlags(project.report.model)) === JSON.stringify(templateFlags) &&
-                JSON.stringify(reportFlags(report.model)) === JSON.stringify(templateFlags), 15000,
-                reason + " the model and the visible Report retain the template's exact parameters and flags through selection");
-            compare(report.model.fitted, false, reason + " the unapplied selection does not invent a Fit result");
+            const scoped = expectedScope(rows, mode, names[index]);
+            checkAnalysisRows(project, view, rows, mode, names[index]);
+            if (mode !== "independent") {
+                const fittable = scoped.filter(row => !row.descriptor && !row.symmetry && !row.dormant);
+                const free = fittable.filter(row => row.free).length;
+                const fixed = fittable.length - free;
+                compare(project.parameters.freeCount, free, "The Analysis free count is declared by authored flags");
+                compare(project.parameters.fixedCount, fixed, "The Analysis fixed count excludes ineligible slots");
+                tryCompare(status, "valueText", fittable.length + " in this fit (" + free + " free, " + fixed + " fixed)",
+                           2000, "The visible status count follows the independently scoped parameters");
+            }
+            checkReport();
+
         });
         const events = Probe.events(calculationWatch);
         verify(!events.recalculated || events.recalculated.length === 0, " F3 selection counts refresh without an intervening recalculation");

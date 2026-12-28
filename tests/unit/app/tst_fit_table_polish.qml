@@ -156,13 +156,28 @@ TestCase {
             advance = metrics.advanceWidth(word);
             verify(outcomeFits(value, word, advance),
                 "The outcome is drawn in full inside its own actual padded column at window width " + width);
+            compare(value.horizontalAlignment, Text.AlignRight, "The outcome word uses the right-aligned text edge");
+            const ink = metrics.tightBoundingRect(word);
+            const origin = value.width - value.rightPadding - advance;
+            for (let viewport = value; viewport; viewport = viewport.parent) {
+                if (viewport.clip || viewport === appWindow.contentItem) {
+                    const left = value.mapToItem(viewport, origin + ink.x, 0).x;
+                    const right = value.mapToItem(viewport, origin + ink.x + ink.width, 0).x;
+                    verify(left >= -0.6 && right <= viewport.width + 0.6,
+                           "The complete outcome word stays inside each clipping boundary at width " + width +
+                           ": " + left + " to " + right + " in " + viewport.width);
+                }
+            }
             const sceneX = value.mapToItem(appWindow.contentItem, value.width, 0).x;
             const sceneLeft = value.mapToItem(appWindow.contentItem, 0, 0).x;
             const summaryRight = value.mapToItem(summary, value.width, 0).x;
             verify(sceneLeft >= -0.6 && summaryRight <= summary.width + 0.6,
                    "The window and summary contain the outcome cell's left and summary edges");
-            if (width === AppSizes.minimumAppWidth && sceneX > appWindow.contentItem.width + 0.6)
+            if (width === AppSizes.minimumAppWidth && sceneX > appWindow.contentItem.width + 0.6) {
+                verify(sceneX - appWindow.contentItem.width <= value.rightPadding + 0.6,
+                       "Only the outcome cell's right padding can extend beyond the narrow window");
                 narrowOverflow = sceneX + " in " + appWindow.contentItem.width;
+            }
             if (width === 1280)
                 verify(sceneX <= appWindow.contentItem.width + 0.6, "The wide window contains the outcome cell");
         }
