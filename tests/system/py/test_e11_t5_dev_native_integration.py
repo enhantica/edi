@@ -2488,7 +2488,7 @@ def test_cwl_setup_uses_the_same_hrpt_background_and_model_reason_in_all_routes(
             )
         watch_setup_background(actor)
         recipe = cwl_setup_recipe(name, [], regions)
-        recipe['phase_scale'] = 9.0
+        recipe['phase_scale'] = 2.0
         native_result(submit_cwl_setup(actor, data, recipe, show_actions=show_actions, cif=cif))
         bank = actor.last['ui']['project']['backgrounds'][0]
         assert bank['input_count'] == 3098 and len(bank['points']) > 2, (
@@ -2498,7 +2498,7 @@ def test_cwl_setup_uses_the_same_hrpt_background_and_model_reason_in_all_routes(
             'estimates'
         ]
         assert len(estimates) == 1, f'{route}: the actual setup completes one successful Estimate'
-        reason = estimates[0][4].partition('; calculated peaks ')[2]
+        reason = estimates[0][4].partition('; ')[2]
         assert reason, (
             f'{route}: the successful Estimate explains how it used the calculated model'
         )
@@ -2510,8 +2510,37 @@ def test_cwl_setup_uses_the_same_hrpt_background_and_model_reason_in_all_routes(
         'Shown setup, silent creation and silent population retain the same anchors '
         'and exact model reason'
     )
-    assert results['shown'][1].startswith('ignored'), (
-        'Across all setup routes the successful Estimate explains using the measured pattern alone'
+    assert results['shown'][1] == 'from the measured pattern alone', (
+        'Across all routes the setup Estimate ends with the exact measured-pattern explanation'
+    )
+    estimate_hrpt_after_calculation(actor, results['silent-populate'][0])
+
+
+def estimate_hrpt_after_calculation(actor, setup_points):
+    """Use the ordinary Estimate button as the positive calculated-model control."""
+    wait_positive_tab(actor, 'appBar.tab.experiment')
+    actor.command('click', name='appBar.tab.experiment')
+    actor.until(lambda row: _unique_input_control(row, 'group.background') is not None)
+    qml(actor, control_expression('group.background') + '.collapsed=false')
+    button = control_expression('background.estimate')
+    actor.until(lambda _row: qml(actor, button + '!==null'))
+    qml(
+        actor,
+        '(function(){const b=' + button + ';'
+        'for(let p=b.parent;p;p=p.parent){'
+        'if(typeof p.contentY!=="number"||p.contentHeight<=p.height)continue;'
+        'const y=b.mapToItem(p,0,b.height/2).y, origin=p.originY??0;'
+        'p.contentY=Math.max(origin,Math.min(origin+p.contentHeight-p.height,'
+        'p.contentY+y-p.height/2));}return true;})()',
+    )
+    actor.until(lambda row: _unique_input_control(row, 'background.estimate') is not None)
+    actor.command('click', name='background.estimate')
+    observer = control_expression('fixture.setupBackground') + '.facts'
+    actor.until(lambda _row: len(qml(actor, observer)['estimates']) == 2)
+    points = [(row['position'], row['intensity']) for row in point_rows(actor)]
+    assert points != setup_points, (
+        'The ordinary Estimate clicked after calculation uses a discriminating HRPT pattern '
+        'and gives different anchors from the measured-only setup'
     )
 
 
