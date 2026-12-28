@@ -1,0 +1,109 @@
+name: Mac record save destination proof
+
+on:
+  push:
+    branches: [scratch/mac-record-save]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  CRYSTA_SOURCE: ${{ vars.CRYSTA_SOURCE }}
+
+jobs:
+  record-save:
+    name: Mac record save destination proof
+    if: github.repository == 'enhantica/edi'
+    runs-on: macos-15
+    environment: crysta-source
+    timeout-minutes: 15
+    env:
+      APP_RUN: '52215706291'
+      APP_ATTEMPT: '1'
+      APP_SHA: e81c70274c9bf1c065d08d9cddbcee923a6d42df
+      CRYSTA_SOURCE_SHA: 2f5fbbb268c5b8c107dd03dd9259ade3d348b6dd
+      CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+      EDI_WERROR: 'ON'
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select the original build's source
+        shell: bash
+        run: git switch --detach "$APP_SHA"
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: default h5tools app
+      - name: Keep the selected Bash available to test subprocesses
+        shell: bash
+        run: python tools/ci/native_shell.py "$BASH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: edi-crysta-sdk-osx-arm64
+          path: crysta-sdk-archives
+          run-id: ${{ env.APP_RUN }}
+          github-token: ${{ github.token }}
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: osx-arm64
+          run-id: ${{ env.APP_RUN }}
+      - uses: ./.github/actions/crysta-source
+        with:
+          sha: ${{ env.CRYSTA_SOURCE_SHA }}
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+      - name: Restore and verify the original native build and Python extension
+        run: pixi run --frozen core-build
+      - uses: actions/download-artifact@v4
+        with:
+          name: edi-app-test-macOS-1
+          path: build/edi-app-artifact
+          run-id: ${{ env.APP_RUN }}
+          github-token: ${{ github.token }}
+      - name: Configure the app tier before restoring its executables
+        run: pixi run --frozen -e app --skip-deps app-configure
+      - name: Restore and verify the original app and Qt test host
+        run: |
+          set -e
+          pixi run --frozen -e app --skip-deps bash tools/ci/build-crysta.sh
+          pixi run --frozen -e app --skip-deps python tools/ci/app_test_artifact.py restore \
+            --run "$APP_RUN" --attempt "$APP_ATTEMPT" --observer
+          test -x build/app/app/edi_app
+          test -x build/app/app/edi_app_tests
+          file -b build/app/app/edi_app_tests | grep 'Mach-O.*arm64'
+          pixi run --frozen -e app --skip-deps python -c "import edi._edi; print('The app environment loads the verified native extension')"
+      - name: Verify the original app link inputs and install the diagnostic observer fixtures
+        env:
+          OBSERVER_TEST_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          pixi run --frozen -e app --skip-deps python tools/ci/tutorial_transaction_inputs.py ensure
+          git merge-base --is-ancestor a25cc2ead "$OBSERVER_TEST_SHA"
+          git archive "$OBSERVER_TEST_SHA" tests/fixtures/project_transactions | tar -xf -
+      - name: Link the repaired publication observer against the verified native objects
+        run: |
+          pixi run --frozen -e app --skip-deps python - <<'PY'
+          import json
+          from pathlib import Path
+
+          from tests.fixtures.project_transactions.build import build
+          from tools.ci.tutorial_transaction_inputs import inputs
+
+          root = Path.cwd()
+          original = json.loads((root / 'build/tutorial-transactions/receipt.json').read_text())
+          frozen = root / 'build/mac-observer-inputs.json'
+          files = {str(root / name): digest for name, digest in inputs(original).items()}
+          assert original['source_sha'] == 'e81c70274c9bf1c065d08d9cddbcee923a6d42df'
+          assert files, 'The original observer receipt names its native inputs'
+          frozen.write_text(json.dumps({'production': original['production'], 'artifacts': files}))
+          build(root, root / 'build/app', root / 'build/mac-observer-proof', frozen_inputs=frozen)
+          PY
+      - name: Prove the existing Save first, then read the other 85 destinations
+        run: |
+          pixi run --frozen --skip-deps python -m tests.fixtures.project_transactions.mac_record_destination \
+            build/mac-observer-proof/probe

@@ -465,6 +465,15 @@ QJsonObject sealedSeriesCopy(const QString& source) {
             {"error", session.lastError()}};
 }
 
+QJsonValue recordDestinationHash(const QString& fileName) {
+    if (!QFileInfo::exists(fileName)) return {};
+    QFile file(fileName);
+    need(file.open(QIODevice::ReadOnly), "Read the actual destination independently of the observer");
+    QCryptographicHash sha(QCryptographicHash::Sha256);
+    need(sha.addData(&file), "Hash the actual destination bytes");
+    return QString::fromLatin1(sha.result().toHex());
+}
+
 QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
     need(
         spec.size() == 5 || spec.size() == 6,
@@ -623,6 +632,15 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
     target = choice.path;
     probe.live = route == "save" ? session.project()->path() : target;
     probe.baseline = sealTree(probe.live);
+    const bool proveDestination = probe.recordPayload &&
+                                  qEnvironmentVariableIsSet("EDI_RECORD_DESTINATION_PROOF");
+    const auto destinationFile = probe.live.endsWith(".zip")
+                                     ? probe.live : QDir(probe.live).filePath("project.edi");
+    const auto destinationBefore =
+        proveDestination ? recordDestinationHash(destinationFile) : QJsonValue{};
+    const auto terminalSave = proveDestination
+                                  ? std::make_unique<QSignalSpy>(&session, &Session::deferredSaveSettled)
+                                  : nullptr;
     const bool privateWorkingSource =
         !scanPayload && QFileInfo(session.project()->path()).absoluteFilePath() !=
                             QFileInfo(input.input).absoluteFilePath();
@@ -669,7 +687,7 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
     auto wrong = probe.wrong;
     sealProbe = nullptr;
     choice.verifyOccupied();
-    return {{"recordBefore", probe.recordBefore},
+    QJsonObject row{{"recordBefore", probe.recordBefore},
             {"recordAfter", sealRecordText(QDir(probe.source).filePath("project.edi"))},
             {"recordSourceExists", QFileInfo::exists(QDir(probe.source).filePath("project.edi"))},
             {"recordPrivateSource", privateWorkingSource},
@@ -700,6 +718,33 @@ QJsonObject sealedPublication(const QString& source, const QStringList& spec) {
             {"browserDetails",
              webFailures.isEmpty() ? QString() : webFailures.last().at(1).toString()},
             {"error", session.lastError()}};
+    if (proveDestination) {
+        const auto atSample = recordDestinationHash(destinationFile);
+        const bool pendingAtSample = session.saveGoesOn() || session.project()->saving();
+        QElapsedTimer clock;
+        clock.start();
+        while (questions.count() < 2 && clock.elapsed() < 2000 &&
+               (session.saveGoesOn() || session.project()->saving())) {
+            turn();
+            QThread::msleep(1);
+        }
+        const auto parent = QFileInfo(probe.live).absolutePath();
+        const auto settled = terminalSave->isEmpty() ? QJsonValue()
+                                                    : QJsonValue(terminalSave->last().first().toBool());
+        row["destinationProof"] = QJsonObject{
+            {"file", destinationFile},
+            {"before", destinationBefore},
+            {"atSample", atSample},
+            {"pendingAtSample", pendingAtSample},
+            {"pendingAfterWait", session.saveGoesOn() || session.project()->saving()},
+            {"questionsAfterWait", questions.count()},
+            {"settled", settled},
+            {"errorAfterWait", session.lastError()},
+            {"pathAlias", parent != QDir(parent).canonicalPath()}};
+        // The parent process owns TMPDIR and reads the real destination after this process exits.
+        input.temp.setAutoRemove(false);
+    }
+    return row;
 }
 }  // namespace
 extern "C" bool operation_file_copy(const QString& source, const QString& target) {
