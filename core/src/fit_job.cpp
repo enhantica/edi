@@ -102,6 +102,7 @@ struct Outcome {
     std::map<std::string, SequenceWrites> own;  // and which values on it are still the sequence's
     std::set<std::string> rules;                // the constraints the sequence added, which leave with it
     std::shared_ptr<const Project> bare;  // the project before the sequence showed the backgrounds it estimated
+    std::shared_ptr<JudgedWidths> widths;  // its peak widths, judged on the worker
     detail::FitRecordLater::Write write_record;  // its results files, written only once the project takes the fit
 };
 
@@ -412,6 +413,7 @@ struct FitJob::State {
         } catch (const std::exception&) {
             return false;
         }
+        if (outcome.widths) outcome.widths->stamps = work_stamps(self->live);
         const std::optional<FitResultBase>& result = outcome.sequence ? outcome.sequence->result : outcome.result;
         if (outcome.write_record && result) {
             write_record(self, [write = std::move(outcome.write_record), ended = *result] { write(ended); });
@@ -482,6 +484,7 @@ struct FitJob::State {
             report.status = report.result->whole().status;
         } else {
             report.status = adopt(self, outcome) ? report.result->status : FitStatus::SUPERSEDED;
+            if (report.status != FitStatus::SUPERSEDED) report.widths = outcome.widths;
         }
         self->completed = std::move(report);
         if (self->hooks.finished) {
@@ -514,6 +517,7 @@ struct FitJob::State {
         } else if (adopt(self, outcome)) {
             report.result = sequence.result;
             report.status = FitStatus::DONE;
+            report.widths = outcome.widths;
         } else {
             report.status = FitStatus::SUPERSEDED;
         }
@@ -768,6 +772,7 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
                     send_iterate(std::move(*held_iterate));
                 }
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
+                if (whole && !outcome->scan && !token.cancelled()) outcome->widths = judge_fitted_widths(snapshot->project);
                 outcome->write_record = record_later.take();
             } catch (const std::exception& refusal) {
                 outcome->refusal = refusal.what();
@@ -894,7 +899,10 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                 State::send_finishing(self, emit, finishing);
                 // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one; an
                 // experiment outside the fit keeps its background.
-                if (!outcome->sequence->project_restored && !token.cancelled()) snapshot->project.calculate(DueEstimates::Defer);
+                if (!outcome->sequence->project_restored && !token.cancelled()) {
+                    snapshot->project.calculate(DueEstimates::Defer);
+                    outcome->widths = judge_fitted_widths(snapshot->project);
+                }
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
                 outcome->write_record = record_later.take();
             } catch (const std::exception& error) {
@@ -1048,7 +1056,10 @@ bool FitJob::finish_sequence(std::function<void(const FitSequenceStageOutcome&)>
                 State::send_finishing(self, emit, finishing);
                 // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one; an
                 // experiment outside the fit keeps its background.
-                if (!outcome->sequence->project_restored && !token.cancelled()) snapshot->project.calculate(DueEstimates::Defer);
+                if (!outcome->sequence->project_restored && !token.cancelled()) {
+                    snapshot->project.calculate(DueEstimates::Defer);
+                    outcome->widths = judge_fitted_widths(snapshot->project);
+                }
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
             } catch (const std::exception& error) {
                 outcome->sequence = std::make_shared<FitSequenceReport>();

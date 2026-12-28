@@ -8715,9 +8715,9 @@ QString ProjectViewModel::magneticAddProgress(int request) const {
     return tr("Preparing magnetic structure %1 of %2…").arg(completed + 1).arg(job.total);
 }
 
-void ProjectViewModel::recordFitAdoption() {
+void ProjectViewModel::recordFitAdoption(std::shared_ptr<const edi::Project> kept) {
     fit_stamps_.clear();
-    fit_stamps_source_ = modelSnapshot();
+    fit_stamps_source_ = std::move(kept);
 }
 
 const std::map<std::string, std::uint64_t>& ProjectViewModel::fitStamps() const {
@@ -16130,7 +16130,7 @@ ProjectViewModel::FitJudgement ProjectViewModel::judgeFit(const std::set<std::st
         // experiment and phase besides its terms (`bank:` and `phase:` ride with the paths), so one with no term to
         // mark (a cell moved the width, crysta cannot evaluate it, no shown parameter stands for a path) is still
         // said, in words, where it belongs.
-        for (const std::string& width : edi::fit_width_check(*project_, varied)) {
+        for (const std::string& width : edi::fit_width_check(*project_, varied, fit_ != nullptr ? fit_->judgedWidths() : nullptr)) {
             if (width.starts_with("check_unavailable:width:")) {
                 messages.append(tr("After the fit, %1: the peak widths could not be checked.")
                                     .arg(QString::fromStdString(width.substr(width.rfind(':') + 1))));

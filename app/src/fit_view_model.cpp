@@ -134,7 +134,8 @@ FitResultListModel::FitResultListModel(QObject* parent)
 
 void FitResultListModel::setRecord(const edi::Project& project, const QString& sequence_outcome,
                                    const QString& sequence_status,
-                                   std::shared_ptr<const edi::FitSequenceReport> sequence) {
+                                   std::shared_ptr<const edi::FitSequenceReport> sequence,
+                                   const edi::JudgedWidths* widths) {
     // diffraction-lib's rows (analysis/fit_helpers/reporting.py, _build_fit_results_rows) down to the global reduced
     // χ², from the result the project records; the agreement factors are the second table (edi ADR-0045). The
     // status bar names the minimizer, so the table does not.
@@ -197,7 +198,7 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     const bool same = sequence_ && sequence_fit_.fitting_time == fit.fitting_time && sequence_fit_.iterations == fit.iterations &&
                       sequence_fit_.reduced_chi_square == fit.reduced_chi_square;
     const auto name = [](const edi::Parameter& parameter) { return parameter_short_name(parameter).toStdString(); };
-    const edi::FitNotes told = edi::fit_notes(project, same ? sequence_.get() : nullptr, name);
+    const edi::FitNotes told = edi::fit_notes(project, same ? sequence_.get() : nullptr, name, widths);
     QList<FitNoteRow> notes;
     for (std::size_t i = 0; i < told.shown(); ++i)
         notes.append({QString::fromStdString(told.notes[i].title), QString::fromStdString(told.notes[i].text), told.notes[i].serious});
@@ -730,7 +731,7 @@ void FitViewModel::close() {
     replaced_backgrounds_.clear();
     candidate_ = stop_rollback_ = manual_since_accepted_ = false;
     trial_files_.clear();
-    pending_accept_.reset();
+    pending_accept_ = false;
     scan_ending_.reset();
     latest_attempt_ = submitted_attempt_ = finished_attempt_ = native_attempt_ = 0;
     catch_up_.clear();
@@ -2126,7 +2127,7 @@ void FitViewModel::followHistory() {
 void FitViewModel::acceptProject() {
     accepted_fit_ = std::make_shared<const edi::Project>(project_);
     followHistory();
-    owner_.recordFitAdoption();
+    owner_.recordFitAdoption(accepted_fit_);
 }
 
 void FitViewModel::showRestoredRecord() {
@@ -3068,7 +3069,7 @@ void FitViewModel::ended(const edi::FitReport& given) {
     const bool automatic_results = !completion;
     std::exception_ptr failure;
     const bool visible = !owner_.retired_;
-    pending_accept_.reset();
+    pending_accept_ = false;
     ++fit_writing_;
     // A scan used some pending starts; the model and the template lose exactly those (ADR-0116 decision 13).
     if (visible && !report.used_starts.empty()) {
@@ -3085,11 +3086,11 @@ void FitViewModel::ended(const edi::FitReport& given) {
     }
     // The adopted fit becomes the accepted state only once its presentation has completed; until then the trial it
     // ends is still open and a failed presentation settles like any other unaccepted ending.
-    if (auto accepted = std::exchange(pending_accept_, nullptr); accepted && !failure && !stop_rollback_ && visible && !owner_.retired_) {
+    if (const bool accepted = std::exchange(pending_accept_, false); accepted && !failure && !stop_rollback_ && visible && !owner_.retired_) {
         accepted_fit_ = std::make_shared<const edi::Project>(project_);
         owner_.history_.accept_trial();
         accepted_step_ = owner_.newestStep();
-        owner_.recordFitAdoption();  // Find k reads which experiments this kept fit covers (edi ADR-0078)
+        owner_.recordFitAdoption(accepted_fit_);  // Find k reads which experiments this kept fit covers (edi ADR-0078)
         candidate_ = stop_rollback_ = manual_since_accepted_ = false;
         trial_files_.clear();
     }
@@ -3145,7 +3146,7 @@ void FitViewModel::keepUndoTarget(edi::FitStatus status, std::uint64_t attempt) 
                                                      edi::background_estimate_basis(*now)});
     }
     // A fit stopped part way is not accepted: a candidate it ends goes back to the accepted state.
-    if (status != edi::FitStatus::CANCELLED) pending_accept_ = std::make_shared<const edi::Project>(project_);
+    if (status != edi::FitStatus::CANCELLED) pending_accept_ = true;
 }
 
 void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResultBase& result, double waited) {
@@ -3172,9 +3173,9 @@ void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResul
     setElapsed(duration(waited));
     if (owner_.retired_) return;
     if (handed_back || not_physical) {
-        results_->setRecord(project_, outcome, outcome_text, report.sequence);
+        results_->setRecord(project_, outcome, outcome_text, report.sequence, judged_widths_.get());
     } else {
-        results_->setRecord(project_, QString(), QString(), report.sequence);
+        results_->setRecord(project_, QString(), QString(), report.sequence, judged_widths_.get());
     }
 }
 
@@ -3182,6 +3183,8 @@ void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_r
                                   double waited) {
     // The table, the χ², the chart and the texts all come from this one result, in this one step.
     value_warnings_ = report.result ? report.result->warnings : std::vector<edi::FitValueWarning>{};
+    judged_widths_ = report.widths;
+    const auto presented = qScopeGuard([this] { judged_widths_.reset(); });
     if (starting_.attempt == attempt && starting_.before && corrections_added(*starting_.before, project_)) {
         owner_.publish(true);  // the added correction brings its rows
         if (owner_.retired_) return;

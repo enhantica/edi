@@ -6251,6 +6251,39 @@ std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::st
     return physical_failures(fitted, fitted, true, true, false, &varied);
 }
 
+namespace {
+// Every experiment the check reads has its pattern.
+bool patterns_current(const Project& project) {
+    return std::ranges::all_of(project.experiments, [](const auto& experiment) {
+        return !experiment->data || experiment->calculation_only || experiment->computed_current();
+    });
+}
+}  // namespace
+
+std::shared_ptr<JudgedWidths> judge_fitted_widths(Project& fitted) noexcept {
+    try {
+        if (!patterns_current(fitted)) return nullptr;
+        auto judged = std::make_shared<JudgedWidths>();
+        judged->varied = varied_by_fit(fitted);
+        judged->found = fit_width_check(fitted, judged->varied);
+        return judged;
+    } catch (const std::exception&) {
+        return nullptr;  // whoever shows the result judges it, and meets the same refusal there
+    }
+}
+
+std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied, const JudgedWidths* known) {
+    // A name of no parameter changes nothing here.
+    const auto same_parameters = [&] {
+        return std::ranges::all_of(named_slots(fitted), [&](const NamedSlot& slot) {
+            return varied.contains(slot.unique_name) == known->varied.contains(slot.unique_name);
+        });
+    };
+    if (known != nullptr && patterns_current(fitted) && unchanged_since(fitted, known->stamps) && same_parameters())
+        return known->found;
+    return fit_width_check(fitted, varied);
+}
+
 std::vector<std::string> fit_width_check(Project& fitted) {
     return fit_width_check(fitted, marked_by_fit(fitted));
 }

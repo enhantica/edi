@@ -136,6 +136,8 @@ struct FitReport {
     bool shown_start_restored = false;
     // A scan's fit result belongs to its saved rows.
     bool scan = false;
+    // The peak widths of an adopted fit, judged before it was handed over; none where they were not.
+    std::shared_ptr<const JudgedWidths> widths;
     bool adopted() const noexcept {
         return status == FitStatus::DONE || status == FitStatus::MAX_ITER || status == FitStatus::NO_STEP ||
                status == FitStatus::NOT_PHYSICAL || status == FitStatus::CANCELLED;

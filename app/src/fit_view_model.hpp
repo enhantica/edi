@@ -180,7 +180,8 @@ class FitResultListModel : public RowTableModel {
     // after a save or Undo and Redo, its notes and steps stay.
     void setRecord(const edi::Project& project, const QString& sequence_outcome = QString(),
                    const QString& sequence_status = QString(),
-                   std::shared_ptr<const edi::FitSequenceReport> sequence = nullptr);
+                   std::shared_ptr<const edi::FitSequenceReport> sequence = nullptr,
+                   const edi::JudgedWidths* widths = nullptr);
     QList<FitNoteRow> notes() const { return notes_; }
     QString moreNotes() const { return more_notes_; }
     QList<FitStepRow> steps() const { return steps_; }
@@ -373,6 +374,8 @@ class FitViewModel : public QObject {
     const std::optional<std::set<std::string>>& attempted() const { return attempted_; }
     // What the last adopted fit warned of: values without a physical meaning that it kept.
     const std::vector<edi::FitValueWarning>& valueWarnings() const { return value_warnings_; }
+    // While an adopted fit is presented: what its end said of the peak widths; else null.
+    const edi::JudgedWidths* judgedWidths() const { return judged_widths_.get(); }
     // Follow is on only while a scan runs: off before one, after one and in the single and joint modes.
     bool following() const { return scanning_ && following_; }
     void setFollowing(bool following);
@@ -777,8 +780,10 @@ class FitViewModel : public QObject {
         return static_cast<bool>(native_completion_) ||
                (accepted_fit_ && ((candidate_ && assistant_busy_) || stop_rollback_));
     }
-    // The project as an adopted fit left it, accepted only once its presentation completes.
-    std::shared_ptr<const edi::Project> pending_accept_;
+    // An adopted fit is accepted only once its presentation completes.
+    bool pending_accept_ = false;
+    // While an adopted fit is presented: its peak widths, judged as it ended.
+    std::shared_ptr<const edi::JudgedWidths> judged_widths_;
     void dropTrialHistory() noexcept;
     bool presenting_ = false, submitted_single_joint_ = false;
     friend class AssistantViewModel;

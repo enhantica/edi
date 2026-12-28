@@ -879,7 +879,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void cancelPropagationSearch(qint64 id);
     Q_INVOKABLE QString propagationSearchProgress(qint64 id) const;
     // Called when a fit is kept: the inputs of every experiment it calculated.
-    void recordFitAdoption();
+    void recordFitAdoption(std::shared_ptr<const edi::Project> kept);
     // The parameter table's "free" header: free or fix every one of `parameters` (the rows the filters show) that can
     // be fitted, as one edit with one Undo step (the owner, 2026-10-11).
     Q_INVOKABLE bool setParametersFree(const QList<ParameterItem*>& parameters, bool free);

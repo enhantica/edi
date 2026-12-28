@@ -765,6 +765,24 @@ bool written_exactly(const SaveSpelling& spelling, const Project& project, const
     return slot != slots.end() && std::ranges::find(spelling.exact_values, slot->unique_name) != spelling.exact_values.end();
 }
 
+std::unordered_set<const Parameter*> exact_parameters(const SaveSpelling& spelling, const Project& project) {
+    std::unordered_set<const Parameter*> exact;
+    // named_slots hands out pointers; nothing is changed.
+    if (spelling.all_exact || !spelling.exact_values.empty()) {
+        const std::unordered_set<std::string> names(spelling.exact_values.begin(), spelling.exact_values.end());
+        for (const NamedSlot& slot : named_slots(const_cast<Project&>(project)))
+            if (spelling.all_exact || names.contains(slot.unique_name)) exact.insert(slot.parameter);
+    }
+    for (const auto& structure : project.structures) {
+        if (std::ranges::find(spelling.exact_cells, structure->name.value()) == spelling.exact_cells.end()) continue;
+        for (const Parameter* cell : {&structure->cell.length_a, &structure->cell.length_b, &structure->cell.length_c,
+                                      &structure->cell.angle_alpha, &structure->cell.angle_beta,
+                                      &structure->cell.angle_gamma})
+            exact.insert(cell);
+    }
+    return exact;
+}
+
 std::string file_text(std::string_view uid, double value) {
     return crysta::written_text(value, crysta::Uncertainty::none(), false, crysta::Dependence::Independent, item(uid),
                                 crysta::SuRule::Iucr19)

@@ -76,8 +76,10 @@ struct FitNotes {
     std::string more() const;    ///< "and 3 more", empty when all are shown
 };
 /// The notes of the fit `project` records, and of the Auto fit that made it. Nothing to say: none. An Auto fit that kept
-/// no result of a fit has none either, as the record is of an earlier one.
-FitNotes fit_notes(const Project& project, const FitSequenceReport* sequence = nullptr, const ShortName& short_name = {});
+/// no result of a fit has none either, as the record is of an earlier one. `widths` spares a second look at the peak
+/// widths judged already.
+FitNotes fit_notes(const Project& project, const FitSequenceReport* sequence = nullptr, const ShortName& short_name = {},
+                   const JudgedWidths* widths = nullptr);
 /// The notes as lines of text, each with its title; empty for none.
 std::string fit_notes_text(const FitNotes& notes);
 
