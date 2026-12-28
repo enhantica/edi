@@ -13022,6 +13022,54 @@ private slots:
         QCOMPARE(points[1]->position.get(), from);
     }
 
+    // A page let go while it is still being built goes at once; a finished one only when the event loop gets to it, as
+    // the click that replaced the project may have come from it.
+    void unfinishedPageGoesBeforeTheNextProject() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QList<QQuickItem*> loaders;
+        for (const QVariant& each : window->property("pageLoaders").value<QJSValue>().toVariant().toList())
+            loaders << qobject_cast<QQuickItem*>(each.value<QObject*>());
+        QCOMPARE(loaders.size(), 5);
+        QVERIFY(!loaders.contains(nullptr));
+        const auto finished = [](const QQuickItem* loader) { return loader->property("item").value<QObject*>() != nullptr; };
+        const auto open = [session] {
+            return session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+        };
+        // The Project page stays while projects change; the Structure page is the first one let go.
+        QQuickItem* const structure = loaders.at(1);
+        QQuickItem* const experiment = loaders.at(2);
+        for (QQuickItem* const loader : {structure, experiment}) {
+            QVERIFY2(open(), qPrintable(session->lastError()));
+            QElapsedTimer waited;
+            waited.start();
+            while ((loader->childItems().isEmpty() || finished(loader)) && waited.elapsed() < 30000)
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 1);
+            QVERIFY(!loader->childItems().isEmpty() && !finished(loader));
+            const QPointer<QQuickItem> unfinished = loader->childItems().constFirst();
+            const QPointer<QObject> built = loader == experiment ? structure->property("item").value<QObject*>() : nullptr;
+            QCOMPARE(built.isNull(), loader == structure);
+            bool gone = false;
+            bool kept = false;
+            const auto look = connect(session, &Session::projectChanged, window, [&] {
+                gone = unfinished.isNull();
+                kept = !built.isNull();
+            });
+            QVERIFY2(open(), qPrintable(session->lastError()));
+            disconnect(look);
+            QVERIFY(gone);
+            QCOMPARE(kept, loader == experiment);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(std::ranges::all_of(loaders, finished), 60000);
+    }
     // What adds, removes or replaces something is refused at once during a shown fit, before a file is read, and says so.
     void shownFitRefusesBeforeAnyWork() {
         Session session(nullptr);
