@@ -7,15 +7,18 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
 #include <QCoreApplication>
+#include <QLocale>
 #include <QScopeGuard>
 
 #include "crysta/dictionary_items.hpp"
 #include "edi/display.hpp"
+#include "edi/io.hpp"
 
 namespace edi_app {
 
@@ -108,10 +111,42 @@ QVariantList option_identities(const QList<OptionListModel*>& options) {
 
 }  // namespace
 
+namespace {
+// A parameter's value as a file writes it, by the reader's own rule; none for any other text.
+std::optional<edi::Parameter> parameter_of(const QString& token) {
+    try {
+        return edi::parse_edi_parameter(token.toStdString(), {});
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+}  // namespace
+
+bool GeneratedCategory::isFree(const QString& token) const {
+    const auto parameter = parameter_of(token);
+    return parameter && parameter->free.get();
+}
+
+QString GeneratedCategory::withoutFreeMark(const QString& token) const {
+    const auto parameter = parameter_of(token);
+    return parameter && parameter->free.get() && parameter->uncertainty.get().is_none() ? token.chopped(2) : token;
+}
+
+QString GeneratedCategory::withFreeMark(const QString& typed) const {
+    const auto parameter = parameter_of(typed);
+    if (!parameter || parameter->free.get()) return typed;
+    const QString marked = typed + QStringLiteral("()");
+    // The mark goes with plain digits, never with a power of ten.
+    return parameter_of(marked) ? marked
+                                : QString::number(parameter->value.get(), 'f', QLocale::FloatingPointShortest) + QStringLiteral("()");
+}
+
 QList<GeneratedCell> GeneratedCategory::cells() const {
     QList<GeneratedCell> cells;
     for (qsizetype column = 0; column < names_.size(); ++column) {
-        cells.append({names_.at(column), static_cast<int>(column), kinds_.value(column, QStringLiteral("text")), uids_.value(column)});
+        const crysta::DictionaryItem* item = crysta::find_dictionary_item(uids_.value(column).toStdString());
+        cells.append({names_.at(column), static_cast<int>(column), item != nullptr && item->parameter,
+                      kinds_.value(column, QStringLiteral("text")), uids_.value(column)});
     }
     return cells;
 }

@@ -119,7 +119,11 @@ EaComponents.ListViewTextInput {
     // never a smaller font (NumberText.rowValue, in the refit; ADR-0017 §21); so does one a page wrote as text in a cell
     // that shows a value.
     readonly property bool fitted: !activeFocus && (numeric || showsNumber && NumberText.isNumber(shown))
-    font.pixelSize: EaStyle.Sizes.fontPixelSize
+    // A parameter's value as text, as the file writes it: a number to its column. With its uncertainty in brackets it keeps
+    // both and is drawn smaller where it does not fit, as is one without that no shorter form fits (ADR-0103 T8).
+    property bool parameterValue: false
+    readonly property bool keepsDigits: fitted && !numeric && (parameterValue || /\([0-9.]*\)$/.test(shown))
+    font.pixelSize: keepsDigits ? NumberText.fittedPixelSize(shown, room, metrics) : EaStyle.Sizes.fontPixelSize
     // "text", "number" or "integer": what the cell accepts before anything reaches the model.
     property string accepts: "text"
     // Why the last commit was refused; empty once a commit takes or the value changes.

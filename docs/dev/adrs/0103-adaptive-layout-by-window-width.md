@@ -95,8 +95,9 @@ built from it was accepted on 2026-11-21.
    width and 600 px high from it.
 
 4. **Tables (rules T1-T12).** Every sidebar table declares its columns' kinds (`DataTable.columnKinds`): the row
-   number, a mark, a name, short or long text, a number (value, s.u., displacement, change), a unit, a control, or a
-   fixed width; a user's id or label is a name, a fitted parameter a value.
+   number, a mark, a name, short or long text, a number (value, s.u., displacement, change, or a value with its s.u. in
+   brackets, as the tables the app makes from the dictionary show a parameter), a unit, a control, or a fixed width; a
+   user's id or label is a name, a fitted parameter a value.
 
    - **T1** The gap between neighbouring columns' content is two thirds of an em ± 1 px (the owner, 2026-12-08; 1 em
      before).
@@ -137,8 +138,8 @@ built from it was accepted on 2026-11-21.
      table sets its own row count. A table is drawn from its first frame at that height and does not change while
      nothing around it opens, closes or resizes.
    - **T8** Numbers show at most six significant digits. In a table a number keeps its digits and is drawn
-     smaller if it must ([ADR-0017](0017-app-gui-design.md) §21); in a row of fields it shows fewer digits, never fewer
-     than two, and the popup shows all. It is never cut.
+     smaller if it must, a value with its s.u. in brackets keeping both ([ADR-0017](0017-app-gui-design.md) §21); in a
+     row of fields it shows fewer digits, never fewer than two, and the popup shows all. It is never cut.
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
      left, controls centred) ± 1 px.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10

@@ -22,8 +22,8 @@ QtObject {
     }
 
     // The font size at which `text`, as it is, fits `room`: the popup's read-only fields, which are sized to their
-    // number and shrink it only as a last resort. A table cell never shrinks its font (rowValue). `metrics` has the
-    // full size.
+    // number and shrink it only as a last resort, and a table cell's value with its uncertainty in brackets, which has no
+    // shorter form. No other table cell shrinks its font (rowValue). `metrics` has the full size.
     function fittedPixelSize(text, room, metrics) {
         const pixels = metrics.font.pixelSize;
         const width = renderedWidth(text, metrics);
@@ -32,7 +32,7 @@ QtObject {
 
     // Whether `text` is a number as a cell shows it, with an s.u. in brackets, a power of ten or a degree or percent sign.
     function isNumber(text) {
-        return /^[-−+]?[0-9]*\.?[0-9]+(\([0-9.]+\))?(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?( ?[%°])?$/.test(text);
+        return /^[-−+]?[0-9]*\.?[0-9]+(\([0-9.]*\))?(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?( ?[%°])?$/.test(text);
     }
 
     // Whether `value` is written in scientific notation.

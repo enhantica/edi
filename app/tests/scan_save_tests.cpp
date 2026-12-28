@@ -3610,6 +3610,137 @@ private slots:
         QVERIFY(reflections->property("readOnly").toBool());
         QVERIFY(barFades(reflections));
     }
+    // A table the app makes reserves each parameter's column for a full value with its uncertainty, by its kind: the values
+    // of a fit and an edit move no column and none is cut. Where the room is too little a value is drawn smaller, whole.
+    void generatedTableReservesValuesWithUncertainty() {
+        QTemporaryDir folder;
+        const QString project = folder.filePath("project");
+        std::filesystem::copy(std::filesystem::path(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"),
+                              std::filesystem::path(project.toStdString()), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1300, 850);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto shown = [window](const QString& name) -> QQuickItem* {
+            QQuickItem* found = nullptr;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    const QPointF at = child->mapToScene(QPointF());
+                    if (child->isVisible() && at.x() >= 0 && at.x() < window->width() && child->objectName() == name) found = child;
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        const auto click = [window](QQuickItem* item) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QQuickItem* item = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("appBar.tab.experiment")) && item->isEnabled(), 20000);
+        click(item);
+        QTRY_VERIFY_WITH_TIMEOUT(shown("group.experiments"), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("sideBar.tab.extras")) && item->isEnabled(), 20000);
+        click(item);
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("group.special_reflection")), 20000);
+        QVERIFY(item->setProperty("collapsed", false));
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(table, shown("generated.special_reflection.list")) && table->property("count").toInt() == 4 &&
+                                 table->property("drawn").toBool(), 20000);
+        const auto cell = [&](const char* name, int row) { return shown(QStringLiteral("generated.special_reflection.%1.%2").arg(QLatin1String(name)).arg(row)); };
+        const QStringList names{"broad_gauss_sigma_0", "broad_lorentz_gamma_0", "calib_d_to_tof_offset"};
+        const auto texts = [&] {
+            QStringList all;
+            for (int row = 0; row < 4; ++row)
+                for (const QString& name : names)
+                    if (QQuickItem* one = cell(name.toLatin1().constData(), row)) all.append(one->property("shown").toString());
+            return all;
+        };
+        const auto widths = [&] {
+            QList<double> all;
+            for (const QVariant& width : table->property("columnWidths").value<QJSValue>().toVariant().toList()) all.append(width.toDouble());
+            return all;
+        };
+        const auto cut = [&] {
+            QStringList all;
+            for (int row = 0; row < 4; ++row)
+                for (const QString& name : names) {
+                    QQuickItem* one = cell(name.toLatin1().constData(), row);
+                    if (one == nullptr) continue;
+                    const double room = one->width() - one->property("leftPadding").toDouble() - one->property("rightPadding").toDouble();
+                    if (one->property("cut").toBool() || one->property("contentWidth").toDouble() > room + 0.6)
+                        all.append(QStringLiteral("%1 %2: %3 in %4").arg(name).arg(row).arg(one->property("text").toString()).arg(room));
+                }
+            return all;
+        };
+        // A free value shows its number alone, bold and green, and stays free when another is typed.
+        QQuickItem* free = cell("broad_gauss_sigma_0", 0);
+        QCOMPARE(texts().value(0), QStringLiteral("-11201"));
+        QCOMPARE(texts().value(6), QStringLiteral("-3774.98"));
+        QVERIFY(free->property("font").value<QFont>().bold());
+        QVERIFY(!cell("index_h", 0)->property("font").value<QFont>().bold());
+        QVERIFY(free->property("color").value<QColor>() != cell("index_h", 0)->property("color").value<QColor>());
+        QCOMPARE(free->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
+        free->forceActiveFocus(Qt::MouseFocusReason);
+        QVERIFY(QMetaObject::invokeMethod(free, "selectAll"));
+        for (const char key : {'-', '1', '1', '2', '0', '0'}) QTest::keyClick(window, key);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(session->project() && session->project()->currentExperiment() &&
+                                 session->project()->currentExperiment()->text()->inputText().contains("-11200() 546.053()"), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(texts().value(0), QStringLiteral("-11200"), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 30000);
+        const QList<double> before = widths();
+        const auto kinds = table->property("columnKinds").toList();
+        QCOMPARE(kinds.mid(5), (QVariantList{"bracketed", "bracketed", "bracketed"}));
+        // The same width for one kind, but for the last column, which may hold the table's spare.
+        QCOMPARE(before.at(5), before.at(6));
+        QVERIFY2(cut().isEmpty(), qPrintable(cut().join("; ")));
+        // The values of the owner's fit.
+        auto* block = session->project()->currentExperiment()->text();
+        QString text = block->inputText();
+        text.replace(QStringLiteral("-11200() 546.053() 406.912()"), QStringLiteral("-18000(5100) 9300(1600) -3700(1500)"));
+        QVERIFY(text.contains("-18000(5100)"));
+        QCOMPARE(session->project()->applyText(block->file(), block->withOutputs(text)), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(texts().value(0), QStringLiteral("-18000(5100)"), 20000);
+        QCOMPARE(texts().value(1), QStringLiteral("9300(1600)"));
+        QCOMPARE(texts().value(2), QStringLiteral("-3700(1500)"));
+        QTRY_VERIFY2(cut().isEmpty(), qPrintable(cut().join("; ")));
+        QCOMPARE(widths(), before);
+        const int size = cell("broad_gauss_sigma_0", 0)->property("font").value<QFont>().pixelSize();
+        // Edited, each is bold with a caret after it.
+        for (const QString& name : names) {
+            QQuickItem* one = cell(name.toLatin1().constData(), 0);
+            QVERIFY(one);
+            // A new row's cells take their column's side with the table's next measure.
+            QTRY_COMPARE(one->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
+            one->forceActiveFocus();
+            QTRY_VERIFY(one->hasActiveFocus());
+            QTest::qWait(50);
+            QTRY_VERIFY2(cut().isEmpty(), qPrintable(cut().join("; ")));
+            QCOMPARE(widths(), before);
+        }
+        cell("calib_d_to_tof_offset", 0)->setFocus(false);
+        // A table with too little room.
+        table->setWidth(430);
+        QTRY_VERIFY_WITH_TIMEOUT(widths() != before, 5000);
+        QTRY_VERIFY2_WITH_TIMEOUT(cut().isEmpty(), qPrintable(cut().join("; ")), 5000);
+        QCOMPARE(texts().value(0), QStringLiteral("-18000(5100)"));
+        QVERIFY(cell("broad_gauss_sigma_0", 0)->property("font").value<QFont>().pixelSize() < size);
+        // A free value without an uncertainty shows fewer digits first.
+        table->setWidth(300);
+        QTRY_VERIFY2_WITH_TIMEOUT(cut().isEmpty(), qPrintable(cut().join("; ")), 5000);
+        QVERIFY2(texts().value(6).startsWith(QStringLiteral("-377")), qPrintable(texts().value(6)));
+    }
     // Every edit Undo cannot take back shows its question on screen, from the controls that start it: each line of the
     // Replace measured data menu, an experiment's minus button, and any other asker of the project.
     // No answer changes nothing; Yes goes on to the chooser the line opens.

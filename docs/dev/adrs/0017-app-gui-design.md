@@ -1553,7 +1553,9 @@ as wide as it, and cut in its middle only where the row has no room.
 A number that does not fit its cell is never drawn in a smaller font (the owner, 2026-12-16, replacing the smaller
 font of 2026-12-10): the cell shows fewer significant digits, never fewer than two and never a digit before the
 decimal point dropped, then two digits times a power of ten where the plain form still does not fit, and clips what
-cannot be shortened (`NumberText.rowValue`, the field rows' rule since 2026-12-10, now every table cell's). Hovering
+cannot be shortened (`NumberText.rowValue`, the field rows' rule since 2026-12-10, now every table cell's). Only a
+parameter's value in a table made from the dictionary is drawn smaller where no shorter form fits; with its uncertainty
+in brackets it has none and keeps both. Hovering
 shows every digit the number holds, written plainly. A parameter's field and table cell show it also with room for
 the text, whenever the text is another number than the one stored, and with tooltips Off. A field being edited shows
 the value as edited. The text is set again whenever the column's width changes. It applies to every numeric table
