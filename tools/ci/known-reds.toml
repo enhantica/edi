@@ -19121,39 +19121,12 @@ error = "AssertionError tests/system/py/test_current_row_input.py:132"
 issue = "505"
 
 [[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[window.parameters.list-selection-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[window.parameters.list-selection-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
 nodeid = "tests/system/py/test_current_row_input.py::test_every_production_table_has_a_real_input_case"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "25 older tables have no test with real input yet; for 26.22."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_current_row_input.py:52"
-issue = "505"
-
-[[test]]
-nodeid = "tests/unit/app/tst_current_row_input.qml::CurrentRowInput::test_input"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "tests/unit/app/tst_current_row_input.qml(189) (generated.atom_site.list-cursor-dark) Uncaught exception: Cannot read property 'currentStructure' of null"
 issue = "505"
 
 [[test]]
