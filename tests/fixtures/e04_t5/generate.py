@@ -37,8 +37,7 @@ def declarations(path, kind):
         for name in REFERENCE['PROFILES'][scalar['_peak.type']]:
             add('peak', '', name, scalar['_peak.' + name])
         for name in REFERENCE['INSTRUMENT']['cwl']:
-            if (value := scalar.get('_instrument.' + name)) is not None:
-                add('instrument', '', name, value)
+            add('instrument', '', name, scalar['_instrument.' + name])
         add('absorption', '', 'mu_r', scalar['_absorption.mu_r'])
         for category, names in (
             ('background', ('intensity',)),
@@ -74,22 +73,14 @@ for mode in ('joint', 'sequential', 'independent'):
     lines.insert(1, '_fitting_mode.type ' + mode)
     analysis.write_text('\n'.join(lines) + '\n')
 
-    if mode == 'sequential':
+    if mode != 'joint':
         with analysis.open('a') as stream:
             stream.write(
                 '\n_sequential_fit.data_dir experiments\n'
+                '_sequential_fit.file_pattern scan.dat\n'
                 '_sequential_fit.reverse false\n'
-                '\nloop_\n'
-                '_sequential_fit_experiment.experiment_id\n'
-                '_sequential_fit_experiment.file_pattern\n'
-                'hrpt "*_hrpt.xye"\n'
-                'second "*_second.xye"\n'
             )
-        for point, intensities in enumerate(((100, 120, 90), (125, 130, 95)), 1):
-            for bank, offset in (('hrpt', 0), ('second', 7)):
-                rows = zip((10, 20, 30), intensities, strict=True)
-                text = ''.join(f'{axis} {counts + offset} 1\n' for axis, counts in rows)
-                (destination / f'experiments/p{point}_{bank}.xye').write_text(text)
+        (destination / 'experiments/scan.dat').write_text('10 100 1\n20 120 1\n30 90 1\n')
 
 (HERE / 'counts.json').write_text(
     json.dumps(

@@ -1486,6 +1486,10 @@ MOVED_GATES = [
     ('test-linux', 'linux-64', "The app group's Python tests (tests/integration/app)"),
     ('test-macos', 'osx-arm64', "The app group's Python tests (tests/integration/app)"),
 ]
+TWO_THREADS_JOB_DAMAGE = {
+    'macos-runner': {'runs-on': 'macos-15'},
+    'matrix': {'strategy': {'matrix': {'part': [1, 2]}}},
+}
 
 
 def moved_gate_required(workflow, event, target, *, release=False):
@@ -1591,9 +1595,10 @@ def reaches_current_gate(jobs, event, key, title, route):
     job = jobs.get(key)
     if not job or job.get('continue-on-error') or set(job['needs']) - jobs.keys():
         return False
-    if key == 'two-threads-linux' and self_hosted_runners(job) != [
-        ['github-hosted', 'Linux', 'X64']
-    ]:
+    if key == 'two-threads-linux' and (
+        'matrix' in job.get('strategy', {})
+        or self_hosted_runners(job) != [['github-hosted', 'Linux', 'X64']]
+    ):
         return False
     producer = {
         'system': 'build-linux',
@@ -1614,6 +1619,16 @@ def reaches_current_gate(jobs, event, key, title, route):
         'test-macos': 'group-app',
         'test-webassembly': 'wasm-parallel-check --ci-timing-only',
     }[key]
+    if key == 'two-threads-linux':
+        workers = Counter(
+            job_key
+            for job_key, candidate in jobs.items()
+            for step in candidate.get('steps', [])
+            if step.get('run', '').strip() == program
+        )
+        # The two shared matrix declarations are checked to be inactive by the build contract.
+        if workers != {'test-linux': 1, 'test-macos': 1, key: 1}:
+            return False
     steps = [step for step in job['steps'] if step.get('name') == title]
     bindings = {
         **route['bindings'],
@@ -1681,7 +1696,7 @@ def check_moved_gate(workflow, event, target):
             'skipped',
             'advisory',
             'wrong-command',
-            *(('macos-runner',) if key == 'two-threads-linux' else ()),
+            *(TWO_THREADS_JOB_DAMAGE if key == 'two-threads-linux' else ()),
         ):
             damaged = copy.deepcopy(jobs)
             job = damaged[key]
@@ -1692,8 +1707,8 @@ def check_moved_gate(workflow, event, target):
                 node['if'] = 'false'
             elif damage == 'advisory':
                 node['continue-on-error'] = True
-            elif damage == 'macos-runner':
-                job['runs-on'] = 'macos-15'
+            elif damage in TWO_THREADS_JOB_DAMAGE:
+                job.update(TWO_THREADS_JOB_DAMAGE[damage])
             elif title:
                 node['run'] = 'true'
             else:
