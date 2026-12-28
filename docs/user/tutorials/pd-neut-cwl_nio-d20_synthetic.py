@@ -1,6 +1,6 @@
-"""Type IV magnetic structure fit: NiO, simulated D20 pattern."""
+"""Type IV magnetic structure fit: NiO, simulated pattern."""
 # %% [markdown]
-# # Type IV magnetic structure fit: NiO, simulated D20 pattern
+# # Type IV magnetic structure fit: NiO, simulated pattern
 #
 # Fit the magnetic structure of NiO to a constant-wavelength neutron powder pattern. The pattern
 # is simulated: edi calculated it from the published structure on a D20-like instrument

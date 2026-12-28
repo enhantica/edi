@@ -158,7 +158,7 @@ projects:
     executing: true
     user-facing: true
   - id: pd-neut-cwl_nio-d20_synthetic
-    title: "NiO on D20, simulated pattern"
+    title: "NiO, simulated pattern"
     short-name: "NiO"
     # A Type IV magnetic structure fitted to a pattern calculated by edi with counting noise added.
     follows-diffraction-lib: refine-cosio-d20
