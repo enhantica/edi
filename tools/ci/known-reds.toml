@@ -20531,33 +20531,6 @@ error = "tests/unit/app/tst_report_export_workflow.qml(809) () 'I# the actual HT
 issue = "507"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_saved_pdf_figures_fit_the_text_column_whole"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) (page-break) 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_unsaved_content_edits_mark_saved_reports_stale_then_reopen_keeps_the_mark"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) () 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_unticking_pdf_keeps_its_file_and_row_and_save_as_copies_both_reports"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) () 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
 nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_analysis_log_axis_and_scan_updates_are_page_settings_without_model_edits"
 platforms = ["Linux"]
 owner = "slot C"
