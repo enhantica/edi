@@ -836,10 +836,12 @@ Item {
             for (const cell of cells) {
                 const left = cell.mapToItem(table, 0, 0).x;
                 const right = cell.mapToItem(table, cell.width, 0).x;
-                verify(cell.width > 0 && left >= last - 0.6 && right <= table.width + 0.6,
-                    "Every visible " + header + " cell fits in the minimum-width table: "
-                    + (cell.objectName || cell.text || String(cell)) + " covers "
-                    + left + " to " + right + " in " + table.width + " px");
+                const name = cell.objectName || cell.text || String(cell);
+                verify(cell.width > 0 && left >= last - 0.6,
+                    "Every visible " + header + " cell has width and does not overlap its neighbour: " + name);
+                verify(right <= table.width + 0.6,
+                    "The " + header + " cell " + name + " overflows the minimum-width table: "
+                    + right + " in " + table.width + " px");
                 last = right;
             }
         }

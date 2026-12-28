@@ -18627,8 +18627,9 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "At the supported 360 px window width the ordinary Experiments table's Instrument file header and rightmost controls overflow its viewport by about 57 px. The layout fix is deferred to 27.1."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(839) () 'Every visible header cell fits in the minimum-width table: experiments.header.instrument covers #.# to #.# in # px' returned FALSE. ()"
+error = "tests/unit/app/tst_table_geometry.qml(842) () 'The header cell experiments.header.instrument overflows the minimum-width table: #.# in # px' returned FALSE. ()"
 issue = "pending-experiments-table-minimum-width"
+single_failure = true
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_generic_id_width_stays_fixed_when_rows_scroll_or_change"
@@ -24361,15 +24362,6 @@ issue = "493"
 expires = 2027-01-15
 error = "tests/unit/app/tst_tutorial_navigation.qml(1600) (dark-footer) 'The callout footer glyphs retain #.#:# contrast:"
 message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#c9a46a","#5e4522"],["","#8e7042","#5e4522"],["","#c9a46a","#5e4522"]]'
-
-[[test]]
-nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_explanation_waits_for_next"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-issue = "493"
-expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1650) (lesson-#.#) 'Each scientific lesson has its independently identified explanation with no action check' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_named_parameter_rows_survive_view_changes"
