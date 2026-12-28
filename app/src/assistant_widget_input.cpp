@@ -383,6 +383,14 @@ bool AssistantWidgetInput::popupMovesFocus() const {
     }
     return false;
 }
+// A closing popup gives the focus back when it is gone, and what listens to it may move the focus once more after that.
+// A button that loses the focus drops its press, so a press waits for both, within the step's own limits.
+bool AssistantWidgetInput::waitForPopupFocus() {
+    const bool moving = popupMovesFocus();
+    if (!std::exchange(popup_moved_focus_, moving) && !moving) return false;
+    timer_.start(50);
+    return true;
+}
 QList<QObject*> AssistantWidgetInput::openDialogs() const {
     QList<QObject*> dialogs;
     if (!window_) return dialogs;
@@ -1007,10 +1015,7 @@ void AssistantWidgetInput::advancePress(const std::shared_ptr<Request>& request,
     // A tooltip left by the previous step (shown below the control it belongs to, and still fading out) can lie
     // over the target and would take the press. A person's press comes later; this one waits for it to go.
     if (tooltip_waits_ < 20 && coveredByToolTip()) { ++tooltip_waits_; timer_.start(50); return; }
-    // A closing popup gives the focus back when it is gone, and what listens to it may move the focus once more after
-    // that. A button that loses the focus drops its press, so the press waits for both, within the step's own limits.
-    const bool moving = popupMovesFocus();
-    if (std::exchange(popup_moved_focus_, moving) || moving) { timer_.start(50); return; }
+    if (waitForPopupFocus()) return;
     if (request->arm && !armed_) {
         armed_ = true;
         if (!request->arm()) { if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Superseded, QT_TR_NOOP("Visible action ownership changed"), true); return; }
@@ -1112,6 +1117,7 @@ void AssistantWidgetInput::advanceSearchReveal(const std::shared_ptr<Request>& r
     // An open popup may legitimately own focus at its scope item. Focus
     // this exact visible original editor by its ordinary physical click,
     // not forceActiveFocus or an assumption about onOpened timing.
+    popup_moved_focus_ = popupMovesFocus();
     emit pointerMoved(center_);
     if(self && serial_==id && request_==request){step_=Step::SearchPress;pace(move_ms);}return;
 }
@@ -1131,6 +1137,7 @@ void AssistantWidgetInput::advanceSearchPress(const std::shared_ptr<Request>& re
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if(!self || serial_!=id || request_!=request)return;
     if(!current(id) || !searchEditorOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original popup search editor changed before its press"),false);return;}
+    if(waitForPopupFocus())return;
     if(!ownsHit(*search_editor_,Qt::LeftButton)){
         if(waitToSettle()){step_=Step::SearchReveal;return;}
         if(self && serial_==id && request_==request)
@@ -1165,6 +1172,7 @@ void AssistantWidgetInput::advanceChoiceReveal(const std::shared_ptr<Request>& r
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if(!self || serial_!=id || request_!=request)return;
     shown_=center_;
+    popup_moved_focus_ = popupMovesFocus();
     emit pointerMoved(center_);
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if(!self || serial_!=id || request_!=request)return;
@@ -1179,6 +1187,7 @@ void AssistantWidgetInput::advanceChoicePress(const std::shared_ptr<Request>& re
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if(!self || serial_!=id || request_!=request)return;
     if(!current(id) || !choiceRowOwned()){if(self && serial_==id && request_==request)self->fail(request,id,ControlCause::Superseded,QT_TR_NOOP("The original offered row changed before its press"),false);return;}
+    if(waitForPopupFocus())return;
     if(!ownsHit(*choice_row_,Qt::LeftButton)){
         if(waitToSettle()){step_=Step::ChoiceReveal;return;}
         if(self && serial_==id && request_==request)

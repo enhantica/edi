@@ -5190,8 +5190,8 @@ back and made anew, also when the dialog closed before its release. Only a close
 one the user answers with Cancel does not touch it. One look adds at most 1 s to the 10 s, so a window that was at
 work does not count as a control that did not answer.
 
-A shown press waits until a popup that takes the focus, such as the assistant's panel, has finished opening or closing. The
-focus moves when it is gone, and a button that loses the focus while it is pressed does not click.
+A shown press waits until a popup that takes the focus, such as the assistant's panel or a list with a search field, has
+finished opening or closing. The focus moves only then, and a button that loses the focus while it is pressed does not click.
 
 While files of a linked scan are still to be downloaded, its fit starts directly, without shown clicks.
 

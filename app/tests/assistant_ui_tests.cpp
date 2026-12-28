@@ -7719,20 +7719,13 @@ private slots:
     // values and free flags are on the project again before the assistant is told, and no fit follows by itself.
     // When Undo stays covered beyond its allowed wait, the automatic click takes nothing back. The next tool,
     // undo_fit, then restores the accepted fit by clicking Undo.
-    // A popup that closes takes the focus from the button when it is gone, so the press comes after it.
     void failedFitGoesBackByAClickOnUndo_data() {
         QTest::addColumn<bool>("covered");
-        QTest::addColumn<QString>("closing");  // the button a popup still closes at when the pointer reaches it
-        QTest::newRow("Undo clicked") << false << "";
-        QTest::newRow("Undo covered, then undo_fit") << true << "";
-        QTest::newRow("a popup closes before Undo") << false << "appBar.button.undo";
-        QTest::newRow("a popup closes before Fit") << false << "statusBar.fit.button";
+        QTest::newRow("Undo clicked") << false;
+        QTest::newRow("Undo covered, then undo_fit") << true;
     }
     void failedFitGoesBackByAClickOnUndo() {
         QFETCH(bool, covered);
-        QFETCH(QString, closing);
-        QPointer<QObject> popup;
-        int early = 0, waited = 0;
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -7774,28 +7767,6 @@ private slots:
             connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo] {
                 pressed = pressed || (fits == 2 && sceneBox(*undo).contains(pointer));
             });
-            if (!closing.isEmpty()) {
-                auto* button = namedItem(window.contentItem(), closing);
-                QVERIFY(button);
-                connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&, button, win = &window](const QPointF& point) {
-                    if (popup || waited || early || fits != (button == undo ? 2 : 0) || !sceneBox(*button).contains(point)) return;
-                    QQmlComponent component(qmlEngine(win));
-                    // Longer than the pointer takes to the button and its press together.
-                    component.setData("import QtQuick\nimport QtQuick.Controls\nPopup { x: 300; y: 200; width: 50; height: 50; focus: true; "
-                                      "closePolicy: Popup.NoAutoClose; contentItem: TextInput { focus: true }\n"
-                                      "exit: Transition { PauseAnimation { duration: 1500 } } }", QUrl());
-                    popup = component.create();
-                    QVERIFY2(popup, qPrintable(component.errorString()));
-                    popup->setParent(win);
-                    popup->setProperty("parent", QVariant::fromValue(win->contentItem()));
-                    QVERIFY(QMetaObject::invokeMethod(popup, "open") && popup->property("opened").toBool());
-                    QVERIFY(QMetaObject::invokeMethod(popup, "close") && popup->property("visible").toBool());
-                });
-                connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, button] {
-                    if (!popup || waited || early || !sceneBox(*button).contains(pointer)) return;
-                    ++(popup->property("visible").toBool() ? early : waited);
-                });
-            }
             if (covered)
                 connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer,
                         [&, undo, contentItem = window.contentItem()](const QPointF& point) {
@@ -7844,8 +7815,6 @@ private slots:
         for (const auto& answer : out) qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact).left(400);
         QCOMPARE(fits, 2);
         QVERIFY(pressed);
-        QCOMPARE(early, 0);
-        QCOMPARE(waited, int(!closing.isEmpty()));
         QCOMPARE(offered, 0);
         QCOMPARE(undone, 1);
         QCOMPARE(changes, 1);
@@ -9029,6 +8998,10 @@ private slots:
             for (const auto* fault : {"short-cover", "lasting-cover"})
                 QTest::addRow("%s-%s", control, fault) << QString::fromLatin1(control) << QString::fromLatin1(fault);
         }
+        // A popup that takes the focus moves it when it finishes opening or closing; a press before that would be lost.
+        QTest::newRow("Fit-while-the-assistant-panel-closes") << "Fit" << "panel";
+        QTest::newRow("Undo-while-the-assistant-panel-closes") << "Undo" << "panel";
+        QTest::newRow("search-while-the-list-opens") << "search" << "slow-list";
         QTest::newRow("choice-late-list") << "choice" << "late";
         QTest::newRow("search-late-list") << "search" << "late";
         QTest::newRow("choice-in-owned-dialog") << "choice" << "owned-dialog";
@@ -9058,6 +9031,8 @@ private slots:
         const bool separateDialog = fault == "own-separate-dialog";
         const bool ownedDialog = fault == "owned-dialog" || separateDialog;
         const bool late = fault == "late";
+        const bool panelCloses = fault == "panel";
+        const bool slowList = fault == "slow-list";
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
@@ -9084,12 +9059,16 @@ private slots:
                           "SearchableComboBox { id: box; objectName: 'picker'; x: 60; y: 60; width: 300\n"
                           "model: ['one', 'two', 'three']; currentIndex: 0; searchThreshold: " +
                           QByteArray(search ? "0" : "10") + " }\n"
+                          "Transition { id: slow; PauseAnimation { duration: 1500 } }\n" +
+                          QByteArray(slowList ? "Component.onCompleted: box.popup.enter = slow\n" : "") +
                           "Timer { interval: 20; repeat: true; running: box.searchable && box.popup.opened && !fixture.searchCueReached;"
                           " onTriggered: if (box.searchField && box.searchField.activeFocus) box.searchField.focus = false } }", QUrl());
         } else {
             shell.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
                           "Main { width: 1400; height: 1000; visible: true\n"
                           "Shortcut { sequence: 'F12'; onActivated: pause.open() }\n"
+                          "Transition { id: slow; PauseAnimation { duration: 1500 } }\n"
+                          "function showPanel(shown) { Preferences.assistantShown = shown; assistantPanel.exit = slow }\n"
                           "Dialog { id: pause; objectName: 'pause.pointer'; modal: true; width: 300; height: 100;"
                           " contentItem: Label { text: 'Close this message to continue' } } }", QUrl());
         }
@@ -9127,6 +9106,12 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(
             take(target, find(picker ? "picker" : control == "Fit" ? "statusBar.fit.button" : "appBar.button.undo"))
                 && target->isVisible() && target->isEnabled(), "The real input target must be available before the fault", 20000);
+        const auto panel = [&] { return root->property("assistantPanel").value<QObject*>(); };
+        const auto showPanel = [&](bool on) { return QMetaObject::invokeMethod(root.data(), "showPanel", Q_ARG(QVariant, on)); };
+        if (panelCloses) {
+            QVERIFY2(panel() && showPanel(true), "The window has the assistant's panel");
+            QTRY_VERIFY2(panel()->property("opened").toBool(), "The panel must be open before it closes");
+        }
         QSignalSpy activation(target, picker ? SIGNAL(activated(int)) : SIGNAL(clicked()));
         std::unique_ptr<QSignalSpy> ownedOpened;
         if (ownedDialog) {
@@ -9200,7 +9185,19 @@ private slots:
         connect(&input, &edi_app::AssistantWidgetInput::pointerPressed, window, [&] {
             if (interruptedPress && !duringPrepare) openInterrupt();
         });
+        bool early = false;
+        connect(&input, &edi_app::AssistantWidgetInput::pointerPressed, window, [&] {
+            if (slowList && received.target != target && !target->property("popup").value<QObject*>()->property("opened").toBool())
+                early = true;
+            // A busy computer: the panel is gone before the button is released.
+            if (panelCloses && panel()->property("visible").toBool()) QTest::qSleep(1500);
+        });
         connect(&input, &edi_app::AssistantWidgetInput::pointerMoved, window, [&](const QPointF& point) {
+            if (panelCloses) {
+                if (!covered)
+                    covered = showPanel(false) && panel()->property("visible").toBool() && !panel()->property("opened").toBool();
+                return;
+            }
             QQuickItem* layer = window->contentItem();
             if (picker) {
                 if (sceneBox(*target).contains(point)) received.target = target;
@@ -9217,7 +9214,7 @@ private slots:
                     return;
                 }
                 auto* list = popup ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
-                if (!popup || !list || !popup->property("opened").toBool()) return;
+                if (!popup || !list || (!slowList && !popup->property("opened").toBool())) return;
                 auto* editor = find("comboBox.search");
                 const bool onSearch = search && editor && sceneBox(*editor).contains(point);
                 QQuickItem* option = nullptr;
@@ -9227,6 +9224,10 @@ private slots:
                 received.target = onSearch ? editor : option;
                 if (ownedDialog || interruptedPress || movingLimit) return;
                 if (onSearch) root->setProperty("searchCueReached", true);
+                if (slowList) {
+                    covered = covered || !popup->property("opened").toBool();
+                    return;
+                }
                 if (late) {
                     if (onSearch) return;  // Let typing finish before moving the list's offered row.
                     if (shifted++ < 3)
@@ -9305,6 +9306,7 @@ private slots:
         } else {
             QVERIFY2(late ? shifted >= 3 : covered, "The specified obstruction must be exercised");
         }
+        QVERIFY2(!early, "The list must have finished opening before the press");
         QVERIFY2(!withDialog || paused, "The open message must suspend the partially used cover timeout");
         QCOMPARE(cues.size(), static_cast<qsizetype>(received.stamps.size()));
         const qsizetype expectedPresses = lasting ? (picker ? 1 : 0) : search ? 3 : picker ? 2 : 1;

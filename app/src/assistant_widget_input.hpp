@@ -191,6 +191,7 @@ class AssistantWidgetInput final : public QObject {
     bool revealSearchEditor();
     bool searchEditorOwned() const;
     bool popupMovesFocus() const;
+    bool waitForPopupFocus();
     bool choiceKeyboardOwned() const;
     const QString failed_ = QStringLiteral("The visible action could not be completed; inspect the current project");
     const QString interrupted_ = QStringLiteral("Visible action interrupted");
