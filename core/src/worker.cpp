@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "edi/worker.hpp"
 
+#include "edi/scan_demand.hpp"
+
 #include <chrono>
 #include <algorithm>
 #include <condition_variable>
@@ -122,6 +124,8 @@ struct Worker::State {
         };
         Delivery last;
         try {
+            // A job that waits for a scan file stops waiting once it is cancelled.
+            const ScanWaitCancel stop([&next] { return next.token.cancelled(); });
             last = next.job(next.token, emit);
         } catch (...) {  // NOLINT(bugprone-empty-catch) — a job that throws delivers nothing more
         }

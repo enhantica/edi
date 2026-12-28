@@ -228,6 +228,25 @@ the work that runs two seconds. If any still runs then, the program ends without
 as usual. Every search starts through `run_search()` and each download thread holds a `work_token()`, so none is missed.
 A part folder that such an end leaves in the cache goes with the next sweep.
 
+### 12. Waits end before their thread is joined
+
+A worker may wait for something only the window's thread can bring: a file of a linked scan, or a block of a linked
+series. The window's thread joins workers when a project closes and when the program ends, so every such wait ends first.
+The one that runs a job gives it a scope, `edi::ScanWaitCancel`, which says when the job is no longer wanted: the job's
+own token on the calculation worker, the closed project for a preparation, the stopped listing for a chart, the ended wait
+for a Save. Every wait asks the scopes of its thread; one inside another ends when either says so. `stop_worker_reads()`
+ends all of them once the event loop has ended.
+
+So a read belongs to the project whose job runs it, not to the scan it waits in. Two open projects may read one folder:
+when the project whose scan answered closes, the other's read goes on through a scan that is still open.
+
+A worker posts to the window's thread under the fetcher's lock, which `RangeFetcher::close()` takes to refuse later posts.
+The lock is held for nothing else. An answer that comes after the close starts no more work, and the slot of a scan file is
+freed once, by the answer or when nobody can bring one any more.
+
+A Save that downloads linked data goes on only when its own download ended the wait. Otherwise the program is closing:
+nothing is written, and the log says so.
+
 ## Consequences
 
 - The window stays responsive while a calculation runs; the chart, the tables and the saved text change together,

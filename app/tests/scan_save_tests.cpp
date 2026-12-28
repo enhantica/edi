@@ -46,6 +46,8 @@
 #include <QSettings>
 #include "scan_layer.hpp"
 #include <QTemporaryDir>
+#include <QThread>
+#include <QThreadPool>
 #include <QtTest/QtTest>
 #include <QtQml/qqmlextensionplugin.h>
 #include "engine_setup.hpp"
@@ -6666,17 +6668,22 @@ private slots:
 
     // A scan linked online whose files are still downloading when a Save as with Copy data begins: the save fetches
     // the rest and checks each against the file list the project saved, so unchanged files are copied and the copy opens
-    // without the cache, and a file whose bytes differ from that list is not saved.
+    // without the cache, and a file whose bytes differ from that list is not saved. When the app is left meanwhile, also
+    // at the moment the last file arrives, nothing is written and no download waits on.
     void onlineScanCopiedWhileItsFilesDownload_data() {
         QTest::addColumn<bool>("differs");
         QTest::addColumn<bool>("fitted");
-        QTest::newRow("unchanged") << false << false;
-        QTest::newRow("differs from the list") << true << false;
-        QTest::newRow("fitted before the save") << false << true;
+        QTest::addColumn<QString>("left");
+        QTest::newRow("unchanged") << false << false << QString();
+        QTest::newRow("differs from the list") << true << false << QString();
+        QTest::newRow("fitted before the save") << false << true << QString();
+        QTest::newRow("left while a file downloads") << false << false << QStringLiteral("downloading");
+        QTest::newRow("left as the last file arrives") << false << false << QStringLiteral("arrived");
     }
     void onlineScanCopiedWhileItsFilesDownload() {
         QFETCH(bool, differs);
         QFETCH(bool, fitted);
+        QFETCH(QString, left);
         QTemporaryDir cache;
         QTemporaryDir root;
         QVERIFY(cache.isValid() && root.isValid());
@@ -6768,6 +6775,28 @@ private slots:
         project->setIncludeDataOnSave(QStringLiteral("all"));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         const QString copy = root.filePath(QStringLiteral("copy"));
+        if (!left.isEmpty()) {
+            const auto demand = project->project().linked_scan_demand;
+            QVERIFY(demand && !waiting.empty());
+            const QStringList before = QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+            session.setNextSaveData(QStringLiteral("copy"));
+            bool saved = true;
+            // The app's own event loop, which the save's wait runs inside.
+            QTimer::singleShot(0, &session, [&] { saved = session.saveProjectAs(QUrl::fromLocalFile(copy), false, false); });
+            QTimer::singleShot(500, &session, [&] {
+                QCoreApplication::exit();
+                if (left == QLatin1String("downloading")) return;
+                for (const auto& answer : std::exchange(waiting, {})) answer();
+                for (int i = 0; i < 100 && demand->local_count() < demand->size(); ++i) QThread::msleep(50);
+                QThread::msleep(200);  // the download's own end
+            });
+            QCoreApplication::exec();
+            QVERIFY(!saved);
+            QCOMPARE(demand->local_count() == demand->size(), left == QLatin1String("arrived"));
+            QVERIFY2(QThreadPool::globalInstance()->waitForDone(3000), "the save's download still waits");
+            QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), before);
+            return;
+        }
         // Answered once the save waits for it.
         holding = false;
         QTimer::singleShot(0, &session, [&waiting] {

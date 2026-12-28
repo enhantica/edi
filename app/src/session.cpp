@@ -1819,10 +1819,16 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         const quint64 revision = project_->revision();
         QEventLoop wait;
         QFutureWatcher<QString> download;
-        connect(&download, &QFutureWatcher<QString>::finished, &wait, &QEventLoop::quit);
+        // Only the finished download ends the wait with this code: any other end is the program closing.
+        constexpr int kDownloaded = 4711;
+        connect(&download, &QFutureWatcher<QString>::finished, &wait, [&wait] {
+            if (wait.isRunning()) wait.exit(kDownloaded);
+        });
+        const auto stopped = std::make_shared<std::atomic<bool>>(false);
         // The fetcher and the download counter both need the owner thread. Keep the save's project
         // hold while waiting.
-        download.setFuture(QtConcurrent::run([snapshot = operation.snapshot] {
+        download.setFuture(QtConcurrent::run([snapshot = operation.snapshot, stopped] {
+            const edi::ScanWaitCancel stop([stopped] { return stopped->load(); });
             try {
                 for (const std::string& file : snapshot->linked_scan_demand->names()) {
                     // Every file, so one at a time in the read-ahead slot, never in a view's.
@@ -1835,8 +1841,14 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
             }
             return QString();
         }));
-        wait.exec(QEventLoop::ExcludeUserInputEvents);
-        if (!receiver || !owns(operation) || !download.isFinished()) return false;
+        const bool downloaded = wait.exec(QEventLoop::ExcludeUserInputEvents) == kDownloaded;
+        if (!downloaded) {
+            // Nothing is written yet. No dialog can show now, so the log has it.
+            stopped->store(true);
+            qCWarning(lcApp, "the project was not saved: the app closed while its scan was downloaded");
+            return false;
+        }
+        if (!receiver || !owns(operation)) return false;
         if (const QString refusal = download.result(); !refusal.isEmpty()) {
             setLastError(refusal);
             return false;

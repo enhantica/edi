@@ -9931,7 +9931,10 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
             adopted = true;
         } else {
             // Another list: what the old demand still waits for ends, and its slots with it.
-            if (previous.demand) previous.demand->close_and_settle();
+            if (previous.demand) {
+                previous.demand->close_and_settle();
+                if (scan_wait_cancelled()) throw ScanClosed(link.collection_id);
+            }
             online::VerifiedView view = online::demand_view(link);
             demand = std::make_shared<ScanDemand>(link, std::move(listing), fetch, view.path);
             demand_lease = std::move(view.lease);
@@ -9939,6 +9942,7 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
         folder = demand->folder();
     } else if (previous.demand) {
         previous.demand->close_and_settle();  // read from the cache now
+        if (scan_wait_cancelled()) throw ScanClosed(link.collection_id);
     }
     if (!folder) folder = online::prepare_files(link, members(), fetch);
     // Every member is fitted by exactly one experiment: the driver then lists exactly the linked files (I13).

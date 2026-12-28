@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "edi/scan_demand.hpp"
 
+#include "edi/online_fetch.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -16,6 +18,7 @@ std::atomic<bool>& on_demand() {
     return on;
 }
 thread_local bool reads_wait = true;
+std::atomic<bool> waits_stopped{false};
 thread_local std::function<bool()> wait_cancelled;
 std::mutex& registry_lock() {
     static std::mutex lock;
@@ -64,12 +67,13 @@ std::shared_ptr<ScanDemand> scan_demand_for(const std::string& folder) {
 }
 
 ScanWaitCancel::ScanWaitCancel(std::function<bool()> cancelled) : before_(std::move(wait_cancelled)) {
-    wait_cancelled = std::move(cancelled);
+    wait_cancelled = [this, asked = std::move(cancelled)] { return asked() || (before_ && before_()); };
 }
 
 ScanWaitCancel::~ScanWaitCancel() { wait_cancelled = std::move(before_); }
 
-bool scan_wait_cancelled() { return wait_cancelled && wait_cancelled(); }
+bool scan_wait_cancelled() { return waits_stopped || (wait_cancelled && wait_cancelled()); }
+void stop_scan_waits() { waits_stopped = true; }
 
 namespace {
 // The request this thread's ensure has out, while its fetch runs: a fetcher that gives up on it takes `settled`.
@@ -87,12 +91,25 @@ std::function<void()> defer_scan_request() {
 }
 
 void ensure_scan_file(const std::string& directory, const std::string& file) {
-    const std::shared_ptr<ScanDemand> demand = scan_demand_for(directory);
-    if (!demand || demand->local(file)) return;
-    if (reads_wait) {
-        demand->ensure(file);
-        return;
+    std::shared_ptr<ScanDemand> demand = scan_demand_for(directory);
+    while (demand && reads_wait && !demand->local(file)) {
+        // Another open project's scan may answer for the folder. When that project closes, this one reads on through
+        // a scan still open.
+        const auto next = [&] {
+            return demand->closed() && !scan_wait_cancelled() ? scan_demand_for(directory) : nullptr;
+        };
+        try {
+            demand->ensure(file);
+            return;
+        } catch (const ScanClosed&) {
+            if (auto open = next()) demand = std::move(open);
+            else throw;
+        } catch (const online::Unreachable&) {
+            if (auto open = next()) demand = std::move(open);
+            else throw;
+        }
     }
+    if (!demand || demand->local(file)) return;
     demand->rethrow_refusal(file);
     demand->want(file);
     throw ScanFileNotLocal(file);
@@ -189,7 +206,7 @@ bool ScanDemand::reads(const online::DataLink& link, const std::vector<online::L
 void ScanDemand::close_and_settle() {
     close();
     std::unique_lock held(lock_);
-    while (busy_[0] || busy_[1]) changed_.wait_for(held, std::chrono::milliseconds(100));
+    while ((busy_[0] || busy_[1]) && !scan_wait_cancelled()) changed_.wait_for(held, std::chrono::milliseconds(100));
 }
 
 void ScanDemand::close() {

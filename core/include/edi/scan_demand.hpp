@@ -87,7 +87,9 @@ struct ScanClosed : std::runtime_error {
     explicit ScanClosed(const std::string& name) : std::runtime_error(name + ": the download was stopped") {}
 };
 
-/// While it lives, waits for scan files on this thread end once `cancelled` answers true (a fit's Stop).
+/// While it lives, this thread's waits for scan files, and for the window to fetch something, end once `cancelled`
+/// answers true (a fit's Stop, a closed project). One inside another ends when either says so. `cancelled` takes no lock:
+/// it is asked while a scan's own is held.
 class ScanWaitCancel {
    public:
     explicit ScanWaitCancel(std::function<bool()> cancelled);
@@ -100,8 +102,10 @@ class ScanWaitCancel {
    private:
     std::function<bool()> before_;
 };
-/// Whether this thread's wait for a scan file was cancelled.
+/// Whether this thread's wait was cancelled, or every wait was (stop_scan_waits).
 bool scan_wait_cancelled();
+/// No thread waits any more: the program is ending. Set once.
+void stop_scan_waits();
 /// For a fetcher that stops waiting for a request it already sent (a Stop, a close, its own time limit): what to call
 /// once that request's reply comes, so the slot it holds is freed only then. Empty when no slot waits for it; taken
 /// at most once per request.

@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "edi/online_fetch.hpp"
+#include "edi/scan_demand.hpp"
 #include "web_fetch.hpp"
 
 namespace edi_app {
@@ -76,7 +77,10 @@ std::atomic<bool> reads_stopped{false};
 
 }  // namespace
 
-void stop_worker_reads() { reads_stopped = true; }
+void stop_worker_reads() {
+    reads_stopped = true;
+    edi::stop_scan_waits();
+}
 bool worker_reads_stopped() { return reads_stopped; }
 
 #ifndef Q_OS_WASM

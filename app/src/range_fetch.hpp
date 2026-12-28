@@ -47,8 +47,10 @@ class RangeFetcher : public QObject {
     // read there (a fit in the single-thread browser build) gets an answer that the source cannot be reached now, an
     // ordinary error, instead of an exception it does not expect.
     void setOperation(std::uint64_t operation);
-    // No thread waits for an answer any more, from any thread: the project is closing.
+    // The project is closing: no thread waits for an answer any more, and no request starts.
     void close();
+    // Whether close() was called, to ask from any thread, also once this object is gone.
+    std::function<bool()> closed() const;
 
     // How many answers have come so far. A read that gets RangePending notes it before it starts, and passes it to
     // retryAfterArrival, which runs `retry` (queued, in `context`'s thread) once an answer has come after that count,

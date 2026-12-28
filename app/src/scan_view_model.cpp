@@ -23,6 +23,7 @@
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
 #include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "edi/selectors.hpp"
 #include "scan_session.hpp"
 #include "ui_probe.hpp"
@@ -940,6 +941,7 @@ void ScanViewModel::readNext() {
                        at_point, budget = series_budget_] {
         std::vector<Read> done;
         const edi::nexus::ServingScope pin(serving.first, serving.second);  // the project's own series registration
+        const edi::ScanWaitCancel closed([stop] { return stop->load(); });
         for (std::size_t k = 0; k < batch.size(); ++k) {
             const std::string& key = batch[k];
             if (stop->load()) {

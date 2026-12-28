@@ -4109,7 +4109,8 @@ namespace {
 void run_preparation(edi::online::PreparedData& prepared, QString& error, bool& pending, edi::Project& copy,
                      const edi::online::CollectionReader& reader, const edi::online::Transport& transport,
                      const edi::online::RangeTransport& ranges, const QPointer<RangeFetcher>& fetcher,
-                     std::uint64_t operation) {
+                     const std::function<bool()>& closed, std::uint64_t operation) {
+    const edi::ScanWaitCancel stop(closed);
     const bool gui = QThread::currentThread() == QCoreApplication::instance()->thread();
     if (gui && fetcher) fetcher->setOperation(operation);
     const auto unwait = qScopeGuard([gui, fetcher] {
@@ -4164,11 +4165,12 @@ void ProjectViewModel::prepareLinkedData(const std::function<void(const QString&
     const edi::online::RangeTransport ranges = range_fetcher_->transport();
     const QPointer<RangeFetcher> fetcher(range_fetcher_);
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-    edi_app::run_in_background([self, copy, ran, reader, transport, ranges, fetcher, seen, done, operation] {
+    edi_app::run_in_background([self, copy, ran, reader, transport, ranges, fetcher, closed = range_fetcher_->closed(), seen, done,
+                                 operation] {
         edi::online::PreparedData prepared;
         QString error;
         bool pending = false;
-        run_preparation(prepared, error, pending, *copy, reader, transport, ranges, fetcher, operation);
+        run_preparation(prepared, error, pending, *copy, reader, transport, ranges, fetcher, closed, operation);
         QMetaObject::invokeMethod(QCoreApplication::instance(), [self, copy, ran, prepared, error, pending, fetcher, seen, done,
                                                                  operation] {
             if (!self || self->retired_) return;
