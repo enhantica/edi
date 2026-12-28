@@ -4110,6 +4110,7 @@ private slots:
         QTest::newRow("Cancel, then Create") << false << QStringLiteral("create");
         QTest::newRow("Cancel, then the walkthrough's Next") << false << QStringLiteral("next");
         QTest::newRow("Cancel, then opened again") << false << QStringLiteral("open");
+        QTest::newRow("The Type of another experiment") << false << QStringLiteral("type");
         QTest::newRow("Refused as it is dismissed") << false << QStringLiteral("refused");
     }
     void aDismissedCreateDialogMakesNoExperiment() {
@@ -4124,6 +4125,10 @@ private slots:
         const auto rests = [project] { return project->readyForEdit() && !project->calculating(); };
         QVERIFY(project->createStructure());
         QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        if (then == QStringLiteral("type")) {
+            QVERIFY(project->createExperiment());
+            QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        }
         // The dialog as it is, but for a fade long enough to hold the whole calculation.
         QQmlComponent component(&engine);
         component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { width: 1400; height: 1000;"
@@ -4199,6 +4204,9 @@ private slots:
             release.dismiss();
             dismissed->release();
             QVERIFY(calculated->try_acquire_for(std::chrono::seconds(20)));
+            // It cannot be cancelled any more, so an experiment's Type does not take its place.
+            QVERIFY(QMetaObject::invokeMethod(dialog, "openType", Q_ARG(edi_app::ExperimentViewModel*, nullptr), Q_ARG(int, 0)));
+            QCOMPARE(dialog->objectName(), QStringLiteral("experiments.createDialog"));
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
             QTRY_VERIFY_WITH_TIMEOUT(!project->newExperimentWaiting() && rests(), 60000);
             QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 10000);
@@ -4217,6 +4225,24 @@ private slots:
         QVERIFY(project->calculating());
         click(QStringLiteral("experiments.createDialog.create"));
         QVERIFY(project->newExperimentWaiting());
+        if (then == QStringLiteral("type")) {
+            // A tutorial's form is modeless: the experiment's Type turns it into that experiment's, without a dismissal.
+            QVERIFY(QMetaObject::invokeMethod(dialog, "openType", Q_ARG(edi_app::ExperimentViewModel*, project->currentExperiment()), Q_ARG(int, 0)));
+            QCOMPARE(dialog->objectName(), QStringLiteral("experiments.typeDialog"));
+            QVERIFY(project->calculating() && !project->newExperimentWaiting() && !project->newExperimentTarget());
+            release.dismiss();
+            dismissed->release();
+            QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+            QCOMPARE(project->project().experiments.size(), std::size_t{1});
+            QVERIFY(dialog->property("opened").toBool());
+            QVERIFY(QMetaObject::invokeMethod(dialog, "openCreate"));
+            QVERIFY(project->newExperimentTarget());
+            QVERIFY(project->newExperimentInstrumentFile().isEmpty() && shownInstrument().isEmpty());
+            click(QStringLiteral("experiments.createDialog.create"));
+            QTRY_COMPARE_WITH_TIMEOUT(project->project().experiments.size(), std::size_t{2}, 60000);
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool() && rests(), 60000);
+            return;
+        }
         if (escape) QTest::keyClick(window, Qt::Key_Escape);
         else click(QStringLiteral("experiments.createDialog.cancel"));
         QVERIFY(project->calculating() && project->project().experiments.empty());

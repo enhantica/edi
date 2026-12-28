@@ -39,11 +39,17 @@ AppDialog {
         creating = true;
         experiment = null;
         experimentIndex = -1;
+        begin();  // it may be showing already, for a type
         open();
     }
     // Follows the experiment at its slot: a type choice replaces the slot's view model, and the next choice must read
     // and change the replacement, not the one the dialog opened with.
+    // A Create still showing is cancelled first; one that cannot be cancelled any more stays.
     function openType(experiment: ExperimentViewModel, index: int) {
+        if (creating && visible && !settle()) {
+            finished = false;
+            return;
+        }
         creating = false;
         experimentIndex = index;
         dialog.experiment = Qt.binding(() => dialog.project && dialog.project.currentExperimentIndex === dialog.experimentIndex && dialog.project.currentExperiment ? dialog.project.currentExperiment : experiment);
@@ -99,15 +105,22 @@ AppDialog {
             open();
     }
     // Once its step is in the project and only its calculation is awaited, it cannot be cancelled any more.
-    function cancel() {
-        if (project && !project.cancelNewExperiment())
-            Qt.callLater(dialog.reopen, project.newExperimentTarget);
+    // Whether its draft is gone.
+    function settle(): bool {
+        if (finished)
+            return true;
+        finished = true;
+        if (!project || project.cancelNewExperiment())
+            return true;
+        Qt.callLater(dialog.reopen, project.newExperimentTarget);
+        return false;
     }
     onProjectChanged: {
         finished = true;
         close();
     }
-    onAboutToShow: {
+    onAboutToShow: begin()
+    function begin() {
         // Shown again after Create was pressed, it keeps what it collected.
         if (creating && project && project.newExperimentTarget === null) {
             project.openNewExperiment();
@@ -140,10 +153,8 @@ AppDialog {
         }
     }
     // As the fade starts: until it ends, the awaited calculation can finish and the dialog be opened again.
-    onAboutToHide: if (creating && !finished) {
-        finished = true;
-        cancel();
-    }
+    onAboutToHide: if (creating)
+        settle()
     // The files and refusals shown, kept while it fades out though the draft is gone.
     property var told: ({})
     Binding {
