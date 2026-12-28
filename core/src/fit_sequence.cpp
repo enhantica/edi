@@ -2843,6 +2843,7 @@ struct FitSequenceRun::State : KeptResult {
         if (fitted.result.banks.size() > 1) last_trial->banks = bank_rows(fitted.result, fitted_project);
     }
     bool continues = false;  // the fit waited for goes on from where the last one ended
+    bool returns = false;    // it goes on from the fit before that one
     // What the stage under way adds, for its shown name: settled at its first click and the same for every later one. Of
     // each click of a fit of everything, what it frees when that is not everything its name says.
     void note_added(const Project& candidate) {
@@ -4374,8 +4375,8 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         StageFit fitted;
     };
     std::optional<Before> before;
-    bool back = false;   // the next fit goes back to that one
     bool taken = false;  // that one is the result: judged again and not repeated
+    bool passed = false;  // the last fit made here is behind: the next goes on from that one
     bool earlier_kept = false;
     bool part_waits = false;  // of what was asked, the terms of a phase that is not seen are left for the end
     std::set<std::string> told;  // the terms that stay free because holding them costs too much
@@ -4484,9 +4485,10 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             if (failure.empty()) ++run_fits;
         }
         if (failure.empty() && !taken) {
-            continues = goes_on && !back;
+            continues = goes_on && !passed;
+            returns = goes_on && passed;
             co_await press(*candidate, outcome.name, kind);
-            continues = false;
+            continues = returns = passed = false;
             try {
                 if (!phases_asked) {
                     ask_phases(*candidate, outcome);
@@ -4633,7 +4635,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             places = was->places;
             held_for = was->held_for;
             const auto refused = std::exchange(failure, {});
-            back = true;
+            passed = true;
             const auto least = with_tensors(least_determined(*was->candidate, was->held));
             if (least.size() < was->held.size()) {
                 const auto fit = was->fitted;
@@ -4677,7 +4679,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             kept_free.push_back(std::move(row));
             candidate = std::move(was->candidate);
             fitted = was->fitted;
-            taken = true;
+            taken = passed = true;
             continue;
         }
         auto held = parameters_checked(failure, free);
@@ -4705,7 +4707,6 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             }
         }
         if (held.empty() || held.size() >= free.size() || !ask.holds || cancelled()) break;
-        back = false;
         auto rule = hold_rule_of(failure);
         // Of datasets fitted one by one each has its own fit.
         const auto fit_of = [this](const std::string& path) {
@@ -6069,6 +6070,8 @@ bool FitSequenceRun::intermediate() const {
     return state_->trial && !state_->trial_kept && state_->waiting &&
            state_->continues;
 }
+
+bool FitSequenceRun::returns() const { return state_->waiting && state_->returns; }
 
 bool FitSequenceRun::rejected() const { return !state_->trial_kept && !intermediate(); }
 

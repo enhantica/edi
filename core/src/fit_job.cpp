@@ -1347,6 +1347,8 @@ std::optional<RelationsUndo> FitJob::sequence_back() {
         const auto held = own.find(entry.path);
         return held == own.end() ? SequenceFields{} : still_owned(*entry.parameter, held->second);
     };
+    // One that cost more than the fit before it goes back to that one, where the next fit starts.
+    if (run.returns()) return sequence_undo(state_->live, *run.next_inputs()->project, {}, rejected, owned);
     Project kept(run.accepted());
     if (!from_start) return sequence_undo(state_->live, kept, state_->steps->rules, rejected, owned);
     const auto inputs = run.next_inputs();

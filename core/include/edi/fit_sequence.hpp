@@ -310,6 +310,9 @@ public:
     bool rejected() const;
     /// Whether the next fit goes on from that result, with something held.
     bool intermediate() const;
+    /// Whether the next fit goes on from the fit before that one, as the last one cost too much. Its inputs are where
+    /// an Undo of the last one goes.
+    bool returns() const;
 
 private:
     struct State;
