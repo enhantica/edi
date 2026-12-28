@@ -4,7 +4,7 @@
     python3 tools/ci/run_report.py [--run ID] [--attempt N] [--summary FILE] [--advisory JOB ...]
                                    [--platform NAME] [--mode full|core]
                                    [--ran STEP [--app]] [--test-shards JSON]
-                                   [--require-step STEP ...]
+                                   [--require-step STEP ...] [--require-step-on STEP JSON]
                                    [--outcomes DIR [--one-platform] [--previous F] [--save F]]
 
 Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and
@@ -19,6 +19,7 @@ it the step. An --app step may be skipped everywhere when the build job says no 
 changed. --test-shards names every planned test shard that must be present in a platform
 summary, or pass the named step with --ran.
 Repeat --require-step to require successful test-shard steps in the platform summary.
+--require-step-on requires the step on each of the named test shards.
 --outcomes compares the tests each build job listed with what the parts recorded (ADR-0147).
 --one-platform leaves out the rule for skipped tests, which needs the other platforms.
 """
@@ -504,6 +505,7 @@ def summarize(
     required_steps: list[str],
     summary: str,
     test_shards: tuple[str, ...] = (),
+    step_on: tuple[str, tuple[str, ...]] | None = None,
 ) -> int:
     """Write the job summary and require the planned jobs and their steps."""
     lines, reds, advised = report(found, advisory, allowed_skips=allowed_skips)
@@ -515,6 +517,10 @@ def summarize(
     required_failures = []
     for step in required_steps:
         why = ran(test_jobs, step, app=False)
+        if why:
+            required_failures.append(why)
+    if step_on:
+        why = ran(test_jobs, step_on[0], app=False, test_shards=step_on[1])
         if why:
             required_failures.append(why)
     heading = f'## {len(reds)} red jobs' if reds else '## Every job passed or was skipped'
@@ -552,6 +558,9 @@ def main() -> int:
     parser.add_argument(
         '--require-step', action='append', default=[], help='require on a test shard'
     )
+    parser.add_argument(
+        '--require-step-on', nargs=2, metavar=('STEP', 'JSON'), help='require on these test shards'
+    )
     parser.add_argument('--app', action='store_true', help='--ran: an app step')
     parser.add_argument('--outcomes', default='', help="folder of the run's lists and records")
     parser.add_argument('--one-platform', action='store_true', help='--outcomes: no skip rule')
@@ -572,6 +581,12 @@ def main() -> int:
         and all(isinstance(name, str) for name in args.test_shards)
     ):
         parser.error('--test-shards requires --platform and a nonempty JSON string list')
+    step_on = None
+    if args.require_step_on:
+        step, parts = args.require_step_on[0], json.loads(args.require_step_on[1])
+        if not args.platform or args.ran or not parts:
+            parser.error('--require-step-on requires a platform summary and a nonempty list')
+        step_on = (step, tuple(f'test · {args.platform} · {name}' for name in parts))
     repo = os.environ.get('GITHUB_REPOSITORY', '')
     token = os.environ.get('GITHUB_TOKEN', '')
     if not (repo and args.run and token):
@@ -601,6 +616,7 @@ def main() -> int:
         required_steps=args.require_step,
         summary=args.summary,
         test_shards=shards,
+        step_on=step_on,
     )
 
 

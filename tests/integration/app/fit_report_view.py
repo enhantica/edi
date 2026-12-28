@@ -140,7 +140,6 @@ def assert_attempt_labels(cells, fits):
             assert re.search(marker, note, re.IGNORECASE), (
                 f'{title} must explain its {fit["kind"]} click in the attempt note'
             )
-    return labels
 
 
 def assert_no_parameter_listing(documents, tables):
@@ -168,10 +167,13 @@ def assert_report_tables(documents, report):
     )
     cells = stage_cells(tables)
     if report.get('fits_indexed') is True:
-        listed = assert_attempt_labels(cells, report['fits'])
+        assert_attempt_labels(cells, report['fits'])
     else:
         listed = [shown_stage(cell) for cell in cells]
-        expected_count = sum(stage['status'] != 'skipped' for stage in report['stages'])
+        expected_count = sum(
+            stage['status'] != 'skipped' and not stage.get('kept_weak')
+            for stage in report['stages']
+        )
         if report.get('one_fit') and report['one_fit']['status'] != 'skipped':
             expected_count += 1
         assert [number for number, _ in listed] == list(range(1, expected_count + 1)), (
@@ -203,7 +205,7 @@ def assert_report_tables(documents, report):
         assert len(held) == len(report['held']) + 1 and all(
             len(row) == 3 and row[0] and row[2] for row in held[1:]
         ), 'The chat fit report must give each held term and its reason in the held table'
-    return listed
+    return [stage_presentation(cell)[0] for cell in cells]
 
 
 def open_report_link(actor, link):

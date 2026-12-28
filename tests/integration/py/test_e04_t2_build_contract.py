@@ -239,7 +239,10 @@ def require_report(jobs):
 
 def assert_cif_matrices(rows, workflow_jobs):
     required = set()
-    for key, platform, count in (('cif', 'Linux', 20), ('cif-macos', 'macOS', 36)):
+    for key, platform, count, minutes in (
+        ('cif', 'Linux', 20, 90),
+        ('cif-macos', 'macOS', 36, 120),
+    ):
         cif_names = {f'CIF · {platform} · {part}/{count}' for part in range(1, count + 1)}
         assert {name for job_key, name, _ in rows if job_key == key} == cif_names, (
             f'{platform} expands every planned CIF part with the right job name'
@@ -248,8 +251,8 @@ def assert_cif_matrices(rows, workflow_jobs):
         assert cif_job['env']['SYSTEM_PARTS'] == count, (
             f'{platform} splits the cases into the same number of parts as the matrix'
         )
-        assert cif_job['timeout-minutes'] == cif_job['env']['JOB_MINUTES'] == 90, (
-            f'{platform} keeps the CIF matrix job and runner limits aligned at 90 minutes'
+        assert cif_job['timeout-minutes'] == cif_job['env']['JOB_MINUTES'] == minutes, (
+            f'{platform} keeps the CIF timeout and outcome deadline aligned at {minutes} minutes'
         )
         required.update(cif_names)
     return required
@@ -520,25 +523,31 @@ def test_desktop_ci_builds_once_and_recovery_is_change_scoped():
 
 
 def assert_app_group_prerequisites(steps):
-    fetch, configure, restore = (
+    fetch, configure, recover, restore = (
         next((step for step in steps if step.get('id') == name), None)
-        for name in ('app-artifact', 'app-group-configure', 'apphost')
+        for name in ('app-artifact', 'app-configure', 'app-group-configure', 'apphost')
     )
-    assert fetch is not None and configure is not None and restore is not None, (
-        'The app group must configure its consumer cache between download and restore'
+    assert all(step is not None for step in (fetch, configure, recover, restore)), (
+        'The app group attempts consumer configuration and handles its result before restoration'
     )
     voice = next(
         step for step in steps if step.get('run') == 'pixi run --skip-deps voice-models --test'
     )
     group = next(step for step in steps if step.get('run') == 'pixi run --skip-deps group-app')
-    positions = [steps.index(step) for step in (fetch, configure, restore, voice, group)]
+    positions = [steps.index(step) for step in (fetch, configure, recover, restore, voice, group)]
     assert positions == sorted(positions), (
-        'The app group configures then verifies the transferred app and stages voice models'
+        'The app group handles configuration before restoring the app and staging voice models'
     )
     assert (
         configure['run'] == 'pixi run -e app --skip-deps app-configure'
         and command('app-configure') == 'EDI_APP_CONFIGURE_ONLY=1 bash tools/ci/app-build.sh'
     ), 'The consumer configures the app without building its own test executables'
+    assert all(
+        not step.get('continue-on-error') for step in (fetch, configure, recover, restore, group)
+    ), 'An artifact, configuration, recovery or app test failure must keep the shard red'
+    assert recover.get('env', {}).get('PREPARED') == '${{ steps.app-configure.outcome }}', (
+        'App recovery observes the raw configuration outcome'
+    )
     bindings = {
         'env.APP_PLATFORM': 'Linux',
         'runner.os': 'Linux',
@@ -556,28 +565,86 @@ def assert_app_group_prerequisites(steps):
             ) is (selected and outcome == 'success'), (
                 'Configuration is owed only by the app group after downloading its artifact'
             )
-            assert active(
-                restore,
-                'push',
-                outputs={
-                    ('app-artifact', 'outcome'): 'success',
-                    ('app-group-configure', 'outcome'): outcome,
-                },
-                bindings=bindings,
-            ) is (not selected or outcome == 'success'), (
-                'Only the app-group restore requires successful configuration'
-            )
+            for preparation in ('success', 'failure', 'skipped'):
+                for cancelled in (False, True):
+                    outputs = {
+                        ('app-artifact', 'outcome'): outcome,
+                        ('app-configure', 'outcome'): preparation,
+                    }
+                    states = {'configuration': preparation}
+                    assert active(
+                        recover,
+                        'push',
+                        outputs=outputs,
+                        states=states,
+                        bindings=bindings,
+                        cancelled=cancelled,
+                    ) is (selected and outcome == 'success' and not cancelled), (
+                        'Recovery must run after a selected configuration even when it fails'
+                    )
+                    outputs['app-configure', 'outcome'] = 'failure'
+                    outputs['app-group-configure', 'outcome'] = preparation
+                    assert active(
+                        restore,
+                        'push',
+                        outputs=outputs,
+                        states={'earlier': 'failure'},
+                        bindings=bindings,
+                        cancelled=cancelled,
+                    ) is (
+                        outcome == 'success'
+                        and (not selected or preparation == 'success')
+                        and not cancelled
+                    ), 'Restoration needs its archive and successful recovery where selected'
             for assistant_ui in (False, True):
+                for slow_ui in (False, True):
+                    assert active(
+                        voice,
+                        'push',
+                        outputs={('apphost', 'outcome'): outcome},
+                        bindings={
+                            **bindings,
+                            'steps.shard.outputs.assistant_ui': str(assistant_ui).lower(),
+                            'steps.shard.outputs.assistant_ui_slow': str(slow_ui).lower(),
+                        },
+                    ) is ((selected or assistant_ui or slow_ui) and outcome == 'success'), (
+                        'The app group and both assistant UI parts stage voice fixtures'
+                    )
+
+    capture, recovery = (
+        next(item for item in steps if item.get('id') == name)
+        for name in ('onboarding-capture', 'onboarding')
+    )
+    assert (
+        steps.index(restore) < steps.index(capture) < steps.index(recovery) < steps.index(group)
+    ), 'Onboarding is attempted and its missing inputs are marked before the app test group'
+    assert not capture.get('continue-on-error') and not recovery.get('continue-on-error'), (
+        'A failed onboarding preparation or recovery keeps the job red'
+    )
+    assert recovery.get('env', {}).get('PREPARED') == '${{ steps.onboarding-capture.outcome }}', (
+        'Onboarding recovery observes the raw capture outcome'
+    )
+    for host in ('Linux', 'macOS'):
+        route = {
+            'env.APP_PLATFORM': host,
+            'runner.os': host,
+            'steps.shard.outputs.app_tiers': 'true',
+            'needs.changes.outputs.mode': 'full',
+        }
+        for preparation in ('success', 'failure', 'skipped'):
+            outputs = {
+                ('apphost', 'outcome'): 'success',
+                ('onboarding-capture', 'outcome'): preparation,
+            }
+            assert active(
+                recovery, 'push', outputs=outputs, states={'capture': preparation}, bindings=route
+            ), 'App tests can recover after a failed or skipped capture on either platform'
+            for handled in ('success', 'failure', 'skipped'):
+                outputs['onboarding', 'outcome'] = handled
                 assert active(
-                    voice,
-                    'push',
-                    outputs={('apphost', 'outcome'): outcome},
-                    bindings={
-                        **bindings,
-                        'steps.shard.outputs.assistant_ui': str(assistant_ui).lower(),
-                    },
-                ) is ((selected or assistant_ui) and outcome == 'success'), (
-                    'Both the app group and the separate assistant UI shard stage voice fixtures'
+                    group, 'push', outputs=outputs, states={'capture': preparation}, bindings=route
+                ) is (handled == 'success'), (
+                    'The app tests run after successful handling even when capture fails'
                 )
 
 
@@ -861,28 +928,39 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
         'The workflow passes full or fast cadence to the actual shard planner'
     )
     with redirect_stdout(StringIO()) as output:
-        matrix_result = ci_shard.main(['matrix', platform, cadence])
+        assert ci_shard.main(['matrix', platform, cadence]) == 0, (
+            'The platform planner publishes its matrix'
+        )
     matrix = json.loads(output.getvalue())
-    assert matrix_result == 0 and matrix and len(matrix) == len(set(matrix)), (
+    assert matrix and len(matrix) == len(set(matrix)), (
         'The platform planner publishes distinct shard rows'
     )
+    linux_night = full and platform == 'Linux'
+    if linux_night:
+        assert len(matrix) == 54, 'Linux night has 52 base parts and two app hand-backs'
     observed_long_nodes = []
-    for shard in matrix:
+    slow_parts = 0
+    for index, shard in enumerate(matrix):
         with redirect_stdout(StringIO()) as output:
             result = ci_shard.main(['steps', platform, shard, cadence])
         assert result == 0, f'The actual App planner publishes steps for shard {shard}'
         switches = dict(line.split('=', 1) for line in output.getvalue().splitlines())
         # Actions evaluates an undeclared step output as an empty string.
         switches.setdefault('tsan', '')
+        slow_parts += switches['assistant_ui_slow'] == 'true'
         if long_node := switches['long_app_node']:
+            assert index >= len(matrix) - 2, 'The long app hand-backs stay in the last parts'
             observed_long_nodes.append(long_node)
             assert switches['app'] == 'true'
             assert switches['app_nightly'] == switches['scan_save'] == 'false'
         yield {f'steps.shard.outputs.{key}': value for key, value in switches.items()}
+    assert slow_parts == int(linux_night), (
+        'Exactly one Linux night part runs the slow shown Auto fit cases'
+    )
     groups = json.loads((ROOT / 'tests/test-groups.json').read_text(encoding='utf-8'))['groups']
-    expected_long_nodes = groups['app-long']['nodes'] if full and platform == 'Linux' else []
-    assert sorted(observed_long_nodes) == sorted(expected_long_nodes), (
-        'Every declared long app case runs once on its full Linux workflow route'
+    expected_long_nodes = groups['app-long']['nodes'] if linux_night else []
+    assert observed_long_nodes == expected_long_nodes, (
+        'Each long app case runs once, in declaration order, on the full Linux route'
     )
 
 
@@ -894,6 +972,9 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
         assert len(matches) == 1, f'The desktop test job declares one {task} step'
         checks[task] = matches[0]
     checks['images'] = next(step for step in steps if step.get('name') == APP_IMAGE_UPLOAD_TITLE)
+    checks['slow shown'] = next(
+        step for step in steps if step.get('name') == 'Check the slow shown Auto fit cases'
+    )
     checks['long app'] = next(
         step for step in steps if step.get('name') == 'Long app history case'
     )
@@ -925,7 +1006,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             and platform == 'Linux'
             and any(
                 switches[f'steps.shard.outputs.{unit}'] == 'true'
-                for unit in ('replay', 'replay_lessons', 'assistant_ui')
+                for unit in ('replay', 'replay_lessons', 'assistant_ui', 'assistant_ui_slow')
             )
         )
         app_tiers = full and not dedicated
@@ -953,6 +1034,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             'tsan-worker': False,
             'images': native_due,
             'long app': bool(long_node) and full and platform == 'Linux',
+            'slow shown': switches['steps.shard.outputs.assistant_ui_slow'] == 'true',
         }
         for task, step in checks.items():
             assert (
@@ -1376,6 +1458,7 @@ def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):
     env = {
         **os.environ,
         'PATH': str(tmp_path) + os.pathsep + os.environ['PATH'],
+        'LC_ALL': 'C',
         'FAST': 'true',
         'REUSED': 'false',
     }
@@ -1395,10 +1478,15 @@ def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):
     assert previous != build['run'], 'The fast target list contains the assistant executable'
     prior = run(previous)
     assert prior.returncode == 0, f'The original fast App build is valid: {prior.stderr}'
-    missing = run(witness['run'])
-    assert missing.returncode == 127 and 'edi_assistant_ui_tests' in missing.stderr, (
-        'Omitting the assistant target leaves the real witness command without its executable'
+    executable = 'build/app/app/edi_assistant_ui_tests'
+    assert not (tmp_path / executable).exists(), (
+        'The original fast build leaves the assistant witness executable absent'
     )
+    missing = run(witness['run'])
+    assert missing.returncode != 0 and missing.stderr.rstrip().endswith((
+        f'{executable}: No such file or directory',
+        f'{executable}: not found',
+    )), 'Omitting the assistant target refuses the real witness command for its missing executable'
 
     built = run(build['run'])
     assert built.returncode == 0, f'The corrected fast build emits its targets: {built.stderr}'

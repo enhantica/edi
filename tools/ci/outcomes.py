@@ -58,7 +58,7 @@ LONG_SETUP = {
     # 28 programs, about two minutes.
     'tests/integration/app/test_shared_pattern_chart.py': 6,
 }
-# On macOS alone, whose test parts have 90 minutes; the Linux parts have 30, so a limit this long
+# On macOS alone, whose test parts have 240 minutes; the Linux parts have 30, so a limit this long
 # would never act there. Measured on 26 December 2026: 25.5 to 26.1 minutes on the three macOS
 # parts, and at most 5.7 minutes on Linux for the projects file.
 LONG_SETUP_MACOS = {
@@ -466,6 +466,10 @@ def pytest_configure(config) -> None:
     """List or record, as the step asks. A local run does neither."""
     part = os.environ.pop('EDI_OUTCOME_PART', '')
     listed, folder = os.environ.pop('EDI_TEST_LIST', ''), os.environ.pop('EDI_OUTCOMES', '')
+    if missing := os.environ.pop('EDI_NOT_PREPARED', '').split():
+        from tools.ci import not_prepared  # noqa: PLC0415 - it needs pytest
+
+        config.pluginmanager.register(not_prepared.NotPrepared(missing))
     if not (listed or folder):
         return
     if not part:
@@ -523,6 +527,13 @@ def main(argv: list[str]) -> int:
         began = int(start) if start.isdigit() else int(time.time())
         print(f'EDI_JOB_DEADLINE={began + (int(argv[1]) - RESERVE) * 60}')
         return 0
+    if len(argv) == 2 and argv[0] == 'left' and argv[1].isdigit():
+        # For a step after the uploads: red, and nothing started, when the job has too little time.
+        left = seconds_left()
+        late = left is not None and left < int(argv[1]) * 60
+        if late:
+            print(f'not run: it may take {argv[1]} minutes; the job has {max(left, 0) / 60:.0f}')
+        return int(late)
     if len(argv) == 3 and argv[0] == 'checks' and argv[1] in {'pr', 'night'}:
         checks = json.loads(CHECKS.read_text(encoding='utf-8'))
         rows = [(f'browser::{c}', True) for c, when in checks.items() if argv[1] in when]
