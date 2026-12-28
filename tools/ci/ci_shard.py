@@ -34,6 +34,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 TABLE = Path(__file__).resolve().parent / 'ci-shards.json'
+GROUPS = TABLE.parents[2] / 'tests/test-groups.json'
 sys.path.insert(0, str(TABLE.parent))
 
 import qt_tier  # noqa: E402 - beside this script
@@ -48,6 +49,18 @@ def table() -> dict:
     return json.loads(TABLE.read_text(encoding='utf-8'))
 
 
+def long_app_group() -> dict:
+    """The app cases that need one part each in a full run."""
+    return json.loads(GROUPS.read_text(encoding='utf-8'))['groups']['app-long']
+
+
+def long_app_nodes(platform: str, cadence: str) -> tuple[str, ...]:
+    group = long_app_group()
+    if platform == group['platform'] and cadence in {'night', 'push'}:
+        return tuple(group['nodes'])
+    return ()
+
+
 def count(data: dict, platform: str, cadence: str = 'pr') -> int:
     """The platform's shard count, refusing a platform the table does not name."""
     shards = data['shards']
@@ -55,10 +68,11 @@ def count(data: dict, platform: str, cadence: str = 'pr') -> int:
         raise SystemExit(f'ci_shard: no shard count for {platform} in {TABLE.name}')
     if cadence == PLATFORM:
         return int(data['platform_shards'][platform])
+    long_parts = len(long_app_nodes(platform, cadence))
     if cadence == 'night' and platform in data.get('night_shards', {}):
-        return int(data['night_shards'][platform])
+        return int(data['night_shards'][platform]) + long_parts
     if cadence != 'pr':
-        return int(data.get('full_shards', {}).get(platform, shards[platform]))
+        return int(data.get('full_shards', {}).get(platform, shards[platform])) + long_parts
     return int(shards[platform])
 
 
@@ -101,7 +115,8 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
         raise SystemExit(f'ci_shard: cadence {cadence!r} is not one of {", ".join(CADENCES)}')
     n = count(data, platform, cadence)
     apart = dedicated_units(data, platform, cadence)
-    cores = n - len(apart)
+    long_nodes = long_app_nodes(platform, cadence)
+    cores = n - len(apart) - len(long_nodes)
     if cores < 1 or any(
         platform not in data['units'].get(unit, {}).get('seconds', {}) for unit in apart
     ):
@@ -129,6 +144,20 @@ def plan(data: dict, platform: str, cadence: str, *, qt: bool = True) -> list[di
             'seconds': seconds,
             'core_shard': 'none',
         })
+    if long_nodes:
+        group = long_app_group()
+        shards.extend(
+            {
+                'units': [],
+                'app': True,
+                'app_python': False,
+                'seconds': group['seconds_per_node'],
+                'core_shard': 'none',
+                'long_app_node': node,
+                'long_app_minutes': group['timeout_minutes'],
+            }
+            for node in long_nodes
+        )
     units = [
         (float(unit_seconds(unit, cadence)[platform]), name, unit)
         for name, unit in data['units'].items()
@@ -246,6 +275,33 @@ def shard_index(name: str, n: int) -> int:
     return int(k) - 1
 
 
+def test_units(shard: dict) -> list[str]:
+    if node := shard.get('long_app_node'):
+        return [node]
+    return shard['units'] + (['app Python'] if shard['app_python'] else [])
+
+
+def show_steps(data: dict, platform: str, name: str, cadence: str) -> None:
+    shards = plan(data, platform, cadence)
+    mine = shards[shard_index(name, len(shards))]
+    for unit in sorted(data['units']):
+        print(f'{unit}={"true" if unit in mine["units"] else "false"}')
+    print(f'app={"true" if mine["app"] else "false"}')
+    print(f'app_tiers={"true" if mine["app_python"] else "false"}')
+    print(f'long_app_node={mine.get("long_app_node", "")}')
+    print(f'long_app_minutes={mine.get("long_app_minutes", 24)}')
+    core = mine.get('core_shard', name)
+    print(f'core_shard={core}')
+    units = test_units(mine)
+    if core != 'none':
+        units = [f'core {core}', *units]
+    print(
+        f'ci-shard: {platform} {name} runs {", ".join(units)}, '
+        f'about {mine["seconds"] / 60:.0f} min',
+        file=sys.stderr,
+    )
+
+
 def main(argv: list[str]) -> int:
     """Print the matrix, one shard's step switches, or the whole plan."""
     data = table()
@@ -275,29 +331,17 @@ def main(argv: list[str]) -> int:
         print(json.dumps(crysta_matrix(data, argv[1], argv[2:])))
     elif len(argv) == 2 and argv[0] == 'static':
         print(static_count(data, argv[1]))
+    elif argv == ['long-app-nodes'] or (len(argv) == 3 and argv[0] == 'long-app-nodes'):
+        nodes = long_app_nodes(*argv[1:]) if argv[1:] else long_app_group()['nodes']
+        if nodes:
+            print('\n'.join(nodes))
     elif len(argv) == 4 and argv[0] == 'steps':
-        platform, name, cadence = argv[1:]
-        shards = plan(data, platform, cadence)
-        mine = shards[shard_index(name, len(shards))]
-        for unit in sorted(data['units']):
-            print(f'{unit}={"true" if unit in mine["units"] else "false"}')
-        print(f'app={"true" if mine["app"] else "false"}')
-        print(f'app_tiers={"true" if mine["app_python"] else "false"}')
-        # The core tests' own k/n, or none where the part runs none (tools/ci/core-tests.sh).
-        print(f'core_shard={mine.get("core_shard", name)}')
-        units = mine['units'] + (['app Python'] if mine['app_python'] else [])
-        if mine.get('core_shard', name) != 'none':
-            units = [f'core {mine.get("core_shard", name)}', *units]
-        print(
-            f'ci-shard: {platform} {name} runs {", ".join(units)}, '
-            f'about {mine["seconds"] / 60:.0f} min',
-            file=sys.stderr,
-        )
+        show_steps(data, *argv[1:])
     elif len(argv) == 3 and argv[0] == 'plan':
         shards = plan(data, argv[1], argv[2])
         for k, shard in enumerate(shards, 1):
             app = ' (restores the app)' if shard['app'] else ''
-            units = shard['units'] + (['app Python'] if shard['app_python'] else [])
+            units = test_units(shard)
             minutes = shard['seconds'] / 60
             print(f'{k}/{len(shards)}\t{minutes:5.1f} min\t{", ".join(units) or "-"}{app}')
     else:

@@ -14,6 +14,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from tools.ci import ci_shard
+
 ROOT = Path(__file__).resolve().parents[3]
 RUNTIME_AUDIT = ROOT / 'tools/checks/per_pr_runtimes.py'
 
@@ -90,6 +92,7 @@ def test_owner_cadence_has_only_quick_and_full_entry_points() -> None:
     assert len(full) == 1, 'the cadence needs exactly one full/merge group'
     assert set(groups) == quick | full | {
         'app',
+        'app-long',
         'browser',
         'nightly-only',
         'weekly-only',
@@ -140,6 +143,26 @@ def test_owner_cadence_has_only_quick_and_full_entry_points() -> None:
     assert groups['app']['task'] == 'group-app', (
         ': the app group declares the entry point shared by app CI and local verification'
     )
+    long_app = groups['app-long']
+    hand_back = (
+        'tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit'
+    )
+    assert long_app['platform'] == 'Linux'
+    assert sorted(long_app['nodes']) == [
+        f'{hand_back}[hand-back-clean]',
+        f'{hand_back}[hand-back-modified]',
+    ], 'Both hand-back variants retain a long-app declaration'
+    table = ci_shard.table()
+    for cadence in ('night', 'push'):
+        parts = [
+            part for part in ci_shard.plan(table, 'Linux', cadence) if part.get('long_app_node')
+        ]
+        assert sorted(part['long_app_node'] for part in parts) == sorted(long_app['nodes']), (
+            f'Every long app case has one dedicated {cadence} part'
+        )
+        assert all(part['app'] and not part['app_python'] for part in parts), (
+            'Long app parts use the app build and leave the ordinary app tiers to their own parts'
+        )
     assert (
         groups['browser']['tiers'],
         groups['browser']['paths'],
