@@ -248,6 +248,18 @@ ReportViewModel::Inputs ReportViewModel::prepare() const {
 
 namespace {
 
+// What the saved reports' rows are judged in: Q and sinθ/λ are axes of the session, which no project file names, so a row
+// is of the axis the project does.
+edi::ReportOptions file_options(const edi::Project& project, const edi::ReportOptions& options) {
+    edi::ReportOptions file = edi::report_file_options(options);
+    file.x_axis = edi::effective_report_options(project).x_axis;
+    return file;
+}
+
+bool shown_otherwise(const edi::Project& project, const edi::ReportOptions& options) {
+    return edi::chooses_presentation(options) || options.x_axis != edi::effective_report_options(project).x_axis;
+}
+
 QStringList figure_gaps(const edi::Project& project, const edi::ReportModel& report) {
     QStringList gaps;
     for (const auto& experiment : project.experiments) {
@@ -422,9 +434,9 @@ ReportViewModel::Built ReportViewModel::make(const Inputs& inputs, const Deliver
     built.json = edi::report_to_json(built.report);
     // The saved reports are judged against what each format's writer would write now (savedReports).
     const edi::ReportModel* judged = &built.report;
-    if (edi::chooses_presentation(built.options)) {
+    if (shown_otherwise(source, built.options)) {
         try {
-            built.judged = edi::build_report(source, edi::report_file_options(built.options));
+            built.judged = edi::build_report(source, file_options(source, built.options));
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — as above: no report
             built.judged = edi::ReportModel{};
         }
@@ -850,12 +862,12 @@ const edi::Project& ReportViewModel::reportInput() const {
 
 const edi::ReportModel& ReportViewModel::judged() const {
     ensureBuilt();
-    if (!edi::chooses_presentation(options_)) {
+    if (!shown_otherwise(reportInput(), options_)) {
         return report_;
     }
     if (!judged_) {
         try {
-            judged_ = edi::build_report(reportInput(), edi::report_file_options(options_));
+            judged_ = edi::build_report(reportInput(), file_options(reportInput(), options_));
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — as build(): no report
             judged_ = edi::ReportModel{};
         }

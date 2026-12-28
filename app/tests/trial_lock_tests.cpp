@@ -45,6 +45,7 @@
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/report_model.hpp"
+#include "edi/report_save.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
 #include "engine_setup.hpp"
@@ -3622,6 +3623,38 @@ private slots:
         QCOMPARE(saved.count(), 0);
         QCOMPARE(failures.count(), 1);
         QVERIFY(failures.front().front().toString().contains(QStringLiteral("while its figures were taken")));
+    }
+    // Q and sinθ/λ are axes of the session, which no project file names: a report saved with one is still current for the
+    // project opened again.
+    void reportSavedOnASessionAxisStaysCurrent_data() {
+        QTest::addColumn<QString>("axis");
+        for (const char* axis : {"native", "d_spacing", "q", "sin_theta_over_lambda"})
+            QTest::newRow(axis) << QString::fromLatin1(axis);
+    }
+    void reportSavedOnASessionAxisStaysCurrent() {
+        QFETCH(QString, axis);
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
+        ProjectViewModel& project = *session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 30000);
+        project.setPatternXAxis(axis);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating() && project.readyForEdit(), 30000);
+        ReportViewModel& report = *project.report();
+        report.setEmbedLibraries(false);
+        report.setWritesPdf(true);
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QSignalSpy failures(&report, &ReportViewModel::saveFailed);
+        report.prepareSave();
+        report.saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(failures.count(), 0);
+        QVERIFY(!report.savedReports().isEmpty());
+        for (const SavedReport& row : report.savedReports()) QCOMPARE(row.state, QStringLiteral("current"));
+        const auto disk = edi::load_project(copy.path().toStdString());
+        const auto states = edi::report_file_states(disk, {});
+        QVERIFY(!states.empty());
+        for (const auto& row : states) QCOMPARE(QString::fromStdString(row.state), QStringLiteral("current"));
     }
     void reportBetweenTurnsRetiresCandidate() {
         QTemporaryDir copy;
