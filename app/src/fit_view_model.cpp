@@ -110,7 +110,7 @@ QString handed_back_text(const edi::FitSequenceReport& sequence, const QList<Par
     int number = 0;
     QString at;
     for (const auto* stage : sequence.in_order()) {
-        if (stage->status != "skipped") ++number;
+        if (stage->is_step()) ++number;
         if (stage->status == "handed_back" && !stage->name.empty())
             at = FitViewModel::stagedName(number, stage->name, stage->added.empty() ? stage->tried : stage->added, items);
     }
@@ -1004,8 +1004,7 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
     else
         text = row({tr("Step"), tr("Kept"), tr("χ² before → after"), factor_name("fit_result.prof_wr_factor"), tr("Iterations"), tr("Outcome")}) + QStringLiteral("| --- | --- | --- | --- | --- | --- |\n");
     int number = 0;
-    const auto stage = [&](const edi::FitSequenceStageOutcome& outcome) {
-        if (outcome.status == "skipped") return;  // it fitted nothing
+    const auto stage = [&](const edi::FitSequenceStageOutcome& outcome, const std::vector<std::string>& weak) {
         const bool kept = outcome.status == "accepted" || outcome.status == "reduced";
         ++number;
         for (const auto& click : stagedClicks(number, outcome, items)) {
@@ -1013,10 +1012,18 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
             // How many of the parameters it tried the stage kept; a closing fit adds none of its own.
             const auto count = !click.last || outcome.tried.empty() ? QStringLiteral("—") : tr("%1 of %2").arg(outcome.accepted.size()).arg(outcome.tried.size());
             text += row({click.name, count, click.change, (click.last && kept) || !click.rwp ? factor : tr("trial %1").arg(factor),
-                         click.iterations < 0 ? QStringLiteral("—") : QString::number(click.iterations), click.ended});
+                         click.iterations < 0 ? QStringLiteral("—") : QString::number(click.iterations),
+                         click.last && !weak.empty() ? tr("%1; weak, but needed: %2").arg(click.ended, staged_held(weak, items)) : click.ended});
         }
     };
-    for (const auto* outcome : rows) stage(*outcome);
+    for (auto at = rows.begin(); at != rows.end(); ++at) {
+        if (!(*at)->is_step()) continue;
+        // The weak terms it kept follow it in rows of their own, which are no steps.
+        std::vector<std::string> weak;
+        for (auto next = at + 1; next != rows.end() && !(*next)->is_step(); ++next)
+            if ((*next)->status != "skipped") weak.insert(weak.end(), (*next)->tried.begin(), (*next)->tried.end());
+        stage(**at, weak);
+    }
     // The agreement of what was kept, for each dataset and for all of them together; with nothing kept, that of the
     // last fit, named as a trial the project does not hold.
     if (report.rwp || report.trial) {
@@ -1331,8 +1338,8 @@ void FitViewModel::stagedFitEnded(const std::vector<edi::FitSequenceStageOutcome
         }
     }
     if (owner_.retired_) return;
-    const auto last = std::find_if(outcomes.rbegin(), outcomes.rend(), [](const auto& outcome) { return outcome.status != "skipped"; });
-    staged_number_ += static_cast<int>(std::count_if(outcomes.begin(), outcomes.end(), [](const auto& outcome) { return outcome.status != "skipped"; }));
+    const auto last = std::find_if(outcomes.rbegin(), outcomes.rend(), [](const auto& outcome) { return outcome.is_step(); });
+    staged_number_ += static_cast<int>(std::count_if(outcomes.begin(), outcomes.end(), [](const auto& outcome) { return outcome.is_step(); }));
     if (last != outcomes.rend())
         setProgress(QString(), stagedChange(*last),
                     tr("%1: %2").arg(stagedClicks(staged_number_, *last, owner_.registry_->items()).constLast().name, QString::fromStdString(last->status)),

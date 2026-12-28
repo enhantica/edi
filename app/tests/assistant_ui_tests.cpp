@@ -61,6 +61,7 @@
 #include "assistant_runtime_config.hpp"
 #endif
 #include "edi/categories.hpp"
+#include "edi/fit_notes.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
@@ -2440,6 +2441,23 @@ private slots:
         QCOMPARE(clicks.at(0).name, QString("Step 9: All parameters at once"));
         QCOMPARE(clicks.at(0).ended, QString("rejected: hrpt: peak width not above zero"));
         QCOMPARE(clicks.at(1).name, QString::fromUtf8("Step 9: All parameters at once · retry, Y held · scale"));
+        // Weak terms it kept have a row in the report and are no step: they are named with it, and the next step follows it.
+        edi::FitSequenceStageOutcome weak, last;
+        weak.name = "weak_terms";
+        weak.status = last.status = "accepted";
+        weak.tried = weak.accepted = {y};
+        weak.chi_square_after = last.chi_square_after = 1.5;
+        last.name = "structure.scale";
+        last.fits = {{.kind = "first", .chi_square = 1.5}};
+        edi::FitSequenceReport report;
+        report.stages = {outcome, weak, last};
+        const auto rows = edi_app::FitViewModel::stagedTables(report, {}).split('\n').filter("| Step ").mid(1);
+        QCOMPARE(rows.size(), 3);
+        QVERIFY2(rows.at(1).startsWith("| Step 1: ") && rows.at(1).contains("; weak, but needed: "), qPrintable(rows.at(1)));
+        QVERIFY2(rows.at(2).startsWith("| Step 2: ") && !rows.at(2).contains("weak"), qPrintable(rows.at(2)));
+        const auto steps = edi::fit_steps(edi::Project(), report);
+        QCOMPARE(steps.size(), std::size_t(2));
+        QCOMPARE(steps.back().number, 2);
     }
     void researchToolReadsOnlyTheCatalogue() {
         // Every provider is offered the same research tool, and its bundled pages and citations need no network.

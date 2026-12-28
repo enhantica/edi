@@ -622,8 +622,9 @@ std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& 
     std::vector<FitStep> steps;
     for (const auto* stage : report.in_order()) {
         if (stage->status == "skipped" || (stage->fits.empty() && !std::isfinite(stage->chi_square_after))) continue;  // it fitted nothing
-        if (stage->name == "weak_terms" && stage->fits.empty() && !steps.empty()) {
-            // Not a step: weak terms the step before it kept, because the fit is worse without them.
+        if (!stage->is_step()) {
+            if (steps.empty()) continue;
+            // Weak terms the step before it kept, because the fit is worse without them.
             std::vector<std::string> names;
             for (const auto& path : stage->tried) add_once(names, words.item(path));
             auto& reason = steps.back().reason;

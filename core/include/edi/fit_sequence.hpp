@@ -132,6 +132,9 @@ struct FitSequenceStageOutcome {
     std::vector<std::vector<std::string>> subsets{};
     /// Why a correction that was tried is off again although chi-square fell: uncertain, small or below_zero.
     std::string effect_off{};
+    /// Whether it counts as a step of the fit, the one rule for every step number. Not one that was skipped, nor the row of
+    /// weak terms the step before it kept because the fit is worse without them: it has no fit of its own.
+    bool is_step() const;
 };
 
 struct FitSequenceParameter {

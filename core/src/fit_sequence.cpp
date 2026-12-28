@@ -6055,7 +6055,7 @@ std::optional<FitSequenceInputs> FitSequenceRun::next_inputs() const {
         inputs.held = stage->retry_removed;
     }
     const auto rows = state_->report.in_order();
-    inputs.number = 1 + static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const auto* row) { return row->status != "skipped"; }));
+    inputs.number = 1 + static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const auto* row) { return row->is_step(); }));
     return inputs;
 }
 
@@ -6385,6 +6385,12 @@ std::vector<FitValueWarning> negative_displacements(Project& fitted,
         if (value < 0 && !(su && -value < 2.0 * *su)) name(entry, {});
     }
     return warnings;
+}
+
+bool FitSequenceStageOutcome::is_step() const {
+    // A saved report names no fits, but has the iterations of each.
+    const bool kept_weak = name == "weak_terms" && status == "accepted" && fits.empty() && iterations == 0;
+    return status != "skipped" && !kept_weak;
 }
 
 std::vector<const FitSequenceStageOutcome*> FitSequenceReport::in_order() const {
