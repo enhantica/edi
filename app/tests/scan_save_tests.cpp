@@ -1993,7 +1993,9 @@ private slots:
                 QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
             });
             std::optional<edi::FitReport> done;
-            edi::FitJob job(live, worker, {.finished = [&done](const edi::FitReport& report) { done = report; }});
+            edi::FitJob::Hooks hooks;
+            hooks.finished = [&done](const edi::FitReport& report) { done = report; };
+            edi::FitJob job(live, worker, hooks);
             QVERIFY(job.begin_sequence({}));
             QVERIFY(job.rebase_sequence({}, false));
             bool ended = false;
