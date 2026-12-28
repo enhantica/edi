@@ -8,6 +8,7 @@ from pathlib import Path
 import edi
 import numpy as np
 
+from tests.fixtures.native_observer import set_native_observer
 from tests.model_calculation import calculate_on_grid
 
 
@@ -17,7 +18,7 @@ def main() -> None:
         [15000.0 + 70000.0 * float(index) / 256.0 for index in range(257)],
         dtype=np.float64,
     )
-    os.environ['EDI_C08_NATIVE_OBSERVER_ACTIVE'] = '1'
+    set_native_observer(active=True)
     try:
         if sys.argv[2] == 'counterfactual':
             libc = ctypes.CDLL(None, use_errno=True)
@@ -30,7 +31,7 @@ def main() -> None:
             libc.close(descriptor)
         pattern = calculate_on_grid(edi, project, tof_grid)
     finally:
-        os.environ['EDI_C08_NATIVE_OBSERVER_ACTIVE'] = '0'
+        set_native_observer(active=False)
 
     assert pattern.shape == (257,)
 

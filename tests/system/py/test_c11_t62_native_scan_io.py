@@ -32,6 +32,7 @@ def native_observer(tmp_path_factory):
 PROBE = r"""
 import json, os, pathlib, runpy, sys
 import edi
+from tests.fixtures.native_observer import set_native_observer
 project, log, result, mode = sys.argv[1:]
 python_opens = []
 def audit(event, args):
@@ -45,7 +46,7 @@ def native_data_opens():
             if '\t' in line and line.endswith('.dat')]
 def data_opens():
     return python_opens + native_data_opens()
-os.environ['EDI_C08_NATIVE_OBSERVER_ACTIVE'] = '1'
+set_native_observer(active=True)
 if mode == 'events':
     snapshots = []
     def complete(row): snapshots.append(data_opens())

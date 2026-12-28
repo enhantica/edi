@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <spawn.h>
 #include <stdarg.h>
@@ -9,6 +10,8 @@
 #include <string.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <stdatomic.h>
+#include "../../fixtures/project_output/fault_interpose.h"
 
 /* : Darwin's two-level/shared-cache bindings need dyld interpose tuples;
  * exporting libc names plus DYLD_FORCE_FLAT_NAMESPACE missed real scan reads.
@@ -16,15 +19,7 @@
  * the original SDK symbol from this image (dyld excludes the interposer itself).
  * Contract: apple-oss-distributions/dyld/include/mach-o/dyld-interposing.h. */
 #if defined(__APPLE__)
-/* dyld's source header is not part of the public macOS SDK. */
-#define DYLD_INTERPOSE(replacement_function, original_function) \
-    __attribute__((used, section("__DATA,__interpose"))) \
-    static const struct { const void *replacement; const void *replacee; } \
-        interpose_##original_function = { \
-            (const void *)&replacement_function, (const void *)&original_function \
-        };
 #define OBSERVER_NAME(name) observer_##name
-#define ORIGINAL(name) name
 /* Darwin's uint16_t mode_t is promoted to int in variadic calls. */
 #define OBSERVER_MODE(arguments) ((mode_t)va_arg(arguments, int))
 /* stdio.h selects one spelling according to feature macros. Observe both:
@@ -35,77 +30,105 @@ extern FILE *observer_libc_fopen_extsn(const char *, const char *)
     __asm("_fopen$DARWIN_EXTSN");
 #else
 #define OBSERVER_NAME(name) name
-#define ORIGINAL(name) dlsym(RTLD_NEXT, #name)
 #define OBSERVER_MODE(arguments) va_arg(arguments, mode_t)
 #endif
 
+DECLARE_REAL(open);
+DECLARE_REAL(openat);
+DECLARE_REAL(freopen);
+DECLARE_REAL(execve);
+DECLARE_REAL(posix_spawn);
+DECLARE_REAL(posix_spawnp);
+DECLARE_REAL(system);
+DECLARE_REAL(popen);
+#ifdef __linux__
+DECLARE_REAL(open64);
+DECLARE_REAL(openat64);
+DECLARE_REAL(fopen);
+#endif
+
 static int observer_fd = -1;
+static _Atomic int active;
+_Static_assert(ATOMIC_INT_LOCK_FREE == 2, "Native observer state must be lock-free");
+
+void edi_native_observer_set_active(int state) {
+    atomic_store_explicit(&active, state, memory_order_relaxed);
+}
 
 static int observer_active(void) {
-    const char *value = getenv("EDI_C08_NATIVE_OBSERVER_ACTIVE");
-    return value != NULL && strcmp(value, "1") == 0;
+    return atomic_load_explicit(&active, memory_order_relaxed);
 }
 
 static void record_event(const char *operation, const char *path) {
-    if (!observer_active() || observer_fd < 0) {
+    if (!observer_active() || observer_fd < 0) return;
+    if (!path) path = "";
+    if (strlen(operation) + strlen(path) + 2 >= 4096) {
+        const char failure[] = "unresolved\tpath exceeds observer record capacity\n";
+        (void)write(observer_fd, failure, sizeof(failure) - 1);
         return;
     }
-    char line[4096];
-    int length = snprintf(line, sizeof(line), "%s\t%s\n", operation, path != NULL ? path : "");
-    if (length > 0) {
-        if ((size_t)length >= sizeof(line)) {
-            const char *failure = "unresolved\tpath exceeds observer record capacity\n";
-            (void)write(observer_fd, failure, strlen(failure));
-            return;
-        }
-        (void)write(observer_fd, line, (size_t)length);
-    }
+    const struct iovec parts[] = {
+        fault_text(operation), fault_text("\t"), fault_text(path), fault_text("\n")
+    };
+    (void)writev(observer_fd, parts, 4);
 }
 
 static void record_file(const char *operation, int directory_fd, const char *path) {
-    if (!observer_active() || observer_fd < 0 || path == NULL) return;
-    char base[4096], joined[8192], resolved[8192];
-    if (path[0] == '/') {
-        snprintf(joined, sizeof(joined), "%s", path);
-    } else {
-        if (directory_fd == AT_FDCWD) {
-            if (getcwd(base, sizeof(base)) == NULL) {
-                record_event("unresolved", path); return;
-            }
-        } else {
-#if defined(__APPLE__)
-            if (fcntl(directory_fd, F_GETPATH, base) < 0) {
-                record_event("unresolved", path); return;
-            }
+    if (!observer_active() || observer_fd < 0 || !path) return;
+    const int saved_errno = errno;
+    char resolved[4096];
+#ifdef __linux__
+    const int flags = O_PATH | O_CLOEXEC;
 #else
-            char descriptor[64];
-            snprintf(descriptor, sizeof(descriptor), "/proc/self/fd/%d", directory_fd);
-            ssize_t size = readlink(descriptor, base, sizeof(base) - 1);
-            if (size < 0) { record_event("unresolved", path); return; }
-            base[size] = '\0';
+    const int flags = O_EVTONLY | O_NONBLOCK | O_CLOEXEC;
 #endif
+    const int fd = CACHED_REAL(openat)(directory_fd, path, flags);
+    const int found = fd >= 0 && fault_descriptor_path(fd, resolved, sizeof(resolved));
+    if (fd >= 0) close(fd);
+    if (found) {
+        record_event(operation, resolved);
+    } else if (*path == '/') {
+        record_event(operation, path);
+    } else {
+        const int cwd = directory_fd == AT_FDCWD
+            ? CACHED_REAL(openat)(AT_FDCWD, ".", flags | O_DIRECTORY) : -1;
+        const int located = fault_descriptor_path(cwd >= 0 ? cwd : directory_fd, resolved,
+                                                  sizeof(resolved));
+        if (cwd >= 0) close(cwd);
+        const size_t base = located ? strlen(resolved) : 0;
+        if (located && base + 1 + strlen(path) < sizeof(resolved)) {
+            resolved[base] = '/';
+            strcpy(resolved + base + 1, path);
+            record_event(operation, resolved);
+        } else {
+            record_event("unresolved", path);
         }
-        snprintf(joined, sizeof(joined), "%s/%s", base, path);
     }
-    record_event(operation, realpath(joined, resolved) != NULL ? resolved : joined);
+    errno = saved_errno;
 }
 
 __attribute__((constructor)) static void initialise_observer(void) {
+    LOAD_REAL(open);
+    LOAD_REAL(openat);
+    LOAD_REAL(freopen);
+    LOAD_REAL(execve);
+    LOAD_REAL(posix_spawn);
+    LOAD_REAL(posix_spawnp);
+    LOAD_REAL(system);
+    LOAD_REAL(popen);
+#ifdef __linux__
+    LOAD_REAL(open64);
+    LOAD_REAL(openat64);
+    LOAD_REAL(fopen);
+#endif
+    const char *value = getenv("EDI_C08_NATIVE_OBSERVER_ACTIVE");
+    edi_native_observer_set_active(value && !strcmp(value, "1"));
     const char *path = getenv("EDI_C08_NATIVE_OBSERVER_LOG");
-    if (path == NULL) {
-        return;
-    }
-    int (*real_open)(const char *, int, ...) = ORIGINAL(open);
-    if (real_open != NULL) {
-        observer_fd = real_open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
-    }
+    if (path) observer_fd = CACHED_REAL(open)(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
 }
 
 int OBSERVER_NAME(open)(const char *path, int flags, ...) {
-    static int (*real_open)(const char *, int, ...) = NULL;
-    if (real_open == NULL) {
-        real_open = ORIGINAL(open);
-    }
+    __typeof__(&open) real_open = CACHED_REAL(open);
     mode_t mode = 0;
     if ((flags & O_CREAT) != 0) {
         va_list arguments;
@@ -118,10 +141,7 @@ int OBSERVER_NAME(open)(const char *path, int flags, ...) {
 }
 
 int OBSERVER_NAME(openat)(int directory_fd, const char *path, int flags, ...) {
-    static int (*real_openat)(int, const char *, int, ...) = NULL;
-    if (real_openat == NULL) {
-        real_openat = ORIGINAL(openat);
-    }
+    __typeof__(&openat) real_openat = CACHED_REAL(openat);
     mode_t mode = 0;
     if ((flags & O_CREAT) != 0) {
         va_list arguments;
@@ -136,10 +156,7 @@ int OBSERVER_NAME(openat)(int directory_fd, const char *path, int flags, ...) {
 
 #if defined(__linux__)
 int open64(const char *path, int flags, ...) {
-    static int (*real_open64)(const char *, int, ...) = NULL;
-    if (real_open64 == NULL) {
-        real_open64 = dlsym(RTLD_NEXT, "open64");
-    }
+    __typeof__(&open64) real_open64 = CACHED_REAL(open64);
     mode_t mode = 0;
     if ((flags & O_CREAT) != 0) {
         va_list arguments;
@@ -152,10 +169,7 @@ int open64(const char *path, int flags, ...) {
 }
 
 int openat64(int directory_fd, const char *path, int flags, ...) {
-    static int (*real_openat64)(int, const char *, int, ...) = NULL;
-    if (real_openat64 == NULL) {
-        real_openat64 = dlsym(RTLD_NEXT, "openat64");
-    }
+    __typeof__(&openat64) real_openat64 = CACHED_REAL(openat64);
     mode_t mode = 0;
     if ((flags & O_CREAT) != 0) {
         va_list arguments;
@@ -170,14 +184,11 @@ int openat64(int directory_fd, const char *path, int flags, ...) {
 #endif
 
 FILE *OBSERVER_NAME(fopen)(const char *path, const char *mode) {
-    static FILE *(*real_fopen)(const char *, const char *) = NULL;
-    if (real_fopen == NULL) {
 #if defined(__APPLE__)
-        real_fopen = observer_libc_fopen;
+    __typeof__(&observer_libc_fopen) real_fopen = observer_libc_fopen;
 #else
-        real_fopen = ORIGINAL(fopen);
+    __typeof__(&fopen) real_fopen = CACHED_REAL(fopen);
 #endif
-    }
     record_file("fopen", AT_FDCWD, path);
     return real_fopen(path, mode);
 }
@@ -190,59 +201,39 @@ static FILE *observer_fopen_extsn(const char *path, const char *mode) {
 #endif
 
 FILE *OBSERVER_NAME(freopen)(const char *path, const char *mode, FILE *stream) {
-    static FILE *(*real_freopen)(const char *, const char *, FILE *) = NULL;
-    if (real_freopen == NULL) {
-        real_freopen = ORIGINAL(freopen);
-    }
+    __typeof__(&freopen) real_freopen = CACHED_REAL(freopen);
     record_file("freopen", AT_FDCWD, path);
     return real_freopen(path, mode, stream);
 }
 
 int OBSERVER_NAME(execve)(const char *path, char *const argv[], char *const envp[]) {
-    static int (*real_execve)(const char *, char *const[], char *const[]) = NULL;
-    if (real_execve == NULL) {
-        real_execve = ORIGINAL(execve);
-    }
+    __typeof__(&execve) real_execve = CACHED_REAL(execve);
     record_event("execve", path);
     return real_execve(path, argv, envp);
 }
 
 int OBSERVER_NAME(posix_spawn)(pid_t *pid, const char *path, const posix_spawn_file_actions_t *actions,
                 const posix_spawnattr_t *attributes, char *const argv[], char *const envp[]) {
-    static int (*real_posix_spawn)(pid_t *, const char *, const posix_spawn_file_actions_t *,
-                                   const posix_spawnattr_t *, char *const[], char *const[]) = NULL;
-    if (real_posix_spawn == NULL) {
-        real_posix_spawn = ORIGINAL(posix_spawn);
-    }
+    __typeof__(&posix_spawn) real_posix_spawn = CACHED_REAL(posix_spawn);
     record_event("posix_spawn", path);
     return real_posix_spawn(pid, path, actions, attributes, argv, envp);
 }
 
 int OBSERVER_NAME(posix_spawnp)(pid_t *pid, const char *path, const posix_spawn_file_actions_t *actions,
                  const posix_spawnattr_t *attributes, char *const argv[], char *const envp[]) {
-    static int (*real_posix_spawnp)(pid_t *, const char *, const posix_spawn_file_actions_t *,
-                                    const posix_spawnattr_t *, char *const[], char *const[]) = NULL;
-    if (real_posix_spawnp == NULL) {
-        real_posix_spawnp = ORIGINAL(posix_spawnp);
-    }
+    __typeof__(&posix_spawnp) real_posix_spawnp = CACHED_REAL(posix_spawnp);
     record_event("posix_spawnp", path);
     return real_posix_spawnp(pid, path, actions, attributes, argv, envp);
 }
 
 int OBSERVER_NAME(system)(const char *command) {
-    static int (*real_system)(const char *) = NULL;
-    if (real_system == NULL) {
-        real_system = ORIGINAL(system);
-    }
+    __typeof__(&system) real_system = CACHED_REAL(system);
     record_event("system", command);
     return real_system(command);
 }
 
 FILE *OBSERVER_NAME(popen)(const char *command, const char *type) {
-    static FILE *(*real_popen)(const char *, const char *) = NULL;
-    if (real_popen == NULL) {
-        real_popen = ORIGINAL(popen);
-    }
+    __typeof__(&popen) real_popen = CACHED_REAL(popen);
     record_event("popen", command);
     return real_popen(command, type);
 }

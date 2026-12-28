@@ -9,11 +9,13 @@ from pathlib import Path
 
 import edi
 
+from tests.fixtures.native_observer import set_native_observer
+
 project_dir = Path(sys.argv[1]).resolve()
 log = Path(os.environ['EDI_C08_NATIVE_OBSERVER_LOG'])
 scan = project_dir / 'experiments/d20_scan'
 observed = []
-os.environ['EDI_C08_NATIVE_OBSERVER_ACTIVE'] = '1'
+set_native_observer(active=True)
 if sys.argv[2].startswith('eager-load'):
     directory = os.open(scan, os.O_RDONLY)
     previous = Path.cwd()
@@ -48,5 +50,5 @@ def on_file_complete(_row):
 
 
 project.analysis.fit(on_file_complete=on_file_complete, should_cancel=lambda: bool(observed))
-os.environ['EDI_C08_NATIVE_OBSERVER_ACTIVE'] = '0'
+set_native_observer(active=False)
 print(json.dumps(observed[0] if observed else {'files': [], 'unresolved': []}))
