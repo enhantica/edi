@@ -161,6 +161,9 @@ TestCase {
     }
     function test_each_tutorial_begins_with_the_shared_introduction() {
         const entries = tutorials();
+        // These lessons ask the learner to create an empty project before opening any example.
+        const newProjectLessons = ["lesson-2.1", "lesson-2.2", "lesson-3.2",
+                                   "lesson-3.17", "lesson-5.2", "lesson-5.3"];
         for (const entry of entries) {
             const original = Session.project;
             openIntroduction(entry.id);
@@ -169,8 +172,8 @@ TestCase {
             compare(Session.project, original, "Showing the introduction leaves the user's project untouched");
             const copy = control("tutorial.text").text;
             const expected = entry.id === "tour-preferences" ? /opens no project/i :
-                entry.id.startsWith("lesson-") ? /new, empty project/i : /example projects/i;
-            verify(expected.test(copy), "The introduction explains whether this entry opens an example, begins empty or uses the current project");
+                newProjectLessons.includes(entry.id) ? /new, empty project/i : /project of its own, opened beside yours/i;
+            verify(expected.test(copy), "The introduction explains the project mode for " + entry.id);
             activate(introButton("Start"), "Start the selected tutorial");
             tryVerify(() => panel.shown && panel.shown.target === entry.steps[0].target,
                       3000, "Start reaches that tutorial's original first step");

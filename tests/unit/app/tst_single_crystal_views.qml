@@ -765,8 +765,10 @@ TestCase {
         mouseClick(pan, pan.width / 2, pan.height / 2);
         tryVerify(() => pan.checked && !zoom.checked, 2000, "Selecting move must enable pan and turn box zoom off");
         compare(Preferences.patternPointerMode, "pan", "The single-crystal move button must write the shared remembered chart pointer mode");
-        const span = layer.xMax - layer.xMin;
-        const left = layer.xMin, bottom = layer.yMin, top = layer.yMax;
+        tryVerify(() => zoomSettled() && zoomMatches(), 2000,
+                  "The selected zoom is still fully drawn after switching from box zoom to move");
+        const [left, right, bottom, top] = Array.from(chart.zoom);
+        const span = right - left;
         const from = Math.round(pointer.width * .45), to = Math.round(pointer.width * .58);
         const y = Math.round(pointer.height / 2);
         mousePress(pointer, from, y, Qt.LeftButton, Qt.NoModifier, 20);
