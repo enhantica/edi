@@ -800,6 +800,7 @@ jobs:
         run: pixi run --skip-deps voice-models --test
       # The tests need only the build, so each runs even when the step before it failed.
       - name: C++ unit tests
+        timeout-minutes: ${{ runner.os == 'macOS' && 30 || 360 }}
         if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && steps.shard.outputs.cpp_unit == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
         run: pixi run --skip-deps cpp-test
       - name: Standalone and Python fit output agree
@@ -845,6 +846,7 @@ jobs:
         timeout-minutes: 30
         run: pixi run --skip-deps tsan-worker
       - name: Execute the CLI projects through python -m edi fit
+        timeout-minutes: ${{ runner.os == 'macOS' && 30 || 360 }}
         if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_cli == 'true') && steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true) }}
         run: pixi run --skip-deps cli-projects
       - name: Run all CLI lessons and their declared result checks
@@ -858,6 +860,7 @@ jobs:
       # The checks and test tiers below need the app build, not each other: each runs and reports even when an
       # earlier one failed (owner, 2026-11-15).
       - name: Check assistant edits, controls and runtime lifetime
+        timeout-minutes: ${{ runner.os == 'macOS' && 30 || 360 }}
         if: ${{ steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_CI_APP_TRANSFER: '1'
@@ -870,12 +873,15 @@ jobs:
           pixi run -e app --skip-deps app-test-load-attempts || status=1
           pixi run -e app --skip-deps app-test-online-search || status=1
           exit $status
-      # The assistant's interface tests take most of the assistant's time, so they are a unit of their own.
+      # The assistant's interface tests take most of the assistant's time, so they are a unit of their own. On macOS they
+      # end well before the job does, so that their record is uploaded.
       - name: Check the assistant's interface
+        timeout-minutes: ${{ runner.os == 'macOS' && 205 || 360 }}
         if: ${{ steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_CI_APP_TRANSFER: '1'
           EDI_ASSISTANT_UI_CASES: ${{ env.APP_PLATFORM == 'Linux' && env.CI_CADENCE == 'night' && 'ordinary' || 'all' }}
+          EDI_ASSISTANT_UI_LOG: ${{ runner.os == 'macOS' && 'build/outcomes/assistant-ui.txt' || '' }}
         run: pixi run -e app --skip-deps app-test-assistant-ui
       - name: Check the slow shown Auto fit cases
         if: ${{ steps.shard.outputs.assistant_ui_slow == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
@@ -952,6 +958,7 @@ jobs:
           name: edi-app-inputs-Linux-onboarding-${{ env.APP_INPUTS_ATTEMPT }}
           path: build/onboarding-capture
       - name: Prepare the onboarding test prerequisites
+        timeout-minutes: ${{ runner.os == 'macOS' && 30 || 360 }}
         id: onboarding-capture
         if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success' && (env.APP_PLATFORM != 'Linux' || steps.onboarding-fetch.outcome == 'success'))) }}
         run: |
@@ -1055,7 +1062,11 @@ jobs:
         uses: ./.github/actions/store
         with:
           artifact: outcomes-${{ env.APP_PLATFORM }}-test-${{ steps.shard.outputs.k }}-${{ github.run_attempt }}
-          path: build/outcomes/*.jsonl
+          # The assistant's interface tests on macOS write their output there, as text.
+          withhold: ${{ runner.os == 'macOS' }}
+          path: |
+            build/outcomes/*.jsonl
+            build/outcomes/assistant-ui.txt
           if-no-files-found: ignore
 
   # What the app's Python tests read and the app makes in minutes: the onboarding capture and the GUI watchdog's

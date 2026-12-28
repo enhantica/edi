@@ -795,3 +795,35 @@ def test_a_red_command_does_not_hold_back_the_next(tmp_path, first, status):
     )
     assert done.returncode == status
     assert (tmp_path / 'later').is_file()
+
+
+@pytest.mark.parametrize('cut', [False, True])
+def test_the_assistant_interface_run_keeps_its_output(tmp_path, cut):
+    runner = tmp_path / 'runner'
+    runner.write_text(
+        '#!/usr/bin/env bash\n'
+        'if [ "$1" = -functions ]; then\n'
+        "  printf '%s()\\n' first fitSequenceGoesOnPastFcjFromZero \\\n"
+        '    aTermHeldAtTheEndGivesTheSameRowsAsTheCommandLine \\\n'
+        '    assistantSequenceAdoptsAnAutoBackground\n'
+        '  exit\n'
+        'fi\n'
+        'echo "FAIL $1"\n'
+        + ('[ "$1" != --companion-suites ] || kill -KILL "$PPID"\n' if cut else '')
+        + 'exit 1\n',
+        encoding='utf-8',
+    )
+    runner.chmod(0o755)
+    kept = tmp_path / 'outcomes/assistant-ui.txt'
+    done = subprocess.run(
+        ['bash', str(ROOT / 'tools/ci/app-test-assistant-ui.sh'), str(runner)],
+        env=os.environ | {'EDI_ASSISTANT_UI_LOG': str(kept), 'EDI_ASSISTANT_UI_CASES': 'all'},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode != 0, 'A red program stays red with its output copied'
+    lines = kept.read_text(encoding='utf-8').splitlines()
+    assert lines[:2] == ['FAIL first', 'FAIL --companion-suites']
+    assert len(lines) == (2 if cut else 6)
+    assert done.stdout.splitlines() == lines, 'The log and the file say the same'
