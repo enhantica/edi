@@ -2410,7 +2410,7 @@ private slots:
         row("experiment-select", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "select"}}, "ok");
         row("experiment-region", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "exclusion_start"}, {"region", "r1"}, {"value", 10.5}}, "ok");
         row("experiment-region-append", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "exclusion_append"}, {"start", 0}}, "ok");
-        row("experiment-region-start-text", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "exclusion_append"}, {"start", "0"}}, "invalid_range/value");
+        row("experiment-region-start-text", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "exclusion_append"}, {"start", "0"}}, "invalid_range/start");
         row("experiment-cutoff-text", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "cutoff_widths"}, {"value", "8"}}, "invalid_range/value");
         row("experiment-phase-flag", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "phase_enabled"}, {"phase", "lbco"}, {"value", 1}}, "unsupported_input/value");
         row("experiment-operation", "edit_experiment", {{"experiment", "hrpt"}, {"operation", "rename"}}, "unsupported_input/field");
@@ -7574,13 +7574,21 @@ private slots:
     }
 
     // One bound a call: with its start given, a region that ends before the first measured point, at 10 degrees, is kept.
+    // Without it the end goes back, also when it is that point, and the assistant is told to give the start.
     void aRegionBelowTheDataIsSetBoundByBound_data() {
         QTest::addColumn<bool>("shown");
-        QTest::newRow("shown") << true;
-        QTest::newRow("ordinary") << false;
+        QTest::addColumn<bool>("started");
+        QTest::addColumn<double>("end");
+        QTest::newRow("shown") << true << true << 5.0;
+        QTest::newRow("ordinary") << false << true << 5.0;
+        QTest::newRow("shown, no start, ends at the first point") << true << false << 10.0;
+        QTest::newRow("ordinary, no start") << false << false << 5.0;
+        QTest::newRow("ordinary, no start, ends at the first point") << false << false << 10.0;
     }
     void aRegionBelowTheDataIsSetBoundByBound() {
         QFETCH(bool, shown);
+        QFETCH(bool, started);
+        QFETCH(double, end);
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -7592,19 +7600,32 @@ private slots:
             arguments["experiment"] = "hrpt";
             return QJsonObject{{"tool", "edit_experiment"}, {"arguments", arguments}};
         };
-        const QJsonArray tools{edit({{"operation", "exclusion_append"}, {"start", 0}}),
-                               edit({{"operation", "exclusion_end"}, {"region", "1"}, {"value", 5}})};
+        QJsonObject append{{"operation", "exclusion_append"}};
+        if (started) append["start"] = 0;
+        const QJsonArray tools{edit(append), edit({{"operation", "exclusion_end"}, {"region", "1"}, {"value", end}})};
+        QStringList notices;
         std::vector<std::pair<double, double>> kept;
         QList<QJsonObject> out;
-        toolAnswers(storage.filePath("project"), storage.filePath("answers"), tools, shown, out, {},
+        toolAnswers(storage.filePath("project"), storage.filePath("answers"), tools, shown, out,
                     [&](QQuickWindow&, edi_app::Session& session) {
+            connect(session.project(), &edi_app::ProjectViewModel::assistantChangeTakenBack, this,
+                    [&](const QString& change) { notices.append(change); });
+        }, [&](QQuickWindow&, edi_app::Session& session) {
             // An edit that leaves no point goes back once it is calculated.
+            if (!started) QTRY_COMPARE_WITH_TIMEOUT(notices.size(), 1, 30000);
             QTRY_VERIFY_WITH_TIMEOUT(!session.project()->calculating() && session.project()->viewSettled(), 30000);
             QTest::qWait(200);
             kept = edi::excluded_region_ranges(session.project()->assistantProject()->experiments.front()->excluded_regions);
         });
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), tools.size());
+        if (!started) {
+            QCOMPARE(kept.size(), std::size_t{1});
+            QCOMPARE(kept.front().first, kept.front().second);
+            QVERIFY2(notices.front().contains("with its start (exclusion_append)"), qPrintable(notices.front()));
+            return;
+        }
+        QVERIFY2(notices.isEmpty(), qPrintable(notices.join("; ")));
         for (const auto& answer : out)
             QVERIFY2(answer.value("status").toString() == "completed", QJsonDocument(answer).toJson().constData());
         QCOMPARE(kept, (std::vector<std::pair<double, double>>{{0, 5}}));

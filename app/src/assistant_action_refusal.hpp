@@ -8,7 +8,7 @@
 #include <string_view>
 namespace edi_app {
 inline constexpr std::array<const char*,19> action_errors{{"project_required","input_required","input_unavailable","unsupported_input","target_unavailable","data_already_present","type_locked","unsupported_type","reader_refused","operation_superseded","control_unavailable","invalid_range","purpose_too_long","workflow_page_unavailable","main_sidebar_unavailable","extra_sidebar_unavailable","control_delivery_unconfirmed","control_commit_unconfirmed","manual_input_pending"}};
-inline constexpr std::array<const char*,18> action_fields{{"project","file_id","experiment","axis","token","offset","max_bytes","structure","atom","field","value","region","relation","phase","purpose","parameter","background","fit"}};
+inline constexpr std::array<const char*,19> action_fields{{"project","file_id","experiment","axis","token","offset","max_bytes","structure","atom","field","value","region","relation","phase","purpose","parameter","background","fit","start"}};
 enum class ControlCause { None, Unavailable, WorkflowPage, MainSidebar, ExtraSidebar, Delivery, Commit, ManualInput, Superseded };
 enum class ControlField { None, Parameter, Background, Relation, Project, Structure, Experiment, Phase, File, Fit };
 inline constexpr const char* control_error(ControlCause cause) noexcept {
