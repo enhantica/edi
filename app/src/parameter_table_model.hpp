@@ -171,6 +171,8 @@ class ParameterFilterModel : public QSortFilterProxyModel {
     Q_INVOKABLE edi_app::ParameterItem* parameterAt(int row) const;
     Q_INVOKABLE int rowOf(edi_app::ParameterItem* parameter) const;
     Q_INVOKABLE bool shows(edi_app::ParameterItem* parameter) const;
+    // Whether the datablock chosen, or all of them, holds the parameter.
+    bool inDatablock(const ParameterItem* parameter) const;
     // The parameters shown with `category` chosen and every other filter as it is now, in the table's order.
     QList<ParameterItem*> shownUnder(const QString& category) const;
 

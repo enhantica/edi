@@ -5407,7 +5407,8 @@ struct AssistantViewModel::State {
             // Presentation navigation is not a project edit. Its real effects
             // may retire the current tool target, but not the official turn.
             if (item->inherits("QQuickTabButton") || name == "parameters.nameFilter" ||
-                name == "parameters.category" || name == "parameters.variability" || name == "parameters.clearFilters") return false;
+                name == "parameters.category" || name == "parameters.variability" || name == "parameters.clearFilters" ||
+                name == "parameters.clearFiltersBelow") return false;
             if (item->inherits("QQuickGroupBox")) {
                 const auto label = item->property("label").value<QQuickItem*>();
                 if (label && (label == target || label->isAncestorOf(target))) return false;
@@ -8059,6 +8060,12 @@ struct AssistantViewModel::State {
         if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run))return;
         control_start(run->call,control_target(run),std::move(request));
     }
+    // The button that clears the filters: with the sidebar below the main view it ends the pickers' row, and the other
+    // one is hidden with the name filter.
+    QString widget_filter_reset(const std::shared_ptr<NativeWidget>& run) const {
+        const auto* filters=widget_analysis_control(run,"parameters.filters");
+        return filters && filters->property("below").toBool()?QStringLiteral("parameters.clearFiltersBelow"):QStringLiteral("parameters.clearFilters");
+    }
     void widget_reset_parameter_filters(const std::shared_ptr<NativeWidget>& run) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry) || !widget_input) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
@@ -8067,15 +8074,16 @@ struct AssistantViewModel::State {
         QPointer<QQuickItem> table;QPointer<ParameterFilterModel> filter;
         if(!widget_parameter_filter_owner(run,"parameter_filter_admission",table,filter))return;
         // Category selection below can change its own filter. Reset only other
-        // conflicting live filters; consecutive rows retain the current category.
-        if(filter->nameFilter().isEmpty() && filter->variability()==ParameterFilterModel::All) {
+        // conflicting live filters, another datablock's too; consecutive rows retain the current category.
+        if(filter->nameFilter().isEmpty() && filter->variability()==ParameterFilterModel::All && filter->inDatablock(run->parameter)) {
             widget_filter_parameter(run);return;
         }
-        bool ambiguous=false;const QPointer<QQuickItem> target(widget_analysis_control(run,"parameters.clearFilters",&ambiguous));
+        const QString reset=widget_filter_reset(run);
+        bool ambiguous=false;const QPointer<QQuickItem> target(widget_analysis_control(run,reset,&ambiguous));
         if(!widget_entry_current(run,entry))return;
-        if(!target && !ambiguous){widget_await(run,QStringLiteral("parameters.clearFilters"));return;}
+        if(!target && !ambiguous){widget_await(run,reset);return;}
         if(!target) {
-            widget_parameter_admission_refuse(run,"parameter_filter_admission",ambiguous?"reset_ambiguous":"reset_absent",target,"parameters.clearFilters",
+            widget_parameter_admission_refuse(run,"parameter_filter_admission",ambiguous?"reset_ambiguous":"reset_absent",target,reset,
                 QObject::tr("The original current Analysis filter-reset control is unavailable; no parameter input was sent"));return;
         }
         if(!widget_reveal_parameter(run,target))return;
@@ -8084,13 +8092,19 @@ struct AssistantViewModel::State {
         request.current = [this,run,entry,table,filter,target] {
             return widget_entry_current(run,entry) && table && filter && target &&
                 widget_analysis_control(run,"parameters.list")==table && table->property("sourceModel").value<QObject*>()==filter &&
-                filter->sourceModel()==run->project->parameters() && widget_analysis_control(run,"parameters.clearFilters")==target;
+                filter->sourceModel()==run->project->parameters() && widget_analysis_control(run,widget_filter_reset(run))==target;
         };
         request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
-        request.completed = [this, run, entry](bool delivered, const QString& message, ControlCause cause) noexcept {
+        request.completed = [this, run, entry, reset](bool delivered, const QString& message, ControlCause cause) noexcept {
             if (!widget_entry_owned(run, entry)) return;
-            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
             try {
+                // The window changed its layout before the click: the other button is the one shown now.
+                if (!delivered && (cause == ControlCause::Superseded || cause == ControlCause::Unavailable) &&
+                    widget_entry_current(run, entry) && widget_filter_reset(run) != reset) {
+                    widget_await(run, widget_filter_reset(run), &State::widget_reset_parameter_filters);
+                    return;
+                }
+                if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
                 if (!delivered) { widget_refuse(run, message); return; }
                 shown_later(shown_settle_ms, [this, run, entry] {
                     if (!widget_entry_owned(run, entry)) return;
