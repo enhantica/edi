@@ -3,9 +3,9 @@
 #define EDI_STAGED_FIT_SCREEN_HPP
 
 // Plays an Auto fit as the desktop shows it, on the project alone: the fit's result, Undo, the boxes and relations, the
-// values set in their fields, Fit. What the solver really began from, as the ended fit records it, must be what the project
-// showed at the click: a value or a Free box that differs changed with nothing shown. Only a term the fit holds may be set,
-// and an Undo changes no term to a value no fit showed.
+// values set in their fields, Fit. What the solver really began from must be what the project showed at the click: a value
+// or a Free box that differs changed with nothing shown. Only a term the fit holds may be set, and an Undo changes no term
+// to a value no fit showed.
 
 #include <algorithm>
 #include <array>
@@ -31,7 +31,7 @@ struct StagedFitScreen {
     int fits = 0, undos = 0;
     std::vector<int> set;                  // how many values were set before a fit, where some were
     std::vector<std::string> unexplained;  // "fit <n>, <group> <kind>: <path> <shown> -> <started from>"
-    int unseen = 0;                        // the fits that ended without a result, whose start is not recorded
+    int unseen = 0;                        // the fits whose solver did not start
     edi::FitSequenceReport report;
 };
 
@@ -46,20 +46,6 @@ inline std::map<std::string, double> independent_values(edi::Project& project) {
 inline std::string exact(double value) {
     std::array<char, 32> text{};
     return {text.data(), std::to_chars(text.data(), text.data() + text.size(), value).ptr};
-}
-
-// The values an ended fit's solver began from, and what it varied. A dataset fitted alone has no list of its own here, so the
-// Free boxes of the fitted copy tell.
-inline std::pair<std::map<std::string, double>, std::set<std::string>> solver_start(edi::Project fitted) {
-    std::pair<std::map<std::string, double>, std::set<std::string>> start;
-    for (const auto& entry : edi::parameter_entries(fitted)) {
-        if (!entry.parameter || entry.parameter->dependence != edi::Dependence::Independent) continue;
-        const bool varied = entry.parameter->free.get();
-        const double value = entry.parameter->value.get();
-        start.first.emplace(entry.path, varied ? entry.parameter->start_value.get().value_or(value) : value);
-        if (varied) start.second.insert(entry.path);
-    }
-    return start;
 }
 
 inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenceOptions& options) {
@@ -129,10 +115,11 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
             if (next) next();
         }
         ++screen.fits;
-        if (const auto fitted = job.sequence_fitted()) {
-            const auto [began, varied] = solver_start(*fitted);
+        if (const auto [began, varied] = job.sequence_began(); !began.empty()) {
             for (const auto& [path, value] : shown)
-                if (const auto at = began.find(path); at != began.end() && at->second != value)
+                if (const auto at = began.find(path); at == began.end())
+                    screen.unexplained.push_back(fit + ": " + path + " follows a relation that is not on the project");
+                else if (at->second != value)
                     screen.unexplained.push_back(fit + ": " + path + " " + exact(value) + " -> " + exact(at->second));
             for (const auto& path : inputs->free)
                 if (!varied.contains(path)) screen.unexplained.push_back(fit + ": " + path + " is ticked and not fitted");

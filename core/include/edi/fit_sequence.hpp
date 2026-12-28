@@ -11,6 +11,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <map>
 #include <set>
 #include <string>
 #include <string_view>
@@ -293,6 +294,9 @@ public:
     FitSequenceReport stopped_report() const;
     /// The last accepted state, the copy the fits run on; finishing hands it to `project`, after which it is stale.
     const Project& accepted() const;
+    /// What the solver of the last fit really began from: every value no relation sets, by path, and those
+    /// it varied. Empty when it did not start.
+    const std::pair<std::map<std::string, double>, std::set<std::string>>& began() const;
     /// The project as it was given, with the background the run estimated.
     const Project& given() const;
     /// The paths the stages accepted so far keep free.

@@ -2844,6 +2844,7 @@ struct FitSequenceRun::State : KeptResult {
     }
     bool continues = false;  // the fit waited for goes on from where the last one ended
     std::shared_ptr<const Project> returns;  // the result of the fit before that one, where it goes on from that one
+    std::pair<std::map<std::string, double>, std::set<std::string>> began;  // what the last fit's solver began from
     // What the stage under way adds, for its shown name: settled at its first click and the same for every later one. Of
     // each click of a fit of everything, what it frees when that is not everything its name says.
     void note_added(const Project& candidate) {
@@ -4491,6 +4492,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             co_await press(*candidate, outcome.name, kind);
             continues = false;
             returns = passed = nullptr;
+            began = {};
             try {
                 if (!phases_asked) {
                     ask_phases(*candidate, outcome);
@@ -4532,6 +4534,12 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                     const int left = ask.iterations.value_or(std::numeric_limits<int>::max()) - outcome.iterations;
                     auto each_most = mode == "independent" ? bank_limits(*origin, outcome, bank_names) : std::map<std::string, int>();
                     for (auto& [bank, limit] : each_most) limit = std::min(limit, left);
+                    if (options.shown) {
+                        began.second = independent_free(*candidate);
+                        for (const auto& entry : parameter_entries(*candidate))
+                            if (entry.parameter && entry.parameter->dependence == Dependence::Independent)
+                                began.first.emplace(entry.path, entry.parameter->value);
+                    }
                     fitted = fit_once(*candidate, pooled(), mode, std::min(iterations_left(*origin, outcome), left), each_most);
                     candidate->minimizer_chi_square_tolerance = declared;
                     auto calculated = touching.empty() ? CalculationResult{} : stage_computed(*candidate, {});
@@ -6034,6 +6042,7 @@ FitSequenceReport FitSequenceRun::stopped_report() const {
     return out;
 }
 const Project& FitSequenceRun::accepted() const { return *state_->accepted; }
+const std::pair<std::map<std::string, double>, std::set<std::string>>& FitSequenceRun::began() const { return state_->began; }
 const Project& FitSequenceRun::given() const { return *state_->origin; }
 const std::set<std::string>& FitSequenceRun::accepted_free() const { return state_->accepted_free; }
 

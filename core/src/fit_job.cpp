@@ -1318,8 +1318,9 @@ bool FitJob::rebase_sequence(const std::vector<std::pair<std::string, bool>>& fl
     return true;
 }
 
-std::shared_ptr<const Project> FitJob::sequence_fitted() const {
-    return state_->ticket == 0 && state_->steps ? state_->steps->run->trial() : nullptr;
+std::pair<std::map<std::string, double>, std::set<std::string>> FitJob::sequence_began() const {
+    if (state_->ticket != 0 || !state_->steps) return {};
+    return state_->steps->run->began();
 }
 
 bool FitJob::abandon_sequence(bool leave) {

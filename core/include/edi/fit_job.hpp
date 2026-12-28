@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <map>
 #include <set>
 #include <string>
 #include <tuple>
@@ -234,9 +235,9 @@ class FitJob {
     // finishing still adopts. False, and nothing changes, when anything else differs: a result is never adopted
     // over a project its fits did not read.
     bool rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations);
-    // The begun sequence's last fit as it ended, kept or not: a parameter it varied has the value the solver began from as
-    // its start_value, every other one the value it was held at. Null while a fit runs or when it gave no result.
-    std::shared_ptr<const Project> sequence_fitted() const;
+    // What the solver of the begun sequence's last fit really began from: every value no relation sets, by path, and
+    // those it varied. Empty while a fit runs or when it did not start.
+    std::pair<std::map<std::string, double>, std::set<std::string>> sequence_began() const;
     // Drops a begun sequence between stages. The values shown stages wrote go back to the start's, all but those
     // edited since; with `leave` they stay. False while a stage runs.
     bool abandon_sequence(bool leave = false);
