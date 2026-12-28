@@ -8059,7 +8059,9 @@ ProjectViewModel::EditOutcome ProjectViewModel::estimateBackgroundFor(const edi:
         auto asked=options;
         if(measured_only)asked.use_model="ignore";
         auto estimate=edi::estimate_background(*member,asked);
-        const auto summary=QString::fromStdString(estimate.summary);
+        auto summary=QString::fromStdString(estimate.summary);
+        // The same words whether or not a calculation is through; the engine would say why it left its peaks out.
+        if(measured_only)summary=summary.section(QStringLiteral("; calculated peaks "),0,0)+QStringLiteral("; from the measured pattern alone");
         const auto reason=asked.use_model=="auto"?estimate.model_reason:std::string();
         for(const auto& warning:estimate.warnings){emit message(QString::fromStdString(warning));if(!current())return result;}
         if(estimate.points.empty() && estimate.terms.empty())return result;
