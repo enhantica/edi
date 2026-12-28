@@ -13,6 +13,7 @@ import struct
 import subprocess
 import zipfile
 from fractions import Fraction
+from inspect import unwrap
 from operator import itemgetter
 from pathlib import Path
 
@@ -50,6 +51,11 @@ def observer(tmp_path_factory):
     receipt_path = Path(os.environ.get('EDI_TRANSACTION_RECEIPT', prepared))
     if receipt_path.is_file():
         receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+    elif os.environ.get('CI') == 'true':
+        pytest.fail(
+            f'The app job did not supply the transaction observer receipt: {receipt_path}',
+            pytrace=False,
+        )
     else:
         directory = tmp_path_factory.mktemp('transaction-build')
         subprocess.run(
@@ -102,6 +108,16 @@ def observer(tmp_path_factory):
         'The observation boundary must retain its original production app archive identity'
     )
     return receipt
+
+
+def test_missing_transaction_observer_receipt_fails_in_ci(monkeypatch, tmp_path):
+    receipt = tmp_path / 'missing-observer.json'
+    monkeypatch.setenv('CI', 'true')
+    monkeypatch.setenv('EDI_TRANSACTION_RECEIPT', str(receipt))
+    with pytest.raises(
+        pytest.fail.Exception, match=r'app job did not supply.*missing-observer\.json'
+    ):
+        unwrap(observer)(None)
 
 
 def observe(observer, group, tmp_path, source=None):

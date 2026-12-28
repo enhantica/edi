@@ -4099,9 +4099,15 @@ private slots:
         const auto adp = std::ranges::find_if(stages, [](const auto& stage) { return stage.name == "structure.displacements" || stage.name == "first_fit"; });
         QVERIFY2(adp != stages.end() && !adp->tried.empty(), "The selected mixed-site displacement stage must try a fit");
         if (handBack) {
-            QCOMPARE(adp->status, std::string("handed_back"));
-            QVERIFY2(adp->accepted.empty() && run.report().relations_added.empty() && copy.constraints.empty(),
-                     "A stage with no accepted directions must hand its provisional tie back too");
+            // ADR-0124 distinguishes an undone stage from a run that gives the project back.
+            QVERIFY2(adp->status == "undone", adp->status.c_str());
+            QVERIFY2(adp->accepted.empty() && run.report().relations_added.empty() && run.accepted().aliases.empty() &&
+                         run.accepted().constraints.empty(),
+                     "An undone stage keeps neither fitted directions nor its provisional tie");
+            const auto& finished = run.finish(copy);
+            QVERIFY2(finished.status == "handed_back" && finished.project_restored,
+                     "A whole run that keeps nothing hands the project back");
+            QVERIFY2(stagedState(copy) == before, "The core hand-back preserves the starting values, free marks and relations");
         } else {
             QCOMPARE(adp->status, std::string("accepted"));
             QVERIFY2(adp->chi_square_after < adp->chi_square_before && hasMixedSiteTie(run.accepted()),
@@ -4147,11 +4153,11 @@ private slots:
         const auto report = answer.value("report").toObject();
         if (handBack) {
             QVERIFY2(appendPressed && fittedWithTie, "The real Constraints page supplied the tie to the trial fit");
-            QCOMPARE(report.value("status").toString(), QString("handed_back"));
+            QVERIFY2(report.value("status").toString() == "handed_back", QJsonDocument(answer).toJson().constData());
             QVERIFY2(report.value("project_restored").toBool() && !answer.value("adopted").toBool(),
                      "The unsuccessful displacement trial must leave the starting project in place");
             QVERIFY2(live.aliases.empty() && live.constraints.empty(), "Hand-back takes the shown aliases and constraint back");
-            QCOMPARE(stagedState(live), before);
+            QVERIFY2(stagedState(live) == before, "Hand-back restores the starting values, free marks and relations");
         } else if (replayRelation) {
             QCOMPARE(answer.value("status").toString(), QString("edited"));
             QVERIFY2(hasMixedSiteTie(live), "The shown relation editor must keep the actual mixed-site tie");
@@ -6188,10 +6194,8 @@ private slots:
         after.calculate();
     }
 
-    // The shipped Y2O3 example with nothing selected: the user's Auto fit runs the standard sequence past its
-    // displacement stage, a tensor that is not positive definite being held, never handing the whole fit back. It
-    // converges, and the O1 coordinates and the Y1 and Y2 tensors are fitted. Y2's off-diagonal term is smaller than
-    // twice its uncertainty, so it is held at its start (ADR-0124, "Determined parameters").
+    // ADR-0171 holds or frees a displacement tensor as a whole. FullProf fits both independent Y2 terms (SPODI
+    // reference, codes 28 and 29), even though the off-diagonal term is below two standard uncertainties.
     void autoFitOnY2o3FitsCoordinatesAndTensors() {
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project");
         QTemporaryDir storage;
@@ -6223,12 +6227,14 @@ private slots:
                 unfitted << QString::fromStdString(entry.path);
         }
         QVERIFY2(unfitted.isEmpty(), qPrintable(unfitted.join(", ")));
-        bool undetermined_held = false;
-        for (const auto& entry : edi::parameter_entries(after))
-            if (entry.parameter && entry.path == "structure.atom_site_aniso[Y2].adp_12")
-                undetermined_held = !entry.parameter->free.get() && entry.parameter->value.get() == start[entry.path];
-        QVERIFY2(undetermined_held, "Y2's adp_12, below two s.u., is held at its start");
-        // Y1's tensor passes its check when O1's is held again at the end, so it is fitted too.
+        auto varied = edi::varied_by_fit(after);
+        std::erase_if(varied, [](const auto& name) { return !name.starts_with("y2o3.atom_site.Y2.adp_"); });
+        const std::set<std::string> independentY2{"y2o3.atom_site.Y2.adp_11", "y2o3.atom_site.Y2.adp_12"};
+        QVERIFY2(varied == independentY2, "The retained fit varied both independent Y2 tensor terms together");
+        for (const auto& slot : edi::named_slots(after)) {
+            if (independentY2.contains(slot.unique_name))
+                QVERIFY2(slot.parameter->free.get(), slot.unique_name.c_str());
+        }
         bool y1_fitted = false;
         for (const auto& entry : edi::parameter_entries(after))
             if (entry.parameter && entry.path.starts_with("structure.atom_site_aniso[Y1].adp_") &&

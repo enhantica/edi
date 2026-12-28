@@ -15,6 +15,8 @@ import yaml
 from tests.fixtures.native_process import environment_bash
 
 STORE_ACTION = './.github/actions/store'
+ARCHIVE_PRODUCERS = ('build-linux', 'build-macos')
+ARCHIVE_OUTPUTS = ('app_archive', 'moc_archive')
 
 MACOS_PLAN = {
     'nightly_run': 'nightly_run',
@@ -62,13 +64,15 @@ def event_ref(event):
     return 'refs/pull/75/merge' if event == 'pull_request' else 'refs/heads/main'
 
 
-def active(node, event, ref=None, outputs=None, states=None, **context):
+def condition_text(node):
     value = node.get('if', 'success()')
-    if isinstance(value, bool):
-        value = str(value).lower()
-    value = unwrap_expression(value)
+    value = str(value).lower() if isinstance(value, bool) else unwrap_expression(value)
     if not re.search(r'\b(?:success|failure|cancelled|always)\(\)', value):
         value = f'success() && ({value})'
+    return value
+
+
+def active(node, event, ref=None, outputs=None, states=None, **context):
     # A job probe assumes its declared prerequisites succeeded unless the
     # scenario explicitly supplies a different result. An undeclared needs
     # reference still fails the bounded expression evaluator.
@@ -76,7 +80,157 @@ def active(node, event, ref=None, outputs=None, states=None, **context):
     if isinstance(needs, str):
         needs = [needs]
     states = dict.fromkeys(needs, 'success') | (states or {})
-    return bool(expression_value(value, event, ref, outputs, states, **context))
+    return bool(expression_value(condition_text(node), event, ref, outputs, states, **context))
+
+
+def archive_step_context(producer, context, evaluate, outcomes=None):
+    """Replay the archive steps, assuming unlisted build work succeeded."""
+    needs = producer.get('needs', [])
+    if isinstance(needs, str):
+        needs = [needs]
+    mode = context.get('needs.changes.outputs.mode')
+    run_app = mode == 'full' or (
+        mode == 'fast' and context.get('needs.changes.outputs.fast_app') == 'true'
+    )
+    platform = producer['env']['APP_PLATFORM']
+    preceding = {
+        **{f'needs.{need}.result': 'success' for need in needs},
+        **{name: value for name, value in context.items() if not name.startswith('steps.')},
+        'runner.os': platform,
+        'env.APP_PLATFORM': platform,
+        'success()': not (context.get('failure()') or context.get('cancelled()')),
+        'steps.inputs.outputs.run': str(run_app).lower(),
+    }
+    if not evaluate(condition_text(producer), preceding):
+        return preceding
+    stages = {
+        'apphost',
+        'observer',
+        'app-artifact',
+        'app-archive',
+        'static-list',
+        'moc',
+        'moc-archive',
+    }
+    for step in producer['steps']:
+        ident = step.get('id')
+        if ident not in stages:
+            continue
+        if evaluate(condition_text(step), preceding):
+            outcome = (outcomes or {}).get(ident, 'success')
+        else:
+            # A route that omits an upload has no receipt to pass to the readers.
+            outcome = '' if ident in {'app-archive', 'moc-archive'} else 'skipped'
+        conclusion = (
+            'success' if outcome == 'failure' and step.get('continue-on-error') else outcome
+        )
+        preceding[f'steps.{ident}.outcome'] = outcome
+        preceding[f'steps.{ident}.conclusion'] = conclusion
+        if conclusion == 'failure':
+            preceding.update({'success()': False, 'failure()': True})
+    return preceding
+
+
+def archive_expression(source, context):
+    # Missing step status is meaningful inside this scoped archive replay.
+    bindings = dict.fromkeys(re.findall(r'steps\.[\w-]+\.(?:outcome|conclusion)\b', source), '')
+    return expression_value(
+        source,
+        context['github.event_name'],
+        context['github.ref'],
+        states={'earlier': 'failure' if context.get('failure()') else 'success'},
+        cancelled=context.get('cancelled()', False),
+        bindings=bindings | context,
+    )
+
+
+@lru_cache(maxsize=1)
+def source_ci_jobs():
+    return load_workflow(Path(__file__).resolve().parents[2] / '.github/workflows/ci.yml')['jobs']
+
+
+def archive_receipts(expression, states, context, jobs):
+    receipts = {}
+    for name in ARCHIVE_PRODUCERS:
+        if name not in states:
+            continue
+        prefix = f'needs.{name}.outputs.'
+        queried = [
+            output
+            for output in ARCHIVE_OUTPUTS
+            if prefix + output in expression and prefix + output not in context
+        ]
+        if not queried:
+            continue
+        workflow_jobs = source_ci_jobs() if jobs is None else jobs
+        producer = workflow_jobs.get(name, {})
+        declared = producer.get('outputs', {})
+        receipts.update(dict.fromkeys((prefix + output for output in queried), ''))
+        if states[name] != 'success' or not any(output in declared for output in queried):
+            continue
+        if jobs is None:
+            plan = ci_route(
+                workflow_jobs,
+                context['github.event_name'],
+                context['github.base_ref'],
+                ref=context['github.ref'],
+                bindings={key: item for key, item in context.items() if key.startswith('inputs.')},
+            )
+            context = plan['bindings'] | context
+        steps = archive_step_context(producer, context, archive_expression)
+        for output in queried:
+            if output in declared:
+                receipts[prefix + output] = archive_expression(declared[output], steps)
+    return receipts
+
+
+def archive_downloads(jobs, producer):
+    """Find downloads bound to this producer, even when a reader loses its dependency."""
+    bindings = {'app_archive': 'app_attempt', 'moc_archive': 'moc_artifact'}
+    downloads = {receipt: {} for receipt in bindings}
+    for name, job in jobs.items():
+        for step in job.get('steps', []):
+            if not step.get('uses', '').startswith('actions/download-artifact@'):
+                continue
+            artifact = step.get('with', {}).get('name', '')
+            env = job.get('env', {}) | step.get('env', {})
+            artifact = re.sub(
+                r'\$\{\{\s*env\.([\w-]+)\s*\}\}', lambda m, env=env: env.get(m[1], ''), artifact
+            )
+            for receipt, binding in bindings.items():
+                if re.search(
+                    r'\$\{\{\s*' + re.escape(f'needs.{producer}.outputs.{binding}') + r'\s*\}\}',
+                    artifact,
+                ):
+                    needs = job.get('needs', [])
+                    assert producer in ([needs] if isinstance(needs, str) else needs), (
+                        f'{name} must depend on {producer} to download its {receipt}'
+                    )
+                    downloads[receipt].setdefault(name, []).append(step)
+    return downloads
+
+
+def archive_readers(jobs, producer):
+    downloads = archive_downloads(jobs, producer)
+    return {receipt: set(readers) for receipt, readers in downloads.items()}
+
+
+def archive_download_context(reader, route, *, app_selected):
+    needs = reader.get('needs', [])
+    if isinstance(needs, str):
+        needs = [needs]
+    platform = reader['env']['APP_PLATFORM']
+    # A red producer is a needs result. Earlier steps in the reader have succeeded.
+    return {
+        **{f'needs.{need}.result': 'success' for need in needs},
+        **{name: value for name, value in route.items() if not name.startswith('steps.')},
+        'runner.os': platform,
+        'env.APP_PLATFORM': platform,
+        'success()': True,
+        'failure()': False,
+        'steps.inputs.outputs.run': str(app_selected).lower(),
+        'steps.shard.outputs.app': str(app_selected).lower(),
+    }
 
 
 def download_attempts(steps):
@@ -165,6 +319,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
     bindings=None,
     base_ref='',
     head_ref='',
+    jobs=None,
 ):
     if event != 'workflow_dispatch':
         replay_app_from = ''
@@ -226,6 +381,9 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         for name in values:
             if name.startswith('needs.changes.outputs.'):
                 values[name] = ''
+    if '_archive' in value:
+        archive_context = values | {'cancelled()': cancelled}
+        values.update(archive_receipts(value, states or {}, archive_context, jobs))
     for name, item in values.items():
         value = re.sub(r'\b' + re.escape(name) + r'\b', repr(item), value)
     for name, item in [
@@ -517,7 +675,7 @@ def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
                 )
         for group in ('core', 'cli', 'app', 'lessons', 'crysta'):
             values[f'needs.changes.outputs.fast_{group}'] = 'true'
-    return {**context, 'bindings': values | (bindings or {})}
+    return {**context, 'bindings': values | (bindings or {}), 'jobs': jobs}
 
 
 def ci_jobs(jobs, event='push', base_ref=''):
