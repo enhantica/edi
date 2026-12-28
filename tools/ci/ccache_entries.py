@@ -42,6 +42,8 @@ OWN = {
     'ccache.conf': ({1}, SETTINGS),
 }
 ENTRY = re.compile(r'[0-9a-f]/(?:[0-9a-f]/)?[0-9a-z]{20,64}[RMW]?')
+# How a compiled result begins: ccache's mark, its format version, then type 0; a manifest has 1.
+RESULT = re.compile(rb'\xcc\xac.\x00', flags=re.DOTALL)
 PASSES = 3
 LEAST = 0.1  # the share of its results a cache must keep to be saved
 
@@ -104,9 +106,17 @@ def files(root: Path) -> list[Path]:
     return sorted(found)
 
 
+def compiled(root: Path, path: Path) -> bool:
+    """Whether a file is a compiled result; its name does not tell it from a manifest."""
+    if path.is_symlink() or not ENTRY.fullmatch(path.relative_to(root).as_posix()):
+        return False
+    with path.open('rb') as stream:
+        return bool(RESULT.fullmatch(stream.read(4)))
+
+
 def results(root: Path) -> int:
-    """How many entries the cache holds; ccache's own files count for nothing."""
-    return sum(bool(ENTRY.fullmatch(path.relative_to(root).as_posix())) for path in files(root))
+    """How many compiled results the cache holds."""
+    return sum(compiled(root, path) for path in files(root))
 
 
 def worth_saving(held: int, left: int) -> bool:
@@ -145,7 +155,9 @@ def drop_unused(root: Path, since: Path) -> None:
 
 def trim(root: Path, since: Path | None) -> tuple[int, int] | None:
     """Drop what the job did not use, then what may not be stored."""
-    if since:
+    if since is not None:
+        if not since.is_file():
+            raise FileNotFoundError(0, 'no time mark', str(since))
         drop_unused(root, since)
     source = source_lists.Source()
     source.blobs  # noqa: B018 - a missing list refuses whatever the cache holds

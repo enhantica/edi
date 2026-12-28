@@ -69,7 +69,7 @@ runs:
         DROP: ${{ inputs.drop-unused == 'true' && '1' || '' }}
       # The list of crysta's source is written once, before the job restores the cache. The runner writes its
       # event file again before every step.
-      run: ${{ inputs.ccache }} "$SCRIPT" "$DIRECTORY" ${DROP:+--used-since "$CRYSTA_SOURCE_MARK_LIST"}
+      run: ${{ inputs.ccache }} "$SCRIPT" "$DIRECTORY" ${DROP:+--used-since "${CRYSTA_SOURCE_MARK_LIST:?names no list}"}
     - if: inputs.artifact != ''
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
       with:

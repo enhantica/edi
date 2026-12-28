@@ -173,6 +173,7 @@ saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches 
   Used means read or written since the job listed crysta's source, before it restored the cache. A cache left with
   less than a tenth of its results is named in the log and not saved: until 28 December 2026 the time came from the
   runner's event file, which it writes again before every step, so `dev` saved caches without a single result.
+  The keys changed then (`ccache3-`), so that no run restores one of those. Only compiled results count, not manifests.
 - The budget, at each cache's size limit: `dev` holds the Linux and macOS app caches (1 GB each), the Windows app cache
   (0.4 GB), the three native caches (0.4 GB each), the browser compiler cache (2 GB), the browser toolchain and
   crysta's own caches (about 0.4 GB on 2026-12-18): 6.0 GB, and the browser toolchain, not measured yet. `main`'s Pixi

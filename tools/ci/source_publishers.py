@@ -29,7 +29,7 @@ SETUP_PIXI = './.github/actions/setup-pixi'
 # The steps of the actions everything here relies on, as reviewed: `--digests` prints them.
 REVIEWED = {
     SOURCE: '5d0b3713dd422218f0e397936d8eea58e47b83486b907880028fca96270b5dcd',
-    STORE: '35ee382697c6fdecf65928258bbeb1658ecf4dff5ae1e899af709ee93437e0d8',
+    STORE: 'd1671ad3cb0271dc2fde368830ee294f514faeafd41449a779fa8d9255a5d242',
     SETUP_PIXI: '9ec3a92ffb698e2e769d3f393cc6b228f4dae5a3d1c780e6f86e9605f3c339f3',
 }
 # Scripts that may run beside the source without the output filter: setup-pixi reads the pin of
@@ -130,7 +130,7 @@ APP = {
 SCAN_ARCHIVE = {'${{ runner.temp }}/scan-archive/44k.zip': 'edi-scan-archive-'}
 WASM = {'~/.cache/edi-ccache': 'ccache2-wasm-', '~/.cache/edi-wasm': 'edi-wasm2-'}
 DURATIONS = {'build/test-durations.json': 'test-durations-'}
-CRYSTA = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-checks-'}
+CRYSTA = {'${{ runner.temp }}/crysta-ccache': 'ccache3-crysta-checks-'}
 CRYSTA_PYTHON_FULL = {
     '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-python-full-v3-ubuntu22-'
 }
@@ -177,7 +177,7 @@ CACHES = {
     ),
     'pages.yml/wasm': WASM,
     'crysta-sdk.yml/build': {
-        '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',
+        '${{ runner.temp }}/crysta-ccache': 'ccache3-crysta-sdk-',
     },
     'installers.yml/installers': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
     # The Tests nightly's wheel job reads the installers' cache; it never saves one.
