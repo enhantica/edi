@@ -19,6 +19,7 @@ NOTES = (
 )
 PLAIN_NOTES = NOTES.replace('\u2795 Added', 'Added').replace('🐞 Fixed', 'Fixed')
 PATH = Path('docs/release-notes/next.md')
+ROOT = Path(__file__).resolve().parents[3]
 TODAY = datetime.date(2026, 12, 2)
 
 
@@ -39,6 +40,37 @@ def git(root, *args):
         text=True,
         timeout=5,
     ).strip()
+
+
+def test_any_bank_offset_release_note_names_the_users_hold():
+    notes = (ROOT / PATH).read_text(encoding='utf-8').splitlines()
+    instrument_notes = [line for line in notes if 'Auto fit' in line and 'instrument file' in line]
+    offset_notes = [
+        line
+        for line in notes
+        if 'Auto fit' in line
+        and ('offset' in line.casefold() or '2θ zero' in line)
+        and line not in instrument_notes
+    ]
+    assert any('2θ zero' in line and 'time offset' in line for line in offset_notes), (
+        'The release notes must include the change for both Auto fit bank offsets'
+    )
+    assert all('you fixed it' in line for line in offset_notes), (
+        'A release note promising bank offsets stays explicit about the user hold'
+    )
+    assert len(instrument_notes) == 1 and (
+        'with nothing ticked' in instrument_notes[0].casefold()
+        and 'except the 2θ zero or the time offset of each bank' in instrument_notes[0]
+    ), 'The instrument-file guidance gives the same bank-offset exception with nothing ticked'
+
+
+def test_auto_fit_diagram_holds_an_offset_at_its_start_value():
+    adr = (ROOT / 'docs/dev/adrs/0171-auto-fit.md').read_text(encoding='utf-8')
+    end = adr.split('### The end of every run', 1)[1]
+    diagram = end.split('```mermaid', 1)[1].split('```', 1)[0]
+    assert 'Offsets: at the start value.' in diagram, (
+        'The closing diagram keeps a held bank offset at its starting value'
+    )
 
 
 @pytest.mark.parametrize(

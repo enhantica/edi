@@ -738,8 +738,8 @@ sites:
       - pd-neut-tof_cecoal-polaris
       - pd-neut-tof_si-sepd
     generated_projects: auto_fit_cell/projects.py
-    why: Patterns with a known cell, in which the rise of the pulse or an offset moves the peaks almost as the cell does, and two examples where that happens, are fitted by Auto fit.
-    assertion_feed: The true cell, and the best fit with the term free and with it at its start value, computed by least squares on the formulas alone; for the examples the plain fit of the terms they ship as free.
+    why: Auto fit fits patterns with known cells and offsets, and checks the fitted cells and profile terms in two shipped examples.
+    assertion_feed: The authored cells, offsets and widths, their independent least-squares solutions, and the fitted cell lengths shared with the shipped ordinary fits.
   - file: tests/system/py/test_auto_fit_first_fit.py
     catalogue: true
     executing_projects:
@@ -934,8 +934,8 @@ sites:
       - sc-neut-cwl_tb2ti2o7-heidi_exclusions
       - sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction
       - sc-neut-tof_taurine-unknown_basic
-    why: Auto fit of every shipped example with nothing selected keeps a certain cell and no term of the profile without a meaning.
-    assertion_feed: The uncertainty of each cell length in a plain fit of the terms the example ships as free, and one and two uncertainties as limits.
+    why: Auto fit of the shipped examples keeps useful shape terms and names weak ones that remain fitted.
+    assertion_feed: One and two uncertainties as limits for the fitted shape terms.
   - file: tests/system/slow/test_fit_sequence_one_fit.py
     catalogue: true
     executing_projects:

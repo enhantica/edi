@@ -3270,6 +3270,7 @@ bool Session::open(const QString& directory,const QString& example,const std::fu
     QPointer<ProjectViewModel> opened;
     auto adopted=std::make_shared<bool>(false);
     try {
+        edi::EngineWarningReading reading;  // what the engine warns of here is about this project alone
         edi::Project project = edi::load_project(directory.toStdString(), edi::ProjectLoadMode::Construction,
                                                  edi::SourcedWarningSink([&warnings, &sources](const std::string& file, const std::string& message) {
             warnings.append(QString::fromStdString(message));
@@ -3280,7 +3281,7 @@ bool Session::open(const QString& directory,const QString& example,const std::fu
         for (const std::string& warning : edi::standing_warnings(project, false)) {
             warnings.append(QString::fromStdString(warning));
         }
-        for (const std::string& warning : edi::take_engine_warnings()) {
+        for (const std::string& warning : reading.take()) {
             warnings.append(QString::fromStdString(warning));
         }
         if (beforeAdoption) {
@@ -3351,6 +3352,7 @@ QString linked_scan_directory(const edi::Project& project) {
 }  // namespace
 
 QPointer<ProjectViewModel> Session::loadCopy(const QString& source,const QString& target,bool recovery,QStringList& warnings,QStringList& sources) {
+    edi::EngineWarningReading reading;  // what the engine warns of here is about this project alone
     edi::Project project = edi::load_project(source.toStdString(), edi::ProjectLoadMode::Construction,
                                              edi::SourcedWarningSink([&warnings, &sources](const std::string& file, const std::string& message) {
         warnings.append(QString::fromStdString(message));
@@ -3367,7 +3369,7 @@ QPointer<ProjectViewModel> Session::loadCopy(const QString& source,const QString
     for (const std::string& warning : edi::standing_warnings(project, false)) {
         warnings.append(QString::fromStdString(warning));
     }
-    for (const std::string& warning : edi::take_engine_warnings()) {
+    for (const std::string& warning : reading.take()) {
         warnings.append(QString::fromStdString(warning));
     }
     const QPointer<ProjectViewModel> opened(new ProjectViewModel(std::move(project), this, colour_scheme_));
@@ -3673,6 +3675,7 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     // Before anything can read the next project: work queued for the replaced one sees a new generation.
     ++project_generation_;
     project_ = target;
+    edi::start_engine_warnings(target ? target->project().message_scope : edi::next_message_scope());
     if (recovered) {
         recovery_ = recovered;
         recovery_offers_.erase(std::remove(recovery_offers_.begin(), recovery_offers_.end(), recovered),

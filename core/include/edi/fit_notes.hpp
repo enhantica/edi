@@ -47,6 +47,9 @@ public:
     static std::string rule(std::string token);
     /// A reason with the parameters it names: "rule:path path; rule:path".
     std::string reason(const std::string& reason) const;
+    /// An offset a step held, with why the step's reason says so: "2θ offset (strongly correlated with a)". Without a word of
+    /// it there `otherwise` is why; any other parameter is only named.
+    std::string held(const std::string& path, const std::string& reason, const std::string& otherwise = {}) const;
     /// The term of a path.
     FitTerm term(const std::string& path) const;
 
@@ -69,7 +72,8 @@ struct FitNotes {
     std::size_t shown() const { return notes.size() <= kFitNoteLines ? notes.size() : kFitNoteLines - 1; }
     std::string more() const;    ///< "and 3 more", empty when all are shown
 };
-/// The notes of the fit `project` records, and of the Auto fit that made it. Nothing to say: none.
+/// The notes of the fit `project` records, and of the Auto fit that made it. Nothing to say: none. An Auto fit that kept
+/// no result of a fit has none either, as the record is of an earlier one.
 FitNotes fit_notes(const Project& project, const FitSequenceReport* sequence = nullptr, const ShortName& short_name = {});
 /// The notes as lines of text, each with its title; empty for none.
 std::string fit_notes_text(const FitNotes& notes);

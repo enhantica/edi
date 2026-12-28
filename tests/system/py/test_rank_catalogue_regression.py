@@ -89,6 +89,10 @@ def compare_catalogue_fit(case, surface, tmp_path):
         key: {'value': float(value), 'tol_abs': 5e-10, 'tol_rel': 5e-9}
         for key, value in case['parameters'][surface].items()
     }
+    if case['id'] == 'pd-neut-cwl_lbco-hrpt_start-2':
+        # March r is 1.000343384 here, with s.u. 3.4557. The nearly isotropic direction
+        # is poorly determined, and the faster engine moves its s.u. by about 6e-9 relative.
+        quantities['param.march_r.uncertainty']['tol_rel'] = 1e-8
     values = {key.removesuffix('.value') for key in quantities if key.endswith('.value')}
     errors = {
         key.removesuffix('.uncertainty') for key in quantities if key.endswith('.uncertainty')

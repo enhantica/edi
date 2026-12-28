@@ -3482,11 +3482,18 @@ QString ProjectViewModel::declareDataFolder(const QString& folder, bool located)
     edi::Project next(*project_);
     next.sequential_fit.data_dir = declared_folder(project_->path, folder).toStdString();
     edi::clear_fit_result(next);  // a folder linked anew, at the same place too, can hold other data under the same names
+    const bool same = scanDeclaration(next) == scan_declaration_;
     // The same scan at its new place holds its template.
     const QString error = declareScan(std::move(next), located);
-    if (!self || retired_ || !error.isEmpty() || fit_ == nullptr) return error;
-    fit_->sync();
-    if (self && !retired_) fit_->showRestoredRecord();
+    if (!self || retired_ || !error.isEmpty()) return error;
+    // Shown again from what is stored, now that the template has the edit too: the finished rows, and no fit of the data
+    // linked before. The same folder is listed and read again, as the text of the declaration does not tell of it.
+    if (same) {
+        scan_declaration_.clear();
+        followScanDeclaration();
+        if (!self || retired_) return error;
+    }
+    (void)showFitRecordPutBack(!same);
     return error;
 }
 
@@ -9544,6 +9551,7 @@ void ProjectViewModel::followScanDeclaration(bool copied) {
     if (declared == scan_declaration_) {
         return;
     }
+    const bool anew = scan_declaration_.empty();  // linked again (declareDataFolder): the files can hold other data
     // What says which data are the scan's (scanDeclaration): the folder and the pattern, which come first, and what each
     // experiment reads, after them. A download changes only the places between.
     const auto data = [](const std::string& text) {
@@ -9591,7 +9599,7 @@ void ProjectViewModel::followScanDeclaration(bool copied) {
     // Other files at the same rows (another folder or pattern, the order reversed): the shown dataset is read from its
     // new file. Rules that only extract other values keep the files, and the shown dataset only takes its new row.
     // Two HDF5 files of one name list the same rows, so the file itself is compared too.
-    if (otherFile || scan_session_->datasets().files != listed.files ||
+    if (anew || otherFile || scan_session_->datasets().files != listed.files ||
         scan_session_->datasets().directory != listed.directory) {
         forgetProjection();
     }
@@ -11695,7 +11703,9 @@ void ProjectViewModel::showScanResults() {
         if (retired_) return;
         return;
     }
-    fit_->showScan(scanSummary(provenance.outcome, provenance.seconds), !provenance.last_single);
+    // A single fit the run record names is shown while the project holds it; one that went with its data leaves the rows.
+    const bool single = provenance.last_single && (edi::recorded_fit(*project_).held() || edi::recorded_fit(scanTemplateOrModel()).held());
+    fit_->showScan(scanSummary(provenance.outcome, provenance.seconds), !single);
     if (retired_) return;
     syncOutOfDate();
     if (retired_) return;
@@ -14545,16 +14555,22 @@ bool holds_section(const std::vector<edi::Slot>& changes, edi::Section section) 
 
 }  // namespace
 
-bool ProjectViewModel::showFitRecordPutBack() {
+bool ProjectViewModel::showFitRecordPutBack(bool rows) {
     const QPointer<ProjectViewModel> self(this);
     if (scan_template_) scan_template_->fit_result.scan_results = project_->fit_result.scan_results;
+    if (rows && scan_session_ != nullptr) {
+        showScanResults();
+        if (!self || retired_) return false;
+    }
     if (fit_ != nullptr) {
         fit_->sync();
         if (!self || retired_) return false;
-        fit_->showRestoredRecord();
+        // A scan shows its rows, or the single fit its run record names (showScanResults).
+        if (!scan_) fit_->showRestoredRecord();
         if (!self || retired_) return false;
     }
     syncCorrelations();
+    if (!self || retired_) return false;
     syncFitMarks(FitMarks::Renewed);
     return self && !retired_;
 }
@@ -14640,7 +14656,8 @@ bool ProjectViewModel::undoStep(edi::History::Id going, const std::shared_ptr<ed
         fit_record = true;
     }
     if (undone && fit_record) {
-        if (!showFitRecordPutBack()) return false;
+        // A step with a run record shows the rows once that record is back (showRunRecord).
+        if (!showFitRecordPutBack(extra == nullptr || !extra->run)) return false;
     }
     if (undone && data) {
         syncLoadState();
@@ -15448,7 +15465,8 @@ void ProjectViewModel::redo() {
     }
     if (!self || retired_) return;
     if (redone && fit_record) {
-        if (!showFitRecordPutBack()) return;
+        // A step with a run record shows the rows once that record is back (showRunRecord).
+        if (!showFitRecordPutBack(extra == nullptr || !extra->run)) return;
     }
     if (redone && data) {
         syncLoadState();

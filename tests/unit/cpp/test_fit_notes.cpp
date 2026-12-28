@@ -38,6 +38,8 @@ std::string text_of(const fs::path& path) {
 edi::FitSequenceReport held_aluminium(double fitted) {
     edi::FitSequenceReport report;
     report.status = "completed";
+    report.result.emplace();
+    report.result->converged = true;
     edi::FitSequenceHeld held;
     held.path = aluminium;
     held.rule = "physical_check:adp_iso";
@@ -112,13 +114,16 @@ TEST_CASE("The notes below a fit's results say what is not physical, held and no
     const auto split = stored.find("Not determined");
     for (const auto& [fitted, line] : {std::pair{-0.70, "Held at 0: B of Al, it would be −0.70(12)." + missing},
                                        std::pair{-0.10, std::string("Held at 0: B of Al, it would be −0.10(12). Zero within its uncertainty.\n")}}) {
-        const auto report = held_aluminium(fitted);
+        auto report = held_aluminium(fitted);
         const auto notes = edi::fit_notes(project, &report);
         CHECK_MESSAGE(edi::fit_notes_text(notes) == stored.substr(0, split) + line + stored.substr(split),
                       "The run's report adds what Auto fit held, below what cannot be true");
         REQUIRE_MESSAGE(notes.notes.size() == 3, "Each of the three kinds has one note");
         CHECK_MESSAGE((notes.notes[0].serious && !notes.notes[1].serious && !notes.notes[2].serious),
                       "Only a value that cannot be true is a serious note");
+        report.result.reset();
+        CHECK_MESSAGE(edi::fit_notes(project, &report).notes.empty(),
+                      "Auto fit without a kept result cannot report notes from an earlier fit");
     }
 }
 

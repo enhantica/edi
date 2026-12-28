@@ -90,6 +90,36 @@ def test_full_pattern_ties_the_separate_magnetic_cell_to_the_nuclear_scale(tmp_p
     ), 'The magnetic scale follows the fitted nuclear scale at inverse multiplicity squared'
 
 
+def test_magnetic_tie_only_run_does_not_repeat_a_saved_fit_note(tmp_path):
+    project = edi.Project.load(stage_rule_project(tmp_path, 'ceb6-tie-only'))
+    earlier = edi._edi._fit_notes_text(project)
+    assert 'uncertainty of scale of ceb6' in earlier, (
+        'The project records a fit with a note about the held nuclear scale'
+    )
+
+    report = project.fit_sequence(
+        givens={'subset': ['experiment.linked_structures[ceb6_55_360].scale']}
+    )
+    assert (report['status'], report['reason'], report['project_restored']) == (
+        'completed',
+        'relation_only',
+        False,
+    ), 'Selecting only the magnetic scale completes by adopting the tie'
+    assert report['fits'] == report['steps'] == [] and report['reduced_chi_square'] is None, (
+        'A tie-only report carries its empty steps list and no solver result'
+    )
+    magnetic = project.experiments[0].linked_structures['ceb6_55_360'].scale
+    assert (
+        report['relations_added']
+        and magnetic.user_constrained
+        and (magnetic.value == pytest.approx(3 / CELL_SCALE_DIVISOR, rel=5e-5))
+    ), 'The reported magnetic tie sets the scale from the held nuclear phase'
+    assert edi._edi._fit_notes_text(project) == earlier, (
+        'The project still has the preceding fit and its note'
+    )
+    assert report['notes'] == [], 'The tie-only run must not publish the preceding fit note'
+
+
 def test_measured_standard_keeps_its_lorentzian_term_and_fits_its_aperture(tmp_path):
     # The measured standard as it was fitted before the sample joined the example. The step of the
     # Lorentzian term used to be undone, because a held limit correlates two Gaussian terms. When

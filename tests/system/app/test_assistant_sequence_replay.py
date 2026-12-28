@@ -54,6 +54,9 @@ def offline_fit_replay(tmp_path_factory, request, offline_fit_reference):
 def test_offline_fit_turn_reaches_each_real_adapter(offline_fit_replay):
     expected, (report, _) = offline_fit_replay
     compare(expected, report)
+    assert {field: report[field] for field in ('fitting_mode', 'notes', 'steps')} == {
+        field: expected[field] for field in ('fitting_mode', 'notes', 'steps')
+    }, 'The provider gets the same mode, note rows and step rows as Python'
 
 
 def test_offline_fit_card_displays_native_table(offline_fit_replay):

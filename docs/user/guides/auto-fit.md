@@ -61,6 +61,13 @@ says so: check them. If both fits fail, it fits the same parameters group by gro
   and only if the fit stays as good. A value that [cannot be true](#a-negative-b-and-other-values-that-cannot-be-true)
   is held in any case. This is not an error; do not read a result from it. For a term held at 0 the report gives the
   fitted value where it knows it.
+
+  The 2θ zero and the time offset are not held for a small value. They say how well the sample is placed, and that is
+  never exactly 0. Auto fit holds one only if you keep it fixed, if the data cannot determine it or tell it apart from
+  another parameter, if the fit does not end with it, or if it makes one dataset of a joint fit worse. The step says
+  which. In a joint fit the offset of each bank that was left out because a fit did not end is tried once more by itself.
+  With boxes ticked, an offset is fitted only if its box is ticked. The time shift of a single special reflection is no
+  offset of the instrument: it is held when it is small, like other terms.
 - **Tried:** Auto fit switched an effect on and fitted everything again. It keeps the effect only when it passes a test:
   - extinction, for a single crystal, must be clearly above zero and improve the fit. A detector that loses counts at the
     strongest reflections looks the same;
@@ -102,16 +109,6 @@ you keep fixed yourself are not judged.
 
 The ordinary **Fit** never holds a value for you: it shows what comes out, in red if it [cannot be
 true](which-values-a-fit-can-free.md#after-a-fit-red-values-and-marks).
-
-## "The cell is uncertain"
-
-Some peak shape terms and the 2θ zero or time offset move the peaks much as the cell does. When they make a cell length
-more than three times less certain, a message says so and names them. Your result does not change. Where it helps, the
-message also gives the length you get with these terms at the values you started from.
-
-If you know these terms, from an instrument file or a measured standard, set them, keep them fixed and fit again. If you
-do not, use the cell with its larger uncertainty. Good agreement of the two lengths does not prove that the start values
-were right.
 
 ## The end of a run
 

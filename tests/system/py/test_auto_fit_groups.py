@@ -481,9 +481,12 @@ def test_a_coordinate_ends_on_a_position_that_can_be_used_or_is_held(tmp_path, n
         )
     values, uncertainties, least = CASES[name].best()
     if z.free and sum_of(project, name) <= ONE_PERCENT * least:
-        # The same place in another cell is as good, and so is its image in the mirror at z = 0.
-        place = abs(z.value - round(z.value))
-        assert abs(place - abs(values['z'])) <= 3 * uncertainties['z'], 'It is the right place'
+        # The only sites are Fe at ±z. Moving the origin by c/2 maps the same pair to ±(1/2 - z).
+        place = abs(z.value - round(2 * z.value) / 2)
+        expected = abs(values['z'] - round(2 * values['z']) / 2)
+        assert abs(place - expected) <= 3 * uncertainties['z'], (
+            'The two Fe sites have the right separation, independent of the origin'
+        )
 
 
 def test_what_stays_held_leads_to_one_more_fit_from_the_start(tmp_path):
@@ -802,7 +805,7 @@ def test_absorption_by_time_of_flight_that_is_not_there_leaves_nothing_behind(tm
         assert 5 * uncertainties['loss'] < values['loss'] < 0.03, 'It is small and well determined'
     project, _, row, loss = pulsed_run(tmp_path, name)
     assert row['status'] == 'undone' and row['tried'], 'It is tried and taken off again'
-    assert not loss, 'The report has no absorption'
+    assert not loss, 'The fit parameter list has no absorption'
     project.save_as(str(tmp_path / 'saved'))
     text = (tmp_path / 'saved/experiments/bank.edi').read_text(encoding='utf-8')
     # A project without absorption says so in one line, with or without a fit.
@@ -875,9 +878,9 @@ def test_a_phase_that_is_not_there_is_named_and_costs_nothing(tmp_path):
     scale = project.experiments[0].linked_structures['other'].scale
     assert (scale.value, scale.free) == (0, False), 'The scale of the phase is held at zero'
     named = {row['path']: row['rule'] for row in report['held'] if '[other]' in row['path']}
-    assert set(named.values()) == {'phase_not_seen'} and any('.scale' in path for path in named), (
-        'The report names the phase and says that it is not seen'
-    )
+    assert set(named.values()) == {'phase_not_seen'} and (
+        named.get('experiment.linked_structures[other].scale') == 'phase_not_seen'
+    ), 'The absent phase keeps its original hold reason even if its cell is tried again'
 
 
 def test_a_ticked_scale_of_an_absent_phase_is_asked_in_both_attempts(tmp_path):

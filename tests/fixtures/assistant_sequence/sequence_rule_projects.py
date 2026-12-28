@@ -146,10 +146,33 @@ def with_tenfold_error(row):
     return [*point, f'{10 * float(error):g}']
 
 
+def magnetic_tie_project_files():
+    files = source_files(CEB6)
+    experiment = 'experiments/d20.edi'
+    files[experiment] = files[experiment].replace(b'ceb6 1 false .', b'ceb6 3(4) true .')
+    files['analysis/analysis.edi'] += b"""
+_fit_result.result_kind deterministic
+_fit_result.success true
+_fit_result.iterations 9
+_fit_result.reduced_chi_square 2.83
+_fit_result.exit_reason done
+_fit_result.scope single
+
+loop_
+_fit_result_parameter.id
+_fit_result_parameter.value
+_fit_result_parameter.uncertainty
+d20.linked_structure.ceb6.scale 3 4
+"""
+    return files
+
+
 @cache
 def project_files(name):
     if name == CERIA_STANDARD:
         return catalogue.project_files(catalogue.CERIA)
+    if name == 'ceb6-tie-only':
+        return magnetic_tie_project_files()
     if name not in _VARIANTS:
         return {}
     case, bank, *apertures = _VARIANTS[name]
