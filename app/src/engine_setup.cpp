@@ -189,10 +189,21 @@ class PageIncubation : public QObject, public QQmlIncubationController {
     void add_page(QObject* loader) {
         if (loader != nullptr && !pages_.contains(loader)) pages_.append(loader);
     }
-    // The pages of the next project get a hold and limits of their own, also when no tick comes between.
-    void end_preparation() {
-        release_collections();
+    // What a page's Loader, or a Loader inside a page that stays, let go of before it was finished is deleted now, not
+    // when the event loop is next idle: its bindings still run, and once its Loader builds something else they reach an
+    // incubator that is freed. A finished page may have a click under way: it is no child any more and goes later.
+    void delete_unfinished() const {
+        QList<QPointer<QQuickItem>> left;  // all are found first: one can take another with it
+        for (const auto& page : pages_) find_unfinished(qobject_cast<QQuickItem*>(page.data()), left);
+        for (const auto& item : left)
+            if (item) QCoreApplication::sendPostedEvents(item, QEvent::DeferredDelete);
+    }
+    // The next project's pages get a hold and limits of their own, also when no tick comes between. For a page that
+    // stays and is still loading, as the Project page may be, collections are held back without a gap.
+    void start_next_project() {
         given_up_ = false;
+        since_.restart();
+        if (pages_with(kLoading) == 0 || !hold_collections()) release_collections();
     }
 
    protected:
@@ -206,13 +217,24 @@ class PageIncubation : public QObject, public QQmlIncubationController {
         if (incubatingObjectCount() > 0 && pages_with(kLoading) > 0) {
             if (!hold_collections()) return;
         } else {
-            end_preparation();
+            release_collections();
+            given_up_ = false;
         }
         if (incubatingObjectCount() == 0) {
             timer_.stop();
             return;
         }
         incubateFor(50);
+    }
+    // Children of a Loader that are not its item; one that is not let go has no deletion waiting.
+    static void find_unfinished(const QQuickItem* item, QList<QPointer<QQuickItem>>& left) {
+        if (item == nullptr) return;
+        const bool loads = item->inherits("QQuickLoader");
+        const auto* loaded = loads ? item->property("item").value<QObject*>() : nullptr;
+        for (QQuickItem* const child : item->childItems()) {
+            if (loads && child != loaded) left.append(child);
+            find_unfinished(child, left);
+        }
     }
     // Loader.Ready and Loader.Loading.
     static constexpr int kReady = 1, kLoading = 2;
@@ -339,15 +361,23 @@ QByteArray& platform_spec() {
 }
 }  // namespace
 
-void add_workflow_page(QObject* loader) {
-    QQmlEngine* const engine = qmlEngine(loader);
-    if (engine == nullptr) return;
-    if (auto* pages = dynamic_cast<PageIncubation*>(engine->incubationController())) pages->add_page(loader);
+// The engine's own, also while another controller builds its pages.
+static PageIncubation* page_incubation(const QQmlEngine* engine) {
+    if (engine == nullptr) return nullptr;
+    for (QObject* const child : engine->children())
+        if (auto* pages = dynamic_cast<PageIncubation*>(child)) return pages;
+    return nullptr;
 }
-void end_page_preparation(QJSEngine* engine) {
+void add_workflow_page(QObject* loader) {
+    if (auto* pages = page_incubation(qmlEngine(loader))) pages->add_page(loader);
+}
+void leave_unfinished_pages(QObject* engine) {
     const auto* qml = qobject_cast<QQmlEngine*>(engine);
-    if (qml == nullptr) return;
-    if (auto* pages = dynamic_cast<PageIncubation*>(qml->incubationController())) pages->end_preparation();
+    auto* pages = page_incubation(qml);
+    if (pages == nullptr) return;
+    pages->delete_unfinished();
+    // Nothing is held back where another controller builds the pages.
+    if (qml->incubationController() == pages) pages->start_next_project();
 }
 
 static void configure_engine_settings(QQmlEngine& engine) {

@@ -68,8 +68,10 @@ void require_freetype_engine();
 void finish_each_garbage_collection();
 // Tells the engine's controller of a workflow page's Loader: garbage collections are held back while it loads.
 void add_workflow_page(QObject* loader);
-// The project's pages were let go: what is held back for them ends here.
-void end_page_preparation(QJSEngine* engine);
+// The pages have let go of the open project, and the next one is not announced yet: pages and tabs left unfinished are
+// deleted, and what is held back for them ends, unless a page that stays is still loading. Not for a handler of a
+// signal that a page listens to: Qt ends the program when an object is deleted while a handler of its own runs.
+void leave_unfinished_pages(QObject* engine);
 
 }  // namespace edi_app
 
