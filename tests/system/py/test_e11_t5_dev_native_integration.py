@@ -8864,7 +8864,19 @@ def test_sparse_interruption_notifies_only_original_changed_status_cells(main_ac
     watch = _rows_probe(actor, 'watch', capture_cells=True)
     actor.gate.touch()
     actor.command('refresh_usage')
-    actor.until(lambda value: bool(value['ui']['last_error']))
+    # Reconnect can clear the live error before the driver sees it. Wait for the
+    # two original pending rows to reflect the peer exit before reading the signals.
+    pending = {a['id'], c['id']}
+    actor.until(
+        lambda value: (
+            pending
+            <= {
+                (row.get('payload') or {}).get('id')
+                for row in value['ui']['messages']
+                if row['kind'] == 'activity' and row['status'] == 'interrupted'
+            }
+        )
+    )
     observation = _rows_probe(actor, 'stop')
     events = observation['events']
     facts_path = actor.folder / 'sparse-interruption-signals.json'

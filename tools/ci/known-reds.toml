@@ -26660,9 +26660,10 @@ error = "AssertionError tests/system/py/test_e09_t75_round3_pins.py:34"
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_busy_retired_scope_completion_retries_current_final_capture"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "A native case misses its blocked free parameter or its final capture never settles."
+reason = "The probe sends the successor prompt before its new conversation is ready. It never submits the second turn needed to observe the final report."
 issue = "517"
 expires = 2027-01-15
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:406"
 
 [[test]]
 nodeid = "tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows[ahead-stale]"
@@ -28432,4 +28433,13 @@ owner = "slot D"
 reason = "The driver misses the complete send_text receipt during the held usage transport sequence. The later account-order witness is unreached."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:224"
+issue = "pending-assistant-observation"
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_preserves_prefix_and_once[user_search]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "The driver reaches the search but sends its keys in a later command, after the menu item has taken focus for the first choice. The test never types into the search field."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:18703"
 issue = "pending-assistant-observation"
