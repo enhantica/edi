@@ -688,6 +688,25 @@ TestCase {
         return {htmlName, pdf: SettingsProof.pdfFacts(SettingsProof.childUrl(inputs.signedReport, pdfName))};
     }
 
+    function powderChartPage(pdf) {
+        verify(!pdf.error, "The saved PDF can be read");
+        let inBank = false;
+        const chartPages = [];
+        for (const page of pdf.pages) {
+            const heading = page.lines.find(line => /^\d+(?:\.\d+)+\.\s+bank$/.test(line.text));
+            inBank = inBank || !!heading;
+            if (!inBank)
+                continue;
+            for (const image of page.image_draws) {
+                if (!heading || image.bounds[1] > heading.y)
+                    chartPages.push(page);
+            }
+        }
+        // The bank is the only experiment and comes after the structure.
+        compare(chartPages.length, 1, "The PDF draws the powder chart in the bank section");
+        return chartPages[0];
+    }
+
     function test_signed_calculation_report_charts() {
         const {htmlName, pdf} = exportSignedCalculationReport();
         const html = SettingsProof.htmlModel(SettingsProof.childUrl(inputs.signedReport, htmlName));
@@ -714,16 +733,13 @@ TestCase {
         verify(bank.pattern.browser.annotations.some(note => note.xref === "paper" && note.yref === "paper"
                 && /not.physical.*negative.surface.roughness/i.test(note.text)),
                "The HTML pattern object carries its own physical qualification without a fit");
-        verify(!pdf.error && pdf.pages.some(page => page.image_draws.length > 0),
-               "The exported PDF actually renders report figures");
+        powderChartPage(pdf);
     }
 
     function test_signed_calculation_has_searchable_pdf_chart_caption() {
         const {pdf} = exportSignedCalculationReport();
-        verify(!pdf.error && pdf.pages.some(page => page.image_draws.length > 0),
-               "The exported PDF actually renders report figures");
-        verify(pdf.pages.some(page => page.image_draws.length > 0
-            && /not.physical|negative.surface.roughness/i.test(page.text.replace(/\s+/g, " "))),
+        const chartPage = powderChartPage(pdf);
+        verify(/not.physical|negative.surface.roughness/i.test(chartPage.text.replace(/\s+/g, " ")),
             "The PDF names the physical qualification on the chart's page");
     }
 
