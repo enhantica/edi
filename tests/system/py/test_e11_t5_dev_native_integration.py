@@ -2081,19 +2081,12 @@ def test_registered_estimate_partial_effects_are_not_relabelled_as_zero_steps(
     assert point_rows(actor) == before, 'Registered partial Estimate keeps its one ordinary Undo'
 
 
-@pytest.mark.parametrize('show_actions', [False, True], ids=['off', 'on'])
-@pytest.mark.parametrize('route', ['cif', 'mapped'])
-def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix(
-    main_actor, tmp_path, show_actions, route
-):
-    actor = main_actor([[]], show_actions=show_actions)
+def compound_setup_with_exclusion(actor, tmp_path, route, rows, *, show_actions):
     assert actor.command('create', name='compound-prefix')['reply']['created'], (
-        'The compound refusal witness starts from the actual ordinary empty project'
+        'The compound setup starts from the actual ordinary empty project'
     )
-    # Regions that leave no measured point are refused before the set-up starts. Here one point
-    # stays in, but its uncertainty is 0, so the background Estimate has no data to use.
-    data = tmp_path / 'two-observations.xye'
-    data.write_text('34.25 17.25 .75\n52.5 18.5 0\n')
+    data = tmp_path / 'observations.xye'
+    data.write_text(''.join(f'{x} {y} {sigma}\n' for x, y, sigma in rows))
     cif = ROOT / 'tests/fixtures/dictionary_display/published_cod_9008506.cif'
     token = actor.begin_current_file_selection()
     assert actor.command('selected_add', token=token, paths=[str(data), str(cif)])['reply'][
@@ -2158,42 +2151,68 @@ def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_
         visible_progress=show_actions,
     )
     actor.until(lambda row: not row['ui']['project']['calculating'])
-    payload = json.loads(actor.responses()[0]['result']['contentItems'][0]['text'])
+    answer = actor.responses()[0]
     current = actor.last['ui']['project']
     assert current['structures'] == 1 and len(current['backgrounds']) == 1, (
-        'The real compound setup prefix must be adopted before the expected Estimate refusal'
+        'The real compound setup adopts its structure and experiment'
     )
-    assert not current['backgrounds'][0]['points'], (
-        'A refused Estimate leaves no background points'
-    )
-    assert current['backgrounds'][0]['input_count'] == 2 and current['backgrounds'][0][
-        'input_first'
-    ] == [[34.25, 17.25, 0.75], [52.5, 18.5, 0]], (
-        'Estimate refusal keeps both original measured rows, including the zero uncertainty'
+    bank = current['backgrounds'][0]
+    assert bank['input_count'] == len(rows) and bank['input_first'] == rows, (
+        'The setup retains every original measured row and uncertainty'
     )
     regions = {tuple(region) for region in setup_exclusions(actor)}
-    assert (30, 40) in regions and regions <= {(30, 40), (52.5, 52.5)}, (
-        'The recipe exclusion stays and the zero-uncertainty row may also have its own mask'
-    )
+    assert regions == {(30, 40)} or (
+        (52.5, 18.5, 0) in map(tuple, rows) and regions == {(30, 40), (52.5, 52.5)}
+    ), 'The recipe exclusion stays, with a separate zero-uncertainty mask if present'
     assert setup_scales(current) == [recipe['phase_scale']], (
-        'A refused Estimate keeps the recipe scale in the adopted experiment'
+        'The adopted experiment keeps the recipe scale'
     )
+    return answer, bank
+
+
+@pytest.mark.parametrize('show_actions', [False], ids=['off'])
+@pytest.mark.parametrize('route', ['cif', 'mapped'])
+def test_compound_default_estimate_refusal_preserves_and_discloses_actual_setup_prefix(
+    main_actor, tmp_path, show_actions, route
+):
+    # Silent setup applies the recipe as a whole. Estimate has no active data afterward:
+    # the positive-sigma row is masked and the remaining row was not measured.
+    actor = main_actor([[]], show_actions=show_actions)
+    rows = [[34.25, 17.25, 0.75], [52.5, 18.5, 0]]
+    answer, bank = compound_setup_with_exclusion(actor, tmp_path, route, rows, show_actions=False)
+    assert not bank['points'], 'A refused Estimate leaves no background points'
+    payload = json.loads(answer['result']['contentItems'][0]['text'])
     receipts = [row for row in objects(payload) if 'complete' in row and 'adopted' in row]
     assert receipts and all(
         not row['complete'] and row['adopted'] and row['status'] == 'partial' for row in receipts
     ), 'Default Estimate refusal cannot become completed setup or erase its actual applied prefix'
-    if show_actions:
-        # Only a shown set-up counts its steps.
-        assert any(row.get('steps_completed', 0) > 0 for row in receipts), (
-            'A shown set-up says how many of its steps were applied before the refusal'
-        )
-        assert any('Estimate did not complete' in row.get('message', '') for row in receipts), (
-            'The shown partial result names the refused native Estimate'
-        )
-    else:
-        assert [(row['message'], row['saved'], 'steps_completed' in row) for row in receipts] == [
-            ('Setup was applied; the default native Estimate did not complete', False, False)
-        ], 'A set-up done at once answers once: it was applied, not saved, and Estimate failed'
+    assert [(row['message'], row['saved'], 'steps_completed' in row) for row in receipts] == [
+        ('Setup was applied; the default native Estimate did not complete', False, False)
+    ], 'A set-up done at once answers once: it was applied, not saved, and Estimate failed'
+
+
+@pytest.mark.parametrize('route', ['cif', 'mapped'])
+def test_shown_compound_setup_keeps_scale_and_estimates_after_its_exclusion(
+    main_actor, tmp_path, route
+):
+    # The shown exclusion editor needs usable measurements outside the region. Once
+    # those exist, the default estimator can use them to produce a flat background.
+    actor = main_actor([[]], show_actions=True)
+    watch_setup_background(actor)
+    rows = [[28, 11.5, 0.6], [34.25, 17.25, 0.75], [52.5, 18.5, 0.9]]
+    answer, bank = compound_setup_with_exclusion(actor, tmp_path, route, rows, show_actions=True)
+    native_result(answer)
+    assert [(p['position'], p['intensity']) for p in bank['points']] == [
+        (28, 11.5),
+        (52.5, 11.5),
+    ], 'The two usable observations outside the mask supply the endpoints of the flat estimate'
+    facts = qml(actor, control_expression('fixture.setupBackground') + '.facts')
+    assert facts['loads'] == [[0, 1]], (
+        'The shown load applies neither background nor scale defaults'
+    )
+    assert [estimate[:4] for estimate in facts['estimates']] == [
+        [0.3719, [[30, 40]], 2, 'cwl_tch_pseudo_voigt']
+    ], 'The one successful Estimate runs after the named exclusion and scale'
 
 
 def setup_exclusions(actor):
@@ -2329,14 +2348,15 @@ def watch_setup_background(actor):
                 if (!p || p === observed) return;
                 observed = p;
                 const scale = e => e.linkedStructures.item(0, "scale")?.value ?? null;
-                p.dataLoadSettled.connect((id, ok) => {
-                    if (!ok) return;
-                    const e = p.currentExperiment;
-                    facts.loads.push([e.background.count, scale(e)]);
-                });
                 p.message.connect(text => {
-                    if (!text.startsWith("Background estimate: ")) return;
                     const e = p.currentExperiment;
+                    // The shown setup applies the admitted load synchronously. Its load
+                    // summary is published here, without the background job's settled signal.
+                    if (text.includes(" loaded into '" + e?.name + "': ")) {
+                        facts.loads.push([e.background.count, scale(e)]);
+                        return;
+                    }
+                    if (!text.startsWith("Background estimate: ")) return;
                     const rows = e.excludedRegions;
                     const ranges = Array.from({length:rows.count}, (_, i) =>
                         [Number(rows.text(i, "start")), Number(rows.text(i, "end"))]);
@@ -2577,6 +2597,9 @@ def estimate_hrpt_after_calculation(actor, setup_points):
     """Use the ordinary Estimate button as the positive calculated-model control."""
     wait_positive_tab(actor, 'appBar.tab.experiment')
     actor.command('click', name='appBar.tab.experiment')
+    if _original_toolbar_pane_state(actor)['visible']:
+        actor.command('click', name='assistant.toggle')
+    actor.until(lambda _row: not _original_toolbar_pane_state(actor)['visible'])
     actor.until(lambda row: _unique_input_control(row, 'group.background') is not None)
     qml(actor, control_expression('group.background') + '.collapsed=false')
     button = control_expression('background.estimate')
@@ -2590,10 +2613,23 @@ def estimate_hrpt_after_calculation(actor, setup_points):
         'p.contentY=Math.max(origin,Math.min(origin+p.contentHeight-p.height,'
         'p.contentY+y-p.height/2));}return true;})()',
     )
-    actor.until(lambda row: _unique_input_control(row, 'background.estimate') is not None)
-    actor.command('click', name='background.estimate')
+    actor.until(
+        lambda row: _unique_input_control(row, 'background.estimate', fully=True) is not None
+    )
     observer = control_expression('fixture.setupBackground') + '.facts'
-    actor.until(lambda _row: len(qml(actor, observer)['estimates']) == 2)
+    assert qml(
+        actor,
+        '(function(){const b=' + button + ', facts=' + observer + ';'
+        'facts.clicks=0;b.clicked.connect(()=>{facts.clicks++;});return true;})()',
+    ), 'The ordinary Estimate control is observed before the real pointer input'
+    actor.command('click', name='background.estimate')
+    facts = qml(actor, observer)
+    assert facts['clicks'] == 1, (
+        'The pointer delivers exactly one click to the real Estimate button'
+    )
+    assert len(facts['estimates']) == 2, (
+        'The ordinary Estimate button publishes one further successful estimate after calculation'
+    )
     points = [(row['position'], row['intensity']) for row in point_rows(actor)]
     assert points != setup_points, (
         'The ordinary Estimate clicked after calculation uses a discriminating HRPT pattern '
