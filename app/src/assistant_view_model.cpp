@@ -11171,7 +11171,8 @@ struct AssistantViewModel::State {
     static void add_notes_and_steps(QJsonObject& facts, const edi::Project& fitted, const edi::FitSequenceReport& sequence) {
         const auto text = [](const std::string& words) { return QString::fromStdString(words); };
         QJsonArray notes, steps;
-        for (const auto& note : edi::fit_notes(fitted, &sequence).notes) {
+        const edi::FitNotes told = edi::fit_notes(fitted, &sequence);
+        for (const auto& note : told.notes) {
             QJsonArray paths;
             for (const auto& path : note.paths) paths.append(text(path));
             notes.append(Object{{"title", text(note.title)}, {"text", text(note.text)}, {"serious", note.serious}, {"paths", paths}});
