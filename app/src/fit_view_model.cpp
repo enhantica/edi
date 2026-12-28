@@ -495,8 +495,6 @@ void FitResultListModel::setScan(const ScanSummary& summary) {
         // One fit of every pattern: its size, iterations and joint χ², never files converged or failed.
         row(QStringLiteral("copy"), tr("Patterns fitted together"), QString::number(summary.fitted));
         if (!summary.iterations.isEmpty()) row(QStringLiteral("sync-alt"), tr("Iterations"), summary.iterations);
-        if (summary.points) row(QString(), tr("Data points"), QString::number(*summary.points));
-        if (summary.free) row(QString(), tr("Free parameters"), QString::number(*summary.free));
         if (!summary.joint_chi.isEmpty()) {
             row(QStringLiteral("thumbs-up"), tr("Joint %1").arg(chi_label()), summary.joint_chi);
         }
@@ -515,7 +513,7 @@ void FitResultListModel::setScan(const ScanSummary& summary) {
         row(QStringLiteral("minus-circle"), tr("Points skipped (negative intensity)"),
             QString::number(summary.negative_points));
     }
-    if (summary.fitted > 0 && !(summary.parametric && !summary.joint_chi.isEmpty())) {
+    if (summary.fitted > 0) {
         row(QStringLiteral("ruler"), tr("Goodness-of-fit range (%1)").arg(chi_label()), chi_range(summary));
     }
     // Rp and Rwp as ranges like χ² (the owner, 2026-11-16), each in its dictionary format.
@@ -697,13 +695,9 @@ void FitViewModel::showScan(const ScanSummary& summary, bool scan_last) {
         results_->setScan(jointView(scan_));
         return;
     }
-    // A parametric fit is one fit: its last iteration and joint χ² stay, with its one outcome. A reopened one has them
-    // in the saved result.
-    const edi::FitReading saved = parametric_ ? edi::recorded_fit(project_) : edi::FitReading{};
+    // A parametric fit is one fit: its last iteration and joint χ² stay, with its one outcome.
     if (parametric_ && !iterations_.isEmpty()) {
         setProgress(iterations_, goodness_of_fit_, outcome_word(scan_.outcome), scan_.outcome);
-    } else if (saved.of == edi::FitReading::Of::series && saved.iterations) {
-        setProgress(QString::number(*saved.iterations), chi(saved.reduced_chi_square), outcome_word(scan_.outcome), scan_.outcome);
     } else {
         setProgress(QString(), chi_range(scan_), outcome_word(scan_.outcome), scan_.outcome);
     }
@@ -2448,10 +2442,6 @@ ScanSummary FitViewModel::jointView(const ScanSummary& summary) const {
     if (parametric_) {
         view.iterations = iterations_;
         view.joint_chi = goodness_of_fit_;
-        if (const edi::FitReading saved = edi::recorded_fit(project_); saved.of == edi::FitReading::Of::series) {
-            view.points = saved.n_data_points;
-            view.free = saved.n_free_parameters;
-        }
     }
     return view;
 }

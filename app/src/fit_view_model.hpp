@@ -57,8 +57,6 @@ struct ScanSummary {
     bool parametric = false;
     QString iterations;
     QString joint_chi;
-    std::optional<int> points;  // the data points and free parameters of that one fit, from the saved result
-    std::optional<int> free;
     int files = 0;
     int fitted = 0;
     int ok = 0;
