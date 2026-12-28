@@ -43,6 +43,7 @@
 #include <numeric>
 #include <semaphore>
 #include <set>
+#include <tuple>
 
 #include "edi/assistant.hpp"
 #include "edi/background_estimate.hpp"
@@ -4281,19 +4282,30 @@ private slots:
     // experiment past it (edi ADR-0064). With the dialog open Next presses its Create.
     void aTutorialsCreateCardGoesBackToItsDialog_data() {
         QTest::addColumn<QString>("tutorial");
-        QTest::addColumn<bool>("cancelled");
-        const QString lesson = QStringLiteral("ApplicationInfo.tutorials().find(each => each.id === 'lesson-3.2')");
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("way");
+        const auto lesson = [](const char* number) {
+            return QStringLiteral("ApplicationInfo.tutorials().find(each => each.id === 'lesson-%1')").arg(QLatin1String(number));
+        };
         QFile file(QStringLiteral(EDI_SOURCE_DIR "/app/tutorials/lbco-simulation-by-hand.json"));
         QVERIFY(file.open(QIODevice::ReadOnly));
-        const QString steps = QStringLiteral("Object.assign({ id: 'by-hand', title: 'By hand', project: 'temporary', start: 'new' }, %1)").arg(QString::fromUtf8(file.readAll()));
-        QTest::newRow("lesson, Cancel") << lesson << true;
-        QTest::newRow("lesson, straight on") << lesson << false;
-        QTest::newRow("by hand, Cancel") << steps << true;
-        QTest::newRow("by hand, straight on") << steps << false;
+        const QString steps = QStringLiteral("Object.assign({ id: 'by-hand', title: 'By hand', project: 'temporary', start: 'new', completion: ['keep', 'discard'] }, %1)").arg(QString::fromUtf8(file.readAll()));
+        const QString experiments = QStringLiteral("experiments"), structures = QStringLiteral("structures");
+        QTest::newRow("lesson, Cancel") << lesson("3.2") << experiments << QStringLiteral("cancelled");
+        QTest::newRow("lesson, straight on") << lesson("3.2") << experiments << QStringLiteral("straight");
+        QTest::newRow("by hand, Cancel") << steps << experiments << QStringLiteral("cancelled");
+        QTest::newRow("by hand, straight on") << steps << experiments << QStringLiteral("straight");
+        for (const auto& [name, number, kind] : {std::tuple{"structure", "2.1", structures}, std::tuple{"experiment", "3.2", experiments}}) {
+            QTest::addRow("%s, Next as the dialog fades out", name) << lesson(number) << kind << QStringLiteral("fading");
+            QTest::addRow("%s, closed on the explaining card", name) << lesson(number) << kind << QStringLiteral("explained");
+            QTest::addRow("%s, Next as the dialog fades in", name) << lesson(number) << kind << QStringLiteral("reopened");
+        }
     }
     void aTutorialsCreateCardGoesBackToItsDialog() {
         QFETCH(QString, tutorial);
-        QFETCH(bool, cancelled);
+        QFETCH(QString, kind);
+        QFETCH(QString, way);
+        const bool experiment = kind == QLatin1String("experiments");
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         engine.loadFromModule("edi.app", "Main");
@@ -4316,56 +4328,102 @@ private slots:
             auto* item = findNamedItem(window, name);
             return item != nullptr && item->isEnabled() ? item : nullptr;
         };
+        const auto press = [window](const QQuickItem* item) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+        };
         const auto click = [&](const QString& name) {
             QTRY_VERIFY2_WITH_TIMEOUT(shown(name), qPrintable(name), 20000);
-            auto* item = shown(name);
-            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
+            press(shown(name));
+        };
+        // The dialog itself, from the start of its opening until its fade out has ended.
+        const auto dialog = [&] {
+            return ask(QStringLiteral("AppState.openDialogs.find(each => each && each.visible && each.objectName === '%1.createDialog') ?? null").arg(kind)).value<QObject*>();
+        };
+        const auto dialogOpen = [&] {
+            const QObject* open = dialog();
+            return open != nullptr && open->property("opened").toBool();
+        };
+        const auto cancel = [&] {
+            if (experiment) return click(QStringLiteral("experiments.createDialog.cancel"));
+            QQmlExpression button(qmlContext(dialog()), dialog(), QStringLiteral("standardButton(Dialog.Cancel)"));
+            auto* item = qobject_cast<QQuickItem*>(button.evaluate().value<QObject*>());
+            QVERIFY(item);
+            press(item);
         };
         const auto step = [&] { return panel->property("step").toInt(); };
         const auto settled = [&] { return !panel->property("settling").toBool() && !panel->property("revealing").toBool(); };
-        const auto dialogOpen = [&] { return shown(QStringLiteral("experiments.createDialog.cancel")) != nullptr; };
         const auto rests = [&] { return session->project() && session->project()->readyForEdit() && !session->project()->calculating(); };
+        const auto made = [&] {
+            const auto& project = session->project()->project();
+            return experiment ? project.experiments.size() : project.structures.size();
+        };
 
         ask(QStringLiteral("start(%1)").arg(tutorial));
         if (panel->property("introducing").toBool()) ask(QStringLiteral("startSteps()"));
         QTRY_VERIFY_WITH_TIMEOUT(panel->property("temporary").toBool() && settled(), 20000);
         if (!session->project()) QVERIFY(freshProject(*session));  // the lesson's own first steps
         QTRY_VERIFY_WITH_TIMEOUT(rests(), 20000);
-        const int create = ask(QStringLiteral("steps.findIndex(each => each.target === 'experiments.createDialog.create')")).toInt();
-        const int opening = ask(QStringLiteral("steps.findIndex(each => (each.check ?? '').startsWith('shown:experiments.createDialog'))")).toInt();
-        QVERIFY(opening > 0 && create > opening);
-        QVERIFY(session->project()->createStructure());
+        const int create = ask(QStringLiteral("steps.findIndex(each => each.target === '%1.createDialog.create')").arg(kind)).toInt();
+        const int opening = ask(QStringLiteral("steps.findIndex(each => (each.check ?? '').startsWith('shown:%1.createDialog'))").arg(kind)).toInt();
+        QVERIFY(opening > 0 && create > opening + 1);  // the card between them explains the dialog
+        if (experiment) QVERIFY(session->project()->createStructure());
         QTRY_VERIFY_WITH_TIMEOUT(rests(), 20000);
+        QCOMPARE(made(), std::size_t{0});
         panel->setProperty("step", opening);
         ask(QStringLiteral("show()"));
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 20000);
-        const auto toCreate = [&] {
+        const auto toStep = [&](int last) {
             QTRY_VERIFY_WITH_TIMEOUT(settled(), 20000);
             if (step() == opening) ask(QStringLiteral("forward()"));
             QTRY_VERIFY_WITH_TIMEOUT(step() > opening && settled() && dialogOpen(), 20000);
-            for (int i = 0; i < 5 && step() < create; ++i) {
+            for (int i = 0; i < 5 && step() < last; ++i) {
                 ask(QStringLiteral("forward()"));
                 QTRY_VERIFY_WITH_TIMEOUT(settled(), 20000);
             }
-            QCOMPARE(step(), create);
+            QCOMPARE(step(), last);
         };
-        toCreate();
+        toStep(way == QLatin1String("explained") ? opening + 1 : create);
         if (QTest::currentTestFailed()) return;
-        QVERIFY(session->project()->project().experiments.empty());
-        if (cancelled) {
-            click(QStringLiteral("experiments.createDialog.cancel"));
-            QTRY_VERIFY_WITH_TIMEOUT(!findNamedItem(window, QStringLiteral("experiments.createDialog.cancel")), 20000);
-            QTest::qWait(1000);  // the card stays by itself
-            QCOMPARE(step(), create);
+        QCOMPARE(made(), std::size_t{0});
+        if (way != QLatin1String("straight")) {
+            const int from = step();
+            cancel();
+            if (QTest::currentTestFailed()) return;
+            if (way == QLatin1String("fading")) {
+                QVERIFY(dialog() && !dialogOpen());
+            } else {
+                QTRY_VERIFY_WITH_TIMEOUT(!dialog(), 20000);
+                QTest::qWait(1000);  // the card stays by itself
+                QCOMPARE(step(), from);
+            }
+        }
+        if (way == QLatin1String("reopened")) {
+            // Opened again by hand: Next finds the dialog there, however far it has faded in.
+            click(kind + QStringLiteral(".create"));
+            QVERIFY(dialog() && !dialogOpen());
             click(QStringLiteral("statusBar.tutorial.next"));
-            QTRY_COMPARE_WITH_TIMEOUT(step(), opening, 5000);
-            QVERIFY(session->project()->project().experiments.empty());
-            toCreate();
+            QTest::qWait(500);
+            QVERIFY(step() >= create);
+        } else if (way != QLatin1String("straight")) {
+            if (way == QLatin1String("fading")) {
+                // Next twice within the fade: the dialog still fading out is not the one the opening step asks for.
+                ask(QStringLiteral("forward()"));
+                QCOMPARE(step(), opening);
+                QVERIFY(dialog() && dialog()->property("dismissing").toBool());
+                ask(QStringLiteral("forward()"));
+                QVERIFY(dialog() && !dialog()->property("dismissing").toBool());
+            } else {
+                click(QStringLiteral("statusBar.tutorial.next"));
+                QTRY_COMPARE_WITH_TIMEOUT(step(), opening, 5000);
+            }
+            QTest::qWait(500);
+            QCOMPARE(made(), std::size_t{0});
+            toStep(create);
             if (QTest::currentTestFailed()) return;
         }
-        click(QStringLiteral("statusBar.tutorial.next"));
-        QTRY_COMPARE_WITH_TIMEOUT(session->project()->project().experiments.size(), std::size_t{1}, 20000);
-        QTRY_VERIFY_WITH_TIMEOUT(step() > create && !dialogOpen(), 20000);
+        if (step() == create && made() == 0) click(QStringLiteral("statusBar.tutorial.next"));
+        QTRY_COMPARE_WITH_TIMEOUT(made(), std::size_t{1}, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(step() > create && !dialog(), 20000);
     }
 
     // Redo puts an undone step back and names it as Undo did; a new edit drops it (edi ADR-0149).

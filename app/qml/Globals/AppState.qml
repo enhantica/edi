@@ -179,6 +179,11 @@ QtObject {
         return below.reduce((level, other) => Math.max(level, other.z), 0);
     }
 
+    // The dialog with this object name is open or opening, not one fading out.
+    function dialogIsOpen(name: string): bool {
+        return openDialogs.some(dialog => dialog && dialog.objectName === name && dialog.visible && !dialog.dismissing);
+    }
+
     // The untitled project's first Save (the owner, 2026-11-19): the Project page opens and its Create project dialog
     // names the project and saves it. `id`: the untitled operation that asked (a guard Save), which the dialog answers;
     // without one the dialog opens its own.

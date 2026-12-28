@@ -300,12 +300,8 @@ Popup {
                 return;
             }
             readyAgain.tries = 0;
-            const opening = panel.openingStep();
-            if (opening >= 0) {
-                panel.step = opening;
-                panel.show();
+            if (panel.backToOpening())
                 return;
-            }
             panel.perform(panel.current.check);
             if (!panel.holds(panel.current.check)) {
                 panel.waitStep = panel.step;
@@ -314,6 +310,10 @@ Popup {
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} waits for ${panel.current.check} (fits ${panel.fitsDone - panel.fitsAtStep}, results shown ${AppState.fitResultsShown - panel.resultsAtStep}, results open ${AppState.fitResultsOpen}${panel.groupState()})`);
                 return;
             }
+        } else if (panel.current && !panel.current.check) {
+            // A step that only explains a control of a dialog closed since.
+            if (panel.backToOpening())
+                return;
         } else if (panel.current && (panel.current.check ?? "").startsWith("free-choice")) {
             // A Free · all (Fixed · all) already in effect: the menu closes as the choice would have closed it.
             const header = panel.locate("parameters.freeHeader");
@@ -327,17 +327,34 @@ Popup {
             panel.show();
         }
     }
-    // The step that opens the Create dialog this step points into, once that dialog has been closed: what the step asks
-    // for can only be done there (edi ADR-0064). -1 for every other step.
-    function openingStep() {
-        const dialog = /^\w+\.createDialog\b/.exec(panel.current.target ?? "")?.[0];
-        if (!dialog || ItemLocator.shown(panel.locate(dialog + ".create", false)))
-            return -1;
-        for (let at = panel.step - 1; at >= 0; --at) {
-            if ((panel.steps[at].check ?? "").startsWith("shown:" + dialog))
-                return at;
+    // The Create dialog a step points into, or "".
+    function createDialogOf(step) {
+        return /^\w+\.createDialog\b/.exec(step?.target ?? "")?.[0] ?? "";
+    }
+    // The Create dialog this step points into is closed, or has started to close.
+    function createDialogClosed() {
+        const dialog = panel.createDialogOf(panel.current);
+        return dialog !== "" && !AppState.dialogIsOpen(dialog);
+    }
+    // Back to the step that opens this step's Create dialog, once that has been closed with its work not done: what the
+    // step asks for or explains is only there (edi ADR-0064). False for every other step.
+    function backToOpening() {
+        if (!panel.createDialogClosed())
+            return false;
+        const dialog = panel.createDialogOf(panel.current);
+        // Create pressed on an earlier step than its own: the steps go on.
+        for (let at = panel.step + 1; panel.createDialogOf(panel.steps[at]) === dialog; ++at) {
+            if (panel.steps[at].check && panel.holds(panel.steps[at].check))
+                return false;
         }
-        return -1;
+        for (let at = panel.step - 1; at >= 0; --at) {
+            if ((panel.steps[at].check ?? "").startsWith("shown:" + dialog)) {
+                panel.step = at;
+                panel.show();
+                return true;
+            }
+        }
+        return false;
     }
     // A project kept as one file: a .zip, or a NeXus .h5 (ADR-0130). Anything else names a folder.
     function isArchiveName(name) {
@@ -1577,7 +1594,10 @@ Popup {
             }
         case "shown":
             {
-                // A dialog, popup or control on screen.
+                // A dialog, popup or control on screen. A Create dialog fading out is not.
+                const dialog = panel.createDialogOf({ target: argument });
+                if (dialog !== "" && !AppState.dialogIsOpen(dialog))
+                    return false;
                 const item = panel.locate(argument);
                 return item !== null && item.visible && ItemLocator.shown(item);
             }
@@ -2835,6 +2855,9 @@ Popup {
         return chain;
     }
     function anchorItem(window) {
+        // Nothing to look for through the whole window.
+        if (panel.createDialogClosed())
+            return null;
         const shown = item => item && ItemLocator.shown(item) && panel.onCurrentTabs(item);
         if (shown(panel.revealed) && !panel.current.target.includes("@"))
             return panel.revealed;
@@ -4185,7 +4208,7 @@ Popup {
             panel.updateWait();
             // A page opened for the first time can still be building when the step's reveal ends: its folded group is
             // opened once the control exists, until it has been found.
-            if (panel.revealed === null && !panel.revealing && !panel.settling && panel.stepTarget())
+            if (panel.revealed === null && !panel.revealing && !panel.settling && panel.stepTarget() && !panel.createDialogClosed())
                 panel.revealControl();
             panel.place();
         }

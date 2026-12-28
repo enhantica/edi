@@ -90,9 +90,10 @@ the app's emulated actions; the step scripts written now are what that player wi
   with the slider (Next sets a fixed value) and watch the pattern, then clear the filters.
 - The callout is drawn above every dialog and popup, so a step can point into a dialog's field; it keeps clear of that
   dialog's other fields and buttons, and a callout for a control in the main view keeps clear of the sidebar. A step on
-  a control in a dialog whose dialog closes goes on when its action is done, else Next goes back to the step that
-  opens it. A control the reveal cannot find is looked for only on the step's own sidebar tab: clicking through the
-  tabs left a closed dialog's step on whichever tab came last.
+  a control in a dialog whose dialog closes goes on when its action is done. In Create structure and Create experiment,
+  one closed with nothing created takes Next back to the step that opens it, from an explaining step too; every other
+  dialog's step stays. One still fading out counts as closed. A control the reveal cannot find is looked for only on the
+  step's own sidebar tab: clicking through the tabs left a closed dialog's step on whichever tab came last.
 - A step comes while its control can still act: one asking to keep or set a value comes before what disables it (the
   experiment's type before its data are loaded). The pointer's point stops a few pixels short of its control in every
   direction. A fit's results window is part of the walk: Fitting has a step on it after the first fit (status, reduced
