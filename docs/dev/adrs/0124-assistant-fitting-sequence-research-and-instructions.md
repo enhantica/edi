@@ -114,9 +114,10 @@ project. Source comments that name this ADR for a stage, a limit or a held value
     without the click.
   - Before each click the Free boxes, the relations and the values are exactly what that fit starts from, the stages
     kept before it included; a relation a stage adds is on the project first.
-  - A value a fit holds, when it differs from the one on screen, is typed in its field after the boxes are set and before
-    Fit is clicked. Nothing else on the project changes between two fits except by an Undo click: a fit that costs too
-    much beside the one before it goes back by one Undo to exactly the values the next fit starts from (2026-12-28).
+  - A value a fit holds, when it differs from the one on screen, is set in its field by the shown step, after the boxes and
+    before Fit is clicked: the step the app shows for every value the assistant changes, with the field opened and the
+    pointer on it, and no key strokes. A fit that costs too much beside the one before it goes back by one Undo to the
+    result of that one, and a value the next fit holds is again set by its own step, never by the Undo (2026-12-28).
   - A fit's values and pattern are shown when it ends. When the sequence does not keep them (a physical check, a
     strong correlation, χ² no lower) and the next fit starts from the kept values, the pointer clicks Undo and they
     are back; only then are the boxes or the relations changed and Fit clicked again. Trial values that stay need no

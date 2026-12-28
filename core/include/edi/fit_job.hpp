@@ -234,6 +234,9 @@ class FitJob {
     // finishing still adopts. False, and nothing changes, when anything else differs: a result is never adopted
     // over a project its fits did not read.
     bool rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations);
+    // The begun sequence's last fit as it ended, kept or not: a parameter it varied has the value the solver began from as
+    // its start_value, every other one the value it was held at. Null while a fit runs or when it gave no result.
+    std::shared_ptr<const Project> sequence_fitted() const;
     // Drops a begun sequence between stages. The values shown stages wrote go back to the start's, all but those
     // edited since. False while a stage runs.
     bool abandon_sequence();
@@ -262,7 +265,8 @@ class FitJob {
     // the rows the fits have. They leave with a sequence that is not adopted. False when there are none to add.
     bool show_sequence_background();
     // The independent values the next fit starts from that differ from those on the live project, by path: mostly a term
-    // the fit holds, at its value. Whoever shows the sequence types them. A value the user changed is not among them.
+    // the fit holds, at its value. Whoever shows the sequence sets them in a step of its own. A value the user changed is
+    // not among them.
     std::vector<std::pair<std::string, double>> sequence_values() const;
     // The caller shows the begun sequence on the live project (ADR-0124): after a fit, its values and uncertainties
     // and its pattern, calculated on the worker as it ended, go on the live project as any fit's do, a rejected one's

@@ -1318,6 +1318,10 @@ bool FitJob::rebase_sequence(const std::vector<std::pair<std::string, bool>>& fl
     return true;
 }
 
+std::shared_ptr<const Project> FitJob::sequence_fitted() const {
+    return state_->ticket == 0 && state_->steps ? state_->steps->run->trial() : nullptr;
+}
+
 bool FitJob::abandon_sequence() {
     if (state_->ticket != 0 || !state_->steps) return false;
     if (state_->steps->shown) {
@@ -1347,12 +1351,27 @@ std::optional<RelationsUndo> FitJob::sequence_back() {
         const auto held = own.find(entry.path);
         return held == own.end() ? SequenceFields{} : still_owned(*entry.parameter, held->second);
     };
-    // One that cost more than the fit before it goes back to that one, where the next fit starts.
-    if (run.returns()) return sequence_undo(state_->live, *run.next_inputs()->project, {}, rejected, owned);
+    // One that cost more than the fit before it goes back to that one. What the next fit holds instead is a step of its own.
+    if (const auto before = run.returns()) {
+        Project back(*before);
+        return sequence_undo(state_->live, back, {}, rejected, owned);
+    }
     Project kept(run.accepted());
     if (!from_start) return sequence_undo(state_->live, kept, state_->steps->rules, rejected, owned);
     const auto inputs = run.next_inputs();
     if (!inputs) return std::nullopt;  // never so: a fit that has a name has its inputs
+    // A value that fit holds and nothing has shown yet is a step of its own too.
+    Project given(run.given());
+    const auto shown = parameters_by_path(kept), start = parameters_by_path(given);
+    for (const auto& [path, parameter] : parameters_by_path(*inputs->project)) {
+        const auto before = shown.find(path), first = start.find(path);
+        if (inputs->free.contains(path) || parameter->dependence != Dependence::Independent || before == shown.end() ||
+            first == start.end() || parameter->value.get() == before->second->value.get() ||
+            parameter->value.get() == first->second->value.get())
+            continue;
+        parameter->value = before->second->value.get();
+        parameter->uncertainty = before->second->uncertainty.get();
+    }
     return sequence_undo(state_->live, *inputs->project, {}, rejected, owned);
 }
 

@@ -293,6 +293,8 @@ public:
     FitSequenceReport stopped_report() const;
     /// The last accepted state, the copy the fits run on; finishing hands it to `project`, after which it is stale.
     const Project& accepted() const;
+    /// The project as it was given, with the background the run estimated.
+    const Project& given() const;
     /// The paths the stages accepted so far keep free.
     const std::set<std::string>& accepted_free() const;
     /// Goes on to the next fit without running it, past the stages that fit nothing. Done when the run has finished.
@@ -310,9 +312,9 @@ public:
     bool rejected() const;
     /// Whether the next fit goes on from that result, with something held.
     bool intermediate() const;
-    /// Whether the next fit goes on from the fit before that one, as the last one cost too much. Its inputs are where
-    /// an Undo of the last one goes.
-    bool returns() const;
+    /// The result of the fit before that one, when the next fit goes on from it as the last one cost too much: where an
+    /// Undo of the last one goes. Null otherwise.
+    std::shared_ptr<const Project> returns() const;
 
 private:
     struct State;
