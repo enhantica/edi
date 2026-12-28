@@ -1,8 +1,8 @@
-name: Mac record save destination proof
+name: Mac record save final proof
 
 on:
   push:
-    branches: [scratch/mac-record-save]
+    branches: [scratch/mac-record-save-final]
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ env:
 
 jobs:
   record-save:
-    name: Mac record save destination proof
+    name: Mac record save final proof
     if: github.repository == 'enhantica/edi'
     runs-on: macos-15
     environment: crysta-source
@@ -77,14 +77,17 @@ jobs:
           test -x build/app/app/edi_app_tests
           file -b build/app/app/edi_app_tests | grep 'Mach-O.*arm64'
           pixi run --frozen -e app --skip-deps python -c "import edi._edi; print('The app environment loads the verified native extension')"
-      - name: Verify the original app link inputs and install the diagnostic observer fixtures
+      - name: Verify the original app link inputs and install the app-tests-29 observer fixtures
         env:
-          OBSERVER_TEST_SHA: ${{ github.sha }}
+          OBSERVER_TEST_SHA: 74b29866fd9c58b2b75eed21c3b95e3fc4f995c3
         run: |
           set -euo pipefail
           pixi run --frozen -e app --skip-deps python tools/ci/tutorial_transaction_inputs.py ensure
-          git merge-base --is-ancestor a25cc2ead "$OBSERVER_TEST_SHA"
-          git archive "$OBSERVER_TEST_SHA" tests/fixtures/project_transactions | tar -xf -
+          git fetch --no-tags origin "$OBSERVER_TEST_SHA"
+          git merge-base --is-ancestor d70c10601 "$OBSERVER_TEST_SHA"
+          git archive "$OBSERVER_TEST_SHA" tests/fixtures/project_transactions \
+            tests/system/py/test_preserved_project_record_publication.py \
+            tests/system/py/test_linked_experiment_payloads.py | tar -xf -
       - name: Link the repaired publication observer against the verified native objects
         run: |
           pixi run --frozen -e app --skip-deps python - <<'PY'
@@ -103,7 +106,43 @@ jobs:
           frozen.write_text(json.dumps({'production': original['production'], 'artifacts': files}))
           build(root, root / 'build/app', root / 'build/mac-observer-proof', frozen_inputs=frozen)
           PY
-      - name: Prove the existing Save first, then read the other 85 destinations
+      - name: Recheck record saves, request ownership, recovery and the original 24 linked ZIP rows
+        timeout-minutes: 15
+        env:
+          EDI_TRANSACTION_RECEIPT: ${{ github.workspace }}/build/mac-observer-proof/receipt.json
         run: |
-          pixi run --frozen --skip-deps python -m tests.fixtures.project_transactions.mac_record_destination \
-            build/mac-observer-proof/probe
+          pixi run --frozen --skip-deps python - <<'PY'
+          import os
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          tier = 'tests/system/py/'
+          node = tier + 'test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save'
+          zip_rows = [
+              f'{node}[{form}-unchanged-{route}-{mode}]'
+              for form in ('powder-cwl', 'powder-tof', 'single-crystal-cwl')
+              for route in ('fresh-zip', 'existing-zip', 'fresh-copy-zip', 'existing-copy-zip')
+              for mode in ('linked', 'all')
+          ]
+          assert len(zip_rows) == len(set(zip_rows)) == 24
+          paths = [tier + filename for filename in (
+              'test_preserved_project_record_publication.py',
+              'test_request_owner_boundaries.py',
+              'test_untitled_recovery.py',
+          )]
+          with tempfile.TemporaryDirectory(prefix='edi-record-save-') as scratch:
+              root = Path(scratch).resolve()
+              actual = root / 'actual'
+              actual.mkdir()
+              alias = root / 'alias'
+              alias.symlink_to(actual, target_is_directory=True)
+              print('Run the full original selection with an aliased temporary parent', flush=True)
+              result = subprocess.run(
+                  [sys.executable, '-m', 'pytest', '-r', 's', '--durations=12', *paths, *zip_rows],
+                  env={**os.environ, 'TMPDIR': str(alias)},
+                  check=False,
+              )
+          raise SystemExit(result.returncode)
+          PY
