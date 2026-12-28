@@ -254,7 +254,7 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
             }
         },
         Qt::DirectConnection);
-    QTimer::singleShot(500, window, [=, &engine] {
+    QTimer::singleShot(500, window, [=] {
         static QTemporaryDir fixture;
         const QString source = QStringLiteral(":/test-fixtures/scan-screen");
         QDirIterator files(source, QDir::Files, QDirIterator::Subdirectories);
