@@ -105,7 +105,7 @@ QString status_text(ShownStatus shown) {
     return shown.best_state ? FitViewModel::tr("Best state kept") : status_text(shown.status);
 }
 
-// A hand-back names the stage it stopped at; the stages before it are kept.
+// A hand-back names the stage it stopped at; the stages before it are kept, or with nothing kept it is a failed fit.
 QString handed_back_text(const edi::FitSequenceReport& sequence, const QList<ParameterItem*>& items) {
     int number = 0;
     QString at;
@@ -114,6 +114,10 @@ QString handed_back_text(const edi::FitSequenceReport& sequence, const QList<Par
         if (stage == sequence.handed_back_at())
             at = FitViewModel::stagedName(number, stage->name, stage->added.empty() ? stage->tried : stage->added, items);
     }
+    if (sequence.project_restored)
+        return !at.isEmpty()   ? FitViewModel::tr("Failed at %1").arg(at)
+               : sequence.rise ? FitViewModel::tr("Failed: %1").arg(QString::fromStdString(edi::FitWords::rule("objective_rose")))
+                               : FitViewModel::tr("Failed");
     return at.isEmpty() ? FitViewModel::tr("Handed back") : FitViewModel::tr("Handed back at %1").arg(at);
 }
 
@@ -986,7 +990,7 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
     };
     const auto words = [](const std::string& token) { return QString::fromStdString(token).replace(QLatin1Char('_'), QLatin1Char(' ')); };
     // A single crystal's factors are R(F²) and wR(F²), which the dictionary names by the sample form; they have no Rexp.
-    const bool crystal = report.family == edi::FitSequenceFamily::SingleCrystalCw || report.family == edi::FitSequenceFamily::SingleCrystalTof;
+    const bool crystal = report.single_crystal();
     const std::string form = crystal ? edi::token(edi::SampleFormEnum::SINGLE_CRYSTAL) : std::string();
     const auto factor_name = [&](const char* uid) { return QString::fromStdString(edi::label(uid, form)); };
     const auto factor_text = [&](const char* uid, const std::optional<double>& value) {
@@ -1021,7 +1025,7 @@ QString FitViewModel::stagedTables(const edi::FitSequenceReport& report, const Q
         // The weak terms it kept follow it in notes of their own.
         QString weak;
         for (auto next = at + 1; next != rows.end() && !(*next)->is_step(); ++next)
-            if ((*next)->kept_weak) weak += tr("; weak, but needed: %1").arg(QString::fromStdString(words_of(items).weak(**next)));
+            if ((*next)->kept_weak) weak += tr("; weak, but needed: %1").arg(QString::fromStdString(words_of(items).weak(**next, crystal)));
         stage(**at, weak);
     }
     // The agreement of what was kept, for each dataset and for all of them together; with nothing kept, that of the
@@ -3107,7 +3111,11 @@ void FitViewModel::presentUnadopted(const edi::FitReport& report, bool automatic
     if (report.shown_start_restored) showSequenceStart();
     if (owner_.retired_) return;
     if (unapplied) setProgress(QString(), QString(), tr("Fit not applied"), QStringLiteral("notApplied"));
-    else setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
+    else setProgress(QString(), QString(),
+                     report.sequence && report.sequence->project_restored && report.sequence->status == "handed_back"
+                         ? handed_back_text(*report.sequence, owner_.registry_->items())
+                         : status_text(report.status),
+                     outcome_key(report.status));
     if (owner_.retired_) return;
     setElapsed(duration(waited));
     if (owner_.retired_) return;

@@ -2491,6 +2491,25 @@ private slots:
         report.stages.resize(3);
         report.stages.back().reason = report.reason;
         QVERIFY(!report.handed_back_at());  // never at a note
+        // With nothing kept, it is the step whose last fit says why, unless the end as a whole was worse than the start.
+        outcome.fits.back().reason = "engine_refusal: no result";
+        report.stages = {last, outcome, weak, refused};
+        report.project_restored = true;
+        QCOMPARE(report.handed_back_at(), &report.stages.at(1));
+        report.rise.emplace();
+        QVERIFY(!report.handed_back_at());
+        // A single crystal's note has its own factor, also from the saved text.
+        edi::FitSequenceReport crystal;
+        crystal.family = edi::FitSequenceFamily::SingleCrystalCw;
+        crystal.status = "completed";
+        crystal.rp = 0.04;
+        crystal.rwp = 0.05;
+        crystal.stages = {last, weak};
+        const auto written = QString::fromStdString(edi::fit_sequence_report_text(crystal));
+        for (const auto& tables : {edi_app::FitViewModel::stagedTables(crystal, {}), edi_app::FitViewModel::savedTables(written, {})})
+            QVERIFY2(tables.contains(QString::fromUtf8("1.50 with, wR(F²) 5")) && !tables.contains("Rwp"), qPrintable(tables));
+        const auto card = edi::fit_steps(edi::Project(), crystal);
+        QVERIFY(card.size() == 1 && card.front().reason.find("wR(F²) 5") != std::string::npos);
     }
     void researchToolReadsOnlyTheCatalogue() {
         // Every provider is offered the same research tool, and its bundled pages and citations need no network.
@@ -4269,6 +4288,7 @@ private slots:
                      "The unsuccessful displacement trial must leave the starting project in place");
             QVERIFY2(live.aliases.empty() && live.constraints.empty(), "Hand-back takes the shown aliases and constraint back");
             QVERIFY2(stagedState(live) == before, "Hand-back restores the starting values, free marks and relations");
+            QVERIFY2(project->fit()->status().startsWith("Failed at Step "), qPrintable(project->fit()->status()));
         } else if (replayRelation) {
             QCOMPARE(answer.value("status").toString(), QString("edited"));
             QVERIFY2(hasMixedSiteTie(live), "The shown relation editor must keep the actual mixed-site tie");

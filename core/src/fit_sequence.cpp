@@ -6178,9 +6178,7 @@ void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns, b
 
 namespace {
 
-bool single_crystal(const FitSequenceReport& report) {
-    return report.family == FitSequenceFamily::SingleCrystalCw || report.family == FitSequenceFamily::SingleCrystalTof;
-}
+bool single_crystal(const FitSequenceReport& report) { return report.single_crystal(); }
 
 std::pair<const char*, const char*> suggested_action(const FitSequenceReport& report) {
     const auto& reason = report.reason;
@@ -6390,9 +6388,15 @@ std::vector<FitValueWarning> negative_displacements(Project& fitted,
 
 const FitSequenceStageOutcome* FitSequenceReport::handed_back_at() const {
     const FitSequenceStageOutcome* at = nullptr;
-    if (status != "handed_back" || reason.empty()) return at;
+    if (status != "handed_back" || reason.empty() || (project_restored && rise)) return at;
     for (auto row = stages.rbegin(); row != stages.rend(); ++row) {
         if (!row->is_step()) continue;
+        if (project_restored) {
+            // As the reason was taken: the first fit's only when no other says one.
+            if (row->fits.empty() || row->fits.back().reason.empty()) continue;
+            if (!at || at->name == "first_fit") at = &*row;
+            continue;
+        }
         if (row->status != "undone" || row->reason.find(reason) == std::string::npos) break;
         at = &*row;
     }

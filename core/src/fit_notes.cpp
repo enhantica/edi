@@ -5,7 +5,6 @@
 #include <array>
 #include <cctype>
 #include <cmath>
-#include <format>
 #include <initializer_list>
 #include <map>
 #include <optional>
@@ -302,11 +301,13 @@ std::string FitWords::items(const std::vector<std::string>& paths) const {
     return joined(names);
 }
 
-std::string FitWords::weak(const FitSequenceStageOutcome& note) const {
+std::string FitWords::weak(const FitSequenceStageOutcome& note, bool single_crystal) const {
+    const char* factor = "fit_result.prof_wr_factor";
+    const std::string form = single_crystal ? token(SampleFormEnum::SINGLE_CRYSTAL) : std::string();
     std::string text = items(note.tried) + " (χ² ";
     if (std::isfinite(note.chi_square_before)) text += chi_text(note.chi_square_before) + " without, ";
     text += chi_text(note.chi_square_after) + " with";
-    if (note.rwp) text += std::format(", Rwp {:.2f} %", *note.rwp * 100.0);
+    if (note.rwp) text += ", " + label(factor, form) + " " + shown_text(factor, *note.rwp, form) + " " + units_label(factor, form);
     if (!note.reason.empty()) text += "; without: " + reason(note.reason);
     return text + ")";
 }
@@ -633,7 +634,7 @@ std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& 
     for (const auto* stage : report.in_order()) {
         if (stage->kept_weak && !steps.empty()) {
             auto& reason = steps.back().reason;
-            reason += (reason.empty() ? "Weak, but needed: " : "; weak, but needed: ") + words.weak(*stage);
+            reason += (reason.empty() ? "Weak, but needed: " : "; weak, but needed: ") + words.weak(*stage, report.single_crystal());
         }
         if (!stage->is_step()) continue;
         FitStep step;

@@ -50,8 +50,9 @@ public:
     /// An offset a step held, with why the step's reason says so: "2θ offset (strongly correlated with a)". Without a word of
     /// it there `otherwise` is why; any other parameter is only named.
     std::string held(const std::string& path, const std::string& reason, const std::string& otherwise = {}) const;
-    /// The weak terms a step kept, with the fit without them and the one kept: "Si B (χ² 1.62 without, 1.50 with, Rwp 5.10 %)".
-    std::string weak(const FitSequenceStageOutcome& note) const;
+    /// The weak terms a step kept, with the fit without them and the one kept: "Si B (χ² 1.62 without, 1.50 with, Rwp 5.10 %)",
+    /// for a single crystal with its wR(F²).
+    std::string weak(const FitSequenceStageOutcome& note, bool single_crystal) const;
     /// The term of a path.
     FitTerm term(const std::string& path) const;
 
