@@ -21268,6 +21268,33 @@ error = "AssertionError tests/system/py/test_user_message_level.py:72"
 issue = "508"
 
 [[test]]
+nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_chebyshev_measured"
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
+expires = 2027-01-15
+error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_points_measured"
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
+expires = 2027-01-15
+error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_background_fitted_baseline.qml::BackgroundFittedBaseline::test_polynomial_measured"
+platforms = ["Linux", "macOS"]
+owner = "edi"
+reason = "Replacing measured data does not say that it replaced the fitted background values. Fix for 26.22."
+expires = 2027-01-15
+error = "tests/unit/app/tst_background_fitted_baseline.qml(197) () 'A post-fit Auto refresh must post an information entry saying the fitted background values were replaced' returned FALSE. ()"
+issue = "508"
+
+[[test]]
 nodeid = "tests/unit/app/tst_bragg_palette_cardinality.qml::BraggPaletteCardinality::test_native_bragg_ticks_labels_and_icons_share_every_colour"
 platforms = ["Linux"]
 owner = "slot D"

@@ -331,7 +331,7 @@ Item {
             const widths = redoWidths();
             for (const row of widths) {
                 if (row.nameWidth !== row.fresh.nameWidth)
-                    verify(row.nameWidth < row.widthAfterLoad && row.nameWidth < row.fresh.nameWidth,
+                    verify(row.nameWidth >= 39 && row.nameWidth <= 42 && row.nameWidth < row.widthAfterLoad && row.nameWidth < row.fresh.nameWidth,
                            "A Redo width mismatch is the observed shrink of the Name column");
             }
             compare(widths.map(row => row.nameWidth), widths.map(row => row.fresh.nameWidth),

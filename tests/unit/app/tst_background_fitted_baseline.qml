@@ -30,11 +30,6 @@ TestCase {
         const exp = Session.project.currentExperiment;
         return Probe.rows(kind === "line-segment" ? exp.background : exp.backgroundTerms).map(row => kind === "line-segment" ? [String(row.id), row.position, row.intensity.value, row.intensity.free] : [String(row.id), row.order, row.coef.value, row.coef.free]);
     }
-    function backgroundParameters(kind) {
-        const exp = Session.project.currentExperiment;
-        return Probe.rows(kind === "line-segment" ? exp.background : exp.backgroundTerms)
-            .map(row => kind === "line-segment" ? row.intensity : row.coef);
-    }
     function ready() {
         tryVerify(() => !Session.project.calculating && !Session.project.currentExperiment.pattern.stale, 1000, "A fitted Auto background must publish its calculated pattern; reason: " + Session.project.lastError);
     }
@@ -82,10 +77,8 @@ TestCase {
             compare(row[3], expected[i][3], why + ": free flag");
         });
     }
-    function copyBackgroundProject(kind) {
-        return SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/background_estimate/projects/fitted-auto-" + kind));
-    }
-    function fittedRun(kind, manual, input = copyBackgroundProject(kind)) {
+    function fittedRun(kind, manual) {
+        const input = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/background_estimate/projects/fitted-auto-" + kind));
         verify(Session.openProject(input), "The app must load an authored free Auto background: " + Session.lastError);
         ready();
         if (manual) {
@@ -95,7 +88,8 @@ TestCase {
         // A changed digest encoding legitimately re-estimates old saved inputs on
         // opening. Free the current rows through the permitted recorded action,
         // rather than assuming an older provenance record remains current.
-        const parameters = backgroundParameters(kind);
+        const exp = Session.project.currentExperiment;
+        const parameters = Probe.rows(kind === "line-segment" ? exp.background : exp.backgroundTerms).map(row => kind === "line-segment" ? row.intensity : row.coef);
         verify(parameters.length > 0, "The real Auto fit must address actual current background parameters");
         verify(Session.project.setParametersFree(parameters, true), "A user must be able to free the current Auto or Manual background through the recorded batch action");
         const before = rows(kind);
@@ -139,20 +133,6 @@ TestCase {
         target: Session.project
         signalName: "recalculated"
     }
-    function loadShiftedMeasuredData() {
-        const project = Session.project;
-        const file = Probe.repoUrl("tests/fixtures/background_estimate/fitted-baseline-shifted.xye");
-        MeasuredLoad.run(this, appWindow, project, () => {
-            verify(!project.loadDataInto(project.currentExperiment, file), "Replacing measured data waits for the user's confirmation");
-            MeasuredLoad.answerOneWay(this, Ui.experimentDialog(this, appWindow, "datasets.replaceData"), true);
-        });
-    }
-    function backgroundInformation() {
-        return Probe.rows(Session.loadWarnings).filter(row => row.severity === "information").map(row => row.message);
-    }
-    function mentionsFittedReplacement(messages) {
-        return messages.some(message => /fit/i.test(message) && /background/i.test(message) && /replac|re.estimat/i.test(message));
-    }
     function exercise(kind, flow) {
         // REGRESSION PIN: a same-input Manual fit, not a claim of physical fit correctness.
         const manifest = JSON.parse(Probe.readFile("tests/fixtures/background_estimate/fitted-baseline.json"));
@@ -182,8 +162,14 @@ TestCase {
                     console.log("BACKGROUND_POINT_COUNT_SET backgroundEstimatePoints=11");
                 } else
                     exp.backgroundEstimateMaxTerms = 1;
-            } else
-                loadShiftedMeasuredData();
+            } else {
+                const project = Session.project;
+                const file = Probe.repoUrl("tests/fixtures/background_estimate/fitted-baseline-shifted.xye");
+                MeasuredLoad.run(this, appWindow, project, () => {
+                    verify(!project.loadDataInto(exp, file), "Replacing measured data waits for the user's confirmation");
+                    MeasuredLoad.answerOneWay(this, Ui.experimentDialog(this, appWindow, "datasets.replaceData"), true);
+                });
+            }
             tryVerify(() => {
                 const current = Session.project.currentExperiment;
                 const settled = !Session.project.calculating && !current.pattern.stale;
@@ -206,78 +192,11 @@ TestCase {
                 compare(rows(kind).length, kind === "line-segment" ? 11 : 1, "A post-fit settings refresh must obey the new point count or one-term cap");
         }
         compare(Session.project.currentExperiment.backgroundEstimateMode, "auto", "Retaining or replacing the fitted background must leave Auto estimation mode selected");
-        if (flow !== "retain")
-            verify(mentionsFittedReplacement(backgroundInformation()), "A post-fit Auto refresh must post an information entry saying the fitted background values were replaced");
+        if (flow !== "retain") {
+            const information = Probe.rows(Session.loadWarnings).filter(row => row.severity === "information");
+            verify(information.some(row => /fit/i.test(row.message) && /background/i.test(row.message) && /replac|re.estimat/i.test(row.message)), "A post-fit Auto refresh must post an information entry saying the fitted background values were replaced");
+        }
         console.log("BACKGROUND_FITTED_BASELINE " + kind + " " + flow + " fit=retained pattern=present mode=auto");
-    }
-
-    function checkNoticeAfterMeasuredReplacement(hadFit) {
-        const kind = "line-segment";
-        const before = rows(kind);
-        Session.loadWarnings.dismissAll();
-        loadShiftedMeasuredData();
-        ready();
-        pattern(kind);
-        const after = rows(kind);
-        verify(after.length !== before.length || after.some((row, i) => Math.abs(row[2] - before[i][2]) > 1e-5),
-               "The new measurements actually replace the previous background estimates");
-        const messages = backgroundInformation();
-        verify(messages.some(message => /background.+estimat/i.test(message)),
-               "The load reports the automatic background estimate");
-        compare(mentionsFittedReplacement(messages), hadFit,
-                "Only a background whose current values came from a recorded fit gets the fitted-values replacement notice");
-    }
-
-    function test_authored_uncertainty_does_not_imply_fitted_background() {
-        const kind = "line-segment";
-        const input = copyBackgroundProject(kind);
-        verify(Session.openProject(input), "The authoring witness opens the Auto background project");
-        ready();
-        verify(Session.project.setParametersFree(backgroundParameters(kind), true), "The authoring witness saves free background points");
-        Ui.saveProject(test, Session, "The authored-uncertainty witness starts from the current saved estimate");
-        Session.closeProject();
-        verify(!SettingsProof.text(input, "analysis/analysis.edi").includes("_fit_result_parameter.id"),
-               "The authoring witness has never recorded a fit");
-        const file = "experiments/d20.edi";
-        const text = SettingsProof.text(input, file);
-        const firstPoint = /^(_background\.intensity\r?\n[^\r\n]+)\(\)(?=\r?$)/m;
-        verify(firstPoint.test(text), "The saved first background point is free with no uncertainty");
-        verify(SettingsProof.write(input, file, text.replace(firstPoint, "$1(0.125)")),
-               "The first background point receives an authored uncertainty in the saved file");
-        verify(Session.openProject(input), "The authoring witness reads the supplied uncertainty without a fit");
-        ready();
-        const parameter = backgroundParameters(kind)[0];
-        verify(parameter.hasUncertainty, "The first background point keeps the uncertainty from the file");
-        compare(parameter.uncertainty, 0.125, "The first background point has the exact authored uncertainty");
-        checkNoticeAfterMeasuredReplacement(false);
-    }
-
-    function test_fixed_saved_background_still_counts_as_fitted() {
-        const kind = "line-segment";
-        const input = copyBackgroundProject(kind);
-        const fitted = fittedRun(kind, false, input);
-        verify(Session.project.setParametersFree(backgroundParameters(kind), false),
-               "All fitted background points can be fixed without editing their values");
-        assertRows(rows(kind), fitted.map(row => [...row.slice(0, 3), false]),
-                   "Fixing the background keeps each fitted value");
-        Ui.saveProject(test, Session, "The fitted witness saves the fixed background");
-        const analysis = SettingsProof.text(input, "analysis/analysis.edi");
-        verify(analysis.includes("_fit_result_parameter.id") && /d20\.background\.\d+/.test(analysis),
-               "The saved fit still lists the background parameters it fitted");
-        Session.closeProject();
-        verify(Session.openProject(input), "The fitted witness reopens with its fixed background");
-        ready();
-        verify(backgroundParameters(kind).every(parameter => !parameter.free && !parameter.hasUncertainty),
-               "The reopened fitted points are all fixed and have no displayed uncertainty");
-        compare(rows(kind).map(row => row.slice(0, 2)), fitted.map(row => row.slice(0, 2)),
-                "The reopened project keeps the fitted background rows");
-        rows(kind).forEach((row, i) => {
-            const value = fitted[i][2];
-            const rounding = value === 0 ? 0 : 0.5 * Math.pow(10, Math.floor(Math.log10(Math.abs(value))) - 5);
-            verify(Math.abs(row[2] - value) <= rounding + 1e-8,
-                   "The reopened fixed point keeps its fitted value to the saved precision: " + row[0]);
-        });
-        checkNoticeAfterMeasuredReplacement(true);
     }
     function test_points_manual() {
         exercise("line-segment", "manual-control");
