@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import math
 import sys
+from collections import Counter, defaultdict
 from pathlib import Path
 
 TABLE = Path(__file__).resolve().parent / 'ci-shards.json'
@@ -167,17 +168,31 @@ def app_tier_loads(shards: list[dict]) -> list[float]:
     return [shard['seconds'] if shard['app_python'] else math.inf for shard in shards]
 
 
-def app_parts(seconds: list[float], start: list[float], *, seed_parts: bool = False) -> list[int]:
-    """Place the ordered units on the lightest eligible parts, seeding night app jobs."""
+def app_parts(
+    seconds: list[float],
+    start: list[float],
+    *,
+    seed_parts: bool = False,
+    spread: list[str | None] | None = None,
+) -> list[int]:
+    """Seed eligible parts, then balance their load, spreading pieces of each named file."""
     loads = list(start)
     eligible = [index for index in range(len(loads)) if math.isfinite(loads[index])]
     seed_parts = seed_parts or len(eligible) != len(loads)
     unassigned = iter(sorted(eligible, key=loads.__getitem__) if seed_parts else ())
+    groups = spread if spread is not None else [None] * len(seconds)
+    assignments: dict[str, Counter[int]] = defaultdict(Counter)
     parts = []
-    for took in seconds:
+    for took, group in zip(seconds, groups, strict=True):
+        placed = assignments[group] if group is not None else None
         index = next(unassigned, None)
         if index is None:
-            index = min(eligible, key=loads.__getitem__)
+            if placed is None:
+                index = min(eligible, key=loads.__getitem__)
+            else:
+                _, _, index = min((placed[part], loads[part], part) for part in eligible)
+        if placed is not None:
+            placed[index] += 1
         loads[index] += took
         parts.append(index)
     return parts

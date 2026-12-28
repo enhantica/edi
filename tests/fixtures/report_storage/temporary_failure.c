@@ -3,16 +3,27 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include "../project_output/fault_interpose.h"
+
+DECLARE_REAL(rename);
+static const char* failure_target;
+static const char* receipt_path;
+
+__attribute__((constructor)) static void load_fixture(void) {
+    LOAD_REAL(rename);
+    failure_target = fault_setting("TEMPORARY_FAILURE_TARGET");
+    receipt_path = fault_setting("TEMPORARY_FAILURE_RECEIPT");
+}
+
 static int refuse(const char* operation, const char* to) {
-    const char* target = getenv("TEMPORARY_FAILURE_TARGET");
-    static int fired = 0;
-    if (!fired && target && !strcmp(target, to)) {
-        fired = 1;
-        const char* receipt = getenv("TEMPORARY_FAILURE_RECEIPT");
+    const char* target = failure_target;
+    static atomic_flag fired = ATOMIC_FLAG_INIT;
+    if (target && !strcmp(target, to) && !atomic_flag_test_and_set(&fired)) {
+        const char* receipt = receipt_path;
         int file = receipt ? open(receipt, O_CREAT | O_WRONLY | O_APPEND, 0600) : -1;
         if (file >= 0) {
             write(file, "rename-after-write\n", 19);
@@ -27,7 +38,7 @@ static int refuse(const char* operation, const char* to) {
 }
 
 int FAULT(rename)(const char* from, const char* to) {
-    int (*original)(const char*, const char*) = REAL(rename);
+    int (*original)(const char*, const char*) = CACHED_REAL(rename);
     if (refuse("rename", to)) return -1;
     return original(from, to);
 }

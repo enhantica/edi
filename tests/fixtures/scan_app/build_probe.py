@@ -38,11 +38,14 @@ def fingerprint(root):
 
 
 def fixture_fingerprint(root):
-    return {
+    local = {
         path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in sorted(root.rglob('*'))
         if path.is_file() and path.suffix in {'.cpp', '.hpp', '.py', '.txt'}
     }
+    shared = '../project_output/fault_interpose.h'
+    local[shared] = hashlib.sha256((root / shared).read_bytes()).hexdigest()
+    return local
 
 
 def fingerprint_headers(root):

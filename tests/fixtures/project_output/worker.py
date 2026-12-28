@@ -17,9 +17,16 @@ if len(sys.argv) > 4:
     project._dry_run_into(sys.argv[4])
 
 
+arm_scan_fault = None
+if os.environ.get('SCAN_FAULT_READ_PATH'):
+    arm_scan_fault = ctypes.CDLL(None).edi_scan_fault_arm
+    arm_scan_fault.argtypes = []
+    arm_scan_fault.restype = None
+
+
 def iteration(_step):
-    if os.environ.get('SCAN_FAULT_READ_PATH'):
-        ctypes.CDLL(None).setenv(b'SCAN_FAULT_ARMED', b'1', 1)
+    if arm_scan_fault is not None:
+        arm_scan_fault()
 
 
 print('scan-enter', flush=True)

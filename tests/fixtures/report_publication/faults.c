@@ -4,33 +4,73 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <sys/uio.h>
 #include <unistd.h>
 #include "../project_output/fault_interpose.h"
 
-static void receipt(const char* event, const char* path) {
-    const char* log = getenv("EDI_REPORT_FAULT_LOG");
-    if (!log) return;
-    int fd = open(log, O_WRONLY | O_CREAT | O_APPEND, 0600);
+DECLARE_REAL(write);
+DECLARE_REAL(writev);
+DECLARE_REAL(close);
+DECLARE_REAL(fclose);
+DECLARE_REAL(rename);
+
+struct report_fault {
+    struct report_fault* previous;
+    char* directory;
+    char* kind;
+    char* log;
+};
+
+/* The runner may rearm from its main thread while a worker is writing. Publish whole,
+ * immutable snapshots and retain them until the process exits, including cleared ones. */
+static _Atomic(const struct report_fault*) active;
+static struct report_fault* configurations;
+_Static_assert(ATOMIC_POINTER_LOCK_FREE == 2, "Report fault dispatch must be lock-free");
+
+void edi_report_fault_configure(const char* directory, const char* kind, const char* log) {
+    if (!directory || !kind) {
+        atomic_store_explicit(&active, NULL, memory_order_release);
+        return;
+    }
+    struct report_fault* next = malloc(sizeof(*next));
+    if (!next) abort();
+    *next = (struct report_fault){configurations, strdup(directory), strdup(kind), log ? strdup(log) : NULL};
+    if (!next->directory || !next->kind || (log && !next->log)) abort();
+    configurations = next;
+    atomic_store_explicit(&active, next, memory_order_release);
+}
+
+__attribute__((constructor)) static void load_report_faults(void) {
+    LOAD_REAL(write);
+    LOAD_REAL(writev);
+    LOAD_REAL(close);
+    LOAD_REAL(fclose);
+    LOAD_REAL(rename);
+    edi_report_fault_configure(getenv("EDI_REPORT_FAULT_DIR"), getenv("EDI_REPORT_FAULT_KIND"),
+                               getenv("EDI_REPORT_FAULT_LOG"));
+}
+
+static void receipt(const struct report_fault* fault, const char* event, const char* path) {
+    if (!fault->log) return;
+    int fd = open(fault->log, O_WRONLY | O_CREAT | O_APPEND, 0600);
     if (fd < 0) return;
-    ssize_t (*real_write)(int, const void*, size_t) = REAL(write);
-    real_write(fd, event, strlen(event));
-    real_write(fd, " ", 1);
-    real_write(fd, path, strlen(path));
-    real_write(fd, "\n", 1);
-    close(fd);
+    const struct iovec pieces[] = {
+        fault_text(event), fault_text(" "), fault_text(path), fault_text("\n"),
+    };
+    CACHED_REAL(writev)(fd, pieces, 4);
+    CACHED_REAL(close)(fd);
 }
 static int write_set_file(const char* path, const char* directory, const char* name) {
     const char* slash = strrchr(directory, '/');
     if (!slash) return 0;
-    char prefix[PATH_MAX];
-    int size = snprintf(prefix, sizeof(prefix), "%.*s/.crysta-write-", (int)(slash - directory), directory);
-    if (size < 0 || size >= (int)sizeof(prefix) || strncmp(path, prefix, (size_t)size)) return 0;
-    const char* leaf = strchr(path + size, '/');
+    const size_t size = (size_t)(slash - directory);
+    const char marker[] = "/.crysta-write-";
+    if (strncmp(path, directory, size) || strncmp(path + size, marker, sizeof(marker) - 1)) return 0;
+    const char* leaf = strchr(path + size + sizeof(marker) - 1, '/');
     return leaf && !strcmp(leaf + 1, name);
 }
 /* HTML, CIF and report settings share the same staged filename. Match the settings record. */
@@ -47,87 +87,91 @@ static int staged_settings(const char* path) {
     if (fd < 0) return 0;
     char bytes[512];
     ssize_t size = read(fd, bytes, sizeof(bytes));
-    int (*real_close)(int) = REAL(close);
-    real_close(fd);
+    CACHED_REAL(close)(fd);
     return size > 0 && settings_bytes(bytes, (size_t)size);
 }
-static int target(int fd, char* path, const void* buffer, size_t size) {
-    const char* directory = getenv("EDI_REPORT_FAULT_DIR");
-    const char* kind = getenv("EDI_REPORT_FAULT_KIND");
-    if (!directory || !kind || !strcmp(kind, "settings") || !strcmp(kind, "scan-rename") ||
-        !strcmp(kind, "scan-clear")) return 0;
-#ifdef __APPLE__
-    if (fcntl(fd, F_GETPATH, path) != 0) return 0;
-#else
-    char link[64];
-    snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
-    ssize_t n = readlink(link, path, PATH_MAX - 1);
-    if (n < 0) return 0;
-    path[n] = 0;
-#endif
+static int target(const struct report_fault* fault, int fd, char* path, const void* buffer, size_t size) {
+    const char* directory = fault->directory;
+    const char* kind = fault->kind;
+    if (!strcmp(kind, "settings") || !strcmp(kind, "scan-rename") || !strcmp(kind, "scan-clear") ||
+        !fault_descriptor_path(fd, path, PATH_MAX)) return 0;
     if (!strcmp(kind, "settings-write") || !strcmp(kind, "settings-close")) {
         if (!write_set_file(path, directory, "new-0")) return 0;
         if (!strcmp(kind, "settings-write")) return size && settings_bytes(buffer, size);
         return size == 0 && staged_settings(path);
     }
-    /* A report is staged beside the project's other writes, told apart by its first bytes. */
-    if (!strcmp(kind, "html") && write_set_file(path, directory, "new-0")) {
+    const int pdf = !strcmp(kind, "pdf");
+    /* The shared stage is beside reports/. Only its content identifies the format. */
+    if ((pdf || !strcmp(kind, "html")) && write_set_file(path, directory, "new-0")) {
+        if (pdf) return size >= 4 && !memcmp(buffer, "%PDF", 4);
         const char tag[] = "<!doctype html";
-        return size >= sizeof(tag) - 1 && !strncasecmp(buffer, tag, sizeof(tag) - 1);
+        if (size < sizeof(tag) - 1) return 0;
+        const unsigned char* text = buffer;
+        for (size_t i = 0; i < sizeof(tag) - 1; ++i) {
+            unsigned char character = text[i];
+            if (character >= 'A' && character <= 'Z') character += 'a' - 'A';
+            if (character != tag[i]) return 0;
+        }
+        return 1;
     }
     if (strncmp(path, directory, strlen(directory)) || path[strlen(directory)] != '/') return 0;
     const char* base = path + strlen(directory) + 1;
-    if (!strcmp(kind, "pdf")) return strstr(base, ".pdf") != NULL || (size >= 4 && !memcmp(buffer, "%PDF", 4));
+    if (pdf) return strstr(base, ".pdf") != NULL || (size >= 4 && !memcmp(buffer, "%PDF", 4));
     return !strstr(base, "report.edi") && !strstr(base, ".pdf") && !strstr(base, ".cif");
 }
 ssize_t FAULT(write)(int fd, const void* buffer, size_t size) {
-    ssize_t (*real_write)(int, const void*, size_t) = REAL(write);
+    const struct report_fault* fault = atomic_load_explicit(&active, memory_order_acquire);
+    const int entered_errno = errno;
     char path[PATH_MAX];
-    if (size && target(fd, path, buffer, size)) {
-        real_write(fd, buffer, size < 64 ? size : 64);
-        receipt("write-after-open", path);
+    if (fault && size && target(fault, fd, path, buffer, size)) {
+        CACHED_REAL(write)(fd, buffer, size < 64 ? size : 64);
+        receipt(fault, "write-after-open", path);
         errno = ENOSPC;
         return -1;
     }
-    return real_write(fd, buffer, size);
+    errno = entered_errno;
+    return CACHED_REAL(write)(fd, buffer, size);
 }
 ssize_t FAULT(writev)(int fd, const struct iovec* vectors, int count) {
-    ssize_t (*real_writev)(int, const struct iovec*, int) = REAL(writev);
+    const struct report_fault* fault = atomic_load_explicit(&active, memory_order_acquire);
+    const int entered_errno = errno;
     char path[PATH_MAX];
-    if (count && target(fd, path, vectors[0].iov_base, vectors[0].iov_len)) {
-        ssize_t (*real_write)(int, const void*, size_t) = REAL(write);
-        real_write(fd, vectors[0].iov_base, vectors[0].iov_len < 64 ? vectors[0].iov_len : 64);
-        receipt("write-after-open", path);
+    if (fault && count > 0 && target(fault, fd, path, vectors[0].iov_base, vectors[0].iov_len)) {
+        CACHED_REAL(write)(fd, vectors[0].iov_base, vectors[0].iov_len < 64 ? vectors[0].iov_len : 64);
+        receipt(fault, "write-after-open", path);
         errno = ENOSPC;
         return -1;
     }
-    return real_writev(fd, vectors, count);
+    errno = entered_errno;
+    return CACHED_REAL(writev)(fd, vectors, count);
 }
 int FAULT(close)(int fd) {
-    int (*real_close)(int) = REAL(close);
-    const char* kind = getenv("EDI_REPORT_FAULT_KIND");
+    const struct report_fault* fault = atomic_load_explicit(&active, memory_order_acquire);
+    const int entered_errno = errno;
     char path[PATH_MAX];
-    if (kind && !strcmp(kind, "settings-close") && target(fd, path, "", 0)) {
-        int result = real_close(fd);
+    if (fault && !strcmp(fault->kind, "settings-close") && target(fault, fd, path, "", 0)) {
+        int result = CACHED_REAL(close)(fd);
         if (result != 0) return result;
-        receipt("close-after-write", path);
+        receipt(fault, "close-after-write", path);
         errno = EIO;
         return -1;
     }
-    return real_close(fd);
+    errno = entered_errno;
+    return CACHED_REAL(close)(fd);
 }
 int FAULT(fclose)(FILE* stream) {
-    int (*real_fclose)(FILE*) = REAL(fclose);
-    const char* kind = getenv("EDI_REPORT_FAULT_KIND");
+    const struct report_fault* fault = atomic_load_explicit(&active, memory_order_acquire);
+    const int entered_errno = errno;
     char path[PATH_MAX];
-    if (kind && !strcmp(kind, "settings-close") && target(fileno(stream), path, "", 0)) {
-        int result = real_fclose(stream);
+    if (fault && !strcmp(fault->kind, "settings-close") && target(fault, fault_fileno(stream), path, "", 0)) {
+        int result = CACHED_REAL(fclose)(stream);
         if (result != 0) return result;
-        receipt("close-after-write", path);
+        receipt(fault, "close-after-write", path);
         errno = EIO;
         return EOF;
     }
-    return real_fclose(stream);
+    errno = entered_errno;
+    return CACHED_REAL(fclose)(stream);
 }
 /* Both module placements and the retained multi-file staging route reach rename. */
 static int scan_temporary(const char* from, const char* to, const char* directory) {
@@ -136,42 +180,39 @@ static int scan_temporary(const char* from, const char* to, const char* director
     const char* leaf = to + n + 1;
     if (!*leaf || strchr(leaf, '/')) return 0;
     if (write_set_file(from, directory, "new-0")) return 1;
-    char expected[PATH_MAX];
-    int size = snprintf(expected, sizeof(expected), "%s.edi-staged", to);
-    if (size >= 0 && size < (int)sizeof(expected) && !strcmp(from, expected)) return 1;
-    size = snprintf(expected, sizeof(expected), "%s.tmp", to);
-    if (size >= 0 && size < (int)sizeof(expected) && !strcmp(from, expected)) return 1;
+    if (fault_suffix(from, to, ".edi-staged") || fault_suffix(from, to, ".tmp")) return 1;
     const char* slash = strrchr(directory, '/');
     if (!slash) return 0;
-    size = snprintf(expected, sizeof(expected), "%.*s/.%s.tmp",
-                    (int)(slash - directory), directory, leaf);
-    return size >= 0 && size < (int)sizeof(expected) && !strcmp(from, expected);
+    const size_t parent = (size_t)(slash - directory);
+    return !strncmp(from, directory, parent) && !strncmp(from + parent, "/.", 2) &&
+           fault_suffix(from + parent + 2, leaf, ".tmp");
 }
 int FAULT(rename)(const char* from, const char* to) {
-    int (*real_rename)(const char*, const char*) = REAL(rename);
-    const char* directory = getenv("EDI_REPORT_FAULT_DIR");
-    const char* kind = getenv("EDI_REPORT_FAULT_KIND");
-    if (directory && kind && !strcmp(kind, "settings") &&
+    const struct report_fault* fault = atomic_load_explicit(&active, memory_order_acquire);
+    if (!fault) return CACHED_REAL(rename)(from, to);
+    const char* directory = fault->directory;
+    const char* kind = fault->kind;
+    if (!strcmp(kind, "settings") &&
         !strncmp(to, directory, strlen(directory)) && !strcmp(to + strlen(directory), "/report.edi")) {
-        receipt("settings-rename", to);
+        receipt(fault, "settings-rename", to);
         errno = EACCES;
         return -1;
     }
-    if (directory && kind && !strcmp(kind, "scan-rename") &&
+    if (!strcmp(kind, "scan-rename") &&
         scan_temporary(from, to, directory)) {
-        receipt("scan-rename-after-write", to);
+        receipt(fault, "scan-rename-after-write", to);
         errno = EACCES;
         return -1;
     }
-    if (directory && kind && !strcmp(kind, "scan-clear") &&
+    if (!strcmp(kind, "scan-clear") &&
         !strncmp(from, directory, strlen(directory)) &&
         !strcmp(from + strlen(directory), "/results-provenance.csv") &&
         write_set_file(to, directory, "old-1")) {
-        receipt("scan-clear-after-first-removal", from);
+        receipt(fault, "scan-clear-after-first-removal", from);
         errno = EACCES;
         return -1;
     }
-    return real_rename(from, to);
+    return CACHED_REAL(rename)(from, to);
 }
 
 INTERPOSE(write)

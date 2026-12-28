@@ -191,7 +191,7 @@ TestCase {
         panel = null;
         chooser = null;
     }
-    function press(item, why, startsFit) {
+    function press(item, why, startsFit, settle = true) {
         tryVerify(() => item.visible && item.enabled && Ui.exposed(item), 2000, "The real tutorial action is exposed and enabled: " + why);
         verify(waitForPolish(item), "Tutorial input follows its control's layout: " + why);
         app.update();
@@ -202,7 +202,8 @@ TestCase {
         verify(point !== null, "Tutorial input stays in the visible control rectangle: " + why);
         mouseClick(item, point.x, point.y);
         compare(clicked.count, 1, "One user click reaches the real tutorial action: " + why);
-        settleTour(startsFit ? item : null);
+        if (settle)
+            settleTour(startsFit ? item : null);
     }
     function settleTour(polishTarget) {
         OnboardingProbe.advanceClock(1000);
@@ -300,11 +301,14 @@ TestCase {
             }, 5000, "The introduction's Start reaches the first authored card");
         }
     }
-    function progress(number, total) {
+    function progress(number, total, fast = false) {
+        const label = one(panel, "tutorial.progress"), expected = "Step " + number + " of " + total;
         tryVerify(() => {
-            OnboardingProbe.advanceClock(16);
+            if (fast && label.text === expected)
+                return true;
+            OnboardingProbe.advanceClock(fast ? 150 : 16);
             OnboardingProbe.incubate(app);
-            return one(panel, "tutorial.progress").text === "Step " + number + " of " + total;
+            return label.text === expected;
         }, 5000, "Every actual navigation input publishes the requested step and total after its injected transition");
     }
     function next(number, total) {
@@ -325,6 +329,7 @@ TestCase {
                 panel.stop();
             verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"))), "A populated real project exposes every workflow control for callout placement");
             AppState.open(AppState.Page.Home);
+            finishPages();
             settleTour();
             start("interface");
             geometryIndex = 0;
@@ -1032,12 +1037,12 @@ TestCase {
         placementExample = example;
         placementScanned = scanned;
     }
-    function isolateLessonStep(data, selectStep = true) {
+    function isolateLessonStep(data, selectStep = true, exampleOverride = "") {
         // Placement and predecessor checks isolate a script step in the real host.
         // Sequential user navigation has its own gate; this does not pretend to replay it.
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
-        const example = stepExample(steps, data.index);
+        const example = exampleOverride || stepExample(steps, data.index);
         // Only a scan whose files are in the repository can be shown fitted.
         const scanned = step.target.startsWith("evolution.") && data.tutorial in JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).fittedDatasets;
         if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example || placementScanned !== scanned || Session.project === null)
@@ -1073,8 +1078,13 @@ TestCase {
             OnboardingProbe.advanceClock(1000);
             OnboardingProbe.incubate(app);
         }
-        if (app.appBarCentralTabs.currentIndex !== pageIndex)
+        if (selectStep) {
+            // Replace the initial card's queued page change with the one being measured.
+            selectAuthoredStep(data.index);
+            panel.show();
+        } else if (app.appBarCentralTabs.currentIndex !== pageIndex) {
             AppState.open(pageIndex);
+        }
         finishPages();
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
@@ -1082,8 +1092,7 @@ TestCase {
             return app.appBarCentralTabs.currentIndex === pageIndex;
         }, 2000, "The isolated census starts with the authored workflow page selected");
         if (selectStep) {
-            selectAuthoredStep(data.index);
-            panel.show();
+            settleCard();
             settleTour();
             verify(waitForPolish(app), "The isolated script step and its actual workflow page finish layout");
         }
@@ -1104,12 +1113,18 @@ TestCase {
         Ui.scrollIntoView(Ui.target(group));
     }
     function discoverStepControl(step, findFolded = false) {
-        const steps = scripts().find(entry => entry.id === panel.tutorial.id).steps;
-        const opener = steps.find(card => (card.check || "").split(";").includes("menu:" + step.target));
+        const opener = panel.tutorial
+            ? scripts().find(entry => entry.id === panel.tutorial.id).steps
+                .find(card => (card.check || "").split(";").includes("menu:" + step.target))
+            : undefined;
         if (opener) {
             // The entry of a menu the step before opens; the row before may have left it open.
-            if (requiredTargetItems(step.target).length === 0)
-                press(discoverStepControl(opener).item, "The learner opens the menu of " + step.target);
+            if (requiredTargetItems(step.target).length === 0) {
+                const button = discoverStepControl(opener).item;
+                app.update();
+                verify(waitForRendering(button), "The menu opener reaches the rendered table row before input: " + opener.target);
+                press(button, "The learner opens the menu of " + step.target);
+            }
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);
                 OnboardingProbe.incubate(app);
@@ -1315,8 +1330,8 @@ TestCase {
                 group.collapsed = true;
                 selectAuthoredStep(index);
                 panel.show();
-                settleTour();
-                verify(!group.collapsed, "The app opens the folded group of its step: " + steps[index].target);
+                settleCard();
+                tryVerify(() => !group.collapsed, 2000, "The app opens the folded group of its step: " + steps[index].target);
             }
             verify(Ui.rendered(found.item), "The step's field is shown in its open group: " + step.target);
             return;
@@ -1878,6 +1893,8 @@ TestCase {
             return Session.project && Session.project.name === "dew" && authoredStep === index + 2;
         }, 3000, "Manual creation accepts dew and automatically advances beyond the closing name field");
         compare(dialog.visible, false, "The completed creation dialog closes");
+        finishPages();
+        settleCard();
         const step = steps[index + 2], current = liveTarget(step.target);
         verify(panel.visible && panel.opacity > 0.99, "The next callout remains visibly open after the target dialog closes");
         const sidebar = step.target.startsWith("sideBar.tab.") ? step.target : (String(step.via || "").startsWith("sideBar.tab.") ? step.via : "sideBar.tab.basic");
@@ -1889,6 +1906,139 @@ TestCase {
             verify(Geometry.distance(bodyBox(), targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The next visible callout attaches beside its own live target");
             verify(Geometry.pointDistance(paintedPointer().tip, targetBox) <= 4, "The next callout pointer reaches its live target after modal destruction");
         }
+    }
+    function observeColdTutorialCard(step, trigger, label) {
+        const since = Date.now();
+        let first, painted;
+        const observe = () => {
+            if (painted || !panel.opened || panel.settling || panel.shownStep !== panel.step ||
+                panel.current?.target !== step.target || panel.opacity < 0.99 ||
+                app.appBarCentralTabs.currentIndex !== workflowPages[step.page])
+                return;
+            const page = Ui.page(app);
+            if (step.page !== "home" && !page?.item)
+                return;
+            const control = Ui.control(Probe, app, step.target);
+            const shape = Render.descendants(panel.background)
+                .find(item => OnboardingProbe.inheritsType(item, "QQuickShape"));
+            const box = shape?.boundingRect;
+            const points = box && (box.x < -2 || box.y < -2 ||
+                box.x + box.width > shape.width + 2 || box.y + box.height > shape.height + 2);
+            const frame = {
+                elapsed: Date.now() - since, built: app.pagesBuilt, wanted: app.pagesWanted,
+                pointer: Boolean(control && panel.placedTarget === control && points && panel.side)
+            };
+            if (!first)
+                first = frame;
+            if (frame.pointer)
+                painted = frame;
+        };
+        app.frameSwapped.connect(observe);
+        try {
+            trigger();
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(150);
+                OnboardingProbe.incubate(app);
+                app.update();
+                return first !== undefined;
+            }, 5000, "The original window renders the named tutorial card on its own ready page");
+            if (!painted) {
+                for (const until = Date.now() + 3000; !painted && Date.now() < until;) {
+                    OnboardingProbe.advanceClock(150);
+                    OnboardingProbe.incubate(app);
+                    app.update();
+                    wait(50);
+                }
+            }
+        } finally {
+            app.frameSwapped.disconnect(observe);
+        }
+        console.info("COLD_TUTORIAL_CARD " + JSON.stringify({label, target: step.target, first, painted: painted ?? null}));
+        verify(first.built < first.wanted, "The first presented card is observed while later workflow pages still build");
+        verify(first.pointer, "The first presented card paints its pointer to the visible named control");
+    }
+
+    function test_cold_create_tutorial_handoff_data() {
+        return test_manual_project_name_preserves_the_callout_and_context_data();
+    }
+    function test_cold_create_tutorial_handoff(data) {
+        // The settled test covers selecting the lesson through the Home list.
+        // Begin this witness at the authored Create instruction on a cold window.
+        const entry = scripts().find(tutorial => tutorial.id === data.lesson);
+        const startIndex = entry.steps.findIndex(step => step.target === "createProject.name") - 1;
+        verify(startIndex >= 0, "The lesson has the action that opens the real name field");
+        OnboardingProbe.startClock();
+        panel.begin(entry, false);
+        panel.open();
+        selectAuthoredStep(startIndex);
+        panel.show();
+        let create;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(150);
+            OnboardingProbe.incubate(app);
+            create = Ui.control(Probe, app, entry.steps[startIndex].target);
+            return create && create.enabled && !panel.settling;
+        }, 5000, "The Project card and its own Create control are ready");
+        press(create, "Open the Create project dialog from its Project card");
+        let dialog;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(150);
+            OnboardingProbe.incubate(app);
+            dialog = SettingsProof.creationDialog(app);
+            return dialog?.opened && authoredStep === startIndex + 1 && !panel.settling;
+        }, 5000, "Opening the actual Project dialog reaches the authored name instruction");
+        const nextStep = entry.steps[authoredStep + 2];
+        dialog.projectParentDirectory = String(SettingsProof.emptyDirectory());
+        verify(SettingsProof.type(findChild(dialog, "createProject.name"), "dew"), "The learner enters a different valid name in the real dialog");
+        observeColdTutorialCard(nextStep, () => press(dialog.standardButton(Dialog.Ok), "Create dew manually"), data.lesson);
+        verify(!dialog.visible && Session.project?.name === "dew", "The first actual Create action accepts the name and closes its dialog");
+    }
+
+    function test_cold_tour_project_handoff_data() {
+        return [{tag: "interface", id: "interface"}, {tag: "tour-sidebar", id: "tour-sidebar"}];
+    }
+    function test_cold_tour_project_handoff(data) {
+        const entry = scripts().find(tutorial => tutorial.id === data.id);
+        const index = entry.steps.findIndex(step => step.page === "project" && step.target === "appBar.tab.structure");
+        verify(index >= 0, "The tour has the Project card that offers the Structure tab");
+        OnboardingProbe.startClock();
+        observeColdTutorialCard(entry.steps[index], () => {
+            verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The cold handoff uses the tour's real measured LBCO project");
+            panel.begin(entry, false);
+            panel.open();
+            selectAuthoredStep(index);
+            panel.show();
+        }, data.id);
+        let tab;
+        tryVerify(() => {
+            tab = Ui.control(Probe, app, "appBar.tab.structure");
+            if (tab && tab.enabled)
+                return true;
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return false;
+        }, 5000, "Structure becomes actionable as soon as its page is ready");
+        let readyAtPress;
+        const observePress = () => {
+            if (tab.pressed)
+                readyAtPress = [app.pagesBuilt, app.pagesWanted];
+        };
+        tab.pressedChanged.connect(observePress);
+        try {
+            press(tab, "First offered Structure action");
+        } finally {
+            tab.pressedChanged.disconnect(observePress);
+        }
+        console.info("COLD_TUTORIAL_ACTION " + JSON.stringify({id: data.id, readyAtPress}));
+        verify(readyAtPress && readyAtPress[0] < readyAtPress[1], "The Structure pointer press reaches its ready tab during page preparation");
+        progress(index + 2, entry.steps.length);
+        compare(app.appBarCentralTabs.currentIndex, AppState.Page.Structure, "The first offered Structure action actually opens that page");
+    }
+
+    function test_cold_tour_workflow_pointer() {
+        const step = tourSteps("interface")[0];
+        compare(step.target, "appBar.workflow", "The first Interface card points at Workflow");
+        observeColdTutorialCard(step, () => start("interface"), "interface-start");
     }
     function mentionedParameters(step, project) {
         if (step.page !== "analysis" || /correlat/i.test(step.text) || /fit\.results|statusBar\./.test(step.target))
@@ -2298,17 +2448,21 @@ TestCase {
         analysis: AppState.Page.Analysis,
         report: AppState.Page.Report
     })
-    function settleCard() {
+    function settleCard(fast = false) {
+        const settled = () => !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
+        if (fast && settled())
+            return;
         // The card waits up to three real seconds for its control to stay in place.
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
             OnboardingProbe.incubate(app);
-            return !panel.settling && panel.shownStep === panel.step && panel.opacity === 1;
+            return settled();
         }, 5000, "The card finishes moving to its step before it is measured");
     }
-    function proveStepContext(step) {
-        finishPages();
-        settleCard();
+    function proveStepContext(step, currentPageOnly = false) {
+        if (!currentPageOnly)
+            finishPages();
+        settleCard(currentPageOnly);
         compare(app.appBarCentralTabs.currentIndex, workflowPages[step.page], "Each step establishes its own correct workflow page");
         const page = Ui.page(app);
         if (!step.target) {
@@ -2579,126 +2733,161 @@ TestCase {
         });
         return Object.values(last).sort((one, other) => one - other);
     }
-    function test_tour_context_survives_page_and_tab_changes_data() {
-        const rows = [];
-        for (const id of ["interface", "tour-sidebar"])
-            for (const way of ["jump", "back"])
-                rows.push({tag: id + "-" + way, id: id, way: way});
+    function walkRows(name, rows) {
+        const roster = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases/"), "short_walks.json"));
+        compare(rows.map(row => row.tag), roster[name], "The short-walk schedule contains every authored check in order: " + name);
         return rows;
     }
-    function test_tour_context_survives_page_and_tab_changes(data) {
-        // Class: history-dependent tour context across pages and tabs.
-        // Accident: Back or a direct jump enters a step after another page or tab was open.
-        start(data.id);
-        const steps = tourSteps(data.id), tabs = tourTabs(data.id), contexts = {}, problems = [];
-        let compared = 0;
-        verify(new Set(tabs.map(index => steps[index].page)).size >= 5, "The walk visits every workflow page of the tour");
-        // What a step stands on; the rows of two steps measure its card and pointer.
-        const contextOf = step => {
-            settleCard();
-            const name = step.target;
-            let control = Ui.control(Probe, app, name);
-            for (const until = Date.now() + 5000; name && !control && Date.now() < until;) {
-                wait(50);
-                OnboardingProbe.advanceClock(100);
-                OnboardingProbe.incubate(app);
-                control = Ui.control(Probe, app, name);
-            }
-            return JSON.stringify({page: app.appBarCentralTabs.currentIndex, tabs: selectedContext(), shown: !name || control !== null, folded: name.startsWith("group.") && control !== null && control.collapsed});
-        };
-        const enterForward = index => {
-            enterTourStep(index - 1);
-            next(index + 1, steps.length);
-            contexts[index] = contextOf(steps[index]);
-            const forward = JSON.parse(contexts[index]);
-            verify(forward.page === workflowPages[steps[index].page] && forward.shown && !forward.folded, "Next opens the step on its own page with its control in view: " + steps[index].target);
-        };
-        const compareContext = (index, way) => {
-            progress(index + 1, steps.length);
-            const context = contextOf(steps[index]);
-            ++compared;
-            if (context !== contexts[index])
-                problems.push({step: index + 1, target: steps[index].target, way: way, found: JSON.parse(context), forward: JSON.parse(contexts[index])});
-        };
-        if (data.way === "jump") {
+    function test_tour_context_survives_page_and_tab_changes_data() {
+        const rows = [];
+        for (const id of ["interface", "tour-sidebar"]) {
+            const steps = tourSteps(id), tabs = tourTabs(id);
+            verify(new Set(tabs.map(index => steps[index].page)).size >= 5, "The walk visits every workflow page of the tour");
             verify(tabs.some(index => index % 2 === 0), "Next also leads from an even step to the next odd one");
-            for (const index of tabs)
-                enterForward(index);
-            // Far apart and in both directions: each jump changes the page.
             const half = Math.ceil(tabs.length / 2);
+            const jumps = [];
             for (let turn = 0; turn < half; ++turn) {
-                for (const index of [tabs[turn + half], tabs[turn]].filter(index => index !== undefined)) {
-                    enterTourStep(index);
-                    compareContext(index, "jump");
-                }
+                if (turn + half < tabs.length)
+                    jumps.push(tabs[turn + half]);
+                jumps.push(tabs[turn]);
             }
-        } else {
-            // The step that opens the next page stands on the page before it.
+            jumps.forEach((index, turn) => rows.push({tag: id + "-jump-" + (index + 1), id, index, from: turn ? jumps[turn - 1] : tabs[tabs.length - 1], way: "jump"}));
             const borders = steps.map((step, index) => index).filter(index => index && index + 1 < steps.length && steps[index + 1].page !== steps[index].page);
-            for (const index of borders) {
-                enterForward(index);
-                enterTourStep(index + 1);
-                press(one(panel, "tutorial.back"), "Back over the page border");
-                compareContext(index, "back over the page border");
-            }
-            // Next opens the tab a step asks for; Back twice comes to the step before it.
+            verify(borders.length >= 4, "Back crosses every workflow page border in the tour");
+            for (const index of borders)
+                rows.push({tag: id + "-page-" + (index + 1), id, index, way: "page"});
             for (let index = 1; index + 2 < steps.length; ++index) {
                 const asks = steps[index + 1];
-                if (!String(asks.check).startsWith("open:") || asks.target.endsWith(".correlations") || !steps[index].target || steps[index].target === "fit.results.ok" || steps[index].page !== asks.page)
-                    continue;
-                enterForward(index);
-                next(index + 2, steps.length);
-                next(index + 3, steps.length);
-                press(one(panel, "tutorial.back"), "Back to the step that asks for the tab");
-                progress(index + 2, steps.length);
-                press(one(panel, "tutorial.back"), "Back to the step before it");
-                compareContext(index, "back past an opened tab");
+                if (String(asks.check).startsWith("open:") && !asks.target.endsWith(".correlations") && steps[index].target && steps[index].target !== "fit.results.ok" && steps[index].page === asks.page)
+                    rows.push({tag: id + "-tab-" + (index + 1), id, index, way: "tab"});
             }
         }
-        verify(compared >= 4, "The walk compares a step on each side of every page border: " + compared);
-        // ADR-0064: every step sets up its whole context itself, the same on Next, Back or a jump.
-        verify(problems.length === 0, "Back and jumps across pages and tabs open what Next opens: " + JSON.stringify(problems));
+        return walkRows("test_tour_context_survives_page_and_tab_changes", rows);
+    }
+    function showWalkStep(index) {
+        selectAuthoredStep(index);
+        panel.show();
+        settleCard(true);
+    }
+    function beginWalkAt(id, index) {
+        const entry = scripts().find(tutorial => tutorial.id === id);
+        verify(entry, "The isolated walk names a shipped tutorial: " + id);
+        const first = entry.steps[index];
+        if (first.target.includes(".tab.") && first.check === "open:" + first.target) {
+            const page = workflowPages[first.page];
+            AppState.open(page);
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(150);
+                OnboardingProbe.incubate(app);
+                const tab = Ui.control(Probe, app, first.target);
+                return app.appBarCentralTabs.currentIndex === page && Ui.page(app)?.item &&
+                    tab && tab.enabled;
+            }, 5000, "The preceding card sees its own ready tab before tracking the learner's action");
+        }
+        panel.begin(entry, false);
+        // Select the isolated card before the initial Home reveal can queue another page.
+        selectAuthoredStep(index);
+        panel.show();
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(150);
+            return panel.opened;
+        }, 2000, "The original callout opens on its isolated step");
+        settleCard(true);
+        compare(authoredStep, index, "The isolated fixture leaves the authored card waiting for the actual input");
+        return entry.steps;
+    }
+    function walkNext(number, total) {
+        press(one(panel, "tutorial.next"), "Next at step " + (number - 1), false, false);
+        progress(number, total, true);
+    }
+    function walkContext(step) {
+        settleCard(true);
+        const name = step.target;
+        let control = Ui.control(Probe, app, name);
+        for (const until = Date.now() + 5000; name && !control && Date.now() < until;) {
+            wait(50);
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            control = Ui.control(Probe, app, name);
+        }
+        return {page: app.appBarCentralTabs.currentIndex, tabs: selectedContext(), shown: !name || control !== null, folded: name.startsWith("group.") && control !== null && control.collapsed};
+    }
+    function test_tour_context_survives_page_and_tab_changes(data) {
+        // Compare one real forward transition with the same destination reached through Back or a jump.
+        OnboardingProbe.startClock();
+        verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The context comparison uses the tour's measured LBCO project");
+        const index = data.index, steps = beginWalkAt(data.id, index - 1), target = steps[index];
+        walkNext(index + 1, steps.length);
+        const forward = walkContext(target);
+        verify(forward.page === workflowPages[target.page] && forward.shown && !forward.folded, "Next opens the step on its own page with its control in view: " + target.target);
+        if (data.way === "jump") {
+            showWalkStep(data.from);
+            showWalkStep(index);
+        } else if (data.way === "page") {
+            showWalkStep(index + 1);
+            press(one(panel, "tutorial.back"), "Back over the page border", false, false);
+        } else {
+            walkNext(index + 2, steps.length);
+            walkNext(index + 3, steps.length);
+            press(one(panel, "tutorial.back"), "Back to the step that asks for the tab", false, false);
+            progress(index + 2, steps.length, true);
+            press(one(panel, "tutorial.back"), "Back to the step before it", false, false);
+        }
+        progress(index + 1, steps.length, true);
+        compare(walkContext(target), forward, "Back and jumps across pages and tabs open what Next opens: " + target.target);
     }
     function test_each_step_scrolls_only_to_the_nearest_visible_edge_data() {
         // Sidebar in depth holds the steps inside the sidebar's scrolled groups.
         const steps = tourSteps("tour-sidebar"), rows = [];
         for (const page of ["project", "structure", "experiment", "analysis"]) {
             const at = steps.map((step, index) => index).filter(index => steps[index].page === page && steps[index].target.startsWith("group."));
-            rows.push({tag: page, id: "tour-sidebar", from: at[0], to: at[at.length - 1], at: at, tall: page === "analysis"});
+            for (const index of at)
+                rows.push({tag: page + "-" + (index + 1), page, index, tall: steps[index].target === "group.fit_result"});
         }
-        return rows;
+        return walkRows("test_each_step_scrolls_only_to_the_nearest_visible_edge", rows);
     }
     function test_each_step_scrolls_only_to_the_nearest_visible_edge(data) {
         // Class: over-scrolling or selecting a hidden duplicate during context setup.
         // In the smallest window the fit results are taller than the sidebar; no other group of the tour is.
         app.height = app.minimumHeight;
-        const steps = enterTourPart(data);
+        OnboardingProbe.startClock();
+        verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The scroll witness uses the tour's measured LBCO project");
         let measured = 0;
-        for (const index of data.at) {
-            enterTourStep(index);
-            progress(index + 1, steps.length);
-            proveStepContext(steps[index]);
-            const named = Ui.control(Probe, app, steps[index].target), control = Ui.target(named);
-            // A step on a group shows the whole open group, not only its title.
-            const box = steps[index].target.startsWith("group.") ? named : control;
-            for (let viewport = control.parent; viewport; viewport = viewport.parent) {
-                if (typeof viewport.contentY !== "number" || viewport.contentHeight <= viewport.height)
-                    continue;
-                for (const offset of [0, viewport.height / 2, -viewport.height / 2]) {
-                    const origin = viewport.originY || 0;
-                    viewport.contentY = Math.max(origin, Math.min(origin + viewport.contentHeight - viewport.height, viewport.contentY + offset));
-                    verify(waitForPolish(app), "The independent scroll accident settles before context is restored");
-                    const before = viewport.contentY, rect = Geometry.rect(box, viewport);
-                    // A group taller than the sidebar stands at its top.
-                    const shown = Math.min(rect.height, viewport.height);
-                    const delta = rect.y < 0 ? rect.y : Math.max(0, rect.y + shown - viewport.height);
-                    panel.show();
-                    settleCard();
-                    verify(waitForPolish(app), "The step's own reveal finishes before its scroll distance is measured");
-                    fuzzyCompare(viewport.contentY - before, delta, 1, "A visible target does not scroll; an off-screen target moves only to its nearest viewport edge");
-                    ++measured;
-                    verify(Ui.control(Probe, app, steps[index].target) === control || Ui.target(Ui.control(Probe, app, steps[index].target)) === control, "Restoring the step still targets the same visible copy");
-                }
+        const index = data.index;
+        if (data.page === "analysis") {
+            const project = Session.project, fit = project.fit;
+            AppState.open(AppState.Page.Analysis);
+            tryVerify(() => project.readyForEdit() && fit.available, 5000, "The tour's measured LBCO fit is ready");
+            fit.start();
+            tryVerify(() => !fit.running && fit.outcome === "success", 15000, "A fresh LBCO fit supplies the real Analysis results groups");
+            const results = Probe.visibleDialogs(app).find(dialog => dialog.objectName === "fit.results");
+            if (results)
+                results.close();
+        }
+        const steps = beginWalkAt("tour-sidebar", index);
+        progress(index + 1, steps.length, true);
+        proveStepContext(steps[index], true);
+        const named = Ui.control(Probe, app, steps[index].target), control = Ui.target(named);
+        verify(named && !named.collapsed && Ui.rendered(control), "The current group is open with its original visible header");
+        // A step on a group shows the whole open group, not only its title.
+        const box = steps[index].target.startsWith("group.") ? named : control;
+        for (let viewport = control.parent; viewport; viewport = viewport.parent) {
+            if (typeof viewport.contentY !== "number" || viewport.contentHeight <= viewport.height)
+                continue;
+            for (const offset of [0, viewport.height / 2, -viewport.height / 2]) {
+                const origin = viewport.originY || 0;
+                viewport.contentY = Math.max(origin, Math.min(origin + viewport.contentHeight - viewport.height, viewport.contentY + offset));
+                verify(waitForPolish(app), "The independent scroll accident settles before context is restored");
+                const before = viewport.contentY, rect = Geometry.rect(box, viewport);
+                // A group taller than the sidebar stands at its top.
+                const shown = Math.min(rect.height, viewport.height);
+                const delta = rect.y < 0 ? rect.y : Math.max(0, rect.y + shown - viewport.height);
+                panel.show();
+                settleCard(true);
+                verify(waitForPolish(app), "The step's own reveal finishes before its scroll distance is measured");
+                fuzzyCompare(viewport.contentY - before, delta, 1, "A visible target does not scroll; an off-screen target moves only to its nearest viewport edge");
+                ++measured;
+                verify(Ui.control(Probe, app, steps[index].target) === control || Ui.target(Ui.control(Probe, app, steps[index].target)) === control, "Restoring the step still targets the same visible copy");
             }
         }
         verify(!data.tall || measured > 0, "A sidebar taller than the window is scrolled away and back");
@@ -3476,9 +3665,10 @@ TestCase {
         compare(requiredFitWaitMs(13), 65000, "Further datasets each add the unchanged system-tier five-second work allowance");
         compare(requiredFitWaitMs(73), 365000, "The 73-pattern scan has a finite work-derived completion guard");
     }
-    function walkRequiredTutorial(data, last, inspect = null) {
+    function walkRequiredTutorial(data, last, inspect = null, from = 0) {
         const first = panel.firstStep;
         const steps = panel.steps.slice(first);
+        const asyncPrefix = data.operation !== undefined;
         let recipeStage = 0, recipeFileSeen = false, recipeAppliedEstimates = 0;
         const recipeTargets = [];
         function observeRecipeMenu() {
@@ -3491,10 +3681,11 @@ TestCase {
         const bundled = OnboardingProbe.bundledTutorialManifest();
         verify(bundled.length > 0, "The actual test host exposes its compiled tutorial resource without a substitute");
         compare(bundled, OnboardingProbe.sourceText("app/tutorials/manifest.json"), "Native recipe observations require the complete current authored manifest bytes in the compiled host");
-        for (let index = 0; index <= last && index < steps.length; ++index) {
+        for (let index = from; index <= last && index < steps.length; ++index) {
             const liveIndex = first + index;
-            progress(index + 1, steps.length);
-            finishPages();
+            progress(index + 1, steps.length, asyncPrefix);
+            if (!asyncPrefix)
+                finishPages();
             const step = steps[index];
             const fitStartsBefore = requiredFitStarts;
             const scanFit = requiredFitStep(step) && Session.project && Session.project.scan && Session.project.fit.scanMode;
@@ -3540,7 +3731,7 @@ TestCase {
                 recipeBackgroundInserted.clear();
             }
             if (panel.step === liveIndex)
-                press(one(panel, "tutorial.next"), "Replay the written step " + (index + 1), requiredFitStep(step));
+                press(one(panel, "tutorial.next"), "Replay the written step " + (index + 1), requiredFitStep(step), !asyncPrefix);
             // The system's folder window is not in reach here: the folder it would give is opened as the window opens it.
             if ((step.check || "").startsWith("opened-local:"))
                 verify(Session.openProject(OnboardingProbe.preparedProject(step.check.slice("opened-local:".length))), "The saved project the lesson starts from opens");
@@ -3557,12 +3748,12 @@ TestCase {
                     compare(Session.project.fit.outcome, "success", "The acknowledged fit actually succeeded");
                     if (Preferences.showFitResults) {
                         tryVerify(() => Probe.visibleDialogs(app).some(dialog => dialog.objectName === "fit.results" && dialog.visible), 15000, "The completed fit shows its actual results before acknowledgement");
-                        press(one(panel, "tutorial.next"), "Next reads and closes the completed fit results");
+                        press(one(panel, "tutorial.next"), "Next reads and closes the completed fit results", false, !asyncPrefix);
                     }
                 }
             }
             tryVerify(() => {
-                OnboardingProbe.advanceClock(16);
+                OnboardingProbe.advanceClock(asyncPrefix ? 150 : 16);
                 OnboardingProbe.incubate(app);
                 return panel.step > liveIndex;
             }, 60000, "The panel advances after the declared action completes, including asynchronous loads");
@@ -3670,7 +3861,11 @@ TestCase {
     }
     function test_next_opens_the_steps_tabs_after_the_user_left_them(data) {
         // Class: a card points at a control on a tab the user has left.
-        const steps = isolateLessonStep(data), following = steps[data.index + 1];
+        const fixture = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json"));
+        const example = fixture.placementCases[data.tutorial];
+        verify(example, "The handoff test has the lesson's measured example in the independent roster");
+        const steps = isolateLessonStep(data, true, example), following = steps[data.index + 1];
+        verify(!Session.project.currentExperiment.calculationOnly, "The Meas vs calc tab needs the lesson's measured experiment");
         verify([steps[data.index], following].every(step => step.page === "analysis" && step.target.startsWith("parameters.")) && !steps[data.index].check, "The user reads about one parameter and goes on to the next in the same table");
         settleCard();
         const main = "mainArea.tab.pattern", side = "sideBar.tab." + authoredTab(steps, data.index + 1);
@@ -3691,11 +3886,37 @@ TestCase {
         verify(items.length === 1 && Ui.rendered(items[0]), "The control the card points at is on screen");
     }
     // The Text tab with an edit typed and not applied, on a step of a lesson.
-    function typeWithoutApplying(data) {
-        const steps = isolateLessonStep(data);
-        settleCard();
-        Ui.click(test, Probe, app, "sideBar.tab.text", false, () => OnboardingProbe.advanceClock(1000));
-        const editor = liveTarget("text.view"), written = editor.text;
+    function openWalkEditor() {
+        const tab = Ui.control(Probe, app, "sideBar.tab.text");
+        verify(tab, "The selected workflow page exposes its own Text tab");
+        press(tab, "Open the current page's Text tab", false, false);
+        let editor;
+        tryVerify(() => {
+            editor = Ui.control(Probe, app, "text.view");
+            if (tab.checked && editor && Ui.exposed(editor))
+                return true;
+            OnboardingProbe.advanceClock(150);
+            OnboardingProbe.incubate(app);
+            return false;
+        }, 5000, "The selected Text pane exposes its real editor");
+        return editor;
+    }
+    function typeWithoutApplying(data, shortWalk = false) {
+        let steps, editor;
+        if (shortWalk) {
+            OnboardingProbe.startClock();
+            verify(Session.createProject("text_edit", "", String(SettingsProof.emptyDirectory())), "The text edit uses a fresh writable project");
+            verify(Session.project.loadStructure(Probe.repoUrl("tests/fixtures/onboarding/simulation-structure.edi")),
+                "The edit starts from the independent LBCO cell used by the lesson");
+            steps = beginWalkAt(data.tutorial, data.index);
+            editor = openWalkEditor();
+        } else {
+            steps = isolateLessonStep(data);
+            settleCard();
+            Ui.click(test, Probe, app, "sideBar.tab.text", false, () => OnboardingProbe.advanceClock(1000));
+            editor = liveTarget("text.view");
+        }
+        const written = editor.text;
         const at = data.length ? /_cell\.length_a\s+[\d.]+/.exec(written) : {index: 0, 0: ""};
         verify(!editor.readOnly && at !== null, "The step's page shows a text the user can edit");
         editor.forceActiveFocus();
@@ -3726,20 +3947,21 @@ TestCase {
         compare(liveTarget("text.view").text, edit.text, "The edit is kept as it was typed");
     }
     function test_next_asks_before_it_leaves_a_text_edit_data() {
-        return ["cancel", "apply-mouse", "apply-keyboard", "discard-mouse", "discard-keyboard"].map(answer => ({
+        const rows = ["cancel", "apply-mouse", "apply-keyboard", "discard-mouse", "discard-keyboard"].map(answer => ({
                     tag: answer,
                     answer: answer,
                     tutorial: "lesson-2.3",
                     index: 4,
                     length: true
                 }));
+        return walkRows("test_next_asks_before_it_leaves_a_text_edit", rows);
     }
     function test_next_asks_before_it_leaves_a_text_edit(data) {
         // ADR-0017: Apply applies the edit and leaves, Don't apply drops it and leaves, Cancel returns to it.
-        const edit = typeWithoutApplying(data), length = () => Session.project.currentStructure.cell.lengthA.value;
+        const edit = typeWithoutApplying(data, true), length = () => Session.project.currentStructure.cell.lengthA.value;
         const before = length(), written = text => Number(/_cell\.length_a\s+([\d.]+)/.exec(text)[1]), typed = written(edit.text);
         verify(typed !== before, "The typed digit gives another cell length");
-        next(data.index + 2, edit.steps.length);
+        press(one(panel, "tutorial.next"), "Next while the cell text has an unapplied edit", false, false);
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
             return leaveQuestion()?.opened === true;
@@ -3757,7 +3979,7 @@ TestCase {
             OnboardingProbe.advanceClock(100);
             return leaveQuestion() === null;
         }, 5000, "The answer closes the question");
-        settleCard();
+        progress(data.index + 2, edit.steps.length, true);
         verify(panel.opened && authoredStep === data.index + 1, "The lesson goes on at its step");
         if (answer === "cancel") {
             verify(liveTarget("sideBar.tab.text").checked, "Cancel returns to the text");
@@ -3767,8 +3989,7 @@ TestCase {
         }
         verify(liveTarget("sideBar.tab.basic").checked, "The answer goes on to the step's own tab");
         tryVerify(() => length() === (answer === "apply" ? typed : before), 5000, answer === "apply" ? "Apply puts the edit into the model" : "Don't apply leaves the model as it was");
-        Ui.click(test, Probe, app, "sideBar.tab.text", false, () => OnboardingProbe.advanceClock(1000));
-        compare(written(liveTarget("text.view").text), answer === "apply" ? typed : before, "The text shows the edit only when it was applied");
+        compare(written(openWalkEditor().text), answer === "apply" ? typed : before, "The text shows the edit only when it was applied");
     }
     function inspectLamnStep(caseId, step, item, authored, tabs) {
         compare(step.target, authored.target, "The App replays the authored target for lesson 3.16");
@@ -3883,21 +4104,85 @@ TestCase {
         }
         console.info("TUTORIAL_REPLAY_END " + JSON.stringify({id: data.tutorial, steps: panel.steps.length - panel.firstStep, atEnd: panel.atEnd}));
     }
+    function prepareAsyncResult(kind, step) {
+        const page = workflowPages[step.page];
+        AppState.open(page);
+        let dialog;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(150);
+            OnboardingProbe.incubate(app);
+            const current = Ui.page(app);
+            dialog = current?.item && findChild(current.item, "onlineLoad");
+            return app.appBarCentralTabs.currentIndex === page && dialog && Session.project.readyForEdit();
+        }, 5000, "The selected page owns a ready database chooser for the short walk");
+        const experiment = kind === "data" ? Session.project.currentExperiment : null;
+        dialog.openFor(kind, experiment);
+        dialog.search.sourceId = "easydiffraction";
+        compare(dialog.search.sourceName, "EasyDiffraction Database", "The production chooser uses the authored source");
+        const [, id] = /^web-row:[^:]+:([^=]+)=.+$/.exec(step.check);
+        dialog.values = {id};
+        dialog.runSearch();
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(150);
+            return dialog.opened && !dialog.search.busy && dialog.search.results.count === 1;
+        }, 10000, "The production chooser finds exactly one result without opening it");
+    }
     function test_required_async_next_waits_for_the_real_state_data() {
-        return [
+        return walkRows("test_required_async_next_waits_for_the_real_state", [
             {tag: "example", operation: "example", tutorial: "lesson-1.1"},
             {tag: "structure", operation: "structure", tutorial: "lesson-3.2"},
             {tag: "data", operation: "data", tutorial: "lesson-3.1"},
             {tag: "fit", operation: "fit", tutorial: "lesson-3.3"}
-        ];
+        ]);
     }
     function test_required_async_next_waits_for_the_real_state(data) {
-        start(data.tutorial);
+        const entry = scripts().find(tutorial => tutorial.id === data.tutorial);
         const prefix = data.operation === "example" ? "example:" : "web-row:" + data.operation + ":";
-        const steps = panel.steps.slice(panel.firstStep);
+        const steps = entry.steps;
         const index = steps.findIndex(step => data.operation === "fit" ? requiredFitStep(step) : (step.check || "").startsWith(prefix));
         verify(index >= 0 && index + 1 < steps.length, "The numbered lesson teaches its asynchronous action before the final card");
-        walkRequiredTutorial(data, index);
+        // The separate whole-lesson replays still check every preceding card.
+        // Seed the state immediately before the action without satisfying its predicate.
+        let from = 0;
+        if (data.operation === "example") {
+            start(data.tutorial);
+        } else {
+            OnboardingProbe.startClock();
+            if (data.operation === "structure") {
+                verify(Session.createProject("lbco_hrpt", "", String(SettingsProof.emptyDirectory())),
+                    "Structure import starts from a fresh project without the requested structure");
+                from = index;
+            } else if (data.operation === "data") {
+                verify(Examples.fixture(Session, "pd-neut-cwl_lbco_simulation"), "Data import starts from the lesson's simulation");
+                const project = Session.project;
+                verify(project.createExperiment(), "The data action has a fresh experiment to receive observations");
+                project.selectExperimentGroup(1);
+                project.currentExperiment.name = "hrpt_measured";
+                verify(project.currentExperiment.calculationOnly, "The second experiment has no measurements before Next");
+                from = index - 1;
+                verify((steps[from].check || "").startsWith("load-options:data:"),
+                    "The data row still starts one real step before the measured-data options");
+            } else {
+                verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "Fit starts from the lesson's measured example");
+                const project = Session.project;
+                tryVerify(() => project.readyForEdit(), 5000, "The measured fixture finishes preparing before free flags are set");
+                const parameters = Probe.rows(project.parameters), freed = steps.slice(0, index)
+                    .filter(step => (step.check || "").startsWith("tick:")).map(step => step.check.slice(5));
+                const selected = parameters.filter(row => freed.some(path => requiredPathEnds(row.path, path))).map(row => row.parameter);
+                compare(selected.length, freed.length, "The fit fixture resolves every parameter the lesson has freed");
+                verify(project.setParametersFree(parameters.filter(row => row.parameter.free).map(row => row.parameter), false),
+                    "The fit fixture starts from the lesson's all-fixed baseline");
+                verify(project.setParametersFree(selected, true), "The recorded free choices define the next real fit");
+                from = index;
+            }
+            verify(from >= 0 && from <= index, "The short walk starts at its declared action boundary");
+            if (data.operation === "structure" || data.operation === "data")
+                prepareAsyncResult(data.operation, steps[index]);
+            beginWalkAt(data.tutorial, from);
+        }
+        if (data.operation !== "fit")
+            verify(!requiredAsyncState(steps[index].check), "The declared file or example is absent before the actual Next");
+        walkRequiredTutorial(data, index, null, from);
         compare(panel.step - panel.firstStep, index + 1, "The async prefix reaches the following instruction through actual Next");
     }
     function test_required_replay_keeps_receipts_after_many_messages() {

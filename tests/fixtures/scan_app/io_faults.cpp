@@ -12,39 +12,71 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <string>
 
+#include "../project_output/fault_interpose.h"
+
 namespace {
-std::string fault_root;
-int fault_file = 0;
-std::atomic<bool> armed{false}, failed{false};
-std::atomic<int> failures{0};
+DECLARE_REAL(open);
+DECLARE_REAL(unlink);
+DECLARE_REAL(unlinkat);
+DECLARE_REAL(rename);
+DECLARE_REAL(remove);
+DECLARE_REAL(fopen);
+#ifdef __linux__
+DECLARE_REAL(open64);
+DECLARE_REAL(fopen64);
+#endif
+
+__attribute__((constructor)) void load_fixture() {
+    LOAD_REAL(open);
+    LOAD_REAL(unlink);
+    LOAD_REAL(unlinkat);
+    LOAD_REAL(rename);
+    LOAD_REAL(remove);
+    LOAD_REAL(fopen);
+#ifdef __linux__
+    LOAD_REAL(open64);
+    LOAD_REAL(fopen64);
+#endif
+}
+
+struct Fault {
+    const std::string prefix;
+    const int first_file;
+    std::atomic<bool> failed{false};
+    std::atomic<int> failures{0};
+};
+
+static_assert(std::atomic<Fault*>::is_always_lock_free);
+static_assert(std::atomic<bool>::is_always_lock_free);
+static_assert(std::atomic<int>::is_always_lock_free);
+std::atomic<Fault*> active{nullptr};
+
 bool refuse(const char* path) {
-    if (!armed || !path || std::string(path).find(fault_root) != 0) return false;
-    const std::string text(path);
+    auto* fault = active.load(std::memory_order_acquire);
+    if (!fault || !path ||
+        std::strncmp(path, fault->prefix.c_str(), fault->prefix.size()) != 0) return false;
+    const char* files[] = {"results.csv", "results-provenance.csv", "scan-run.json"};
     int file = -1;
     for (int i = 0; i < 3; ++i)
-        if (text.find(i == 0   ? "results.csv"
-                      : i == 1 ? "results-provenance.csv"
-                               : "scan-run.json") != std::string::npos)
-            file = i;
-    if (file < 0 || (!failed && file != fault_file)) return false;
-    failed = true;
-    ++failures;
+        if (std::strstr(path, files[i])) file = i;
+    if (file < 0 || (!fault->failed && file != fault->first_file)) return false;
+    fault->failed = true;
+    ++fault->failures;
     errno = ENOSPC;
     return true;
 }
 }  // namespace
+
 void scan_contract_arm_io(const std::string& root, int file) {
-    fault_root = root + "/analysis/";
-    fault_file = file;
-    failures = 0;
-    failed = false;
-    armed = true;
+    // A replacement may have read the previous pointer, so retain it until process exit.
+    active.store(new Fault{root + "/analysis/", file}, std::memory_order_release);
 }
 int scan_contract_disarm_io() {
-    armed = false;
-    return failures;
+    const auto* fault = active.exchange(nullptr, std::memory_order_acq_rel);
+    return fault ? fault->failures.load() : 0;
 }
 extern "C" int SCAN_FAULT_NAME(open)(const char* path, int flags, ...) {
     mode_t mode = 0;
@@ -55,11 +87,7 @@ extern "C" int SCAN_FAULT_NAME(open)(const char* path, int flags, ...) {
         va_end(args);
     }
     if ((flags & (O_WRONLY | O_RDWR)) && refuse(path)) return -1;
-#ifdef __APPLE__
-    auto real = &::open;
-#else
-    static auto real = reinterpret_cast<int (*)(const char*, int, ...)>(dlsym(RTLD_NEXT, "open"));
-#endif
+    auto real = CACHED_REAL(open);
     return real(path, flags, mode);
 }
 #ifdef __linux__
@@ -72,69 +100,44 @@ extern "C" int open64(const char* path, int flags, ...) {
         va_end(args);
     }
     if ((flags & (O_WRONLY | O_RDWR)) && refuse(path)) return -1;
-    static auto real =
-        reinterpret_cast<int (*)(const char*, int, ...)>(dlsym(RTLD_NEXT, "open64"));
+    auto real = CACHED_REAL(open64);
     return real(path, flags, mode);
 }
 #endif
 extern "C" int SCAN_FAULT_NAME(unlink)(const char* path) {
     if (refuse(path)) return -1;
-#ifdef __APPLE__
-    auto real = &::unlink;
-#else
-    static auto real = reinterpret_cast<int (*)(const char*)>(dlsym(RTLD_NEXT, "unlink"));
-#endif
+    auto real = CACHED_REAL(unlink);
     return real(path);
 }
 extern "C" int SCAN_FAULT_NAME(unlinkat)(int fd, const char* path, int flags) {
     if (refuse(path)) return -1;
-#ifdef __APPLE__
-    auto real = &::unlinkat;
-#else
-    static auto real =
-        reinterpret_cast<int (*)(int, const char*, int)>(dlsym(RTLD_NEXT, "unlinkat"));
-#endif
+    auto real = CACHED_REAL(unlinkat);
     return real(fd, path, flags);
 }
 extern "C" int SCAN_FAULT_NAME(rename)(const char* from, const char* to) {
     if (refuse(from) || refuse(to)) return -1;
-#ifdef __APPLE__
-    auto real = &::rename;
-#else
-    static auto real =
-        reinterpret_cast<int (*)(const char*, const char*)>(dlsym(RTLD_NEXT, "rename"));
-#endif
+    auto real = CACHED_REAL(rename);
     return real(from, to);
 }
 
 extern "C" int SCAN_FAULT_NAME(remove)(const char* path) {
     if (refuse(path)) return -1;
-#ifdef __APPLE__
-    auto real = &::remove;
-#else
-    static auto real = reinterpret_cast<int (*)(const char*)>(dlsym(RTLD_NEXT, "remove"));
-#endif
+    auto real = CACHED_REAL(remove);
     return real(path);
 }
 extern "C" FILE* SCAN_FAULT_NAME(fopen)(const char* path, const char* mode) {
-    if ((mode[0] == 'w' || mode[0] == 'a' || std::string(mode).find('+') != std::string::npos) &&
+    if ((mode[0] == 'w' || mode[0] == 'a' || std::strchr(mode, '+')) &&
         refuse(path))
         return nullptr;
-#ifdef __APPLE__
-    auto real = &::fopen;
-#else
-    static auto real =
-        reinterpret_cast<FILE* (*)(const char*, const char*)>(dlsym(RTLD_NEXT, "fopen"));
-#endif
+    auto real = CACHED_REAL(fopen);
     return real(path, mode);
 }
 #ifdef __linux__
 extern "C" FILE* fopen64(const char* path, const char* mode) {
-    if ((mode[0] == 'w' || mode[0] == 'a' || std::string(mode).find('+') != std::string::npos) &&
+    if ((mode[0] == 'w' || mode[0] == 'a' || std::strchr(mode, '+')) &&
         refuse(path))
         return nullptr;
-    static auto real =
-        reinterpret_cast<FILE* (*)(const char*, const char*)>(dlsym(RTLD_NEXT, "fopen64"));
+    auto real = CACHED_REAL(fopen64);
     return real(path, mode);
 }
 #endif

@@ -197,9 +197,20 @@ TestCase {
     }
 
     function test_popup_lists_the_shared_scripts() {
-        for (const entry of tutorials()) {
-            const row = control("tutorials.row." + entry.id);
-            verify(row.visible && row.enabled, "Each built-in script has an available Tutorials row");
+        const entries = tutorials();
+        const table = control("tutorials.list");
+        const ids = Probe.rows(chooser.catalogue).map(row => row.exampleId);
+        compare(table.count, entries.length, "The Tutorials list presents the whole verified catalogue");
+        for (const entry of entries) {
+            const index = ids.indexOf(entry.id), name = "tutorials.row." + entry.id;
+            // Opening the popup finishes before the offscreen delegate cache is complete.
+            table.positionViewAtIndex(index, ListView.Contain);
+            let row;
+            tryVerify(() => {
+                row = table.itemAtIndex(index);
+                return row && row.objectName === name && row.enabled && Ui.exposed(row);
+            }, 2000, "The requested tutorial gets its own visible, enabled row in the viewport: " + entry.id);
+            compare(control(name), row, "The single named tutorial control belongs to the expected model row");
             verify(Probe.objectsWithProperty(row, "text").some(item => item.text === entry.title) || row.text === entry.title, "The popup displays the title from the script it opens");
         }
     }

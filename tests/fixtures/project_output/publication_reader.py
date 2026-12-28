@@ -1,5 +1,6 @@
 """Open or save a project when the parent process releases the reader."""
 
+import ctypes
 import json
 import os
 import sys
@@ -11,11 +12,14 @@ import edi
 def main():
     operation, project_path, destination = sys.argv[1:]
     ready = int(os.environ['EDI_COMMAND_PUBLICATION_CONTENDER_FD'])
-    lock_file = os.environ.pop('EDI_COMMAND_PUBLICATION_CONTENDER_LOCK')
+    set_contender_enabled = ctypes.CDLL(None).edi_command_publication_set_contender_enabled
+    set_contender_enabled.argtypes = [ctypes.c_int]
+    set_contender_enabled.restype = None
+    set_contender_enabled(0)
     project = edi.Project.load(project_path) if operation in {'save', 'report'} else None
     os.write(ready, b'r')
     sys.stdin.readline()
-    os.environ['EDI_COMMAND_PUBLICATION_CONTENDER_LOCK'] = lock_file
+    set_contender_enabled(1)
     try:
         if project is None:
             path = Path(project_path)

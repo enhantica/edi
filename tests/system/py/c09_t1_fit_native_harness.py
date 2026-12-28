@@ -8,6 +8,9 @@ from pathlib import Path
 import edi
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from tests.fixtures.native_observer import set_native_observer
+
 
 def measured(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     rows = np.loadtxt(path, dtype=np.float64)
@@ -18,7 +21,7 @@ def measured(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 def main() -> None:
     project = edi.Project.load(Path(sys.argv[1]))
     grid, observed, sigma = measured(Path(sys.argv[2]))
-    os.environ['EDI_C08_NATIVE_OBSERVER_ACTIVE'] = '1'
+    set_native_observer(active=True)
     try:
         if sys.argv[3] == 'counterfactual':
             libc = ctypes.CDLL(None, use_errno=True)
@@ -32,7 +35,7 @@ def main() -> None:
             return
         result = project.fit(grid, observed, sigma)
     finally:
-        os.environ['EDI_C08_NATIVE_OBSERVER_ACTIVE'] = '0'
+        set_native_observer(active=False)
 
     assert np.isfinite(result.rwp)
     assert np.isfinite(result.reduced_chi_square)
