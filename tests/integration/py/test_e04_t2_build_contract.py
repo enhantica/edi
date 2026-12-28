@@ -39,6 +39,11 @@ from tools.ci import ci_shard
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = tomllib.loads((ROOT / 'pixi.toml').read_text())
 CHECKS = ('app-lint', 'app-format-check', 'app-test', 'app-ui-test', 'group-app')
+ASSISTANT_PARTS = {
+    'assistant_ui': ("Check the assistant's interface", 'ordinary'),
+    'assistant_ui_slow': ('Check the slow shown Auto fit cases', 'shown'),
+    'assistant_ui_sequence': ('Check the shown Auto fit sequence cases', 'sequence'),
+}
 SCAN_CHECKS = ('app-test-scan-refresh', 'app-test-scan-save')
 APP_BUILD_OUTCOMES = APP_OUTPUTS | {('build', 'outcome'): 'success'}
 # Local aggregators omit both app tiers; desktop CI runs them on schedule/manual only.
@@ -936,10 +941,13 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
         'The platform planner publishes distinct shard rows'
     )
     linux_night = full and platform == 'Linux'
+    assistant_parts = {'assistant_ui': '1/6'} if platform == 'Linux' else {}
     if linux_night:
-        assert len(matrix) == 54, 'Linux night has 52 base parts and two app hand-backs'
+        assert matrix == [f'{part}/55' for part in range(1, 56)], (
+            'Linux night has all 53 base parts and two final app hand-backs in order'
+        )
+        assistant_parts = dict(zip(ASSISTANT_PARTS, ('51/55', '52/55', '53/55'), strict=True))
     observed_long_nodes = []
-    slow_parts = 0
     for index, shard in enumerate(matrix):
         with redirect_stdout(StringIO()) as output:
             result = ci_shard.main(['steps', platform, shard, cadence])
@@ -947,21 +955,48 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
         switches = dict(line.split('=', 1) for line in output.getvalue().splitlines())
         # Actions evaluates an undeclared step output as an empty string.
         switches.setdefault('tsan', '')
-        slow_parts += switches['assistant_ui_slow'] == 'true'
+        assert [unit for unit in ASSISTANT_PARTS if switches[unit] == 'true'] == [
+            unit for unit, part in assistant_parts.items() if part == shard
+        ], f'Each assistant interface group has exactly its planned part on {platform} {shard}'
         if long_node := switches['long_app_node']:
             assert index >= len(matrix) - 2, 'The long app hand-backs stay in the last parts'
             observed_long_nodes.append(long_node)
             assert switches['app'] == 'true'
             assert switches['app_nightly'] == switches['scan_save'] == 'false'
         yield {f'steps.shard.outputs.{key}': value for key, value in switches.items()}
-    assert slow_parts == int(linux_night), (
-        'Exactly one Linux night part runs the slow shown Auto fit cases'
-    )
     groups = json.loads((ROOT / 'tests/test-groups.json').read_text(encoding='utf-8'))['groups']
     expected_long_nodes = groups['app-long']['nodes'] if linux_night else []
     assert observed_long_nodes == expected_long_nodes, (
         'Each long app case runs once, in declaration order, on the full Linux route'
     )
+
+
+def assistant_steps(steps, event, route, platform, full):
+    cadence = ('platform' if platform == 'macOS' else 'night') if full else 'pr'
+    checks = {}
+    for unit, (name, selection) in ASSISTANT_PARTS.items():
+        matches = [step for step in steps if step.get('name') == name]
+        assert len(matches) == 1, f'The workflow names exactly one {name} step'
+        checks[unit] = matches[0]
+        configured = checks[unit]['env']['EDI_ASSISTANT_UI_CASES']
+        if unit == 'assistant_ui':
+            configured = expression_value(
+                configured,
+                event,
+                **(
+                    route
+                    | {
+                        'bindings': route['bindings']
+                        | {
+                            'env.APP_PLATFORM': platform,
+                            'env.CI_CADENCE': cadence,
+                        },
+                    }
+                ),
+            )
+        expected = 'all' if unit == 'assistant_ui' and cadence != 'night' else selection
+        assert configured == expected, f'{name} runs its assigned interface cases'
+    return checks
 
 
 def assert_app_shard_cadence(jobs, job, platform, event, route, full):
@@ -972,9 +1007,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
         assert len(matches) == 1, f'The desktop test job declares one {task} step'
         checks[task] = matches[0]
     checks['images'] = next(step for step in steps if step.get('name') == APP_IMAGE_UPLOAD_TITLE)
-    checks['slow shown'] = next(
-        step for step in steps if step.get('name') == 'Check the slow shown Auto fit cases'
-    )
+    checks.update(assistant_steps(steps, event, route, platform, full))
     checks['long app'] = next(
         step for step in steps if step.get('name') == 'Long app history case'
     )
@@ -1006,7 +1039,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             and platform == 'Linux'
             and any(
                 switches[f'steps.shard.outputs.{unit}'] == 'true'
-                for unit in ('replay', 'replay_lessons', 'assistant_ui', 'assistant_ui_slow')
+                for unit in ('replay', 'replay_lessons', *ASSISTANT_PARTS)
             )
         )
         app_tiers = full and not dedicated
@@ -1034,7 +1067,9 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             'tsan-worker': False,
             'images': native_due,
             'long app': bool(long_node) and full and platform == 'Linux',
-            'slow shown': switches['steps.shard.outputs.assistant_ui_slow'] == 'true',
+            **{
+                unit: switches[f'steps.shard.outputs.{unit}'] == 'true' for unit in ASSISTANT_PARTS
+            },
         }
         for task, step in checks.items():
             assert (
