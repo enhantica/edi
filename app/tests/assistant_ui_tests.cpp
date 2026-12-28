@@ -2360,7 +2360,7 @@ private slots:
             {"report_tables", "| Stage | Kept |\n| --- | --- |\n| scale | 3 of 3 |\n| 2: Background | 1 of 1 |\n| one fit | 4 of 4 |\n\n| Agreement | Rwp |\n| --- | --- |\n"
                               "| Final fit | 4.2 % |\n\n| Parameter | Value |\n| --- | --- |\n| a | 3.89 |\n\n[Open Report page](edi:report)\n"}});
         QCOMPARE(card->property("tables").toString(),
-                 QString("| Step | Kept |\n| --- | --- |\n| Step 1: Scale | 3 of 3 |\n| Step 2: Background | 1 of 1 |\n| Step 3: One fit | 4 of 4 |\n\n"
+                 QString("| Step | Kept |\n| --- | --- |\n| Step 1: Scale | 3 of 3 |\n| Step 2: Background | 1 of 1 |\n| Step 3: All parameters at once | 4 of 4 |\n\n"
                          "| Agreement | Rwp |\n| --- | --- |\n| Final fit | 4.2 % |\n"));
     }
     // Reports older conversations saved as plain text, each with every parameter's value.
