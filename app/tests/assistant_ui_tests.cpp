@@ -8364,6 +8364,63 @@ private slots:
         QCOMPARE(out.at(3).value("applied"), QJsonValue(true));
     }
 
+    // An Auto fit whose Undo of a rejected trial cannot be clicked ends there: the trial stays on the project, the answer says
+    // so, and undo_fit goes back to the project before the Auto fit.
+    void shownAutoFitKeepsATrialWhoseUndoIsCovered() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        QStringList before, trial, left, after;
+        QPointer<QQuickItem> cover;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            before = stagedState(*model->assistantProject());
+            auto* undo = namedItem(window.contentItem(), "appBar.button.undo");
+            QVERIFY(undo);
+            connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &observer,
+                    [&, undo, model, contentItem = window.contentItem()](const QPointF& point) {
+                if (!trial.isEmpty() || !model->fit()->stagedSequenceOpen() || !sceneBox(*undo).contains(point)) return;
+                trial = stagedState(*model->assistantProject());
+                QQmlComponent area(qmlEngine(contentItem->window()));
+                area.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
+                cover = qobject_cast<QQuickItem*>(area.create());
+                QVERIFY2(cover, qPrintable(area.errorString()));
+                cover->setParent(contentItem);
+                cover->setParentItem(contentItem);
+                cover->setPosition(sceneBox(*undo).topLeft());
+                cover->setSize(sceneBox(*undo).size());
+                cover->setZ(1e6);
+                auto* ended = new QTimer(cover);
+                connect(ended, &QTimer::timeout, cover, [&, model] {
+                    if (model->fitHoldsProject()) return;
+                    left = stagedState(*model->assistantProject());
+                    delete cover.data();
+                });
+                ended->start(50);
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            after = stagedState(*session.project()->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(project, storage.filePath("covered"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}},
+                     QJsonObject{{"tool", "undo_fit"}, {"arguments", QJsonObject{}}}},
+                    true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 2);
+        for (const auto& answer : out) qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact).right(500);
+        QVERIFY2(!trial.isEmpty() && trial != before, "The fit offers the Undo of a trial");
+        QVERIFY2(left == trial, qPrintable(stagedDifference(trial, left)));
+        QCOMPARE(out.at(0).value("accepted_restored"), QJsonValue(false));
+        QVERIFY(out.at(0).value("message").toString().contains("could not be clicked. The rejected trial is still"));
+        QCOMPARE(out.at(1).value("applied"), QJsonValue(true));
+        QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+    }
+
     // A shown standard fit stopped, or refused, part way: the live project gets back the free flags and relations it
     // had before the sequence, the sequence's own ticks and the relation it added included, while an edit the user made
     // between stages stays; and nothing tells the user the project was restored before it is.

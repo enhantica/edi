@@ -848,15 +848,15 @@ void FitViewModel::announceStagedFit(const edi::FitSequenceInputs& inputs) {
     setStagedText(text);
 }
 
-bool FitViewModel::abandonStagedSequence() {
+bool FitViewModel::abandonStagedSequence(bool leave) {
     setStagedText({});
     staged_fit_ended_ = {};
     staged_finishing_ = false;
     staged_flags_.clear();
     if (!job_ || !job_->sequence_begun()) return false;
     const bool shown = job_->sequence_shown();
-    if (job_->abandon_sequence()) {
-        if (shown) showSequenceStart();
+    if (job_->abandon_sequence(leave)) {
+        if (shown && !leave) showSequenceStart();
         return true;
     }
     staged_abandoning_ = true;

@@ -146,7 +146,8 @@ project. Source comments that name this ADR for a stage, a limit or a held value
     control that cannot be clicked ends the sequence; the change is never made without it.
   - Undo, after an ordinary fit that failed as well, is never done without its click. When it cannot be clicked the
     rejected trial stays on the project and the answer says so; `undo_fit` clicks it later. Stop, a disconnect and the
-    end of the turn still take the trial back at once.
+    end of the turn still take the trial back at once. An Auto fit ends there, and what it left is one Undo step, back to
+    the project before it; once it has ended, only that Undo takes it back (2026-12-28).
   - A fit that is neither the stage's result nor rejected, a dataset's cell fit, is shown as any other.
   - The status bar, the chat's steps and the closing table show a stage by its number in this fit and what it adds, in
     the app's own words, such as "Stage 1: Scale, cell, 2θ offset" (the owner, 2026-12-21). The words come from one table

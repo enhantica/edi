@@ -336,13 +336,14 @@ class FitViewModel : public QObject {
     void holdStagedResults(std::function<bool()> waits) { staged_waits_ = std::move(waits); }
     bool offerStagedUndo();
     bool showStagedBackground();
-    // The values to type before the next fit (FitJob::sequence_values).
+    // The values to set before the next fit (FitJob::sequence_values).
     std::vector<std::pair<std::string, double>> stagedValues() const;
     // Starts the next fit without a press, for a caller that shows nothing.
     bool startStagedFit(std::uint64_t attempt);
     // Closes the open staged sequence; nothing it fitted is adopted. A stage still running is stopped, and the
-    // sequence closes when it ends, so the next Fit is never one of its stages. False with no sequence open.
-    bool abandonStagedSequence();
+    // sequence closes when it ends, so the next Fit is never one of its stages. With `leave` what is shown stays on the
+    // project. False with no sequence open.
+    bool abandonStagedSequence(bool leave = false);
     // `flags` and `relations` are what the caller wrote on the live project to show the stages (FitJob::rebase_sequence).
     void finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
                               std::vector<std::pair<std::string, bool>> flags, bool relations);

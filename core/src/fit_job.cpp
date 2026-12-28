@@ -1322,9 +1322,9 @@ std::shared_ptr<const Project> FitJob::sequence_fitted() const {
     return state_->ticket == 0 && state_->steps ? state_->steps->run->trial() : nullptr;
 }
 
-bool FitJob::abandon_sequence() {
+bool FitJob::abandon_sequence(bool leave) {
     if (state_->ticket != 0 || !state_->steps) return false;
-    if (state_->steps->shown) {
+    if (state_->steps->shown && !leave) {
         // The shown values go back to the start's; the caller calculates the pattern again.
         Project start(*state_->steps->start);
         write_sequence_values(state_->live, start, state_->steps->own, state_->steps->rules);

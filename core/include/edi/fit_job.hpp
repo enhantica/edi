@@ -238,8 +238,8 @@ class FitJob {
     // its start_value, every other one the value it was held at. Null while a fit runs or when it gave no result.
     std::shared_ptr<const Project> sequence_fitted() const;
     // Drops a begun sequence between stages. The values shown stages wrote go back to the start's, all but those
-    // edited since. False while a stage runs.
-    bool abandon_sequence();
+    // edited since; with `leave` they stay. False while a stage runs.
+    bool abandon_sequence(bool leave = false);
     // Whether a sequence is begun and not yet finished.
     bool sequence_begun() const noexcept;
     // Whether nothing of it is left to run, its closing fits included; and whether it ended stopped, which adopts

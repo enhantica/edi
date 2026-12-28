@@ -4771,6 +4771,7 @@ struct AssistantViewModel::State {
         int told = 0;        // the stages that ran, each with its step in the chat
         bool touched = false;  // the user pressed or typed something since the last step that worked
         bool edited = false;   // the project took an edit of the user's: the fit ends
+        bool stays = false;    // the Undo of a trial could not be clicked: the trial stays on the project
         quint64 told_hold = 0;  // the last hold the chat spoke of, and its dialogs: it says once for each what the fit waits for
         QList<QPointer<QObject>> told_dialogs;
         quint64 breaks = 0;     // shown_clock.changes() when the step under way, or its pointer, last set off
@@ -12413,7 +12414,8 @@ struct AssistantViewModel::State {
                 visible_sequence_restore_then(run, std::move(then), tries - 1);
                 return;
             }
-            const bool restored = visible_sequence_rollback(run);
+            const bool restored = !run->stays && visible_sequence_rollback(run);
+            if (run->stays && run->project) run->project->endShownFit(false);
             then(restored);
         });
     }
@@ -12455,16 +12457,28 @@ struct AssistantViewModel::State {
     void visible_sequence_fail(const std::shared_ptr<VisibleSequence>& run, const QString& reason) noexcept {
         try {
             qCInfo(lcApp, "fit sequence: failed: %s", qPrintable(reason));
+            // Without the click on Undo nothing goes back: the trial stays, in one Undo step of its own. A Stop and an edit of
+            // the user's still take the values back.
+            run->stays = run->phase == VisibleSequence::Phase::Undo && !run->edited && native_superseding == 0 && run->fit &&
+                native_call && native_call->record == run->record && !native_call->retiring && native_owner(native_call->receipt) &&
+                run->project == project && project->stagedUndoReady();
             run->phase = VisibleSequence::Phase::Final;
-            if (run->fit) run->fit->abandonStagedSequence();
+            if (run->fit) run->fit->abandonStagedSequence(run->stays);
             if (visible_sequence == run) visible_sequence.reset();
             if (native_fit == run->fit) native_fit.clear();  // its last step may have failed to start
             const auto record = run->record;
             visible_sequence_restore_then(run, [this, run, record, reason](bool restored) {
                 if (!native_call || native_call->record != record) return;
                 try {
-                    native_finish(false, {{"status", "refused"}, {"stages", run->stages}, {"restored", restored},
-                        {"message", bounded_error(reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason)}});
+                    auto said = reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason;
+                    Object outcome{{"status", "refused"}, {"stages", run->stages}, {"restored", restored}};
+                    if (run->stays) {
+                        if (!said.endsWith(QLatin1Char('.'))) said += QLatin1Char('.');
+                        said += QLatin1Char(' ') + QObject::tr("The rejected trial is still on the project. Call undo_fit to go back to the project before Auto fit.");
+                        outcome["accepted_restored"] = false;
+                    }
+                    outcome["message"] = bounded_error(said);
+                    native_finish(false, outcome);
                 } catch (...) {}
             });
         } catch (...) {}
@@ -12490,13 +12504,13 @@ struct AssistantViewModel::State {
         if (fit->offerStagedUndo()) {
             if (!project->stagedUndoReady())
                 throw std::runtime_error("The project changed while Auto fit was shown; its result was not adopted");
+            run->phase = VisibleSequence::Phase::Undo;
             if (!project->fitUndoAvailable()) {
                 if (run->waits++ >= 100) throw std::runtime_error("A rejected trial of Auto fit could not be undone");
                 visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
                 return;
             }
             run->waits = 0;
-            run->phase = VisibleSequence::Phase::Undo;
             native_start_fit_undo();
             return;  // settles in visible_sequence_step
         }
@@ -12570,7 +12584,7 @@ struct AssistantViewModel::State {
     // Starts the next visible step that brings the project's relations, Free boxes and values to run->target's; it settles in
     // visible_sequence_step. False when the project shows them all. A relation is added before the boxes, so the press
     // that follows fits what the boxes show, and one of the sequence's own that the fit did not keep is removed. A value
-    // the next fit holds is typed in its field.
+    // the next fit holds is set by the step that sets any parameter.
     bool visible_sequence_sync(const std::shared_ptr<VisibleSequence>& run) {
         if (!project || !run->target) return false;
         // A step that left the project as it was would play again for ever.

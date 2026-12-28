@@ -13767,6 +13767,9 @@ bool ProjectViewModel::shownFitStep(const edi::History::Step& step, edi::History
 
 void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
     const auto start = std::exchange(staged_start_, nullptr);
+    // An Undo that was offered and not clicked: the one step made here takes its place.
+    const bool offered = !restored && stagedUndoReady();
+    staged_undo_.reset();
     staged_fit_hold_ = false;
     shown_fit_edited_ = nullptr;
     if (history_.shown_open()) {
@@ -13783,7 +13786,14 @@ void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
                     if (step.id >= staged_first_) edi::restore_slots(expected, step.changes, edi::Side::After, step.folder);
                 left.changes = edi::changed_slots(edi::capture(expected, everything), edi::capture(*project_, everything));
                 std::erase_if(left.changes, [](const edi::Slot& slot) { return slot.section == edi::Section::Data; });
-                history_.settle(history_.commit(std::move(left)));
+                if (offered) {
+                    auto extra = std::make_shared<StepExtra>();
+                    extra->staged_back = true;
+                    left.extra = std::move(extra);
+                }
+                const edi::History::Id id = history_.commit(std::move(left));
+                history_.settle(id);
+                if (offered) staged_undo_ = id;
             } catch (const std::exception& error) {
                 qCInfo(lcApp, "what a shown fit left is in no undo step: %s", error.what());
                 unrecorded_change_ = true;
@@ -13791,7 +13801,6 @@ void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
         }
     }
     staged_writes_.clear();
-    staged_undo_.reset();
     if (retired_) return;
     settleHistory();
     markFromHistory();
@@ -14525,7 +14534,8 @@ QString ProjectViewModel::rename_experiment(edi::Project& project, edi::Experime
 bool ProjectViewModel::fitUndoAvailable() const {
     const StepExtra* newest = extraOf(history_.next_undo());
     const bool trial = newest != nullptr && newest->trial_restore != 0;
-    if (staged_undo_ || trial)
+    // One a shown fit could not click stays for a later click, while nothing newer is on the project.
+    if ((staged_undo_ && staged_fit_hold_) || stagedUndoReady() || trial)
         return !retired_ && !editing_ && !calculating() && fit_ && !fit_->running() && !fit_->nativeRunning() &&
             !fit_->presenting_ && can_undo_ && (trial || stagedUndoReady()) && criticalEditRefusal(true, true).isEmpty() &&
             editReadinessRefusal(true, true).isEmpty();
