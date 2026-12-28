@@ -61,6 +61,9 @@ TestCase {
         const orientation = experiment.preferredOrientation;
         const space = structure.spaceGroup;
         const row = function(model, role) { return Probe.rows(model)[0][role]; };
+        const noWrite = ["excludedStart", "excludedEnd", "spaceName", "spaceCode", "spaceNumber",
+                         "cutoff", "linkedStructure", "datasetWeight", "parameter"].includes(data.route);
+        const before = [experiment.text.inputText, structure.text.inputText, project.canUndo];
         let accepted = true;
         switch (data.route) {
         case "background": accepted = background.setPosition(0, row(background, "position")); break;
@@ -81,9 +84,13 @@ TestCase {
         default: fail(": unknown GUI write route " + data.route);
         }
         verify(accepted, ": the GUI must admit the equal write through " + data.route);
-        // No event-loop yield occurs between the setter and this read. The queued
-        // recalculation must not be needed to reject the previous computed units.
-        verify(!Probe.computedCurrent(experiment),
-               " I4: equal GUI input write must stale categories before recalculation: " + data.route);
+        // These controls discard an unchanged value before writing. The other
+        // setters record it, so their computed categories must go stale at once.
+        compare(Probe.computedCurrent(experiment), noWrite,
+                "The calculation remains current only when the GUI discards the equal write: " + data.route);
+        if (noWrite) {
+            compare([experiment.text.inputText, structure.text.inputText, project.canUndo], before,
+                    "An unchanged control leaves the input records and Undo state intact: " + data.route);
+        }
     }
 }
