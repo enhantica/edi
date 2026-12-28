@@ -119,7 +119,9 @@ built from it was accepted on 2026-11-21.
        rows in any other QML file. Its exceptions are `DatasetsGroup.qml`, which shares its room by its own rule, and a
        few files whose lists are short, each with the number of places it may keep.
    - **T6** Column positions and widths do not change (± 0 px) across an edit, a type change (Biso to Uani), a fit, a
-     load of the same project, a page switch and back, and every frame of a fast scroll.
+     load of the same project, a page switch and back, and every frame of a fast scroll. One exception: a table shown
+     before all its rows were measured (after 400 ms) widens a text column once when a later row needs more, as a text
+     is cut only where the row has no room left (the owner, 2026-12-27).
      Numeric cells measure the complete decimal or scientific form, including the leading sign and the exponent.
      At a narrow reserved width they reduce the font if the compact form still needs more room.
    - **T7** A sidebar table takes the room that keeps the whole sidebar in view (the owner, 2026-11-24): the sidebar's

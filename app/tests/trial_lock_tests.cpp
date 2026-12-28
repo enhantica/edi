@@ -3249,15 +3249,18 @@ private slots:
                 QVERIFY(QMetaObject::invokeMethod(sites, "setText", Q_RETURN_ARG(bool, set), Q_ARG(int, 0),
                                                   Q_ARG(QString, QStringLiteral("typeSymbol")), Q_ARG(QString, type)));
                 QVERIFY2(set, qPrintable(type));
-                QTest::qWait(400);  // the table lays its columns out
-                const QQuickItem* arrow = nullptr;  // a row is a visual child only
-                QList<QQuickItem*> items{view->contentItem()};
-                while (!items.isEmpty() && arrow == nullptr) {
-                    const QQuickItem* item = items.takeFirst();
-                    if (item->objectName() == QLatin1String("atomSite.typeArrow.0")) arrow = item;
-                    items.append(item->childItems());
-                }
-                QVERIFY(arrow != nullptr && arrow->isVisible());
+                const auto typeArrow = [view]() -> QQuickItem* {
+                    QList<QQuickItem*> items{view->contentItem()};
+                    while (!items.isEmpty()) {
+                        auto* item = items.takeFirst();
+                        if (item->objectName() == QLatin1String("atomSite.typeArrow.0")) return item;
+                        items.append(item->childItems());
+                    }
+                    return nullptr;
+                };
+                QQuickItem* arrow = nullptr;
+                QTRY_VERIFY((arrow = typeArrow()) != nullptr && arrow->isVisible()
+                            && arrow->parentItem()->property("type").toString() == type);
                 const auto* cell = arrow->parentItem()->parentItem();
                 const double end = arrow->mapRectToItem(cell, QRectF(0, 0, arrow->width(), 1)).right();
                 qInfo("%s, %s: the arrow ends at %.2f of %.2f, table %.0f", qPrintable(type), narrow ? "narrow" : "wide", end,
@@ -3268,9 +3271,8 @@ private slots:
             }
         }
     }
-    // The line that names the source of the lengths keeps clear of the element's name; where both do not fit, it is
-    // shortened. LaB6 gives its own lengths, the longest text of the line.
-    void theSourceLineKeepsClearOfTheName() {
+    // The scattering source belongs to the length header. The element name stays whole as the window narrows.
+    void theLengthHeaderNamesTheScatteringSource() {
         QQmlApplicationEngine engine;
         configure_engine(engine);
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
@@ -3281,6 +3283,7 @@ private slots:
         QQmlComponent component(&engine);
         component.setData(R"(
             import QtQuick
+            import QtQuick.Controls
             import edi.app
             Window {
                 width: 1440
@@ -3288,6 +3291,7 @@ private slots:
                 visible: true
                 property alias dialog: dialog
                 property alias structure: dialog.structure
+                function helpFor(header) { return header.ToolTip.text }
                 AtomTypeDialog { id: dialog }
             })", QUrl());
         QScopedPointer<QObject> window(component.createWithInitialProperties(
@@ -3297,20 +3301,21 @@ private slots:
         QVERIFY(view != nullptr && QTest::qWaitForWindowExposed(view));
         auto* dialog = window->property("dialog").value<QObject*>();
         QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, 0), Q_ARG(QVariant, QStringLiteral("La"))));
-        const auto* source = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.valuesSource"));
         const auto* name = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.elementName"));
-        QVERIFY(source != nullptr && name != nullptr);
+        QVERIFY(name != nullptr);
         for (const int width : {1440, 1100, 1025, 1000, 900}) {
             view->resize(width, 900);
-            QTest::qWait(400);
-            QVERIFY(source->isVisible());
-            const double end = name->mapRectToScene(QRectF(0, 0, name->property("contentWidth").toDouble(), 1)).right();
-            const double start = source->mapToScene(QPointF(0, 0)).x();
-            qInfo("%d px: the name ends at %.1f, the source starts at %.1f, shortened: %d", width, end, start,
-                  source->property("truncated").toBool());
-            QVERIFY2(start >= end, qPrintable(QString::number(width)));
-            QVERIFY(!name->property("truncated").toBool());
-            if (width == 1440) QVERIFY(!source->property("truncated").toBool());
+            QQuickItem* header = nullptr;
+            QTRY_VERIFY((header = dialog->findChild<QQuickItem*>(QStringLiteral("atomType.header.length"))) != nullptr);
+            QTRY_VERIFY(name->isVisible() && !name->property("truncated").toBool());
+            QVERIFY2(dialog->findChild<QQuickItem*>(QStringLiteral("atomType.valuesSource")) == nullptr,
+                     "The element heading has no separate scattering-source line");
+            QCOMPARE(header->property("text").toString(), QStringLiteral("b<sub>c</sub>, fm"));
+            QVariant help;
+            QVERIFY(QMetaObject::invokeMethod(window.data(), "helpFor", Q_RETURN_ARG(QVariant, help),
+                                              Q_ARG(QVariant, QVariant::fromValue(header))));
+            QCOMPARE(help.toString(), QStringLiteral("This structure's own scattering lengths\n"
+                                                     "Change them in Structure, Extra, Scattering lengths"));
         }
     }
     // Undetermined parameters that share a short name are told apart, so a list has as many names as its count is about.

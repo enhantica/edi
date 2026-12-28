@@ -75,9 +75,9 @@ EaComponents.ListViewParameter {
         x: mark.textEnd(cell)
         y: mark.lineTop(cell)
     }
-    // The whole value and whether the cell shows less than it: its one tooltip carries the whole while shortened.
+    // The whole value and whether the cell shows less than it: its tooltip carries the whole where no click shows it.
     readonly property string fullText: fullValue !== "" ? fullValue : shownValue
-    // The shortest form still wider than the cell: the hover carries the whole value then too (as ParameterCell).
+    // The shortest form still wider than the cell: cut then too (as ParameterCell).
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     // A value without an s.u. may also be written with fewer digits than it has (NumberText.sixDigits).
     readonly property bool rounded: uncertainty === "" && uncertaintyReason === "" && fullValue !== "" && NumberText.numberOf(shownValue) !== NumberText.numberOf(fullValue)
@@ -135,19 +135,16 @@ EaComponents.ListViewParameter {
     }
     // The menu opens under the cell, where the tooltip would cover it.
     readonly property bool popupOpen: contextMenu?.visible ?? false
-    // The hover text: a caller's help, the mark's words, and the value whole while the cell shows it shorter.
+    // The hover text: a caller's help and the mark's words, and the value whole only where no click shows it.
+    readonly property bool hidesValue: shortened && !clickOpensMenu
     readonly property string helpText: cell.ToolTip.text !== "" ? cell.ToolTip.text + "\n" + cell.valueBadge.title : cell.valueBadge.title
     Loader {
         anchors.fill: parent
-        active: cell.hovered && !cell.popupOpen && (cell.helpText !== "" || cell.shortened)
+        active: cell.hovered && !cell.popupOpen && (cell.helpText !== "" || cell.hidesValue)
         sourceComponent: Component {
             EaElements.ToolTip {
-                readonly property bool helpAllowed: EaGlobals.Vars.toolTipAllowed(selfExplanatory, !cell.enabled)
-                // Where the level hides help, the value whole and the mark's words still show: data about the value.
-                readonly property bool valueAlone: (cell.shortened || cell.valueBadge.shown) && !helpAllowed
-                text: valueAlone ? (cell.valueBadge.title === "" ? cell.fullText : cell.fullText + "\n" + cell.valueBadge.title) : EaGlobals.Vars.toolTipComposed(cell.helpText, cell.fullText, cell.shortened)
+                text: EaGlobals.Vars.toolTipComposed(cell.helpText, cell.fullText, cell.hidesValue)
                 requested: cell.hovered && !cell.popupOpen
-                data: valueAlone
             }
         }
     }
@@ -168,7 +165,6 @@ EaComponents.ListViewParameter {
                 y: popupMark.lineTop(field)
             }
             ToolTip.text: cell.valueBadge.title
-            dataNote: cell.valueBadge.title
             readOnly: !cell.editable
             horizontalAlignment: TextInput.AlignRight
             // The popup widens the field to the whole value, so it is never drawn smaller.

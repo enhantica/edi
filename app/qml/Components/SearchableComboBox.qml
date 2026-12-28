@@ -292,15 +292,16 @@ EaElements.ComboBox {
         required property var model
 
         // Whether the entry passes the search; one that does not is folded to no height and not drawn.
-        readonly property bool matching: control.matches(text)
+        readonly property bool matching: control.matches(plainText)
+        readonly property string plainText: control.textRole ? (Array.isArray(control.model) ? entry.model.modelData[control.textRole] : entry.model[control.textRole]) : entry.model.modelData
 
         width: entry.parent !== null ? entry.parent.width : 0
         height: matching ? EaStyle.Sizes.comboBoxHeight : 0
         opacity: matching ? 1 : 0
         font.family: control.listFontFamily
-        textFormat: control.textFormat
+        textFormat: control.indexed ? Text.RichText : control.textFormat
         elide: control.elide
-        text: control.textRole ? (Array.isArray(control.model) ? entry.model.modelData[control.textRole] : entry.model[control.textRole]) : entry.model.modelData
+        text: control.indexed ? FactorText.rich(plainText) : plainText
         // The entry the keys or the pointer are on; while none is, the box's own value, so it shows selected on opening.
         highlighted: control.highlightedIndex >= 0 ? control.highlightedIndex === entry.index : control.currentIndex === entry.index
         hoverEnabled: control.hoverEnabled

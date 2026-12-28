@@ -9,15 +9,15 @@ atom_site.fract_x	Fractional coordinate x	x
 atom_site.fract_y	Fractional coordinate y	y	
 atom_site.fract_z	Fractional coordinate z	z	
 atom_site.occupancy	Site occupancy	Occ	
-atom_site_moment.crystalaxis_x	Magnetic moment component along a	Mx	
-atom_site_moment.crystalaxis_y	Magnetic moment component along b	My	
-atom_site_moment.crystalaxis_z	Magnetic moment component along c	Mz	
-atom_site_moment.spherical_modulus	Magnetic moment size |M|	|M|	
-atom_site_moment.spherical_polar	Magnetic moment polar angle θ, from the Cartesian z axis (along c*)	θ	
-atom_site_moment.spherical_azimuthal	Magnetic moment azimuthal angle φ, about z from the Cartesian x axis (along a)	φ	
-magnetic_form_factor.j2_coefficient	Magnetic form factor weight C₂ of the ⟨j₂⟩ term	C₂	
-magnetic_form_factor.j4_coefficient	Magnetic form factor weight C₄ of the ⟨j₄⟩ term	C₄	
-magnetic_form_factor.j6_coefficient	Magnetic form factor weight C₆ of the ⟨j₆⟩ term	C₆	
+atom_site_moment.crystalaxis_x	Magnetic moment component along a	Mx	Mx
+atom_site_moment.crystalaxis_y	Magnetic moment component along b	My	My
+atom_site_moment.crystalaxis_z	Magnetic moment component along c	Mz	Mz
+atom_site_moment.spherical_modulus	Magnetic moment size |M|	|M|	|M|
+atom_site_moment.spherical_polar	Magnetic moment polar angle θ, from the Cartesian z axis (along c*)	θ	θ
+atom_site_moment.spherical_azimuthal	Magnetic moment azimuthal angle φ, about z from the Cartesian x axis (along a)	φ	φ
+magnetic_form_factor.j2_coefficient	Magnetic form factor weight C₂ of the ⟨j₂⟩ term	C₂	C₂
+magnetic_form_factor.j4_coefficient	Magnetic form factor weight C₄ of the ⟨j₄⟩ term	C₄	C₄
+magnetic_form_factor.j6_coefficient	Magnetic form factor weight C₆ of the ⟨j₆⟩ term	C₆	C₆
 instrument_profile.rise_alpha_0	Back-to-back exponential rise rate α₀ (constant term)	α₀	Rise α₀
 instrument_profile.rise_alpha_1	Back-to-back exponential rise rate α₁ (1/d term)	α₁	Rise α₁
 instrument_profile.decay_beta_0	Back-to-back exponential decay rate β₀ (constant term)	β₀	Decay β₀

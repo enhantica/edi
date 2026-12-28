@@ -50,10 +50,9 @@ T.AbstractButton {
     HoverHandler {
         cursorShape: Qt.PointingHandCursor
     }
-    // The whole name of a cut-short one is data, shown at every tooltip level.
+    // The whole name of a cut-short one.
     EaElements.ToolTip {
         text: control.file
         requested: control.hovered && name.truncated
-        data: true
     }
 }

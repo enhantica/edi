@@ -26,7 +26,8 @@ crysta's dictionary, with choices of their own that overrule some of its rows.
    category and row (`ApplicationInfo::nameSegments`), and so do the pickers and the scan columns. The sidebar field
    shows the sidebar title, a kind word and a symbol (Length a, Gauss U, Size G). A table column's header takes the
    sidebar title as its long form and keeps the registry's text as its short form, so its reserved width does not
-   change.
+   change. Where the table's title already says the kind, the sidebar title is the symbol alone (Mx, |M|, θ in Magnetic
+   moments, C₂ in Magnetic form factors): a table does not repeat its title in its columns (the owner, 2026-12-27).
 3. **The dictionary stays the source of names everywhere else** ([ADR-0051](0051-names-and-numbers-from-the-dictionary.md)):
    the command lines and Python keep the dictionary names, and an item with no row shows its dictionary name and its
    `.edi` tag as before.

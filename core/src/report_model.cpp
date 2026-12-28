@@ -1083,18 +1083,7 @@ ReportExperiment experiment_of(const Project& project, const BraggPdExperiment& 
 // The stop a fit result names, in words, with its value where it has one.
 std::string stopping_text(const FitResultRecord& record) {
     const std::string& rule = record.stopping_rule;
-    std::string text = rule == "chi_square_change"  ? "χ² change"
-                       : rule == "shift_su"         ? "Shift/s.u."
-                       : rule == "max_iterations"   ? "iteration limit (not converged)"
-                       : rule == "no_accepted_step" ? "no step lowered χ² (not converged)"
-                       : rule == "cancelled"        ? "cancelled"
-                       : rule == "negative_surface_roughness" ? "negative surface roughness factor (not successful)"
-                       : rule == "polish_resumes"   ? "the final polish kept lowering χ² (not converged)"
-                       : rule == "best_state"       ? "Le Bail cycles raised χ², lowest state kept (not converged)"
-                       : rule == "rounding_floor"   ? "χ² at rounding level"
-                       : rule == "stationary"       ? "stationary point"
-                       : rule == "parameter_tolerance" ? "parameter step below tolerance"
-                                                       : rule;
+    std::string text = stopping_rule_text(rule);
     if (record.stopping_value && rule != "max_iterations" && rule != "polish_resumes" && rule != "best_state") {
         text += " (" + std::format("{:.3g}", *record.stopping_value) + ")";
     }

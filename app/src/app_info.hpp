@@ -775,6 +775,9 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue legendMarkPiece(const QJSValue& mark, const QJSValue& width, const QJSValue& color) const;
     Q_INVOKABLE QJSValue legendSegments() const;
     Q_INVOKABLE QJSValue factorPresentation(const QJSValue& value, bool rich) const;
+    /// `text` as rich text where it starts with the name of a known quantity, its index below the line and the rest as
+    /// written (`Rwp, <experiment>`); empty for any other text.
+    Q_INVOKABLE QString quantityPresentation(const QString& text) const;
     Q_INVOKABLE QJSValue fitOutcomePresentation(FitOutcomeOperation operation, const QJSValue& key, const QJSValue& neutral) const;
     Q_INVOKABLE void stepBlock(const QJSValue& offset) const;
     Q_INVOKABLE QJSValue blockSegments(const QJSValue& index, const QJSValue& name, const QJSValue& nameColor, const QJSValue& outcome, const QJSValue& isTemplate) const;

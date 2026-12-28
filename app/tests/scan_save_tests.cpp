@@ -876,22 +876,24 @@ private slots:
         QCOMPARE(made->property("whole").toString(), QStringLiteral("0.01230"));
         QCOMPARE(made->property("fraction").toString(), QStringLiteral("1/3"));
     }
-    // Hovering a number drawn smaller to fit opens its tooltip with every digit at every tooltip level; help follows the
-    // level (ADR-0076).
+    // A shortened read-only number shows its full value in the single tooltip. Editable parameters show their help,
+    // and None suppresses all three tooltips (ADR-0076).
     void narrowNumbersShowTheirValueOnHover_data() {
         QTest::addColumn<QByteArray>("type");
         QTest::addColumn<QString>("level");
+        QTest::addColumn<bool>("readOnlyValue");
         const QByteArray item = "item: Session.project.parameterNamed(\"lbco.cell.length_a\"); property string full: NumberText.plainFull(item.value);";
         for (const auto* level : {"All", "Important", "Off"}) {
-            QTest::addRow("cell with help, %s", level) << "ParameterCell { helpToolTip: true; ToolTip.text: \"Help\"; " + item << level;
-            QTest::addRow("field, %s", level) << "ParameterField { hint: \"Help\"; " + item << level;
+            QTest::addRow("cell with help, %s", level) << "ParameterCell { helpToolTip: true; ToolTip.text: \"Help\"; " + item << level << false;
+            QTest::addRow("field, %s", level) << "ParameterField { hint: \"Help\"; " + item << level << false;
             QTest::addRow("text cell, %s", level)
-                << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; ToolTip.text: \"Help\"; property string full: \"-12.34567\";") << level;
+                << QByteArray("TextCell { readOnly: true; numberCell: true; value: \"-12.34567\"; ToolTip.text: \"Help\"; property string full: \"-12.34567\";") << level << true;
         }
     }
     void narrowNumbersShowTheirValueOnHover() {
         QFETCH(QByteArray, type);
         QFETCH(QString, level);
+        QFETCH(bool, readOnlyValue);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
@@ -933,7 +935,7 @@ private slots:
         QTRY_COMPARE(tips(true), help ? QStringList{"Help"} : QStringList());
         cell->setWidth(padding + content * 0.6);
         hover();
-        QTRY_COMPARE(tips(true), QStringList{help ? full + "\nHelp" : full});
+        QTRY_COMPARE(tips(true), help ? QStringList{readOnlyValue ? full + "\nHelp" : QStringLiteral("Help")} : QStringList());
     }
     // The owner's digits table (2026-12-10 23:41), each row a case: the popup's text, then what a field row shows where
     // the field is wide, fits four digits, and fits two. Each width is the expected text's own at the field's font, so
@@ -1199,14 +1201,14 @@ private slots:
         // 1.0×10⁴ is wider than 10400, so nothing shorter exists and the cell keeps the number.
         QTest::newRow("five digits") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400"
                                      << QStringList{QStringLiteral("10400")};
-        QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; value: \"-12.34567\"; height: 20") << "-12.34567"
+        QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; numberCell: true; value: \"-12.34567\"; height: 20") << "-12.34567"
                                                 << QStringList{QStringLiteral("-12.3457"), QStringLiteral("-12.346"), QStringLiteral("-12.35"),
                                                                QStringLiteral("-12.3"), QStringLiteral("-12")};
         // The power of ten comes only where it is narrower than the plain digits: -1.2×10¹ is wider than -12, so a
         // short number never reaches it; a long one does.
         QTest::newRow("derived") << QByteArray("DerivedCell { shownValue: \"1234567.8°\"; height: 20") << "1234567.8°"
                                  << QStringList{QStringLiteral("1234568°"), QStringLiteral("1.2×10⁶°")};
-        QTest::newRow("exponential text") << QByteArray("TextCell { readOnly: true; value: \"1.2346×10⁻⁶\"; height: 20") << "1.2346×10⁻⁶"
+        QTest::newRow("exponential text") << QByteArray("TextCell { readOnly: true; numberCell: true; value: \"1.2346×10⁻⁶\"; height: 20") << "1.2346×10⁻⁶"
                                           << QStringList{QStringLiteral("1.235×10⁻⁶"), QStringLiteral("1.23×10⁻⁶"), QStringLiteral("1.2×10⁻⁶")};
         QTest::newRow("parameter") << QByteArray("ParameterCell { item: Session.project.parameterNamed(\"lbco.cell.length_a\"); height: 20") << QString()
                                    << QStringList{};

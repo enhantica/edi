@@ -425,6 +425,24 @@ Item {
         }
         function test_input(data) {
             prepare(data);
+            if (data.table === "structures.list" && data.mode === "cursor" && !data.dark) {
+                const names = ["2104226", "1e5"];
+                for (const [index, name] of names.entries()) {
+                    const structure = Session.project.structures.item(index, "structure");
+                    structure.name = name;
+                    tryCompare(structure, "name", name, 2000, "The project accepts the authored structure name");
+                    let cell;
+                    tryVerify(() => (cell = findChild(table.itemAtIndex(index), "structures.name." + index)) !== null,
+                        2000, "The structure name is displayed by the real Structures table");
+                    for (const locked of [false, true]) {
+                        cell.locked = locked;
+                        tryVerify(() => cell.text === name && !cell.cut && inWindow(cell), 2000,
+                            "The full authored name is drawn even when it resembles a number and cannot be edited: " + name);
+                        compare(cell.readOnly, locked, "Both editability states are exercised by the real name cell");
+                    }
+                    cell.locked = false;
+                }
+            }
             if (data.passive) {
                 for (const index of [0, 1]) {
                     const row = () => table.itemAtIndex(index);

@@ -22,7 +22,7 @@ Use [data formats](../user-guide/data-formats.md) and the relevant import instru
 
 ## Atomic displacement parameters
 
-Isotropic displacement can be expressed with `Uiso` or `Biso`, related by **Biso = 8π² Uiso**. Both have dimensions of length squared, but their numerical values differ.
+Isotropic displacement can be expressed with `Uiso` or `Biso`, related by **B<sub>iso</sub> = 8π² U<sub>iso</sub>**. Both have dimensions of length squared, but their numerical values differ.
 
 Anisotropic displacement uses components in a specified basis. Keep the source convention and coordinate system when importing, exporting or comparing values. See the [IUCr displacement-parameter nomenclature](https://www.iucr.org/who-we-are/commissions/commission-on-crystallographic-nomenclature/published-reports/adp) and [coreCIF B-parameter definition](https://www.iucr.org/__data/iucr/cifdic_html/1/cif_core.dic/Iatom_site_B_iso_or_equiv.html).
 

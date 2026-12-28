@@ -21,7 +21,7 @@ All three read the same files, in `docs/user/cli/pd-neut-tof_cecoal-polaris/proj
 
 ## The start
 
-The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, Biso 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure.
+The project starts the way your own measurement would: zero shift 0, profile terms to one significant figure, B<sub>iso</sub> 0.5 on every site, coordinates to two decimals, a flat background and the scale to one significant figure.
 
 ## Sources
 

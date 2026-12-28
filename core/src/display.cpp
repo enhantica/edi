@@ -5,6 +5,7 @@
 #if __has_include("crysta/dictionary_items.hpp")
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <limits>
@@ -86,12 +87,24 @@ std::string item_dtype(std::string_view uid) {
     return found != nullptr ? found->dtype : std::string();
 }
 
+// The dictionary's name with the order of a Bessel integral below the line: j0 is j₀.
+static std::string with_index(std::string name) {
+    for (std::size_t at = name.find('j'); at != std::string::npos; at = name.find('j', at + 1)) {
+        const auto letter = [&](std::size_t i) { return i < name.size() && std::isalnum(static_cast<unsigned char>(name[i])) != 0; };
+        if ((at > 0 && letter(at - 1)) || at + 1 >= name.size() || name[at + 1] < '0' || name[at + 1] > '9' || letter(at + 2)) {
+            continue;
+        }
+        name.replace(at + 1, 1, std::string("\xE2\x82") + static_cast<char>(0x80 + (name[at + 1] - '0')));
+    }
+    return name;
+}
+
 std::string label(std::string_view uid, std::string_view variant) { return item(uid).display_name_for(variant); }
 
 // An experiment's agreement row holds its χ², the weighted sum of squared residuals, not the χ² per degree of freedom
 // its dictionary entry names.
 std::string shown_label(std::string_view uid, std::string_view variant) {
-    return uid == "fit_result_bank.chi_square" ? std::string("χ²") : label(uid, variant);
+    return uid == "fit_result_bank.chi_square" ? std::string("χ²") : with_index(label(uid, variant));
 }
 
 std::string shown_description(std::string_view uid) {
@@ -114,9 +127,16 @@ std::string tooltip(std::string_view uid, std::string_view variant) {
 std::vector<DisplayOption> options(std::string_view uid) {
     std::vector<DisplayOption> out;
     for (const crysta::DictionaryOption& option : item(uid).options) {
-        out.push_back({option.token, option.display_name, option.description});
+        out.push_back({option.token, option_label(uid, option.token), option.description});
     }
     return out;
+}
+
+// The form factors of a magnetic ion in words, each with its sum.
+static std::string form_factor_label(std::string_view token) {
+    return token == "j0"       ? "Spin only: ⟨j₀⟩"
+           : token == "dipole" ? "Dipole: ⟨j₀⟩ + C₂⟨j₂⟩"
+                               : "Extended: ⟨j₀⟩ + C₂⟨j₂⟩ + C₄⟨j₄⟩ + C₆⟨j₆⟩";
 }
 
 std::string option_label(std::string_view uid, std::string_view token) {
@@ -126,6 +146,35 @@ std::string option_label(std::string_view uid, std::string_view token) {
         throw std::invalid_argument("'" + std::string(token) + "' is not a value of " + found.edi_tag);
     }
     return option->display_name;
+}
+
+std::string shown_option_label(std::string_view uid, std::string_view token) {
+    const std::string name = option_label(uid, token);
+    return uid == "magnetic_form_factor.approximation" ? form_factor_label(token) : with_index(name);
+}
+
+std::string stopping_rule_text(std::string_view rule) {
+    for (const DisplayOption& known : stopping_rules()) {
+        if (known.token == rule) return known.label;
+    }
+    return std::string(rule);
+}
+
+const std::vector<DisplayOption>& stopping_rules() {
+    static const std::vector<DisplayOption> rules{
+        {"chi_square_change", "χ² change", {}},
+        {"shift_su", "Shift/s.u.", {}},
+        {"max_iterations", "iteration limit (not converged)", {}},
+        {"no_accepted_step", "no step lowered χ² (not converged)", {}},
+        {"cancelled", "cancelled", {}},
+        {"negative_surface_roughness", "negative surface roughness factor (not successful)", {}},
+        {"polish_resumes", "the final polish kept lowering χ² (not converged)", {}},
+        {"best_state", "Le Bail cycles raised χ², lowest state kept (not converged)", {}},
+        {"rounding_floor", "χ² at rounding level", {}},
+        {"stationary", "stationary point", {}},
+        {"parameter_tolerance", "parameter step below tolerance", {}},
+    };
+    return rules;
 }
 
 std::string option_tooltip(std::string_view uid, std::string_view token) {

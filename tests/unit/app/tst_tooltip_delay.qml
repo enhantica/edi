@@ -91,9 +91,8 @@ TestCase {
     }
     function test_existing_and_new_owners_update_data() { return Cases.cases.owners; }
     function test_existing_and_new_owners_update(data) {
-        const immediate = data.kind === "E.Slider" || data.kind === "NumberLabel";
-        const oldDelay = immediate ? 0 : 3000;
-        const newDelay = immediate ? 0 : 2371;
+        const oldDelay = 3000;
+        const newDelay = 2371;
         control = make(data);
         if (data.kind === "NumberLabel") {
             tryVerify(() => control.shortened && control.text !== control.number,
@@ -129,18 +128,16 @@ TestCase {
         activate(data, control);
         tips = SettingsProof.tooltipObjects(control).filter(item => TooltipClock.isTooltip(item) && item.text !== "");
         verify(tips.every(tip => tip.delay === newDelay), "ADR-0076: a transient owner rematerializes its popup using the live changed delay");
-        if (immediate) {
-            tryVerify(() => tips.filter(tip => tip.visible).length === 1, 1000, "ADR-0102: data still opens immediately after a help-delay edit");
-            if (data.kind === "NumberLabel")
-                compare(tips.find(tip => tip.visible).text, control.full, "ADR-0076: the numeric data tooltip gives the full number");
-            compare(TooltipClock.armAll(tips), 0, "ADR-0102: the visible data tooltip owns no help timer");
-            return;
-        }
         verify(tips.every(tip => !tip.visible), "ADR-0076: the retained tooltip is still hidden before its changed delay");
         verify(TooltipClock.armAll(tips) > 0, "ADR-0076: the retained owner registers a real timer with the changed delay");
         verify(TooltipClock.advanceAll(2370), "ADR-0076: the actual changed-delay timers reach one millisecond before expiry");
         verify(tips.every(tip => !tip.visible), "ADR-0076: a live delay change never allows the old hover deadline to open the tooltip early");
         verify(TooltipClock.advanceAll(1), "ADR-0076: actual changed-delay timer events are delivered at the selected boundary");
-        compare(tips.filter(tip => tip.visible).length, 1, "ADR-0076: exactly one tooltip opens at its newly selected delay without restart");
+        const shown = tips.filter(tip => tip.visible);
+        compare(shown.length, 1, "ADR-0076: exactly one tooltip opens at its newly selected delay without restart");
+        if (data.kind === "NumberLabel")
+            compare(shown[0].text, "123456789.123", "ADR-0076: the shortened read-only number shows its complete authored value");
+        if (data.kind === "E.Slider")
+            compare(shown[0].text, "Independent delay witness", "ADR-0076: hovering a slider shows its configured text after the delay");
     }
 }

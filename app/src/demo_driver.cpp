@@ -1341,7 +1341,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                     steps_.push_back({QStringLiteral("atom-type-2-%1-%2-%3").arg(element, theme, style.mid(3)),
                                       {"resize:1280x768", "theme:" + theme, "preference:iconStyle=" + style, "atomType.tile." + element, "wait-settled"}});
         steps_.push_back({"atom-type-3-typed", {"theme:light", "preference:iconStyle=ed-solid", "atomType.search", "type:120sn", "wait-settled"}});
-        // A row whose numbers are not all from the table the heading names says whose they are.
+        // A row whose numbers are not all from the table the b_c title names says whose they are.
         steps_.push_back({"atom-type-3-source", {"preference:toolTipLevel=All", "key:Ctrl+A", "key:Backspace", "atomType.tile.Li", "wait-settled",
                                                  "hover:atomType.isotope.6Li", "wait-settled", "hover:atomType.length.6Li", "wait-settled"}});
         steps_.push_back({"atom-type-4-small", {"resize:1024x768", "wait-settled"}});
@@ -1353,7 +1353,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"atom-type-5-narrow-last", {"list-end:atomType.isotopes", "wait-settled", "reveal:atomType.length.124Sn",
                                                       "wait-settled", "atomType.length.124Sn", "wait-settled"}});
         steps_.push_back({"atom-type-6-closed", {"resize:1280x768"}});
-        // A structure with its own scattering lengths: the line that says so beside the element's name in a narrow window.
+        // A structure with its own scattering lengths, in a narrow window.
         steps_.push_back({"atom-type-8-1000-light-La", QStringList{"resize:1000x900", "theme:light"} + start +
                                                            open_cli_project("pd-neut-cwl_lab6-11b-echidna_basic") +
                                                            QStringList{"appBar.tab.structure", basic, "expand:group.atom_site",

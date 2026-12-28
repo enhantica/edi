@@ -29,6 +29,12 @@ datasets the table ran off the bottom of the screen, the same factor appeared on
 5. **Subscripts everywhere.** Every R-factor name the app shows is written with its subscript through Qt's rich
    text: the dialog, the dataset line above the chart and the Report page. The stored texts stay plain, so search
    and the written reports are unchanged; the subscript is added where the text is drawn.
+   Since 2026-12-27 (the owner) this holds for every index in the app: also R<sub>int</sub>, R<sub>sigma</sub>,
+   B<sub>iso</sub>, U<sub>iso</sub>, B<sub>eq</sub>, U<sub>eq</sub>, H<sub>G</sub>, H<sub>L</sub> and
+   F<sub>M⊥</sub> in table titles, field titles and parameter names, and in the names and column titles of the HTML
+   report. A digit index is its own character (C₂, j₀), so it needs no rich text. In a report only the title of a row
+   or a column is drawn so, and in it only the quantity it starts with: a value, an experiment or an atom named `H_G`
+   stays as its user wrote it.
 6. **The Report page's background** is the Text tab's.
 7. **Notes below the tables** (the owner, 2026-12-26). What the user must know of a single or joint fit stands in at most
    four lines below the tables, then "and N more"; nothing to say, no line, and never a popup. "Not physical", in red: a

@@ -46,8 +46,8 @@ counts are below 1, its factors carry that rounding.
   fits still differ by about 0.008° in the zero shift, which moves the cell by about two of edi's standard
   deviations.
 - **Magnetic form factor:** the Co₂SiO₄ 2.3 K example and the 213-file scan use the dipole form factor for Co²⁺,
-  ⟨j0⟩ + C₂⟨j2⟩, while FullProf's fit uses ⟨j0⟩ alone. Their factors below compare the two models as they are; the
-  2.3 K example's `expected.json` compares the moments and R<sub>wp</sub> with FullProf on an edi fit using ⟨j0⟩.
+  ⟨j₀⟩ + C₂⟨j₂⟩, while FullProf's fit uses ⟨j₀⟩ alone. Their factors below compare the two models as they are; the
+  2.3 K example's `expected.json` compares the moments and R<sub>wp</sub> with FullProf on an edi fit using ⟨j₀⟩.
 - **Scans:** a scan is compared on its template file's single fit, the file the scan starts from.
 - **Single crystal:** the single-crystal examples fit structure factors, not a profile, so they have no rows here.
   Each one's `expected.json` compares its fitted values with FullProf's fit from the same start, except

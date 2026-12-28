@@ -99,7 +99,7 @@ DataTable {
             horizontalAlignment: Text.AlignRight
             visible: table.magnetic
             uid: "refln.f_squared_total_calc"
-            toolTipText: qsTr("F² + |F_M⊥|²: nuclear plus magnetic, unpolarised neutrons")
+            toolTipText: qsTr("F² + |Fₘ⊥|²: nuclear plus magnetic, unpolarised neutrons")
         }
         HeaderLabel {
             horizontalAlignment: Text.AlignRight
