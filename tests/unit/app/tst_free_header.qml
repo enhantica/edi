@@ -128,8 +128,11 @@ TestCase {
         ];
     }
     function test_filtered_batch(data) {
+        const width = data.filter === "name" ? 1200 : 1430;
+        appWindow.width = width;
         appWindow.height = data.filter === "combined" ? 930 : 1000;
         verify(waitForPolish(appWindow.contentItem), "Window resizing settles before opening the Free menu");
+        compare(appWindow.width, width, "The Free header must be exercised at the requested window width");
         const parameters = allParameters();
         const target = parameters.filter(parameter => parameter.category === "cell" && parameter.fittable && parameter.refinable);
         verify(target.length >= 2, "The independent cell fixture must reach several mutable rows");
