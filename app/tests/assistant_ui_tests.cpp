@@ -7586,6 +7586,7 @@ private slots:
             std::optional<FitValues> restored;
         };
         FitValues sequenceStart, lastKept;
+        bool keptAwaitsPublication = false;
         QMap<int, UndoClick> undoClicks;  // by position among the Fit and Undo presses
         QStringList jumped;  // values on screen at a click that its fit does not start from
         bool fitClicked = false;
@@ -7627,6 +7628,8 @@ private slots:
                 };
                 chosen = opened;
                 opened = on("parameters.category");
+                // The next actual step sees the published fit, before that step can change it.
+                if (std::exchange(keptAwaitsPublication, false)) lastKept = fitValues(*model->assistantProject());
                 if (on("statusBar.fit.button")) {
                     if (clicks.isEmpty()) sequenceStart = lastKept = fitValues(*model->assistantProject());
                     clicks << "fit";
@@ -7727,13 +7730,11 @@ private slots:
                 }
             });
             const bool sequence = !edi::fits_a_scan(*model->assistantProject());
-            connect(fit, &edi_app::FitViewModel::stepTextChanged, &observer, [&, fit, model, win = &window] {
+            connect(fit, &edi_app::FitViewModel::stepTextChanged, &observer, [&, fit, win = &window] {
                 if (fit->running() || fit->stagedText().isEmpty() || fit->stepText() == fit->stagedText()) return;
                 ends << fit->stepText();
                 endClicks << clicks.size() - 1;
-                // The status changes just before the kept values are published. Read them after that update.
-                if (fit->stepText().endsWith(" · accepted"))
-                    QMetaObject::invokeMethod(&observer, [&, model] { lastKept = fitValues(*model->assistantProject()); }, Qt::QueuedConnection);
+                if (fit->stepText().endsWith(" · accepted")) keptAwaitsPublication = true;
                 // EDI_WORKING_SHOTS names a folder for a screenshot of each result, each in the next theme and icon style.
                 const QString shots = qEnvironmentVariable("EDI_WORKING_SHOTS");
                 if (shots.isEmpty()) return;
@@ -7896,7 +7897,11 @@ private slots:
                     const auto witness = undoClicks.constFind(int(press + 1));
                     QVERIFY2(witness != undoClicks.cend() && witness->restored.has_value(),
                              qPrintable(ends.at(i) + ": the Undo click must publish its own restored values"));
-                    const auto& expected = fitGroups.value(i + 1) == "first_fit" ? witness->start : witness->kept;
+                    // A separately named second attempt starts from the opening project.
+                    const auto nextGroup = fitGroups.value(i + 1);
+                    const bool secondAttempt = (nextGroup == "first_fit" || nextGroup == "everything") &&
+                                               barTexts.value(i + 1).endsWith(", second attempt");
+                    const auto& expected = startsOver || secondAttempt ? witness->start : witness->kept;
                     QVERIFY2(!expected.isEmpty(), qPrintable(ends.at(i) + ": missing the values that preceded the trial"));
                     QCOMPARE_EQ(*witness->restored, expected);
                 }
