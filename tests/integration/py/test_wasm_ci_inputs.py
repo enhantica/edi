@@ -214,7 +214,7 @@ def save_for(steps, path):
     return saves[0]
 
 
-def verify_wasm_cache_route(job):
+def verify_wasm_cache_route(job, *, release):
     steps = job['steps']
     calls = [step for step in steps if step.get('uses') == './.github/actions/wasm-cache']
     assert len(calls) == 1 and not calls[0].get('with'), (
@@ -245,13 +245,23 @@ def verify_wasm_cache_route(job):
         < steps.index(build)
         < steps.index(object_save)
     ), 'Public tooling is cached before source admission and compiled objects after the build'
-    for event, ref, writes in (
-        ('push', 'refs/heads/dev', True),
-        ('workflow_dispatch', 'refs/heads/dev', True),
-        ('push', 'refs/heads/main', False),
-        ('workflow_dispatch', 'refs/heads/probe', False),
-        ('pull_request', 'refs/pull/42/merge', False),
-        ('pull_request', 'refs/heads/dev', False),
+    job_limit = job['timeout-minutes']
+    assert 0 < build.get('timeout-minutes', job_limit) < job_limit, (
+        'The WebAssembly build step can time out before the job ends and reach the cache save'
+    )
+    for event, ref, tool_writer, object_writer in (
+        ('push', 'refs/heads/dev', True, True),
+        ('workflow_dispatch', 'refs/heads/dev', True, True),
+        ('push', 'refs/heads/main', False, release),
+        ('workflow_dispatch', 'refs/heads/main', False, release),
+        ('push', 'refs/heads/next-cache-check', not release, not release),
+        ('workflow_dispatch', 'refs/heads/next-cache-check', not release, not release),
+        ('workflow_dispatch', 'refs/heads/probe', False, False),
+        ('push', 'refs/tags/next-cache-check', False, False),
+        ('pull_request', 'refs/pull/42/merge', False, False),
+        ('pull_request', 'refs/heads/dev', False, False),
+        ('pull_request', 'refs/heads/main', False, False),
+        ('pull_request', 'refs/heads/next-cache-check', False, False),
     ):
         for hit, install in product(('true', 'false'), ('success', 'failure')):
             assert active(
@@ -260,20 +270,25 @@ def verify_wasm_cache_route(job):
                 ref=ref,
                 outputs={('wasm-cache', 'toolchain-hit'): hit},
                 states={'toolchain': install},
-            ) == (writes and hit == 'false' and install == 'success'), (
-                'A toolchain save requires a dev writer, a cold restore and a successful install'
+            ) == (tool_writer and hit == 'false' and install == 'success'), (
+                'Only a permitted branch with a cold cache and successful install saves tooling'
             )
-        for outcome, cancelled in product(('success', 'failure', 'skipped'), (False, True)):
+        for outcome, compiled, cancelled in product(
+            ('success', 'failure', 'skipped', 'cancelled'),
+            ('success', 'failure', 'cancelled'),
+            (False, True),
+        ):
             assert active(
                 object_save,
                 event,
                 ref=ref,
-                outputs={('wasm-cache', 'outcome'): outcome},
-                states={'build': 'failure'},
+                outputs={('wasm-cache', 'outcome'): outcome, ('site', 'outcome'): compiled},
+                states={'build': compiled},
                 cancelled=cancelled,
-            ) == (writes and outcome == 'success' and not cancelled), (
-                'A dev run with a successful restore can save checked objects after a '
-                'noncancelled build failure'
+            ) == (object_writer and outcome == 'success' and not cancelled), (
+                f'{event} on {ref} (release={release}, restore={outcome}, '
+                f'build={compiled}, cancelled={cancelled}): checked object saves require a '
+                'permitted branch and successful restore, even after a build failure or timeout'
             )
 
 
@@ -284,8 +299,8 @@ def shared_cache_routes(ci, pages):
         if name.startswith(('build-', 'test-', 'static-')) and not name.endswith('-webassembly')
         for step in job['steps']
     ), 'Desktop jobs cannot duplicate the dedicated browser build/cache route'
-    verify_wasm_cache_route(ci['build-webassembly'])
-    verify_wasm_cache_route(pages['wasm'])
+    verify_wasm_cache_route(ci['build-webassembly'], release=False)
+    verify_wasm_cache_route(pages['wasm'], release=True)
 
 
 def cache_action_boundary(action):
@@ -368,18 +383,18 @@ def test_every_wasm_route_uses_shared_toolchain_and_compiler_caches_and_rejects_
 def test_shared_cache_route_cannot_select_any_retired_operation(operation):
     ci, pages = cache_workflows()
     shared_cache_routes(ci, pages)
-    for job in (ci['build-webassembly'], pages['wasm']):
+    for release, job in ((False, ci['build-webassembly']), (True, pages['wasm'])):
         damaged = copy.deepcopy(job)
         action = next(step for step in damaged['steps'] if step.get('id') == 'wasm-cache')
         action['with'] = {'operation': operation}
         with pytest.raises(AssertionError, match='without any operation'):
-            verify_wasm_cache_route(damaged)
+            verify_wasm_cache_route(damaged, release=release)
 
 
 def test_shared_cache_rejects_missing_save_wrong_identity_and_bypassed_validation():
     ci, pages = cache_workflows()
     shared_cache_routes(ci, pages)
-    for job in (ci['build-webassembly'], pages['wasm']):
+    for release, job in ((False, ci['build-webassembly']), (True, pages['wasm'])):
         for damage in ('missing-save', 'wrong-key', 'wrong-phase', 'optional-restore', 'no-check'):
             damaged = copy.deepcopy(job)
             steps = damaged['steps']
@@ -397,7 +412,7 @@ def test_shared_cache_rejects_missing_save_wrong_identity_and_bypassed_validatio
             else:
                 save['with'].pop('ccache')
             with pytest.raises(AssertionError):
-                verify_wasm_cache_route(damaged)
+                verify_wasm_cache_route(damaged, release=release)
     action = yaml.safe_load((ROOT / '.github/actions/wasm-cache/action.yml').read_text())
     cache_action_boundary(action)
     key = next(step for step in action['runs']['steps'] if step.get('id') == 'keys')

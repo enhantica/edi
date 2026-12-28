@@ -267,13 +267,15 @@ def compiler_save_inputs(workflow, job, family, path):
         ) is (family == 'crysta-sdk' and platform == 'linux-64'), (
             'A pull request saves the compiler cache of the Linux SDK and no other'
         )
-    for event, ref in [
-        ('push', 'refs/heads/main'),
-        ('push', 'refs/heads/task-cache-check'),
-    ]:
-        assert not active(store, event, ref, bindings=bindings, outputs=outputs), (
-            'Compiler cache saves refuse main and ordinary task branches'
-        )
+    release_wasm = (workflow, job) == ('pages.yml', 'wasm')
+    for event in ('push', 'workflow_dispatch'):
+        assert (
+            active(store, event, 'refs/heads/main', bindings=bindings, outputs=outputs)
+            is release_wasm
+        ), 'Only the Pages WebAssembly compiler cache can be saved on main'
+        assert not active(
+            store, event, 'refs/heads/task-cache-check', bindings=bindings, outputs=outputs
+        ), 'Compiler cache saves refuse ordinary task branches'
     if workflow == 'ci.yml' and family in {'app', 'core'}:
         compiles = 'apphost' if family == 'app' else 'build'
         for outcome in ('failure', 'skipped', 'cancelled'):

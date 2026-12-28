@@ -388,26 +388,37 @@ def test_pr_cache_save_is_guarded_on_each_cache_writer():
     )
     for workflow, job_id, job, step in saves:
         state = save_state(job, step)
-        own = (workflow, job_id, step.get('name')) in PULL_REQUEST_CACHES
+        place = (workflow, job_id, step.get('name'))
+        own = place in PULL_REQUEST_CACHES
         on_dev = step.get('name') != STOPPED
+        on_main = place == ('pages.yml', 'wasm', 'Save the WebAssembly compiler cache')
         name = f'{workflow} / {job_id} / {step.get("name", step.get("uses"))}'
         for event, ref, writes in (
             ('push', 'refs/heads/dev', on_dev),
             ('workflow_dispatch', 'refs/heads/dev', on_dev),
             ('pull_request', 'refs/pull/42/merge', own),
-            ('push', 'refs/heads/main', False),
-            ('schedule', 'refs/heads/main', False),
+            ('push', 'refs/heads/main', on_main),
+            ('workflow_dispatch', 'refs/heads/main', on_main),
             ('workflow_dispatch', 'refs/heads/probe', False),
             ('push', 'refs/tags/dev', False),
         ):
             assert active(step, event, ref=ref, **state) == writes, (
-                f'{name} must save only on a trusted dev run, or as a pull request keeping its '
-                'own crysta compiler cache'
+                f'{name} must {"save" if writes else "skip"} its cache for {event} on {ref}'
+            )
+        if on_main:
+            pages = trees[workflow]
+            assert 'schedule' not in pages.get('on', pages.get(True)), (
+                'The Pages WebAssembly release cache on main must have no scheduled writer'
+            )
+        else:
+            assert not active(step, 'schedule', ref='refs/heads/main', **state), (
+                f'{name} must not save for a scheduled run on main'
             )
         if not own:
-            assert not active(step, 'pull_request', ref='refs/heads/dev', **state), (
-                f'{name} must not save for a pull request in the scope of dev'
-            )
+            for branch in ('dev', 'main'):
+                assert not active(step, 'pull_request', ref=f'refs/heads/{branch}', **state), (
+                    f'{name} must not save for a pull request in the scope of {branch}'
+                )
     assert not pull_request_cache_faults(trees), (
         'A pull request keeps only its own Linux compiler caches of crysta, and a fork keeps none'
     )
