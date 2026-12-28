@@ -1633,15 +1633,6 @@ error = "AssertionError tests/integration/app/test_magnetic_preview.py:93"
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/app/test_post_release_stability.py::test_user_stability[d_asymmetric_unit_keeps_cobalt_sites]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_post_release_stability.py:63"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_below_cancellation_cutoff]"
 platforms = ["Linux"]
 owner = "slot B"
