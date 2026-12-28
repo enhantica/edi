@@ -141,41 +141,42 @@ TestCase {
         verify(SettingsProof.key(picker, Qt.Key_Return), "The category picker receives the restore activation key");
         tryCompare(table, "count", total, 2000, "Choosing All through the same picker restores every visible parameter row");
     }
-    function assertBetaDelegateAlignment(body, expected) {
-        compare(body.length, expected.length, "Every rendered Analysis row retains all Beta columns");
+    function assertDelegateAlignment(body, expected) {
+        compare(body.length, expected.length, "Every rendered Analysis row retains all Analysis columns");
         for (let j = 0; j < expected.length; ++j) {
-            if (j === 7)
-                assertFreeIndicatorAlignment(body[j], expected[j]);
-            else
-                tryCompare(body[j], "horizontalAlignment", expected[j], 2000, "The rendered Analysis column follows the settled Beta alignment reference: " + j);
+            if (j === expected.length - 1)
+                assertFreeIndicatorAlignment(body[j]);
+            else if (j !== expected.length - 2 || body[j].visible)
+                tryCompare(body[j], "horizontalAlignment", expected[j], 2000, "The rendered Analysis column follows the documented Analysis alignment: " + j);
         }
     }
-    function assertFreeIndicatorAlignment(wrapper, expected) {
+    function assertFreeIndicatorAlignment(wrapper) {
         const boxes = Render.descendants(wrapper).filter(item => item.parent === wrapper && /^parameters[.]free[.][0-9]+$/.test(item.objectName) && typeof item.checked === "boolean" && item.indicator);
-        compare(boxes.length, 1, "The free column owns exactly one actual checkbox, not just wrapper alignment metadata");
+        compare(boxes.length, 1, "The Free column owns one actual checkbox");
         const box = boxes[0], indicator = box.indicator;
-        compare(box.text, "", "The free flag is the FIRST textless centered indicator consumer");
-        tryVerify(() => wrapper.visible && wrapper.width > 0 && wrapper.height > 0 && box.visible && indicator.visible && box.horizontalAlignment === expected && box.x === 0 && box.y === 0 && box.width === wrapper.width && box.height === wrapper.height && indicator.width > 0 && indicator.height > 0 && !isPolishScheduled(appWindow), 2000, "The actual checkbox fills its settled column and retains the declared centered policy");
+        compare(box.text, "", "The Free cell contains only its indicator");
+        tryVerify(() => wrapper.visible && wrapper.width > 0 && wrapper.height > 0 && box.visible && indicator.visible && box.horizontalAlignment === Text.AlignRight && indicator.width > 0 && indicator.height > 0 && !isPolishScheduled(appWindow), 2000, "The visible Free checkbox finishes its right-aligned layout");
+        const edge = box.mapToItem(wrapper, box.width, 0);
+        fuzzyCompare(edge.x, wrapper.width, 0.01, "The Free checkbox sits at the right edge of its column");
         const center = indicator.mapToItem(wrapper, indicator.width / 2, indicator.height / 2);
-        fuzzyCompare(center.x, wrapper.width / 2, 0.01, "The actual free indicator ink is horizontally centered in its column");
-        fuzzyCompare(center.y, wrapper.height / 2, 0.01, "The actual free indicator ink is vertically centered in its row");
+        fuzzyCompare(center.y, wrapper.height / 2, 0.01, "The actual Free indicator is vertically centred in its row");
     }
     function test_analysis_alignment_units_and_available_height() {
-        open();
+        verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "The recorded CoSiO example opens with real measured data");
         pane("analysis", "basic");
         const table = named(Ui.page(appWindow), "parameters.list");
-        const headerAlignments = [Text.AlignHCenter, Text.AlignLeft, Text.AlignRight, Text.AlignLeft, Text.AlignRight, Text.AlignRight, Text.AlignRight, Text.AlignRight];
-        const delegateAlignments = [Text.AlignHCenter, Text.AlignLeft, Text.AlignRight, Text.AlignLeft, Text.AlignRight, Text.AlignRight, Text.AlignRight, Text.AlignHCenter];
-        // Beta v0.9.9 ec1d04ee: Fittables.qml:135-319 supplies these headers.
-        // gui-components v0.9.1 a573a969 TableView.qml:38,79,129 assigns their
-        // alignment to each delegate after creation; centered cell defaults
-        // are initial state, not the settled reference-row layout.
+        // ADR-0029 and ADR-0103: the value, change and bounds align right, and units follow Value.
+        const alignments = [Text.AlignHCenter, Text.AlignLeft, Text.AlignRight, Text.AlignRight, Text.AlignLeft,
+            Text.AlignRight, Text.AlignRight, Text.AlignRight, Text.AlignRight, Text.AlignRight, Text.AlignRight];
         const header = Render.cells(table.headerItem);
-        verify(header[7].keepsAlignment === true, "The declared free-title owner retains its right-aligned action caption");
-        compare(header.length, headerAlignments.length, "Analysis retains all Beta scientific columns");
+        compare(header.length, alignments.length, "Analysis retains the Start, Value, change, bounds, Shared and Free columns");
+        const freeTitle = header[header.length - 1];
+        verify(freeTitle.objectName === "parameters.freeHeader" && freeTitle.keepsAlignment,
+               "The Free action owns the last header and keeps its right alignment");
+        compare(header[header.length - 2].objectName, "parameters.sharedHeader", "The Shared action is immediately before Free");
         for (let i = 0; i < header.length; ++i)
-            compare(header[i].horizontalAlignment, headerAlignments[i], "Analysis header follows the Beta alignment reference");
-        compare(header[3].text, "", "Analysis keeps the units column untitled");
+            compare(header[i].horizontalAlignment, alignments[i], "Analysis header follows its documented alignment");
+        compare(header[4].text, "", "Analysis keeps the units column untitled after Value");
         const rows = Probe.rows(table.model);
         verify(rows.some(row => row.units === "Å"), "The independent crystallographic fixture exercises nonempty units");
         for (let i = 0; i < rows.length; ++i) {
@@ -185,10 +186,10 @@ TestCase {
             const delegate = table.itemAtIndex(i);
             verify(delegate !== null, "Each unit witness is inspected in its real delegate");
             const body = Render.cells(delegate);
-            assertBetaDelegateAlignment(body, delegateAlignments);
-            ink.font = body[3].font;
+            assertDelegateAlignment(body, alignments);
+            ink.font = body[4].font;
             ink.text = rows[i].units;
-            verify(body[3].width >= Math.ceil(ink.advanceWidth), "Every actual units cell fits its independently supplied unit text");
+            verify(body[4].width >= Math.ceil(ink.advanceWidth), "Every actual units cell fits its independently supplied unit text");
         }
         const heights = [];
         for (const height of [760, 1060]) {
@@ -211,7 +212,7 @@ TestCase {
             const nextIndex = Math.floor(rowCount);
             const next = table.itemAtIndex(nextIndex);
             verify(next !== null, "The real Analysis viewport instantiates its scrolling cue row");
-            Boundary.check(test, table, next, Ui.windowRoot(appWindow));
+            Boundary.check(test, table, next, Ui.windowRoot(appWindow), true);
             heights.push(table.height);
         }
         verify(heights[1] > heights[0], "The Analysis table uses extra available window height");

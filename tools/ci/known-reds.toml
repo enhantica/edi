@@ -19289,114 +19289,6 @@ error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
 issue = "506"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:map-datablock-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:map-datablock-light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:map-file-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:map-file-light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:map-value-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:map-value-light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:stacked-datablock-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:stacked-datablock-light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:stacked-file-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:stacked-file-light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:stacked-value-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_all_y_modes:stacked-value-light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_dataset_ticks_survive_label_thinning:stacked]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -19829,24 +19721,6 @@ error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
 issue = "506"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_numeric_dataset_ticks:dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_map_numeric_dataset_ticks:light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_owner_axis_name:pattern]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -19964,28 +19838,10 @@ error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
 issue = "506"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_reverse_colour_group_and_memory:map-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_reverse_colour_group_and_memory:map-light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_reverse_colour_group_and_memory:stacked-dark]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
+reason = "The Stacked toolbar no longer offers colour reversal. The retained test still opens that control to check its retired setting."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
 issue = "506"
@@ -19994,7 +19850,7 @@ issue = "506"
 nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_reverse_colour_group_and_memory:stacked-light]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
+reason = "The Stacked toolbar no longer offers colour reversal. The retained test still opens that control to check its retired setting."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
 issue = "506"
@@ -20127,42 +19983,6 @@ issue = "506"
 
 [[test]]
 nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_stacked_height_changes_rise_not_rows:value]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_stacked_tick_labels_cover_rows_only:index-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_stacked_tick_labels_cover_rows_only:index-light]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_stacked_tick_labels_cover_rows_only:value-dark]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_additions.py::test_scan_owner_addition[test_stacked_tick_labels_cover_rows_only:value-light]"
 platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
@@ -20333,33 +20153,6 @@ error = "tests/unit/app/tst_scan_table_widths.qml(308) () Undo and replacement m
 issue = "506"
 
 [[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_coincident_dataset_identity"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4869) (file-stacked-selection) Clicking each dataset's Map pixels or Stacked row selects that exact dataset"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_dataset_ticks_all_y_modes"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3117) (map-datablock-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_dataset_ticks_survive_label_thinning"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3117) (map) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
-issue = "506"
-
-[[test]]
 nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_experiment_analysis_scan_sharing"
 platforms = ["Linux"]
 owner = "slot C"
@@ -20402,15 +20195,6 @@ owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
 error = "tests/unit/app/tst_scan_view_content.qml(926) (datablock-smooth-dark) A dataset's unsupported column stays empty through its whole band in both modes"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_map_numeric_dataset_ticks"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3117) (dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
 issue = "506"
 
 [[test]]
@@ -20483,60 +20267,6 @@ owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
 error = "tests/unit/app/tst_scan_view_content.qml(2321) (dark) 'The actual Palette preference offers the independently named choice Classic' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_reverse_colour_group_and_memory"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3117) (map-dark) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_row_label_thinning"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4719) (map-datablock) 'Dense row-label input reaches the real file, datablock or scan-value choice' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_row_order_and_map_bands"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2753) (map-datablock-dark) 'The actual row selector offers file or datablock according to the independent datasets' names' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_stacked_height_changes_rise_not_rows"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(3117) (file) 'Each visible tick has actual independent dataset colour at its closed-form baseline"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_stacked_tick_labels_cover_rows_only"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(2709) (index-dark) The experiment icon uses the same independent dataset colour as its row label"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_tof_x_labels_never_touch"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(4685) (map) 'A nonempty TOF axis retains at least two actual readable numeric ticks' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -23472,29 +23202,11 @@ expires = 2027-01-15
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_everything_is_read_only]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The order of the categories in a saved file differs from the frozen text, and the Text page differs from its frozen form."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_file_text_contract.py:176"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_report_asks_for_location]"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "The order of the categories in a saved file differs from the frozen text, and the Text page differs from its frozen form."
 expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_report_is_written_inside_opened_zip]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The order of the categories in a saved file differs from the frozen text, and the Text page differs from its frozen form."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_file_text_contract.py:176"
 issue = "498"
 
 [[test]]
@@ -23723,24 +23435,7 @@ error = "tests/unit/app/tst_project_load_messages.qml(30) (chebyshev) Uncaught e
 issue = "498"
 
 [[test]]
-nodeid = "tests/unit/app/tst_project_text.qml::ProjectText::test_everything_is_read_only"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The Text page differs from the expected text (line 231), or the part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_text.qml(233) () 'Everything exposes every required calculated-data column and both structure curves: _pd_calc.component_intensities_net' returned FALSE. ()"
-issue = "498"
-
-[[test]]
 nodeid = "tests/unit/app/tst_project_text.qml::ProjectText::test_report_asks_for_location"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The Text page differs from the expected text (line 231), or the part of the run stopped while this file ran."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_text.qml::ProjectText::test_report_is_written_inside_opened_zip"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "The Text page differs from the expected text (line 231), or the part of the run stopped while this file ran."
@@ -26024,15 +25719,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_example_filters.qml(456) () 'The sequential magnetic row carries the Fitting chip' returned FALSE. ()"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_chart_amendments.qml::ReportChartAmendments::test_palette_functions_follow_data_for_few_and_many_patterns"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-issue = "507"
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_chart_amendments.qml(88) (colourBlindSafe-#-dark) 'The palette gate gives each requested place a real experiment identity' returned FALSE. ()"
-
-[[test]]
 nodeid = "tests/unit/app/tst_experiment_colour_identity.qml::ExperimentColourIdentity::test_one_experiment_colour_across_pages"
 platforms = ["Linux"]
 owner = "slot D"
@@ -26911,7 +26597,8 @@ error = "AssertionError tests/system/py/test_pattern_range.py:29"
 nodeid = "tests/system/py/test_report_native_codec.py::test_native_offline_html_renders_with_collision_shaped_style_metadata"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
+reason = "The hosted browser reports Error creating WebGL context before the native HTML rendering checks can complete."
+error = "BrowserWebGLContextError tests/system/py/test_report_native_codec.py:183"
 issue = "507"
 expires = 2027-01-15
 

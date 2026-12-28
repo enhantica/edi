@@ -160,6 +160,11 @@ Item {
                 verify(frames >= receipts, "Every-pattern receipts are accompanied by actual rendered frames");
             }
             tryCompare(Session.project, "currentExperimentIndex", 161, 10000, "The display ultimately reaches the saved scan's final dataset");
+            if (mode === "catchup") {
+                const showing = findChild(app, "statusBar.fit.showing");
+                verify(showing !== null, "Display catches up exposes its real status text");
+                tryCompare(showing, "visible", false, 3000, "Showing N of M disappears after the last queued pattern is drawn");
+            }
             tracking = false;
             return {selection: selection, tab: tab, fitted: fit.scanFitted, milliseconds: milliseconds};
         }

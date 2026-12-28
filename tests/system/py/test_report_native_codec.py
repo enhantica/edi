@@ -15,6 +15,7 @@ from tests.integration.py.test_report_option_resolution import external_scripts
 from tests.unit.py.test_report_collection_domain import model
 
 ROOT = Path(__file__).resolve().parents[3]
+WEBGL_CONTEXT_ERROR = 'Error: Error creating WebGL context.'
 # The released bytes, by their upstream archives; the paths are relative to the data folder.
 LIBRARIES = {
     name.removeprefix('data/'): row['sha256']
@@ -23,6 +24,10 @@ LIBRARIES = {
     ).items()
     if name.endswith('.js')
 }
+
+
+class BrowserWebGLContextError(AssertionError):
+    """The browser could not create the WebGL context for the report."""
 
 
 def library_state():
@@ -154,6 +159,8 @@ def test_native_offline_html_renders_with_collision_shaped_style_metadata(tmp_pa
         'The existing browser observes both original viewports'
     )
     for page in pages.values():
+        if page['errors'] == [WEBGL_CONTEXT_ERROR]:
+            continue
         assert page['errors'] == [] and page['ready'], (
             'The actual native HTML codec and renderer complete without browser errors'
         )
@@ -172,6 +179,8 @@ def test_native_offline_html_renders_with_collision_shaped_style_metadata(tmp_pa
                 )
                 for canvas in structure['canvases']
             ), 'The real native canvas draws using the authored original background style'
+    if any(page['errors'] for page in pages.values()):
+        raise BrowserWebGLContextError(WEBGL_CONTEXT_ERROR)
 
 
 @pytest.mark.parametrize('damage', ['cut-middle', 'lost-middle', 'lost-end', 'sent-twice'])

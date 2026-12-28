@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -227,6 +228,31 @@ def test_a_file_that_skips_itself_stands_for_its_tests():
         ('macOS', 'tests/a.py::one'),
         ('macOS', 'tests/b.py'),
     ]
+
+
+@pytest.mark.parametrize(('platform', 'count'), [('Linux', 20), ('macOS', 36)])
+def test_cif_report_requires_the_last_planned_part(tmp_path, monkeypatch, capsys, platform, count):
+    case = {'id': 'case', 'platform': platform, 'part': 'cif', 'applicable': True}
+    outcome = {'id': case['id'], 'outcome': 'passed', 'duration': 1}
+    part = {**case, 'part': f'cif 1/{count}', 'attempt': 1, 'outcomes': [outcome]}
+    monkeypatch.setattr(run_report, 'gather', lambda _: ([case], [part]))
+    monkeypatch.setattr(run_report, 'bind', lambda records, *_: (records, []))
+    args = SimpleNamespace(outcomes=tmp_path, one_platform=True, previous='', save='', summary='')
+    jobs = [
+        {'name': f'CIF · {platform} · {number}/{count}', 'conclusion': 'success'}
+        for number in range(1, count + 1)
+    ]
+    assert run_report.report_outcomes(args, jobs, jobs) == 0, (
+        'The report accepts the complete CIF job list and its passing test outcome'
+    )
+    assert run_report.report_outcomes(args, jobs[:-1], jobs[:-1]) == 1, (
+        'The report requires every planned CIF part even when the listed test has an outcome'
+    )
+    skipped = [*jobs[:-1], {**jobs[-1], 'conclusion': 'skipped'}]
+    assert run_report.report_outcomes(args, skipped, skipped) == 1, (
+        'The report refuses a skipped job on an active CIF route'
+    )
+    assert jobs[-1]['name'] in capsys.readouterr().out, 'The report names the missing CIF job'
 
 
 @pytest.mark.parametrize('passes', [True, False])
