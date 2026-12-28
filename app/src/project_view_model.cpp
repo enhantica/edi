@@ -13646,6 +13646,11 @@ void ProjectViewModel::noteShownEdit(ShownEdit edit) {
     const auto ids = writeIds();
     for (const auto& name : changed)
         if (const auto found = ids.find(name); found != ids.end()) write.written[name] = found->second;
+    std::set<const edi::Parameter*> fits;
+    for (const auto& entry : edi::parameter_entries(*project_))
+        if (std::ranges::find(edit.owned, std::pair{entry.path, false}) != edit.owned.end()) fits.insert(entry.parameter);
+    for (const auto& slot : edi::named_slots(*project_))
+        if (changed.count(slot.unique_name) != 0 && fits.count(slot.parameter) != 0) write.fits.insert(slot.unique_name);
     // This write may also have rewritten, at an equal value, a field an earlier one of the playback's wrote (relations
     // are completed on each edit): still its own. Field by field, as the rollback reads them.
     const auto same = [](const auto& a, const auto& b, std::size_t field) {

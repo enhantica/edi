@@ -12365,7 +12365,7 @@ struct AssistantViewModel::State {
                     const std::array<std::uint64_t, 3> live_ids{parameter->value.written(), parameter->uncertainty.written(),
                                                                 parameter->free.written()};
                     // Each field on its own: a user's new value does not keep the playback's tick of the same parameter.
-                    for (int field = 0; field < 3; ++field) {
+                    for (int field = write->fits.count(name) != 0 ? 2 : 0; field < 3; ++field) {
                         const auto key = std::pair{name, field};
                         if (visible_same_field(*then, first, field) || kept.count(key)) continue;
                         if (!restored.count(key)) {
