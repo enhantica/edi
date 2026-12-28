@@ -574,6 +574,18 @@ Item {
             }
         }
 
+        // Before the line shows there is no chevron to press: the title still takes its press.
+        function test_the_title_keeps_its_press_until_the_line_shows() {
+            const line = findChild(column, "sideBar.lineAbove"), fold = findChild(line, "sideBar.lineAbove.fold");
+            column.animated = true;
+            mouseClick(group("moments").titleArea);
+            verify(column.underway && column.share === 0 && !fold.visible);
+            mouseClick(column, fold.x + fold.width / 2, root.title / 2);
+            verify(!group("structures").collapsed, "the title opens its group");
+            settle();
+            compare(names(column.groups.filter(each => !each.collapsed)), "structures");
+        }
+
         // A table has the height it keeps from the first step of its group's opening.
         function test_a_table_opens_at_its_height() {
             column.animated = true;
