@@ -75,6 +75,7 @@
     "data",
     "fit"
   ],
+  "test_callout_text_is_readable": ["light", "dark"],
   "test_next_asks_before_it_leaves_a_text_edit": [
     "cancel",
     "apply-mouse",

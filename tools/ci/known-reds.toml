@@ -6,7 +6,8 @@
 # fails, as CI recorded it (KnownRed in known_reds.py): for pytest the exception class and the frame it fails at, for
 # a Qt Quick function its file(line) and wording; a browser check has none. Only that failure is the known red; any
 # other failure of the test is red, and an entry without `error` (or a `setup_error`) matches no failure. Fill them from
-# a run's saved outcomes, whose failed rows carry the identity CI saw (`phase` and `error`).
+# a run's saved outcomes, whose failed rows carry the identity CI saw (`phase` and `error`). A Python wrapper that
+# reports several different native errors at the same line can also require the specific `message_contains` text.
 
 [[test]]
 nodeid = "tests/integration/app/test_sequential_pattern_drawing.py::test_current_scan_pattern_is_drawn_without_stale_curve_or_missing_fill[fills]"
@@ -2896,19 +2897,21 @@ issue = "493"
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:dark]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "The card's small header text has a contrast of 4.3 (light) and 3.8 (dark) in the colours ADR-0120 gives, below the 4.5 the test asks."
+reason = "The approved dark callout heading gives 3.83:1 contrast against its background; the gate requires 4.5:1. Owner decision for 26.22."
+issue = "493"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
+message_contains = 'Actual callout text retains the normal-text 4.5:1 readability contrast in both themes: {"text":"Workflow tabs","ink":"#c9a46a"'
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[callout_text_is_readable:light]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "The card's small header text has a contrast of 4.3 (light) and 3.8 (dark) in the colours ADR-0120 gives, below the 4.5 the test asks."
+reason = "The approved light callout heading gives 4.26:1 contrast against its background; the gate requires 4.5:1. Owner decision for 26.22."
+issue = "493"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-issue = "493"
+message_contains = 'Actual callout text retains the normal-text 4.5:1 readability contrast in both themes: {"text":"Workflow tabs","ink":"#9a6a20"'
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[disabled_tabs_have_exact_text_and_enabled_tabs_are_specific]"
@@ -3580,18 +3583,20 @@ issue = "493"
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-1.1-2]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+reason = "Lesson 1.1 reveals Examples automatically and gives no earlier instruction to open it. Present in v26.20; for 26.22."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+message_contains = "silent reveal cannot replace instruction: examples.search in group.examples"
 issue = "493"
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-1.1-3]"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+reason = "Lesson 1.1 reveals Examples automatically and gives no earlier instruction to open it. Present in v26.20; for 26.22."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+message_contains = "silent reveal cannot replace instruction: examples.open.pd-neut-cwl_lbco-hrpt in group.examples"
 issue = "493"
 
 [[test]]
@@ -25356,22 +25361,24 @@ issue = "493"
 expires = 2027-01-15
 
 [[test]]
-nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable"
+nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable:light"
 platforms = ["Linux"]
-owner = "slot A"
-reason = "The card's small header text has a contrast of 4.3 (light) and 3.8 (dark) in the colours ADR-0120 gives, below the 4.5 the test asks."
+owner = "slot C"
+reason = "The approved light callout heading gives 4.26:1 contrast against its background; the gate requires 4.5:1. Owner decision for 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1541) (dark) 'Actual callout text retains the normal-text #.#:# readability contrast in both themes:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1575) (light) 'Actual callout text retains the normal-text #.#:# readability contrast in both themes:"
+message_contains = '"text":"Workflow tabs","ink":"#9a6a20"'
 
 [[test]]
-nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_real_action_advances_without_next"
+nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_callout_text_is_readable:dark"
 platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
+owner = "slot C"
+reason = "The approved dark callout heading gives 3.83:1 contrast against its background; the gate requires 4.5:1. Owner decision for 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1603) (automatic-background) The user's input opens the actual background choices"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1575) (dark) 'Actual callout text retains the normal-text #.#:# readability contrast in both themes:"
+message_contains = '"text":"Workflow tabs","ink":"#c9a46a"'
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_explanation_waits_for_next"
