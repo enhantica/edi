@@ -12597,7 +12597,7 @@ struct AssistantViewModel::State {
         if (std::any_of(run->plan->stages.begin(), run->plan->stages.end(), [&](const auto& stage) { return stage.name == outcome.name; }))
             run->stages.append(row);
         // A skipped stage frees nothing and is not played, so it has no step of its own; a stage of two clicks has two.
-        if (outcome.status == "skipped") return;
+        if (!outcome.is_step()) return;
         const auto* registry = widget_parameter_registry();
         const auto clicks = FitViewModel::stagedClicks(++run->told, outcome, registry ? registry->items() : QList<ParameterItem*>{});
         for (const auto& click : clicks) {

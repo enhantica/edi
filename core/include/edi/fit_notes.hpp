@@ -50,6 +50,9 @@ public:
     /// An offset a step held, with why the step's reason says so: "2θ offset (strongly correlated with a)". Without a word of
     /// it there `otherwise` is why; any other parameter is only named.
     std::string held(const std::string& path, const std::string& reason, const std::string& otherwise = {}) const;
+    /// The weak terms a step kept, with the fit without them and the one kept: "Si B (χ² 1.62 without, 1.50 with, Rwp 5.10 %)",
+    /// for a single crystal with its wR(F²).
+    std::string weak(const FitSequenceStageOutcome& note, bool single_crystal) const;
     /// The term of a path.
     FitTerm term(const std::string& path) const;
 
@@ -86,7 +89,7 @@ struct FitStep {
     std::string chi_square;  ///< after it, "407 → 71.8" in the first row; "–" when it gave none
     std::string reason;      ///< empty for none
 };
-/// The steps that fitted something, in the order they ran. A run that set constraints alone has none.
+/// The steps, in the order they ran. A run that set constraints alone has none.
 std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& report, const ShortName& short_name = {});
 
 }  // namespace edi
