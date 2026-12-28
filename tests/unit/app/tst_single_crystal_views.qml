@@ -753,9 +753,10 @@ TestCase {
         tryVerify(() => !box.visible, 2000, "Releasing a box zoom must hide its selection rectangle");
         const expected = [initial[0] + x0 / pointer.width * (initial[1] - initial[0]), initial[0] + x1 / pointer.width * (initial[1] - initial[0]), initial[3] - y1 / pointer.height * (initial[3] - initial[2]), initial[3] - y0 / pointer.height * (initial[3] - initial[2])];
         const chartBounds = () => [layer.xMin, layer.xMax, layer.yMin, layer.yMax];
+        const zoomSettled = () => chart.zoom.length === 4 && chartBounds().every((value, i) => value === chart.zoom[i]);
         const zoomMatches = () => chartBounds().every((value, i) => Math.abs(value - expected[i]) < 1e-6 * Math.max(1, Math.abs(expected[i])));
         try {
-            tryVerify(zoomMatches, 2000, "Box zoom uses the independently mapped coordinate intervals");
+            tryVerify(() => zoomSettled() && zoomMatches(), 2000, "Box zoom settles at the independently mapped coordinate intervals");
         } finally {
             if (!zoomMatches())
                 console.info("Box zoom y bounds expected [" + expected.slice(2).join(", ")
@@ -776,7 +777,7 @@ TestCase {
             mouseRelease(pointer, to, y, Qt.LeftButton, Qt.NoModifier, 20);
         }
         const shift = (to - from) / pointer.width * span;
-        tryVerify(() => Math.abs(layer.xMin - (left - shift)) < 1e-6 * Math.max(1, span) && Math.abs((layer.xMax - layer.xMin) - span) < 1e-6 * Math.max(1, span), 2000, "A rightward move must translate the x interval left by its independent pointer-distance conversion without zooming");
+        tryVerify(() => zoomSettled() && Math.abs(layer.xMin - (left - shift)) < 1e-6 * Math.max(1, span) && Math.abs((layer.xMax - layer.xMin) - span) < 1e-6 * Math.max(1, span), 2000, "A rightward move must translate the x interval left by its independent pointer-distance conversion without zooming");
         verify(Math.abs(layer.yMin - bottom) < 1e-6 && Math.abs(layer.yMax - top) < 1e-6,
                "A horizontal move must retain the selected y interval. Expected [" + bottom + ", " + top
                + "], got [" + layer.yMin + ", " + layer.yMax + "]");
@@ -1357,6 +1358,11 @@ TestCase {
         const expected = Probe.rows(witness.project.currentExperiment.singleCrystalReflections);
         verify(expected.length > 100, "The reflection-list witness must exercise a long table rather than a one-page list");
         const table = reportReflectionTable(witness.preview.model, expected, witness.project.report);
+        let chart = null;
+        tryVerify(() => {
+            chart = Review.find(witness.preview, "report.singleCrystal");
+            return madeNearView(witness.preview, chart);
+        }, 10000, "Scrolling through the report must finish loading its single-crystal chart");
         let actual;
         tryVerify(() => {
             actual = Render.descendants(witness.preview).find(item => item.columns && item.columns.length === 7 && item.columns[0] === "h" && item.rowCount === expected.length);
@@ -1364,6 +1370,8 @@ TestCase {
         }, 10000, "The live Report page must render the reflection model with its production report table");
         Ui.scrollIntoView(actual);
         verify(waitForPolish(actual) && waitForRendering(actual), "The reflection report table must settle in the live viewport");
+        tryVerify(() => actual.mapToItem(witness.preview, 0, 0).y > chart.mapToItem(witness.preview, 0, chart.height).y,
+                  3000, "The rendered report reflection table must follow its single-crystal chart");
         const list = Render.descendants(actual).find(item => typeof item.positionViewAtIndex === "function" && item.count === expected.length);
         verify(list !== undefined, "A long report reflection table must expose its real scrolling row view");
         for (const index of [0, Math.floor(expected.length / 2), expected.length - 1]) {
@@ -1378,8 +1386,6 @@ TestCase {
                 return Ui.rendered(item) && labels === expectedLabels;
             }, 3000, "The first, middle and last report rows must render all seven complete reflection values, including row " + index);
         }
-        const chart = Review.find(witness.preview, "report.singleCrystal");
-        verify(chart !== null && actual.mapToItem(witness.preview, 0, 0).y > chart.mapToItem(witness.preview, 0, chart.height).y, "The rendered report reflection table must follow its single-crystal chart");
         const files = savedReportFiles(witness);
         const savedTable = reportReflectionTable(SettingsProof.htmlModel(files.html), expected);
         const html = SettingsProof.htmlEvolutionFacts(files.html);
