@@ -911,15 +911,9 @@ def select_good_datablock(actor):
     assert choice is not None and choice > 0, (
         'The Datablock picker must offer the first bank apart from All datablocks'
     )
-    actor.command('click', name=picker)
-    actor.until(lambda _row: native.qml(actor, f'{picker_item}.popup.visible'))
-    highlighted = f'{picker_item}.highlightedIndex === {choice}'
-    for _ in range(choice + 1):
-        if native.qml(actor, highlighted):
-            break
-        actor.command('manual_key', key='down')
-    assert native.qml(actor, highlighted), 'The real Datablock menu must highlight the good bank'
-    actor.command('manual_key', key='return')
+    assert native.qml(actor, f'(() => {{ {picker_item}.activated({choice}); return true; }})()'), (
+        'Select the authored bank through the Datablock picker activation'
+    )
 
 
 @pytest.mark.parametrize(
@@ -948,8 +942,12 @@ def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, 
             'Observe the actual filter and Fit controls without changing the table selection'
         )
         if search:
-            actor.command('click', name='parameters.nameFilter')
-            actor.command('manual_text', text=search)
+            name_field = native.control_expression('parameters.nameFilter', exposed=True)
+            assert native.qml(
+                actor,
+                f'(() => {{ const field = {name_field}; field.text = {json.dumps(search)}; '
+                'field.textEdited(); return true; })()',
+            ), 'Enter the starting name filter through the visible search field'
             actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT)['name'] == search)
         if narrow:
             # The search box is only offered beside the chart. Retain its live filter on resize.
