@@ -471,9 +471,10 @@ int fit_while_a_server_is_silent(std::uint64_t block, bool drops) {
 }
 
 // A folder's web address whose listing gives no checksums: two choices of files are as many as the link has, and only the
-// second is the linked one. Stopped during the first choice's read, or with the last answer of the second, the preparation
-// ends as stopped, reads nothing more and registers no scan.
-int folder_choice_is_stopped(bool with_the_last_answer) {
+// second is the linked one. Stopped during the first choice's read ("stop-choice"), or with the last answer of the second
+// ("stop-listed"), the preparation ends as stopped, reads nothing more and registers no scan; so it does when the first
+// choice was refused and the second has changed ("stop-refused"). Not stopped, the same folder is prepared.
+int folder_choice_is_stopped(const QByteArray& way) {
     edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_latp-bm01_scan/project");
     const std::string folder_url = "http://127.0.0.1/scan/";
     const std::vector<std::string> names{"one.dat", "two.dat", "one.xye", "two.xye"};
@@ -485,6 +486,8 @@ int folder_choice_is_stopped(bool with_the_last_answer) {
         linked.push_back({names[i], edi::online::sha256_hex(body(names[i])), static_cast<long long>(body(names[i]).size())});
         bytes += body(names[i]).size();
     }
+    project.sequential_fit.file_pattern = "*.xye";
+    project.sequential_fit.template_file = names.back();
     experiment.collection_id.clear();
     experiment.data_url = folder_url;
     experiment.data_file_count = linked.size();
@@ -493,7 +496,10 @@ int folder_choice_is_stopped(bool with_the_last_answer) {
     edi::online::set_cache_root(folder()->path().toStdString());
     edi::set_linked_scans_on_demand(true);
 
-    std::atomic<bool> stopped = false;
+    const bool choice = way == "stop-choice";
+    const bool refused = way == "stop-refused";
+    bool stops = true;
+    bool stopped = false;
     std::vector<std::string> asked;
     const edi::online::Transport transport = [&](const std::string& url, std::uint64_t) {
         edi::online::Reply reply;
@@ -511,22 +517,34 @@ int folder_choice_is_stopped(bool with_the_last_answer) {
             return reply;
         }
         asked.push_back(name);
-        stopped = stopped || !with_the_last_answer || name == names.back();
-        if (!with_the_last_answer) throw edi::ScanClosed(name);  // as the app's reader ends a stopped wait
-        reply.bytes = body(name);
+        if (stops && (choice || name == names.back())) stopped = true;
+        if (stopped && choice) throw edi::ScanClosed(name);  // as the app's reader ends a stopped wait
+        if (stops && refused && name == names.front()) {
+            reply.ok = false;
+            reply.error = name + ": 403";
+            return reply;
+        }
+        reply.bytes = body(name) + (stops && refused ? "3 4 5\n" : "");
         return reply;
     };
-    const edi::ScanWaitCancel stop([&stopped] { return stopped.load(); });
-    bool closed = false;
-    try {
-        (void)edi::online::prepare_linked_data(project, {}, transport);
-    } catch (const edi::ScanClosed&) {
-        closed = true;
-    } catch (const std::exception& refusal) {
-        std::puts(refusal.what());
-    }
-    std::printf("closed %d, %zu files read, demand %d\n", closed, asked.size(), project.linked_scan_demand != nullptr);
-    return closed && !project.linked_scan_demand && asked.size() == (with_the_last_answer ? names.size() : 1) ? 0 : kCode;
+    const edi::ScanWaitCancel stop([&stopped] { return stopped; });
+    const auto prepare = [&] {
+        edi::Project prepared(project);
+        std::string end = "prepared";
+        try {
+            (void)edi::online::prepare_linked_data(prepared, {}, transport);
+        } catch (const edi::ScanClosed&) {
+            end = "stopped";
+        } catch (const std::exception& refusal) {
+            end = refusal.what();
+        }
+        std::printf("%s, %zu files read, demand %d\n", end.c_str(), asked.size(), prepared.linked_scan_demand != nullptr);
+        return end + (prepared.linked_scan_demand ? " with a scan" : "");
+    };
+    // The refused choice ends at its first file.
+    if (prepare() != "stopped" || asked.size() != (choice ? 1 : refused ? 3 : names.size())) return kCode;
+    stops = stopped = false;
+    return prepare() == "prepared with a scan" ? 0 : kCode;
 }
 
 int closing_child(const QByteArray& way) {
@@ -541,8 +559,7 @@ int closing_child(const QByteArray& way) {
                      : way == "stop-list"   ? fit_while_a_server_is_silent(0, false)
                      : way == "stop-point"  ? fit_while_a_server_is_silent(1, false)
                      : way == "drop-point"  ? fit_while_a_server_is_silent(1, true)
-                     : way == "stop-choice" ? folder_choice_is_stopped(false)
-                     : way == "stop-listed" ? folder_choice_is_stopped(true)
+                     : way == "stop-choice" || way == "stop-listed" || way == "stop-refused" ? folder_choice_is_stopped(way)
                      : way == "two-reader"  ? two_projects_share_a_scan(true)
                      : way == "two-other"   ? two_projects_share_a_scan(false)
                      : way.startsWith("late") ? close_after_the_post(way)
@@ -635,7 +652,7 @@ class ProgramEndTests : public QObject {
     void closes_data() {
         QTest::addColumn<int>("unused");
         for (const char* way : {"quit-asked", "quit-ahead", "quit-settle", "close-file", "close-block", "close-reply", "cancel-reply", "stop-list", "stop-point", "drop-point",
-                                "stop-choice", "stop-listed",
+                                "stop-choice", "stop-listed", "stop-refused",
                                 "two-reader", "two-other", "late-post", "late-gone", "late-answer", "gone-file", "gone-block"})
             QTest::newRow(way) << 0;
     }

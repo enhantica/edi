@@ -309,9 +309,14 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
                 std::vector<LocatedFile> files;
                 for (const LocatedFile& file : located.files)
                     if (located.index || is_folder_measurement(file.name, sample)) files.push_back(file);
+                // Asked before each next file, and before an earlier refusal is told: a stop says nothing of the folder.
+                const auto check_stop = [&source] {
+                    if (scan_wait_cancelled()) throw ScanClosed(source->url);
+                };
                 const auto listed_as = [&](const std::vector<LocatedFile>& chosen) {
                     std::vector<ListedFile> members;
                     for (const LocatedFile& file : chosen) {
+                        check_stop();
                         ListedFile member{file.name, file.sha256, file.bytes};
                         if (member.sha256.empty()) {
                             std::unique_lock held(source->lock);
@@ -370,6 +375,7 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
                     if (file_list_digest(members) == ascii_lower(source->link.digest)) return members;
                     if (!other) other = std::move(members);
                 }
+                check_stop();
                 if (unread) std::rethrow_exception(unread);
                 if (other) return *other;  // its checksum is refused by the caller
                 // A file renamed since to a name edi does not save is missing from the list: say so.
