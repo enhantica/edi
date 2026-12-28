@@ -18887,60 +18887,6 @@ issue = "504"
 # Timing run 4 reached these first; grouped by cause and filed as edi issues on 2026-12-18.
 
 [[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[about.components-passive-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[about.components-passive-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[atomSiteAdps.list-cursor-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[atomSiteAdps.list-cursor-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[atomSiteAdps.list-editable3-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[atomSiteAdps.list-editable3-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
 nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[atomSites.list-editable2-dark]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -19013,24 +18959,6 @@ error = "AssertionError tests/system/py/test_current_row_input.py:132"
 issue = "505"
 
 [[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[data.list-hover-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[data.list-hover-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
 nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[fit.results.agreement-passive-dark]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -19067,165 +18995,12 @@ error = "AssertionError tests/system/py/test_current_row_input.py:132"
 issue = "505"
 
 [[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[fitStart.list-hover-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[fitStart.list-hover-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[linkedStructure.list-cursor-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[linkedStructure.list-cursor-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[linkedStructure.list-editable3-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[linkedStructure.list-editable3-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[parameters.list-cursor-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[parameters.list-cursor-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[parameters.list-editable2-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[parameters.list-editable2-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[reflections.list-hover-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[reflections.list-hover-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[singleCrystal.reflections-hover-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[singleCrystal.reflections-hover-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[window.parameters.list-selection-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[window.parameters.list-selection-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
 nodeid = "tests/system/py/test_current_row_input.py::test_every_production_table_has_a_real_input_case"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "25 older tables have no test with real input yet; for 26.22."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_current_row_input.py:52"
-issue = "505"
-
-[[test]]
-nodeid = "tests/unit/app/tst_current_row_input.qml::CurrentRowInput::test_input"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "tests/unit/app/tst_current_row_input.qml(189) (generated.atom_site.list-cursor-dark) Uncaught exception: Cannot read property 'currentStructure' of null"
 issue = "505"
 
 [[test]]
@@ -20861,15 +20636,6 @@ owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
 error = "tests/unit/app/tst_report_effective_template.qml(139) (independent-declared-later) A scan uses its declared template else its first dataset, retaining the same independently normalized signed matrix in Analysis and"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_app_failed_publication_preserves_bytes_and_successful_rows"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(252) (browser-pdf) The real Export action reports the forced late failure"
 issue = "507"
 
 [[test]]
@@ -25437,15 +25203,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_table_owner_behaviours.qml(174) () 'The declared free-title owner retains its right-aligned action caption' returned FALSE. ()"
 
 [[test]]
-nodeid = "tests/unit/app/tst_table_owner_behaviours.qml::TableOwnerBehaviours::test_last_sidebar_border_is_actually_absent_on_every_page"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_table_owner_behaviours.qml(231) () Polyhedra is the borderless last group in Structure Settings"
-
-[[test]]
 nodeid = "tests/unit/app/tst_table_owner_behaviours.qml::TableOwnerBehaviours::test_input_gaps_match_the_actual_chart_button_group"
 platforms = ["Linux"]
 owner = "slot D"
@@ -26628,15 +26385,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_current_row_window.qml::CurrentRowWindow::test_input"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-issue = "505"
-expires = 2027-01-15
-error = "tests/unit/app/tst_current_row_window.qml(85) (window.parameters.list-selection-dark) An editable-cell click moves the actual page's line immediately without Tab"
 
 [[test]]
 nodeid = "tests/unit/app/tst_magnetic_k_set.qml::MagneticKSet::test_two_arms_make_two_chips_and_issue_a_request"

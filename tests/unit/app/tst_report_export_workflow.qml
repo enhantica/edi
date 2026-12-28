@@ -65,10 +65,10 @@ Rectangle {
         function group() {
             let value = webGroup;
             if (!value) {
-                const pane = Ui.selectSidebarTab(test, page, "tools");
+                const pane = Ui.selectSidebarTab(test, page, "basic");
                 value = findChild(pane, "group.reportExport");
             }
-            verify(value !== null, "The selected Report Tools pane exposes Export");
+            verify(value !== null, "The selected Report Main pane exposes Export");
             if (value.collapsed)
                 mouseClick(value.titleArea, value.titleArea.width / 2, value.titleArea.height / 2);
             tryCompare(value, "collapsed", false, 1000, "The Export group is open before pointer input");
@@ -138,12 +138,14 @@ Rectangle {
             signalName: "saveFailed"
         }
         function browserBoundary() {
-            Ui.selectSidebarTab(test, page, "tools");
-            const desktop = findChild(page, "group.reportExport");
+            const pane = Ui.selectSidebarTab(test, page, "basic");
+            const desktop = findChild(pane, "group.reportExport");
             verify(desktop !== null, "The browser witness starts at the actual Export group");
             desktop.visible = false;
-            webGroup = SettingsProof.webExport(page, Session.project.report, findChild(page, "report.preview"));
+            webGroup = SettingsProof.webExport(desktop.parent, Session.project.report, findChild(page, "report.preview"));
             verify(webGroup !== null && waitForPolish(webGroup), "The actual Export resource reaches its browser capability branch: " + SettingsProof.webExportError);
+            verify(webGroup.inBrowser, "The replacement Export group applies browser capability");
+            webGroup.savingChanged.connect(() => page.saving = webGroup.saving);
         }
         function test_named_report_paths_follow_current_output_identity_data() {
             const cases = [];
@@ -376,13 +378,7 @@ Rectangle {
         function test_browser_path_rows_use_the_session_file_state(data) {
             prepare(undefined, "tests/fixtures/report_options/pairs");
             Session.project.report.setIncluded("charts", false);
-            Ui.selectSidebarTab(test, page, "tools");
-            const desktop = findChild(page, "group.reportExport");
-            verify(desktop !== null, "The browser capability seam starts with the actual app's Report group and model");
-            desktop.visible = false;
-            webGroup = SettingsProof.webExport(page, Session.project.report, findChild(page, "report.preview"));
-            verify(webGroup !== null && SettingsProof.webAvailable, "The web path-state seam creates the actual Export resource and real report model with browser capability true; actual error=" + SettingsProof.webExportError);
-            verify(waitForPolish(webGroup), "The actual Export resource lays out under the browser capability seam");
+            browserBoundary();
             const html = pathField("html");
             compare(String(html.text), "", "A fresh browser session reads no saved path before an actual report save");
             verify(/not saved yet/i.test(html.placeholderText), "The fresh browser session displays the grey not-saved placeholder");

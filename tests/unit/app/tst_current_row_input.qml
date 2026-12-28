@@ -122,6 +122,13 @@ Item {
         id: makeGeneratedGroup
         GeneratedGroup {}
     }
+    Component {
+        id: rowHoverWitness
+        HoverHandler {
+            target: null
+            acceptedDevices: PointerDevice.Mouse
+        }
+    }
     TestCase {
         id: test
         name: "CurrentRowInput"
@@ -196,13 +203,13 @@ Item {
                 group = makeStructurePage.createObject(surface);
                 verify(group && waitForPolish(group), "The production Structure sidebar finishes layout");
                 group.showSidebarTab(true);
-                let category;
+                let pane, category;
                 tryVerify(() => {
-                    const pane = group.displayedSidebarItem;
-                    category = pane && pane.objectName === "sideBar.content.extras"
+                    pane = group.displayedSidebarItem;
+                    category = pane?.objectName === "sideBar.content.extras"
                         ? findChild(pane, "group.scattering_length") : null;
                     return category && category.shown;
-                }, 3000, "The active Extra pane owns the Scattering lengths group");
+                }, 3000, "The selected Extra pane owns the Scattering lengths group");
                 category.collapsed = false;
                 tryVerify(() => {
                     table = findChild(category, data.table);
@@ -211,6 +218,14 @@ Item {
                 table.positionViewAtIndex(0, ListView.Beginning);
                 table.forceLayout();
                 verify(waitForPolish(table), "Both production rows finish layout before input");
+                // The second pane starts at x=0 before the view places its items.
+                // Wait for that layout and for the viewport to slide to the measured pane.
+                tryVerify(() => {
+                    const viewport = pane.parent?.parent;
+                    return viewport && pane.x > 0 && Math.abs(pane.mapToItem(viewport, 0, 0).x) < 1;
+                }, 3000, "The selected Extra pane is aligned with its viewport before row input");
+                surface.Window.window.update();
+                verify(waitForRendering(surface), "The expanded Extra pane renders before input");
                 return;
             }
             if (data.type === "SingleCrystalTable") {
@@ -266,8 +281,12 @@ Item {
                 group.collapsed = false;
             if (typeof group.open === "function")
                 group.open();
-            if (data.type === "AboutDialog")
-                findChild(group, "about.thirdPartyPopup").open();
+            if (data.type === "AboutDialog") {
+                tryCompare(group, "opened", true, 2000, "About finishes opening before its licences are shown");
+                const licenses = findChild(group, "about.thirdPartyPopup");
+                licenses.open();
+                tryCompare(licenses, "opened", true, 2000, "The licences popup finishes opening before table input");
+            }
             verify(waitForPolish(surface), "Every real table completes layout before input");
             table = group.objectName === data.table ? group : findChild(group, data.table);
             if (data.type === "AboutDialog" && !table)
@@ -313,6 +332,8 @@ Item {
                 verify(waitForPolish(surface), "The saved fit tables lay out before passive input");
                 table = findChild(group, data.table);
             }
+            if (group.opened !== undefined)
+                tryCompare(group, "opened", true, 2000, "The dialog finishes opening before its rows receive input");
             verify(table.count > 0, "Each table has actual visible rows; an empty inventory is not evidence");
             table.positionViewAtIndex(0, ListView.Beginning);
             if (typeof group.collapsed === "boolean" && group.titleArea)
@@ -324,10 +345,23 @@ Item {
             const cell = Render.cells(table.itemAtIndex(row))[column];
             return preferPopup ? Render.descendants(cell).find(item => item.popup && item.enabled) || cell : cell;
         }
+        function editCell(data, row, column, preferPopup) {
+            const name = data.editControls?.[column];
+            return name ? Ui.find(table.itemAtIndex(row), name + "." + row, true) : cellAt(row, column, preferPopup);
+        }
+        function numberInput(cell) {
+            return Render.descendants(cell).find(item => item.popupOpen !== undefined && item.item && item.editText !== undefined);
+        }
+        function hasTextCursor(item) {
+            return item.activeFocus && item.readOnly === false && item.cursorVisible === true
+                && item.cursorRectangle && item.cursorRectangle.width > 0 && item.cursorRectangle.height > 0;
+        }
         function inWindow(item) {
             return item && item.parent && item.Window.window && item.visible;
         }
         function inputTarget(lookup, passive) {
+            tryVerify(() => inWindow(lookup()), 2000, "The current delegate is attached before scrolling");
+            Ui.scrollIntoView(lookup());
             const ready = item => inWindow(item) && (item.enabled || passive) && Ui.clickPoint(item) !== null;
             tryVerify(() => ready(lookup()), 2000, "The current input delegate is visible in a window and exposed");
             const item = lookup();
@@ -335,8 +369,6 @@ Item {
             return item;
         }
         function click(lookup, passive) {
-            tryVerify(() => inWindow(lookup()), 2000, "The current delegate is attached before scrolling");
-            Ui.scrollIntoView(lookup());
             const cell = inputTarget(lookup, passive);
             const point = Ui.clickPoint(cell);
             const receiver = cell.Window.window.contentItem;
@@ -351,11 +383,16 @@ Item {
         function bars() {
             return Render.descendants(table).filter(item => item.objectName === "currentRowBar" && item.visible && item.opacity > 0);
         }
-        function marked(index) {
+        function markedBar(index) {
             tryCompare(table, "markerRow", index, 1500, "Any clicked cell or keyboard move makes exactly its row current");
             table.forceLayout();
-            surface.Window.window.update();
-            verify(waitForRendering(surface), "Selection is observed after a real rendered frame");
+            const root = table.Window.window.contentItem;
+            table.Window.window.update();
+            verify(waitForRendering(root), "Selection is observed after a real rendered frame");
+            tryVerify(() => bars().length === 1 && Math.abs(bars()[0].mapToItem(table, 0, 0).y - table.itemAtIndex(index).mapToItem(table, 0, 0).y) < 0.5, 1500, "Exactly one visible marker follows the current row");
+        }
+        function marked(index) {
+            markedBar(index);
             tryVerify(() => {
                 const number = Render.descendants(table.itemAtIndex(index)).find(item => item.marksCurrentRow === true);
                 return number && number.font && number.font.bold && String(number.color) === String(Style.Colors.themeAccent);
@@ -368,30 +405,33 @@ Item {
                 compare(number.font.bold, i === index, "Exactly the current row number is bold");
                 compare(String(number.color) === String(Style.Colors.themeAccent), i === index, "Exactly the current row number uses the accent colour");
             }
-            tryVerify(() => bars().length === 1 && Math.abs(bars()[0].mapToItem(table, 0, 0).y - table.itemAtIndex(index).mapToItem(table, 0, 0).y) < 0.5, 1500, "Exactly one visible marker follows the same current row as its bold accent number");
         }
         function rowPixel(index) {
-            surface.Window.window.update();
+            const window = table.Window.window;
+            const root = window.contentItem;
+            window.update();
             const row = table.itemAtIndex(index);
             const cells = Render.cells(row);
             if (cells.length < 2)
                 return "";
-            const left = cells[0].mapToItem(surface, cells[0].width, 4);
-            const right = cells[1].mapToItem(surface, 0, 4);
+            const left = cells[0].mapToItem(root, cells[0].width, 4);
+            const right = cells[1].mapToItem(root, 0, 4);
             const at = {
                 x: (left.x + right.x) / 2,
                 y: left.y
             };
-            return String(grabImage(surface).pixel(Math.round(at.x), Math.round(at.y))).toLowerCase();
+            return String(grabImage(root).pixel(Math.round(at.x), Math.round(at.y))).toLowerCase();
         }
         function ordinary(index, data) {
             const theme = data.dark ? "dark" : "light";
             return (index % 2 ? RowStyle.reference.even : RowStyle.reference.odd)[theme];
         }
         function leaveRows() {
-            mouseMove(surface, surface.width - 2, surface.height - 2);
-            surface.Window.window.update();
-            verify(waitForRendering(surface), "The mouse leaves the actual table before its background is observed");
+            const window = table.Window.window;
+            const root = window.contentItem;
+            mouseMove(root, root.width - 2, root.height - 2);
+            window.update();
+            verify(waitForRendering(root), "The mouse leaves the actual table before its background is observed");
         }
         function noFill(data) {
             leaveRows();
@@ -444,6 +484,15 @@ Item {
                 }
             }
             if (data.passive) {
+                if (data.rowMarker) {
+                    verify(!table.selectable, "The read-only dialog table has no selectable rows");
+                    click(() => table.itemAtIndex(1), true);
+                    markedBar(1);
+                    tryCompare(table, "activeFocus", true, 1500, "The clicked dialog table receives the next arrow key");
+                    keyClick(Qt.Key_Up);
+                    markedBar(0);
+                    return;
+                }
                 for (const index of [0, 1]) {
                     const row = () => table.itemAtIndex(index);
                     const cells = () => Render.cells(row());
@@ -457,15 +506,26 @@ Item {
                 return;
             }
             const target = table.count > 1 ? 1 : 0;
-            if (data.mode === "cursor" || data.mode === "background") {
+            if (data.mode === "cursor") {
+                const column = data.textColumn;
+                // The CoSiO fixture ties Co2's Biso to Co1. Use Co1 for the writable ADP cursor.
+                const index = data.cursorRow ?? target;
+                const lookup = () => editCell(data, index, column);
+                const cell = inputTarget(lookup);
+                const number = numberInput(cell);
+                click(lookup);
+                const popup = number ? Ui.openedParameterPopup(this, number) : null;
+                const input = popup ? Ui.parameterValue(this, number, popup) : lookup();
+                tryVerify(() => Render.descendants(input).some(hasTextCursor), 1500,
+                    "One click gives the editable field a text cursor without Tab or a second click");
+                if (popup)
+                    keyClick(Qt.Key_Escape);
+                return;
+            }
+            if (data.mode === "background") {
                 const column = data.textColumn === null ? 0 : data.textColumn;
-                const cell = () => cellAt(target, column);
-                click(cell);
-                if (data.mode === "cursor") {
-                    tryVerify(() => Render.descendants(cell()).some(item => item.activeFocus && item.readOnly === false && item.cursorVisible === true && item.cursorRectangle && item.cursorRectangle.width > 0 && item.cursorRectangle.height > 0), 500, "A mouse click enables the active text cursor in the actual editable cell without a Tab press");
-                } else {
-                    noFill(data);
-                }
+                click(() => cellAt(target, column));
+                noFill(data);
                 return;
             }
             if (data.mode === "hover") {
@@ -473,9 +533,13 @@ Item {
                 const row = inputTarget(() => table.itemAtIndex(target), true);
                 const receiver = row.Window.window.contentItem;
                 const at = row.mapToItem(receiver, 4, 4);
+                const witness = rowHoverWitness.createObject(row);
                 mouseMove(receiver, at.x, at.y);
+                tryCompare(witness, "hovered", true, 1500, "The pointer reaches the actual row before its colour is checked");
                 const theme = data.dark ? "dark" : "light";
-                tryVerify(() => rowPixel(target) === RowStyle.reference.hover[theme], 1500, "Only the row under the pointer receives the independent hover background");
+                const expected = data.hoverTint === false ? ordinary(target, data) : RowStyle.reference.hover[theme];
+                tryVerify(() => rowPixel(target) === expected, 1500, "The hovered row retains its declared background colour");
+                witness.destroy();
                 if (target)
                     tryVerify(() => rowPixel(0) === ordinary(0, data), 1500, "The row outside the mouse keeps its ordinary background after its colour transition");
                 noFill(data);
@@ -483,40 +547,49 @@ Item {
             }
             if (data.mode === "keyboard") {
                 click(() => cellAt(0, 0));
-                if (target) {
+                if (data.table === "scatteringLengths.list") {
+                    tryCompare(table, "markerRow", 0, 1500, "The first Scattering lengths row is current before Down");
+                    tryCompare(table, "activeFocus", true, 1500, "The clicked Scattering lengths table receives the next arrow key");
+                } else {
                     table.forceActiveFocus();
+                }
+                if (target) {
                     keyClick(Qt.Key_Down);
                     marked(1);
                     keyClick(Qt.Key_Up);
                     marked(0);
                 } else {
-                    table.forceActiveFocus();
                     keyClick(Qt.Key_Down);
                     keyClick(Qt.Key_Up);
                     marked(0);
                 }
                 return;
             }
-            const columns = data.mode.startsWith("editable") ? [Number(data.mode.slice(8))] : [0];
+            const editing = data.mode.startsWith("editable");
+            const columns = editing ? [Number(data.mode.slice(8))] : [0];
             for (const column of columns) {
                 if (target)
                     click(() => cellAt(0, 0));
-                const lookup = () => cellAt(target, column, true);
-                const cell = inputTarget(lookup);
-                const number = Render.descendants(cell).find(item => item.item && item.editText !== undefined);
-                if (data.mode.startsWith("editable") && number) {
-                    const popup = Ui.parameterPopup(this, number);
+                const lookup = () => editing ? editCell(data, target, column, true) : cellAt(target, column, true);
+                const number = editing ? numberInput(inputTarget(lookup)) : null;
+                const readOnlyPopup = editing && column === data.readOnlyPopupColumn;
+                if (readOnlyPopup)
+                    verify(number && number.readOnly, "The second ADP row exposes the tied Co2 parameter");
+                click(lookup);
+                if (number) {
+                    const popup = Ui.openedParameterPopup(this, number);
                     const editor = Ui.parameterValue(this, number, popup);
                     verify(!number.activeFocus && Ui.exposed(editor), "The same click grants access to the popup editor without in-place focus");
+                    if (readOnlyPopup)
+                        compare(editor.readOnly, true, "The clicked Co2 parameter opens its own read-only Value field");
                     popup.close();
-                } else {
-                    click(lookup);
-                    if (data.mode.startsWith("editable")) {
+                } else if (editing) {
+                    tryVerify(() => {
                         const current = lookup();
-                        verify(current && (Render.descendants(current).some(item => item.activeFocus) || (current.popup && current.popup.visible)), "The same click also begins editing or opens the real choice popup");
-                        if (current.popup && current.popup.visible)
-                            keyClick(Qt.Key_Escape);
-                    }
+                        return current && (Render.descendants(current).some(item => item.activeFocus) || current.popup?.visible);
+                    }, 1500, "The same click also begins editing or opens the real choice popup");
+                    if (lookup()?.popup?.visible)
+                        keyClick(Qt.Key_Escape);
                 }
                 compare(table.markerRow, target, "Mouse input moves the logical current-row line immediately without Tab or another input");
                 marked(target);
