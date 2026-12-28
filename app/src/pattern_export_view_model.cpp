@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "pattern_export_view_model.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QPointer>
@@ -37,9 +38,15 @@ std::vector<std::string> experiment_names(const edi::Project& project) {
 
 }  // namespace
 
-PatternExport::PatternExport(ProjectViewModel& project) : QObject(&project), project_(project) {}
+PatternExport::PatternExport(ProjectViewModel& project) : QObject(&project), project_(project) {
+    // Before the reads are cut off: a dataset that could not be read for that is not one that could not be calculated.
+    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this] { stop(); });
+}
 
-PatternExport::~PatternExport() { worker_.reset(); }
+PatternExport::~PatternExport() {
+    stop();
+    worker_.reset();
+}
 
 QString PatternExport::sizeText(std::uint64_t bytes) {
     const double mb = static_cast<double>(bytes) / 1e6;
@@ -209,8 +216,8 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
             QMetaObject::invokeMethod(this, std::move(delivery), Qt::QueuedConnection);
         });
     }
-    // One commit point, shared with cancel(): whichever comes first wins, so an accepted Cancel is never followed by
-    // the folder's rename or the download.
+    // One commit point, shared with stop(): whichever comes first wins, so neither an accepted Cancel, nor the project
+    // closing, nor the app quitting is followed by the folder's rename or the download.
     const auto outcome = std::make_shared<std::atomic<int>>(kOpen);
     outcome_ = outcome;
     finishing_ = false;
@@ -357,17 +364,20 @@ void PatternExport::saveAll(const QUrl& folder, int planned) {
     emit doneChanged();
 }
 
-bool PatternExport::cancel() {
-    // Refused once the save has passed its commit point: it then finishes and says where it saved.
+bool PatternExport::stop() {
     int open = kOpen;
     if (ticket_ == 0 || !outcome_) return true;
-    if (!outcome_->compare_exchange_strong(open, kCancelled)) {
-        finishing_ = true;
-        emit finishingChanged();
-        return false;
-    }
+    if (!outcome_->compare_exchange_strong(open, kCancelled)) return false;
     worker_->cancel(ticket_);
     return true;
+}
+
+bool PatternExport::cancel() {
+    // Refused once the save has passed its commit point: it then finishes and says where it saved.
+    if (stop()) return true;
+    finishing_ = true;
+    emit finishingChanged();
+    return false;
 }
 
 QString PatternExport::structureName() const {
