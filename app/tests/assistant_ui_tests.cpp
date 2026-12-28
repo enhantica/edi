@@ -7094,7 +7094,8 @@ private slots:
         groups["structure.scale"] = scale | background;
         groups["structure.effects"].unite(background);
         groups["structure.displacements"].unite(background);
-        // The joint Fit frees the marked HRPT profile and structure together. La leads the mixed-site tie.
+        // The joint Fit frees what the groups kept of the marked HRPT profile and structure; the second attempt, from the
+        // project's own values, frees all of it. La leads the mixed-site tie.
         QSet<QString> jointSelection;
         for (const auto& group : std::as_const(groups)) jointSelection.unite(group);
         QVERIFY2((marked - jointSelection) == QSet<QString>{QStringLiteral("structure.atom_sites[Ba].adp_iso")},
@@ -7336,6 +7337,9 @@ private slots:
         bool together = false, displacementFit = false, profileFit = false, orientationFit = false;
         std::optional<double> profileCell;
         QSet<QString> keptProfile, keptStructure, profileTerms, structureTerms;
+        QSet<QString> heldByGroups;  // what a group's fit held, with its reason in the report
+        QSet<QString> jointStart;    // what the joint Fit and its retries begin with
+        int jointAttempts = 0;
         for (qsizetype i = 0; i < shownFits.size(); ++i) {
             const auto row = shownFits.at(i).toObject();
             const auto& click = shown.fits.at(i);
@@ -7369,17 +7373,25 @@ private slots:
                 QSet<QString> held;
                 for (const auto& path : heldRows) held.insert(path.toString());
                 QVERIFY2((held - jointSelection).isEmpty(), "A joint retry only holds terms in the fixture's joint Fit");
-                if (jointFit == 0) {
-                    QCOMPARE(click.kind, QStringLiteral("first"));
-                    QVERIFY2(held.isEmpty(), "The first joint Fit starts with the whole fixture selection");
+                if (jointFit == 0) QCOMPARE(click.kind, QStringLiteral("first"));
+                if (click.kind == "first") {
+                    ++jointAttempts;
+                    QVERIFY2(held.isEmpty(), "A joint attempt starts with its whole selection");
+                    jointStart = jointAttempts == 1 ? keptProfile | keptStructure : jointSelection;
+                    QCOMPARE(title.contains("second attempt"), jointAttempts == 2);
+                    const auto left = jointSelection - jointStart;
+                    QVERIFY2((jointStart - jointSelection).isEmpty() && (left - heldByGroups).isEmpty(),
+                             qPrintable(title + ": left out, held by no group: " + QStringList((left - heldByGroups).values()).join(", ")));
                 }
-                const auto expected = jointSelection - held;
+                const auto expected = jointStart - held;
                 QVERIFY2(click.boxes == expected,
                          qPrintable(title + ": extra " + QStringList((click.boxes - expected).values()).join(", ") +
                                     "; missing " + QStringList((expected - click.boxes).values()).join(", ")));
                 ++jointFit;
             }
             const bool inProfile = click.group.startsWith("profile.");
+            if (!together)
+                for (const auto& path : row.value("held").toArray()) heldByGroups.insert(path.toString());
             if (!together && (inProfile || click.group.startsWith("structure."))) {
                 QVERIFY2(groups.contains(click.group), qPrintable(title + ": the HRPT fixture has no such group"));
                 auto& kept = inProfile ? keptProfile : keptStructure;
@@ -7413,6 +7425,7 @@ private slots:
         QVERIFY2(profileFit && orientationFit && displacementFit && together,
                  "HRPT fits its cell in the profile, orientation and B in the structure, and the groups together");
         QCOMPARE(jointFit, ordinaryJointFits.size());
+        QVERIFY2(jointAttempts <= 2, "Everything is fitted from the project's own values once more at most");
         // The displacements are named by the dictionary's title.
         const auto displacement = QString::fromStdString(edi::category_label("atom_site_aniso"));
         for (const auto& name : {QStringLiteral("Preferred orientations r"), displacement, QStringLiteral("All parameters at once")})
@@ -8032,8 +8045,9 @@ private slots:
         QCOMPARE(counted->property("valueText").toString(), QStringLiteral("1"));
     }
 
-    // A Lorentzian, size or strain term is at zero when the first fit that frees it is clicked, whatever the project holds.
-    void optionalTermsStartAtZeroWhenShown() {
+    // A Lorentzian, size or strain term is at the project's own value when the first fit that frees it is clicked
+    // (ADR-0171, rule 2: ticked boxes are fitted from the project's values).
+    void optionalTermsStartAtTheProjectsValuesWhenShown() {
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         QTemporaryDir storage;
@@ -8056,6 +8070,15 @@ private slots:
             }
             edi::save_project_as(source, project.toStdString());
         }
+        QMap<QString, double> own;  // what the saved project holds for each of them
+        {
+            auto saved = edi::load_project(project.toStdString());
+            for (const auto& entry : edi::parameter_entries(saved))
+                if (entry.parameter && optional(entry.path) && subset.contains(QString::fromStdString(entry.path)))
+                    own.insert(QString::fromStdString(entry.path), entry.parameter->value.get());
+        }
+        QCOMPARE(own.size(), terms.size());
+        for (const double value : std::as_const(own)) QVERIFY2(value != 0.0, "Each term starts away from zero");
         QCOMPARE(subset.size(), 6);
         QMap<QString, double> first;  // each optional term, at the first click of Fit with its box ticked
         QObject observer;
@@ -8069,11 +8092,13 @@ private slots:
             });
         };
         QList<QJsonObject> out;
-        toolAnswers(project, storage.filePath("zero"), {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"givens", QJsonObject{{"subset", subset}}}}}}},
+        toolAnswers(project, storage.filePath("own"), {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"givens", QJsonObject{{"subset", subset}}}}}}},
                     true, out, watch, {}, 300000);
         if (QTest::currentTestFailed()) return;
-        QCOMPARE(first.size(), terms.size());
-        for (auto it = first.cbegin(); it != first.cend(); ++it) QVERIFY2(it.value() == 0.0, qPrintable(it.key() + QStringLiteral(" starts at %1").arg(it.value())));
+        QCOMPARE(first.keys(), own.keys());
+        for (auto it = first.cbegin(); it != first.cend(); ++it)
+            QVERIFY2(it.value() == own.value(it.key()),
+                     qPrintable(it.key() + QStringLiteral(" starts at %1, not %2").arg(it.value()).arg(own.value(it.key()))));
     }
 
     // After an Auto fit a parameter the fit tied has no box to tick, and after Undo it has one again.
@@ -8364,18 +8389,35 @@ private slots:
         QString earlyRestored;
         bool relationAdded = false, stopped = false, edited = false;
         const double occupancy = 0.97;  // Co's occupancy, fixed in the fixture and in every stage of this sequence
+        std::string scaleName;
+        {
+            auto source = edi::load_project(project.toStdString());
+            for (const auto& slot : edi::named_slots(source))
+                if (slot.parameter == &source.experiment().linked_structures.front()->scale) scaleName = slot.unique_name;
+        }
+        QVERIFY(!scaleName.empty());
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             auto* fit = model->fit();
             if (acceptedFit) {
-                QVERIFY(fit->available());
+                // The project has every box clear, so that Auto fit goes by its groups. The user's own fit frees the
+                // scale, and the user clears its box again.
+                auto* scale = model->parameterNamed(QString::fromStdString(scaleName));
+                QVERIFY(scale && !scale->isFree() && !fit->available());
+                scale->setFree(true);
+                QTRY_VERIFY(fit->available());
                 fit->start();
                 QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
                 QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
+                QCOMPARE(fit->outcome(), QString("success"));
                 // A shown fit waits while a dialog is open (ADR-0057), so the user closes the results first.
                 closeFitResults(window);
                 if (QTest::currentTestFailed()) return;
+                scale = model->parameterNamed(QString::fromStdString(scaleName));
+                QVERIFY(scale && scale->isFree());
+                scale->setFree(false);
+                QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
             }
             flagsBefore = flags(*model->assistantProject());
             relationsBefore = relations(*model->assistantProject());
@@ -10042,10 +10084,11 @@ private slots:
         const bool background = action.startsWith("background-") || action == "focus" || draft || estimate;
         const QString page = background ? "experiment" : action == "structure" ? "structure" :
                              action == "title" ? "project" : "analysis";
-        const QString group = background ? "group.background" : action == "duplicate" ? "group.alias" :
+        const QString group = background ? "group.background" : action == "append" || action == "duplicate" ? "group.alias" :
                               page == "analysis" && !outside && !opensDialog && !lastRefusal ? "group.constraint" : "";
+        // "append" presses Add alias: Add constraint only opens a row to fill in, which changes nothing yet.
         const QMap<QString, QString> controls{
-            {"append", "constraints.append"}, {"duplicate", "aliases.duplicate"}, {"remove", "constraint.remove.0"},
+            {"append", "aliases.append"}, {"duplicate", "aliases.duplicate"}, {"remove", "constraint.remove.0"},
             {"structure", "structures.duplicate"}, {"focus", "background.position.1"}, {"title", "project.title"},
             {"draft", "background.position.1"},
             {"background-position", "background.position.1"}, {"background-add", "background.append"},
@@ -10332,22 +10375,23 @@ private slots:
                 auto* filter = qobject_cast<edi_app::ParameterFilterModel*>(table->property("sourceModel").value<QObject*>());
                 QVERIFY2(filter, "The original table uses the live Analysis filter");
                 auto* parameterRows = model->parameters();
-                edi_app::ParameterItem* firstScale = nullptr;
+                // The first Fit frees every member of the subset; the pointer ticks the background before the scale.
+                edi_app::ParameterItem* firstFree = nullptr;
                 for (int row = 0; row < parameterRows->count(); ++row) {
-                    if (parameterRows->text(row, "path") != subset.first().toString()) continue;
-                    firstScale = parameterRows->get(row, "parameter").value<edi_app::ParameterItem*>();
+                    if (parameterRows->text(row, "path") != subset.last().toString()) continue;
+                    firstFree = parameterRows->get(row, "parameter").value<edi_app::ParameterItem*>();
                     break;
                 }
-                QVERIFY2(firstScale, "The first stage's fixed scale is offered in the Analysis table");
-                const auto scaleCategory = filter->categoryFor(firstScale);
-                filter->setCategoryFilter(categoryBudget ? QString{} : scaleCategory);
+                QVERIFY2(firstFree, "The background point, which the first Fit frees first, is offered in the Analysis table");
+                const auto firstCategory = filter->categoryFor(firstFree);
+                filter->setCategoryFilter(categoryBudget ? QString{} : firstCategory);
                 QQuickItem* box = nullptr;
                 QPointer<QQuickItem> picker;
                 QPointer<QObject> list;
                 if (categoryBudget) {
                     picker = namedItem(window.contentItem(), "parameters.category");
                     list = picker ? picker->property("popup").value<QObject*>() : nullptr;
-                    categoryOption = static_cast<int>(filter->categories().indexOf(scaleCategory));
+                    categoryOption = static_cast<int>(filter->categories().indexOf(firstCategory));
                     QVERIFY2(picker && list && categoryOption > 0 && picker->property("currentIndex").toInt() != categoryOption,
                              "The real category picker needs a new selection for the first Free step");
                     budgetCategoryChoices = std::make_unique<QSignalSpy>(picker, SIGNAL(activated(int)));
@@ -10355,8 +10399,8 @@ private slots:
                     categoryPresses.window = &window;
                     categoryPresses.target = picker;
                 } else {
-                    QTRY_VERIFY2(filter->rowOf(firstScale) >= 0 &&
-                                 take(box, namedItem(table, QStringLiteral("parameters.free.%1").arg(filter->rowOf(firstScale)))) &&
+                    QTRY_VERIFY2(filter->rowOf(firstFree) >= 0 &&
+                                 take(box, namedItem(table, QStringLiteral("parameters.free.%1").arg(filter->rowOf(firstFree)))) &&
                                  box->isVisible() && !box->property("checked").toBool(),
                                  "The first real Free checkbox is already visible when its table is withheld");
                     budgetFreeClicks = std::make_unique<QSignalSpy>(box, SIGNAL(clicked()));
