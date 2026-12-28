@@ -5225,16 +5225,28 @@ void refuse_older_parameter_name(Project& project, const std::string& name) {
     refuse_older(name, older);
 }
 
-// A row a fit saved (its start values, what it varied, the states before it) that names a parameter the project no longer
-// has: the one place that decides what such a project does. It is refused; a caller skips the row should it ever open.
-void refuse_gone_parameter(const std::string& row, const std::string& name, const std::string& what, const std::string& where) {
-    throw IoError(row + " row '" + name + "' " + what + ": " + where);
-}
+// What the rows a fit saved (its start values, what it varied, the states before it, each bank's and phase's share) name
+// that the project no longer has. Such a row is left out, never refused: what a finished fit wrote down stops no change
+// and no opening.
+struct GoneFromFit {
+    std::vector<std::string> names;
+    void add(const std::string& name) {
+        if (std::ranges::find(names, name) == names.end()) names.push_back(name);
+    }
+    // One sentence for all of them, the first few named.
+    std::string message() const {
+        constexpr std::size_t kNamed = 3;
+        std::string text = "The last fit's results name what the project no longer has (";
+        for (std::size_t i = 0; i < std::min(names.size(), kNamed); ++i) text += (i == 0 ? "" : ", ") + names[i];
+        if (names.size() > kNamed) text += ", ...";
+        return text + "). That was left out, and the results are outdated: fit again to renew them";
+    }
+};
 
 // The fit's own list of what it varied, crysta's read mirrored. One row of three `.` is a fit that varied no named
 // parameter; a result without the loop is an older file's, whose fit's parameters are not known.
 void read_fitted_parameters(const Block& block, Project& project, const std::map<std::string, std::string>& legacy,
-                            const std::map<std::string, int>& versions, const std::string& where) {
+                            const std::map<std::string, int>& versions, const std::string& where, GoneFromFit& gone) {
     FitResultRecord& result = project.fit_result;
     const Loop* loop = block.loop_with("_fit_result_parameter.id");
     if (loop == nullptr) {
@@ -5249,6 +5261,7 @@ void read_fitted_parameters(const Block& block, Project& project, const std::map
     std::set<std::string> parameters;
     for (const NamedSlot& slot : named_slots(project)) parameters.insert(slot.unique_name);
     std::vector<FittedParameter> rows;
+    std::vector<std::string> undetermined;
     std::set<std::string> named;
     for (const auto& cells : loop->rows) {
         const std::string id = cell(cells, "_fit_result_parameter.id");
@@ -5272,12 +5285,10 @@ void read_fitted_parameters(const Block& block, Project& project, const std::map
         const Uncertainty& given = row.uncertainty.get();
         if (!std::isfinite(row.value.get()) || given.is_none() || given.number().value_or(0.0) < 0.0)
             throw refuse("needs a finite value and an uncertainty that is `?` or not negative");
-        if (!parameters.contains(name)) {
-            refuse_gone_parameter("_fit_result_parameter", name, "does not name a parameter of the project", where);
-            rows.pop_back();
-            continue;
-        }
         if (!named.insert(name).second) throw refuse("is declared more than once");
+        // The list keeps the row as after a removal in a table, so the results show as outdated; no save writes it.
+        if (!parameters.contains(name)) gone.add(name);
+        else if (given.is_unknown()) undetermined.push_back(name);
     }
     result.set_members(rows);
     // Which of them the data could not tell apart. An exact fit scales every uncertainty to zero, so its unknown ones say
@@ -5285,8 +5296,7 @@ void read_fitted_parameters(const Block& block, Project& project, const std::map
     result.rank_undetermined.clear();
     result.rank_deficiency.reset();
     if (!result.covariance_available || result.reduced_chi_square.value_or(0.0) <= 0.0) return;
-    for (const FittedParameter& row : rows)
-        if (row.uncertainty.get().is_unknown()) result.rank_undetermined.push_back(row.unique_name.value());
+    result.rank_undetermined = std::move(undetermined);
 }
 
 // An uncertainty before a fit, in the rows an older program reads too: `.` is unknown, but in a row `_fit_start_state`
@@ -7314,7 +7324,7 @@ static void read_relation_rows(const Block& block, const std::string& where, Pro
 }
 
 // The last fit's result in the analysis file `where`, with each bank's and each phase's share.
-static void read_fit_result(const Block& block, const std::string& where, Project& project) {
+static void read_fit_result(const Block& block, const std::string& where, Project& project, GoneFromFit& gone) {
     // The last fit's result (`_fit_result`, diffraction-lib's names) and each bank's share
     // (`_fit_result_bank`), read iff `_fit_result.result_kind` is present — crysta's read,
     // mirrored. A malformed value fails closed: a result read wrong would describe a fit that never
@@ -7404,7 +7414,8 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                     bank = experiment_item->name == id ? experiment_item.get() : bank;
                 }
                 if (bank == nullptr) {
-                    throw IoError(std::string("_fit_result_bank row '").append(id).append("' names no experiment of the project: ").append(where));
+                    gone.add(id);
+                    continue;
                 }
                 if (!seen.insert(bank).second) {
                     throw IoError(std::string("_fit_result_bank has two rows for experiment '").append(id).append("': ").append(where));
@@ -7467,8 +7478,8 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
                     }
                 }
                 if (phase == nullptr) {
-                    throw IoError(std::string("_fit_result_phase row ('").append(experiment_id).append("', '").append(structure_id)
-                                      .append("') names no linked structure of the project: ").append(where));
+                    gone.add(structure_id + " in " + experiment_id);
+                    continue;
                 }
                 if (!seen.insert(phase).second) {
                     throw IoError(std::string("_fit_result_phase has two rows for ('").append(experiment_id).append("', '")
@@ -7486,7 +7497,7 @@ static void read_fit_result(const Block& block, const std::string& where, Projec
 static void read_fit_parameter_state(const Block& block, const std::string& where, Project& project,
                                      const std::map<std::string, std::string>& legacy_names,
                                      const std::map<std::string, std::string>& legacy_ids,
-                                     const std::map<std::string, int>& experiment_versions) {
+                                     const std::map<std::string, int>& experiment_versions, GoneFromFit& gone) {
     // The fit's parameter correlations (diffraction-lib's `_fit_parameter_correlation`), crysta's read mirrored:
     // read whether or not a result is held, as a scan keeps each file's pairs with none. `file_path` is optional;
     // a coefficient outside [-1, 1] fails closed.
@@ -7518,11 +7529,11 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
         }
         project.fit_result.correlations.assign(std::move(rows));
     }
-    read_fitted_parameters(block, project, legacy_names, experiment_versions, where);
+    read_fitted_parameters(block, project, legacy_names, experiment_versions, where, gone);
     // Read the persisted pre-fit snapshot back onto the model. Each row's id resolves
-    // through the SAME slot walk the writer emits from, so the two cannot drift; an
-    // unresolvable or duplicate id fails closed — a start state silently dropped would make
-    // undo restore less than the file promised. `.` = disengaged uncertainty.
+    // through the SAME slot walk the writer emits from, so the two cannot drift; a duplicate
+    // id is refused, one of a parameter that is gone is left out: there is nothing to put its
+    // earlier value back into. `.` = disengaged uncertainty.
     const auto fit_rows = block.rows_with("_fit_parameter.id", where, true);
     if (fit_rows != nullptr) {
         // ADR-0016: the composed ids pass the one predicate, so a collision refuses by name
@@ -7546,6 +7557,7 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
         const bool has_tied = fit_rows->column("_fit_parameter.start_tied") >= 0;
         std::vector<TiedStartRow> tied_rows;
         std::map<std::string, bool> had_none;  // whether the row it names has been read
+        GoneFromFit without_start;
         if (const Loop* states = block.loop_with("_fit_start_state.id")) {
             for (const auto& row : states->rows) {
                 const std::string id = detail::current_parameter_reference(
@@ -7566,7 +7578,8 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
             refuse_older_parameter_name(project, id);
             const auto slot = slot_map.find(id);
             if (slot == slot_map.end()) {
-                refuse_gone_parameter("analysis.edi: _fit_parameter", id, "does not resolve to a model parameter", where);
+                without_start.add(id);
+                if (const auto stated = had_none.find(id); stated != had_none.end()) stated->second = true;
                 continue;
             }
             if (slot->second->start_value.has_value()) {
@@ -7591,17 +7604,17 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
                          : std::optional<std::string>());
         }
         for (const auto& [id, read] : had_none) {
-            if (!read) {
-                refuse_gone_parameter("analysis.edi: _fit_start_state", id, "names no _fit_parameter row", where);
-            }
+            if (!read) without_start.add(id);
         }
+        // The fit's list names the same parameters, in the words a reader knows.
+        if (gone.names.empty()) gone = std::move(without_start);
         seed_positional_start_companions(project, tied_rows, where);
     }
 }
 
 // analysis/analysis.edi: the fit's settings, the relations and the last fit's result, onto a project whose structures
 // and experiments are read.
-static void read_analysis_file(Project& project, const fs::path& analysis_file, bool assistant_result,
+static void read_analysis_file(Project& project, const fs::path& analysis_file, bool assistant_result, bool text_edit,
                                const std::map<std::string, std::string>& legacy_names,
                                const std::map<std::string, std::string>& legacy_ids,
                                const std::map<std::string, int>& experiment_versions, const WarningSink& warn) {
@@ -7671,8 +7684,11 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
             }
         }
     }
-    read_fit_result(block, analysis_file.string(), project);
-    read_fit_parameter_state(block, analysis_file.string(), project, legacy_names, legacy_ids, experiment_versions);
+    GoneFromFit gone;
+    read_fit_result(block, analysis_file.string(), project, gone);
+    read_fit_parameter_state(block, analysis_file.string(), project, legacy_names, legacy_ids, experiment_versions, gone);
+    // Said on opening a project. A text edit says what any edit says, and no more.
+    if (!gone.names.empty() && !text_edit) warn(gone.message());
 }
 
 // A project may hold experiments with measured data and experiments with a calculation grid side by
@@ -8093,7 +8109,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     const std::map<std::string, std::string> legacy_names = detail::legacy_isotropic_names(project, legacy_isotropic, false);
     const std::map<std::string, std::string> legacy_ids = detail::legacy_isotropic_names(project, legacy_isotropic, true);
     if (fs::is_regular_file(analysis_file)) {
-        read_analysis_file(project, analysis_file, assistant_result, legacy_names, legacy_ids, experiment_versions,
+        read_analysis_file(project, analysis_file, assistant_result, prepared != nullptr, legacy_names, legacy_ids, experiment_versions,
                            file_warning);
     }
     detail::place_sites(project);

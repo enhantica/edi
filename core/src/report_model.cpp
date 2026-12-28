@@ -1829,11 +1829,15 @@ std::vector<std::string> changed_since_fit_names(const Project& project) {
     if (changed.empty()) return {};
     const std::unordered_map<const Parameter*, std::string> readers = reader_names(project);
     std::vector<std::string> names;
+    std::set<std::string> present;
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read
         if (std::ranges::find(changed, slot.unique_name) == changed.end()) continue;
         const auto reader = readers.find(slot.parameter);
         names.push_back(reader != readers.end() ? reader->second : slot.unique_name);
+        present.insert(slot.unique_name);
     }
+    for (const std::string& name : changed)
+        if (!present.contains(name)) names.push_back(name + " (removed)");
     return names;
 }
 
