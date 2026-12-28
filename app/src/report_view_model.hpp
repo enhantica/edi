@@ -231,6 +231,9 @@ class ReportViewModel : public QObject {
     // Builds the model again from the project; the project calls it once per coalesced change, and when the Analysis
     // page's correlation level changes.
     void refresh();
+    // Whether a save is taking the preview's figures, from prepareSave until it has written or refused. A refresh that
+    // no edit asked for waits for its end then, and is made there: it would only make the same report again.
+    bool holdRefresh();
 
    signals:
 #if EDI_UI_INSTRUMENTATION
@@ -420,7 +423,10 @@ class ReportViewModel : public QObject {
     bool current() const { return !dirty_ && adopted_generation_ == build_generation_; }
     // Withdraws the latest request (hidden page or a synchronous save).
     void withdrawBuilds() const;
+    void endFigures();
     std::uint64_t figures_generation_ = 0;  // the build prepareSave brought the model to
+    bool taking_figures_ = false;
+    bool refresh_held_ = false;  // asked for while the figures were taken (holdRefresh)
     QHash<QString, QImage> figures_;  // setFigure's images, which the next save takes
     QStringList last_saved_figures_;
 };
