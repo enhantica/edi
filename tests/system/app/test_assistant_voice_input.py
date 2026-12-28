@@ -19,8 +19,19 @@ INDICATOR = 'assistant.voiceIndicator'
 METER = 'assistant.voiceLevel'
 MISSING = 'assistant.voiceMissing'
 COMPOSER = 'assistant.composer'
+RECOGNITION_OBSERVER = 'test.recognitionObserver'
 PREFIX = 'Keep this: '
 SUFFIX = ' [draft tail]'
+METER_SAMPLE = """function(item) {
+    if (!item || !item.visible) return null;
+    const dots = [];
+    for (const row of item.children)
+        for (const dot of row.children)
+            if (dot.objectName === 'voiceDot' && dot.visible) dots.push(dot);
+    dots.sort((a, b) => a.x - b.x);
+    return {heights: dots.map(dot => dot.height), recognising: item.recognising,
+            animated: item.animated, level: item.level};
+}"""
 
 
 @pytest.fixture(scope='module')
@@ -90,42 +101,76 @@ def draft(actor):
 
 
 def meter_snapshot(actor):
-    return read_control(
-        actor,
-        METER,
-        '(function(){if(!item||!item.visible)return null;'
-        'const dots=[];for(const row of Array.from(item.children)){'
-        'for(const dot of Array.from(row.children)){'
-        'if(dot.objectName==="voiceDot"&&dot.visible)dots.push(dot);}}'
-        'dots.sort((a,b)=>a.x-b.x);'
-        'return {heights:dots.map(dot=>dot.height), recognising:item.recognising, '
-        'animated:item.animated, level:item.level};})()',
-    )
+    return read_control(actor, METER, f'({METER_SAMPLE})(item)')
 
 
-def wait_for_voice_dots(actor, *, recognising=False):
+def wait_for_listening_dots(actor):
     first = None
 
     def active(_row):
         nonlocal first
         first = meter_snapshot(actor)
-        return first and first['recognising'] is recognising
+        return first and not first['recognising']
 
     actor.until(active)
     assert first and len(first['heights']) == 16, (
         'Voice activity displays all sixteen dots in the composer'
     )
-    if recognising:
-        assert first['level'] == 0, 'The dots show recognition without new microphone input'
     if first['animated']:
         actor.until(
             lambda _row: (
                 (meter := meter_snapshot(actor))
-                and meter['recognising'] is recognising
+                and not meter['recognising']
                 and len(meter['heights']) == len(first['heights'])
                 and meter['heights'] != first['heights']
             )
         )
+
+
+def observe_recognition(actor):
+    observer_qml = (
+        'import QtQuick; Item { visible: false; objectName: '
+        + json.dumps(RECOGNITION_OBSERVER)
+        + '; property var first: null; property bool moved: false; '
+        'property string placeholder: "" }'
+    )
+    assert qml(
+        actor,
+        f"""(() => {{
+            const meter = {control_expression(METER)};
+            const editor = {control_expression(COMPOSER)};
+            const observer = Qt.createQmlObject({json.dumps(observer_qml)}, meter);
+            const sample = {METER_SAMPLE};
+            function record() {{
+                if (!meter.recognising || observer.moved) return;
+                const frame = sample(meter);
+                if (!frame || frame.heights.length !== 16) return;
+                if (!observer.first) {{
+                    observer.first = frame;
+                    observer.placeholder = editor.placeholderText;
+                }} else {{
+                    observer.moved = frame.heights.some(
+                        (height, index) => height !== observer.first.heights[index]);
+                }}
+            }}
+            meter.recognisingChanged.connect(() => Qt.callLater(record));
+            meter.visibleChanged.connect(() => Qt.callLater(record));
+            meter.phaseChanged.connect(record);
+            return !!observer;
+        }})()""",
+    ), 'The live meter can record recognition frames before the second microphone press'
+
+
+def recognition_observation(actor):
+    return read_control(
+        actor,
+        METER,
+        f"""(() => {{
+            const observer = item.children.find(o => o.objectName === '{RECOGNITION_OBSERVER}');
+            return {{first: observer.first, moved: observer.moved,
+                     placeholder: observer.placeholder}};
+        }})()""",
+    )
 
 
 def assert_unsent(actor):
@@ -175,17 +220,26 @@ def test_pressing_microphone_twice_inserts_editable_speech_at_the_cursor(voice_a
 
     placeholder = read_control(actor, COMPOSER, 'item && item.placeholderText')
     actor.command('click', name=MIC)
-    wait_for_voice_dots(actor)
+    wait_for_listening_dots(actor)
     assert read_control(actor, COMPOSER, 'item && item.placeholderText') == placeholder, (
         'Recording leaves the composer placeholder intact while the dots ripple'
     )
     assert draft(actor) == PREFIX + SUFFIX, 'Listening preserves the existing unsent draft'
+    # Recognition can finish between two observations from the external test driver.
+    observe_recognition(actor)
     actor.command('click', name=MIC)
-    wait_for_voice_dots(actor, recognising=True)
-    assert read_control(actor, COMPOSER, 'item && item.placeholderText') == placeholder, (
-        'Recognising speech keeps the ordinary composer placeholder and uses the moving dots'
-    )
     actor.until(lambda _row: draft(actor) != PREFIX + SUFFIX)
+    recognition = recognition_observation(actor)
+    first = recognition['first']
+    assert first and first['recognising'] and first['level'] == 0, (
+        'Recognition displays all sixteen dots without new microphone input'
+    )
+    assert not first['animated'] or recognition['moved'], (
+        'Visible recognition dots change height when animation is enabled'
+    )
+    assert recognition['placeholder'] == placeholder, (
+        'Recognising speech keeps the ordinary composer placeholder'
+    )
     updated = draft(actor)
     assert updated.startswith(PREFIX) and updated.endswith(SUFFIX), (
         'Transcription preserves both original spans and inserts speech at the insertion cursor'

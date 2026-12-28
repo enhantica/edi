@@ -933,24 +933,6 @@ error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:365"
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_app_minimum.py::test_app_minimum_and_overlay[test_desktop_minimum]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The app window has another smallest size than the 1024 pixels of ADR-0017 section 2 (360 seen)."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_app_minimum.py:30"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_app_minimum.py::test_app_minimum_and_overlay[test_placeholder_boundary_and_state]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The app window has another smallest size than the 1024 pixels of ADR-0017 section 2 (360 seen)."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_app_minimum.py:30"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_completed_resume_cli_recovers_recorded_cause_or_legacy_unknown[max-iter-legacy]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1652,15 +1634,6 @@ error = "AssertionError tests/integration/app/test_magnetic_preview.py:93"
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/app/test_post_release_stability.py::test_user_stability[d_asymmetric_unit_keeps_cobalt_sites]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_post_release_stability.py:63"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_below_cancellation_cutoff]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1676,15 +1649,6 @@ owner = "slot B"
 reason = "The screen check fails in tst_magnetic_k_set.qml; the cause is not known."
 expires = 2027-01-15
 error = "AssertionError tests/system/app/test_magnetic_k_set.py:47"
-issue = "533"
-
-[[test]]
-nodeid = "tests/integration/app/test_shared_pattern_chart.py::test_shared_chart_acceptance[hidden_work]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The build of the chart observer runs past its two minutes, so the check itself never runs."
-expires = 2027-01-15
-setup_error = "Failed tests/integration/app/test_shared_pattern_chart.py:59"
 issue = "533"
 
 [[test]]
@@ -19674,84 +19638,12 @@ error = "AssertionError tests/system/py/test_sequential_scan_performance.py:13"
 issue = "506"
 
 [[test]]
-nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_cache_and_pacing"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(625) (stacked) Uncaught exception: Cannot read property 'length' of undefined"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_desktop_minimum"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(694) () ADR-# section # fixes the supported app width at # logical pixels"
-issue = "506"
-
-[[test]]
 nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_gpu_backend"
 platforms = ["Linux"]
 owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
+reason = "The direct Qt tier uses the offscreen software renderer, which cannot satisfy the actual GPU API check."
 expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(128) () 'The real chart capture runs on an actual GPU rendering API' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_highlight"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(381) (map) 'Unselected patterns recede below half the normal rendered ink' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_hover_tooltip"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(474) (map) 'The first hover line retains the experiment icon beside its name' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_joint_exclusions_follow_placement"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(324) (software) 'Each experiment's excluded curve is dimmed at its independently placed baseline' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_pages_at_minimum"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(651) (report) 'Every-page reachability uses the production supported minimum' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_placeholder_boundary_and_state"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(717) () 'The undersize predicate shares a usable desktop minimum' returned FALSE. ()"
-issue = "506"
-
-[[test]]
-nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_placement"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(106) (#) Every independently generated pattern is loaded before observing placement"
+error = "tests/unit/app/tst_fast_chart_redraws.qml(132) () 'The real chart capture runs on an actual GPU rendering API' returned FALSE. ()"
 issue = "506"
 
 [[test]]
@@ -19980,24 +19872,6 @@ error = "tests/unit/app/tst_report_completion.qml(141) (structure) 'The actual R
 issue = "507"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_context_boundary.qml::ReportContextBoundary::test_all_report_surfaces_use_identical_stored_inputs"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_context_boundary.qml(119) <path>\", \"inputs\":"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_context_boundary.qml::ReportContextBoundary::test_native_evolution_and_pdf_read_only_the_supplied_report_styles"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_context_boundary.qml(157) (dark) 'The supplied report contains its own measured style and all six independent series' returned FALSE. ()"
-issue = "507"
-
-[[test]]
 nodeid = "tests/unit/app/tst_report_data_options.qml::ReportDataOptions::test_optional_groups_and_data_defaults"
 platforms = ["Linux"]
 owner = "slot C"
@@ -20013,168 +19887,6 @@ owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
 error = "tests/unit/app/tst_report_effective_template.qml(139) (independent-declared-later) A scan uses its declared template else its first dataset, retaining the same independently normalized signed matrix in Analysis and"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_app_save_report_writes_a4_pdf_with_extractable_text_figures_and_page_numbers"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) () 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_export_path_rows_show_the_saved_file_state"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) (unticked) 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_export_rows_default_formats_and_disabled_actions"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) () 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_html_geometry_observer_reaches_the_actual_prior_producers"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(783) () 'I# the actual HTML shared-site and legend producers execute: Actual HTML must reach its shared-site and legend producers' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_named_report_paths_follow_current_output_identity"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(179) (browser-cif) 'The retained CIF row gate preserves the unavailable writer's disabled control' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_pdf_correlation_table_uses_the_signed_reference_colours"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) () 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_pdf_keeps_all_evolution_charts_whole"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(408) (excluded) The scan's actual Evolution tab lists all six independently declared free parameters"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_preview_shows_every_evolution_chart_in_order"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(408) (excluded) The scan's actual Evolution tab lists all six independently declared free parameters"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_project_save_writes_settings_only_and_preserves_unchanged_bytes_and_time"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) () 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_report_after_project_save_adopts_rounded_values_and_stays_current"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(837) () The already-open cell view adopts the independent file-rounded value"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_report_text_tab_reads_the_report_owned_file_and_legacy_boxes_use_defaults"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) () 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_saved_html_carries_executable_split_spheres_and_series_coloured_legend"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) () 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_saved_html_draws_all_evolution_charts_without_a_selector"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(408) (excluded) The scan's actual Evolution tab lists all six independently declared free parameters"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_saved_pdf_figures_fit_the_text_column_whole"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) (page-break) 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_unsaved_content_edits_mark_saved_reports_stale_then_reopen_keeps_the_mark"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) () 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_export_workflow.qml::ReportExportWorkflow::test_unticking_pdf_keeps_its_file_and_row_and_save_as_copies_both_reports"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_export_workflow.qml(71) () 'The selected Report Tools pane exposes Export' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_live_figures.qml::ReportLiveFigures::test_scan_report_fitted_calculated_residual_and_bragg_series_are_present"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_live_figures.qml(99) () 'The scan report creates an actual pattern controller with series targets' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_live_figures.qml::ReportLiveFigures::test_scan_report_structure_figure_is_present"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_live_figures.qml(84) () 'The scan report creates its actual structure figure rather than leaving its place blank' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -21781,15 +21493,6 @@ error = "tests/unit/app/tst_replaced_data_drawn.qml(52) () 'The regression opens
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_shared_pattern_chart.qml::SharedPatternChart::test_hidden_pages_do_no_chart_work"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_shared_pattern_chart.qml(391) () Each shown host coalesces pending changes into one measured catch-up"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_single_crystal_pattern.qml::SingleCrystalPattern::test_independent_reflections_and_stacked_contributions"
 platforms = ["Linux"]
 owner = "slot D"
@@ -23348,96 +23051,6 @@ error = "AssertionError tests/system/py/test_features_reference.py:86"
 issue = "500"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_bragg_structure_labels_have_the_app_structure_icon_and_colour[pattern]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:149"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_bragg_structure_labels_have_the_app_structure_icon_and_colour[report]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:149"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_bragg_ticks_use_the_actual_app_structure_colour[pattern]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:107"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_bragg_ticks_use_the_actual_app_structure_colour[report]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:107"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_box_matches_the_app_readout_including_miller_indices[tick-pattern]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:89"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_box_matches_the_app_readout_including_miller_indices[tick-report]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:89"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_lines_and_segments_have_the_apps_semantic_colours[point-pattern]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:129"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_lines_and_segments_have_the_apps_semantic_colours[point-report]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:129"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_lines_and_segments_have_the_apps_semantic_colours[tick-pattern]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:120"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_hover_lines_and_segments_have_the_apps_semantic_colours[tick-report]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:120"
-issue = "500"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_report_and_native_notebook_page_share_the_chart_spec_apart_from_document_typography"
 platforms = ["Linux"]
 owner = "slot A"
@@ -23449,9 +23062,9 @@ issue = "500"
 nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_report_and_native_notebook_parameter_tables_share_stripes_and_padding"
 platforms = ["Linux"]
 owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
+reason = "The complete report has no standalone free-parameter list, so its tables cannot match the notebook list’s column vocabulary in this fixture."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:201"
+error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:254"
 issue = "500"
 
 [[test]]
@@ -25058,82 +24671,64 @@ error = "tests/unit/app/tst_stability_feedback.qml(220) () '#-#-# Home ruling: t
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_reset_literal_types_and_boundaries"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(30) () '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(30) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_color_coercion_and_same_engine_throw_identity"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(34) () '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(34) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_translation_and_actual_binding_dependencies"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(38) () '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(38) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_projection_catch_reentry_and_detached_owner_lifetime"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(43) () '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(43) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_null_member_receiver_descriptions"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(48) () '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(48) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_actual_context_lookup_and_notifications"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(52) \"stage\":\"factory-admission\",\"trace_index\":#,\"value\":"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(52) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_original_dot_and_name_lookup_order"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
+reason = "The recorded original/native comparison requires the selected AssistantPanel source snapshot, which has changed."
 issue = "514"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(58) () '"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_native_context_storage_lifetime"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "514"
-expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(139) (list-owner-destroyed) '"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e11_t5_usage_account.qml::E11T5UsageAccount::test_native_context_conversion_lifetime"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The usage-account bridge returns a wrapper with a live owner and the selected phase panel's image differs; first reached in the full run of 2026-12-19."
-issue = "514"
-expires = 2027-01-15
-error = "tests/unit/app/tst_e11_t5_usage_account.qml(154) (native-reference-gc) '"
+error = "tests/unit/app/tst_e11_t5_usage_account.qml(58) () 'selected phase Panel preimage differs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_calculation_only_fitting.qml::CalculationOnlyFitting::test_measured_and_mixed_projects"
@@ -25491,24 +25086,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_data_file_open.qml(295) () 'The refusal explains why this input must be loaded again' returned FALSE. ()"
 
 [[test]]
-nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_wheel_reaches_last_dataset"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(123) (analysis) 'Relative placement matches the independent formula: Zoomed stack starts with one plot-height viewport"
-
-[[test]]
-nodeid = "tests/unit/app/tst_fast_chart_redraws.qml::FastChartRedraws::test_toolbar"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-issue = "506"
-expires = 2027-01-15
-error = "tests/unit/app/tst_fast_chart_redraws.qml(570) (analysis-map-#) 'Every whole toolbar control stays inside the chart' returned FALSE. ()"
-
-[[test]]
 nodeid = "tests/unit/app/tst_constraint_undo.qml::ConstraintUndo::test_each_relation_edit"
 platforms = ["Linux"]
 owner = "slot A"
@@ -25744,15 +25321,6 @@ reason = "The build of the examples host runs past its ten minutes; where it doe
 issue = "509"
 expires = 2027-01-15
 error = "AssertionError tests/integration/app/test_e04_t1_projects.py:67"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_archive.qml::ProjectArchive::test_web_zip_lifecycle"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "After a save to a ZIP file an Undo step is left or the project counts as changed; the test expects neither."
-issue = "498"
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_archive.qml(39) (recent-empty) 'The actual project action is enabled in its settled viewport: recentProjects.path.#' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_analysis_filters.qml::AnalysisFilters::test_rebuild_consistency"
@@ -25997,14 +25565,6 @@ expires = 2027-01-15
 setup_error = "Failed tests/system/py/test_scan_correlation_save_stability.py:54"
 
 [[test]]
-nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_busy_retired_scope_completion_retries_current_final_capture"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A native case misses its blocked free parameter or its final capture never settles."
-issue = "517"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows[ahead-stale]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -26203,7 +25763,7 @@ expires = 2027-01-15
 nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[first_ties_fallback_and_live_projection]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account view tests fail with the account panel in a pending state."
+reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
 issue = "514"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:232"
@@ -26212,7 +25772,7 @@ error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_contr
 nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[account_plan_priority_and_codepoint_vs_word_head]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account view tests fail with the account panel in a pending state."
+reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
 issue = "514"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:232"
@@ -26221,7 +25781,7 @@ error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_contr
 nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[credits_only_empty_identity_and_delimiter_plan]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account view tests fail with the account panel in a pending state."
+reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
 issue = "514"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:232"
@@ -26230,7 +25790,7 @@ error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_contr
 nodeid = "tests/system/py/test_e11_t5_usage_account_original_controls.py::test_original_canonical_usage_selection_account_and_visible_labels[bucket_id_other_missing_duration_and_empty_plan]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The usage-account view tests fail with the account panel in a pending state."
+reason = "The comparison fixture explicitly awaits Root’s binding of the fresh original and native source inputs."
 issue = "514"
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_usage_account_original_controls.py:232"
@@ -27110,303 +26670,6 @@ expires = 2027-01-15
 setup_error = "Failed tests/system/py/test_shared_correlation_app_state.py:44"
 
 [[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_cache_and_pacing:stacked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_highlight:map]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_hover_tooltip:map]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_hover_tooltip:stacked]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_joint_exclusions_follow_placement:gpu]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_joint_exclusions_follow_placement:software]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:analysis]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:experiment]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:home]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:project]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:report]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_pages_at_minimum:structure]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_placement:324]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-map-1200]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-map-420]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-map-740]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-pattern-1200]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-pattern-420]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-pattern-740]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-stacked-1200]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-stacked-420]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:analysis-stacked-740]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-map-1200]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-map-420]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-map-740]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-pattern-1200]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-pattern-420]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-pattern-740]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-stacked-1200]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-stacked-420]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_toolbar:experiment-stacked-740]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_wheel_reaches_last_dataset:analysis]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_fast_chart_redraws.py::test_chart_contract[test_wheel_reaches_last_dataset:experiment]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The native chart actor fails the tracked scan loading, redraw, layout or interaction checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fast_chart_redraws.py:75"
-issue = "506"
-
-[[test]]
 nodeid = "tests/system/slow/assistant_fit_fullprof.py::test_standard_fit_adopts_fullprof_parameter_population[pd-neut-tof_cecoal-polaris_chebyshev]"
 platforms = ["Linux"]
 owner = "slot D"
@@ -27486,3 +26749,111 @@ reason = "The PDF draws the chart title in its picture and needs a searchable ca
 expires = 2027-01-15
 error = "Failed tests/system/app/test_surface_roughness_messages.py:116"
 issue = "pending-pdf-chart-caption"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-cwl_lbco-hrpt]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 LBCO HRPT project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-tof_si-sepd]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 Si SEPD project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-xray-cwl_pbso4-lab]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 laboratory PbSO4 project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-xray-cwl_pbso4-d1a-lab]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 joint D1A and laboratory PbSO4 project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-cwl_pr2nio4-5c2]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 Pr2NiO4 5C2 project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-tof_taurine-senju]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 taurine SENJU project as outside the pinned corpus before the engine report comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-cwl_lbco-hrpt]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 LBCO HRPT project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-tof_si-sepd]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 Si SEPD project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-xray-cwl_pbso4-lab]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 laboratory PbSO4 project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-xray-cwl_pbso4-d1a-lab]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 joint D1A and laboratory PbSO4 project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[sc-neut-cwl_pr2nio4-5c2]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 Pr2NiO4 5C2 project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
+
+[[test]]
+nodeid = "tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[sc-neut-tof_taurine-senju]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Fit policy refused the verified pre-ADR-0171 taurine SENJU project as outside the pinned corpus before the engine table comparison. Recapture with an admitted input for 26.22."
+expires = 2027-01-15
+setup_error = "ArchivedInputOutsideCorpusError tests/system/py/test_assistant_sequence_recordings.py:302"
+issue = "pending-assistant-capture-refresh"
