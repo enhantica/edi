@@ -6,7 +6,17 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
+from tests.fixtures.e09_t75_workflow import (
+    ARCHIVE_PRODUCERS,
+    active,
+    archive_download_context,
+    archive_downloads,
+    archive_expression,
+    archive_readers,
+    ci_route,
+    condition_text,
+    load_workflow,
+)
 from tools.ci import run_report
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / '.github/workflows'
@@ -131,6 +141,136 @@ def test_macos_test_uses_its_build_result():
     report = CI['report-macos']
     step = next(s for s in report['steps'] if s.get('name') == 'C++ unit tests')
     assert active(step, event, **route), 'macOS still reports its C++ tests'
+
+
+# The intended reader membership and any plan inputs unique to that route.
+READER_PLANS = {
+    ('build-linux', 'app_archive', 'app-inputs-linux'): {},
+    ('build-linux', 'app_archive', 'test-linux'): {},
+    ('build-linux', 'app_archive', 'system'): {},
+    ('build-linux', 'app_archive', 'builders'): {},
+    ('build-linux', 'app_archive', 'cif'): {'needs.changes.outputs.cif': 'true'},
+    ('build-linux', 'moc_archive', 'static-linux'): {},
+    ('build-macos', 'app_archive', 'test-macos'): {},
+    ('build-macos', 'app_archive', 'system-macos'): {'needs.changes.outputs.macos_only': 'true'},
+    ('build-macos', 'app_archive', 'cif-macos'): {'needs.changes.outputs.macos_only': 'true'},
+    ('build-macos', 'moc_archive', 'static-macos'): {'needs.changes.outputs.static_macos': '1'},
+}
+READER_CASES = [
+    pytest.param(build, archive, job, id=job)
+    for build in ARCHIVE_PRODUCERS
+    for archive, readers in archive_readers(CI, build).items()
+    for job in sorted(readers)
+]
+
+
+@pytest.mark.parametrize(('build', 'archive', 'job'), READER_CASES)
+def test_a_red_build_starts_the_jobs_whose_archive_it_kept(build, archive, job):
+    event = 'workflow_dispatch'
+    route = ci_route(CI, event, bindings={'inputs.scheduled': True})
+    route['bindings'] |= READER_PLANS.get((build, archive, job), {})
+    kept = f'needs.{build}.outputs.{archive}'
+    reader = CI[job]
+    downloads = archive_downloads(CI, build)[archive][job]
+
+    def starts(result, upload, **context):
+        bound = {**route, 'bindings': route['bindings'] | {kept: upload}}
+        return active(reader, event, states={build: result}, **bound, **context)
+
+    assert starts('success', 'success')
+    assert starts('failure', 'success'), 'Another red step of the build does not hold the job back'
+    full = archive_download_context(
+        reader,
+        route['bindings']
+        | {
+            'github.event_name': event,
+            'github.ref': route['ref'],
+            f'needs.{build}.result': 'failure',
+            kept: 'success',
+        },
+        app_selected=True,
+    )
+    for step in downloads:
+        assert archive_expression(condition_text(step), full), (
+            f'{job} must run its {archive} download after a red build with the archive kept'
+        )
+
+    if job in {'test-linux', 'test-macos'}:
+        core = ci_route(CI, event, bindings={'inputs.core_only': True})
+        states = {build: 'success'}
+        if job == 'test-linux':
+            states['app-inputs-linux'] = 'skipped'
+        assert active(reader, event, states=states, **core), (
+            f'{job} must still start for its core tests without an app archive'
+        )
+        without_app = archive_download_context(
+            reader,
+            core['bindings']
+            | {'github.event_name': event, 'github.ref': core['ref'], kept: ''}
+            | {f'needs.{name}.result': result for name, result in states.items()},
+            app_selected=False,
+        )
+        for step in downloads:
+            assert not archive_expression(condition_text(step), without_app), (
+                f'{job} must skip its app download when only core tests are selected'
+            )
+
+    assert not starts('failure', 'success', cancelled=True)
+    for upload in ('failure', 'skipped', ''):
+        assert not starts('failure', upload), 'Without the archive the job does not start'
+    route['bindings']['needs.changes.outputs.mode'] = 'content'
+    if not job.startswith('test-'):
+        assert not starts('failure', 'success'), 'The archive selects no job of another route'
+
+
+@pytest.mark.parametrize('build', ['build-linux', 'build-macos'])
+def test_each_archive_output_is_the_result_of_its_upload(build):
+    readers = archive_readers(CI, build)
+    assert readers == {
+        archive: {
+            job
+            for producer, receipt, job in READER_PLANS
+            if (producer, receipt) == (build, archive)
+        }
+        for archive in ('app_archive', 'moc_archive')
+    }, 'The live downloads must match the intended reader sets'
+    steps = {step.get('id'): step for step in CI[build]['steps'] if step.get('id')}
+    event = 'workflow_dispatch'
+    full = {'inputs.scheduled': True}
+    if build == 'build-macos':
+        full['needs.changes.outputs.static_macos'] = '1'
+    for ident, output, name in (
+        ('app-archive', 'app_archive', 'edi-app-test-'),
+        ('moc-archive', 'moc_archive', '${{ steps.moc.outputs.artifact }}'),
+    ):
+        assert CI[build]['outputs'][output] == f'${{{{ steps.{ident}.outcome }}}}'
+        assert steps[ident]['uses'] == './.github/actions/store'
+        assert steps[ident]['with']['artifact'].startswith(name)
+        assert steps[ident]['with']['if-no-files-found'] == 'error'
+        assert not steps[ident].get('continue-on-error')
+        # Test the receipt separately from readers that also accept a green build.
+        receipt = {
+            'needs': ['changes', build],
+            'if': f"needs.{build}.outputs.{output} == 'success'",
+        }
+        assert active(receipt, event, **ci_route(CI, event, bindings=full)), (
+            'The full route must upload the archive before a reader can use its receipt'
+        )
+        guarded = {**steps[ident], 'if': f'failure() && ({condition_text(steps[ident])})'}
+        producer = {
+            **CI[build],
+            'steps': [guarded if step is steps[ident] else step for step in CI[build]['steps']],
+        }
+        damaged = CI | {build: producer}
+        assert not active(receipt, event, **ci_route(damaged, event, bindings=full)), (
+            'A failure-only upload cannot supply a receipt on a green full route'
+        )
+        receipt['if'] = f"needs.{build}.outputs.{output} == ''"
+        for inputs in ({'inputs.pr_cadence': True}, {'inputs.core_only': True}):
+            assert active(receipt, event, **ci_route(CI, event, bindings=inputs)), (
+                'Fast and core routes have no archive receipts'
+            )
+    assert not steps['observer'].get('continue-on-error'), 'A failed observer makes the build red'
 
 
 @pytest.mark.parametrize('selected', [True, False])

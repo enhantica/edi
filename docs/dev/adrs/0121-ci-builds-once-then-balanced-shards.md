@@ -63,6 +63,8 @@ unequal time, since a few files hold most of the run time.
   shards, from their platform's producer attempt. Its seven-day retention covers time spent waiting
   for a runner. The artifact includes the app, test runner, assistant runtimes and the tutorial
   transaction observer when built. Compiler and timing caches remain independent of this handoff.
+  The jobs that read the artifact start once it is kept, also when a later or optional step of the build fails, and
+  the static parts likewise once the generated moc files are kept. The build job stays red.
 - The app's Python group runs in the app environment for its Qt and headless display tools. It
   imports the default environment's core build. CI uses the builds retained by the producer.
   On pushes, nightlies and release dispatches, the shared Linux and macOS parts each run a
